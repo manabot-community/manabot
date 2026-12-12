@@ -66,13 +66,9 @@ export interface HistoryLine {
   fromRevision: number | null;
   actor: HistoryActor;
   who: string;
-  /** Player side associated with this event (for `.theirs` in "Since your last move"). */
+  /** Player side associated with this event. */
   side: 'you' | 'opponent' | null;
-  /** Stack id of a `cast` event, for matching resolved-spell thumbnails in the recap. */
-  castStackId: number | null;
   segments: Segment[];
-  /** Complete sentence form worded by `tell`, with inspectable card segments, for the recap. */
-  sentenceSegments: Segment[];
   /** Complete sentence form worded by `tell`, for walk captions. */
   sentence: string;
   /** True when this line is a non-pass player move (marks heavier scrubber ticks). */
@@ -179,6 +175,8 @@ function eventSeat(event: PresentationEvent): number | null {
       return kind.defender.kind === 'player' ? 1 - kind.defender.id : null;
     case 'land_played':
     case 'passed':
+    case 'mill_skipped':
+    case 'milled':
     case 'discarded':
     case 'drew':
     case 'revealed':
@@ -365,8 +363,6 @@ function makeLine(
     sourceSeq: null,
     fromRevision: null,
     side: null,
-    castStackId: null,
-    sentenceSegments: fields.segments,
     isMove: false,
     children: [],
     rule: null,
@@ -586,9 +582,7 @@ export function buildHistory(
       actor,
       who: whoForActor(actor, eventPlayers),
       side: sideForEvent(event, eventPlayers, actor),
-      castStackId: event.kind.kind === 'cast' ? event.kind.stack : null,
       segments,
-      sentenceSegments,
       sentence,
       isMove: move,
       rule: event.rule ?? null,
@@ -720,16 +714,6 @@ export interface CursorSelection {
   scope: CursorScope;
 }
 
-export interface RecentHistoryItem {
-  seq: number;
-  by: 'you' | 'opponent' | null;
-  segments: Segment[];
-  text: string;
-  /** Stack id of a cast spell, to attach its resolved-spell thumbnail when off the stack. */
-  spell: number | null;
-  line: HistoryLine;
-}
-
 export interface FlatHistoryLine {
   line: HistoryLine;
   turn: number | null;
@@ -766,34 +750,6 @@ export function flattenHistory(turns: readonly HistoryTurn[]): FlatHistoryLine[]
     }
   }
   return flat;
-}
-
-/**
- * Unread history tail for "Since your last move": selectable non-pass lines
- * with `fromRevision >= sinceRevision` (and `seq <= maxSeq` when bounded by a
- * Review position prefix).
- */
-export function recentHistory(
-  turns: readonly HistoryTurn[],
-  sinceRevision: number | null,
-  maxSeq: number | null = null,
-): RecentHistoryItem[] {
-  if (sinceRevision === null) return [];
-  const items: RecentHistoryItem[] = [];
-  for (const entry of flattenHistory(turns)) {
-    const { line } = entry;
-    if (line.fromRevision === null || line.fromRevision < sinceRevision) continue;
-    if (maxSeq !== null && line.seq !== null && line.seq > maxSeq) continue;
-    items.push({
-      seq: line.seq ?? entry.cursor,
-      by: line.side,
-      segments: line.sentenceSegments,
-      text: line.sentence,
-      spell: line.castStackId,
-      line,
-    });
-  }
-  return items;
 }
 
 function cursorIndex(flat: readonly FlatHistoryLine[], cursor: number): number {

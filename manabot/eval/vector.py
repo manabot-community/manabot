@@ -419,6 +419,7 @@ class WaitingSearch[M: Match]:
 
 def choose_search_round[M: Match](
     vector: RecordedVectorEnv,
+    game: GamePolicyInput,
     waiting: dict[int, WaitingSearch[M]],
     chosen: dict[int, tuple[int, float]],
     errors: dict[PolicyKey, Exception],
@@ -456,6 +457,7 @@ def choose_search_round[M: Match](
             actions = search_actions(
                 [root for _, root, _ in members],
                 [request for _, _, request in members],
+                game,
                 timing.record if timing is not None else None,
             )
         except (ForwardError, RetryRequested) as error:
@@ -598,7 +600,7 @@ def step_round[M: Match](
     }
     if waiting:
         choose_search_round(
-            vector, waiting, chosen, checkpoint_errors, decision_errors, timing
+            vector, space, waiting, chosen, checkpoint_errors, decision_errors, timing
         )
 
     # A failed checkpoint also invalidates held matches awaiting a slot.

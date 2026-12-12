@@ -5174,7 +5174,7 @@ mod batch_c_activation {
         choose_mode(&mut s, 2);
         s.pass_priority();
         s.pass_priority();
-        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
         settle(&mut s);
         let o = observed(&s, giant).characteristics;
         assert_eq!((counters(&s, sita), o.power, o.toughness), (2, 4, 4));
@@ -5191,7 +5191,7 @@ mod batch_c_activation {
         choose_mode(&mut s, 2);
         s.pass_priority();
         s.pass_priority();
-        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         settle(&mut s);
         let o = observed(&s, giant).characteristics;
         assert_eq!((counters(&s, sita), o.power, o.toughness), (2, 3, 3));

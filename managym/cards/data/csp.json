@@ -1,5 +1,65 @@
 [
   {
+    "key": "csp.arcum_dagsson",
+    "scryfall_id": "dd9d3ce7-53db-4808-88bc-03c120211f81",
+    "name": "Arcum Dagsson",
+    "mana_cost": "{3}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "any_of": [{"card_type": "Creature"}],
+                "card_type": "Artifact"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ForPlayer",
+                "player": "TargetController",
+                "effects": [
+                  {"effect": "Sacrifice", "what": "Target"},
+                  {
+                    "effect": "May",
+                    "effects": [
+                      {
+                        "effect": "SelectCards",
+                        "from": {"Zone": "Library"},
+                        "predicate": {
+                          "none_of": [{"card_type": "Creature"}],
+                          "card_type": "Artifact"
+                        },
+                        "max": 1,
+                        "effects": [
+                          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                          "ShuffleLibrary"
+                        ],
+                        "if_declined": ["ShuffleLibrary"]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Target artifact creature's controller sacrifices it. That player may search their library for a noncreature artifact card, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "csp.dark_depths",
     "scryfall_id": "92409c3a-fb1a-4205-9fe1-0f5affc7b21d",
     "name": "Dark Depths",
@@ -70,5 +130,35 @@
       }
     ],
     "text_box": "Counter target red or green spell."
+  },
+  {
+    "key": "csp.fury_of_the_horde",
+    "scryfall_id": "f3223ef9-787a-40ac-8ab2-79ac75664aa2",
+    "name": "Fury of the Horde",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Sorcery"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {
+            "All": [
+              {"cost": "ExileFromHand", "colors_any": ["Red"]},
+              {"cost": "ExileFromHand", "colors_any": ["Red"]}
+            ]
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Untap",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature", "attacked_this_turn": true}
+        }
+      },
+      {"effect": "AdditionalCombatPhase", "followed_by_main": true}
+    ],
+    "text_box": "You may exile two red cards from your hand rather than pay this spell's mana cost.\nUntap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase."
   }
 ]

@@ -451,3 +451,226 @@ fn annul_copy_can_change_to_an_artifact_but_not_to_the_original() {
     assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, dual), Some(ZoneType::Graveyard));
 }
+
+/// Bedlam: no creature may block, so the walk through the block declaration
+/// offers nothing.
+#[test]
+fn bedlam_stops_every_creature_from_blocking() {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s = five_color_setup(&["Bedlam", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Bedlam");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    let blocks = crate::walk_block_declaration(&mut s);
+    assert!(blocks.is_empty(), "{blocks:?}");
+}
+
+/// Show and Tell: each player may put a permanent card from hand onto the battlefield.
+#[test]
+fn show_and_tell_lets_each_player_put_a_card_onto_the_battlefield() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast, select_card, settle, spend_colorless};
+    let mut s = five_color_setup(&["Show and Tell", "Gray Ogre"]);
+    let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, mine);
+    select_card(&mut s, theirs);
+    settle(&mut s);
+    use managym::state::zone::ZoneType;
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, mine),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, theirs),
+        Some(ZoneType::Battlefield)
+    );
+}
+
+/// Show and Tell rulings: nothing is chosen on cast; the active player picks first,
+/// then the opponent, and both cards enter together only after both choices.
+#[test]
+fn show_and_tell_chooses_on_resolution_in_turn_order_and_enters_simultaneously() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Show and Tell", "Gray Ogre"]);
+    let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    select_card(&mut s, mine);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+    select_card(&mut s, theirs);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Battlefield));
+}
+
+/// CR 303.4f: an Aura put onto the battlefield without being cast needs a legal
+/// object already on the battlefield; a creature entering with it does not count.
+#[test]
+fn show_and_tell_leaves_an_aura_in_hand_when_nothing_on_the_battlefield_can_be_enchanted() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Show and Tell", "Pacifism", "Gray Ogre"]);
+    let aura = force_new_card_in_hand(&mut s, 0, "Pacifism");
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, aura);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+}
+
+fn pool_total(s: &crate::support::game::Scenario, player: usize) -> u16 {
+    s.game().state.players[player].mana_pool.mana().total()
+}
+
+/// Turn 3 of a game where player 0 has Carpet of Flowers and the opponent
+/// controls `islands` Islands, stopped at the beginning of player 0's first
+/// main phase.
+fn carpet_first_main(islands: usize) -> crate::support::game::Scenario {
+    use crate::support::game::five_color_unfunded_setup;
+    let mut s = five_color_unfunded_setup(&["Carpet of Flowers"]);
+    s.force_permanent_on_battlefield(0, "Carpet of Flowers");
+    for _ in 0..islands {
+        s.force_permanent_on_battlefield(1, "Island");
+    }
+    s.advance_to_active_step(1, StepKind::Draw);
+    s.advance_to_active_step(0, StepKind::Main);
+    s
+}
+
+fn resolve_carpet_trigger(s: &mut crate::support::game::Scenario, accept: bool) {
+    use crate::support::play::{choose, target_opponent};
+    target_opponent(s);
+    s.pass_priority();
+    s.pass_priority();
+    if accept {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+        choose(s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    } else {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+}
+
+#[test]
+fn carpet_of_flowers_adds_x_mana_once_and_skips_the_second_main_phase() {
+    let mut s = carpet_first_main(2);
+    resolve_carpet_trigger(&mut s, true);
+    assert_eq!(pool_total(&s, 0), 2);
+    // Mana was added with this ability this turn: it does not trigger again.
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn carpet_of_flowers_declined_first_main_triggers_again_in_the_second() {
+    let mut s = carpet_first_main(3);
+    resolve_carpet_trigger(&mut s, false);
+    assert_eq!(pool_total(&s, 0), 0);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    resolve_carpet_trigger(&mut s, true);
+    assert_eq!(pool_total(&s, 0), 3);
+}
+
+#[test]
+fn carpet_of_flowers_adding_no_mana_does_not_use_it_up() {
+    use crate::support::play::target_opponent;
+    // No Islands: it still triggers and targets (the only gate is "haven't
+    // added mana with this ability"), but X = 0 offers nothing and spends
+    // nothing, so it triggers again in the second main phase.
+    let mut s = carpet_first_main(0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(pool_total(&s, 0), 0);
+    s.force_permanent_on_battlefield(1, "Island");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    target_opponent(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+}
+
+#[test]
+fn carpet_of_flowers_island_arriving_in_response_counts_at_resolution() {
+    use crate::support::play::{choose, target_opponent};
+    let mut s = carpet_first_main(0);
+    target_opponent(&mut s);
+    s.force_permanent_on_battlefield(1, "Island");
+    s.pass_priority();
+    s.pass_priority();
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    assert_eq!(pool_total(&s, 0), 1);
+}
+
+#[test]
+fn carpet_of_flowers_island_removed_in_response_adds_nothing_and_stays_unused() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::card_of,
+        play::target_opponent,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Carpet of Flowers"]);
+    s.force_permanent_on_battlefield(0, "Carpet of Flowers");
+    let island = s.force_permanent_on_battlefield(1, "Island");
+    s.advance_to_active_step(1, StepKind::Draw);
+    s.advance_to_active_step(0, StepKind::Main);
+    target_opponent(&mut s);
+    // In response, the opponent's only Island leaves: the intervening "if"
+    // fails on resolution (CR 603.4) and the ability does nothing.
+    let card = card_of(&s, island);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(pool_total(&s, 0), 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    // Nothing was added, so the use is unspent and it triggers in main 2.
+    s.force_permanent_on_battlefield(1, "Island");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    target_opponent(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+}
+
+/// Phyrexian Tower: the second ability needs a creature sacrifice.
+#[test]
+fn phyrexian_tower_sacrifices_a_creature_for_two_black() {
+    use crate::support::play::{activate, settle};
+    let mut s = five_color_setup(&["Phyrexian Tower", "Gray Ogre"]);
+    let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    activate(&mut s, tower, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}

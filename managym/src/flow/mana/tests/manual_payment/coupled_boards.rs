@@ -122,6 +122,43 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
 }
 
 #[test]
+fn player_activation_locks_agree_for_priority_payment_and_direct_mana_abilities() {
+    for (rule, allowed) in [
+        (Modification::CantCastOrActivateNonmana, true),
+        (Modification::CantCastOrActivate, false),
+    ] {
+        let mut game = payment_game(363, [("Forest", 38), ("Gray Ogre", 2)]);
+        game.keep_opening_hands();
+        only_card_in_main(&mut game, PAYER, "Gray Ogre");
+        let source = put(&mut game, "Forest");
+        let object = game.live_permanent(source).object;
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            ..Default::default()
+        }];
+        game.mana_floats[PAYER.0] = ManaFloats::All;
+        game.apply_continuous(
+            None,
+            PAYER,
+            [crate::state::effect::Affected::Player(PAYER)],
+            rule,
+            EffectDuration::EndOfTurn,
+        );
+        game.scenario_refresh_priority().unwrap();
+        assert_eq!(offer(&game, &activate(source, 0)), allowed);
+        assert_eq!(
+            game.can_pay_mana_cost(PAYER, &ManaCost::parse("R")),
+            allowed
+        );
+        assert_eq!(
+            game.activate_ability_action(PAYER, source, 0).is_ok(),
+            allowed
+        );
+    }
+}
+
+#[test]
 fn nyxbloom_still_multiplies_after_the_last_mana_trigger_leaves() {
     let mut game = payment_game(
         361,
@@ -983,6 +1020,7 @@ fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
     assert!(game
         .pending_receipt()
         .unwrap()
+        .0
         .paid_as(How::Tapped)
         .any(|o| o == forest_object));
 
@@ -1062,7 +1100,7 @@ fn announced_mana_stays_in_pool_until_the_last_ability_produces() {
         assert_eq!(game.pooled_mana(PAYER), Mana::parse("G"));
         let cost = game.pending_payment(PAYER).unwrap().mana().0;
         assert_eq!(cost.cost, ManaCost::parse("2R").cost);
-        assert_eq!(game.pending_receipt().unwrap().total(), 0);
+        assert_eq!(game.pending_receipt().unwrap().0.total(), 0);
         assert!(offer(&game, &activate(reader, 0)));
         step_action(&mut game, activate(reader, 0)).unwrap();
         choose_mana(&mut game, "RR");

@@ -1,11 +1,17 @@
 //! Tests for cards filed in `src/mh1.rs`, in card order.
 
+use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
 use crate::support::inspect::now;
 use crate::support::{
     game::five_color_setup,
     inspect::{find_owned_card, has_action, offered_cards, offered_targets, zone_of},
     play::{activate, cast, choose, choose_mode, settle, target_opponent},
 };
+use crate::support::{
+    inspect::{library, tapped},
+    play::cast_profile,
+};
+use managym::state::card::{SpellProfile, TextSwap};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
@@ -644,4 +650,661 @@ fn goatnap_checks_for_a_goat_only_as_it_resolves() {
         managym::state::effect::Modification::AllCreatureTypes,
     );
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+}
+
+/// Each creature exiled this way lets its controller search for one basic
+/// land, which enters tapped (CR 702.96a for the overloaded text).
+#[test]
+fn winds_of_abandon_overload_trades_each_creature_for_a_land() {
+    for (profile, exiled) in [
+        (SpellProfile::Front, 1),
+        (SpellProfile::Swapped(TextSwap::Overload), 2),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Winds of Abandon", "Bear Cub", "Forest"]);
+        let first = s.force_permanent_on_battlefield(1, "Bear Cub");
+        s.force_permanent_on_battlefield(1, "Bear Cub");
+        let own = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let winds = force_new_card_in_hand(&mut s, 0, "Winds of Abandon");
+        s.set_player_mana_pool(0, "4WW");
+        cast_profile(&mut s, winds, profile);
+        if profile.is_front() {
+            assert!(s.choose_target(Target::Permanent(first)));
+        }
+        // Pass priority, and take a land at every search offer.
+        for _ in 0..20 {
+            if s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Bear Cub").len(),
+            2 - exiled
+        );
+        assert!(s.game().state.permanents[own].is_some());
+        let lands = s.battlefield_permanents_named(1, "Forest");
+        assert_eq!(lands.len(), exiled);
+        assert!(lands.iter().all(|&land| tapped(&s, land)));
+    }
+}
+
+/// With no creature exiled, no one searches or shuffles.
+#[test]
+fn winds_of_abandon_overload_with_no_creatures_searches_nothing() {
+    let mut s = five_color_unfunded_setup(&["Winds of Abandon", "Forest"]);
+    let winds = force_new_card_in_hand(&mut s, 0, "Winds of Abandon");
+    s.set_player_mana_pool(0, "4WW");
+    let library = library(&s, 1);
+    cast_profile(&mut s, winds, SpellProfile::Swapped(TextSwap::Overload));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert_eq!(self::library(&s, 1), library);
+}
+
+/// CR 702.88a, 608.2g: Ephemerate cast from hand is exiled as it resolves;
+/// at its owner's next upkeep the trigger casts it free, and the copy cast
+/// from exile goes to the graveyard instead of rebounding again.
+#[test]
+fn ephemerate_rebounds_once_then_goes_to_the_graveyard() {
+    let mut s = five_color_setup(&["Ephemerate", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+}
+
+/// Rebound checks the spell's abilities after its instructions finish. A
+/// spell returning the source of its own grant loses rebound before that check.
+#[test]
+fn granted_rebound_depends_on_the_source_still_functioning_at_resolution() {
+    use managym::state::card::{Keyword, Keywords, StaticAbility, StaticKeywordGrant, StaticScope};
+
+    for return_source in [false, true] {
+        let mut s = five_color_setup(&["Unsummon", "Gray Ogre", "Craw Wurm"]);
+        let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let other = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let object = crate::support::inspect::permanent(&s, source).object;
+        s.game_mut().state[object]
+            .statics
+            .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::SpellsYouControl(Default::default()),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Rebound]),
+            }));
+        s.set_player_mana_pool(0, "U");
+        let spell = cast(&mut s, "Unsummon");
+        assert!(s.choose_target(Target::Permanent(if return_source {
+            source
+        } else {
+            other
+        })));
+        settle(&mut s);
+        let expected = if return_source {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Exile
+        };
+        assert_eq!(zone_of(&s, spell), Some(expected));
+    }
+}
+
+#[test]
+fn rebound_granted_to_the_spell_by_spent_mana_or_a_continuous_effect() {
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::{Affected, EffectDuration, Modification},
+        mana::{ManaClass, SpendEffect},
+    };
+
+    for from_mana in [false, true] {
+        let mut s = five_color_setup(&["Lightning Bolt"]);
+        if from_mana {
+            let class = ManaClass {
+                effect: Some(SpendEffect::SpellGainsKeyword {
+                    spell: Default::default(),
+                    keyword: Keyword::Rebound,
+                }),
+                ..Default::default()
+            };
+            s.game_mut().state.players[0].mana_pool =
+                Mana::of_class(class, [0, 0, 0, 1, 0, 0]).into();
+        } else {
+            s.set_player_mana_pool(0, "R");
+        }
+        let bolt = cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        if !from_mana {
+            let object = now(&s, bolt);
+            s.game_mut().apply_continuous(
+                None,
+                PlayerId(0),
+                [Affected::Object(object)],
+                Modification::AddKeywords(Keywords::of(&[Keyword::Rebound])),
+                EffectDuration::EndOfTurn,
+            );
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    }
+}
+
+/// CR 702.88a, 608.2g: the rebound cast is optional; declining leaves the
+/// card in exile and nothing triggers at later upkeeps.
+#[test]
+fn ephemerate_rebound_decline_leaves_it_exiled() {
+    let mut s = five_color_setup(&["Ephemerate", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
+}
+
+/// CR 608.2b, 702.88a: Ephemerate whose only target is gone does not
+/// resolve; it goes to the graveyard and never rebounds (XMage ReboundTest).
+#[test]
+fn ephemerate_with_its_target_removed_fizzles_without_rebounding() {
+    let mut s = five_color_setup(&["Ephemerate", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    s.force_card_in_hand(1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    let bolt = find_owned_card(&s, 1, "Lightning Bolt");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    choose(&mut s, casts(bolt));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+}
+
+/// CR 702.88a, 608.2g: a countered Ephemerate never resolves, so it does
+/// not rebound; it goes to the graveyard and nothing triggers at upkeep.
+#[test]
+fn countered_ephemerate_goes_to_the_graveyard_without_rebounding() {
+    let mut s = five_color_setup(&["Ephemerate", "Counterspell", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    s.force_card_in_hand(1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    let counterspell = find_owned_card(&s, 1, "Counterspell");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    choose(&mut s, casts(counterspell));
+    assert!(s.choose_target(Target::StackSpell(now(&s, ephemerate))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+}
+
+/// CR 702.88a: rebound only applies to a spell cast from its owner's hand.
+/// Ephemerate exiled by an opponent's Dauthi Voidwalker and then cast from
+/// exile resolves to the graveyard and arms no upkeep trigger.
+#[test]
+fn ephemerate_cast_from_exile_does_not_rebound() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{cast_card, castable},
+    };
+    let mut s = five_color_setup(&["Ephemerate", "Gray Ogre", "Dauthi Voidwalker"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+    clear_summoning_sickness(&mut s, walker);
+    s.set_player_mana_pool(0, "W");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    // Mode 1 is the replacement that leaves a void counter (asserted below).
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    settle(&mut s);
+    let card = now(&s, ephemerate);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(
+        s.game()
+            .state
+            .object_counters
+            .get(&card)
+            .map_or(0, |c| c.get(managym::state::permanent::CounterKind::Void)),
+        1
+    );
+    let their_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "B");
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(their_ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ephemerate)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+}
+
+/// CR 616.1, 702.88a: an opponent's Dauthi Voidwalker and rebound both
+/// replace Ephemerate leaving the stack; the owner picks which applies.
+/// Choosing Dauthi's exile (void counter, no rebound) arms no upkeep trigger.
+#[test]
+fn ephemerate_with_competing_dauthi_replacement_follows_the_chosen_one() {
+    use managym::state::permanent::CounterKind;
+    let run = |mode: usize| {
+        let mut s = five_color_setup(&["Ephemerate", "Gray Ogre", "Dauthi Voidwalker"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+        s.set_player_mana_pool(0, "W");
+        let ephemerate = cast(&mut s, "Ephemerate");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+        settle(&mut s);
+        let voids = s
+            .game()
+            .state
+            .object_counters
+            .get(&now(&s, ephemerate))
+            .map_or(0, |c| c.get(CounterKind::Void));
+        let zone = zone_of(&s, ephemerate);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        let rebound_offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. }));
+        (zone, voids, rebound_offered)
+    };
+    let outcomes = [run(0), run(1)];
+    let dauthi = outcomes
+        .iter()
+        .find(|o| o.1 == 1)
+        .expect("one mode is Dauthi's");
+    let rebound = outcomes
+        .iter()
+        .find(|o| o.1 == 0)
+        .expect("one mode is rebound");
+    assert_eq!(dauthi.0, Some(ZoneType::Exile));
+    assert!(!dauthi.2, "Dauthi's exile arms no rebound: {outcomes:?}");
+    assert_eq!(rebound.0, Some(ZoneType::Exile));
+    assert!(
+        rebound.2,
+        "rebound's exile offers the upkeep cast: {outcomes:?}"
+    );
+}
+
+/// Force of Vigor: free by exiling a green card only on an opponent's turn;
+/// destroys up to two artifacts and/or enchantments.
+#[test]
+fn force_of_vigor_pitches_a_green_card_on_the_opponents_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{choose, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Force of Vigor",
+        "Llanowar Elves",
+        "Sol Ring",
+        "Privileged Position",
+    ]);
+    let vigor = force_new_card_in_hand(&mut s, 0, "Force of Vigor");
+    force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(1, "Privileged Position");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !crate::support::inspect::can_cast(&s, vigor),
+        "not free on your own turn"
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(crate::support::inspect::can_cast(&s, vigor));
+    crate::support::play::cast_card(&mut s, vigor);
+    let artifact = s.battlefield_permanents_named(1, "Privileged Position")[0];
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(artifact)));
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "the pitched green card");
+    assert!(s
+        .battlefield_permanents_named(1, "Privileged Position")
+        .is_empty());
+}
+
+/// Ranger-Captain tutors a creature with mana value 1 or less; sacrificing it
+/// stops opponents casting noncreature spells this turn.
+#[test]
+fn ranger_captain_tutors_a_cheap_creature_and_sacrifice_locks_noncreature_spells() {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield},
+        inspect::{offered_cards, zone_of},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Ranger-Captain of Eos",
+        "Delver of Secrets",
+        "Lightning Bolt",
+    ]);
+    let captain = put_onto_battlefield(&mut s, 0, "Ranger-Captain of Eos");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let offered = offered_cards(&s);
+    assert!(offered
+        .iter()
+        .all(|c| s.game().state[*c].name == "Delver of Secrets"));
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Hand));
+    crate::support::play::activate_first(&mut s, captain);
+    settle(&mut s);
+    assert!(s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .all(|p| s.game().state[p.object].name != "Ranger-Captain of Eos"));
+}
+
+/// Urza creates a Construct that is +1/+1 per artifact (itself included), and
+/// tapping an untapped artifact makes {U}.
+#[test]
+fn urza_makes_a_construct_and_taps_artifacts_for_blue() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast_card, settle};
+    let mut s = five_color_setup(&["Urza, Lord High Artificer", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let urza = force_new_card_in_hand(&mut s, 0, "Urza, Lord High Artificer");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, urza);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Construct Token");
+    assert_eq!(tokens.len(), 1);
+    // Sol Ring and the Construct itself are artifacts.
+    let c = s.game().characteristics(tokens[0]);
+    assert_eq!((c.power, c.toughness), (2, 2));
+}
+
+/// Urza's `{5}` ability exiles the top card of the library and lets you play
+/// it this turn without paying its mana cost.
+#[test]
+fn urza_five_exiles_the_top_card_and_plays_it_free() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::can_play_land;
+    use crate::support::play::{activate_first, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Urza, Lord High Artificer", "Forest"]);
+    let urza = s.force_permanent_on_battlefield(0, "Urza, Lord High Artificer");
+    clear_summoning_sickness(&mut s, urza);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "5");
+    activate_first(&mut s, urza);
+    settle(&mut s);
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0))
+        .to_vec();
+    assert_eq!(exiled.len(), 1, "the shuffled library's top card is exiled");
+    let card = exiled[0];
+    assert!(
+        s.game().state[card].types.is_land() == can_play_land(&s, card),
+        "a land may be played from exile; a spell is cast instead"
+    );
+}
+
+/// Urza's mana ability taps an artifact as a cost without {T}, so an artifact
+/// creature that arrived this turn can pay for a {U} spell.
+#[test]
+fn urza_taps_a_summoning_sick_artifact_creature_for_blue() {
+    use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+    use crate::support::play::{cast_card, tap_for_mana};
+    let mut s = five_color_unfunded_setup(&["Urza, Lord High Artificer", "Opt", "Juggernaut"]);
+    let urza = s.force_permanent_on_battlefield(0, "Urza, Lord High Artificer");
+    let bird = s.force_permanent_on_battlefield(0, "Juggernaut");
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    assert!(
+        s.game().state.permanents[bird]
+            .as_ref()
+            .unwrap()
+            .without_continuous_control,
+        "Juggernaut has not been controlled since the turn began"
+    );
+    cast_card(&mut s, opt);
+    tap_for_mana(&mut s, urza);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            managym::agent::action::Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    let bird_object = s.game().state.permanents[bird].as_ref().unwrap().object;
+    assert!(
+        offered.contains(&bird_object),
+        "the arrived Juggernaut is offered as the artifact to tap"
+    );
+    crate::support::play::select_card(&mut s, bird_object);
+    assert!(s.game().state.permanents[bird].as_ref().unwrap().tapped);
+}
+
+/// Urza's `{5}` grant keeps the normal timing rules (a land still needs a land
+/// drop) and the card stays in exile once the turn ends unplayed.
+#[test]
+fn urza_five_grant_keeps_timing_and_leaves_an_unplayed_card_in_exile() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::{can_play_land, zone_of};
+    use crate::support::play::{activate_first, play_land, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Urza, Lord High Artificer", "Forest"]);
+    let urza = s.force_permanent_on_battlefield(0, "Urza, Lord High Artificer");
+    clear_summoning_sickness(&mut s, urza);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    play_land(&mut s, "Forest");
+    s.set_player_mana_pool(0, "5");
+    activate_first(&mut s, urza);
+    settle(&mut s);
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0))
+        .to_vec();
+    assert_eq!(exiled.len(), 1);
+    let card = exiled[0];
+    assert!(
+        s.game().state[card].types.is_land(),
+        "the deck is all Forests"
+    );
+    assert!(
+        !can_play_land(&s, card),
+        "the land drop is already used; the grant does not add one"
+    );
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!can_play_land(&s, card), "the grant lasted only this turn");
+}
+
+/// 2019-06-14: opponents may cast spells in response to Ranger-Captain's
+/// sacrifice ability, and are locked out once it has resolved.
+#[test]
+fn ranger_captain_sacrifice_lets_opponents_respond_before_the_lock_applies() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, put_onto_battlefield},
+        play::{activate_first, castable, settle},
+    };
+    let mut s = five_color_setup(&[
+        "Ranger-Captain of Eos",
+        "Lightning Bolt",
+        "Delver of Secrets",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let captain = put_onto_battlefield(&mut s, 0, "Ranger-Captain of Eos");
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    activate_first(&mut s, captain);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "R");
+    assert!(
+        castable(&mut s, bolt),
+        "the opponent holds priority with the ability on the stack and may respond"
+    );
+    s.pass_priority();
+    settle(&mut s);
+    s.set_player_mana_pool(1, "R");
+    assert!(
+        !castable(&mut s, bolt),
+        "after resolution noncreature spells are locked out"
+    );
+}
+
+/// Sisay, Weatherlight Captain rulings [2019-06-14]: +1/+1 per distinct color
+/// among other legendary permanents you control; Sisay itself does not count.
+#[test]
+fn sisay_counts_distinct_colors_of_other_legendary_permanents() {
+    let mut s = five_color_setup(&[
+        "Sisay, Weatherlight Captain",
+        "Torbran, Thane of Red Fell",
+        "Bruvac the Grandiloquent",
+    ]);
+    let sisay = s.force_permanent_on_battlefield(0, "Sisay, Weatherlight Captain");
+    assert_eq!(s.game().characteristics(sisay).pt(), (2, 2));
+    s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    s.force_permanent_on_battlefield(0, "Bruvac the Grandiloquent");
+    assert_eq!(s.game().characteristics(sisay).pt(), (4, 4));
+}
+
+/// Sisay, Weatherlight Captain [2019-06-14]: a library card with {X} in its
+/// mana cost is treated as X = 0, so power 2 (bound 1) finds Mikaeus
+/// ({X}{W}) but not the two-mana Mutagen Man ({X}{G}{G}).
+#[test]
+fn sisay_treats_x_in_a_library_cards_mana_cost_as_zero() {
+    use crate::support::play::{activate, resolve_top, select_card, settle};
+    let mut s = five_color_setup(&[
+        "Sisay, Weatherlight Captain",
+        "Mikaeus, the Lunarch",
+        "Mutagen Man, Living Ooze",
+    ]);
+    let sisay = s.force_permanent_on_battlefield(0, "Sisay, Weatherlight Captain");
+    let pinned = crate::support::game::pin_top(
+        &mut s,
+        &["Mikaeus, the Lunarch", "Mutagen Man, Living Ooze"],
+    );
+    let (mikaeus, ooze) = (pinned[0], pinned[1]);
+    s.set_player_mana_pool(0, "WUBRG");
+    activate(&mut s, sisay, 0);
+    resolve_top(&mut s);
+    let offered = crate::support::inspect::offered_cards(&s);
+    assert!(offered.contains(&now(&s, mikaeus)), "{offered:?}");
+    assert!(
+        !offered.contains(&now(&s, ooze)),
+        "Mutagen Man's mana value 2 is too high"
+    );
+    select_card(&mut s, mikaeus);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, mikaeus),
+        Some(managym::state::zone::ZoneType::Graveyard),
+        "found, then a 0/0 with no counters dies"
+    );
+}
+
+/// Sisay, Weatherlight Captain [2019-06-14]: if Sisay leaves the battlefield
+/// before its ability resolves, its last known power bounds the search.
+#[test]
+fn sisay_uses_last_known_power_when_it_leaves_in_response() {
+    use crate::support::play::{activate, resolve_top, select_card, settle};
+    let mut s = five_color_setup(&[
+        "Sisay, Weatherlight Captain",
+        "Torbran, Thane of Red Fell",
+        "Mutagen Man, Living Ooze",
+    ]);
+    let sisay = s.force_permanent_on_battlefield(0, "Sisay, Weatherlight Captain");
+    s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    assert_eq!(s.game().characteristics(sisay).pt(), (3, 3));
+    let ooze = crate::support::game::pin_top(&mut s, &["Mutagen Man, Living Ooze"])[0];
+    s.set_player_mana_pool(0, "WUBRG");
+    activate(&mut s, sisay, 0);
+    let object = s.game().state.permanents[sisay].as_ref().unwrap().object;
+    crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+    resolve_top(&mut s);
+    select_card(&mut s, ooze);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mutagen Man, Living Ooze")
+            .len(),
+        1
+    );
 }

@@ -26,6 +26,55 @@ function event(
 }
 
 describe('tell', () => {
+  it('uses a catalog key for grouped tokens only when all subjects agree', () => {
+    const objects = [{ entity: 81, incarnation: 1 }, { entity: 82, incarnation: 0 }];
+    const created = event(1, { kind: 'token_created', player: 0, objects }, {
+      labels: {
+        objects: { '81:1': 'Monk Token', '82:0': 'Monk Token' },
+        object_keys: { '81:1': 'token.monk', '82:0': 'token.monk' },
+      },
+    });
+    const token = () => tell(created, EMPTY, PLAYERS).find(segment => segment.card);
+    expect(token()?.ref).toEqual({ of: 'key', target: 'token.monk' });
+    created.labels!.object_keys!['81:1'] = 'token.monk_1_1_w_prowess';
+    expect(token()?.ref).toBeUndefined();
+    delete created.labels!.object_keys!['81:1'];
+    expect(token()?.ref).toBeUndefined();
+  });
+
+  it('uses stack label keys and limits revealed names to deck cards', () => {
+    const resolved = event(1, { kind: 'resolved', stack: 90 }, {
+      labels: { stacks: { '90': 'Lightning Bolt' }, stack_keys: { '90': 'm11.lightning_bolt' } },
+    });
+    expect(tell(resolved, EMPTY, PLAYERS)[0].ref).toEqual({ of: 'key', target: 'm11.lightning_bolt' });
+
+    const name = "Ajani's Pridemate";
+    const revealed = event(2, { kind: 'revealed', player: 0, cards: [name] });
+    expect(tell(revealed, EMPTY, PLAYERS)[1].ref).toEqual({ of: 'card', target: name });
+  });
+
+  it('names milled cards and links their exact printings', () => {
+    const objects = [{ entity: 81, incarnation: 2 }, { entity: 82, incarnation: 3 }];
+    const milled = event(1, { kind: 'milled', player: 0, objects }, {
+      labels: {
+        objects: { '81:2': 'Grizzly Bears', '82:3': 'Forest' },
+        object_keys: { '81:2': 'lea.grizzly_bears', '82:3': 'lea.forest' },
+      },
+    });
+    const segments = tell(milled, EMPTY, PLAYERS);
+    expect(segmentText(segments)).toBe('You milled Grizzly Bears and Forest');
+    expect(segments.flatMap(segment => segment.ref ?? [])).toEqual([
+      { of: 'key', target: 'lea.grizzly_bears' },
+      { of: 'key', target: 'lea.forest' },
+    ]);
+  });
+
+  it('names who missed an optional mill and uses singular grammar', () => {
+    const skipped = event(1, { kind: 'mill_skipped', player: 1, count: 1 });
+    expect(segmentText(tell(skipped, EMPTY, PLAYERS)))
+      .toBe("Heuristic couldn't mill a card · not enough cards in library");
+  });
+
   it('words moves in move form and sentence form, emitting card names as inspectable segments', () => {
     const cast = event(
       1,
@@ -140,6 +189,7 @@ describe('tell', () => {
       ['zero_defense', 'defense 0'],
       ['legend_rule', 'legend rule'],
       ['unattached_aura', 'Aura had nothing to enchant'],
+      ['role_rule', 'Replaced by a newer Role'],
       ['cleanup', 'cleanup'],
       ['zero_life', '0 life'],
       ['empty_library', 'drew from an empty library'],

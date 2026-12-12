@@ -56,7 +56,9 @@ impl TargetAnswers {
 pub struct SpellOnStack {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
-    pub cast_from: super::zone::ZoneType,
+    /// The zone it was cast from (CR 601.2a); `None` from outside the game
+    /// (CR 400.11), which is no zone.
+    pub cast_from: Option<super::zone::ZoneType>,
     /// A prepare spell, including copies of a prepare spell (CR 723.3d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
@@ -83,6 +85,10 @@ pub struct SpellOnStack {
     /// How many times the replicate cost was paid (CR 702.56a).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub replicate: u8,
+    /// How many instances of storm the spell was cast with (CR 702.40a):
+    /// its own keyword plus each granted by a resolved effect.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub storm: u8,
     /// The sources of each casualty instance paid as this was cast (CR
     /// 702.153a). A source that has left no longer grants the copy.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -120,6 +126,10 @@ pub fn serialize_spell_modes<S: serde::Serializer>(
         map.serialize_entry("mode", &chosen.first())?;
     }
     map.end()
+}
+
+fn cast_from_hand(zone: &Option<super::zone::ZoneType>) -> bool {
+    *zone == Some(super::zone::ZoneType::Hand)
 }
 
 /// The choices and face to copy if the triggering spell has left the stack.
@@ -165,8 +175,8 @@ pub struct SpellLki {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
     /// Where it was cast from (CR 601.2a), for "cast from outside your hand".
-    #[serde(skip_serializing_if = "super::zone::ZoneType::is_hand")]
-    pub cast_from: super::zone::ZoneType,
+    #[serde(skip_serializing_if = "cast_from_hand")]
+    pub cast_from: Option<super::zone::ZoneType>,
     /// The mana actually spent to cast it (CR 601.2h) and the objects
     /// that produced it, for "mana spent to cast" and "mana from a
     /// Treasure was spent" after the spell has left the stack.
@@ -256,6 +266,9 @@ pub struct TriggeredAbilityOnStack {
     pub follows_departure: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub triggering_amount: i32,
+    /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub triggering_modes: u8,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remembered: Vec<ObjectBinding>,

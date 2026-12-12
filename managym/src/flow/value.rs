@@ -36,6 +36,7 @@ pub(super) trait ValueEnv {
         self.game().player_quantity(player, quantity)
     }
     fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize;
+    fn most_permanents_sharing_name(&self, predicate: &CardPredicate) -> usize;
     fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize;
     fn attacked_creatures(&self, predicate: &CardPredicate) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
@@ -136,6 +137,9 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                 ),
             )
         }
+        EffectValue::MostPermanentsSharingName(predicate) => {
+            Some(env.most_permanents_sharing_name(predicate) as i32)
+        }
         EffectValue::DistinctPermanentNames(predicate) => {
             Some(env.distinct_permanent_names(predicate) as i32)
         }
@@ -177,6 +181,9 @@ impl Game {
             }
             PlayerQuantity::CardsInGraveyard => {
                 self.state.zones.size(ZoneType::Graveyard, player) as i32
+            }
+            PlayerQuantity::ExtraTurnsBegun => {
+                i32::from(self.state.turn.extra_turns_begun[player.0])
             }
             PlayerQuantity::TurnsTaken => self.state.turn.own_turn_round(player.0) as i32,
         }

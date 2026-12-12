@@ -1207,8 +1207,13 @@ impl Object {
 
     /// Show an inset spell while keeping the underlying card for its next move.
     pub fn show_inset(&mut self, profile: SpellProfile) {
-        if !profile.is_front() {
-            let spell = Arc::clone(self.inset_definition(profile).expect("offered inset spell"));
+        if profile.is_front() {
+            return;
+        }
+        let spell = Arc::clone(self.inset_definition(profile).expect("offered inset spell"));
+        if profile == SpellProfile::FaceDown {
+            self.turn_face_down(spell);
+        } else {
             self.show_over_backing(self.definition_id, spell);
         }
     }
@@ -1369,7 +1374,7 @@ impl std::fmt::Display for Object {
 
 /// CR 508.1b. A permanent defender is bound to its battlefield appearance.
 #[derive(
-    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize, crate::walk::Walk,
+    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, crate::walk::Walk,
 )]
 pub enum AttackTarget {
     Player(PlayerId),

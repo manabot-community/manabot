@@ -33,6 +33,7 @@ use crate::support::{
 };
 use managym::flow::zones::TransformCause;
 use managym::state::ability::DamageKind;
+use managym::state::card::TextSwap;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -1307,14 +1308,14 @@ fn azula_spends_any_mana_on_the_cost_after_reductions_and_kicker() {
     s.set_player_mana_pool(0, "2");
     assert_eq!(
         crate::support::play::cast_profiles(&mut s, retrieval),
-        [SpellProfile::Front, SpellProfile::Cleaved]
+        [SpellProfile::Front, SpellProfile::Swapped(TextSwap::Cleave)]
     );
     let mut normal = s.clone();
     crate::support::play::cast_profile(&mut normal, retrieval, SpellProfile::Front);
     assert!(!offered_targets(&normal).contains(&Target::Permanent(theirs)));
     assert!(normal.choose_target(Target::Permanent(ours)));
     assert_eq!(top_spell(&normal).spent.mana().len(), 1);
-    crate::support::play::cast_profile(&mut s, retrieval, SpellProfile::Cleaved);
+    crate::support::play::cast_profile(&mut s, retrieval, SpellProfile::Swapped(TextSwap::Cleave));
     assert!(s.choose_target(Target::Permanent(theirs)));
     assert_eq!(top_spell(&s).spent.mana().len(), 2);
     settle(&mut s);
@@ -3131,7 +3132,7 @@ fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneTyp
     );
     cast_card(&mut s, solstice);
     spend_colorless(&mut s);
-    assert_eq!(top_spell(&s).cast_from, origin);
+    assert_eq!(top_spell(&s).cast_from, Some(origin));
     let resolving = top_spell(&s).object;
     assert_eq!(s.game().state.stack_objects.len(), 1);
 
@@ -15242,7 +15243,7 @@ fn planetarium_kicked_lesson_on_opponents_turn() {
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Library);
+    assert_eq!(spell.cast_from, Some(ZoneType::Library));
     assert!(spell.kicked);
 }
 
@@ -15930,13 +15931,13 @@ fn combustion_man_destroys_unless_the_controller_takes_damage_equal_to_his_power
         }
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Permanent(ogre)));
-        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pass_until(&mut s, ActionSpaceKind::Modal);
         assert_eq!(s.action_space().player, Some(PlayerId(1)), "its controller");
         let life = s.life(1);
         if take_damage {
-            assert!(s.take_action_by_type(ActionType::PayCost));
+            crate::support::play::choose_mode(&mut s, 0);
         } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         resolve_until_priority(&mut s);
         if take_damage {
@@ -15961,10 +15962,10 @@ fn price_of_freedom_destroys_a_land_its_controller_may_replace_and_you_draw() {
         cast(&mut s, "Price of Freedom");
         assert!(s.choose_target(Target::Permanent(mountain)));
         spend_colorless(&mut s);
-        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pass_until(&mut s, ActionSpaceKind::Modal);
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
         if search {
-            assert!(s.take_action_by_type(ActionType::PayCost));
+            crate::support::play::choose_mode(&mut s, 0);
             assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
             assert_eq!(s.action_space().player, Some(PlayerId(1)), "their library");
             let plains = offered_cards(&s)
@@ -15973,7 +15974,7 @@ fn price_of_freedom_destroys_a_land_its_controller_may_replace_and_you_draw() {
                 .unwrap();
             select_card(&mut s, plains);
         } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Mountain").is_empty());
@@ -16234,8 +16235,8 @@ fn the_fire_nation_drill_taps_to_destroy_and_strips_protection() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Craw Wurm");
     enter_battlefield(&mut s, "The Fire Nation Drill");
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     let wurm = s.battlefield_permanents_named(1, "Craw Wurm")[0];
     assert!(
@@ -16390,8 +16391,8 @@ fn sandbender_scavengers_grows_on_sacrifice_and_reanimates_within_its_power() {
     cast(&mut s, "Lightning Strike");
     assert!(s.choose_target(Target::Permanent(scavengers)));
     spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     let ogre_object = now(&s, ogre_card);
     let wurm_object = now(&s, wurm);
@@ -16501,8 +16502,8 @@ fn iroh_tea_master_targets_before_choosing_and_needs_both_targets() {
         }
         resolve_top(&mut s);
         if invalid.is_none() {
-            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         assert_eq!(
             s.action_space().kind,
@@ -16529,8 +16530,8 @@ fn iroh_tea_master_gives_a_permanent_away_for_a_grown_ally() {
     target_opponent(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(food)));
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     resolve_until_priority(&mut s);
     assert_eq!(permanent(&s, food).controller, PlayerId(1));
     let ally = s.battlefield_permanents_named(0, "Ally Token")[0];
@@ -16876,9 +16877,9 @@ fn firebender_ascension_counts_attack_triggers_and_copies_them_at_four() {
     while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
         s.decline_attack();
     }
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     assert_eq!(counters_of(&s, ascension, CounterKind::Quest), 4);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    crate::support::play::choose_mode(&mut s, 0);
     resolve_until_priority(&mut s);
     assert_eq!(
         s.game().state.players[0]
@@ -18821,8 +18822,8 @@ fn koh_the_face_stealer_keeps_the_donor_slot_through_a_stack_copy_and_resolution
     set_counters(&mut s, ascension, CounterKind::Quest, 3);
 
     attack_until_decision(&mut s, &[koh]);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     let entries = &s.game().state.stack_objects;
     let pair = entries
         .iter()
@@ -20899,7 +20900,7 @@ fn combustion_man_uses_departed_source_power_across_a_choice_and_reentry() {
     }
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ogre)));
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     let source = move_card(&mut s, source, ZoneType::Graveyard);
     let source = move_card(&mut s, source, ZoneType::Battlefield);
     let returned = permanent_of(&s, source).unwrap();
@@ -20910,7 +20911,7 @@ fn combustion_man_uses_departed_source_power_across_a_choice_and_reentry() {
         .action_space()
         .actions
         .iter()
-        .position(|action| matches!(action, Action::PayCost { .. }))
+        .position(|action| matches!(action, Action::ChooseMode { mode: 0, .. }))
         .unwrap();
     let frame = s.game().semantic_decision_frame().unwrap();
     let command = Command {
@@ -21497,7 +21498,7 @@ fn gran_gran_does_not_count_the_lesson_being_cast_from_the_graveyard() {
                 |a| matches!(a, Action::CastSpell { object, .. } if *object == lesson),
             );
             assert!(!s.game().state.turn.casts.this_turn[0].is_empty());
-            assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+            assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
         }
     }
 }
@@ -22175,7 +22176,7 @@ fn oracle_foretell_with_priority_is_immediate_and_later_casts_follow_card_timing
     );
     cast_card(&mut s, instant);
     target_opponent(&mut s);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_eq!(top_spell(&s).spent.mana().len(), 1);
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::Main);
@@ -22530,8 +22531,8 @@ fn oracle_firebender_ascension_copies_the_chosen_mode_above_the_original() {
     };
     let (original, copying) = (original.id, copying.id);
     assert_ne!(original, copying);
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     if s.action_space().kind == ActionSpaceKind::ChooseTarget {
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     }

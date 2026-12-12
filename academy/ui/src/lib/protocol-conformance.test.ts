@@ -72,6 +72,8 @@ const tsPresentationKinds = [
   },
   { kind: 'destroyed', objects: [{ entity: 77, incarnation: 0 }] },
   { kind: 'died', objects: [{ entity: 77, incarnation: 0 }] },
+  { kind: 'milled', player: 0, objects: [{ entity: 10, incarnation: 1 }] },
+  { kind: 'mill_skipped', player: 0, count: 2 },
 ] as const satisfies readonly PresentationKind[];
 
 function definition(name: string): SchemaNode {
@@ -217,6 +219,17 @@ describe('experience protocol v1 conformance', () => {
     delete (missingCursor.recovery as Record<string, unknown>).presentation_cursor;
     expect(validate(missingCursor)).toBe(false);
     expect(JSON.parse(JSON.stringify(fixture))).toEqual(fixture);
+  });
+
+  it('accepts catalog keys on event labels without changing the frozen fixture', () => {
+    const keyed = structuredClone(fixture) as ProtocolV1ConformanceBundle;
+    keyed.recovery.presentation_tail.at(-1)!.labels = {
+      objects: { '83:1': 'Monk Token' },
+      object_keys: { '83:1': 'token.monk' },
+      stacks: { '90': 'Lightning Bolt' },
+      stack_keys: { '90': 'm11.lightning_bolt' },
+    };
+    expect(validate(keyed), JSON.stringify(validate.errors)).toBe(true);
   });
 
   it('keeps TypeScript versions, enums, fields, and requiredness aligned to schema', () => {

@@ -85,6 +85,8 @@ pub struct PlannedBlock {
 pub struct DecisionCard {
     pub item: ObjectRenderId,
     pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub definition_key: Option<String>,
 }
 
 /// A declarable attacker in the engine's asking order.
@@ -623,6 +625,9 @@ fn format_offer_label(
         }
         Action::TurnFaceUp { object, .. } => {
             format!("Turn {} face up", game.observed_object_name(*object))
+        }
+        Action::Suspend { object, .. } => {
+            format!("Suspend {}", game.observed_object_name(*object))
         }
         Action::Foretell { object, .. } => {
             format!("Foretell {}", game.observed_object_name(*object))

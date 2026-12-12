@@ -1,12 +1,18 @@
 // identity.rs
 // Exact rules-object identity plus player/game-over helpers.
 
+#[cfg(any(test, feature = "python"))]
+use std::collections::BTreeMap;
+
+#[cfg(any(test, feature = "python"))]
+use crate::{agent::observation::visit_visible_cards, state::stack_object::StackObject};
+
 use crate::{
     agent::action::ActionSpace,
     cards::content_pack::default_content_pack,
     flow::{event::ObjectEventRef, game::Game},
     state::{
-        card::{CardDefId, ObjectDefinition},
+        card::{CardDefId, ObjectDefinition, SpellProfile},
         game_object::{
             BattlefieldFacts, ObjectId, ObjectLookupError, PermanentId, PermanentLki, PlayerId,
             PublicId,
@@ -111,6 +117,16 @@ impl Game {
             .or_else(|| DepartedObject(object).spell_lki(self).cloned())
     }
 
+    pub(super) fn spell_controller(&self, object: ObjectId) -> Option<PlayerId> {
+        self.spell_on_stack(object)
+            .map(|spell| spell.controller)
+            .or_else(|| {
+                DepartedObject(object)
+                    .spell_lki(self)
+                    .map(|spell| spell.controller)
+            })
+    }
+
     /// Remove an object without an arrival and keep physical-copy capture in sync.
     pub(super) fn cease_object(
         &mut self,
@@ -185,6 +201,13 @@ impl Game {
         let (entity, manifested) = if let Ok(id) = self.lookup_current_permanent(object) {
             let permanent = self.state.permanents[id].as_ref()?;
             (permanent.id, permanent.entered_face_down)
+        } else if let Some(spell) = self
+            .spell_on_stack(object)
+            .filter(|_| self.state[object].is_face_down())
+        {
+            // The stack entry's id names a face-down spell: the card's own
+            // id would say which card it was (CR 708.4).
+            (spell.id, true)
         } else if let Some(lki) = self.object_lki(object) {
             (lki.presentation_id, lki.battlefield.entered_face_down)
         } else {
@@ -231,18 +254,67 @@ impl Game {
         }
         match self.object_lki(object) {
             Some(lki) => lki.definition_id.catalog_id(),
-            None => self.state.source_base(object).0.catalog_id(),
+            None => match self.state.spell_lki.get(&object) {
+                Some(lki) => lki.definition_id.catalog_id(),
+                None => self.state.source_base(object).0.catalog_id(),
+            },
         }
     }
 
+    pub(super) fn observed_definition(
+        &self,
+        object: ObjectId,
+    ) -> Option<&'static ObjectDefinition> {
+        if self.observed_face_down(object) || self.is_face_down_in_exile(object) {
+            return None;
+        }
+        default_content_pack().definition(self.observed_source_definition(object)?)
+    }
+
+    pub(crate) fn observed_definition_key(&self, object: ObjectId) -> Option<&'static str> {
+        let definition = self.observed_definition(object)?;
+        (!definition.key.is_empty()).then_some(definition.key)
+    }
+
+    #[cfg(any(test, feature = "python"))]
+    pub(crate) fn board_definition_keys(&self, viewer: PlayerId) -> BTreeMap<u32, String> {
+        let mut keys = BTreeMap::new();
+        let mut insert = |id: PublicId, object| {
+            if let Some(key) = self.observed_definition_key(object) {
+                keys.insert(id.0, key.to_owned());
+            }
+        };
+        for player in [viewer, self.next_player(viewer)] {
+            for id in self.iter_battlefield_including_phased_out(player) {
+                if let Some(permanent) = &self.state.permanents[id] {
+                    insert(permanent.id, permanent.object);
+                }
+            }
+        }
+        visit_visible_cards(self, &self.visible_objects(viewer), |object, _| {
+            insert(self.state[object].id, object);
+        });
+        for stacked in &self.state.stack_objects {
+            if let StackObject::Spell(spell) = stacked {
+                insert(self.observed_object_id(spell.object), spell.object);
+            }
+        }
+        keys
+    }
+
     /// Whether an object is face down now, or was when it left the
-    /// battlefield (CR 708.2).
+    /// battlefield or stack (CR 708.2, 708.4).
     pub(crate) fn observed_face_down(&self, object: ObjectId) -> bool {
         if self.state.live(object).is_some() {
             self.state[object].is_face_down()
         } else {
             self.object_lki(object)
                 .is_some_and(|lki| lki.battlefield.face_down)
+                || self
+                    .state
+                    .spell_lki
+                    .get(&object)
+                    .is_some_and(|lki| lki.profile == SpellProfile::FaceDown)
         }
     }
 
@@ -342,7 +414,14 @@ impl Game {
                 face_down: definition.is_face_down(),
                 chosen: permanent.chosen.clone(),
             }),
-            attached_to: permanent.attached_to,
+            // A host that left in an earlier batch is no longer attached to
+            // (CR 303.4, 704.5m); simultaneous departures still see it.
+            attached_to: permanent.attached_to.filter(|target| match target {
+                crate::state::game_object::AttachmentTarget::Permanent(host) => {
+                    self.lookup_current_permanent(*host).is_ok()
+                }
+                crate::state::game_object::AttachmentTarget::Player(_) => true,
+            }),
             attachments: (!attachments.is_empty()).then(|| Box::new(attachments)),
             meld_partner: None,
             abilities_lost: characteristics.abilities_lost,
@@ -440,6 +519,13 @@ impl Game {
             .map_or(player, |control| control.controller)
     }
 
+    pub(crate) fn action_space_chooser(&self, space: &ActionSpace) -> Option<PlayerId> {
+        space
+            .actions
+            .first()
+            .map(|action| self.decision_controller(action.player()))
+    }
+
     /// A controller sees what the controlled player may see in the game.
     /// Outside-game cards are deliberately excluded at their own authority.
     pub(crate) fn shares_information(&self, viewer: PlayerId, player: PlayerId) -> bool {
@@ -488,6 +574,26 @@ mod tests {
         let players =
             ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 20)].into()));
         Game::new(Vec::from(players), 400_007, false)
+    }
+
+    #[test]
+    fn board_definition_keys_include_public_rows_and_only_the_viewers_hand() {
+        let mut game = game();
+        let seats = [PlayerId(0), PlayerId(1)];
+        let hand = seats.map(|seat| {
+            let card = game.state.zones.top(ZoneType::Library, seat).unwrap();
+            let card = game.move_object(card, ZoneType::Hand);
+            game.state[card].id.0
+        });
+        let token = game.create_token("token.spirit", seats[1]).unwrap();
+        let token_id = game.state.permanents[token].as_ref().unwrap().id.0;
+
+        for (index, seat) in seats.into_iter().enumerate() {
+            let keys = game.board_definition_keys(seat);
+            assert_eq!(keys[&token_id], "token.spirit");
+            assert!(keys.contains_key(&hand[index]));
+            assert!(!keys.contains_key(&hand[1 - index]));
+        }
     }
 
     #[test]

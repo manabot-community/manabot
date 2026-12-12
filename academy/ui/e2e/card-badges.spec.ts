@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import bolt from '../../../protocol/fixtures/bolt-target.json' with { type: 'json' };
-import type { ExperienceFrame, PermanentState, RecoveryEnvelope } from '../src/lib/types';
+import type { ExperienceFrame, PermanentState, PresentationEvent, RecoveryEnvelope } from '../src/lib/types';
 import { denseFrame } from './fixtures/laptop-board';
 import { gameReply } from './fixtures/game';
 
@@ -40,13 +40,13 @@ function badgeFrame(): ExperienceFrame {
   return frame;
 }
 
-async function show(page: Page, frame: ExperienceFrame) {
+async function show(page: Page, frame: ExperienceFrame, history: PresentationEvent[] = []) {
   const game = gameReply();
   let publish = () => {};
   await page.routeWebSocket('**/ws/play', socket => {
     publish = () => socket.send(JSON.stringify({
       type: 'observation', ...game,
-      recovery: { ...bolt.recovery as RecoveryEnvelope, frame, accepted_commands: [], presentation_tail: [], replay_cursor: frame.revision },
+      recovery: { ...bolt.recovery as RecoveryEnvelope, frame, accepted_commands: [], presentation_tail: history, presentation_cursor: history.at(-1)?.seq ?? 0, replay_cursor: frame.revision },
     }));
     socket.onMessage(raw => {
       if (['new_game', 'resume'].includes(JSON.parse(String(raw)).type)) publish();
@@ -85,6 +85,78 @@ async function wholeChips(page: Page) {
   expect(count).toBeGreaterThan(0);
   expect(collisions).toEqual([]);
 }
+
+test('same-name Monk Tokens have their own art, frame, stack thumbnail, history preview and credit', async ({ page }) => {
+  const frame = badgeFrame();
+  const white = 'token.monk_1_1_w_prowess';
+  const red = 'token.monk';
+  const printings = new Map([
+    [white, { color: 'W', artist: 'White Monk artist' }],
+    [red, { color: 'R', artist: 'Red Monk artist' }],
+  ]);
+  const monk: PermanentState = {
+    ...frame.projection.agent.battlefield[1], name: 'Monk Token', is_token: true, summoning_sick: false,
+    power: 1, toughness: 1, base_power: 1, base_toughness: 1, definition_key: white,
+  };
+  frame.projection.agent.battlefield = [monk, { ...monk, id: 720, definition_key: red }];
+  frame.projection.opponent.battlefield = [];
+  frame.projection.stack_objects = [
+    { id: 730, kind: 'triggered_ability', controller: 0, label: 'Prowess', source_object: 720 },
+  ];
+
+  await page.route('**/api/card-faces?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const faces = params.get('of') === 'key' ? params.getAll('names').flatMap(key => {
+      const printing = printings.get(key);
+      return printing ? [[key, {
+        cost: '', colors: [printing.color], type_line: 'Token Creature — Monk', keywords: [], power: 1, toughness: 1,
+      }]] : [];
+    }) : [];
+    return route.fulfill({ json: Object.fromEntries(faces) });
+  });
+  await page.route('**/api/card-art/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/credits')) {
+      const credits = url.searchParams.getAll('keys').flatMap(key => {
+        const printing = printings.get(key);
+        return printing ? [[key, { artist: printing.artist, source: `https://scryfall.com/${key}`, copyright: 'Wizards' }]] : [];
+      });
+      return route.fulfill({ json: Object.fromEntries(credits) });
+    }
+    const key = url.pathname.split('/').at(-1)?.replace(/\.jpg$/, '');
+    if (url.searchParams.get('of') !== 'key' || !key || !printings.has(key)) return route.fulfill({ status: 204 });
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' });
+  });
+
+  await show(page, frame, [{
+    seq: 900, group: 900, from_revision: frame.revision - 1, to_revision: frame.revision,
+    caused_by: null, importance: 'normal', suggested_ms: 400, sound: null,
+    kind: { kind: 'died', objects: [{ entity: 731, incarnation: 2 }] },
+    labels: { objects: { '731:2': 'Monk Token' }, object_keys: { '731:2': white } },
+  }]);
+  for (const [id, key] of [[monk.id, white], [720, red]] as const) {
+    const card = page.locator(`button.field[data-object-id="${id}"]`);
+    const color = printings.get(key)!.color.toLowerCase();
+    await expect(card.locator('.bar')).toHaveAttribute('style', new RegExp(`--bar: var\\(--card-${color}\\)`));
+    await expect(card.locator('.picture')).toHaveCSS('background-image', new RegExp(`${key}\\.jpg\\?of=key`));
+    await expect(card.getByTestId('pile-count-badge')).toHaveCount(0);
+  }
+  await expect(page.getByTestId('stack-entry').locator('.thumb')).toHaveCSS('background-image', /token\.monk\.jpg\?of=key/);
+  await page.locator('button.field[data-object-id="720"]').focus();
+  const preview = page.getByTestId('card-preview');
+  await expect(preview).toContainText('Token Creature — Monk');
+  await expect(preview.locator('.art')).toHaveCSS('background-image', /token\.monk\.jpg\?of=key/);
+
+  await page.locator('[data-history-seq="900"] .card-name').hover();
+  await expect(preview).toContainText('Token Creature — Monk');
+  await expect(preview.locator('.art')).toHaveCSS('background-image', /token\.monk_1_1_w_prowess\.jpg\?of=key/);
+
+  await page.getByTestId('game-menu').click();
+  const credits = page.getByRole('region', { name: 'Settings' }).getByTestId('art-credits');
+  await expect(credits).toBeVisible();
+  await credits.locator('summary').click();
+  await expect(credits.locator('li')).toHaveText(['Monk Token — Red Monk artist', 'Monk Token — White Monk artist']);
+});
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`battlefield badges and inspection in ${colorScheme} at 1280×800`, async ({ page }, testInfo) => {
@@ -298,4 +370,94 @@ test('a Curse enchanting the opponent and a can\'t-attack-alone creature read on
   await expect(card(802).locator('.chip')).toContainText(["Can't attack alone"]);
   await wholeChips(page);
   await page.screenshot({ path: testInfo.outputPath('enchanting.png') });
+});
+
+test("Painter's Servant paints the battlefield until it dies", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(SETUP);
+  await expect(page.getByTestId('connection-badge')).toHaveText('connected');
+  await page.getByText('Import decklist files', { exact: true }).click();
+  await page.getByLabel('Use imported decks for the next game').check();
+  for (const [side, deck] of [
+    ['Your', "12 Mountain\n4 Painter's Servant\n4 Raging Goblin\n4 Lightning Bolt"],
+    ['Opponent', '20 Plains'],
+  ]) {
+    await page.getByLabel(`${side} deck file`, { exact: true }).setInputFiles({
+      name: `${side.toLowerCase()}.txt`, mimeType: 'text/plain', buffer: Buffer.from(deck),
+    });
+  }
+  await page.getByRole('button', { name: 'Check decklists', exact: true }).click();
+  await expect(page.getByText(/Ready — development-v1/)).toBeVisible();
+  await page.getByLabel('Deal mode').selectOption('repeat');
+  await page.getByLabel('Seed', { exact: true }).fill('0');
+  await page.getByTestId('opponent-select').selectOption('passive');
+  await page.getByRole('button', { name: 'Start game', exact: true }).first().click();
+
+  const offer = (text: string | RegExp) => page.getByTestId('action-option').filter({ hasText: text }).first();
+  const field = (name: string) => page.locator(`button.field[data-card-name="${name}"]`);
+  const primary = page.getByTestId('primary-action');
+  const stack = (name: string) => page.getByTestId('stack-entry').filter({ hasText: name });
+  const mountain = field('Mountain').first();
+  const goblin = field('Raging Goblin');
+  const servant = field("Painter's Servant");
+  const colorChip = (card: typeof mountain) => card.locator('.chip[title^="Colors:"]');
+  const inspect = page.getByTestId('card-preview');
+
+  await offer('Keep hand').click();
+  await offer('Play Mountain').click();
+  await offer('Cast Raging Goblin').click();
+  await expect(goblin).toBeVisible();
+  await expect(colorChip(field('Mountain'))).toHaveCount(0);
+  await expect(colorChip(goblin)).toHaveCount(0);
+
+  const game = page.getByTestId('game');
+  const board = page.locator('main');
+  async function playMountainOn(turn: number) {
+    for (let decision = 0; decision < 12; decision++) {
+      await expect(game).toHaveAttribute('data-live', 'true');
+      if (await game.getAttribute('data-turn') === String(turn)) break;
+      const revision = await board.getAttribute('data-frame-revision');
+      await primary.click({ timeout: 5_000 });
+      await expect(board).not.toHaveAttribute('data-frame-revision', revision!);
+    }
+    await expect(game).toHaveAttribute('data-turn', String(turn));
+    await offer('Play Mountain').click({ timeout: 5_000 });
+    await expect(offer('Play Mountain')).toHaveCount(0);
+  }
+  await playMountainOn(3);
+  await offer("Cast Painter's Servant").click();
+  await offer(/\bBlue\b/).click({ timeout: 5_000 });
+  await expect(game).toHaveAttribute('data-live', 'true');
+
+  for (const [card, label, colors] of [
+    [mountain, 'Blue', 'Blue'],
+    [goblin, 'Blue/Red', 'Blue, Red'],
+    [servant, 'Blue', 'Blue'],
+  ] as const) {
+    await expect(colorChip(card)).toHaveText(label);
+    await expect(card).toHaveAccessibleName(new RegExp(`Colors: ${colors}`));
+    await card.hover();
+    await expect(inspect).toContainText(`Colors: ${colors}`);
+  }
+  await expect(inspect).toContainText('chosen color Blue');
+  await wholeChips(page);
+
+  const boltInHand = page.locator('.ribbon-card button[data-card-name="Lightning Bolt"]').first();
+  await boltInHand.hover();
+  await expect(inspect).toContainText('Colors: Blue, Red');
+
+  // Leave red mana and another Bolt available so the response window stays open.
+  await playMountainOn(5);
+  await offer('Cast Lightning Bolt').click();
+  await offer("Target Painter's Servant").click();
+  const boltOnStack = stack('Lightning Bolt');
+  await expect(boltOnStack.getByTestId('stack-targets')).toContainText("Painter's Servant");
+  await expect(boltOnStack.getByTestId('stack-provenance')).toHaveText('colors Blue/Red');
+  await expect(primary).toContainText('Pass priority');
+  await primary.click();
+  await expect(servant).toHaveCount(0);
+  await expect(colorChip(field('Mountain'))).toHaveCount(0);
+  await expect(colorChip(goblin)).toHaveCount(0);
 });

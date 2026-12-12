@@ -79,6 +79,7 @@ struct Fact {
 pub struct PresentationSink {
     facts: Vec<Fact>,
     pub(super) land_play: Option<ObjectId>,
+    pub(super) milling: bool,
     next_id: FactId,
     /// The resolution every fact follows from until stabilization ends.
     resolution: Option<FactId>,
@@ -215,6 +216,22 @@ pub struct PresentationLine {
     pub combat: bool,
 }
 
+pub(super) enum MoveEnd {
+    Arrived,
+    Departed,
+}
+
+fn first_told<'a>(facts: impl Iterator<Item = &'a Fact>) -> Option<FactId> {
+    let mut fallback = None;
+    for fact in facts {
+        if fact.lines.iter().any(|lines| !lines.is_empty()) {
+            return Some(fact.id);
+        }
+        fallback.get_or_insert(fact.id);
+    }
+    fallback
+}
+
 impl Game {
     /// Start telling this game's facts; Academy alone turns it on.
     pub fn enable_presentation(&mut self) {
@@ -340,6 +357,14 @@ impl Game {
         };
         let lines = [PlayerId(0), PlayerId(1)].map(|_| Self::pass_line(player));
         sink.push(None, None, None, lines, false);
+    }
+
+    pub(super) fn presentation_mill_skipped(&mut self, player: PlayerId, count: u32) {
+        let Some(sink) = self.presentation.as_deref_mut() else {
+            return;
+        };
+        let lines = [PlayerId(0), PlayerId(1)].map(|_| Self::mill_skipped_line(player, count));
+        sink.push_caused(None, None, None, lines);
     }
 
     pub(crate) fn presentation_resolving(&mut self, stacked: &StackObject) {
@@ -501,45 +526,106 @@ impl Game {
         }
     }
 
+    fn death_fact(&self, event: &GameEvent) -> Option<&Fact> {
+        let GameEvent::CardMoved {
+            departed: Some(departed),
+            from: Some(ZoneType::Battlefield),
+            to: ZoneType::Graveyard,
+            ..
+        } = event
+        else {
+            return None;
+        };
+        let sink = self.presentation.as_deref()?;
+        // A finished Saga also appears in PermanentsDied, which omits
+        // sacrificed permanents from its lines.
+        if let Some(fact) = sink.facts.iter().rev().find(|fact| {
+            matches!(&fact.note, Some(Note::Event(GameEvent::PermanentSacrificed { object_id, .. })) if object_id == departed)
+        }) {
+            return Some(fact);
+        }
+        let died = self.object_event_ref(*departed)?;
+        sink.facts.iter().rev().find(|fact| {
+            matches!(&fact.note, Some(Note::Destroyed(objects) | Note::Event(GameEvent::PermanentsDied { objects })) if objects.contains(&died))
+        })
+    }
+
+    fn presentation_fact_for(&self, event: &GameEvent) -> Option<&Fact> {
+        let sink = self.presentation.as_deref()?;
+        if let Some(death) = self.death_fact(event) {
+            return Some(death);
+        }
+        sink.facts.iter().rev().find(|fact| match &fact.note {
+            Some(Note::Event(told)) => told == event,
+            Some(Note::CombatDamage { dealt, told }) => dealt == event || told == event,
+            _ => false,
+        })
+    }
+
+    pub(crate) fn presentation_simultaneous_cause<'a>(
+        &self,
+        events: impl IntoIterator<Item = &'a GameEvent>,
+    ) -> Option<FactId> {
+        self.presentation.as_ref()?;
+        first_told(
+            events
+                .into_iter()
+                .filter_map(|event| self.presentation_fact_for(event)),
+        )
+    }
+
+    /// Synthetic batches identify a move by one of its two appearances (CR 400.7).
+    pub(super) fn presentation_moved_cause(
+        &self,
+        cards: &[ObjectId],
+        end: MoveEnd,
+    ) -> Option<FactId> {
+        let sink = self.presentation.as_deref()?;
+        first_told(cards.iter().filter_map(|&card| {
+            sink.facts.iter().rev().find_map(|fact| {
+                let Some(Note::Event(
+                    event @ GameEvent::CardMoved {
+                        object_id,
+                        departed,
+                        ..
+                    },
+                )) = &fact.note
+                else {
+                    return None;
+                };
+                let id = match end {
+                    MoveEnd::Arrived => *object_id,
+                    MoveEnd::Departed => departed.unwrap_or(*object_id),
+                };
+                (id == card).then(|| self.death_fact(event).unwrap_or(fact))
+            })
+        }))
+    }
+
+    pub(crate) fn presentation_trigger_cause(&mut self, id: TriggerId, fact: FactId) {
+        if let Some(sink) = self.presentation.as_deref_mut() {
+            sink.trigger_causes.push((id, fact));
+        }
+    }
+
     /// Bind the triggers `event` added from index `from` of the pending list
     /// to the fact that told `event`. A permanent leaving the battlefield for
     /// a graveyard is told as the death that names it ("dies", CR 700.4).
     pub(crate) fn presentation_triggers(&mut self, event: &GameEvent, from: usize) {
-        if self.presentation.is_none() || self.state.pending_triggers.len() <= from {
+        if self.state.pending_triggers.len() <= from {
             return;
         }
-        let (departed_obj, died) = match event {
-            GameEvent::CardMoved {
-                departed: Some(departed),
-                from: Some(ZoneType::Battlefield),
-                to: ZoneType::Graveyard,
-                ..
-            } => (Some(*departed), self.object_event_ref(*departed)),
-            _ => (None, None),
-        };
-        let Some(sink) = self.presentation.as_deref_mut() else {
+        let Some(fact) = self.presentation_fact_for(event).map(|fact| fact.id) else {
             return;
         };
-        let found = died.and_then(|died| {
-            sink.facts.iter().rev().find(|fact| {
-                matches!(&fact.note, Some(Note::Event(GameEvent::PermanentsDied { objects })) if objects.contains(&died))
-                    || matches!(&fact.note, Some(Note::Destroyed(objects)) if objects.contains(&died))
-                    || matches!(&fact.note, Some(Note::Event(GameEvent::PermanentSacrificed { object_id, .. })) if Some(*object_id) == departed_obj)
-            })
-        });
-        let same = |fact: &&Fact| match &fact.note {
-            Some(Note::Event(told)) => told == event,
-            Some(Note::CombatDamage { dealt, told }) => dealt == event || told == event,
-            _ => false,
-        };
-        let Some(fact) = found
-            .or_else(|| sink.facts.iter().rev().find(same))
-            .map(|fact| fact.id)
-        else {
-            return;
-        };
-        for trigger in self.state.pending_triggers.iter().skip(from) {
-            sink.trigger_causes.push((trigger.id, fact));
+        if let Some(sink) = self.presentation.as_deref_mut() {
+            sink.trigger_causes.extend(
+                self.state
+                    .pending_triggers
+                    .iter()
+                    .skip(from)
+                    .map(|trigger| (trigger.id, fact)),
+            );
         }
     }
 

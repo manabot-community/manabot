@@ -41,7 +41,9 @@ URL = "https://mtgjson.com/api/v5/{}.json.gz"
 
 # set -> (paper booster, Arena booster) names in MTGJSON.
 BOOSTERS = {
+    "ecl": ("play", "play-arena"),
     "eoe": ("play", "play-arena"),
+    "dft": ("play", "play-arena"),
     "fdn": ("play", "play-arena"),
     "fin": ("play", "play-arena"),
     "fra": ("play", "play-arena"),
@@ -52,6 +54,7 @@ BOOSTERS = {
     "tdm": ("play", "play-arena"),
     "tla": ("play", "play-arena"),
     "tmt": ("play", "play-arena"),
+    "trk": ("play", "play"),
     "vow": ("draft", "arena"),
 }
 
@@ -68,12 +71,14 @@ FIN_CID_WEIGHT = {"Cid, Timeless Artificer": "Chocobo Racetrack"}
 # MTGJSON flags `balanceColors` only on VOW's commons, but in every Arena
 # Premier Draft the unopened packs' commons cover all five colors
 # (tests/fixtures/collation/17lands_p1p1_sample.json, 10,000 packs per set).
-# Without the flag the five-color share of opened packs was fdn 27%, fin 20%,
+# Without the flag the five-color share of opened packs was dft 21%, fdn 27%, fin 20%,
 # fra 28%, hob 41%, tla 37% against 17Lands 100%, 100%, 99.4%, 100%, 100%.
 # `fra` and `hob` have one MTGJSON booster for both products, so it stays one.
 OVERRIDES: dict[tuple[str, str, str], dict] = {
     (code, label, "common"): {"balance_colors": True}
     for code, label in [
+        ("dft", "arena"),
+        ("ecl", "arena"),
         ("eoe", "arena"),
         ("fdn", "arena"),
         ("fin", "arena"),
@@ -82,6 +87,8 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("fra", "arena"),
         ("hob", "paper"),
         ("hob", "arena"),
+        ("trk", "paper"),
+        ("trk", "arena"),
         # Without it 26% of opened msh packs had all five colors in their
         # commons; all 68,632 unopened MSH packs did.
         ("msh", "arena"),

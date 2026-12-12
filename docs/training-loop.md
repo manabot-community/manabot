@@ -638,8 +638,8 @@ study.
 ### Closed-deck target generation
 
 A decision qualifies when at least two actions survive `teacher.prior_floor` and
-the largest prior is below 0.98. The loop samples it with
-`search_probability`, then applies `teacher.gate` before snapshotting.
+the largest prior is below 0.98. The loop selects it with
+`search_probability`, then applies `teacher.gate` before sampling search worlds.
 For example, `"no_mana_payment"` skips payment decisions. The loop reads one
 decision observation per selected root when it needs a gate classification or
 a turn cutoff. `throughput/search_skip_rate` measures sampling skips among
@@ -699,8 +699,9 @@ counts and timings only.
 With `hybrid_rl_steps=k > 0`, each search generation alternates with `k`
 canonical self-play updates on the same Adam. Only the RL updates train the
 critic head. If ExIt takes the first optimizer step, it ramps the learning rate
-over at most `warmup_updates` minibatches. Subsequent hybrid steps share the
-warmed optimizer.
+over `ceil(warmup_transitions / minibatch_rows)` minibatches (or deprecated
+`warmup_updates` minibatches when set), bounded by the generation's minibatches.
+Subsequent hybrid steps share the warmed optimizer.
 
 ### Active-time stopping, fallbacks and accounting
 

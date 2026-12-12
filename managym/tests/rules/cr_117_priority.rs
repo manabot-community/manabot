@@ -525,3 +525,37 @@ fn cr_510_3_and_4_active_player_gets_priority_after_each_damage_step() {
         assert_priority(&s, 0, 0);
     }
 }
+
+#[test]
+fn nonactive_storm_copies_keep_target_order_then_active_player_gets_priority() {
+    use crate::support::play::settle;
+
+    // Brain Freeze can be cast on the opponent's turn. Distinguish the two
+    // copies by target so reversing their stack order is observable.
+    let mut s = response_priority_setup(&["Dark Ritual", "Brain Freeze"]);
+    for _ in 0..2 {
+        cast(&mut s, "Dark Ritual");
+        settle(&mut s);
+    }
+    let freeze = force_new_card_in_hand(&mut s, 1, "Brain Freeze");
+    s.pass_priority();
+    cast_card(&mut s, freeze);
+    let active = Target::Player(PlayerId(0));
+    let caster = Target::Player(PlayerId(1));
+    assert!(s.choose_target(active));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(s.choose_target(caster));
+    // Keep the original target on the second copy.
+    choose(
+        &mut s,
+        |action| matches!(action, Action::Decline { player } if *player == PlayerId(1)),
+    );
+    assert_priority(&s, 0, 0);
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 3);
+    for (item, target) in stack.iter().zip([active, caster, active]) {
+        assert!(matches!(item, StackObject::Spell(spell) if spell.controller == PlayerId(1)));
+        assert_eq!(item.targets(), &[target]);
+    }
+}

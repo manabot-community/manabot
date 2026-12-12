@@ -44,6 +44,24 @@ fn held_skip(record: &ContinuousEffect, player: PlayerId, what: Skipped) -> bool
         .any(|you| record.affects_player(you) && is_skip(record, you, player, what))
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum ActivationLock {
+    #[default]
+    None,
+    Nonmana,
+    All,
+}
+
+impl ActivationLock {
+    fn from_rule(rule: &Modification) -> Self {
+        match rule {
+            Modification::CantCastOrActivate => Self::All,
+            Modification::CantCastOrActivateNonmana => Self::Nonmana,
+            _ => Self::None,
+        }
+    }
+}
+
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
     /// fixed at resolution (CR 611.2c) shares that timestamp.
@@ -78,13 +96,18 @@ impl Game {
         };
         let effect_source = source_object.or(source);
         let source_object = match duration {
-            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+            EffectDuration::WhileYouControlSource
+            | EffectDuration::WhileSourceOnBattlefield
+            | EffectDuration::WhileSourceTapped => {
                 let Some(permanent) = source_object.and_then(present_permanent) else {
                     return;
                 };
                 if duration == EffectDuration::WhileYouControlSource
                     && permanent.controller != controller
                 {
+                    return;
+                }
+                if duration == EffectDuration::WhileSourceTapped && !permanent.tapped {
                     return;
                 }
                 source_object
@@ -371,6 +394,7 @@ impl Game {
                     | ReplacementEffect::GraveyardInstead {
                         what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                         to: ReplacementZone::Exile,
+                        counter: None,
                     }))
             })
     }
@@ -562,6 +586,54 @@ impl Game {
             .collect()
     }
 
+    /// Whether a granted "hexproof from [quality]" shields `player` from
+    /// this source (CR 702.11d). The caller asks only for opponents' sources.
+    pub(super) fn player_hexproof_from(&self, player: PlayerId, source: &TargetingSource) -> bool {
+        self.player_effects(player).any(|effect| {
+            matches!(&effect.modification, Modification::GrantStatic(ability)
+                if matches!(**ability, StaticAbility::HexproofFrom(quality)
+                    if source.matches(quality)))
+        })
+    }
+
+    pub(super) fn activation_lock(
+        &self,
+        player: PlayerId,
+        board: Option<&super::statics::LayerBoard>,
+    ) -> ActivationLock {
+        let mut lock = self
+            .player_effects(player)
+            .map(|effect| ActivationLock::from_rule(&effect.modification))
+            .max()
+            .unwrap_or_default();
+        if lock == ActivationLock::All {
+            return lock;
+        }
+        let held;
+        let board = match board {
+            Some(board) => board,
+            None if self
+                .with_layer_board(|board| board.player_modifications[player.0].is_empty()) =>
+            {
+                return lock
+            }
+            None => {
+                held = self.layer_board();
+                &held
+            }
+        };
+        for rule in &board.player_modifications[player.0] {
+            let candidate = ActivationLock::from_rule(&rule.modification);
+            if candidate > lock && rule.applies(self) {
+                lock = candidate;
+                if lock == ActivationLock::All {
+                    break;
+                }
+            }
+        }
+        lock
+    }
+
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
         self.player_effects(player)
             .any(|effect| &effect.modification == modification)
@@ -634,7 +706,9 @@ impl Game {
         // CR 702.26f: a "for as long as" duration can't see a phased-out
         // object. The duration ends rather than resuming at phase-in.
         self.end_effects(|effect| match effect.duration {
-            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+            EffectDuration::WhileYouControlSource
+            | EffectDuration::WhileSourceOnBattlefield
+            | EffectDuration::WhileSourceTapped => {
                 effect.source_object.is_some_and(|id| objects.contains(&id))
             }
             EffectDuration::WhileAffectedHasCounter(_) => {
@@ -685,12 +759,30 @@ impl Game {
         set
     }
 
+    /// CR 702.26, 101.2: a phased-in permanent says permanents can't phase in.
+    /// Only asked while something is phased out.
+    fn phasing_in_is_prevented(&self) -> bool {
+        if !self.may_have_restriction(Restriction::CantPhaseIn) {
+            return false;
+        }
+        self.state
+            .permanents
+            .iter()
+            .enumerate()
+            .any(|(slot, permanent)| {
+                permanent
+                    .as_ref()
+                    .is_some_and(|permanent| !permanent.phased_out)
+                    && self.has_restriction(PermanentId(slot), Restriction::CantPhaseIn)
+            })
+    }
+
     /// CR 702.26a: as `player`'s untap step begins, the permanents they
     /// control that phased out directly phase in, and with each one
     /// whatever phased out attached to it. Phasing in is no zone change: no
     /// trigger sees it, and counters and attachments stay (CR 702.26d).
     pub(crate) fn phase_in(&mut self, player: PlayerId) {
-        if !self.state.any_phased_out() {
+        if !self.state.any_phased_out() || self.phasing_in_is_prevented() {
             return;
         }
         let phased: Vec<(PermanentId, ObjectId, PlayerId, Option<ObjectId>)> = self
@@ -823,6 +915,7 @@ impl Game {
                     effect.duration,
                     EffectDuration::WhileYouControlSource
                         | EffectDuration::WhileSourceOnBattlefield
+                        | EffectDuration::WhileSourceTapped
                 ) && effect.source_object == Some(object))
         });
     }

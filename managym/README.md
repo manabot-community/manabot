@@ -470,7 +470,9 @@ not a set of revealed physical cards. Exact library positions are retained
 per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
 A face-down permanent reveals its printing when it leaves the battlefield or
-the game ends. A bounce adds one known copy to its owner's hand.
+the game ends, and a face-down spell when it leaves the stack without
+resolving. A bounce adds one known copy to its owner's hand. A sampled world
+backs a card that was cast face down only with a morph card.
 [Face-down reveals](../docs/engine.md#recent-events-and-hidden-zone-moves)
 
 Private moves discard uncertain locations and both world samplers preserve the
@@ -486,7 +488,7 @@ not by direct calls to resolution helpers.
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --workspace --all-targets --all-features
 cargo test
 ```
 
@@ -1309,7 +1311,7 @@ layers:
 
 - **`alternative_costs: Vec<AlternativeCost>` (CR 118.9)** — mutually exclusive
   replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Sneak`,
-  `WebSlinging`, `Cleave`), plus battlefield grants via
+  `WebSlinging`, `Cleave`, `Overload`), plus battlefield grants via
   `StaticAbility::SpellsHaveAlternative`. For example, Force of Negation uses
   `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
   `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
@@ -1329,13 +1331,13 @@ waiver records `CastAlternative::Free`, still asks kicker (`kicked = true`,
 total `{R}`, CR 118.9d), and never offers a second alternative such as cleave,
 web-slinging, or sneak on spells that have one (CR 118.9a). `CastChoices`
 enforces that exclusivity with one `alternative: Option<CastAlternative>` field
-(`Free`, `Permission`, `Warp`, `Cleave`, `Cost(usize)`), written only through
+(`Free`, `Permission`, `Warp`, `Cost(usize)`, `TextSwap(Cleave | Overload)`), written only through
 `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). `PendingChoice::CastCostChoice`
 advances through `CastChoiceStep::Alternative(usize)` over that list (skipping
-closed, unpayable, and face-bound `Cleave` entries; web-slinging prices ordered
+closed, unpayable, and face-bound `Cleave` and `Overload` entries; web-slinging prices ordered
 first) — accepting any alternative skips all remaining alternatives and moves
 straight to `CastChoiceStep::Additional`, while declining moves to the next
 alternative and then to additional costs over the base mana cost.
@@ -2012,7 +2014,7 @@ ancestry and inspection permissions.
 ### Indistinguishable objects
 
 When several legal actions in one decision differ only in which of several
-game-indistinguishable objects they name, the engine offers one action for the
+interchangeable objects they name, the engine offers one action for the
 class and keeps the first in its existing emission order. Every consumer —
 policies, search, Python callers and Academy — sees the shorter action space:
 
@@ -2046,6 +2048,13 @@ policies, search, Python callers and Academy — sees the shorter action space:
   in a player's decklist (even while still in hand) or when the opposing
   decklist is closed.
 
+Action and target folding use the chooser’s view of draw history. For example,
+a Duress caster who cannot see which copy was drawn gets one offer for two
+copies of the same spell in the revealed hand. Selecting either copy discards the first in emission
+order. With a draw-history reader such as Sylvan Library, the owner and anyone
+controlling the owner get separate offers for held and drawn copies. The rules
+query `Game::interchangeable` also distinguishes them.
+
 Two objects in the same zone (or outside-game sideboard entries for
 `LearnTakeLesson`) are interchangeable when all of the following hold:
 
@@ -2060,7 +2069,7 @@ Two objects in the same zone (or outside-game sideboard entries for
 - **No match-pool reader for differing turn history.** Per-object turn-history
   fields on `Permanent` and `TurnState` — tapped this turn, dealt or taken
   damage this turn, counters put this turn, attacks, crewing, turn of entry,
-  damage pairs, combat-hit sources, graveyard arrivals, and discards —
+  damage pairs, combat-hit sources, graveyard arrivals, discards, and draws —
   distinguish two otherwise identical objects only when a card in the match's
   card pool can read that fact. The pool covers both rosters, sideboards, and
   definitions they can create (named tokens, back faces, and meld results), so
@@ -2130,13 +2139,21 @@ different follow-ups may need incompatible spending remainders: the score is
 not a count of playable cards or a global optimum. Single-use abilities with
 the paid cost are excluded, including another source's equal-cost ability.
 
-Further ties prefer basic lands, other lands, lands with activated abilities,
-other permanents, then creatures; within those tiers, colorless output is
-preferred. The class search stops after 1024 arithmetic checks and keeps a
-payable candidate. Payments with saved obligations only receive surplus
-pruning. If fixed sources cannot pay, the planner may also select the color
-of a simple tap activation such as Kyoshi Village and removes surplus taps
-(keeping creatures, utility lands and dual lands untapped ahead of basics).
+Ties among fixed sources favor basic lands, other lands, utility lands, other
+permanents, then creatures. Within each tier, colorless output comes first.
+A land whose only battlefield activation taps for fixed, unrestricted mana
+with no extra cost or effect keeps its basic or nonbasic tier. For example,
+Magus of the Moon puts Dark Depths in the ordinary nonbasic tier (applied in
+engine choice-tap surplus pruning and built-in heuristic fixed taps; engine
+fixed-source selection currently reads `mana_abilities` only). A second
+mana option or any other battlefield activation puts a noncreature land in
+the utility tier.
+
+The class search stops after 1024 arithmetic checks and keeps a payable
+candidate. Payments with saved obligations only receive surplus pruning.
+If fixed sources cannot pay, the planner can choose the output of a simple
+tap activation such as Kyoshi Village and use the same tiers to prune
+surplus taps.
 The preview shows that source and its output. In manual payment mode, sacrifices, life payments and abilities with other
 effects remain explicit payment choices. Native spending choices determine
 the exact mana receipt. Source preference has no setting.
@@ -2311,6 +2328,11 @@ Warrior's Blades offers each creature its controller can afford to equip
 after reading that creature's +1/+1 counters. Twinned Vision's printed
 flashback route requires both the stated mana and a discard.
 
+Choosing a counter reserves it until payment commits. H.M.S. Bounty keeps
+all eight charge counters and stays a creature while Lieutenant Commander Data
+chooses counters. See [counter-removal costs](../docs/engine.md#counter-removal-costs)
+for mana abilities and composite payments.
+
 ### Mana taps at priority and during payment
 
 The seat chooses when to offer mana abilities at priority, including sources
@@ -2424,18 +2446,23 @@ from another offer set raises `managym.AgentError` and returns no plan.
 | `not_applicable` | The action has no automatic payment to preview. This includes choosing which floating mana to spend, paying 2 life for a pip, and activating a mana ability (whether it has a color choice or its own fee). |
 
 The preview reads the cost as the payment owes it (`Payment.owed`). While a
-sacrifice, discard, exile or forage is still the payer's to choose, the state
-is `needs_choice`; once those are paid and only mana is owed, the plan is
-exact. The preview is a forecast only: what is committed to the cost is a fact
-of the pending decision, `decision_context.paid`, one phrase per object in the
-order committed ("Gray Ogre will tap when you finish") with the current
-object. Same-name reserved creatures include the board number from that object
-reference. It is there at every payment step, including one with no Pay offer. A
-chosen sacrifice or return-to-hand permanent leaves as the payment completes, so
-until then its phrase is "Gray Ogre, sacrificed when the payment completes" or
-"Gray Ogre, returned to its owner's hand when the payment completes". A
-waterbend paid as an
-effect resolves lists its taps the same way. A cost with Phyrexian pips, `PayLifeForMana` substitution, convoke, improvise
+sacrifice, discard, exile, forage or counter removal is still the payer's to
+choose, the state is `needs_choice`; once those are paid and only mana is owed,
+the plan is exact. The preview is a forecast only: what is committed to the
+cost is a fact of the pending decision, `decision_context.paid`, one phrase per
+contribution in the order committed ("Gray Ogre will tap when you finish") with
+the current object. Same-name reserved creatures include the board number from
+that object reference. It is there at every payment step, including one with no
+Pay offer. A chosen sacrifice or return-to-hand permanent leaves as the payment
+completes, so until then its phrase is "Gray Ogre, sacrificed when the payment
+completes" or "Gray Ogre, returned to its owner's hand when the payment
+completes". A reserved counter removal names its counter kind the same way:
+"H.M.S. Bounty, Unlikely Timeship, charge counter removed when the payment
+completes" while pending, and "removed a charge counter from H.M.S. Bounty,
+Unlikely Timeship" once committed. When a permanent contributes more than one
+entry, Academy's board card joins its phrases with `"; "` while the rail lists
+each entry in order. A waterbend paid as an effect resolves lists its taps the
+same way. A cost with Phyrexian pips, `PayLifeForMana` substitution, convoke, improvise
 or delve previews its mana route like any other: automatic payment pays mana
 with mana and never spends life or picks a creature, artifact or card. When
 mana alone cannot pay, the state is `needs_choice` until the payer's own life
@@ -2583,11 +2610,16 @@ Supported `Decision` kinds and grouped activation thresholds:
 
 ### Resolution choices
 
-Resolution-time pick-one choices (CR 608.2d, such as choosing a zone to search
-or optional "you may" branches) and choice-of-output mana abilities (CR 605.3b)
-use `Effect::ChooseOne` and suspend on `Decision::ChooseOption` (distinct from
+Single-branch optional "you may" instructions use `Effect::May`, and
+multi-branch resolution-time pick-one choices (CR 608.2d, such as choosing a
+zone to search or a free "you may X; if you don't, Y" choice) and
+choice-of-output mana abilities (CR 605.3b) use
+`Effect::ChooseOne`. Both suspend on `Decision::ChooseOption` (distinct from
 announced CR 700.2 modes on `Program::Modes`, while keeping the wire action
-`Action::ChooseMode` / `ActionSpaceKind::Modal`).
+`Action::ChooseMode` / `ActionSpaceKind::Modal`), emitting stage
+`"optional_effect"` for binary take-or-decline choices and `"resolution_mode"`
+for multi-branch choices. `Effect::OptionalPayment` is reserved for nonzero
+costs (`{0}` mana costs are rejected by `--test catalog`).
 
 Proliferate offers each permanent and player with counters and a finish action.
 Finishing puts one counter of each existing kind on every chosen recipient as

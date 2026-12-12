@@ -222,8 +222,14 @@ impl Serialize for CardJson<'_> {
         if let Some(chosen) = &value.chosen_creature_type {
             map.serialize_entry("chosen_creature_type", chosen)?;
         }
+        if let Some(colors) = &value.colors {
+            map.serialize_entry("colors", colors)?;
+        }
         if value.discarded_this_turn {
             map.serialize_entry("discarded_this_turn", &true)?;
+        }
+        if value.drawn_this_turn {
+            map.serialize_entry("drawn_this_turn", &true)?;
         }
         if value.face_down {
             map.serialize_entry("face_down", &true)?;
@@ -430,6 +436,9 @@ impl Serialize for StackObjectJson<'_> {
         }
         if let Some(name) = &value.chosen_creature_type {
             map.serialize_entry("chosen_creature_type", name)?;
+        }
+        if let Some(colors) = &value.colors {
+            map.serialize_entry("colors", colors)?;
         }
         if value.flashback {
             map.serialize_entry("flashback", &true)?;
@@ -1000,12 +1009,16 @@ pub(super) struct WireCardData {
     /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).
     #[serde(default)]
     pub discarded_this_turn: bool,
+    #[serde(default)]
+    pub drawn_this_turn: bool,
     /// Counters on the card off the battlefield, by kind name.
     #[serde(default)]
     pub counters: BTreeMap<String, i32>,
     /// The creature type an emblem was created with.
     #[serde(default)]
     pub chosen_creature_type: Option<String>,
+    #[serde(default)]
+    pub colors: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1119,6 +1132,8 @@ pub(super) struct WirePermanentData {
     pub hexproof_from: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub protection_from: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub landwalk: Vec<String>,
     /// Face down (CR 708.2); omitted when face up.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
@@ -1223,6 +1238,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub chosen_creature_type: Option<String>,
     #[serde(default)]
+    pub colors: Option<Vec<String>>,
+    #[serde(default)]
     pub cast_from_graveyard: bool,
     /// A spell's card record (zone stack, with its announced X); absent for
     /// abilities and in historical captures, whose card lists held spells.
@@ -1248,8 +1265,10 @@ impl From<WireCardData> for CardData {
             from_battlefield_this_turn: w.from_battlefield_this_turn,
             put_into_graveyard_this_turn: w.put_into_graveyard_this_turn,
             discarded_this_turn: w.discarded_this_turn,
+            drawn_this_turn: w.drawn_this_turn,
             counters: w.counters,
             chosen_creature_type: w.chosen_creature_type,
+            colors: w.colors,
             characteristics: CharacteristicsData {
                 name: w.name,
                 text_box: w.text_box,
@@ -1317,8 +1336,10 @@ impl From<WirePermanentData> for PermanentData {
             attacked_permanent: w.attacked_permanent,
             abilities_lost: w.abilities_lost,
             remaining_activated_abilities: w.remaining_activated_abilities,
+            remaining_activations: Vec::new(),
             hexproof_from: w.hexproof_from,
             protection_from: w.protection_from,
+            landwalk: w.landwalk,
             face_down: w.face_down,
             combat_damage_to_players: w.combat_damage_to_players,
             damaged_permanents: w.damaged_permanents,
@@ -1365,8 +1386,10 @@ impl PermanentData {
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
+            drawn_this_turn: false,
             counters: BTreeMap::new(),
             chosen_creature_type: None,
+            colors: None,
             characteristics: self.characteristics.clone(),
         })
     }
@@ -1419,6 +1442,7 @@ impl Serialize for PermanentData {
             remaining_activated_abilities: self.remaining_activated_abilities.clone(),
             hexproof_from: self.hexproof_from.clone(),
             protection_from: self.protection_from.clone(),
+            landwalk: self.landwalk.clone(),
             face_down: self.face_down,
             combat_damage_to_players: self.combat_damage_to_players.clone(),
             damaged_permanents: self.damaged_permanents.clone(),
@@ -1469,6 +1493,7 @@ impl From<WireStackObjectData> for StackObjectData {
             from_prepared: w.from_prepared,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,
+            colors: w.colors,
             spell: w.card.map(|mut card| {
                 card.characteristics.mana_cost.x = w.x_symbols;
                 let spell = SpellData::from_legacy_card(card, w.x);
@@ -1512,8 +1537,10 @@ impl SpellData {
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
+            drawn_this_turn: false,
             counters: BTreeMap::new(),
             chosen_creature_type: None,
+            colors: None,
             characteristics: self.characteristics.clone(),
         }
     }

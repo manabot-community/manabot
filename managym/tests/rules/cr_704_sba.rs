@@ -514,6 +514,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }]),
@@ -877,4 +878,20 @@ fn cr_704_5g_lethal_damage_death_can_be_replaced() {
     s.pass_priority();
 
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn cr_704_5c_ten_or_more_poison_counters_lose_the_game() {
+    for poison in [9, 10, 11] {
+        let mut s = five_color_unfunded_setup(&[]);
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Poison, poison);
+        s.pass_priority();
+        assert_eq!(s.game().is_game_over(), poison >= 10);
+        if poison >= 10 {
+            s.assert_winner(1);
+            assert_eq!(s.game().state.loss(0).unwrap().reason(), Some("poison"));
+        }
+    }
 }

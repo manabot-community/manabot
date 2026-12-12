@@ -54,7 +54,6 @@ from manabot.infra.identity import StrictModel
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.game_input import (
     PolicySpace,
-    decision_settings,
     game_input,
     rollout_format,
 )
@@ -535,8 +534,8 @@ def play_search_leg(
     leg_deadline = started + spec.game_seconds
     if heuristic is not None:
         heuristic.reset()
-    layout = rollout_format(space)
-    overflow = decision_settings(space).action_overflow
+    layout = rollout_format(inputs.v11 or space)
+    overflow = inputs.settings.action_overflow
     with closing(
         ScalarCapture(
             spec.deal, games_path=record, failure_directory=record.parent, **options

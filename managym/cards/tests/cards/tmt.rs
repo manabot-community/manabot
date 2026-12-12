@@ -2987,7 +2987,9 @@ fn quintessential_katana_follows_an_entering_ninja_when_accepted() {
         s.set_player_mana_pool(0, "4W");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, jennika);
-        settle_choosing(&mut s, accept);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, usize::from(!accept));
+        settle(&mut s);
         let jennika = s.battlefield_permanents_named(0, "Jennika, Bad Apple Big Sister")[0];
         let attached = s.game().state.permanents[katana]
             .as_ref()
@@ -6496,8 +6498,8 @@ fn kitsune_exchanges_control_of_creatures_controlled_by_different_players() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(giant)));
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), [ogre]);
     assert_eq!(s.battlefield_permanents_named(0, "Hill Giant"), [giant]);

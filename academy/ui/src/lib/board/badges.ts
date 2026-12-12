@@ -70,6 +70,9 @@ const recordStatuses: Record<string, string> = {
   ExileIfWouldLeave: 'Exile if it would leave',
 };
 
+const colorCodes = new Map([['White', 'W'], ['Blue', 'U'], ['Black', 'B'], ['Red', 'R'], ['Green', 'G']]);
+const colorModifications = new Set(['SetColors', 'AddColors', 'SetChosenColor', 'AddChosenColor']);
+
 function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
   const effects = p.effects ?? [];
   const fromRecord = (timestamp: number | undefined): string => {
@@ -182,6 +185,17 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   for (const name of p.designations ?? []) {
     badges.push({ kind: 'status', label: name.charAt(0).toUpperCase() + name.slice(1) });
   }
+  if (p.colors != null) {
+    const colors = p.colors;
+    const sources = new Set(effects.filter(e => colorModifications.has(e.modification)).map(effectLabel));
+    badges.push({
+      kind: 'status',
+      label: colors.join('/') || 'Colorless',
+      shortLabel: colors.length > 1 ? colors.map(color => colorCodes.get(color) ?? color).join('/') : undefined,
+      detail: colors.length ? `Colors: ${colors.join(', ')}` : 'Colorless',
+      source: [...sources].join(' · ') || undefined,
+    });
+  }
   if (p.power_up_activations) badges.push({ kind: 'status', label: p.power_up_activations === 1 ? 'Powered up' : `Powered up ×${p.power_up_activations}` });
   if (p.first_strike_participant) badges.push({ kind: 'status', label: 'Struck first', detail: 'first-strike participant' });
   const counters = { '+1/+1': p.plus1_counters, ...p.counters };
@@ -196,6 +210,7 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     p.tapped ? 'Tapped' : 'Untapped',
     ...(p.hexproof_from ?? []).map(quality => `hexproof from ${sourceQuality(quality)}`),
     ...(p.protection_from ?? []).map(quality => `protection from ${sourceQuality(quality)}`),
+    ...(p.landwalk ?? []),
     p.blocked && 'blocked',
     p.entry_controller_id !== undefined && p.entry_controller_id !== p.controller_id
       && `entered under ${enteredUnder ?? `player #${p.entry_controller_id}'s`} control`,

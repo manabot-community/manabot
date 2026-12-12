@@ -7644,12 +7644,12 @@ fn result_requiem_monolith_turns_damage_into_cards() {
     activate(&mut s, monolith, 0);
     cost_target(&mut s, giant);
     for _ in 0..20 {
-        if has_action(&s, |a| matches!(a, Action::PayCost { .. })) {
+        if has_action(&s, |a| matches!(a, Action::ChooseMode { mode: 0, .. })) {
             break;
         }
         s.step_action(0);
     }
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(hand_size(&s, 0), held + 1);
     assert_eq!(life(&s, 0), 19);
@@ -7663,17 +7663,14 @@ fn result_terrapact_intimidator_lets_the_opponent_choose() {
         for _ in 0..20 {
             if s.action_space().kind == ActionSpaceKind::ChooseTarget {
                 assert!(s.choose_target(Target::Player(PlayerId(1))));
-            } else if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+            } else if s.action_space().kind == ActionSpaceKind::Modal {
                 break;
             } else {
                 s.step_action(0);
             }
         }
-        if accepts {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        crate::support::play::choose_mode(&mut s, usize::from(!accepts));
         settle(&mut s);
         let kavu = s.battlefield_permanents_named(0, "Terrapact Intimidator")[0];
         assert_eq!(named(&s, 0, "Lander Token"), if accepts { 2 } else { 0 });
@@ -9151,12 +9148,12 @@ fn ruling_requiem_monolith_triggers_on_lethal_damage() {
     activate(&mut s, monolith, 0);
     cost_target(&mut s, ogre);
     for _ in 0..20 {
-        if has_action(&s, |a| matches!(a, Action::PayCost { .. })) {
+        if has_action(&s, |a| matches!(a, Action::ChooseMode { mode: 0, .. })) {
             break;
         }
         s.step_action(0);
     }
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
     settle(&mut s);
     let held = hand_size(&s, 0);
     result_cast(&mut s, "Lightning Bolt", "R");
@@ -9178,12 +9175,12 @@ fn ruling_requiem_monolith_triggers_once_for_the_total() {
     activate(&mut s, monolith, 0);
     cost_target(&mut s, wurm);
     for _ in 0..20 {
-        if has_action(&s, |a| matches!(a, Action::PayCost { .. })) {
+        if has_action(&s, |a| matches!(a, Action::ChooseMode { mode: 0, .. })) {
             break;
         }
         s.step_action(0);
     }
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
     settle(&mut s);
     let held = hand_size(&s, 0);
     clear_summoning_sickness(&mut s, wurm);
@@ -10958,7 +10955,7 @@ fn sami_and_vaultguard_need_two_tapped_creatures() {
                         s.pass_priority()
                     }
                     Space::Priority => break,
-                    _ => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+                    _ => choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. })),
                 }
             }
             assert_eq!(hand(&s, 0).len(), 2, "had {cards}");
@@ -11036,7 +11033,7 @@ fn vaultguard_trooper_declines_and_rechecks_on_resolution() {
         s.pass_priority();
         s.pass_priority();
         if !untap {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), cards);

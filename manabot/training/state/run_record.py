@@ -342,6 +342,7 @@ def write_run_record(
     horizon = None
     if isinstance(learning, Learning):
         horizon = learning.horizon
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
     elif learning.iteration_schedule is not None:
         horizon = learning.iteration_schedule.steps
     source = checkpoint_source()

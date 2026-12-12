@@ -48,6 +48,7 @@ from manabot.training.learning import (
     DampedPolicyLearning,
     IterationSchedule,
     Kickstart,
+    LearnerDecisionSchedule,
     Learning,
 )
 from manabot.training.loops import self_play as loop
@@ -64,6 +65,7 @@ from manabot.training.state import policy_sources, run_record, training_setup
 from manabot.training.state.learner_checkpoint import AdmittedLearner
 from manabot.training.state.policy_sources import learner_digest
 from managym import WORLD_SETUP, Deck
+from tests.fixtures.self_play import train
 from tests.fixtures.training_records import recording
 
 SEED = 197
@@ -79,6 +81,18 @@ def record_settings(
             "transitions": 4,
         }
     )
+
+
+def test_decision_horizon_stays_out_of_update_horizon(tmp_path: Path) -> None:
+    schedule = LearnerDecisionSchedule(transitions=16_000)
+    settings = record_settings(
+        DampedPolicyLearning(gradient="damped_policy", decision_schedule=schedule)
+    )
+    train(tmp_path, settings, updates=1)
+    attempt = tmp_path / "out/runs/test/portable/_training/attempts/0.json"
+    record = json.loads(attempt.read_bytes())
+    assert record["horizon"] is None
+    assert record["settings"]["learning"]["decision_schedule"] == schedule.model_dump()
 
 
 @pytest.mark.parametrize("implicit_clocks", [False, True])

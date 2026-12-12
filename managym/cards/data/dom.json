@@ -121,6 +121,36 @@
     "text_box": "Kicker {2} (You may pay an additional {2} as you cast this spell.)\nSearch your library for a basic land card, put it onto the battlefield, then shuffle. If this spell was kicked, instead search your library for two basic land cards, put them onto the battlefield, then shuffle."
   },
   {
+    "key": "dom.jhoira_weatherlight_captain",
+    "scryfall_id": "73cf8c6b-1322-4bc5-a604-6e372607fae4",
+    "name": "Jhoira, Weatherlight Captain",
+    "mana_cost": "{2}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {
+              "any_of": [
+                {"card_type": "Artifact"},
+                {"supertype": "Legendary"},
+                {"subtype": "Saga"}
+              ]
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a historic spell, draw a card. (Artifacts, legendaries, and Sagas are historic.)"
+  },
+  {
     "key": "dom.knight_of_grace",
     "scryfall_id": "7bbbddc0-f8b3-4255-bd82-d50f829ca009",
     "name": "Knight of Grace",

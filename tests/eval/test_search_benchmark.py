@@ -28,6 +28,7 @@ from experiments import search_ladder, search_u1868_meta
 from experiments.eval_throughput import checkpoint_ref
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match as EngineMatch
+from manabot.env.observation import ObservationSpace
 from manabot.eval import search_benchmark as search
 from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PARTICIPANTS, pairing_legs
@@ -1825,6 +1826,7 @@ def test_search_deadline_names_binding_clock(
     pin = checkpoint_ref(checkpoint, "test")
     resident = resident_policies("cpu").forward(pin, "float32")
     space = require_v11_space(resident.inputs.space)
+    space = ObservationSpace(space.config.model_copy(update={"max_relations": 256}))
     deployment = search.SearchDeployment("test", pin, "float32", "cpu")
     (job,) = search.search_eval_jobs(
         deployment=deployment,
@@ -1846,6 +1848,8 @@ def test_search_deadline_names_binding_clock(
     monkeypatch.setattr(search, "perf_counter", lambda: next(readings))
 
     def late(ctx: search.DecisionContext, arm: search.SearchArm) -> search.SearchChoice:
+        assert isinstance(ctx.layout, managym.ObservationLayout)
+        assert ctx.layout.limits.relations == 1024
         ctx.check_deadline()
         raise AssertionError("expected the deadline to bind")
 

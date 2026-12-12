@@ -688,9 +688,8 @@
               "player": "TriggeringPlayer",
               "effects": [
                 {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [
+                  "effect": "May",
+                  "effects": [
                     {
                       "effect": "PutCounters",
                       "on": "This",
@@ -2711,9 +2710,7 @@
             "per": "Batch",
             "attackers": "Any"
           },
-          "program": [
-            {"effect": "ChooseOne", "options": [[{"effect": "MillCards", "count": 1}], []]}
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 1}]}]
         }
       }
     ],
@@ -3011,9 +3008,8 @@
               "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
               "effects": [
                 {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [
+                  "effect": "May",
+                  "effects": [
                     {"effect": "ExchangeLifeTotals", "with": "Target"},
                     {"effect": "DrawCards", "count": "LifeLostThisWay"}
                   ]
@@ -6205,18 +6201,15 @@
           "condition": {"when": "Casts", "who": "You", "predicate": {"min_mana_value": 4}},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
-                  {
-                    "effect": "GrantPlay",
-                    "what": "Moved",
-                    "until": "UntilAnotherExiledWithSource",
-                    "terms": {"play_lands": true}
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "UntilAnotherExiledWithSource",
+                  "terms": {"play_lands": true}
+                }
               ]
             }
           ]

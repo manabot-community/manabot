@@ -1009,15 +1009,31 @@ impl Game {
     }
 
     pub(crate) fn eligible_attackers(&self, player: PlayerId) -> Vec<PermanentId> {
+        if !self.player_can_attack(player) {
+            return Vec::new();
+        }
         self.iter_battlefield_permanents(player)
-            .filter(|&permanent_id| self.permanent_can_attack(permanent_id))
+            .filter(|&id| self.creature_can_attack(id))
             .collect()
+    }
+
+    fn player_can_attack(&self, player: PlayerId) -> bool {
+        !self.player_has(
+            player,
+            &crate::state::effect::Modification::Restriction(Restriction::CantAttack),
+        )
+    }
+
+    fn permanent_can_attack(&self, id: PermanentId) -> bool {
+        self.state.permanents[id].as_ref().is_some_and(|permanent| {
+            self.creature_can_attack(id) && self.player_can_attack(permanent.controller)
+        })
     }
 
     /// Whether a permanent can be declared as an attacker (CR 508.1a):
     /// a creature that can tap, without defender unless an effect lets it
     /// attack as though it didn't have defender (Platypus-Bear).
-    fn permanent_can_attack(&self, permanent_id: PermanentId) -> bool {
+    fn creature_can_attack(&self, permanent_id: PermanentId) -> bool {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return false;
         };
@@ -1098,6 +1114,17 @@ impl Game {
                     attacker_id,
                     blocker_id,
                 ),
+                StaticAbility::Landwalk(quality) => self
+                    .iter_battlefield_permanents(blocker_source.controller)
+                    .any(|land| {
+                        board.view(land).types.is_land()
+                            && self.permanent_matches_predicate_on_board(
+                                land,
+                                quality,
+                                Asker::Rules,
+                                board,
+                            )
+                    }),
                 _ => blocker_source.is_warded_off_by(ability, attacker.controller),
             })
         {
@@ -1137,7 +1164,19 @@ impl Game {
         {
             return false;
         }
-
+        // CR 702.28b: shadow blocks and is blocked only across shadow.
+        if attacker_keywords.has(Keyword::Shadow) != blocker_keywords.has(Keyword::Shadow) {
+            return false;
+        }
+        // CR 702.36b.
+        if attacker_keywords.has(Keyword::Fear)
+            && !(blocker_view.types.is_artifact()
+                || blocker_view
+                    .colors
+                    .contains(&managym_state::mana::Color::Black))
+        {
+            return false;
+        }
         true
     }
 }

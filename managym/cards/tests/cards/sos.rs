@@ -459,7 +459,7 @@ fn prepared_copy_follows_its_controllers_cast_permission() {
     cast_card(&mut s, copy);
     let spell = top_spell(&s);
     assert_eq!(spell.controller, PlayerId(1));
-    assert_eq!(spell.cast_from, ZoneType::Exile);
+    assert_eq!(spell.cast_from, Some(ZoneType::Exile));
     assert!(s.game().state.turn.cast_of(spell.object).is_some());
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Exile, 0);
@@ -2794,6 +2794,30 @@ fn lluwen_exchange_student_pest_friend_pest_token_and_sorcery_activation() {
 }
 
 #[test]
+fn already_prepared_lluwen_can_exile_two_creatures_without_copying_pest_friend_again() {
+    use crate::support::{inspect::offered_cards, play::select_card};
+
+    let mut s = five_color_setup(&["Lluwen, Exchange Student", "Gray Ogre"]);
+    let ogres = [0, 1].map(|_| move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard));
+    let lluwen = enter_battlefield(&mut s, "Lluwen, Exchange Student");
+    settle(&mut s);
+    assert!(is_prepared(&s, lluwen));
+    let copy = only_exiled(&s, "Pest Friend");
+    for ogre in ogres {
+        activate(&mut s, lluwen, 0);
+        if !offered_cards(&s).is_empty() {
+            select_card(&mut s, ogre);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        assert!(is_prepared(&s, lluwen));
+        assert_eq!(prepared_copy(&s, "Pest Friend"), Some(copy));
+    }
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Exile, 3);
+}
+
+#[test]
 fn increment_rules_thresholds_swap_buff_countered_and_noncreature() {
     use crate::support::{
         game::{move_to_hand, until_end_of_turn},
@@ -3022,7 +3046,10 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
     let doubler_obj = card_of(&doubled, doubler);
     doubled.game_mut().state[doubler_obj]
         .replacement_effects
-        .push(ReplacementEffect::MultiplyTokens { multiplier: 2 });
+        .push(ReplacementEffect::MultiplyTokens {
+            controlled_by: managym::state::ability::Actor::You,
+            multiplier: 2,
+        });
     doubled.game_mut().state.permanents[aug]
         .as_mut()
         .unwrap()
@@ -6646,14 +6673,16 @@ fn erode_destroys_and_controller_searches_or_fizzles_without_search() {
     assert!(s.choose_target(Target::Permanent(target)));
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, target_card), Some(ZoneType::Graveyard));
-    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
 
     let mut declined = s.clone();
-    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut declined, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
     assert_eq!(library(&declined, 1), before);
 
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     let basics = offered_cards(&s);
     assert!(!basics.is_empty());
@@ -7076,7 +7105,7 @@ fn practiced_offense_independent_targets_keyword_choice_and_flashback() {
     let in_graveyard = now(&s, offense);
     announce(&mut s, in_graveyard);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.cast_from, Some(ZoneType::Graveyard));
     assert_eq!(spell.spent.total(), 2);
     assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 3);
     resolve_top(&mut s);
@@ -9311,7 +9340,7 @@ fn spell_copy_aziza_and_mica_copy_resolves_even_if_the_spell_is_countered() {
 fn spell_copy_social_snub_copies_only_while_you_control_a_creature() {
     use crate::support::{
         inspect::card_of,
-        play::{select_card, settle},
+        play::{choose_mode, select_card, settle},
     };
     use managym::agent::action::ActionSpaceKind;
     let mut s = granted_spell_setup(&["Social Snub", "Gray Ogre", "Hill Giant"]);
@@ -9327,7 +9356,7 @@ fn spell_copy_social_snub_copies_only_while_you_control_a_creature() {
     cast_spell_now(&mut s, "Social Snub");
     assert_eq!(triggers_on_stack(&s), 1);
     crate::support::play::resolve_top(&mut s);
-    pay_cost(&mut s, true);
+    choose_mode(&mut s, 0);
     crate::support::play::resolve_top(&mut s);
     // The turn's player chooses first, then each other player (CR 101.4);
     // nothing leaves until both have chosen.
@@ -9847,6 +9876,26 @@ fn mana_tablet_mills_a_playable_card_and_restricts_its_double_red() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, strike));
     assert!(!can_cast(&s, ogre));
+}
+
+/// Tablet of Discovery [2026-03-20]: when an opponent's Bruvac doubles the
+/// mill, every milled card may be played this turn.
+#[test]
+fn mana_tablet_lets_you_play_each_card_milled_by_a_doubled_mill() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::{can_play_land, now},
+        play::enter_and_settle,
+    };
+    let mut s = mana_setup(&["Tablet of Discovery", "Bruvac the Grandiloquent"], &[]);
+    s.force_permanent_on_battlefield(1, "Bruvac the Grandiloquent");
+    let top = pin_library_top(&mut s, 0, &["Mountain", "Mountain"]);
+    enter_and_settle(&mut s, "Tablet of Discovery");
+    for id in top {
+        let milled = now(&s, id);
+        assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
+        assert!(can_play_land(&s, milled));
+    }
 }
 
 #[test]
@@ -10976,7 +11025,7 @@ fn composition_strixhaven_skycoach_searches_and_crews() {
     while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
         s.pass_priority();
     }
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     settle(&mut s);
     assert_eq!(

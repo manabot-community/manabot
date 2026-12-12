@@ -94,6 +94,15 @@ pub enum GameEvent {
         #[serde(skip)]
         exploiter: Option<ObjectId>,
     },
+    /// A champion ability exiled `championed` from the battlefield
+    /// (CR 702.72c); `champion` is the permanent whose ability did it.
+    PermanentChampioned {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        champion: ObjectId,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        championed: ObjectId,
+        controller: PlayerId,
+    },
     /// Public definition reveal; outside/hidden copies have no public object identity.
     CardRevealed {
         owner: PlayerId,
@@ -151,6 +160,13 @@ pub enum GameEvent {
         /// Cumulative mana spent casting by the payer before and after payment.
         spend_before: u32,
         spend_after: u32,
+    },
+    /// A copy of a spell was put onto the stack without being cast
+    /// (CR 707.10).
+    SpellCopied {
+        #[serde(rename = "card")]
+        object_id: ObjectId,
+        controller: PlayerId,
     },
     SpellResolved {
         #[serde(rename = "card")]
@@ -354,6 +370,12 @@ pub enum GameEvent {
         player: PlayerId,
         won: bool,
     },
+    /// A player rolled a `sides`-sided die with this natural result (CR 706.2).
+    DieRolled {
+        player: PlayerId,
+        sides: u8,
+        result: u8,
+    },
     /// A player searched their library (CR 701.23), whatever it found.
     LibrarySearched {
         player: PlayerId,
@@ -397,8 +419,9 @@ pub enum GameEvent {
     LandPlayed {
         player: PlayerId,
         land: ObjectId,
-        /// The zone the land was played from (CR 305.1), read before it moves.
-        from: ZoneType,
+        /// The zone the land was played from (CR 305.1), read before it moves;
+        /// `None` from outside the game (CR 400.11).
+        from: Option<ZoneType>,
     },
     /// Each permanent that dealt combat damage in one combat damage step,
     /// to any recipients, with its total (CR 510.2): a trailing trample
@@ -477,12 +500,14 @@ const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
     PermanentSacrificed,
+    PermanentChampioned,
     CardRevealed,
     CardMoved,
     DamageDealt,
     LifeChanged,
     SpellCast,
     SpellResolved,
+    SpellCopied,
     SpellCountered,
     AbilityCountered,
     AbilityTriggered,
@@ -502,6 +527,7 @@ pub enum EventKind {
     Scried,
     LibrarySearched,
     CoinFlipped,
+    DieRolled,
     CombatDamageToPlayers,
     CombatDamageTotals,
     PermanentsDied,
@@ -545,6 +571,7 @@ impl GameEvent {
     pub fn kind(&self) -> EventKind {
         match self {
             GameEvent::PermanentSacrificed { .. } => EventKind::PermanentSacrificed,
+            GameEvent::PermanentChampioned { .. } => EventKind::PermanentChampioned,
             GameEvent::CardRevealed { .. } => EventKind::CardRevealed,
             GameEvent::CardMoved { .. } => EventKind::CardMoved,
             GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
@@ -557,6 +584,7 @@ impl GameEvent {
             GameEvent::LifeChanged { .. } => EventKind::LifeChanged,
             GameEvent::SpellCast { .. } => EventKind::SpellCast,
             GameEvent::SpellResolved { .. } => EventKind::SpellResolved,
+            GameEvent::SpellCopied { .. } => EventKind::SpellCopied,
             GameEvent::SpellCountered { .. } => EventKind::SpellCountered,
             GameEvent::AbilityCountered { .. } => EventKind::AbilityCountered,
             GameEvent::AbilityTriggered { .. } => EventKind::AbilityTriggered,
@@ -592,6 +620,7 @@ impl GameEvent {
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
             GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,
+            GameEvent::DieRolled { .. } => EventKind::DieRolled,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,

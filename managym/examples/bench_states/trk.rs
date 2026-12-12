@@ -376,10 +376,12 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             let mut env = until(env, "search", |e| {
                 actions(e)
                     .iter()
-                    .any(|a| matches!(a, Action::PayCost { .. }))
+                    .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
             });
             points.push(("may".into(), env.fork().unwrap()));
-            choose(&mut env, |a| matches!(a, Action::PayCost { .. }));
+            choose(&mut env, |a| {
+                matches!(a, Action::ChooseMode { mode: 0, .. })
+            });
             points.push(("search".into(), env));
         }
         "trk-common-goal" => {

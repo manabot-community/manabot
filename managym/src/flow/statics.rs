@@ -112,6 +112,15 @@ pub(super) fn count_distinct_names<'a>(
         .count()
 }
 
+/// The largest number of the nonempty `names` that are equal.
+pub(super) fn most_shared_name<'a>(names: impl Iterator<Item = &'a str>) -> usize {
+    let mut counts = std::collections::BTreeMap::new();
+    for name in names.filter(|n| !n.is_empty()) {
+        *counts.entry(name).or_insert(0usize) += 1;
+    }
+    counts.into_values().max().unwrap_or(0)
+}
+
 /// CoW-shared heap fields of [`Characteristics`] (identity, subtypes,
 /// colors, and ability lists). Kept behind an `Arc` so frequent layer 6/7
 /// keyword, counter, and P/T updates clone only the small flat outer struct.
@@ -486,6 +495,8 @@ pub(crate) struct FlashPermission {
     pub source: ObjectId,
     pub predicate: CardPredicate,
     pub condition: Option<Condition>,
+    /// Only cards the permission's controller owns.
+    pub owned: bool,
 }
 
 /// A player rule a functioning static gives the player it affects ("You
@@ -585,6 +596,8 @@ pub(super) struct StaticKinds {
     pub(super) cards_in_hand_have_miracle: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
+    /// Some permanent may be left tapped in its untap step (CR 502.3).
+    pub(super) may_not_untap: bool,
 }
 
 impl StaticKinds {
@@ -603,6 +616,7 @@ impl StaticKinds {
             StaticAbility::SpellsHaveAlternative { .. } => self.spells_have_alternative = true,
             StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
+            StaticAbility::MayNotUntap => self.may_not_untap = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
             {
@@ -621,6 +635,10 @@ impl StaticKinds {
 #[derive(Debug, PartialEq)]
 pub(super) struct LayerBoard {
     pub(super) player_modifications: [Vec<PlayerRule>; 2],
+    /// A continuous effect (not a static) reveals a hand (CR 701.20a): the
+    /// visibility board feature must see it so a warm cache still remembers
+    /// the revealed decklist.
+    has_hand_reveal_effect: bool,
     control_changes: Vec<(PermanentId, PlayerId)>,
     objects: Vec<Option<Arc<Characteristics>>>,
     /// Static play rules indexed by the player they affect.
@@ -632,7 +650,10 @@ pub(super) struct LayerBoard {
     pub(super) static_sources: StaticSources,
     /// See [`EvaluatedBoard::removes_abilities`](super::layers::EvaluatedBoard).
     pub(super) removes_abilities: bool,
+    /// See [`EvaluatedBoard::global_added_colors`](super::layers::EvaluatedBoard).
+    pub(super) global_added_colors: u8,
     has_layer_effects: bool,
+    pub(super) has_layers_before_power: bool,
     pub(super) static_kinds: StaticKinds,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
@@ -722,6 +743,19 @@ impl LayerBoard {
         game.iter_battlefield_permanents(player)
             .filter_map(|id| self.get(id).map(|view| (id, view)))
             .filter(move |&(id, view)| matches_view(game, id, predicate, view, source))
+    }
+
+    pub(super) fn most_permanents_sharing_name(
+        &self,
+        game: &Game,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+    ) -> usize {
+        most_shared_name(
+            self.matching_permanents(game, controller, predicate, asker)
+                .map(|(_, view)| view.name.as_str()),
+        )
     }
 
     pub(super) fn distinct_permanent_names(
@@ -920,7 +954,12 @@ impl Game {
             // play cards from the top of your library") fold into the same
             // rules a permanent's static would, keyed to the granting source.
             let mut granted_play_statics = Vec::new();
+            let mut has_hand_reveal_effect = false;
             for effect in self.state.effects.as_slice() {
+                has_hand_reveal_effect |= matches!(
+                    effect.modification,
+                    Modification::HandRevealed | Modification::SeesOpponentsHands
+                );
                 arithmetic.add_effect(&effect.modification);
                 if let (
                     crate::state::effect::Affected::Player(player),
@@ -1023,9 +1062,11 @@ impl Game {
                     }
                     StaticAbility::CastSpellsAsThoughFlash {
                         predicate,
+                        owned,
                         condition,
                     } => permissions.flash_spells.push(FlashPermission {
                         source: object_id,
+                        owned: *owned,
                         predicate: predicate.clone(),
                         condition: condition.clone(),
                     }),
@@ -1188,6 +1229,7 @@ impl Game {
             reads.merge(evaluated.keyword_reads);
             LayerBoard {
                 player_modifications,
+                has_hand_reveal_effect,
                 control_changes,
                 reads,
                 dynamic_activations,
@@ -1197,6 +1239,8 @@ impl Game {
                 restriction_bits,
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
+                global_added_colors: evaluated.global_added_colors,
+                has_layers_before_power: evaluated.has_layers_before_power,
                 has_layer_effects: evaluated.has_layer_effects,
                 static_kinds,
                 objects,
@@ -1213,6 +1257,7 @@ impl Game {
 
     pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
         self.player_has(viewer, &Modification::SeesOpponentsHands)
+            || self.player_has(self.next_player(viewer), &Modification::HandRevealed)
     }
 
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {
@@ -1332,6 +1377,32 @@ impl Game {
         f: impl FnOnce(&Characteristics) -> R,
     ) -> R {
         self.with_layer_board(|board| f(board.view(id)))
+    }
+
+    /// Colors every non-battlefield card and spell has in addition to its
+    /// own (Painter's Servant, CR 613.1e).
+    pub(crate) fn global_added_colors(&self) -> u8 {
+        if !self.may_have_board_feature(BoardFeature::GlobalColors) {
+            return 0;
+        }
+        self.with_layer_board(|board| board.global_added_colors)
+    }
+
+    /// Effective colors of a card or spell, or zero when its printing suffices.
+    pub(crate) fn color_override_bits(&self, id: ObjectId, added: u8) -> u8 {
+        if added == 0 {
+            return 0;
+        }
+        let object = &self.state[id];
+        if !object.is_card() && object.kind() != crate::state::game_object::ObjectKind::Copy {
+            return 0;
+        }
+        let printed = object.color_bits();
+        if added & !printed != 0 {
+            added | printed
+        } else {
+            0
+        }
     }
 
     pub(super) fn layer_board(&self) -> Arc<LayerBoard> {
@@ -1732,7 +1803,13 @@ impl Game {
             return self.permanent_matches_predicate(id, predicate, asker);
         }
         self.with_predicate_source(asker, predicate, |source| {
-            let matches = self.off_battlefield_matcher(predicate, source, |id| self.object_pt(id));
+            let added_colors = if predicate.reads_colors() {
+                self.global_added_colors()
+            } else {
+                0
+            };
+            let matches = self
+                .off_battlefield_matcher(predicate, source, added_colors, |id| self.object_pt(id));
             matches(object)
         })
     }
@@ -1898,6 +1975,11 @@ impl Game {
         )
     }
 
+    pub(crate) fn drawn_this_turn(&self, viewer: PlayerId, object: ObjectId) -> bool {
+        self.state.turn.drawn_this_turn.contains(&object)
+            && self.shares_information(viewer, self.state[object].owner)
+    }
+
     pub(crate) fn graveyard_arrival(
         &self,
         object: ObjectId,
@@ -1917,6 +1999,7 @@ impl Game {
         &'a self,
         predicate: &'a CardPredicate,
         source: Option<PredicateSource<'a>>,
+        added_colors: u8,
         pt: impl Fn(ObjectId) -> (i32, i32) + 'a,
     ) -> impl Fn(ObjectId) -> bool + 'a {
         let reads_mana_value = predicate.reads_mana_value();
@@ -1926,6 +2009,12 @@ impl Game {
         move |id| {
             let object = &self.state[id];
             predicate.matches_printing_with_source(
+                |kind| {
+                    self.state
+                        .object_counters
+                        .get(&id)
+                        .is_some_and(|counters| counters.get(kind) > 0)
+                },
                 object,
                 object.kind(),
                 if reads_mana_value {
@@ -1937,6 +2026,7 @@ impl Game {
                 self.graveyard_arrival(id, reads_arrival),
                 reads_warped && self.is_warped(id),
                 source.as_ref(),
+                added_colors,
             )
         }
     }
@@ -2072,6 +2162,7 @@ impl Game {
         };
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printing_with_source(
+                |_| false,
                 printing,
                 kind,
                 printing
@@ -2082,6 +2173,7 @@ impl Game {
                 None,
                 false,
                 source.as_ref(),
+                self.recorded_predicate_colors(object, predicate),
             )
         })
     }
@@ -2095,6 +2187,17 @@ impl Game {
         asker: Asker<'_>,
     ) -> bool {
         self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
+    }
+
+    /// Departed spells keep their stack colors (CR 608.2h).
+    fn recorded_predicate_colors(&self, object: ObjectId, predicate: &CardPredicate) -> u8 {
+        if !predicate.reads_colors() {
+            return 0;
+        }
+        self.state.spell_lki.get(&object).map_or_else(
+            || self.global_added_colors(),
+            |spell| Color::bits(&spell.colors),
+        )
     }
 
     /// A departed spell uses the profile of that exact stack incarnation.
@@ -2141,7 +2244,12 @@ impl Game {
             .expect("recorded provenance");
         let spell = self.recorded_spell_printing(object, profile);
         self.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printed_spell(spell, kind, source.as_ref())
+            predicate.matches_printed_spell(
+                spell,
+                kind,
+                source.as_ref(),
+                self.recorded_predicate_colors(object, predicate),
+            )
         })
     }
 
@@ -2156,7 +2264,7 @@ impl Game {
                 keywords = keywords.union(gained);
             }
         }
-        if !self.layer_board().static_kinds.spell_keyword_grant {
+        if !self.may_have_board_feature(BoardFeature::SpellKeywordGrant) {
             return keywords;
         }
         self.for_each_functioning_static(Some(controller), |source, ability| {
@@ -2293,6 +2401,27 @@ impl Game {
                 .filter(|&attacker| self.still_in_combat(attacker));
             attacking.next() == Some(id) && attacking.next().is_none()
         })
+    }
+
+    /// Whether the permanent is recorded as a blocking creature (CR 509.1g).
+    pub(crate) fn is_blocking_creature(&self, id: PermanentId) -> bool {
+        self.state
+            .combat
+            .as_deref()
+            .is_some_and(|combat| combat.is_blocking(id))
+    }
+
+    /// Whether the permanent is an attacking creature that has been blocked
+    /// (CR 509.1h), whether or not any blocker remains.
+    pub(crate) fn is_blocked_attacker(&self, id: PermanentId) -> bool {
+        self.state.permanents[id]
+            .as_ref()
+            .is_some_and(|permanent| permanent.attacking)
+            && self
+                .state
+                .combat
+                .as_deref()
+                .is_some_and(|combat| combat.is_blocked(id))
     }
 
     /// Whether the permanent is attacking or blocking (CR 506.4).
@@ -2605,7 +2734,7 @@ impl Game {
         granted_flash: bool,
     ) -> bool {
         let spell = cast.spell(&self.state[object]);
-        cast.flash_surcharge
+        let instant = cast.flash_surcharge
             || granted_flash
             || self.cast_sneaks(object, cast)
             || spell.is_instant_speed()
@@ -2616,14 +2745,16 @@ impl Game {
                     .flash_spells
                     .iter()
                     .any(|flash| {
-                        cast.matches_spell(
-                            self,
-                            object,
-                            &flash.predicate,
-                            Asker::Source(flash.source),
-                        ) && flash.condition.as_ref().is_none_or(|condition| {
-                            self.check_source_condition(condition, player, flash.source)
-                        })
+                        (!flash.owned || self.state[object].owner == player)
+                            && cast.matches_spell(
+                                self,
+                                object,
+                                &flash.predicate,
+                                Asker::Source(flash.source),
+                            )
+                            && flash.condition.as_ref().is_none_or(|condition| {
+                                self.check_source_condition(condition, player, flash.source)
+                            })
                     }))
             || (spell.types.is_creature() && self.has_next_creature_cast_flash(player))
             || spell.flash_if().is_some_and(|condition| {
@@ -2631,7 +2762,9 @@ impl Game {
                     object,
                     crate::flow::functioning_abilities::FunctionZones::Casting,
                 ) && self.check_static_condition(condition, player)
-            })
+            });
+        // "Can't" beats "can" (CR 101.2): sorcery-only casters get no flash.
+        instant && (spell.types.is_land() || !self.casts_only_as_sorcery(player))
     }
 
     /// Answer a game-state condition for `controller` ("you") alone.
@@ -2738,6 +2871,7 @@ impl Game {
             Condition::DuringCombat => {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
+            Condition::BeforeCombatDamage => self.state.turn.before_combat_damage_step(),
             Condition::DuringEndStep => {
                 self.state.turn.current_step_kind() == crate::flow::turn::StepKind::End
             }
@@ -2770,9 +2904,20 @@ impl Game {
             Condition::AttackedThisTurn(predicate) if predicate.is_default() => {
                 self.state.turn.history[controller.0].attacked
             }
-            Condition::CastThisTurn(predicate) => self.state.turn.casts.this_turn[controller.0]
-                .iter()
-                .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
+            Condition::CastThisTurn { who, spell } => [PlayerId(0), PlayerId(1)]
+                .into_iter()
+                .filter(|&player| who.includes(controller, player))
+                .flat_map(|player| &self.state.turn.casts.this_turn[player.0])
+                .any(|&cast| self.recorded_cast_matches_predicate(cast, spell, asker)),
+            Condition::FirstSpellOfGame => {
+                let casts = &self.state.turn.casts;
+                !casts.cast_in_earlier_turn[controller.0]
+                    && casts.unidentified[controller.0] == 0
+                    && source.is_some_and(|spell| {
+                        casts.this_turn[controller.0].first().map(|cast| cast.object)
+                            == Some(spell)
+                    })
+            }
             Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
                 [controller.0]
                 .iter()
@@ -2820,6 +2965,30 @@ impl Game {
                     })
                 })
             }
+            Condition::RememberedAttackersAtYou(at_least) => frame.is_none_or(|frame| {
+                let at_you = |target| match target {
+                    AttackTarget::Player(player) => player == controller,
+                    AttackTarget::Permanent(object) => {
+                        self.source_controller(object) == Some(controller)
+                    }
+                };
+                let count = frame
+                    .remembered
+                    .iter()
+                    .map(|binding| binding.object)
+                    .filter(|&object| match self.state.permanent_of(object) {
+                        // Departed: its last known combat was the declared one.
+                        None => true,
+                        Some(id) => self.state.combat.as_ref().is_some_and(|combat| {
+                            combat
+                                .attack_targets
+                                .iter()
+                                .any(|&(row, target)| row == id && target.is_some_and(at_you))
+                        }),
+                    })
+                    .count();
+                count >= usize::from(*at_least)
+            }),
             Condition::PermanentLeftThisTurn { who, nonland } => {
                 self.state
                     .turn
@@ -2856,6 +3025,17 @@ impl Game {
             Condition::SourceDealtCombatDamage => {
                 source_permanent().is_some_and(|permanent| permanent.history.dealt_combat())
             }
+            Condition::SourceDamagedCreatureThisTurn => source.is_some_and(|source| {
+                self.state.turn.damage_pairs.recipients(source).any(|object| {
+                    object != source
+                        && (self
+                            .lookup_current_permanent(object)
+                            .is_ok_and(|id| self.characteristics(id).is_creature())
+                            || self
+                                .object_lki(object)
+                                .is_some_and(|lki| lki.was_creature()))
+                })
+            }),
             Condition::SourceDealtDamage => {
                 source_permanent().is_some_and(|permanent| permanent.history.dealt_damage())
             }
@@ -2884,7 +3064,7 @@ impl Game {
                     None => self
                         .state
                         .spell_entry(object)
-                        .and_then(|entry| entry.cast_from)
+                        .and_then(|entry| entry.cast_origin())
                         .is_some_and(|from| {
                             self.cast_from_matches(object, controller, from, *zone, *owner)
                         }),
@@ -2977,6 +3157,7 @@ impl Game {
             Condition::SourceAttacking => {
                 source_permanent().is_some_and(|permanent| permanent.attacking)
             }
+            Condition::SourceOnBattlefield => source_permanent().is_some(),
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)
                 .or_else(|| {
@@ -3031,6 +3212,7 @@ impl Game {
                 frame
                     .this_way
                     .iter()
+                    .filter(|object| !frame.hidden_this_way.contains(object))
                     .any(|object| self.recorded_object_matches_predicate(*object, predicate, asker))
             }),
             Condition::AttachedTo {
@@ -3064,13 +3246,26 @@ impl Game {
                 let mut first = [None; Color::COLORS.len()];
                 self.select(of, frame).into_iter().any(|object| {
                     let colors = self.state.permanent_of(object).map_or_else(
-                        || self.state[object].color_bits(),
+                        || self.state[object].color_bits() | self.global_added_colors(),
                         |permanent| Color::bits(&self.layer_view(permanent).colors),
                     );
                     first.iter_mut().zip(Color::COLORS).any(|(seen, color)| {
                         colors & color.bit() != 0 && *seen.get_or_insert(object) != object
                     })
                 })
+            }),
+            Condition::ObjectsShareCardType { of } => frame.is_some_and(|frame| {
+                let mut common = u16::MAX;
+                for object in self.select(of, frame) {
+                    let types = self.state.permanent_of(object).map_or_else(
+                        || self.state[object].types.types.clone(),
+                        |permanent| self.layer_view(permanent).types.types.clone(),
+                    );
+                    common &= types
+                        .iter()
+                        .fold(0u16, |mask, &card_type| mask | 1u16 << (card_type as u8));
+                }
+                common != 0
             }),
             Condition::TriggeringSpellManaFrom(predicate) => {
                 let Some(Target::StackSpell(spell)) = triggering_target else {
@@ -3110,11 +3305,11 @@ impl Game {
         &self,
         object: ObjectId,
         controller: PlayerId,
-        from: ZoneType,
+        from: Option<ZoneType>,
         required: Option<ZoneType>,
         owner: Option<crate::state::ability::Actor>,
     ) -> bool {
-        required.is_none_or(|zone| zone == from)
+        required.is_none_or(|zone| Some(zone) == from)
             && owner
                 .is_none_or(|who| who.includes(controller, self.state.entry_object(object).owner))
     }
@@ -3229,6 +3424,8 @@ impl Game {
 #[cfg(test)]
 mod cache_tests {
     use super::*;
+    use crate::agent::action::ActionSpaceKind;
+    use crate::flow::turn::StepKind;
     use crate::state::{
         ability::{Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost},
         card::StaticContinuous,
@@ -3360,7 +3557,10 @@ mod cache_tests {
         #[test]
         fn casting_evicts_only_a_cast_this_turn_reader() {
             use crate::state::{ability::Condition, predicate::CardPredicate};
-            let condition = Condition::CastThisTurn(CardPredicate::noncreature());
+            let condition = Condition::CastThisTurn {
+                who: crate::state::ability::Actor::You,
+                spell: CardPredicate::noncreature(),
+            };
             let reads = HistoryReads::program(&condition);
             assert!(!reads.is_empty());
             let cast = |game: &mut Game| {
@@ -3510,18 +3710,119 @@ mod cache_tests {
         game.derived.borrow_mut().at(&game.state).board = Some(Arc::new(board));
     }
 
+    fn opening_game() -> Game {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+        Game::new(Vec::from(players), 244, true)
+    }
+
     fn scan_fixture() -> Game {
-        let deck: std::collections::BTreeMap<String, usize> = [("Mountain".into(), 40)].into();
-        let mut game = Game::new(
-            vec![
-                PlayerConfig::new("a", deck.clone()),
-                PlayerConfig::new("b", deck),
-            ],
-            244,
-            true,
-        );
+        let mut game = opening_game();
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn granting_may_not_untap_enables_the_untap_choice() {
+        let mut game = scan_fixture();
+        let player = PlayerId(0);
+        let soldier = game.create_token("token.soldier", player).unwrap();
+        game.tap_permanent(soldier, false);
+        assert!(game.ask_next_may_not_untap(player).is_none());
+
+        let affected = game.affected_permanent(soldier).unwrap();
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::GrantStatic(Box::new(StaticAbility::MayNotUntap)),
+            EffectDuration::Indefinite,
+        );
+        assert!(game.ask_next_may_not_untap(player).is_some());
+    }
+
+    #[test]
+    fn may_not_untap_checks_after_expiry_and_phasing_in() {
+        let mut game = opening_game();
+        let player = game.active_player();
+        let soldier = game.create_token("token.soldier", player).unwrap();
+        let object = game.permanent_object(soldier).unwrap();
+        game.state[object].statics = vec![StaticAbility::MayNotUntap];
+        game.tap_permanent(soldier, false);
+        let affected = game.affected_permanent(soldier).unwrap();
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::Restriction(Restriction::DoesntUntap),
+            EffectDuration::UntilYourNextTurn,
+        );
+        game.phase_out([soldier]);
+
+        game.keep_opening_hands();
+
+        assert_eq!(game.state.turn.current_step_kind(), StepKind::Untap);
+        assert!(!game.state.permanents[soldier].as_ref().unwrap().phased_out);
+        assert!(!game.doesnt_untap(soldier));
+        assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Modal);
+    }
+
+    #[test]
+    fn may_not_untap_resumes_without_repeating_the_start_of_untap() {
+        let mut game = opening_game();
+        let player = game.active_player();
+        let guard = game.create_token("token.soldier", player).unwrap();
+        let phased = game.create_token("token.soldier", player).unwrap();
+        let object = game.permanent_object(guard).unwrap();
+        game.state[object].statics = vec![StaticAbility::MayNotUntap];
+        game.tap_permanent(guard, false);
+        let affected = game.affected_permanent(guard).unwrap();
+        game.record_continuous(
+            Some(object),
+            Some(object),
+            player,
+            [affected],
+            Modification::Restriction(Restriction::CantPhaseIn),
+            EffectDuration::WhileSourceTapped,
+        );
+        game.phase_out([phased]);
+        game.keep_opening_hands();
+        assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Modal);
+        assert!(game.state.permanents[phased].as_ref().unwrap().phased_out);
+
+        // An effect added after the turn began lasts until the next turn.
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::Restriction(Restriction::CantAttack),
+            EffectDuration::UntilYourNextTurn,
+        );
+        // The untap answer removes the phasing restriction immediately.
+        game.step(1).unwrap();
+        assert!(!game.state.permanents[guard].as_ref().unwrap().tapped);
+        assert!(game.has_restriction(guard, Restriction::CantAttack));
+        assert!(game.state.permanents[phased].as_ref().unwrap().phased_out);
+    }
+
+    #[test]
+    fn only_a_functioning_all_objects_static_adds_global_colors() {
+        let mut game = scan_fixture();
+        let holder = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        let object = game.permanent_object(holder).unwrap();
+        let add_blue = |scope| {
+            StaticAbility::continuous(
+                scope,
+                None,
+                vec![Modification::AddColors([Color::Blue].into())],
+            )
+        };
+        game.state[object].statics = vec![add_blue(StaticScope::This)];
+        assert_eq!(game.global_added_colors(), 0);
+        game.state[object].statics = vec![add_blue(StaticScope::AllObjects)];
+        assert_eq!(game.global_added_colors(), Color::Blue.bit());
+        game.phase_out([holder]);
+        assert_eq!(game.global_added_colors(), 0);
     }
 
     #[test]
@@ -3622,7 +3923,7 @@ mod cache_tests {
         let holder = game.create_token("token.soldier", controller).unwrap();
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
-        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 5] = [
+        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 7] = [
             (Modification::CantGainLife, blocked_life_gain),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
             (
@@ -3637,6 +3938,13 @@ mod cache_tests {
                 Modification::SeesOpponentsHands,
                 Game::reveals_opponent_hand,
             ),
+            (
+                Modification::CantCastOrActivate,
+                Game::nonmana_priority_locked,
+            ),
+            (Modification::HandRevealed, |game, player| {
+                game.reveals_opponent_hand(game.next_player(player))
+            }),
         ];
         for (modification, restricted) in rules {
             assert!(!restricted(&game, opponent), "{modification:?} absent");
@@ -4178,9 +4486,7 @@ mod cache_tests {
 
     #[test]
     fn drawing_adds_only_a_history_revision_to_the_zone_move() {
-        let players =
-            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
-        let mut game = Game::new(Vec::from(players), 244, true);
+        let mut game = opening_game();
         game.keep_opening_hands();
         let player = game.active_player();
         let top = game.state.zones.top(ZoneType::Library, player).unwrap();

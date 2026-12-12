@@ -11,16 +11,19 @@ from manabot.backends.torch import rollout as torch_rollout
 from manabot.backends.torch.bot import evaluate_observation
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.decision_memory import MEMORY_FIELDS
-from manabot.env.match import Match
+from manabot.env.env import Env
+from manabot.env.match import Match, Reward
 from manabot.env.memory_store import MemoryStore, PrefixIdentity
 from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.model.architecture import architecture_identity
 from manabot.model.world import checkpoint_world, validate_checkpoint_world
 from manabot.policy.captured_observations import pack_observation, unpack_observation
+from manabot.policy.game_input import game_input
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.spans import ObservationSelection, batch_layout
 from manabot.training.rollout.actions import PackedActions
+from manabot.training.state.continuation import resume_observation
 from manabot.verify.text_observation import reset_to_first_main
 import managym
 from managym.policy import encode_policy_observations
@@ -60,6 +63,52 @@ def test_limit_defaults_and_layout_pickle() -> None:
     assert layout != managym.ObservationLayout(focus_objects=3, policy_history=True)
     assert ObservationConfig().model_dump()["max_relations"] == 1024
     assert ObservationConfig(max_relations=66).model_dump()["max_relations"] == 66
+
+
+@pytest.mark.parametrize(
+    ("budgets", "expected"),
+    [((64,), 1024), ((256,), 1024), ((2048,), 2048), ((64, 2048), 2048)],
+)
+def test_game_floors_only_relations(budgets: tuple[int, ...], expected: int) -> None:
+    seats = [
+        ObservationSpace(
+            ObservationConfig(max_actions=64, max_facts=512, max_relations=n)
+        )
+        for n in budgets
+    ]
+    game = game_input(*seats, seat_mana=False)
+    assert game.v11 is not None
+    assert game.settings.max_actions == 64
+    assert game.v11.layout.limits.as_dict() == {
+        **seats[0].layout.limits.as_dict(),
+        "relations": expected,
+    }
+
+
+def test_checkpoint_keeps_run_limits_while_game_encodes_more_relations(
+    crowded_board: managym.Observation,
+) -> None:
+    declared = ObservationConfig(max_relations=256)
+    saved = ObservationConfig.from_checkpoint(declared.model_dump())
+    resume_observation(saved, declared)
+    seat = ObservationSpace(saved)
+    game = game_input(seat, seat_mana=True)
+    assert game.v11 is not None
+    frames = json.loads(crowded_board.continuation_json())
+    heavy = managym.Observation.from_json(
+        crowded_board.toJSON(), continuation_json=json.dumps(frames[:1] * 257)
+    )
+    with pytest.raises(managym.ObservationCapacity, match="257 > 256"):
+        managym.encode_observation_batch([heavy], seat.layout)
+    batch = managym.encode_observation_batch([heavy], game.v11.layout)
+    assert np.frombuffer(batch.tables()["relations"][1], np.int32).tolist() == [0, 257]
+
+
+def test_env_keeps_explicit_run_budget() -> None:
+    space = ObservationSpace(ObservationConfig(max_relations=64))
+    env = Env(Match(), space, Reward(RewardConfig()))
+    assert env.obs_space is not None
+    assert env.obs_space.layout.limits.relations == 64
 
 
 def test_config_rejects_partial_decision_memory_limits() -> None:

@@ -25,16 +25,19 @@ from manabot.infra.config import (
     validate_training_head_width,
     validate_training_model,
 )
-from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
+from manabot.recipes.builders import SelfPlayRecipe
 from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.scene.config import SceneConfig
 from manabot.training.deck_schedule import DeckSchedule
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
+    BatchClosure,
     DampedPolicyLearning,
+    DecayKind,
     IterationSchedule,
     Kickstart,
+    LearnerDecisionSchedule,
     recommended_training_precision,
 )
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
@@ -43,6 +46,7 @@ from manabot.training.state.game_errors import GameErrorPolicy
 import managym
 
 RECIPE_VERSION = "tla-v4"
+DEFAULT_SCHEDULE_TRANSITIONS = 160_000_000
 TEACHER = LARGE_40902.player(2000)
 DEFAULT_TRAINING_RESOURCES = Resources(vram_gb=10, ram_gb=9, vcpus=2)
 W384L12_P6 = SceneConfig(
@@ -77,17 +81,20 @@ class Config(SelfPlayRecipe):
 
 
 def kickstart(
-    fade_updates: int,
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    fade_updates: int | None = None,
     *,
+    fade_transitions: int | None = None,
     policy_weight: float = 0.2,
     value_weight: float = 0.0,
-    schedule: Literal["linear", "cosine"] = "linear",
+    schedule: DecayKind = "linear",
 ) -> Kickstart:
-    """Default cross-architecture kickstarting schedule (weight 0.2, linear fade)."""
+    """Fade teacher supervision over `fade_transitions` completed learner decisions."""
     return Kickstart(
         policy_weight=policy_weight,
         value_weight=value_weight,
         schedule=schedule,
+        fade_transitions=fade_transitions,
         fade_updates=fade_updates,
     )
 
@@ -134,11 +141,26 @@ def settings(
     config: Config,
     *,
     scene: SceneConfig | None = W384L12_P6,
-    schedule_steps: int = LARGE.updates,
+    schedule_transitions: int | None = None,
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    schedule_steps: int | None = None,
     deck_source: UniformDecks | None = None,
     deck_schedule: DeckSchedule | None = None,
 ) -> SelfPlay:
     """The standing run; `scene=None` is the recorded v11 recipe."""
+    if schedule_steps is not None and schedule_transitions is not None:
+        raise ValueError("choose schedule_transitions or schedule_steps")
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    if scene is None and schedule_steps is None and schedule_transitions is None:
+        schedule_steps = LARGE.updates
+    decision_schedule = iteration_schedule = None
+    if schedule_steps is not None:
+        iteration_schedule = IterationSchedule(steps=schedule_steps)
+    else:
+        if schedule_transitions is None:
+            schedule_transitions = DEFAULT_SCHEDULE_TRANSITIONS
+        decision_schedule = LearnerDecisionSchedule(transitions=schedule_transitions)
+
     if deck_source is None:
         pools = playable("train")
         deck_source = UniformDecks(
@@ -149,8 +171,10 @@ def settings(
         )
     local = config.device == "cpu"
     model = observation = decisions = None
-    run_settings = config.run_settings
     checkpoint_weights: Literal["ema", "raw"] = "ema"
+    # Scene closes each update at exactly streams × transitions decisions
+    # (experiments/reports/tla_batch_closure.md).
+    batch_closure: BatchClosure = "exact-quota"
     # compatibility: remove in 0.4.0 (retire-v11-flat)
     if scene is None:
         warnings.warn(
@@ -170,16 +194,14 @@ def settings(
             max_events=32,
         )
         checkpoint_weights = "raw"
+        batch_closure = "complete-games"
     else:
         validate_training_head_width(scene.width, scene.heads)
         decisions = DecisionSettings(max_actions=64, action_overflow="first-legal")
-        # Combat probes edit v11 observation columns.
-        run_settings = run_settings.model_copy(update={"combat_probe_every": 0})
     learning = DampedPolicyLearning(
         gradient="damped_policy",
-        iteration_schedule=IterationSchedule(
-            steps=schedule_steps, reference_steps=REFERENCE_UPDATES
-        ),
+        decision_schedule=decision_schedule,
+        iteration_schedule=iteration_schedule,
         tau_scale=0.1,
         advantage_quantile=0.75,
         min_advantage=0.01,
@@ -202,6 +224,7 @@ def settings(
         streams=config.streams,
         threads=config.threads,
         transitions=1 if local else 64,
+        batch_closure=batch_closure,
         workers=config.workers,
         precision=precision,
         collection_rows=config.rows if scene is not None else None,
@@ -209,7 +232,7 @@ def settings(
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
         checkpoint_weights=checkpoint_weights,
-        run_settings=run_settings,
+        run_settings=config.run_settings,
         game_errors=GameErrorPolicy(
             threshold=0.25,
             window=100,
