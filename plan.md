@@ -4,7 +4,7 @@ Follow-up from PR #1053 (`46f7a544f`, task `82cd31`).
 
 ## Outcome & demo
 
-- `decision_surface_view` and `seat_hand_view` in `managym/experience_projection.py` get every board row's `definition_key` from Rust `Game::observed_definition_key` instead of joining `content_pack_manifest()` by `registry_key` in Python, so board rows, history labels (`PresentationLabels`), and arrange panels (`DecisionCard`) share one producer.
+- `decision_surface_view` and `seat_hand_view` in `managym/experience_projection.py` get every board row's `definition_key` from Rust `Game::observed_definition_key` instead of joining `content_pack_manifest()` by `registry_key` in Python. One rule answers "which catalog definition does this object show" (`Game::observed_definition`) for board rows, arrange panels (`DecisionCard`), and history labels (`PresentationLabels`). History keeps exactly one further filter, in `object_label`: a renamed copy drops its key, because a label carries only a name and a key and has no `copy_of` to show the copied face under the copy's own name.
 - Direct Rust regression tests in `managym/tests/rules/presentation_events.rs` lock in key omission and safe naming for dying face-down permanents, face-down spells (cast, resolved, targeted, and countered), and renamed copies (live and departed).
 - Sideboard candidates inspected through `academy/ui/src/lib/board/inspect.ts` carry `{ of: 'card', target: name }` so a sideboard card sharing a name with a token resolves to the card printing.
 
@@ -34,11 +34,15 @@ uv run python -m pytest tests/academy/test_decision_surface.py tests/academy/tes
     - `Game::observed_face_down` also checks `self.state.spell_lki.get(&object).is_some_and(|lki| lki.profile == SpellProfile::FaceDown)`.
     - `Game::observed_source_definition` checks `self.state.spell_lki.get(&object)` (`lki.definition_id.catalog_id()`) before falling back to `self.state.source_base(object)`.
     - Without this fix, a countered face-down spell drops its `Countered` line (`default_content_pack().definition(ANONYMOUS)` returns `None`) or leaks `source_base` through `observed_object_name`. No serialized `SpellLki` field is added, so the state-hash contract does not move.
+    - **The name fix alone publishes the card's own id.** `named_spell` builds its `StackRenderId` from `object_event_ref(object).entity`. A live face-down spell answers with `spell.id` (the stack entry alias, `observed_identity`'s second branch). Once the spell has left the stack — countered, or resolved into a still-face-down permanent (`SpellResolved` is emitted after the permanent enters) — `observed_identity` falls to its last branch and answers `provenance(object).0`, the card's own `PublicId`: the id its hand row had and its graveyard row will have. Today the line is dropped, so nothing is published. After the name fix the `Resolved`/`Countered` line would appear under a different stack id than `Cast`, and that id names the physical card behind a morph that is still face down (CR 708.4).
+    - Required behavior: `Cast`, `Targeted`, `Resolved`, and `Countered` for one face-down spell cite the same `StackRenderId`, and it is never the card's own `PublicId`. Try, in order: (a) recover the stack alias without new serialized state (for a resolved spell the slot now holds the permanent whose `entered_face_down` alias is already public; check whether the stack entry id survives anywhere after departure); (b) if no existing state holds it, keep dropping the departed face-down spell's line (today's behavior), test that it stays dropped, and stop — adding the stack id to `SpellLki` moves the state hash and is a declared break a person decides (`.lf/scratch/questions.md` #4).
+  - `named_spell` in `managym/src/flow/presentation_lines.rs` computes a key inline from `spell_info(object).definition_id`. Once `observed_source_definition` reads `spell_lki`, switch it to `observed_object_name` + `observed_definition_key` so stack labels use the same rule. If a spell profile (Adventure, Omen, back face) makes the two disagree, keep the inline read and say which profile in a comment on `named_spell`.
 - **Board-row key map:** Add `Game::board_definition_keys(&self, viewer: PlayerId) -> BTreeMap<u32, String>` (backed exclusively by `self.observed_definition_key`):
   - Both seats' battlefield permanents via `self.iter_battlefield_including_phased_out(side)` -> keyed by `permanent.id.0`.
   - Viewer-visible off-battlefield cards via `visit_visible_cards(self, &self.visible_objects(viewer), ...)` -> keyed by `self.state[object].id.0`.
   - Stacked spells (`StackObject::Spell(spell)` in `self.state.stack_objects`) -> keyed by `self.observed_object_id(spell.object).0`.
   - All three live in one monotonic `PublicId` space (`state.id_gen`).
+  - This walk repeats the enumeration `Observation::project_full_board` already does (`project_permanents`, `project_cards`, `populate_stack_objects`). A row the board shows and the map misses fails soft — the UI falls back to the name, the bug #1053 fixed — so a parity test must hold the two together (see Pass 2).
   - Expose `Env::board_definition_keys(&self, viewer: usize) -> Result<BTreeMap<u32, String>, AgentError>` in `managym/src/agent/env.rs` (returning `AgentError` for `viewer >= 2` or before reset, matching `permanent_details` and `decision_board`).
   - Bind privately in `managym/src/python/bindings.rs` as `#[pyo3(name = "_board_definition_keys")]` returning `PyResult<BTreeMap<u32, String>>` (direct `dict[int, str]`, no JSON round-trip) and declare `def _board_definition_keys(self, viewer: int) -> Dict[int, str]: ...` in `managym/__init__.pyi` next to `_decision_board`. Using a private underscore method keeps published `Env` in `tests/public_api.json` patch-clean.
 - **Python consumers (`managym/experience_projection.py`):**
@@ -48,8 +52,10 @@ uv run python -m pytest tests/academy/test_decision_surface.py tests/academy/tes
 - **Rust presentation tests (`managym/tests/rules/presentation_events.rs`):**
   - Dying face-down permanent (`Manifest Dread` + `Lightning Bolt`): `Targeted`, `Damage`, and `Died` name it `"a face-down permanent"` and omit `object_keys` for that object across both viewers.
   - Face-down spell naming (`Grim Haruspex` cast face down via Morph):
-    - Cast & resolve: `Cast` and `Resolved` name it `"a face-down permanent"` and leave `object_keys` and `stack_keys` empty for both viewers.
-    - Cast & countered (`Counterspell`): `Cast`, `Targeted`, and `Countered` name the face-down spell `"a face-down permanent"` and omit its key from `stack_keys` for both viewers (while Counterspell retains its own key).
+    - Cast & resolve: `Cast` names it `"a face-down permanent"` and leaves `object_keys` and `stack_keys` empty for both viewers. `Resolved` either does the same under the **same `StackRenderId` as `Cast`**, or stays absent (fallback (b) above).
+    - Cast & countered (`Counterspell`): `Cast` and `Targeted` name the face-down spell `"a face-down permanent"` and omit its key from `stack_keys` for both viewers (while Counterspell retains its own key). `Countered` follows the same rule as `Resolved`: same stack id as `Cast`, or absent.
+    - In every face-down spell test, assert that no `StackRenderId` or object ref in any line equals the card's own `PublicId` (read it from the hand row before casting).
+    - The label string stays `"a face-down permanent"` (`FACE_DOWN_NAME`) for spells; recordings store label strings, so renaming it for spells is a separate decision (`.lf/scratch/questions.md` #5).
   - Renamed-copy key omission (`Chameleon, Master of Disguise` copying `Gray Ogre`, then killed by `Lightning Bolt`): live `Targeted`/`Damage` and departed `Died` keep `"Chameleon, Master of Disguise"` in `labels.objects` and omit its entry from `labels.object_keys`, while `Lightning Bolt` retains its key (and an un-renamed copy retains the copied key).
 - **UI sideboard inspection (`academy/ui/src/lib/board/inspect.ts` & `inspect.test.ts`):**
   - Replace `OfferedCard.definition_key?: string` with `OfferedCard.ref?: CardRef`.
@@ -95,7 +101,27 @@ uv run python -m pytest tests/academy/test_decision_surface.py tests/academy/tes
 2. `managym/experience_projection.py`:
    - Replace the Python manifest `registry_key` joins in `decision_surface_view` and `seat_hand_view` with `env._board_definition_keys(...)` and `_attach_definition_keys`.
 3. `tests/academy/test_decision_surface.py`:
+   - Add a parity test: over a played game with permanents, graveyard, exile, hand, and a spell on the stack, for both viewers, every row of `decision_surface_view` that is not face down carries the `definition_key` the old manifest join gave (`manifest key of row["registry_key"]`), and no face-down row carries one. Write the expected value from the manifest inside the test; do not keep the old join in production code.
    - Add tests covering `seat_hand_view`, face-down permanent / face-down spell / face-down exile key omission, renamed-copy battlefield key retention, and determinization invariance of `_board_definition_keys`.
 4. `academy/ui/src/lib/board/inspect.ts` & `academy/ui/src/lib/board/inspect.test.ts`:
    - Switch `OfferedCard` to `ref?: CardRef`, emit `{ of: 'card', target: item.candidate.name }` for sideboard candidates, and add a unit test covering sideboard candidate inspection alongside keyed/unkeyed group items.
 5. Run the acceptance checks above plus `uv run --no-sync python scripts/verify_plan.py run`.
+
+## Review targets
+
+Set by the plan-stage concept review (2026-12-12). Each is a checkable behavior.
+
+1. **One stack id per face-down spell.** `Cast`, `Targeted`, `Resolved`, `Countered` for a spell cast face down cite one `StackRenderId`, never the card's own `PublicId`; or the departed lines stay absent and a test pins that. No `SpellLki` field without a person's decision.
+2. **Board keys match board rows.** The parity test in Pass 2 passes for both viewers.
+3. **No inline key rule in `named_spell`**, or a comment naming the spell profile that needs it.
+
+## Deferred findings
+
+- History drops the key for a renamed copy while the board keeps it. Closing that needs `PresentationLabels` to carry the copied name (or the UI to learn definition names), which changes `protocol/experience-v1.schema.json`. Separate outcome.
+- Sideboard candidates already carry `registry_key`; `{ of: 'card', target: name }` is exact enough because a candidate is always a card. A keyed lookup would need the candidate row to carry `definition_key`. Note only.
+- A face-down permanent's controller sees the printing in `registry_key` but gets no `definition_key`, so their own morph shows no art on inspection. Unchanged by this work. Note only.
+
+## Docs
+
+- `docs/academy.md` (`### Card art`): offered sideboard cards (such as Lessons in a Learn tray) resolve among cards rather than tokens.
+- `managym/academy/README.md` (`## Run it`): `decision_surface_view` and `seat_hand_view` draw `definition_key` from the engine's `observed_definition_key` authority alongside `PresentationLabels` and `DecisionCard`, offered sideboard candidates use `of=card`, renamed copies keep the copied key on the battlefield while omitting it in `PresentationLabels`, and face-down permanents/spells/exiled cards and face-up copies of face-down permanents omit `definition_key` everywhere.

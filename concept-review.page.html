@@ -1,0 +1,208 @@
+<h1>Concept review: which printing does a card thumbnail show</h1>
+
+<p>
+  Area: the catalog <code>definition_key</code> Academy attaches to every card it draws — board rows,
+  history lines, arrange panels, sideboard tray — for one local Academy server playing or replaying a
+  game for one or two seated viewers. This is a <strong>plan review</strong>: the branch has no code
+  yet, so the excerpts below are today's code and the proposals are marked as proposed.
+</p>
+
+<h2>Domain vs code concepts</h2>
+
+<p>
+  The domain has one question: <em>which catalog definition does this object show to everyone?</em>
+  A face-down object shows none (CR 708.2, 708.4). A copy shows what it copies. The code answers it
+  in four places today.
+</p>
+
+<table>
+  <thead>
+    <tr><th>Where</th><th>Rule it applies</th><th>After the plan</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>Game::observed_definition_key</code> (<code>identity.rs</code>)</td>
+      <td>Face down or face down in exile gives none; otherwise the shown definition's key.</td>
+      <td>The one rule. Board rows join it.</td>
+    </tr>
+    <tr>
+      <td><code>decision_surface_view</code>, <code>seat_hand_view</code> (Python)</td>
+      <td>Manifest join by <code>registry_key</code>, skipping rows flagged <code>face_down</code>. Stack rows never carry that flag.</td>
+      <td>Deleted.</td>
+    </tr>
+    <tr>
+      <td><code>object_label</code> (<code>presentation_lines.rs</code>)</td>
+      <td><code>observed_definition</code>, then drops the key for a renamed copy.</td>
+      <td>Stays. The original plan called the result "one producer"; it is one rule plus this filter.</td>
+    </tr>
+    <tr>
+      <td><code>named_spell</code> (<code>presentation_lines.rs</code>)</td>
+      <td>Reads <code>spell_info(object).definition_id</code> and checks <code>key.is_empty()</code> inline.</td>
+      <td>Not mentioned in the original plan. Now a target.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>
+  Moving the board onto the Rust rule is the right direction. Three things in the plan needed
+  correcting, and one of them would have published a hidden card's identity.
+</p>
+
+<h2>Biggest mismatch: a face-down spell has two identities</h2>
+
+<p>
+  The plan fixes the <em>name</em> of a face-down spell after it leaves the stack by teaching
+  <code>observed_face_down</code> and <code>observed_source_definition</code> to read
+  <code>spell_lki</code>. It does not fix the <em>id</em>. While the spell is on the stack,
+  <code>observed_identity</code> answers with the stack entry's alias. Once it has left, it falls to
+  the last branch and answers with the card's own id.
+</p>
+
+<lf-file path="managym/src/flow/identity.rs" lines="194-221"></lf-file>
+
+<p>
+  <code>named_spell</code> uses that entity as the stack id of every spell line:
+</p>
+
+<lf-file path="managym/src/flow/presentation_lines.rs" lines="123-139"></lf-file>
+
+<p>
+  <code>SpellCountered</code> is emitted after the move to the graveyard, and
+  <code>SpellResolved</code> after the permanent enters, so both lines are built for a departed stack
+  appearance. I established this by reading the code; I did not run it.
+</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <p><strong>Today</strong></p>
+    <p>
+      Morph cast face down: <code>Cast</code> cites stack id = <code>spell.id</code>.
+      <code>Resolved</code> / <code>Countered</code>: the spell's LKI definition is anonymous, the
+      content-pack lookup returns nothing, and the line is dropped.
+    </p>
+    <p>History is missing a line. Nothing hidden is published.</p>
+  </div>
+  <div slot="after">
+    <p><strong>Original plan, as written</strong></p>
+    <p>
+      <code>Resolved</code> / <code>Countered</code> now appear, named "a face-down permanent" — under
+      stack id = the card's own <code>PublicId</code>. That is a different id from <code>Cast</code>,
+      and it is the id the card's hand row had and its graveyard row will have.
+    </p>
+    <p>
+      For a morph that resolves and stays face down, a viewer who saw that hand card (a reveal, a
+      bounce) learns which card it is. The planned tests check names and keys only, so they would
+      pass.
+    </p>
+  </div>
+</lf-component>
+
+<p><strong>Recommendation, applied to <code>plan.md</code>:</strong></p>
+<ul>
+  <li>
+    Required behavior: <code>Cast</code>, <code>Targeted</code>, <code>Resolved</code>,
+    <code>Countered</code> for one face-down spell cite one stack id, never the card's own id. Every
+    face-down spell test asserts both.
+  </li>
+  <li>
+    Try existing state first. If nothing retains the stack alias after departure, keep today's dropped
+    line, pin it with a test, and stop there.
+  </li>
+  <li>
+    Adding the stack id to <code>SpellLki</code> would solve it properly but moves the state hash.
+    That is a declared break for a person (question 1 below).
+  </li>
+</ul>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Departed face-down spell lines cite the card's own id" recommendation="Fix here">
+  <p>
+    <em>This work.</em> Described above. Review target 1 in <code>plan.md</code>. Cost: one identity
+    assertion per face-down spell test, plus either a small <code>observed_identity</code> change or
+    a pinned absence.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. The key map re-walks the board with nothing holding the two together" recommendation="Fix here">
+  <p>
+    <em>This work.</em> <code>board_definition_keys(viewer)</code> enumerates permanents, visible
+    cards, and stack spells separately from <code>Observation::project_full_board</code>, and Python
+    joins the two by row id. A row the board shows and the map misses loses its key silently and the
+    UI falls back to the name — the same-named-card bug PR #1053 fixed. The plan now adds a parity
+    test: over a played game, for both viewers, every face-up row carries the key the old manifest
+    join gave and no face-down row carries one. That test also settles what the Python join does
+    today for a face-down spell's stack row, which has no <code>face_down</code> flag to skip on:
+  </p>
+  <lf-file path="managym/experience_projection.py" lines="718-724"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. named_spell keeps its own key rule" recommendation="Fix here">
+  <p>
+    <em>This work.</em> Once <code>observed_source_definition</code> reads <code>spell_lki</code>,
+    <code>named_spell</code> can take name and key from <code>observed_object_name</code> and
+    <code>observed_definition_key</code>. If a spell profile (Adventure, Omen, back face) makes the
+    two disagree, it keeps the inline read with a comment naming the profile. Review target 3.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. History drops a renamed copy's key; the board keeps it" recommendation="File Task">
+  <p>
+    <em>Separate outcome.</em> The board row has <code>copy_of</code>, so the UI shows the copied face
+    under the copy's own name and art. A history label has only a name and a key, so
+    <code>object_label</code> drops the key and inspection falls back to the copy's own printed face.
+  </p>
+  <lf-file path="managym/src/flow/presentation_lines.rs" lines="59-72"></lf-file>
+  <p>
+    Closing it means <code>PresentationLabels</code> carries the copied name, which changes
+    <code>protocol/experience-v1.schema.json</code> and recordings. The plan's renamed-copy tests pin
+    the current split, and the plan text now says so plainly. Cost: a schema field, the Python model,
+    and one UI branch.
+  </p>
+</lf-component>
+
+<h3>Notes</h3>
+<ul>
+  <li>
+    <strong>Sideboard lookup by name.</strong> Candidates already carry <code>registry_key</code>, so a
+    key would be exact. <code>{ of: 'card', target: name }</code> is enough because a candidate is
+    always a card, and the Task brief named this shape. Left as planned.
+  </li>
+  <li>
+    <strong>Your own morph shows no art.</strong> A face-down permanent's controller gets the printing
+    in <code>registry_key</code> but no <code>definition_key</code>. Unchanged by this work.
+  </li>
+  <li>
+    <strong>Private <code>_board_definition_keys</code>.</strong> Matches <code>_decision_board</code>
+    and keeps the published <code>Env</code> surface patch-clean. Agreed.
+  </li>
+</ul>
+
+<h2>Open questions</h2>
+
+<div data-choice="q1" data-label="1. Stack id for a departed face-down spell">
+  <p>
+    If no existing state retains a face-down spell's stack alias after it leaves the stack, should
+    <code>SpellLki</code> gain it? This moves the state hash and needs
+    <code>scripts/pinned_pilot.py record</code>.
+  </p>
+  <button data-value="a">1a. No — keep the departed line dropped (plan default)</button>
+  <button data-value="b">1b. Yes — add the field and record the break</button>
+</div>
+
+<div data-choice="q2" data-label="2. Label for a face-down spell">
+  <p>
+    A face-down spell on the stack is labelled "a face-down permanent" (<code>FACE_DOWN_NAME</code>);
+    CR 708.4 calls it a face-down spell. Recordings store label strings. The new tests will assert
+    whichever string is chosen.
+  </p>
+  <button data-value="a">2a. Keep "a face-down permanent" (plan default)</button>
+  <button data-value="b">2b. Rename to "a face-down spell" while on the stack</button>
+</div>
+
+<h2>Review targets</h2>
+<p>
+  <code>plan.md</code> had none before this pass. It now carries three, all unmet because no code
+  exists: one stack id per face-down spell, board keys matching board rows, and no inline key rule in
+  <code>named_spell</code>.
+</p>
