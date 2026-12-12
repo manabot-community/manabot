@@ -1751,6 +1751,37 @@ fn oscorp_industries_plays_from_graveyard_tapped_and_costs_life() {
     );
 }
 
+#[test]
+fn oscorp_industries_from_hand_costs_no_life_and_mayhem_expires() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{has_action, permanent_named, tapped},
+        play::{choose, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Oscorp Industries"]);
+    let land = move_to_hand(&mut s, "Oscorp Industries");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+    );
+    settle(&mut s);
+    assert!(tapped(&s, permanent_named(&s, "Oscorp Industries")));
+    assert_eq!(s.life(0), 20);
+
+    let mut s = five_color_setup(&["Thrill of Possibility", "Oscorp Industries", "Mountain"]);
+    crate::support::game::clear_hand(&mut s, 0);
+    let land = discard_for_mayhem(&mut s, "Oscorp Industries");
+    let playable = |a: &Action| matches!(a, Action::PlayLand { object, .. } if *object == land);
+    assert!(has_action(&s, playable));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+    assert!(!has_action(&s, playable));
+    assert_eq!(s.life(0), 20);
+}
+
 /// Green Goblin gives each nonland card discarded this turn mayhem at its own
 /// mana cost, and spells cast from the graveyard cost {2} less. The grant is
 /// read live, so a discard before Green Goblin transforms in still counts
@@ -1802,6 +1833,12 @@ fn green_goblin_grants_mayhem_and_discounts_graveyard_casts() {
                 !can_cast(&s, stale),
                 "not discarded this turn: no permission"
             );
+        }
+        if expect {
+            crate::support::play::cast_card(&mut s, ogre);
+            crate::support::play::settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+            assert_eq!(s.battlefield_permanents_named(0, "Green Goblin").len(), 1);
         }
     }
 }
@@ -6417,6 +6454,26 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
     assert!(cant_block_sources(&s, copy).is_empty());
 }
 
+#[test]
+fn molten_man_leaving_makes_only_its_controller_sacrifice_a_land() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, now},
+        play::move_and_settle,
+    };
+    let mut s = five_color_setup(&["Molten Man, Inferno Incarnate"]);
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let mountain = card_of(&s, mountain);
+    s.force_permanent_on_battlefield(1, "Swamp");
+    let molten = s.force_permanent_on_battlefield(0, "Molten Man, Inferno Incarnate");
+    let molten = card_of(&s, molten);
+    move_and_settle(&mut s, molten, ZoneType::Graveyard);
+    for card in [molten, mountain] {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(s.battlefield_permanents_named(1, "Swamp").len(), 1);
+}
+
 /// Mister Negative's Darkforce Inversion exchanges life totals (CR 701.12a)
 /// and draws for the life its controller lost; a higher opponent costs the
 /// controller nothing and draws nothing.
@@ -7522,23 +7579,32 @@ fn parker_luck_cross_loses_life_and_returns_each_revealed_card() {
         play::settle,
     };
     use managym::{flow::turn::StepKind, state::target::Target};
-    let mut s = five_color_setup(&["Parker Luck", "Gray Ogre", "Llanowar Elves"]);
-    s.force_permanent_on_battlefield(0, "Parker Luck");
-    let mine = pin_library_top(&mut s, 0, &["Llanowar Elves"])[0];
-    let theirs = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
-    let (life0, life1) = (s.life(0), s.life(1));
-    let (hand0, hand1) = (hand(&s, 0).len(), hand(&s, 1).len());
-    s.advance_to_active_step(0, StepKind::End);
-    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
-    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
-    settle(&mut s);
-    // Llanowar Elves is mana value 1, Gray Ogre 3.
-    assert_eq!(s.life(0), life0 - 3);
-    assert_eq!(s.life(1), life1 - 1);
-    assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Hand));
-    assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Hand));
-    assert_eq!(hand(&s, 0).len(), hand0 + 1);
-    assert_eq!(hand(&s, 1).len(), hand1 + 1);
+    for empty in [false, true] {
+        let mut s = five_color_setup(&["Parker Luck", "Gray Ogre", "Llanowar Elves"]);
+        s.force_permanent_on_battlefield(0, "Parker Luck");
+        let mine = if empty {
+            crate::support::game::shorten_library(&mut s, 0, 0);
+            None
+        } else {
+            Some(pin_library_top(&mut s, 0, &["Llanowar Elves"])[0])
+        };
+        let theirs = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
+        let (life0, life1) = (s.life(0), s.life(1));
+        let (hand0, hand1) = (hand(&s, 0).len(), hand(&s, 1).len());
+        s.advance_to_active_step(0, StepKind::End);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        settle(&mut s);
+        // Llanowar Elves is mana value 1, Gray Ogre 3.
+        assert_eq!(s.life(0), life0 - 3);
+        assert_eq!(s.life(1), life1 - i32::from(!empty));
+        if let Some(card) = mine {
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+        }
+        assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Hand));
+        assert_eq!(hand(&s, 0).len(), hand0 + usize::from(!empty));
+        assert_eq!(hand(&s, 1).len(), hand1 + 1);
+    }
 }
 
 /// "You can't cast Spider-Man 2099 during your first, second, or third
@@ -8083,6 +8149,58 @@ fn lady_octopus_counts_early_draws_and_casts_cheap_artifacts_free() {
     };
     assert!(offered(&mut s, ring), "MV 1 fits two counters");
     assert!(!offered(&mut s, lotus), "MV 5 exceeds two counters");
+}
+
+#[test]
+fn lady_octopus_casts_at_zero_one_and_two_counters_and_caps_draws_at_two() {
+    use crate::support::{
+        game::{clear_hand, clear_summoning_sickness, pin_top},
+        inspect::{counters_of, hand, now},
+        play::{activate_named, resolve_top, select_card, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    const LADY: &str = "Lady Octopus, Inspired Inventor";
+    let artifacts = ["Mox Jasper", "Sol Ring", "Swiftfoot Boots"];
+    let draw = |s: &mut Scenario, count| {
+        s.game_mut().draw_cards(PlayerId(0), count);
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+            settle(s);
+        }
+    };
+    for draw_first in [false, true] {
+        let mut s = five_color_unfunded_setup(&[LADY, "Mox Jasper", "Sol Ring", "Swiftfoot Boots"]);
+        clear_hand(&mut s, 0);
+        let lady = s.force_permanent_on_battlefield(0, LADY);
+        clear_summoning_sickness(&mut s, lady);
+        let cards = artifacts.map(|name| move_to_hand(&mut s, name));
+        pin_top(&mut s, &["Island", "Island", "Island"]);
+        if draw_first {
+            draw(&mut s, 3);
+        }
+        for (index, card) in cards.into_iter().enumerate() {
+            assert_eq!(
+                counters_of(&s, lady, CounterKind::Ingenuity),
+                if draw_first { 2 } else { index as i32 }
+            );
+            activate_named(&mut s, LADY, 0);
+            resolve_top(&mut s);
+            let object = now(&s, card);
+            select_card(&mut s, object);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+            if draw_first {
+                break;
+            }
+            s.game_mut().state.permanents[lady]
+                .as_mut()
+                .unwrap()
+                .untap();
+            draw(&mut s, 1);
+        }
+        assert_eq!(counters_of(&s, lady, CounterKind::Ingenuity), 2);
+        assert_eq!(hand(&s, 0).len(), if draw_first { 5 } else { 3 });
+    }
 }
 
 /// Lady Octopus casts the chosen card as the ability resolves, or declines;
