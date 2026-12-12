@@ -2631,6 +2631,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "tla",
             "firebending_lesson_kicked_deals_five",
         ),
+        AdditionalCost::Entwine(_) => witnessed(
+            "AdditionalCost::Entwine",
+            Seen::Actions("the cast offers the entwine cost and paying it chooses every mode"),
+            "Savage Beating",
+            "dst",
+            "savage_beating_entwined_chooses_both_modes",
+        ),
         AdditionalCost::Optional(PaymentCost::Waterbend { .. }) => witnessed(
             "AdditionalCost::Optional",
             Seen::Card(card::KICKER_COST),
@@ -2897,6 +2904,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             attached_to_source: false,
         })),
         AdditionalCost::kicker(ManaCost::parse("{4}")),
+        AdditionalCost::Entwine(PaymentCost::Mana(ManaCost::parse("{1}{R}"))),
         AdditionalCost::FlashSurcharge(PaymentCost::Mana(ManaCost::parse("{2}"))),
         AdditionalCost::Optional(PaymentCost::waterbend(6)),
         AdditionalCost::Optional(PaymentCost::Blight(1)),

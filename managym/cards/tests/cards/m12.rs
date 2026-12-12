@@ -825,6 +825,33 @@ fn hunters_insight_draws_only_for_the_chosen_creatures_combat_damage() {
     }
 }
 
+/// XMage HuntersInsightTest.testDrawingCards: the spell can be cast after
+/// blockers are declared and draws one card per point of combat damage.
+#[test]
+fn hunters_insight_cast_after_blockers_draws_four() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::attack_with,
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&["Hunter's Insight", "Serra Angel"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.set_player_mana_pool(0, "CCG");
+    cast_owned(&mut s, "Hunter's Insight");
+    assert!(s.choose_target(Target::Permanent(attacker)));
+    settle(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    s.assert_life(1, 16);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 4);
+}
+
 #[test]
 fn hunters_insight_ignores_noncombat_damage_and_damage_to_blockers() {
     use crate::support::{
