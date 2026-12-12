@@ -1675,6 +1675,147 @@ fn counter_removal_reservation_protects_chosen_and_source_counters_from_mana() {
 }
 
 #[test]
+fn ray_fillet_can_pay_with_the_mana_from_mona_lisas_reserved_counter() {
+    let player = PlayerId(0);
+    let ray = "Ray Fillet, Man Ray";
+    let mona = "Mona Lisa, Science Geek";
+    let mut game = payment_game(347, [(ray, 4), (mona, 4), ("Forest", 32)]);
+    game.keep_opening_hands();
+    let ray = game.scenario_force_battlefield(player, ray, true).unwrap();
+    let mona = game.scenario_force_battlefield(player, mona, true).unwrap();
+    let mona_object = game.permanent_object(mona).unwrap();
+    let counter = CounterKind::PlusOnePlusOne;
+    game.state.change_counters(mona, counter, 1);
+    game.mana_floats[player.0] = ManaFloats::All;
+    game.tick().unwrap();
+
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: ray,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    step_action(
+        &mut game,
+        Action::SelectCard {
+            player,
+            object: mona_object,
+        },
+    )
+    .unwrap();
+    assert_eq!(game.characteristics(mona).power, 2);
+    assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::PayOrNot);
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: mona,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    step_action(&mut game, Action::ChooseMode { player, mode: 0 }).unwrap();
+    assert_eq!(game.characteristics(mona).power, 1);
+    assert!(matches!(
+        game.state.stack_objects.last(),
+        Some(StackObject::ActivatedAbility(_))
+    ));
+}
+
+#[test]
+fn flashback_offer_checks_mana_after_the_spell_leaves_the_graveyard() {
+    let player = PlayerId(0);
+    let recruitment = "Recursive Recruitment";
+    let mut env = Env::new(347, false, false);
+    env.reset(vec![
+        PlayerConfig::new(
+            "payer",
+            [
+                ("Forest", 32),
+                ("Gray Ogre", 2),
+                ("Tarmogoyf", 2),
+                ("Loot, the Nexus", 2),
+                (recruitment, 2),
+            ]
+            .map(|(name, count)| (name.into(), count))
+            .into(),
+        ),
+        PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    let spell = only_card_in_main(game, player, recruitment);
+    let spell = game.move_object(spell, ZoneType::Graveyard);
+    for name in ["Forest", "Gray Ogre"] {
+        game.scenario_force_card_in_hand(player, name).unwrap();
+        let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        game.move_object(object, ZoneType::Graveyard);
+    }
+    let goyf = game
+        .scenario_force_battlefield(player, "Tarmogoyf", true)
+        .unwrap();
+    let loot = game
+        .scenario_force_battlefield(player, "Loot, the Nexus", true)
+        .unwrap();
+    let cast_index = |game: &Game| {
+        game.action_space().unwrap().actions.iter().position(
+            |action| matches!(action, Action::CastSpell { object, .. } if *object == spell),
+        )
+    };
+
+    // Tarmogoyf's power drops from three to two when the only sorcery leaves.
+    // It then ties Loot, so Loot produces one mana instead of two.
+    assert_eq!(game.characteristics(goyf).power, 3);
+    *game.state.mana_pool_mut(player) = Mana::parse("CCCCUB").into();
+    game.scenario_refresh_priority().unwrap();
+    assert_eq!(cast_index(game), None);
+    assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Graveyard));
+    assert_eq!(game.characteristics(goyf).power, 3);
+
+    game.mana_floats[player.0] = ManaFloats::All;
+    *game.state.mana_pool_mut(player) = Mana::parse("CCCCCUB").into();
+    game.scenario_refresh_priority().unwrap();
+    let cast = cast_index(game).expect("one more mana funds flashback") as u32;
+    let frame = env.semantic_decision_frame().unwrap();
+    let command = crate::decision::Command {
+        command_id: "flashback-recruitment".into(),
+        expected_revision: frame.revision,
+        offer_id: cast,
+        object_preconditions: frame
+            .object_candidates
+            .into_iter()
+            .filter(|candidate| candidate.offer_id == cast)
+            .collect(),
+    };
+    let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    for branch in [&mut env, &mut restored] {
+        branch.execute_semantic_command(&command).unwrap();
+        let game = branch.fixture_game_mut();
+        assert_eq!(game.characteristics(goyf).power, 2);
+        assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::PayOrNot);
+        step_action(
+            game,
+            Action::ActivateAbility {
+                player,
+                permanent: loot,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+        step_action(game, Action::ChooseMode { player, mode: 0 }).unwrap();
+        assert!(game.paying().is_none());
+        assert!(matches!(
+            game.state.stack_objects.last(),
+            Some(StackObject::Spell(_))
+        ));
+    }
+}
+
+#[test]
 fn counter_removal_and_source_cost_leave_a_creature_available_for_tapped_return() {
     let player = PlayerId(0);
     let kind = CounterKind::Charge;

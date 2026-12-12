@@ -1609,15 +1609,16 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
-        if cast.harmonize.is_unchosen() && self.cast_harmonizes(object, cast) {
-            return self.payable_harmonize_cost(player, object, cast, targets);
-        }
         let moves = cast
             .origin
             .is_none()
-            .then(|| self.spell_cost_reads_cast_move(player, object));
-        if moves == Some(Some(true)) {
+            .then(|| self.spell_payment_reads_cast_move(player, object))
+            .flatten();
+        if moves == Some(true) {
             return self.payable_announced_cost(player, object, cast, targets);
+        }
+        if cast.harmonize.is_unchosen() && self.cast_harmonizes(object, cast) {
+            return self.payable_harmonize_cost(player, object, cast, targets);
         }
         if cast.priced_modes == 0 {
             if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
@@ -1633,18 +1634,15 @@ impl Game {
         }
         let cost = self.payable_spell_cost_where_it_is(player, object, cast, targets);
         debug_assert!(
-            moves != Some(Some(false))
+            moves != Some(false)
                 || cost == self.payable_announced_cost(player, object, cast, targets),
-            "a cost modifier read the spell's move to the stack"
+            "spell payment read the move to the stack"
         );
         cost
     }
 
-    /// CR 601.2f: the total cost is determined with the spell already on the
-    /// stack (CR 601.2a). Before it is announced, a modifier that reads what
-    /// its move changes (a graveyard count for a flashback spell, say) is read
-    /// on a fork where it has moved; the spell no longer counts toward its own
-    /// reduction.
+    /// CR 601.2a, f-g: price the spell and check mana sources on the same
+    /// board they will see after the card moves to the stack.
     fn payable_announced_cost(
         &self,
         player: PlayerId,
@@ -1668,14 +1666,6 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
-        // CR 601.2a, f: the creature's power is read with the card on the
-        // stack, which a power that counts graveyard cards observes.
-        if cast.origin.is_none()
-            && (self.with_layer_board(|board| board.arithmetic.stateful_delve())
-                || self.spell_cost_reads_cast_move(player, object) == Some(true))
-        {
-            return self.payable_announced_cost(player, object, cast, targets);
-        }
         let tapping = |harmonize| {
             let tapped = CastChoices { harmonize, ..cast };
             self.payable_spell_cost(player, object, tapped, targets)
@@ -1758,15 +1748,11 @@ impl Game {
         self.payable_spell_branch(player, object, cast, targets, &extra)
     }
 
-    /// Whether a modifier of `object`'s cost reads something the spell's move
-    /// to the stack changes (CR 601.2a, f); `None` when no modifier applies
-    /// or the spell is already there. A count of graveyard cards or of
-    /// permanents does not change when the spell leaves a hand.
-    pub(super) fn spell_cost_reads_cast_move(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-    ) -> Option<bool> {
+    /// Whether payment reads what the cast move changes. Mana output and
+    /// creature power used by payment help can depend on the zone the card
+    /// leaves, even with a fixed price. `None` skips the debug comparison
+    /// on ordinary casts with no applicable cost modifier.
+    fn spell_payment_reads_cast_move(&self, player: PlayerId, object: ObjectId) -> Option<bool> {
         let from = self
             .state
             .zones
@@ -1778,15 +1764,22 @@ impl Game {
             modifier.reads_cast_move(from)
         };
         let reads = self.with_layer_board(|board| {
-            board.play_rules[player.0]
-                .spell_cost_modifiers
-                .iter()
-                .any(|source| reads(&source.modifier))
+            let payment = board.arithmetic.reads();
+            let reads_zone = match from {
+                ZoneType::Hand => payment.hand,
+                ZoneType::Graveyard | ZoneType::Exile => payment.graveyard.any,
+                _ => false,
+            };
+            reads_zone
+                || board.play_rules[player.0]
+                    .spell_cost_modifiers
+                    .iter()
+                    .any(|source| reads(&source.modifier))
         }) || self.functioning_object_statics(object).any(|ability| {
             matches!(ability, StaticAbility::CostModification(modifier) if reads(modifier))
         }) || self.state.effects.has_spell_costs(player)
             && self.player_spell_modifiers(player).any(|(_, modifier)| reads(modifier));
-        modified.then_some(reads)
+        (reads || modified).then_some(reads)
     }
 
     /// [`Game::payable_spell_cost`] for `cast` with its selected additional
@@ -2444,7 +2437,7 @@ impl Game {
                 && rule.up_to.is_none()
                 && rule.when_kicked.is_none()
                 && cast.priced_modes == 0
-                && self.spell_cost_reads_cast_move(player, object) != Some(true);
+                && self.spell_payment_reads_cast_move(player, object) != Some(true);
             if !priced_by_mode
                 && matches!(
                     self.spell_mode_selection(player, object, cast, &[]),
