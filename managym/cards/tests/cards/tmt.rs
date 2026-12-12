@@ -6767,7 +6767,7 @@ fn turtles_forever_pools_library_and_outside_game_legends() {
 }
 
 /// Opposition Agent controls a combined library and outside-game search.
-/// The controller may see and find cards in the library (CR 720.4).
+/// The controller may see and find cards in the library (CR 724.4).
 #[test]
 fn turtles_forever_search_under_opposition_agent_exiles_four_library_cards() {
     use crate::support::{

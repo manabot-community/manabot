@@ -3936,7 +3936,7 @@ impl Game {
                             && members.contains(&ObjectSelector::Zone(ZoneType::Library))
                 );
                 let library = ObjectSelector::Zone(ZoneType::Library);
-                // CR 720.4: controlling a player gives no access to cards
+                // CR 724.4: controlling a player gives no access to cards
                 // that player owns outside the game.
                 let controlled_search =
                     searches_both && self.library_search_controller(frame.controller).is_some();

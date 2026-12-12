@@ -523,7 +523,7 @@ impl Game {
         })
     }
 
-    /// The opponent entitled to control an own-library search (CR 720).
+    /// The opponent entitled to control an own-library search (CR 724).
     pub(super) fn library_search_controller(&self, player: PlayerId) -> Option<PlayerId> {
         (self.may_have_board_feature(BoardFeature::SearchControl)
             && self.player_has(player, &Modification::ControlledWhileSearchingLibrary))

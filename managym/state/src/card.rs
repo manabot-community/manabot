@@ -4965,7 +4965,11 @@ impl AdditionalCost {
     /// never an alternative cost.
     pub fn marks_kicked(&self) -> bool {
         match self {
-            Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) | Self::Bargain | Self::Gift(_) => true,
+            Self::Kicker(_)
+            | Self::Entwine(_)
+            | Self::Optional(_)
+            | Self::Bargain
+            | Self::Gift(_) => true,
             Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => false,
         }
     }

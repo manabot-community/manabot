@@ -274,7 +274,7 @@ pub enum Modification<N = i32> {
     /// The affected player sees their opponents' hands (CR 402.3).
     SeesOpponentsHands,
     /// The source's controller makes the choices for the affected player
-    /// while they search their own library (CR 701.23, CR 720).
+    /// while they search their own library (CR 701.23, CR 724).
     ControlledWhileSearchingLibrary,
     /// Cards the affected player finds while searching their own library are
     /// exiled instead (CR 614.1a); the source's controller may play them
