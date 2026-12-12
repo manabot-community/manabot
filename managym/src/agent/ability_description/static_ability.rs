@@ -51,6 +51,12 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::HexproofFrom(quality) => {
             format!("Hexproof from {}", quality.wire_name())
         }
+        StaticAbility::AbilitiesCantTarget(quality) => {
+            format!(
+                "Can't be the target of abilities from {} sources your opponents control",
+                quality.wire_name()
+            )
+        }
         StaticAbility::Protection(quality) => {
             format!("Protection from {}", protection_quality(*quality))
         }
@@ -102,11 +108,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::PlayPermission(play) => play_permission_description(play),
         StaticAbility::CastSpellsAsThoughFlash {
             predicate,
+            owned,
             condition,
         } => while_condition(
             condition.as_ref(),
             format!(
-                "You may cast {} as though they had flash",
+                "You may cast {}{} as though they had flash",
+                if *owned { "cards you own: " } else { "" },
                 predicate_description(predicate, "spells")
             ),
         ),
@@ -145,6 +153,10 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             condition_text("spell", condition)
         ),
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
+        StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
+        StaticAbility::Suspend { time, cost } => {
+            format!("Suspend {time}—{}", cost_description(cost))
+        }
         StaticAbility::Ward(cost) => ward_description(cost),
         StaticAbility::Vanishing(0) => "Vanishing".into(),
         StaticAbility::Vanishing(counters) => format!("Vanishing {counters}"),
@@ -313,6 +325,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             capitalized(scope_subject(scope).0),
             triggered_ability_description(ability, "attached permanent")
         ),
+        StaticAbility::MayNotUntap => {
+            "You may choose not to untap this during your untap step".into()
+        }
         StaticAbility::UntapsDuringOtherUntapSteps => {
             "Untap this during each other player's untap step".into()
         }
@@ -356,11 +371,15 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                     )
                 }
                 AlternativeCost::Evoke(cost) => format!("have evoke {}", cost_description(cost)),
+                AlternativeCost::Dash(cost) => format!("have dash {}", cost_description(cost)),
                 AlternativeCost::Sneak(cost) => format!("have sneak {}", cost_description(cost)),
                 AlternativeCost::WebSlinging(cost) => {
                     format!("have web-slinging {}", cost_description(cost))
                 }
                 AlternativeCost::Cleave(cost) => format!("have cleave {}", cost_description(cost)),
+                AlternativeCost::Overload(cost) => {
+                    format!("have overload {}", cost_description(cost))
+                }
             }
         ),
         StaticAbility::SpellsHaveConspire { predicate } => format!(
@@ -435,6 +454,9 @@ fn scope_subject(scope: &StaticScope) -> (String, ObjectSelector) {
             "{} attacking one of your opponents",
             each(predicate, "creature")
         ),
+        StaticScope::AllObjects => {
+            "each card that isn't on the battlefield, each spell, and each permanent".into()
+        }
         StaticScope::AttackingEnchantedPlayer => "each creature attacking enchanted player".into(),
     };
     (subject, ObjectSelector::Affected)
@@ -558,34 +580,39 @@ fn play_permission_description(play: &StaticPlay) -> String {
         }
         zone => format!("from {}", zone_phrase(zone)),
     };
-    let (what, from) = match from {
-        PlayScope::ThisCard(zone) => ("this card".to_owned(), from_zone(*zone, &Actor::You)),
-        PlayScope::Zone { zone, owner } => (what, from_zone(*zone, owner)),
-        PlayScope::LibraryTop { owner } => (
-            what,
-            format!("from the top of {} library", possessive(owner)),
-        ),
-        PlayScope::ExiledWithSource { owner, this_turn } => {
-            let when = if *this_turn { " this turn" } else { "" };
-            let owned = match owner {
-                Actor::You => " that you own",
-                Actor::Opponent => " that your opponents own",
-                Actor::AnyPlayer => "",
-            };
-            (
-                what,
-                format!("from among the cards exiled with this{when}{owned}"),
-            )
-        }
-        PlayScope::ExiledWithCounter { counter, owner } => (
-            what,
-            format!(
+    let what = if matches!(from, PlayScope::ThisCard(_)) {
+        "this card".to_owned()
+    } else {
+        what
+    };
+    let from = from
+        .places()
+        .iter()
+        .map(|place| match place {
+            PlayScope::ThisCard(zone) => from_zone(*zone, &Actor::You),
+            PlayScope::Zone { zone, owner } => from_zone(*zone, owner),
+            PlayScope::LibraryTop { owner } => {
+                format!("from the top of {} library", possessive(owner))
+            }
+            PlayScope::ExiledWithSource { owner, this_turn } => {
+                let when = if *this_turn { " this turn" } else { "" };
+                let owned = match owner {
+                    Actor::You => " that you own",
+                    Actor::Opponent => " that your opponents own",
+                    Actor::AnyPlayer => "",
+                };
+                format!("from among the cards exiled with this{when}{owned}")
+            }
+            PlayScope::ExiledWithCounter { counter, owner } => format!(
                 "from among {} exiled cards with {} counters on them",
                 possessive(owner),
                 counter_description(*counter)
             ),
-        ),
-    };
+            PlayScope::OutsideGame => "from outside the game".to_owned(),
+            PlayScope::AnyOf(_) => unreachable!("places are single"),
+        })
+        .collect::<Vec<_>>()
+        .join(" or ");
     let mut text = format!("{} may {verb} {what} {from}", actor_noun(*who));
     push_mana_value_limit(&mut text, max_mana_value.as_ref());
     push_play_costs(&mut text, terms);
@@ -654,6 +681,9 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
         PlayCost::Foretell => text.push_str(" for its foretell cost"),
         PlayCost::PayLifeManaValue => {
             text.push_str(" by paying life equal to its mana value rather than its mana cost");
+        }
+        PlayCost::GrantedBeamMeUp => {
+            text.push_str(" for its beam me up cost, equal to its mana cost")
         }
         PlayCost::BeamMeUp(cost) => text.push_str(&format!(
             " for its beam me up cost {}",

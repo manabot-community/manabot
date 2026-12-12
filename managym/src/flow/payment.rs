@@ -219,11 +219,17 @@ pub enum CostComponent {
     /// `None` (Quilled Greatwurm). Each removal commits at once.
     /// `choosing_from` is the object just chosen while its payer names which
     /// of its several kinds to remove.
+    /// `eligible` holds the first object choice list once payment begins.
     RemoveCounters {
         from: ObjectSelector,
         kind: Option<CounterKind>,
         remaining: u16,
         choosing_from: Option<ObjectId>,
+        #[serde(
+            skip_serializing_if = "Vec::is_empty",
+            serialize_with = "crate::state::game_object::exact"
+        )]
+        eligible: Vec<ObjectId>,
     },
     /// "Pay N life" (CR 119.4): an ability's life cost, or a spell's life
     /// paid rather than its other cost.
@@ -445,6 +451,7 @@ impl CostComponent {
                     kind: *kind,
                     remaining: *count,
                     choosing_from: None,
+                    eligible: Vec::new(),
                 }]
             }
             // Fixed to a count once X is announced (`with_announced_x`).
@@ -453,7 +460,8 @@ impl CostComponent {
             | PaymentCost::SacrificeX(_)
             | PaymentCost::SacrificeManaValueX(_)
             | PaymentCost::TapX(_)
-            | PaymentCost::ExileFromGraveyardX { .. } => Vec::new(),
+            | PaymentCost::ExileFromGraveyardX { .. }
+            | PaymentCost::DiscardX => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::ExileFromHand(predicate) => {
                 vec![Self::ExileFromHand(predicate.clone())]
@@ -1420,7 +1428,7 @@ impl Game {
     ) -> Vec<ObjectId> {
         match component {
             CostComponent::Sacrifice(cost, toward) | CostComponent::ReturnToHand(cost, toward) => {
-                let sneak = self.is_sneak_return(component, source);
+                let sneak = self.returns_unblocked_attacker(component, source);
                 let how = component.object_cost_how();
                 self.cost_candidates(player, how, &cost.predicate, Asker::Frame(frame))
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
@@ -1442,9 +1450,15 @@ impl Game {
             CostComponent::Tap(cost, _) => {
                 self.tap_cost_objects(player, source, cost, frame).collect()
             }
-            CostComponent::RemoveCounters { from, kind, .. } => self
-                .select(from, frame)
-                .into_iter()
+            CostComponent::RemoveCounters {
+                from,
+                kind,
+                eligible,
+                ..
+            } => self
+                .remove_counter_candidates(from, eligible, frame)
+                .iter()
+                .copied()
                 .filter(|&object| self.removable_kinds(object, *kind).next().is_some())
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
@@ -1577,6 +1591,7 @@ impl Game {
         component: &mut CostComponent,
         receipt: &mut PaymentReceipt,
         object: ObjectId,
+        candidates: Vec<ObjectId>,
     ) -> bool {
         match component {
             CostComponent::Sacrifice(cost, toward) => {
@@ -1604,8 +1619,12 @@ impl Game {
                 kind,
                 remaining,
                 choosing_from,
+                eligible,
                 ..
             } => {
+                if eligible.is_empty() {
+                    *eligible = candidates;
+                }
                 let kind = match *kind {
                     Some(kind) => kind,
                     None => {
@@ -1756,11 +1775,12 @@ impl Game {
                 from,
                 kind,
                 remaining,
+                eligible,
                 ..
             } => {
-                self.select(from, frame)
-                    .into_iter()
-                    .flat_map(|object| self.removable_counters(object, *kind))
+                self.remove_counter_candidates(from, eligible, frame)
+                    .iter()
+                    .flat_map(|&object| self.removable_counters(object, *kind))
                     .map(|(_, count)| u64::from(count.unsigned_abs()))
                     .sum::<u64>()
                     >= u64::from(*remaining)
@@ -1997,12 +2017,15 @@ impl Game {
         let sneak = payment
             .owed
             .first()
-            .is_some_and(|component| self.is_sneak_return(component, source));
+            .is_some_and(|component| self.returns_unblocked_attacker(component, source));
         let excluded = match payment.operation {
             Operation::Activation {
                 source: ActivationSource::Permanent(id),
                 ..
             } if cost.another => Some(id),
+            Operation::Spell { object, cast, .. } if toward == Toward::BeamMeUp => {
+                self.granted_beam_source(object, cast)
+            }
             _ => None,
         };
         self.cost_candidates(player, how, &cost.predicate, Asker::if_present(source))
@@ -2012,17 +2035,42 @@ impl Game {
             .filter(move |&id| self.can_pay_toward(id, toward))
     }
 
+    /// A granted beam me up never returns the permanent that grants it
+    /// ("can't be beamed up to cast a spell this way").
+    pub(super) fn granted_beam_source(
+        &self,
+        spell: ObjectId,
+        cast: super::game::CastChoices,
+    ) -> Option<PermanentId> {
+        let granted = self.cast_play_permission(spell, cast).is_some_and(|play| {
+            play.terms().cost == crate::state::permission::PlayCost::GrantedBeamMeUp
+        });
+        match cast.route {
+            Some(super::cast_permission::PlayRoute::Static { source, .. }) if granted => {
+                self.state.permanent_of(source)
+            }
+            _ => None,
+        }
+    }
+
     /// CR 702.196b: a permanent that can't be beamed up can't be returned to
     /// pay a beam me up cost. Every other payment accepts it.
     pub(super) fn can_pay_toward(&self, permanent: PermanentId, toward: Toward) -> bool {
         toward != Toward::BeamMeUp || !self.has_restriction(permanent, Restriction::CantBeBeamedUp)
     }
 
-    fn is_sneak_return(&self, component: &CostComponent, source: Option<ObjectId>) -> bool {
-        matches!(
-            component,
-            CostComponent::ReturnToHand(_, Toward::Alternative)
-        ) && source.is_some_and(|spell| self.is_sneak_cast(spell))
+    fn returns_unblocked_attacker(
+        &self,
+        component: &CostComponent,
+        source: Option<ObjectId>,
+    ) -> bool {
+        match component {
+            CostComponent::ReturnToHand(_, Toward::Ninjutsu) => true,
+            CostComponent::ReturnToHand(_, Toward::Alternative) => {
+                source.is_some_and(|spell| self.is_sneak_cast(spell))
+            }
+            _ => false,
+        }
     }
 
     /// Whether the spell on the stack was cast with its sneak cost, not
@@ -2323,6 +2371,19 @@ impl Game {
         }
     }
 
+    fn remove_counter_candidates<'a>(
+        &self,
+        from: &ObjectSelector,
+        eligible: &'a [ObjectId],
+        frame: &EffectFrame,
+    ) -> Cow<'a, [ObjectId]> {
+        if eligible.is_empty() {
+            Cow::Owned(self.select(from, frame))
+        } else {
+            Cow::Borrowed(eligible)
+        }
+    }
+
     /// Only positive counts are stored, in CounterKind order.
     fn removable_counters(
         &self,
@@ -2372,7 +2433,7 @@ impl Game {
         let kind = self
             .removable_kinds(object, *kind)
             .find(|kind| *kind as usize == mode)
-            .ok_or_else(|| AgentError("that creature has no counter of this kind".into()))?;
+            .ok_or_else(|| AgentError("that permanent has no counter of this kind".into()))?;
         self.pending_choice = None;
         if self.remove_cost_counter(object, kind, remaining) {
             payment.owed.remove(0);
@@ -2478,7 +2539,13 @@ impl Game {
                     .costs
                     .iter()
                     .filter(|cost| !ActivatedAbilityDefinition::pays_at_named_step(cost))
-                    .flat_map(CostComponent::resolving)
+                    .flat_map(|cost| {
+                        if ability.ninjutsu {
+                            CostComponent::resolving_toward(cost, Toward::Ninjutsu)
+                        } else {
+                            CostComponent::resolving(cost)
+                        }
+                    })
                 {
                     match component {
                         CostComponent::Mana { cost: extra, .. } => cost = cost.plus(&extra),
@@ -2709,7 +2776,7 @@ impl Game {
                             Decision::ManaUpfront { activation, .. } => activation.chosen.clone(),
                             _ => return None,
                         },
-                        SpendCompletion::Foretell(_) => return None,
+                        SpendCompletion::Foretell(_) | SpendCompletion::Suspend(_) => return None,
                     };
                     receipt.record_mana(spent.mana().iter().cloned());
                     Some(receipt)
@@ -2932,6 +2999,7 @@ impl Game {
             | CostComponent::Blight(_)
             | CostComponent::Choose(_)
             | CostComponent::Reveal(_)) => {
+                let mut candidates = Vec::new();
                 let payable = match &component {
                     CostComponent::Sacrifice(cost, toward)
                     | CostComponent::ReturnToHand(cost, toward) => permanent.is_some_and(|id| {
@@ -2947,9 +3015,10 @@ impl Game {
                         .next()
                         .is_some()
                     }),
-                    _ => self
-                        .announced_cost_objects(player, &payment, &component)
-                        .contains(&object),
+                    _ => {
+                        candidates = self.announced_cost_objects(player, &payment, &component);
+                        candidates.contains(&object)
+                    }
                 };
                 if !payable {
                     return Err(AgentError("object cannot pay this cost".into()));
@@ -2958,12 +3027,26 @@ impl Game {
                 // CR 702.190b: the returned attacker's defender is the one
                 // the sneak spell enters attacking; it leaves combat on return.
                 let source = self.payment_source_object(&payment.operation);
-                if let Some(spell) = source.filter(|_| self.is_sneak_return(&component, source)) {
+                if let Some(spell) = source.filter(|_| {
+                    matches!(
+                        component,
+                        CostComponent::ReturnToHand(_, Toward::Alternative)
+                    ) && self.returns_unblocked_attacker(&component, source)
+                }) {
                     let defender = self
                         .state
                         .permanent_of(object)
                         .and_then(|id| self.state.combat.as_ref()?.defender(id));
                     self.announced_spell_mut(spell)?.sneak_defender = defender;
+                }
+                if matches!(component, CostComponent::ReturnToHand(_, Toward::Ninjutsu)) {
+                    // CR 702.49a: the ability puts its source onto the
+                    // battlefield attacking the returned creature's defender.
+                    let defender = self
+                        .state
+                        .permanent_of(object)
+                        .and_then(|id| self.state.combat.as_ref()?.defender(id));
+                    payment.receipt.attack_target_returned(defender);
                 }
                 // Like a sacrifice, a permanent chosen for exile leaves only
                 // once mana abilities are done, so it may tap for this cost
@@ -2978,6 +3061,7 @@ impl Game {
                     &mut payment.owed[0],
                     &mut payment.receipt,
                     object,
+                    candidates,
                 ) {
                     payment.owed.remove(0);
                 }

@@ -1,5 +1,6 @@
 //! Read directed engine positions through the same Scene used by Env.
 use super::*;
+use crate::state::card::TextSwap;
 use crate::{
     agent::{action::Action, observation::Observation},
     cards::{
@@ -109,6 +110,120 @@ fn gain_control_until_end_of_turn(game: &mut Game, controller: PlayerId, object:
     );
     frame.selected.push(object);
     game.run_frame(frame);
+}
+
+#[test]
+fn painters_servant_projects_current_colors_only_for_disclosed_cards() {
+    use crate::agent::{
+        observation_encoder::ObservationEncoderConfig, observation_layout::configured_arrays,
+        observation_rows::PackedRows,
+    };
+
+    let [a, b] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Gray Ogre", "Painter's Servant"]);
+    let hands = [
+        hand_card(&mut game, a, "Gray Ogre"),
+        hand_card(&mut game, b, "Island"),
+    ];
+    let public_ogre = hand_card(&mut game, b, "Gray Ogre");
+    let public_ogre = game.move_object(public_ogre, ZoneType::Graveyard);
+    let config = ObservationEncoderConfig::default();
+    let arrays = configured_arrays(&config.layout).unwrap();
+
+    let check = |game: &mut Game, colors: [&[Color]; 2]| {
+        let names = |colors: &[Color]| {
+            (!colors.is_empty()).then(|| colors.iter().map(|color| format!("{color:?}")).collect())
+        };
+        let public = Observation::public(game);
+        let ogre = public
+            .opponent_cards
+            .iter()
+            .find(|c| c.id == game.state[public_ogre].id.0 as i32)
+            .unwrap();
+        assert_eq!(ogre.colors, names(colors[a.0]));
+        for viewer in [a, b] {
+            game.refresh_priority_actions(viewer);
+            let hand = hands[viewer.0];
+            let expected = colors[viewer.0];
+            let obs = Observation::for_player(game, viewer);
+            let own: Vec<_> = obs
+                .agent_cards
+                .iter()
+                .filter(|c| c.zone == ZoneType::Hand)
+                .collect();
+            assert_eq!(own.len(), 1);
+            assert_eq!(own[0].id, game.state[hand].id.0 as i32);
+            assert_eq!(own[0].colors, names(expected));
+            assert!(obs.opponent_cards.iter().all(|c| c.zone != ZoneType::Hand));
+
+            let mut scalar = PackedRows::new(&arrays);
+            scalar.append(&obs, &config).unwrap();
+            let mut packed = PackedRows::new(&arrays);
+            packed.append_game(game, viewer, &config).unwrap();
+            for (name, table) in scalar.tables() {
+                assert_eq!(
+                    packed.table(name).offsets,
+                    table.offsets,
+                    "{viewer:?} {name}"
+                );
+                assert_eq!(packed.table(name).values, table.values, "{viewer:?} {name}");
+            }
+
+            let scene = admitted_scene(game, true);
+            for (owned, definition, colors) in [
+                (1, Some(game.state[hand].definition_id.0), expected),
+                (0, None, &[][..]),
+            ] {
+                let mut nodes = scene.nodes.iter().filter(|n| {
+                    matches!(&n.data, NodeData::Object(row) if row.zone == ZoneType::Hand as i32 + 1 && row.viewer_owns == owned)
+                });
+                let node = nodes.next().unwrap();
+                assert!(nodes.next().is_none());
+                assert_eq!(node.definition, definition);
+                let mut facts = node
+                    .programs
+                    .iter()
+                    .filter(|p| p.first() == Some(&TextTerm::EffectiveColors.word()));
+                let wanted = (!colors.is_empty())
+                    .then(|| fact(TextTerm::EffectiveColors, program(&colors).unwrap()));
+                assert_eq!(facts.next(), wanted.as_ref());
+                assert!(facts.next().is_none());
+            }
+        }
+    };
+
+    check(&mut game, [&[], &[]]);
+    let red = game
+        .scenario_force_battlefield(a, "Painter's Servant", true)
+        .unwrap();
+    game.state.permanents[red].as_mut().unwrap().chosen =
+        Some(ValueChoice::Color(Color::Red).into());
+    check(&mut game, [&[], &[Color::Red]]);
+    let blue = game
+        .scenario_force_battlefield(b, "Painter's Servant", true)
+        .unwrap();
+    game.state.permanents[blue].as_mut().unwrap().chosen =
+        Some(ValueChoice::Color(Color::Blue).into());
+    let painted = &[Color::Blue, Color::Red];
+    check(&mut game, [painted, painted]);
+    let object = game.permanent_object(blue).unwrap();
+    game.apply_continuous(
+        None,
+        b,
+        [Affected::Object(object)],
+        Modification::LoseAllAbilities,
+        EffectDuration::EndOfTurn,
+    );
+    check(&mut game, [painted, painted]);
+    game.move_object(object, ZoneType::Graveyard);
+    check(&mut game, [&[], &[Color::Red]]);
+    for color in [Color::White, Color::Black, Color::Green] {
+        game.state.permanents[red].as_mut().unwrap().chosen =
+            Some(ValueChoice::Color(color).into());
+        let mut ogre_colors = [Color::Red, color];
+        ogre_colors.sort_unstable();
+        check(&mut game, [&ogre_colors, &[color]]);
+    }
 }
 
 #[test]
@@ -1771,7 +1886,7 @@ fn cleaved_spell_keeps_its_printed_mana_value_on_the_stack() {
             matches!(
                 action,
                 Action::CastSpell {
-                    profile: SpellProfile::Cleaved,
+                    profile: SpellProfile::Swapped(TextSwap::Cleave),
                     ..
                 }
             )
@@ -2285,6 +2400,7 @@ fn destruction_replacement_order_projects_in_scene_and_text() {
     let mut frame = EffectFrame::new(
         PlayerId(1),
         vec![Effect::Destroy {
+            cant_regenerate: false,
             what: ObjectSelector::This,
         }],
     );
@@ -2737,9 +2853,8 @@ fn every_permanent_entry_choice_changes_scene() {
             | ValueChoice::CardType(_)
             | ValueChoice::BasicLandType(_)
             | ValueChoice::AnchorWord(_)
+            | ValueChoice::Number(_)
             | ValueChoice::Objects(_) => true,
-            // Resolution-only answer; never stored on Permanent.chosen.
-            ValueChoice::Number(_) => false,
         };
         if !permanent_carried {
             continue;
@@ -3498,6 +3613,166 @@ fn scene_folds_graveyard_history_when_the_roster_cannot_read_it() {
                     "{roster_card}, card_frames={card_frames}: missing {count} × {programs:?}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn drawn_this_turn_splits_hand_twins_only_with_recorded_history() {
+    let owner = PlayerId(0);
+    for reader in [false, true] {
+        let roster_card = if reader { "Sylvan Library" } else { "Island" };
+        let mut game = priority_fixture_with_decklists(&[roster_card], DecklistMode::Open);
+        let held = hand_card(&mut game, owner, "Island");
+        let top = game.state.zones.top(ZoneType::Library, owner).unwrap();
+        if game.state[top].definition_id != game.state[held].definition_id {
+            game.move_object(top, ZoneType::Exile);
+        }
+        game.draw_cards(owner, 1);
+        // Leave both Islands unbound by land-play offers so Scene can fold them.
+        game.state.turn.lands_played = 1;
+        game.refresh_priority_actions(owner);
+
+        let obs = Observation::for_player(&game, owner);
+        let hand: Vec<_> = obs
+            .agent_cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Hand)
+            .collect();
+        assert_eq!(hand.len(), 2);
+        assert_eq!(
+            hand.iter().filter(|c| c.drawn_this_turn).count(),
+            usize::from(reader)
+        );
+        let json = obs.to_json();
+        assert_eq!(
+            json.matches("\"drawn_this_turn\":true").count(),
+            usize::from(reader)
+        );
+        assert_eq!(
+            crate::agent::observation_json::parse(&json)
+                .unwrap()
+                .agent_cards,
+            obs.agent_cards
+        );
+
+        for card_frames in [false, true] {
+            let scene = admitted_scene(&game, card_frames);
+            let hand: Vec<_> = scene.nodes.iter().filter(|node| {
+                matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Hand as i32 + 1)
+            }).collect();
+            assert_eq!(hand.len(), if reader { 2 } else { 1 });
+            assert_eq!(hand.iter().map(|node| node.count).sum::<f32>(), 2.);
+            assert_eq!(
+                hand.iter()
+                    .filter(|node| node
+                        .programs
+                        .contains(&vec![TextTerm::DrawnThisTurn.word()]))
+                    .count(),
+                usize::from(reader)
+            );
+        }
+    }
+}
+
+#[test]
+fn drawn_this_turn_stays_private_in_a_revealed_hand_and_expires() {
+    use crate::{flow::turn::PlayerControl, state::ability::PlayerControlDuration};
+
+    let [viewer, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Telepathy"]);
+    game.scenario_force_battlefield(viewer, "Telepathy", true)
+        .unwrap();
+    game.draw_cards(owner, 1);
+    let drawn = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+    let has_fact = |game: &mut Game, seat, expected| {
+        game.refresh_priority_actions(seat);
+        let obs = Observation::for_player(game, seat);
+        let cards = if seat == owner {
+            &obs.agent_cards
+        } else {
+            &obs.opponent_cards
+        };
+        let card = cards
+            .iter()
+            .find(|card| card.zone == ZoneType::Hand)
+            .unwrap();
+        assert_eq!(card.drawn_this_turn, expected);
+        for card_frames in [false, true] {
+            let scene = admitted_scene(game, card_frames);
+            let card = scene.nodes.iter().find(|node| {
+                matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Hand as i32 + 1)
+            }).unwrap();
+            assert_eq!(
+                card.programs
+                    .contains(&vec![TextTerm::DrawnThisTurn.word()]),
+                expected
+            );
+        }
+    };
+    has_fact(&mut game, owner, true);
+    has_fact(&mut game, viewer, false);
+    game.state.turn.player_controls.push(PlayerControl {
+        player: owner,
+        controller: viewer,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+    });
+    has_fact(&mut game, viewer, true);
+    game.state.turn.player_controls.clear();
+
+    let mut bounced = game.clone();
+    let exiled = bounced.move_object(drawn, ZoneType::Exile);
+    bounced.move_object(exiled, ZoneType::Hand);
+    has_fact(&mut bounced, owner, false);
+    let turn_number = game.state.turn.turn_number;
+    while game.state.turn.turn_number == turn_number {
+        game.state.turn.advance_step();
+    }
+    has_fact(&mut game, owner, false);
+}
+
+#[test]
+fn drawn_this_turn_does_not_split_revealed_opponent_hand_twins() {
+    let [viewer, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Telepathy", "Sylvan Library"]);
+    game.scenario_force_battlefield(viewer, "Telepathy", true)
+        .unwrap();
+    game.scenario_force_battlefield(owner, "Sylvan Library", true)
+        .unwrap();
+    let held = hand_card(&mut game, owner, "Island");
+    loop {
+        let top = game.state.zones.top(ZoneType::Library, owner).unwrap();
+        if game.state[top].definition_id == game.state[held].definition_id {
+            break;
+        }
+        game.move_object(top, ZoneType::Exile);
+    }
+    game.draw_cards(owner, 1);
+    let hand = game.state.zones.zone_objects(ZoneType::Hand, owner);
+    assert_eq!(hand.len(), 2);
+    let drawn = hand.iter().copied().find(|&object| object != held).unwrap();
+    assert!(game.drawn_this_turn(owner, drawn));
+    assert!(!game.interchangeable(held, drawn));
+    game.refresh_priority_actions(viewer);
+
+    let mut no_history = game.clone();
+    no_history
+        .state
+        .turn
+        .drawn_this_turn
+        .retain(|object| *object != drawn);
+    for card_frames in [false, true] {
+        for root in [&game, &no_history] {
+            let scene = admitted_scene(root, card_frames);
+            let hand: Vec<_> = scene.nodes.iter().filter(|node| {
+                matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Hand as i32 + 1)
+            }).collect();
+            assert_eq!(hand.len(), 1);
+            assert_eq!(hand[0].count, 2.);
+            assert!(!hand[0]
+                .programs
+                .contains(&vec![TextTerm::DrawnThisTurn.word()]));
         }
     }
 }

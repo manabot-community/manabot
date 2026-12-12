@@ -18,10 +18,14 @@ mod all;
 mod apc;
 #[path = "cards/arb.rs"]
 mod arb;
+#[path = "cards/arn.rs"]
+mod arn;
 #[path = "cards/atq.rs"]
 mod atq;
 #[path = "cards/avr.rs"]
 mod avr;
+#[path = "cards/bbd.rs"]
+mod bbd;
 #[path = "cards/bfz.rs"]
 mod bfz;
 #[path = "cards/blb.rs"]
@@ -42,10 +46,14 @@ mod c15;
 mod c16;
 #[path = "cards/c17.rs"]
 mod c17;
+#[path = "cards/c18.rs"]
+mod c18;
 #[path = "cards/c19.rs"]
 mod c19;
 #[path = "cards/c20.rs"]
 mod c20;
+#[path = "cards/c21.rs"]
+mod c21;
 #[path = "cards/chk.rs"]
 mod chk;
 #[path = "cards/clb.rs"]
@@ -54,6 +62,8 @@ mod clb;
 mod cmd;
 #[path = "cards/cmr.rs"]
 mod cmr;
+#[path = "cards/cn2.rs"]
+mod cn2;
 #[path = "cards/con.rs"]
 mod con;
 #[path = "cards/csp.rs"]

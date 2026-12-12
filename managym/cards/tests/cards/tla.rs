@@ -33,6 +33,7 @@ use crate::support::{
 };
 use managym::flow::zones::TransformCause;
 use managym::state::ability::DamageKind;
+use managym::state::card::TextSwap;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -1307,14 +1308,14 @@ fn azula_spends_any_mana_on_the_cost_after_reductions_and_kicker() {
     s.set_player_mana_pool(0, "2");
     assert_eq!(
         crate::support::play::cast_profiles(&mut s, retrieval),
-        [SpellProfile::Front, SpellProfile::Cleaved]
+        [SpellProfile::Front, SpellProfile::Swapped(TextSwap::Cleave)]
     );
     let mut normal = s.clone();
     crate::support::play::cast_profile(&mut normal, retrieval, SpellProfile::Front);
     assert!(!offered_targets(&normal).contains(&Target::Permanent(theirs)));
     assert!(normal.choose_target(Target::Permanent(ours)));
     assert_eq!(top_spell(&normal).spent.mana().len(), 1);
-    crate::support::play::cast_profile(&mut s, retrieval, SpellProfile::Cleaved);
+    crate::support::play::cast_profile(&mut s, retrieval, SpellProfile::Swapped(TextSwap::Cleave));
     assert!(s.choose_target(Target::Permanent(theirs)));
     assert_eq!(top_spell(&s).spent.mana().len(), 2);
     settle(&mut s);
@@ -3131,7 +3132,7 @@ fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneTyp
     );
     cast_card(&mut s, solstice);
     spend_colorless(&mut s);
-    assert_eq!(top_spell(&s).cast_from, origin);
+    assert_eq!(top_spell(&s).cast_from, Some(origin));
     let resolving = top_spell(&s).object;
     assert_eq!(s.game().state.stack_objects.len(), 1);
 
@@ -15242,7 +15243,7 @@ fn planetarium_kicked_lesson_on_opponents_turn() {
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Library);
+    assert_eq!(spell.cast_from, Some(ZoneType::Library));
     assert!(spell.kicked);
 }
 
@@ -21497,7 +21498,7 @@ fn gran_gran_does_not_count_the_lesson_being_cast_from_the_graveyard() {
                 |a| matches!(a, Action::CastSpell { object, .. } if *object == lesson),
             );
             assert!(!s.game().state.turn.casts.this_turn[0].is_empty());
-            assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+            assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
         }
     }
 }
@@ -22175,7 +22176,7 @@ fn oracle_foretell_with_priority_is_immediate_and_later_casts_follow_card_timing
     );
     cast_card(&mut s, instant);
     target_opponent(&mut s);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_eq!(top_spell(&s).spent.mana().len(), 1);
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::Main);

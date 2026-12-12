@@ -143,7 +143,7 @@ pub enum FrameCompletion {
     /// A land play finishes after its entry choices and move commit (CR 116.2a).
     PlayLand {
         card: CardId,
-        from: ZoneType,
+        from: Option<ZoneType>,
     },
     StateBased {
         next: Box<FrameCompletion>,
@@ -410,6 +410,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub this_way: Vec<ObjectId>,
+    /// Cards discarded this way into a library unrevealed. They count, but
+    /// have no characteristics for an effect to match (CR 701.9c).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden_this_way: Vec<ObjectId>,
     /// The permanents the latest damage instruction dealt damage to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -456,6 +460,9 @@ pub struct EffectFrame {
     /// Coins that came up heads in the scope's latest flip (CR 705.1).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub heads: i32,
+    /// The scope's latest die roll result (CR 706.2).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub die_result: i32,
     /// Whether the scope's latest `PutCounters` placed a counter on any
     /// permanent or player (`Condition::CountersPut`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -619,6 +626,7 @@ impl EffectFrame {
             chosen_value: None,
             accepting: [false; 2],
             this_way: Vec::new(),
+            hidden_this_way: Vec::new(),
             damaged: Vec::new(),
             damaged_players: [false; 2],
             selected: Vec::new(),
@@ -626,6 +634,7 @@ impl EffectFrame {
             selected_revealed: false,
             selected_library_top: false,
             heads: 0,
+            die_result: 0,
             counters_put: false,
             counters_put_on: Vec::new(),
             iterating_colors: false,
@@ -981,6 +990,7 @@ pub enum SpendCompletion {
     Upfront(Box<Decision>),
     Resolution(PaymentProgress),
     Foretell(CardId),
+    Suspend(CardId),
 }
 
 /// What a `ManaChoice` adds mana for.
@@ -2376,6 +2386,7 @@ impl Game {
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
+                        let discarded = batch.discards_into_library(&results);
                         self.bind_event_results(&mut frame, batch, &results);
                         self.refresh_visible_cards();
                         // Cards returning as a linked exile ends are the
@@ -2383,6 +2394,17 @@ impl Game {
                         // results are already its own.
                         if !followups.is_empty() {
                             frame.batch = Some(self.event_batch(EventBinding::None, followups));
+                        }
+                        // CR 401.4: cards discarded onto one library together
+                        // are ordered by their owner.
+                        if discarded.len() > 1 {
+                            if let Some(decision) =
+                                self.reorder_library_cards(discarded, LibraryEnd::Top, &frame)
+                            {
+                                *self.state.suspended_decision_mut() =
+                                    Some(SuspendedResolution { frame, decision });
+                                return Ok(());
+                            }
                         }
                         if frame.batch.is_some() {
                             continue;
@@ -2613,7 +2635,10 @@ impl Game {
                                     .expect("resolving spell on stack");
                                 (
                                     spell.profile,
-                                    self.state[object].is_card().then_some(spell.cast_from),
+                                    self.state[object]
+                                        .is_card()
+                                        .then_some(spell.cast_from)
+                                        .flatten(),
                                     spell.extra_entry_counters.clone(),
                                     spell.sneak_defender,
                                     spell.spent.was_cast_with(
@@ -2698,6 +2723,12 @@ impl Game {
                             {
                                 self.schedule_warp_exile(entered, frame.controller);
                             }
+                            if frame
+                                .spent
+                                .was_cast_with(crate::state::permission::PlayKeyword::Dash)
+                            {
+                                self.schedule_dash_return(entered, frame.controller);
+                            }
                             // A keyword the spell gained from mana spent
                             // on it lasts the turn on the permanent.
                             let gained = frame.spent.keywords_gained();
@@ -2749,6 +2780,10 @@ impl Game {
         results: &[EventResult],
     ) {
         let moved = results.iter().flat_map(|result| result.arrivals());
+        let hidden = batch.discards_into_library(results);
+        if !hidden.is_empty() {
+            frame.hidden_this_way = hidden;
+        }
         if matches!(
             batch.binding,
             EventBinding::Moved { .. }
@@ -4324,10 +4359,8 @@ impl Game {
                 )
             ) =>
             {
-                if !self
-                    .payment_object_choices(payment, &suspended.frame)
-                    .contains(object)
-                {
+                let candidates = self.payment_object_choices(payment, &suspended.frame);
+                if !candidates.contains(object) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("object cannot pay this cost".into()));
                 }
@@ -4341,6 +4374,7 @@ impl Game {
                     &mut payment.owed[0],
                     &mut payment.receipt,
                     *object,
+                    candidates,
                 ) {
                     self.advance_resolution_payment(payment, suspended.frame);
                 } else {
@@ -5364,11 +5398,18 @@ impl Game {
 
     pub(crate) fn outside_game_card(&self, player: PlayerId, object: ObjectId) -> Option<CardId> {
         self.state.card_id(object).filter(|card| {
-            self.state.object_of(*card) == object
-                && self.state.zones.zone_of(object).is_none()
-                && self.state.players[player.0].sideboard.contains(card)
-                && self.state.cards[*card].owner == player
+            self.state.is_outside_game(object) && self.state.cards[*card].owner == player
         })
+    }
+
+    /// Playing a card from outside the game makes it one both players have
+    /// seen, whatever the roster discloses (CR 400.11).
+    pub(super) fn remember_outside_game_play(&mut self, object: ObjectId) {
+        let (definition, owner) = (
+            self.state.entry_object(object).retained_base().0,
+            self.state[object].owner,
+        );
+        self.remember_sideboard_card(owner, definition);
     }
 
     pub(crate) fn remaining_sideboard(
@@ -5571,6 +5612,7 @@ impl Game {
         // (Drannith Magistrate).
         if offer.remaining == Some(0)
             || self.nonmana_priority_locked(player)
+            || self.casts_only_as_sorcery(player)
             || (offer.cards != OfferedCards::Zone(ZoneType::Hand)
                 && self.casts_only_from_hand(player))
         {

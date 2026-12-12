@@ -449,6 +449,9 @@ class PlayerTurnHistoryView(ProtocolModel):
     cards_put_into_exile: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     tokens_created: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     dilemmas_faced: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    permanents_returned_to_hand: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -479,6 +482,9 @@ class LegacyCardView(ProtocolModel):
     text_box: str = Field(default="", exclude_if=lambda value: not value)
     id: UInt32
     registry_key: UInt32
+    definition_key: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     name: str
     zone: str
     owner_id: UInt32
@@ -487,6 +493,7 @@ class LegacyCardView(ProtocolModel):
     mana_value: Int32
     types: LegacyCardTypesView
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
+    drawn_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     cast_permissions: list[LegacyCastPermissionView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -498,6 +505,10 @@ class LegacyCardView(ProtocolModel):
         default_factory=dict, exclude_if=lambda value: not value
     )
     chosen_creature_type: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    # Effective colors when a global effect adds one (CR 613.1e).
+    colors: list[str] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     effects: list["ContinuousEffectView"] = Field(
@@ -577,6 +588,13 @@ class RestrictionView(ProtocolModel):
 
 
 class LegacyPermanentView(ProtocolModel):
+    # Effective colors when a layer changes the copiable colors. An empty list means colorless.
+    colors: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    definition_key: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     printed_loyalty: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -816,6 +834,8 @@ class LegacyPlayerView(ProtocolModel):
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    extra_turns_begun: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    cast_in_earlier_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_upkeep_steps: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -902,6 +922,10 @@ class StackEntryView(ProtocolModel):
     cast_with: str | None = Field(default=None, exclude_if=lambda value: value is None)
     # The creature type chosen as the spell was cast.
     chosen_creature_type: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    # Effective colors when a global effect adds one (CR 613.1e).
+    colors: list[str] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
 
@@ -1106,6 +1130,18 @@ class DrewPresentation(ProtocolModel):
     object: ObjectRenderId | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
+class MillSkippedPresentation(ProtocolModel):
+    kind: Literal["mill_skipped"]
+    player: UInt8
+    count: UInt32
+
+
+class MilledPresentation(ProtocolModel):
+    kind: Literal["milled"]
+    player: UInt8
+    objects: list[ObjectRenderId]
+
+
 class DiscardedPresentation(ProtocolModel):
     kind: Literal["discarded"]
     objects: list[ObjectRenderId]
@@ -1227,6 +1263,8 @@ PresentationKind: TypeAlias = Annotated[
     | TurnStartedPresentation
     | LandPlayedPresentation
     | DrewPresentation
+    | MillSkippedPresentation
+    | MilledPresentation
     | DiscardedPresentation
     | RevealedPresentation
     | ActivatedPresentation
@@ -1257,6 +1295,7 @@ PresentationRule: TypeAlias = Literal[
     "zero_defense",
     "legend_rule",
     "unattached_aura",
+    "role_rule",
     "zero_life",
     "empty_library",
     "poison",
@@ -1267,6 +1306,8 @@ PresentationRule: TypeAlias = Literal[
 class PresentationLabels(ProtocolModel):
     objects: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     stacks: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    object_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    stack_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
 
 class PresentationEvent(ProtocolModel):

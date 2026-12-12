@@ -470,7 +470,9 @@ not a set of revealed physical cards. Exact library positions are retained
 per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
 A face-down permanent reveals its printing when it leaves the battlefield or
-the game ends. A bounce adds one known copy to its owner's hand.
+the game ends, and a face-down spell when it leaves the stack without
+resolving. A bounce adds one known copy to its owner's hand. A sampled world
+backs a card that was cast face down only with a morph card.
 [Face-down reveals](../docs/engine.md#recent-events-and-hidden-zone-moves)
 
 Private moves discard uncertain locations and both world samplers preserve the
@@ -486,7 +488,7 @@ not by direct calls to resolution helpers.
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --workspace --all-targets --all-features
 cargo test
 ```
 
@@ -1309,7 +1311,7 @@ layers:
 
 - **`alternative_costs: Vec<AlternativeCost>` (CR 118.9)** — mutually exclusive
   replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Sneak`,
-  `WebSlinging`, `Cleave`), plus battlefield grants via
+  `WebSlinging`, `Cleave`, `Overload`), plus battlefield grants via
   `StaticAbility::SpellsHaveAlternative`. For example, Force of Negation uses
   `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
   `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
@@ -1329,13 +1331,13 @@ waiver records `CastAlternative::Free`, still asks kicker (`kicked = true`,
 total `{R}`, CR 118.9d), and never offers a second alternative such as cleave,
 web-slinging, or sneak on spells that have one (CR 118.9a). `CastChoices`
 enforces that exclusivity with one `alternative: Option<CastAlternative>` field
-(`Free`, `Permission`, `Warp`, `Cleave`, `Cost(usize)`), written only through
+(`Free`, `Permission`, `Warp`, `Cost(usize)`, `TextSwap(Cleave | Overload)`), written only through
 `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). `PendingChoice::CastCostChoice`
 advances through `CastChoiceStep::Alternative(usize)` over that list (skipping
-closed, unpayable, and face-bound `Cleave` entries; web-slinging prices ordered
+closed, unpayable, and face-bound `Cleave` and `Overload` entries; web-slinging prices ordered
 first) — accepting any alternative skips all remaining alternatives and moves
 straight to `CastChoiceStep::Additional`, while declining moves to the next
 alternative and then to additional costs over the base mana cost.
@@ -2130,13 +2132,21 @@ different follow-ups may need incompatible spending remainders: the score is
 not a count of playable cards or a global optimum. Single-use abilities with
 the paid cost are excluded, including another source's equal-cost ability.
 
-Further ties prefer basic lands, other lands, lands with activated abilities,
-other permanents, then creatures; within those tiers, colorless output is
-preferred. The class search stops after 1024 arithmetic checks and keeps a
-payable candidate. Payments with saved obligations only receive surplus
-pruning. If fixed sources cannot pay, the planner may also select the color
-of a simple tap activation such as Kyoshi Village and removes surplus taps
-(keeping creatures, utility lands and dual lands untapped ahead of basics).
+Ties among fixed sources favor basic lands, other lands, utility lands, other
+permanents, then creatures. Within each tier, colorless output comes first.
+A land whose only battlefield activation taps for fixed, unrestricted mana
+with no extra cost or effect keeps its basic or nonbasic tier. For example,
+Magus of the Moon puts Dark Depths in the ordinary nonbasic tier (applied in
+engine choice-tap surplus pruning and built-in heuristic fixed taps; engine
+fixed-source selection currently reads `mana_abilities` only). A second
+mana option or any other battlefield activation puts a noncreature land in
+the utility tier.
+
+The class search stops after 1024 arithmetic checks and keeps a payable
+candidate. Payments with saved obligations only receive surplus pruning.
+If fixed sources cannot pay, the planner can choose the output of a simple
+tap activation such as Kyoshi Village and use the same tiers to prune
+surplus taps.
 The preview shows that source and its output. In manual payment mode, sacrifices, life payments and abilities with other
 effects remain explicit payment choices. Native spending choices determine
 the exact mana receipt. Source preference has no setting.
@@ -2583,11 +2593,14 @@ Supported `Decision` kinds and grouped activation thresholds:
 
 ### Resolution choices
 
-Resolution-time pick-one choices (CR 608.2d, such as choosing a zone to search
-or optional "you may" branches) and choice-of-output mana abilities (CR 605.3b)
-use `Effect::ChooseOne` and suspend on `Decision::ChooseOption` (distinct from
+Single-branch optional "you may" instructions use `Effect::May`, and
+multi-branch resolution-time pick-one choices (CR 608.2d, such as choosing a
+zone to search) and choice-of-output mana abilities (CR 605.3b) use
+`Effect::ChooseOne`. Both suspend on `Decision::ChooseOption` (distinct from
 announced CR 700.2 modes on `Program::Modes`, while keeping the wire action
-`Action::ChooseMode` / `ActionSpaceKind::Modal`).
+`Action::ChooseMode` / `ActionSpaceKind::Modal`), emitting stage
+`"optional_effect"` for binary take-or-decline choices and `"resolution_mode"`
+for multi-branch choices.
 
 Proliferate offers each permanent and player with counters and a finish action.
 Finishing puts one counter of each existing kind on every chosen recipient as

@@ -79,6 +79,7 @@ struct Fact {
 pub struct PresentationSink {
     facts: Vec<Fact>,
     pub(super) land_play: Option<ObjectId>,
+    pub(super) milling: bool,
     next_id: FactId,
     /// The resolution every fact follows from until stabilization ends.
     resolution: Option<FactId>,
@@ -340,6 +341,14 @@ impl Game {
         };
         let lines = [PlayerId(0), PlayerId(1)].map(|_| Self::pass_line(player));
         sink.push(None, None, None, lines, false);
+    }
+
+    pub(super) fn presentation_mill_skipped(&mut self, player: PlayerId, count: u32) {
+        let Some(sink) = self.presentation.as_deref_mut() else {
+            return;
+        };
+        let lines = [PlayerId(0), PlayerId(1)].map(|_| Self::mill_skipped_line(player, count));
+        sink.push_caused(None, None, None, lines);
     }
 
     pub(crate) fn presentation_resolving(&mut self, stacked: &StackObject) {

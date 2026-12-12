@@ -1289,7 +1289,7 @@ impl<'a> Projection<'a> {
         match entry.face {
             EntryFace::Transformed => self.field("enters transformed", &true),
             EntryFace::ModalBack => self.field("enters back face up", &true),
-            EntryFace::Front | EntryFace::Manifested | EntryFace::Melded { .. } => {}
+            EntryFace::Front | EntryFace::FaceDown | EntryFace::Melded { .. } => {}
         }
         if let Some(attachment) = entry.attached_to {
             self.attachment("enters attached to", attachment);
@@ -1542,9 +1542,16 @@ impl<'a> Projection<'a> {
                         });
                     }
                 }
-                ProposedEvent::Destroy { target, cause } => {
+                ProposedEvent::Destroy {
+                    target,
+                    cause,
+                    cant_regenerate,
+                } => {
                     self.object("pending destruction", *target);
                     self.field("destruction cause", cause);
+                    if *cant_regenerate {
+                        self.field("can't be regenerated", cant_regenerate);
+                    }
                     let visible = self.visible;
                     self.summary(|| {
                         format!(
@@ -1581,7 +1588,7 @@ impl<'a> Projection<'a> {
             if pending.riot_owed > 0 {
                 self.field("riot choices remaining", &pending.riot_owed);
             }
-            if let Some((kind, count)) = pending.copy_counters {
+            for &(kind, count) in pending.copy_counters.iter().flat_map(|c| c.iter()) {
                 self.field_with_note("copy entry counters", &(kind, count), || {
                     counted_counters(kind, count as i64)
                 });
@@ -1623,9 +1630,16 @@ impl<'a> Projection<'a> {
                         self.field("bind moved attacking player", player);
                     }
                 }
-                if let Some((linked_source, returns)) = linked {
+                if let Some((linked_source, linked_exile)) = linked {
                     self.object("linked source", linked_source.creator);
-                    self.field("linked return", returns);
+                    self.field(
+                        "linked return",
+                        &(*linked_exile == crate::state::ability::LinkedExile::UntilSourceLeaves),
+                    );
+                    self.field(
+                        "linked champion",
+                        &(*linked_exile == crate::state::ability::LinkedExile::Champion),
+                    );
                 }
             }
             EventBinding::ExileLinked {
@@ -1752,6 +1766,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::LinkedExile => " to be exiled with this",
         Toward::Conspire => " to conspire",
         Toward::BeamMeUp => " to be beamed up",
+        Toward::Ninjutsu => " to ninjutsu",
         Toward::Harmonize => " to harmonize",
     };
     let game = visible.game;
@@ -2346,7 +2361,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.once_each_turn(payment.spends);
                 }
 
-                SpendCompletion::Foretell(card) => {
+                SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
                     out.object_id("cast from hand", game.state.object_of(*card))
                 }
                 SpendCompletion::Upfront(_) => {}
@@ -2542,34 +2557,42 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             // Only the front component can retain selections made so far.
             // Keep those objects in the visible reference table.
             let mut owed = std::borrow::Cow::Borrowed(progress.owed.as_slice());
-            match progress.current() {
-                Some(CostComponent::TapPower {
-                    power,
-                    toward,
-                    selected,
-                }) if !selected.is_empty() => {
-                    out.object_ids("creatures chosen to tap", selected);
-                    owed.to_mut()[0] = CostComponent::TapPower {
-                        power: *power,
-                        toward: *toward,
-                        selected: Vec::new(),
-                    };
+            for (index, component) in progress.owed.iter().enumerate() {
+                match component {
+                    CostComponent::TapPower {
+                        power,
+                        toward,
+                        selected,
+                    } if index == 0 && !selected.is_empty() => {
+                        out.object_ids("creatures chosen to tap", selected);
+                        owed.to_mut()[index] = CostComponent::TapPower {
+                            power: *power,
+                            toward: *toward,
+                            selected: Vec::new(),
+                        };
+                    }
+                    CostComponent::RemoveCounters {
+                        from,
+                        kind,
+                        remaining,
+                        choosing_from,
+                        eligible,
+                    } if choosing_from.is_some() || !eligible.is_empty() => {
+                        if index == 0 {
+                            if let Some(object) = choosing_from {
+                                out.object_id("permanent chosen for counter removal", *object);
+                            }
+                        }
+                        owed.to_mut()[index] = CostComponent::RemoveCounters {
+                            from: from.clone(),
+                            kind: *kind,
+                            remaining: *remaining,
+                            choosing_from: None,
+                            eligible: Vec::new(),
+                        };
+                    }
+                    _ => {}
                 }
-                Some(CostComponent::RemoveCounters {
-                    from,
-                    kind,
-                    remaining,
-                    choosing_from: Some(object),
-                }) => {
-                    out.object_id("permanent chosen for counter removal", *object);
-                    owed.to_mut()[0] = CostComponent::RemoveCounters {
-                        from: from.clone(),
-                        kind: *kind,
-                        remaining: *remaining,
-                        choosing_from: None,
-                    };
-                }
-                _ => {}
             }
             out.field("remaining payment", &owed);
             out.receipt(&progress.receipt, None, || false);
@@ -3036,6 +3059,7 @@ mod tests {
             kind: Some(kind),
             remaining: 2,
             choosing_from: None,
+            eligible: Vec::new(),
         };
         let notes = [
             CostComponent::Discard,
@@ -3160,12 +3184,14 @@ mod tests {
                     kind: None,
                     remaining: 2,
                     choosing_from: Some(object),
+                    eligible: vec![object],
                 },
                 CostComponent::RemoveCounters {
                     from: ObjectSelector::This,
                     kind: None,
                     remaining: 2,
                     choosing_from: None,
+                    eligible: Vec::new(),
                 },
             ),
         ];
@@ -3194,6 +3220,31 @@ mod tests {
             assert!(visible.object.is_some());
             assert_eq!(frame.effect_execution_references[slot - 1], visible);
         }
+    }
+
+    #[test]
+    fn resolution_counter_removal_hides_eligible_objects_before_object_selection() {
+        use crate::flow::payment::PaymentProgress;
+
+        let game = mountain_game(7);
+        let player = PlayerId(0);
+        let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let project = |eligible| {
+            let decision = Decision::Payment(PaymentProgress::new(
+                player,
+                vec![CostComponent::RemoveCounters {
+                    from: ObjectSelector::This,
+                    kind: None,
+                    remaining: 2,
+                    choosing_from: None,
+                    eligible,
+                }],
+                Vec::new(),
+                Vec::new(),
+            ));
+            projected_frame(&game, |out| project_decision(out, &decision).unwrap()).effect_execution
+        };
+        assert_eq!(project(vec![object]), project(Vec::new()));
     }
 
     fn referenced_definition(frame: &ContinuationFrame, name: &str) -> Option<u32> {
@@ -4001,7 +4052,7 @@ mod tests {
             with(r#""transformed":false,"modal_back":true"#)
         );
         assert_eq!(
-            bytes(EntryFace::Manifested),
+            bytes(EntryFace::FaceDown),
             with(r#""manifested":true,"transformed":false"#)
         );
         assert_eq!(

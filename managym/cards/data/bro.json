@@ -1,5 +1,50 @@
 [
   {
+    "key": "bro.awaken_the_woods",
+    "scryfall_id": "1c95f8b8-faba-4412-8d8f-093e2ec903f0",
+    "name": "Awaken the Woods",
+    "mana_cost": "{X}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.forest_dryad_1_1_g", "count": "X"}],
+    "text_box": "Create X 1/1 green Forest Dryad land creature tokens. (They're affected by summoning sickness.)"
+  },
+  {
+    "key": "bro.brotherhoods_end",
+    "scryfall_id": "50f7666d-0d60-4fe5-b144-286d4e47b704",
+    "name": "Brotherhood's End",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker"]
+                }
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Artifact", "max_mana_value": 3}
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Brotherhood's End deals 3 damage to each creature and each planeswalker.\n• Destroy all artifacts with mana value 3 or less."
+  },
+  {
     "key": "bro.bushwhack",
     "scryfall_id": "712a0640-d9c8-46fc-b38b-bf20a40fa902",
     "name": "Bushwhack",
@@ -260,6 +305,69 @@
     "keywords": ["trample"],
     "statics": [{"static": "PlayerHas", "who": "AnyPlayer", "modification": "CantGainLife"}],
     "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nPlayers can't gain life."
+  },
+  {
+    "key": "bro.gix_yawgmoth_praetor",
+    "scryfall_id": "2c76f7e0-37e7-4e87-93a3-a25ba0674645",
+    "name": "Gix, Yawgmoth Praetor",
+    "mana_cost": "{1}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Praetor"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "to": {"Player": "Opponent"}
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringController",
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Life": 1},
+                  "if_paid": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": ["DiscardX"],
+        "mana_cost": "{4}{B}{B}{B}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "Move",
+                "what": {"select": "LibraryTopOf", "player": "Target", "count": "X"},
+                "to": "Exile"
+              },
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Moved"},
+                "any_number": true,
+                "cost": "WithoutPayingManaCost",
+                "play_lands": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever a creature deals combat damage to one of your opponents, its controller may pay 1 life. If they do, they draw a card.\n{4}{B}{B}{B}, Discard X cards: Exile the top X cards of target opponent's library. You may play lands and cast spells from among cards exiled this way without paying their mana costs."
   },
   {
     "key": "bro.goblin_firebomb",

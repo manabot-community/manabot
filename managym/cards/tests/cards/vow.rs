@@ -25,6 +25,7 @@ use crate::support::{
 use managym::state::ability::DamageKind;
 use managym::state::ability::Program;
 use managym::state::card::SourceQuality;
+use managym::state::card::TextSwap;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
@@ -1040,7 +1041,7 @@ fn voltaic_visionary_transforms_when_its_exiled_modal_creature_is_cast() {
     )));
     cast_card(&mut s, mimic);
     assert_eq!(top_spell(&s).profile, SpellProfile::Front);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     resolve_top(&mut s);
     assert_eq!(name(&s, visionary), "Volt-Charged Berserker");
     assert_eq!(stack_len(&s), 1, "Glasspool Mimic is still on the stack");
@@ -1755,6 +1756,7 @@ fn villager_copying_at_night() -> (Scenario, PermanentId) {
             on: EntryCopyScope::This(managym_state::ability::ObjectClause::creature()),
             exceptions: vec![],
             additional_counters: None,
+            copied_counters: false,
             then: Vec::new(),
         });
     while s.action_space().kind == ActionSpaceKind::Modal {
@@ -4141,6 +4143,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     with_counters: Vec::new(),
                     entry_modifications: Vec::new(),
                     linked: None,
+                    optional: false,
                     attacking_player: None,
                     attach_to: None,
                 }],
@@ -9304,16 +9307,40 @@ fn cruel_witness_surveils_on_noncreature_spells() {
 
 #[test]
 fn cruel_witness_can_leave_the_surveilled_card_on_top() {
-    let mut s = five_color_setup(&["Cruel Witness", "Lightning Bolt"]);
-    s.force_permanent_on_battlefield(0, "Cruel Witness");
-    let top = pin_top(&mut s, &["Forest", "Island"]);
-    cast(&mut s, "Lightning Bolt");
-    target_opponent(&mut s);
-    resolve_top(&mut s);
-    assert!(offered_cards(&s).contains(&top[0]));
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    settle(&mut s);
-    assert_eq!(library_top(&s, 0), top[0]);
+    use managym::experience::LookAction;
+
+    for put_in_graveyard in [false, true] {
+        let mut s = five_color_setup(&["Cruel Witness", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Cruel Witness");
+        let top = pin_top(&mut s, &["Forest", "Island"]);
+        s.game_mut().enable_presentation();
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        resolve_top(&mut s);
+        assert!(offered_cards(&s).contains(&top[0]));
+        if put_in_graveyard {
+            select_card(&mut s, top[0]);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        if put_in_graveyard {
+            assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Graveyard));
+            assert_eq!(library_top(&s, 0), top[1]);
+        } else {
+            assert_eq!(library_top(&s, 0), top[0]);
+        }
+        let facts = s.game().presentation_facts(PlayerId(0));
+        let lines = || facts.iter().flat_map(|fact| &fact.lines);
+        assert!(lines().any(|line| matches!(
+            line.kind,
+            PresentationKind::Looked {
+                action: LookAction::Surveil,
+                ..
+            }
+        )));
+        assert!(!lines().any(|line| matches!(line.kind, PresentationKind::Milled { .. })));
+    }
 }
 
 #[test]
@@ -10657,7 +10684,7 @@ fn reckless_impulse_exile_respects_costs_and_normal_timing() {
     assert!(!castable(&mut s, divination), "still costs {{2}}{{U}}");
     s.set_player_mana_pool(0, "2U");
     cast_card(&mut s, divination);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_eq!(top_spell(&s).spent.mana().len(), 3);
     settle(&mut s);
     play_exiled_land(&mut s, land);
@@ -10693,7 +10720,7 @@ fn lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile() {
     s.set_player_mana_pool(0, "4RW");
     assert_eq!(
         cast_profiles(&mut s, flare),
-        [SpellProfile::Front, SpellProfile::Cleaved]
+        [SpellProfile::Front, SpellProfile::Swapped(TextSwap::Cleave)]
     );
     let labels = inspect::offer_labels(&s);
     assert!(
@@ -10701,7 +10728,7 @@ fn lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile() {
             == "Cast Lantern Flare for its cleave cost {X}{W}{R} using Reckless Impulse"),
         "{labels:?}"
     );
-    play::cast_profile(&mut s, flare, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, flare, SpellProfile::Swapped(TextSwap::Cleave));
     choose_mode(&mut s, 4);
     assert!(s.choose_target(Target::Permanent(angel)));
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
@@ -10727,10 +10754,10 @@ fn wash_away_counters_a_hand_cast_spell_only_when_cleaved() {
     s.set_player_mana_pool(0, "1UU");
     assert_eq!(
         cast_profiles(&mut s, wash),
-        [SpellProfile::Cleaved],
+        [SpellProfile::Swapped(TextSwap::Cleave)],
         "no spell on the stack was cast from somewhere other than its owner's hand"
     );
-    play::cast_profile(&mut s, wash, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, wash, SpellProfile::Swapped(TextSwap::Cleave));
     assert_eq!(offered_targets(&s), [Target::StackSpell(ogre)]);
     s.step_action(0);
     resolve_top_and_settle(&mut s);
@@ -10792,7 +10819,7 @@ fn a_free_cast_is_never_cleaved() {
     let omni = card_of(&s, omni);
     let idea = force_new_card_in_hand(&mut s, 0, "Inspired Idea");
     s.set_player_mana_pool(0, "4UU");
-    assert!(cast_profiles(&mut s, idea).contains(&SpellProfile::Cleaved));
+    assert!(cast_profiles(&mut s, idea).contains(&SpellProfile::Swapped(TextSwap::Cleave)));
     let free: Vec<_> = s
         .action_space()
         .actions
@@ -10838,10 +10865,10 @@ fn cleave_is_available_with_normal_cost_and_exile_on_departure() {
         [
             SpellProfile::Front,
             SpellProfile::Front,
-            SpellProfile::Cleaved
+            SpellProfile::Swapped(TextSwap::Cleave)
         ],
     );
-    play::cast_profile(&mut s, idea, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, idea, SpellProfile::Swapped(TextSwap::Cleave));
     resolve_top_and_settle(&mut s);
     assert_eq!(zone_of(&s, idea), Some(ZoneType::Exile));
 }
@@ -10900,10 +10927,10 @@ fn cleave_removes_each_bracketed_targeting_restriction() {
         s.set_player_mana_pool(0, &format!("{mana}{cleave_mana}"));
         assert_eq!(
             cast_profiles(&mut s, spell),
-            [SpellProfile::Cleaved],
+            [SpellProfile::Swapped(TextSwap::Cleave)],
             "{card}"
         );
-        play::cast_profile(&mut s, spell, SpellProfile::Cleaved);
+        play::cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Cleave));
         assert!(
             offered_targets(&s).contains(&Target::Permanent(ogre)),
             "{card}"
@@ -10931,7 +10958,7 @@ fn cleave_removes_each_bracketed_targeting_restriction() {
 fn path_of_peril_destroys_small_creatures_unless_cleaved() {
     for (profile, mana, survivors) in [
         (SpellProfile::Front, "1BB", 1),
-        (SpellProfile::Cleaved, "4WB", 0),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4WB", 0),
     ] {
         let mut s = five_color_setup(&["Path of Peril", "Llanowar Elves", "Gray Ogre"]);
         s.force_permanent_on_battlefield(1, "Llanowar Elves");
@@ -10955,7 +10982,7 @@ fn path_of_peril_destroys_small_creatures_unless_cleaved() {
 fn winged_portent_counts_fliers_unless_cleaved() {
     for (profile, mana, drawn) in [
         (SpellProfile::Front, "1UU", 1),
-        (SpellProfile::Cleaved, "4GU", 2),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4GU", 2),
     ] {
         let mut s = five_color_setup(&["Winged Portent", "Serra Angel", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Serra Angel");
@@ -10975,7 +11002,7 @@ fn winged_portent_counts_fliers_unless_cleaved() {
 fn dread_fugue_takes_any_nonland_card_only_when_cleaved() {
     for (profile, mana, choices) in [
         (SpellProfile::Front, "B", 1),
-        (SpellProfile::Cleaved, "2B", 2),
+        (SpellProfile::Swapped(TextSwap::Cleave), "2B", 2),
     ] {
         let mut s = five_color_setup(&["Dread Fugue", "Serra Angel", "Llanowar Elves"]);
         game::clear_hand(&mut s, 1);
@@ -11000,7 +11027,7 @@ fn dread_fugue_takes_any_nonland_card_only_when_cleaved() {
 fn dig_up_finds_any_card_only_when_cleaved() {
     for (profile, mana, any) in [
         (SpellProfile::Front, "G", false),
-        (SpellProfile::Cleaved, "1BBG", true),
+        (SpellProfile::Swapped(TextSwap::Cleave), "1BBG", true),
     ] {
         let mut s = five_color_setup(&["Dig Up", "Gray Ogre"]);
         let dig = force_new_card_in_hand(&mut s, 0, "Dig Up");
@@ -11200,7 +11227,7 @@ fn cemetery_illuminator_tests_the_cast_face_against_the_exiled_card_type() {
         assert_eq!(casts(&s, top), [(allowed, None)]);
         cast_card(&mut s, top);
         assert_eq!(top_spell(&s).profile, allowed);
-        assert_eq!(top_spell(&s).cast_from, ZoneType::Library);
+        assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Library));
         settle(&mut s);
         assert_eq!(zone_of(&s, top), Some(destination));
         if allowed == SpellProfile::Adventure {
@@ -11570,7 +11597,7 @@ fn advance_to_next_turn_step(s: &mut Scenario, step: StepKind) {
 fn alchemists_gambit_extra_turn_prevents_no_damage_and_loses_unless_cleaved() {
     for (profile, mana) in [
         (SpellProfile::Front, "1RR"),
-        (SpellProfile::Cleaved, "4UUR"),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4UUR"),
     ] {
         let mut s = five_color_setup(&[
             "Alchemist's Gambit",
@@ -11624,7 +11651,7 @@ fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
     let mut s = five_color_setup(&["Alchemist's Gambit"]);
     for (profile, mana) in [
         (SpellProfile::Front, "1RR"),
-        (SpellProfile::Cleaved, "4UUR"),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4UUR"),
     ] {
         let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
         s.set_player_mana_pool(0, mana);
@@ -11651,7 +11678,7 @@ fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
 fn alchemists_gambit_end_step_loss_expires_if_its_end_step_is_skipped() {
     for (profile, mana) in [
         (SpellProfile::Front, "1RR"),
-        (SpellProfile::Cleaved, "4UUR"),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4UUR"),
     ] {
         let mut s = five_color_setup(&["Alchemist's Gambit", "Sundial of the Infinite"]);
         let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
@@ -11713,7 +11740,7 @@ fn alchemists_gambit_goes_to_graveyard_if_countered() {
 fn inspired_idea_lowers_maximum_hand_size_unless_cleaved() {
     for (profile, mana, maximum) in [
         (SpellProfile::Front, "2U", 1),
-        (SpellProfile::Cleaved, "3UU", 7),
+        (SpellProfile::Swapped(TextSwap::Cleave), "3UU", 7),
     ] {
         let mut s = five_color_setup(&["Inspired Idea", "Gray Ogre"]);
         for _ in 0..2 {
@@ -12288,7 +12315,7 @@ fn chandra_middle_checks_the_exiled_card_and_keeps_normal_casting_rules() {
             cast_card(&mut s, dragon);
             assert!(s.choose_target(Target::StackSpell(consider)));
             assert_eq!(top_spell(&s).profile, SpellProfile::Omen);
-            assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+            assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
             assert_eq!(top_spell(&s).spent.mana().len(), 2);
             let hand_size = hand(&s, 0).len();
             settle(&mut s);
@@ -12595,7 +12622,7 @@ fn thalia_taxes_cleave_and_manaform_hellkite_counts_the_tax() {
         "{{5}}{{W}} plus {{1}}"
     );
     s.set_player_mana_pool(0, "6W");
-    play::cast_profile(&mut s, spell, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Cleave));
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
@@ -14113,19 +14140,126 @@ fn crawling_infestation_does_not_see_creatures_destroyed_with_it() {
 /// creature cards makes an Insect.
 #[test]
 fn crawling_infestation_may_mill_two_at_upkeep() {
-    for mill in [true, false] {
-        let mut s = five_color_setup(&["Crawling Infestation", "Gray Ogre", "Hill Giant"]);
+    use managym::experience::PlayerId as Seat;
+
+    for (mill, redirected) in [(true, false), (false, false), (true, true)] {
+        let mut s = five_color_setup(&[
+            "Crawling Infestation",
+            "Gray Ogre",
+            "Hill Giant",
+            "Dryad Militant",
+            "Lightning Bolt",
+        ]);
         s.force_permanent_on_battlefield(0, "Crawling Infestation");
+        if redirected {
+            s.force_permanent_on_battlefield(0, "Dryad Militant");
+        }
         s.advance_to_active_step(1, StepKind::Main);
-        let top = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+        let cards = if redirected {
+            ["Lightning Bolt", "Lightning Bolt"]
+        } else {
+            ["Gray Ogre", "Hill Giant"]
+        };
+        let top = pin_top(&mut s, &cards);
         s.advance_to_active_step(0, StepKind::Upkeep);
+        s.game_mut().enable_presentation();
         pass_until(&mut s, ActionSpaceKind::Modal);
         choose_mode(&mut s, if mill { 0 } else { 1 });
         settle(&mut s);
-        let zone = zone_of(&s, now(&s, top[1]));
-        assert_eq!(zone == Some(ZoneType::Graveyard), mill);
-        assert_eq!(tokens_named(&s, 0, "Insect Token"), usize::from(mill));
+
+        let expected_zone = if redirected {
+            ZoneType::Exile
+        } else if mill {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Library
+        };
+        let successful = mill && !redirected;
+        assert_eq!(zone_of(&s, now(&s, top[1])), Some(expected_zone));
+        assert_eq!(tokens_named(&s, 0, "Insect Token"), usize::from(successful));
+
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let facts = s.game().presentation_facts(viewer);
+            let milled: Vec<_> = facts
+                .iter()
+                .flat_map(|fact| fact.lines.iter().map(move |line| (fact, line)))
+                .filter_map(|(fact, line)| match &line.kind {
+                    PresentationKind::Milled {
+                        player: Seat(0),
+                        objects,
+                    } => {
+                        let [object] = objects.as_slice() else {
+                            panic!("expected a fact for one card");
+                        };
+                        let key = format!("{}:{}", object.entity, object.incarnation);
+                        assert!(line.labels.object_keys.contains_key(&key));
+                        assert!(facts.iter().any(|parent| {
+                            Some(parent.id) == fact.cause
+                                && parent.lines.iter().any(|line| {
+                                    matches!(line.kind, PresentationKind::AbilityResolved { .. })
+                                })
+                        }));
+                        Some((fact.id, line.labels.objects[&key].as_str()))
+                    }
+                    PresentationKind::Milled { .. } => {
+                        panic!("mill attributed to the wrong player")
+                    }
+                    _ => None,
+                })
+                .collect();
+            if successful {
+                assert_eq!(
+                    milled.iter().map(|(_, name)| *name).collect::<Vec<_>>(),
+                    cards
+                );
+                assert!(facts.iter().any(|fact| {
+                    milled.iter().any(|(id, _)| fact.cause == Some(*id))
+                        && fact
+                            .lines
+                            .iter()
+                            .any(|line| matches!(line.kind, PresentationKind::Triggered { .. }))
+                }));
+            } else {
+                assert!(milled.is_empty());
+            }
+            let exiled = facts
+                .iter()
+                .flat_map(|fact| &fact.lines)
+                .filter(|line| matches!(line.kind, PresentationKind::Exiled { .. }))
+                .count();
+            assert_eq!(exiled, if redirected { 2 } else { 0 });
+        }
     }
+}
+
+#[test]
+fn crawling_infestation_tells_a_shuffled_replacement_and_the_card_actually_milled() {
+    let mut s = five_color_setup(&["Crawling Infestation", "Progenitus", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Crawling Infestation");
+    s.advance_to_active_step(1, StepKind::Main);
+    let top = pin_top(&mut s, &["Progenitus", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().enable_presentation();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Graveyard));
+
+    let facts = s.game().presentation_facts(PlayerId(1));
+    let lines = || facts.iter().flat_map(|fact| &fact.lines);
+    let milled: Vec<_> = lines()
+        .filter_map(|line| match line.kind {
+            PresentationKind::Milled { .. } => Some(&line.labels.objects),
+            _ => None,
+        })
+        .flat_map(|objects| objects.values().map(String::as_str))
+        .collect();
+    assert_eq!(milled, ["Gray Ogre"]);
+    assert!(lines().any(|line| matches!(
+        &line.kind,
+        PresentationKind::Revealed { cards, .. } if cards == &["Progenitus"]
+    )));
 }
 
 /// Dawnhart Disciple grows when another Human enters under its
@@ -14729,13 +14863,48 @@ fn undying_malice_returns_the_owners_card_tapped_with_a_counter_once() {
 /// CR 701.17b: "you may mill two" isn't offered with fewer than two cards.
 #[test]
 fn crawling_infestation_offers_no_mill_from_a_short_library() {
+    use managym::experience::PlayerId as Seat;
+
     for library in [0, 1, 2] {
         let mut s = five_color_setup(&["Crawling Infestation"]);
         s.force_permanent_on_battlefield(0, "Crawling Infestation");
         s.advance_to_active_step(1, StepKind::Main);
         game::shorten_library(&mut s, 0, library);
         s.advance_to_active_step(0, StepKind::Upkeep);
+        s.game_mut().enable_presentation();
         resolve_top(&mut s);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let facts = s.game().presentation_facts(viewer);
+            assert!(!facts
+                .iter()
+                .flat_map(|fact| &fact.lines)
+                .any(|line| { matches!(line.kind, PresentationKind::Milled { .. }) }));
+            let skipped: Vec<_> = facts
+                .iter()
+                .filter(|fact| {
+                    fact.lines
+                        .iter()
+                        .any(|line| matches!(line.kind, PresentationKind::MillSkipped { .. }))
+                })
+                .collect();
+            assert_eq!(skipped.len(), usize::from(library < 2));
+            if let [fact] = skipped.as_slice() {
+                assert_eq!(fact.rule, None);
+                assert!(matches!(
+                    fact.lines[0].kind,
+                    PresentationKind::MillSkipped {
+                        player: Seat(0),
+                        count: 2
+                    }
+                ));
+                assert!(facts.iter().any(|parent| {
+                    Some(parent.id) == fact.cause
+                        && parent.lines.iter().any(|line| {
+                            matches!(line.kind, PresentationKind::AbilityResolved { .. })
+                        })
+                }));
+            }
+        }
         if library < 2 {
             assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
             assert!(s.game().state.stack_objects.is_empty());

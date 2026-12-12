@@ -118,8 +118,15 @@ impl Projection<'_> {
             ValueChoice::AnchorWord(word) => {
                 (ValueChoiceKind::AnchorWord(Vec::new()), program(word)?)
             }
-            // Number is resolution-only; Objects links permanents in standing_edges.
-            ValueChoice::Number(_) | ValueChoice::Objects(_) => return Ok(()),
+            ValueChoice::Number(number) => {
+                let kind = ValueChoiceKind::Number { min: 0, max: 0 };
+                let mut terms = program(&kind)?;
+                terms.extend(super::number(*number as i32));
+                self.nodes[node].programs.push(terms);
+                return Ok(());
+            }
+            // Objects link permanents in standing_edges.
+            ValueChoice::Objects(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;
         terms.extend(value);
@@ -206,7 +213,7 @@ impl Projection<'_> {
             EntryFace::Melded { result, .. } => {
                 terms.push((TokenKind::DefinitionRef as u16, result.0 as i32))
             }
-            EntryFace::Front | EntryFace::Manifested => {}
+            EntryFace::Front | EntryFace::FaceDown => {}
         }
         for counter in entry.counters.iter() {
             terms.extend(program(&counter)?);
@@ -403,7 +410,7 @@ impl Projection<'_> {
                 self.replacement_object(*conniver),
                 frame.source(),
             ),
-            ProposedEvent::Destroy { target, cause } => (
+            ProposedEvent::Destroy { target, cause, .. } => (
                 EventWord::Destroy,
                 program(cause)?,
                 Some(self.card(*target)?),

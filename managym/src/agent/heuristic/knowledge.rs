@@ -232,13 +232,13 @@ impl Effects {
             Program::Effects(effects) => Self::compile(effects, kicked),
             Program::Modes(rule) => {
                 let mut result = Self::default();
-                result.add_modes(&rule.modes, kicked);
+                result.add_modes(rule.modes.iter().map(Vec::as_slice), kicked);
                 result
             }
         }
     }
 
-    fn add_modes(&mut self, modes: &'static [Vec<Effect>], kicked: bool) {
+    fn add_modes(&mut self, modes: impl IntoIterator<Item = &'static [Effect]>, kicked: bool) {
         for effects in modes {
             let mut mode = Self::compile(effects, kicked);
             // A bullet that declares no target reads the enclosing clause's.
@@ -366,8 +366,11 @@ impl Effects {
                         repeat * estimate(count) as i32,
                     );
                 }
+                Effect::May { effects } => {
+                    self.add_modes([effects.as_slice(), &[]], kicked);
+                }
                 Effect::ChooseOne { options } => {
-                    self.add_modes(options, kicked);
+                    self.add_modes(options.iter().map(Vec::as_slice), kicked);
                 }
                 Effect::SelectObjects {
                     from,
@@ -456,7 +459,7 @@ impl Effects {
                     self.counter_tax = Some(cost);
                     self.counter_tax_x = x.as_deref();
                 }
-                Effect::Destroy { what } => self.remove(what, Removal::Destroy),
+                Effect::Destroy { what, .. } => self.remove(what, Removal::Destroy),
                 Effect::Airbend { what } => self.remove(what, Removal::Airbend),
                 Effect::OwnerPutsIntoLibrary { .. } | Effect::ExileLinked { .. } => {
                     self.polarity.include(Polarity::Harmful);
@@ -653,7 +656,7 @@ fn estimate(amount: &EffectValue) -> f32 {
     }
 }
 
-fn mana_bits(mana: &Mana) -> u8 {
+pub(super) fn mana_bits(mana: &Mana) -> u8 {
     Color::MANA_TYPES.iter().fold(0, |bits, color| {
         if mana.mana[*color as usize] != 0 {
             bits | color.bit()

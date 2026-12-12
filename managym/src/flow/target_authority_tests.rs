@@ -1772,6 +1772,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
         }],
@@ -2404,7 +2405,6 @@ fn another_graveyard_target_excludes_the_arrival_only_when_the_trigger_follows_d
 
 #[test]
 fn graveyard_target_power_uses_departed_and_pending_sources() {
-    use crate::flow::resolution::TargetingSource;
     use crate::state::{card::PrintedCharacteristics, permanent::CounterKind};
 
     let (mut game, _, ogre_spell, Target::Permanent(ogre), _) = fixture() else {
@@ -2451,7 +2451,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         power: Some(2),
         ..Default::default()
     };
-    let pending = TargetingSource::printed(opponent, &face);
+    let pending = game.face_targeting_source(opponent, &face);
     assert!(!game.target_fits_pending_spell_clause(target, &requirement, &pending, &face, 0));
     let bumped = TargetRequirement {
         max_mana_value: Some(Box::new(power.plus(1))),
@@ -3346,6 +3346,38 @@ fn activation_requires_two_creatures_and_offers_every_legal_first_target() {
     assert_eq!(game.action_space().unwrap().actions, targets);
     step_action(&mut game, &targets[2]);
     assert_eq!(game.action_space().unwrap().actions, targets[..2]);
+}
+
+#[test]
+fn activation_x_offer_requires_enough_removable_counters() {
+    use crate::{
+        agent::action::Action,
+        state::{card::ActivatedAbilityDefinition, permanent::CounterKind},
+    };
+
+    let ability = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::RemoveCountersX {
+            kind: CounterKind::Loyalty,
+        }],
+        x_min: 2,
+        ..Default::default()
+    };
+    for (loyalty, offered) in [(1, false), (2, true)] {
+        let (mut game, chandra) = chandra_with_granted_ability(430_001, loyalty, ability.clone());
+        game.clear_published_decision();
+        game.finish_action_step().unwrap();
+
+        let activate = Action::ActivateAbility {
+            player: PlayerId(0),
+            permanent: chandra,
+            ability_index: 3,
+        };
+        assert_eq!(
+            game.action_space().unwrap().actions.contains(&activate),
+            offered,
+            "activation offer with {loyalty} loyalty"
+        );
+    }
 }
 
 #[test]

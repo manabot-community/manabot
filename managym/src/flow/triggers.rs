@@ -368,10 +368,12 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::Sacrificed { .. } | TriggerCondition::Exploits { .. } => {
             EventKinds::of(EventKind::PermanentSacrificed)
         }
+        TriggerCondition::Championed { .. } => EventKinds::of(EventKind::PermanentChampioned),
         TriggerCondition::Casts { .. }
         | TriggerCondition::Expend(_)
         | TriggerCondition::YouCastThis
         | TriggerCondition::SpellTargetsOnlyThis { .. } => EventKinds::of(EventKind::SpellCast),
+        TriggerCondition::CopiesSpell { .. } => EventKinds::of(EventKind::SpellCopied),
         TriggerCondition::Dies {
             per: Per::Batch, ..
         }
@@ -1436,8 +1438,22 @@ impl Game {
                 // A wholly optional once-per-turn ability stops triggering
                 // after its option is taken. Unlike "triggers only once,"
                 // matching the event does not itself spend the use.
-                let once_on_use = matches!(program, Program::Effects(effects)
-                    if matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]));
+                // A target clause around the option (Carpet of Flowers) keeps the
+                // limit: no target is chosen for a trigger that cannot happen.
+                // The option may sit under a target clause and an `If` that
+                // keeps a zero-sized use from being offered.
+                fn is_once_on_use(effects: &[Effect]) -> bool {
+                    match effects {
+                        [Effect::MayOnceEachTurn { .. }] => true,
+                        [Effect::TargetClause { effects, .. }] => is_once_on_use(effects),
+                        [Effect::If {
+                            then, otherwise, ..
+                        }] => otherwise.is_empty() && is_once_on_use(then),
+                        _ => false,
+                    }
+                }
+                let once_on_use =
+                    matches!(program, Program::Effects(effects) if is_once_on_use(effects));
                 if (once || once_on_use) && self.once_each_turn_spent(key) {
                     continue;
                 }
@@ -1829,6 +1845,16 @@ impl Game {
                                 .iter()
                                 .filter(|&&other| destination(other) == target)
                                 .count()
+                                >= usize::from(n)
+                        }
+                        AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
+                            let defending = |id| match destination(id) {
+                                AttackTarget::Player(p) => p == source_controller,
+                                AttackTarget::Permanent(object) => {
+                                    self.source_controller(object) == Some(source_controller)
+                                }
+                            };
+                            attackers.iter().filter(|&&other| defending(other)).count()
                                 >= usize::from(n)
                         }
                         AttackSize::WithGreaterPower => training_attackers
@@ -2625,6 +2651,17 @@ impl Game {
     ) -> AdditionalTriggerCounts {
         use crate::state::card::AdditionalTriggerEvent;
         let mut counts = AdditionalTriggerCounts::default();
+        // A record on the creature (CR 603.2d), not an ability it has.
+        counts.any = self
+            .state
+            .effects
+            .on(source.object)
+            .filter(|effect| {
+                effect.modification == crate::state::effect::Modification::TriggersAdditionalTime
+            })
+            .count()
+            .try_into()
+            .unwrap_or(u16::MAX);
         if !self.layer_board().static_kinds.trigger_doubler {
             return counts;
         }
@@ -3866,6 +3903,29 @@ impl Game {
                     Asker::Source(source_object),
                 )
             }
+            (
+                TriggerCondition::Championed { subject, exiled },
+                GameEvent::PermanentChampioned {
+                    champion,
+                    championed,
+                    controller,
+                },
+            ) => {
+                // Matched before the exile moves (CR 603.10a), and only while
+                // the champion is on the battlefield (CR 113.6).
+                self.subject_matches_moved(
+                    subject,
+                    source_object,
+                    source_controller,
+                    source_was_on_battlefield,
+                    (*champion, *controller),
+                    None,
+                ) && self.object_matches_predicate(
+                    *championed,
+                    exiled,
+                    Asker::Source(source_object),
+                )
+            }
             (TriggerCondition::Sacrificed { subject }, GameEvent::PermanentSacrificed { .. }) => {
                 self.subject_matches_moved_object(
                     subject,
@@ -3953,8 +4013,8 @@ impl Game {
                     set,
                 });
                 who.includes(source_controller, *player)
-                    && played_from.is_none_or(|zone| zone == *from)
-                    && (!outside_hand || *from != ZoneType::Hand)
+                    && played_from.is_none_or(|zone| Some(zone) == *from)
+                    && (!outside_hand || *from != Some(ZoneType::Hand))
                     && self.object_matches_predicate(
                         *land,
                         predicate,
@@ -4314,6 +4374,20 @@ impl Game {
                 GameEvent::PlayerCountersPut { kind: put, by, .. },
             ) => kind.is_none_or(|kind| kind == *put) && who.includes(source_controller, *by),
             (
+                TriggerCondition::CopiesSpell { who, predicate },
+                GameEvent::SpellCopied {
+                    object_id: object,
+                    controller,
+                },
+            ) => {
+                who.includes(source_controller, *controller)
+                    && self.object_matches_predicate(
+                        *object,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
+            }
+            (
                 TriggerCondition::Casts {
                     who,
                     predicate,
@@ -4341,12 +4415,12 @@ impl Game {
                     && (!not_owned_by_caster || self.state[*object].owner != caster)
                     && cast_from.is_none_or(|zone| {
                         self.spell_on_stack(*object)
-                            .is_some_and(|spell| spell.cast_from == zone)
+                            .is_some_and(|spell| spell.cast_from == Some(zone))
                     })
                     && (!cast_outside_hand
                         || self
                             .spell_on_stack(*object)
-                            .is_some_and(|spell| spell.cast_from != ZoneType::Hand))
+                            .is_some_and(|spell| spell.cast_from != Some(ZoneType::Hand)))
                     && self.object_matches_predicate(
                         *object,
                         predicate,
@@ -4601,9 +4675,9 @@ impl Game {
     /// The zone a cast spell was cast from, or a moved card came from.
     fn event_origin(&self, event: &GameEvent) -> Option<ZoneType> {
         match event {
-            GameEvent::SpellCast { object_id, .. } => {
-                self.spell_on_stack(*object_id).map(|spell| spell.cast_from)
-            }
+            GameEvent::SpellCast { object_id, .. } => self
+                .spell_on_stack(*object_id)
+                .and_then(|spell| spell.cast_from),
             GameEvent::CardMoved { from, .. } => *from,
             _ => None,
         }

@@ -128,6 +128,7 @@ _STAGES = frozenset(
         "scry",
         "resolution_payment",
         "resolution_mode",
+        "optional_effect",
         "name_card",
         "choose_creature_type",
         "discard",
@@ -168,6 +169,7 @@ _STAGES = frozenset(
         "order_library_top",
         "order_spell_copies",
         "choose_conniver",
+        "choose_damage_source",
     )
 )
 
@@ -353,7 +355,13 @@ def _yes(value: bool) -> str:
 
 
 # Native `spell_profile_code`: the printed spell an offer or announcement casts.
-_SPELL_PROFILES = {1: "Adventure", 2: "Omen", 3: "back face", 4: "cleaved text"}
+_SPELL_PROFILES = {
+    1: "Adventure",
+    2: "Omen",
+    3: "back face",
+    4: "cleaved text",
+    5: "face-down spell",
+}
 
 
 def _selectors(mode: int | None, ability: int | None) -> list[str]:
@@ -441,6 +449,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"created {count} token{'' if count == 1 else 's'}")
     if count := history.dilemmas_faced:
         parts.append(f"faced {count} dilemma{'' if count == 1 else 's'}")
+    if count := history.permanents_returned_to_hand:
+        parts.append(
+            f"had {count} permanent{'' if count == 1 else 's'} returned to their hand"
+        )
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -630,9 +642,13 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
         "SpendAnyManaToCast": "may spend mana as though it were any type to cast certain spells",
         "CastOnlyFromHand": "can cast spells only from their hand",
+        "CastOnlyAsSorcery": "can cast spells only any time they could cast a sorcery",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
         "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
         "CantActivatePowerUp": "can't activate power-up abilities",
+        "DamageLifeFloor": (
+            "damage that would reduce life total below 1 reduces it to 1 instead"
+        ),
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
         "ProtectionFromOpponents": "protection from opponents",
@@ -1194,6 +1210,12 @@ class _Renderer:
                 lines.append(
                     f"Will take {player.extra_turns} extra turn(s) after this one."
                 )
+            if player.extra_turns_begun:
+                lines.append(
+                    f"Has begun {player.extra_turns_begun} extra turn(s) this game."
+                )
+            if player.cast_in_earlier_turn:
+                lines.append("Has cast a spell in an earlier turn of this game.")
             if player.additional_combats:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "
@@ -1274,12 +1296,16 @@ class _Renderer:
                 optional += "; put into the graveyard this turn"
             if card.discarded_this_turn:
                 optional += "; discarded this turn"
+            if card.drawn_this_turn:
+                optional += "; drawn this turn"
             for kind, count in sorted(card.counters.items()):
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:
                 optional += "; " + self._cast_permission(permission, int(card.zone))
             if card.chosen_creature_type:
                 optional += f"; chosen {card.chosen_creature_type}"
+            if card.colors:
+                optional += f"; colors {', '.join(card.colors)}"
             mana_cost = characteristics.mana_cost
             cost = self._occurrence_cost(mana_cost, card.registry_key)
             lines.append(
@@ -1784,6 +1810,8 @@ class _Renderer:
                 details.append(exiled if beamed else f"cast with flashback ({exiled})")
             if item.chosen_creature_type:
                 details.append(f"chosen {item.chosen_creature_type}")
+            if item.colors:
+                details.append(f"colors {', '.join(item.colors)}")
             if targets:
                 details.append("targets " + ", ".join(targets))
             spell = ""

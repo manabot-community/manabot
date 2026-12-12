@@ -3,7 +3,7 @@
 
 use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
 use crate::state::ability::{AbilitySet, AbilitySlot, HistoryTurn};
-use crate::state::card::SpellProfile;
+use crate::state::card::{SpellProfile, TextSwap};
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::state::predicate::GraveyardArrival;
 use std::{
@@ -340,9 +340,14 @@ impl GameState {
         self.objects.card_id(object)
     }
 
-    /// Read one appearance, rejecting departed objects even when their
-    /// physical card still occupies the same storage slot.
-    pub fn object(
+    /// Whether `object` is a card its owner holds outside the game (CR 400.11):
+    /// in their sideboard and in no zone.
+    pub fn is_outside_game(&self, object: ObjectId) -> bool {
+        self.zones.zone_of(object).is_none() && self.unzoned_object(object).is_ok()
+    }
+
+    #[cold]
+    fn unzoned_object(
         &self,
         object: ObjectId,
     ) -> Result<&crate::state::game_object::Object, ObjectLookupError> {
@@ -350,10 +355,33 @@ impl GameState {
             .objects
             .get(object.slot())
             .ok_or(ObjectLookupError::Missing)?;
-        if self.zones.zone_of(object).is_none() {
-            return Err(ObjectLookupError::Stale);
+        if self.zones.is_latest(object)
+            && self.card_id(object).is_some_and(|card| {
+                self.zones.object_of(card) == object
+                    && self.players[self.cards[card].owner.0]
+                        .sideboard
+                        .contains(&card)
+            })
+        {
+            Ok(value)
+        } else {
+            Err(ObjectLookupError::Stale)
         }
-        Ok(value)
+    }
+
+    /// Read one appearance, rejecting departed objects even when their
+    /// physical card still occupies the same storage slot. A card outside
+    /// the game has no zone but is current.
+    pub fn object(
+        &self,
+        object: ObjectId,
+    ) -> Result<&crate::state::game_object::Object, ObjectLookupError> {
+        if self.zones.zone_of(object).is_none() {
+            return self.unzoned_object(object);
+        }
+        self.objects
+            .get(object.slot())
+            .ok_or(ObjectLookupError::Missing)
     }
 
     /// Zone-entry authority may inspect an allocated row before it is in a
@@ -508,9 +536,11 @@ pub struct CastChoices {
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
-    /// The bullet chosen for a tiered spell, whose price it adds (CR 702.183).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tiered_mode: Option<u8>,
+    /// The chosen modes that add their own cost, one bit per printed bullet:
+    /// one for tiered (CR 702.183), one or more for spree (CR 702.172a,
+    /// 700.2h).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub priced_modes: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hybrid: Option<HybridAnnouncement>,
     /// Mana of this kind may pay for the spell, whatever its source (CR 609.4b):
@@ -590,8 +620,8 @@ pub enum CastAlternative {
     Permission,
     /// The Warp cost of the selected play permission (CR 702.185a).
     Warp,
-    /// Cleave (CR 702.148a); the spell profile selects the cleaved text.
-    Cleave,
+    /// {3} to cast face down (CR 702.37c); the spell profile selects it.
+    FaceDown,
     /// The mana cost a resolving effect states in place of the spell's own
     /// (miracle, CR 702.94a).
     Mana(OfferedMana),
@@ -599,6 +629,10 @@ pub enum CastAlternative {
     /// alternatives in printed order, then each functioning grant in
     /// announcement order (CR 118.9a, 601.2b).
     Cost(usize),
+    /// The cost of the keyword that changes the spell's text (CR 702.96a,
+    /// 702.148a); the spell profile selects that text.
+    #[serde(untagged)]
+    TextSwap(TextSwap),
 }
 
 /// What a pending [`PendingChoice::CastCostChoice`] asks about (CR 601.2b).
@@ -628,7 +662,8 @@ impl CastChoiceStep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CastOrigin {
     pub object: ObjectId,
-    pub zone: ZoneType,
+    /// `None` outside the game (CR 400.11).
+    pub zone: Option<ZoneType>,
     /// The permanent appearance that prepared this copy, if any (CR 723.3d).
     pub prepared_source: Option<ObjectId>,
 }
@@ -1935,6 +1970,13 @@ impl TrackedState {
         self.state.turn.record_graveyard_arrival(object, origin);
     }
 
+    /// The hand appearance of a card just drawn.
+    pub(crate) fn record_drawn_card(&mut self, object: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::DRAWN));
+        self.state.turn.drawn_this_turn.push(object);
+    }
+
     /// `by` put a counter of `kind` on `object` this turn.
     pub(crate) fn record_counter_put(
         &mut self,
@@ -2127,6 +2169,18 @@ impl TrackedState {
 
     // Zone changes feed the derivations that read the zones they touch.
 
+    /// Append an unzoned token or spell copy. Layer inputs change when it enters a zone.
+    pub(super) fn allocate_unzoned_object(
+        &mut self,
+        object: crate::state::game_object::Object,
+    ) -> ObjectId {
+        self.note_write();
+        self.transients_checked = false;
+        self.state.objects.push(object);
+        self.state.object_to_permanent.push(None);
+        self.state.zones.allocate()
+    }
+
     /// Mint the appearance `object` becomes in `holder`'s `to_zone` (CR
     /// 400.7) and return it: the slot's next generation, with the row's
     /// base and entry values consumed together. Characteristics read the
@@ -2217,7 +2271,7 @@ impl Deref for TrackedState {
 }
 
 impl TrackedState {
-    fn invalidate_all(&mut self) {
+    pub(super) fn invalidate_all(&mut self) {
         self.board_features.take();
         self.transients_checked = false;
         self.graveyard_triggers_absent.set(false);
@@ -2318,6 +2372,10 @@ impl Game {
 #[derive(Debug)]
 pub struct Game {
     pub(crate) pool_history_reads: super::history_reads::HistoryReads,
+    /// Whether any card in the match may have morph or suspend, so priority
+    /// skips scanning each hand card's statics for them. Always set for a
+    /// closed decklist, whose hidden cards a sampled world may replace.
+    pub(crate) pool_morph_or_suspend: bool,
     /// Private counters allocated only when enabled. Search clones omit them;
     /// rollback snapshots preserve them. Never hashed or exposed to policies.
     pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
@@ -2456,6 +2514,7 @@ impl Game {
                 self.state.clone_without_observation_events()
             },
             pool_history_reads: self.pool_history_reads,
+            pool_morph_or_suspend: self.pool_morph_or_suspend,
             derived: RefCell::new(self.derived.borrow().clone()),
             payment_cache: self.payment_cache.clone(),
             staged_announced: Default::default(),

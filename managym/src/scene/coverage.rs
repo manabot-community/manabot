@@ -83,6 +83,8 @@ coverage!(PLAYER, PlayerData {
     spells_cast => Derived("current SpellsCast count"),
     spells_cast_last_turn => Derived("previous-turn SpellsCast count"),
     extra_turns => Term(TextTerm::ExtraTurn),
+    extra_turns_begun => Term(TextTerm::ExtraTurnsBegun),
+    cast_in_earlier_turn => Term(TextTerm::CastInEarlierTurn),
     additional_combats => Term(TextTerm::AdditionalCombat),
     additional_upkeep_steps => Term(TextTerm::AdditionalUpkeepSteps),
     additional_end_steps => Term(TextTerm::AdditionalEndSteps),
@@ -136,6 +138,7 @@ coverage!(PERMANENT, PermanentData {
     attacked_permanent => Edge(EdgeKind::Attacks),
     abilities_lost => Term(TextTerm::AbilitiesLost),
     remaining_activated_abilities => Program,
+    remaining_activations => Derived("remaining_activated_abilities programs"),
     hexproof_from => Program,
     protection_from => Program,
     face_down => Column("face_down"),
@@ -187,8 +190,10 @@ coverage!(CARD, CardData {
     from_battlefield_this_turn => Term(TextTerm::FromBattlefieldThisTurn),
     put_into_graveyard_this_turn => Term(TextTerm::PutIntoGraveyardThisTurn),
     discarded_this_turn => Term(TextTerm::DiscardedThisTurn),
+    drawn_this_turn => Term(TextTerm::DrawnThisTurn),
     counters => Program,
     chosen_creature_type => Program,
+    colors => Term(TextTerm::EffectiveColors),
 });
 
 coverage!(STACK_OBJECT, StackObjectData {
@@ -214,6 +219,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     from_prepared => Column("from_prepared"),
     flashback => Program,
     chosen_creature_type => Program,
+    colors => Term(TextTerm::EffectiveColors),
     spell => Derived("SpellData coverage below for stacked Object nodes"),
 });
 
@@ -328,6 +334,7 @@ fn every_object_history_bit_maps_to_a_scene_fact() {
             HistoryReads::SOURCE_COMBAT_DAMAGE => vec![DealtCombatDamage.word()],
             HistoryReads::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
             HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
+            HistoryReads::DRAWN => vec![DrawnThisTurn.word()],
             HistoryReads::MANA_SPENT => program(&ManaSpent {
                 amounts: [1, 0, 0, 0, 0, 0],
                 entry_counters: 1,

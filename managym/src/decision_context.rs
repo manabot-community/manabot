@@ -291,7 +291,8 @@ impl Game {
                     | Action::ActivateAbility { .. }
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
-                    | Action::Foretell { .. } => "source",
+                    | Action::Foretell { .. }
+                    | Action::Suspend { .. } => "source",
                     Action::DeclareAttacker {
                         attack: Some(_), ..
                     } if index == 0 => "source",
@@ -762,12 +763,19 @@ impl Game {
         // offers: `CastCostChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
             Some(PendingChoice::CastCostChoice { object, cast, step, .. }) => self.describe_cast_cost(*object, *cast, *step, |prompt| match prompt {
-                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
+                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => match cost.life() {
+                    0 => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
+                    life => format!("Choose whether to pay {life} life and exile a card from hand rather than pay the mana cost."),
+                },
                 Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
                 Some(CastCostPrompt::Alternative(AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
-                Some(CastCostPrompt::Alternative(AlternativeCost::Cleave(_))) | None => String::new(),
+                Some(CastCostPrompt::Alternative(
+                    AlternativeCost::Cleave(_) | AlternativeCost::Overload(_),
+                ))
+                | None => String::new(),
                 Some(CastCostPrompt::Casualty(instance)) => format!("Choose whether to pay casualty {} from {}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.source), instance.power),
                 Some(CastCostPrompt::Conspire) => "Choose whether to conspire: tap two untapped creatures you control that share a color with this spell. If you do, it is copied.".into(),
                 Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to {} to cast as though it had flash.", flash_surcharge_description(cost)),
@@ -894,7 +902,7 @@ impl Game {
                 ),
                 CostComponent::RemoveCounters { .. } => (
                     "additional_cost",
-                    "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it.",
+                    "Choose which kind of counter to remove from the chosen permanent. Each mode is one counter kind on it.",
                 ),
                 CostComponent::TapPays { .. } => (
                     "payment",
@@ -1190,9 +1198,13 @@ impl Game {
                     "name_card",
                     "Choose a card name from this group of the installed naming vocabulary.",
                 ),
-                Decision::ChooseOption { .. } => {
-                    ("resolution_mode", "Choose a mode for the resolving effect.")
-                }
+                Decision::ChooseOption { options, .. } => match options.as_slice() {
+                    [take, decline] if !take.is_empty() && decline.is_empty() => (
+                        "optional_effect",
+                        "Choose whether to take the optional effect.",
+                    ),
+                    _ => ("resolution_mode", "Choose a mode for the resolving effect."),
+                },
                 Decision::Discard { .. } => (
                     "discard",
                     "Choose a card to discard, or decline when offered.",

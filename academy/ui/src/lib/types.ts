@@ -21,6 +21,7 @@ export interface CardState {
   text_box?: string;
   id: number;
   registry_key: number;
+  definition_key?: string;
   name: string;
   zone: string;
   owner_id: number;
@@ -30,6 +31,7 @@ export interface CardState {
   types: CardTypes;
   /** Face down in exile; only views of players who may look at it list it. */
   face_down?: boolean;
+  drawn_this_turn?: boolean;
   /** The permission to play this card from its current zone, when it has one. */
   cast_permission?: CastPermission;
   cast_permissions?: CastPermission[];
@@ -39,6 +41,8 @@ export interface CardState {
   counters?: Record<string, number>;
   /** The creature type an emblem was created with. */
   chosen_creature_type?: string | null;
+  /** Effective colors when a global effect adds one (Painter's Servant). */
+  colors?: string[] | null;
   /** Public continuous effects on it off the battlefield, such as a suspended creature's haste. */
   effects?: ContinuousEffect[];
 }
@@ -150,6 +154,9 @@ export interface RestrictionView {
 }
 
 export interface PermanentState {
+  /** Effective colors when a layer changes the copiable colors. An empty list means colorless. */
+  colors?: string[] | null;
+  definition_key?: string;
   printed_loyalty?: number | null;
   loyalty_activated_this_turn?: boolean;
   attacked_permanent?: number;
@@ -353,6 +360,10 @@ export interface PlayerState {
   spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */
   extra_turns?: number;
+  /** Extra turns this player has begun this game. */
+  extra_turns_begun?: number;
+  /** Whether this player has cast a spell in an earlier turn of the game. */
+  cast_in_earlier_turn?: boolean;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
   /** Additional upkeep steps still to come this turn. */
@@ -461,6 +472,8 @@ export interface StackEntryView {
   cast_with?: string;
   /** The creature type chosen as the spell was cast. */
   chosen_creature_type?: string | null;
+  /** Effective colors when a global effect adds one (Painter's Servant). */
+  colors?: string[] | null;
 }
 
 export interface PlayerControlView {
@@ -703,6 +716,8 @@ export const PRESENTATION_KIND_NAMES = [
   'turn_started',
   'land_played',
   'drew',
+  'mill_skipped',
+  'milled',
   'discarded',
   'revealed',
   'activated',
@@ -732,6 +747,7 @@ export const PRESENTATION_RULES = [
   'zero_defense',
   'legend_rule',
   'unattached_aura',
+  'role_rule',
   'zero_life',
   'empty_library',
   'poison',
@@ -799,6 +815,8 @@ export type PresentationKind =
       object: ObjectRenderId;
       player: number;
     }
+  | { kind: 'mill_skipped'; player: number; count: number }
+  | { kind: 'milled'; player: number; objects: ObjectRenderId[] }
   | {
       kind: 'discarded';
       objects: ObjectRenderId[];
@@ -911,7 +929,7 @@ export interface PresentationEvent {
   /** The earlier event on this track this one follows from; absent for a root. */
   cause?: number;
   rule?: PresentationRule;
-  labels?: Partial<Pick<PresentationLabels, 'objects' | 'stacks'>>;
+  labels?: Partial<Pick<PresentationLabels, 'objects' | 'stacks' | 'object_keys' | 'stack_keys'>>;
 }
 
 export interface FrameUpdate {
@@ -1162,6 +1180,8 @@ export interface Trace {
 
 /** Viewer-safe names captured from authoritative projections around a beat. */
 export interface PresentationLabels {
+  object_keys?: Record<string, string>;
+  stack_keys?: Record<string, string>;
   objects: Record<string, string>;
   players: Record<string, string>;
   stacks: Record<string, string>;

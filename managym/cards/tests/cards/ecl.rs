@@ -2711,7 +2711,7 @@ fn catharsis_cast_from_exile_can_be_evoked() {
     let catharsis = now(&s, catharsis);
     s.set_player_mana_pool(0, "WW");
     cast_card(&mut s, catharsis);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert!(s.game().state.players[0].mana_pool.total() == 0);
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
@@ -8016,6 +8016,38 @@ fn raiding_schemes_conspire_needs_two_creatures_sharing_a_color() {
         assert_eq!(tapped_count(&s, &creatures), 0);
         resolve_everything_keeping_targets(&mut s);
         assert_eq!(s.game().state.players[1].life, 17);
+    }
+}
+
+/// A colorless noncreature spell shares no color with anything (CR 702.78a), until
+/// Painter's Servant makes it the chosen color (CR 105.2) and the Ogre and
+/// Giant, both red, can conspire it.
+#[test]
+fn raiding_schemes_conspires_a_colorless_spell_only_once_painted() {
+    use managym::state::{mana::Color, permanent::ValueChoice};
+    for painted in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Raiding Schemes",
+            "Painter's Servant",
+            "Sol Ring",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Raiding Schemes");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        if painted {
+            let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+            s.game_mut().state.permanents[servant]
+                .as_mut()
+                .unwrap()
+                .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Red)));
+            s.game_mut().scenario_refresh_priority().unwrap();
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "1");
+        cast_card(&mut s, spell);
+        assert_eq!(asked_to_conspire(&s), painted, "painted = {painted}");
     }
 }
 

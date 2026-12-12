@@ -1207,6 +1207,16 @@
             "null"
           ]
         },
+        "colors": {
+          "description": "Effective colors when a global effect adds one (CR 613.1e).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
         "counters": {
           "description": "Counters on the card off the battlefield (\"with a stash counter on it\").",
           "type": "object",
@@ -1214,6 +1224,17 @@
             "type": "integer",
             "format": "int32"
           }
+        },
+        "definition_key": {
+          "description": "Stable catalog key for the visible printed face.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "drawn_this_turn": {
+          "description": "A recorded draw visible to this hand card's viewer.",
+          "type": "boolean"
         },
         "effects": {
           "description": "Public continuous effects on the card off the battlefield (CR 611.2c), such as\nthe haste a suspended creature will have.",
@@ -1628,6 +1649,16 @@
           "maximum": 255,
           "minimum": 0
         },
+        "colors": {
+          "description": "Effective colors when a layer changes the copiable colors. An empty list means colorless.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
         "combat_damage_to_players": {
           "type": "array",
           "items": {
@@ -1705,6 +1736,13 @@
         "dealt_damage_this_turn": {
           "description": "It was dealt damage this turn.",
           "type": "boolean"
+        },
+        "definition_key": {
+          "description": "Stable catalog key for the visible printed face.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "designations": {
           "description": "Designations held (CR 701.60, 701.64, 723.3), by lowercase name.",
@@ -1943,6 +1981,10 @@
             "$ref": "#/$defs/LegacyPermanentView"
           }
         },
+        "cast_in_earlier_turn": {
+          "description": "Whether this player has cast a spell in an earlier turn of the game.",
+          "type": "boolean"
+        },
         "combat_damage_sources": {
           "description": "Each source that dealt this player combat damage this turn, as it was\nthen: its shown definition's registry key and whether it was legendary.",
           "type": "array",
@@ -2004,6 +2046,12 @@
         },
         "extra_turns": {
           "description": "Extra turns this player will take after this one.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "extra_turns_begun": {
+          "description": "Extra turns this player has begun this game.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2650,6 +2698,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "permanents_returned_to_hand": {
+          "description": "Permanents put into this player's hand from the battlefield (CR 400.3).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "permanents_sacrificed": {
           "description": "Permanents this player sacrificed (CR 701.21).",
           "type": "integer",
@@ -3092,6 +3146,61 @@
           "required": [
             "kind",
             "player"
+          ]
+        },
+        {
+          "description": "An optional mill skipped because the library was too short (CR 701.17b).",
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "mill_skipped"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "count"
+          ]
+        },
+        {
+          "description": "Cards a player milled (CR 701.17a), named as the graveyard objects\nthey became.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "milled"
+            },
+            "objects": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObjectRenderId"
+              }
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "objects"
           ]
         },
         {
@@ -3571,7 +3680,21 @@
     "PresentationLabels": {
       "type": "object",
       "properties": {
+        "object_keys": {
+          "description": "The catalog definitions whose art and printed face the object labels show.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "objects": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "stack_keys": {
+          "description": "The catalog definitions whose art and printed face the stack labels show.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
@@ -3598,6 +3721,7 @@
         "zero_defense",
         "legend_rule",
         "unattached_aura",
+        "role_rule",
         "zero_life",
         "empty_library",
         "poison",
@@ -4037,6 +4161,16 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "colors": {
+          "description": "Effective colors when a global effect adds one (CR 613.1e).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
         },
         "combat_damage_to_players": {
           "type": "array",

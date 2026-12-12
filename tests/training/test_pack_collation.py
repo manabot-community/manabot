@@ -16,13 +16,13 @@ def _cards(packs: list[managym.CardPool]) -> list[dict[str, int]]:
 
 COMPLETE = sorted(coverage.CLOSED_LIMITED_SETS)
 # Cards in an Arena Play Booster. Literal, so a wrong collation can't vouch for itself.
-ARENA_PACK_SIZE = {code: 14 for code in COMPLETE} | {"eoe": 13}
+ARENA_PACK_SIZE = {code: 14 for code in COMPLETE} | {"ecl": 13, "eoe": 13}
 
 
 def test_sets_lists_only_the_sets_that_open() -> None:
     assert BoosterCollation.sets() == COMPLETE
     with pytest.raises(ValueError, match="without a definition"):
-        BoosterCollation.of_set("fin")
+        BoosterCollation.of_set("msh")
     with pytest.raises(ValueError, match="unknown collation set"):
         BoosterCollation.of_set("zzz")
 
@@ -99,7 +99,13 @@ def _opened(set_code: str) -> dict:
 # 99.5%), and the bonus slots yield 1.058 cards a pack against 1.050.
 # SPM: 219 of 59,587 unopened OM1 packs miss a common color, nearly all with a
 # bonus card and six non-land commons. The sheet model always balances.
+# ECL: 17Lands' unopened packs hold 7.787 commons and 3.847 uncommons against
+# the collation's 7.765 and 3.867 (z -3.4, +2.9): 0.3% of a pack.
+# DFT: 17Lands' unopened packs hold slightly more commons and fewer rares or
+# mythics than the Arena collation (z +6.6, -3.6): about 0.04 cards a pack.
 KNOWN_DEPARTURES = {
+    "dft": {"common", "rare_or_mythic"},
+    "ecl": {"common"},
     "sos": {"five_color_commons", "bonus"},
     "spm": {"five_color_commons"},
 }

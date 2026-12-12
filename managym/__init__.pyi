@@ -1180,6 +1180,10 @@ class Player:
     spells_cast_last_turn: int
     # Extra turns this player will take after this one (CR 500.7).
     extra_turns: int
+    # Extra turns this player has begun this game (CR 500.7).
+    extra_turns_begun: int
+    # Whether this player has cast a spell in an earlier turn of the game.
+    cast_in_earlier_turn: bool
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
     # Additional upkeep steps still to come this turn (active player only).
@@ -1230,6 +1234,7 @@ class PlayerTurnHistory:
     cards_put_into_exile: int
     tokens_created: int
     dilemmas_faced: int
+    permanents_returned_to_hand: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int
     searched_library: bool
@@ -1336,9 +1341,14 @@ class Card:
     put_into_graveyard_this_turn: bool
     # A graveyard card discarded into the graveyard this turn.
     discarded_this_turn: bool
+    # A recorded draw still in hand this turn, visible to viewers who share the owner's information.
+    # Open decklists record draws only when a card in the roster reads draw history.
+    drawn_this_turn: bool
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
     chosen_creature_type: Optional[str]
+    # Effective colors when a global effect adds one (Painter's Servant).
+    colors: Optional[list[str]]
 
 class SideboardCard:
     candidate_id: int
@@ -1399,6 +1409,7 @@ class Permanent:
     object_id: int | None
     owner_id: int
     is_token: bool
+    # Effective colors when a layer changes the copiable colors. An empty list means colorless.
     colors: list[str] | None
     keyword_counter_timestamps: dict[str, int]
     back_face_up: bool | None
@@ -1563,6 +1574,9 @@ class StackObject:
     # The creature type chosen as the spell was cast.
     @property
     def chosen_creature_type(self) -> Optional[str]: ...
+    # Effective colors when a global effect adds one (Painter's Servant).
+    @property
+    def colors(self) -> Optional[list[str]]: ...
 
 class EventData:
     event_type: EventTypeEnum

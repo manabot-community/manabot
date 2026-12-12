@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CardState, PermanentState } from '$lib/types';
 import type { CardFace } from '$lib/card-faces.svelte';
-import { counterTerms, labelText, permissionTerms, ptProvenance, signed, subjectInspection } from './inspect';
+import { counterTerms, inspected, labelText, offeredCards, permissionTerms, ptProvenance, signed, subjectInspection } from './inspect';
 
 const face: CardFace = { cost: '{G}{W}', colors: ['G', 'W'], type_line: 'Creature — Human Soldier Ally', keywords: ['trample'], power: 1, toughness: 1 };
 function permanent(extra: Partial<PermanentState>): PermanentState {
@@ -144,4 +144,45 @@ describe('subjectInspection', () => {
     expect(subjectInspection("Ajani's Pridemate", of(11), at(), new Map([[11, card]])))
       .toEqual({ name: "Ajani's Pridemate", text: 'Whenever you gain life…', card });
   });
+
+  it('keeps a history line’s definition only while all its visible subjects agree', () => {
+    const white = permanent({ id: 81, name: 'Monk Token', definition_key: 'token.monk_1_1_w_prowess', text_box: 'Prowess' });
+    const second = { ...white, id: 82 };
+    const red = { ...second, definition_key: 'token.monk' };
+    const read = (...present: PermanentState[]) => subjectInspection('Monk Token', of(81, 82), at(...present), cards);
+    const ref = { of: 'key', target: white.definition_key };
+    expect(read(white, second)).toEqual({ name: 'Monk Token', text: 'Prowess', faceRef: ref, artRef: ref });
+    expect(read(white, red)).toEqual({ name: 'Monk Token', text: 'Prowess' });
+    expect(read(white)).toEqual({ name: 'Monk Token', text: null });
+    expect(read(white, { ...second, face_down: true }).faceRef).toBeUndefined();
+  });
+
+  it('uses the recorded printing when a group member has left, unless a visible subject is face down', () => {
+    const name = 'Monk Token';
+    const ref = { of: 'key', target: 'token.monk_1_1_w_prowess' } as const;
+    const white = permanent({ id: 81, name, definition_key: ref.target });
+    const read = (...present: PermanentState[]) => subjectInspection(name, of(81, 82), at(...present), cards, ref);
+    expect(read(white)).toEqual({ name, text: null, faceRef: ref, artRef: ref });
+    expect(read({ ...white, name: 'Face-down creature', face_down: true }).faceRef).toBeUndefined();
+    expect(read(white, { ...white, id: 82, definition_key: 'token.monk' }).faceRef).toBeUndefined();
+  });
+
+  it('keeps the name art for a history line about multiple named copies', () => {
+    const name = 'Superior Spider-Man';
+    const key = 'token.monk_1_1_w_prowess';
+    const first = permanent({ id: 81, name, definition_key: key, copy_of: { name: 'Monk Token' } });
+    expect(subjectInspection(name, of(81, 82), at(first, { ...first, id: 82 }), cards)).toEqual({
+      name, text: null, faceRef: { of: 'key', target: key }, artRef: { of: 'object', target: name },
+    });
+  });
+});
+
+it('inspects an offered card by its catalog key when the board has no card row', () => {
+  const name = "Ajani's Pridemate";
+  const key = 'm11.ajanis_pridemate';
+  const offered = offeredCards([], [{ item: { entity: 71, incarnation: 0 }, label: name, definition_key: key }]);
+  const ref = { of: 'key', target: key };
+  expect(inspected({ kind: 'offered', id: 71, scope: 'game' }, {
+    scope: 'game', historyScope: 'game', stack: [], permanents: new Map(), cards: new Map(), history: [], offered,
+  })).toEqual({ name, text: null, artRef: ref, faceRef: ref });
 });

@@ -1468,10 +1468,16 @@
           "chosen_creature_type": {
             "kind": "attribute"
           },
+          "colors": {
+            "kind": "attribute"
+          },
           "counters": {
             "kind": "attribute"
           },
           "discarded_this_turn": {
+            "kind": "attribute"
+          },
+          "drawn_this_turn": {
             "kind": "attribute"
           },
           "face_down": {
@@ -3481,6 +3487,9 @@
           "additional_upkeep_steps": {
             "kind": "attribute"
           },
+          "cast_in_earlier_turn": {
+            "kind": "attribute"
+          },
           "combat_damage_sources": {
             "kind": "attribute"
           },
@@ -3497,6 +3506,9 @@
             "kind": "attribute"
           },
           "extra_turns": {
+            "kind": "attribute"
+          },
+          "extra_turns_begun": {
             "kind": "attribute"
           },
           "graveyard_lessons": {
@@ -3685,6 +3697,9 @@
             "kind": "attribute"
           },
           "permanents_left": {
+            "kind": "attribute"
+          },
+          "permanents_returned_to_hand": {
             "kind": "attribute"
           },
           "permanents_sacrificed": {
@@ -4084,6 +4099,9 @@
           },
           "chosen_mode": {
             "kind": "attribute"
+          },
+          "colors": {
+            "kind": "property"
           },
           "combat_damage_to_players": {
             "kind": "attribute"
