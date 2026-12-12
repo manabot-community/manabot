@@ -3045,6 +3045,57 @@ fn diaochan_replays_object_bound_commands_across_the_chooser_switch() {
 }
 
 #[test]
+fn crashing_wave_replays_pending_counters_in_scene_context_and_heuristic() {
+    use crate::{agent::heuristic::Heuristic, flow::state_edit::GameStateEdit};
+
+    let (mut env, caster) = replayable_announcement(&[("Crashing Wave", 20), ("Island", 20)]);
+    let mut board = vec![ready_permanent(caster, "Island"); 2];
+    for key in ["token.beast_4_4_g", "token.beast_4_4_g_trample"] {
+        board.push(GameStateEdit::CreateToken {
+            key: key.into(),
+            controller: 1 - caster,
+            ready: true,
+            tapped: true,
+        });
+    }
+    env.edit_game_state(board).unwrap();
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::Cast);
+    // Only X = 0 is affordable. Both creatures are already tapped.
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::ChooseMode);
+    for _ in 0..2 {
+        execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PassPriority);
+    }
+
+    let pick = |env: &Env| {
+        let view = env.decision_view(caster).unwrap();
+        assert_eq!(view.offers.len(), 2);
+        Heuristic::default()
+            .select_action_from_view(&view, None)
+            .unwrap() as i64
+    };
+    let first = pick(&env);
+    env.step(first).unwrap();
+    let other = pick(&env);
+    assert_ne!(first, other);
+    for (slot, same) in [(first, true), (other, false)] {
+        let mut branch = env.fork().unwrap();
+        branch.step(slot).unwrap();
+        let mut restored = cold_restore(&branch);
+        crate::scene::tests::check_pending_stun_counters(
+            restored.fork().unwrap().fixture_game_mut(),
+            PlayerId(caster),
+            same,
+        );
+        branch.step(first).unwrap();
+        restored.step(first).unwrap();
+        assert_eq!(
+            branch.state_digest().unwrap(),
+            restored.state_digest().unwrap()
+        );
+    }
+}
+
+#[test]
 fn rolling_thunder_replays_target_commands_and_pending_spell_division() {
     use crate::{agent::decision_surface::PublicCommitment, flow::state_edit::GameStateEdit};
 
@@ -3875,4 +3926,68 @@ fn activated_ability_source_targeting_honors_another_flag_in_graveyard() {
             assert_eq!(game.state.zones.zone_of(giant), Some(ZoneType::Graveyard));
         }
     }
+}
+
+#[test]
+fn conspire_replays_ninth_grant_during_bargain() {
+    use crate::agent::decision_surface::PublicCommitment;
+
+    let (mut env, caster) = replayable_announcement(&[
+        ("Archon's Glory", 26),
+        ("Raiding Schemes", 9),
+        ("Savannah Lions", 2),
+        ("Plains", 3),
+    ]);
+    let mut board = vec![ready_permanent(caster, "Raiding Schemes"); 9];
+    board.extend(vec![ready_permanent(caster, "Savannah Lions"); 2]);
+    board.push(ready_permanent(caster, "Plains"));
+    env.edit_game_state(board).unwrap();
+    execute_offer(&mut env, |offer| {
+        offer.public_commitment
+            == Some(PublicCommitment::Cast {
+                card: "Archon's Glory".into(),
+            })
+    });
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PayCost);
+    for _ in 0..8 {
+        execute_offer(&mut env, |offer| offer.verb == DecisionVerb::Decline);
+    }
+    let mut prompt = env.fork().unwrap();
+    let game = prompt.fixture_game_mut();
+    crate::scene::tests::check_conspire_source(game);
+    let instruction = game.decision_context(PlayerId(caster)).unwrap().instruction;
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PayCost);
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::ChooseTarget);
+    let mut restored = cold_restore(&env);
+    let mut branch = restored.fork().unwrap();
+    let game = branch.fixture_game_mut();
+    crate::scene::tests::check_conspire_source(game);
+    let pending = game.decision_context(PlayerId(caster)).unwrap().pending;
+    let frame = env.semantic_decision_frame().unwrap();
+    let paid: Vec<_> = frame
+        .offers
+        .iter()
+        .filter(|offer| offer.label.contains("loses paid conspire"))
+        .collect();
+    assert_eq!(paid.len(), 1);
+    let source = paid[0]
+        .label
+        .strip_prefix("Sacrifice ")
+        .unwrap()
+        .split(" (")
+        .next()
+        .unwrap();
+    assert!(source.starts_with("Raiding Schemes #"));
+    assert!(instruction.contains(source));
+    assert!(
+        pending.iter().any(|line| line.contains(source)),
+        "{pending:?}"
+    );
+    for line in [&mut env, &mut restored] {
+        execute_offer(line, |offer| offer.label == paid[0].label);
+    }
+    assert_eq!(
+        env.state_digest().unwrap(),
+        restored.state_digest().unwrap()
+    );
 }

@@ -422,9 +422,9 @@ impl ExecutionNote for CastChoices {
             }
         }
         for (count, name) in [
-            (*x, "X ="),
-            (*replicate, "replicated"),
-            (*casualty, "casualty"),
+            (usize::from(*x), "X ="),
+            (usize::from(*replicate), "replicated"),
+            (casualty.count_ones() as usize, "casualty"),
             (*conspire, "conspired"),
         ] {
             if count > 0 {
