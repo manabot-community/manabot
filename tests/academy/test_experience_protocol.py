@@ -510,16 +510,23 @@ def test_graveyard_arrival_flags_are_public_and_expire_at_turn_change() -> None:
     assert graveyard(owner) == graveyard(1 - owner) == expired
 
 
-@pytest.mark.parametrize("colors", [None, [], ["Blue", "Red"]])
-def test_permanent_color_projection_preserves_empty_overrides(colors):
+@pytest.mark.parametrize(
+    "expected",
+    [
+        {},
+        {"colors": []},
+        {"colors": [], "color_sources": ["Noggle the Mind"]},
+        {"colors": ["Blue", "Red"], "color_sources": ["Painter's Servant"]},
+    ],
+)
+def test_permanent_color_projection_preserves_empty_overrides(expected):
     env = priority_root((), ("Forest",))
     viewer = env.current_agent_index()
     observation = env._decision_board(viewer)
     (forest,) = observation.agent_permanents
-    forest.colors = colors
+    forest.colors = expected.get("colors")
     assert forest.color_sources == []
-    if colors:
-        forest.color_sources = ["Painter's Servant"]
+    forest.color_sources = expected.get("color_sources", [])
     observation.agent_permanents = [forest]
 
     (projected,) = serialize_observation(observation)["agent"]["battlefield"]
@@ -527,15 +534,6 @@ def test_permanent_color_projection_preserves_empty_overrides(colors):
         projected
     )
     row = LegacyPermanentView.model_validate(projected).model_dump(mode="json")
-    if colors:
-        assert (
-            projected["color_sources"] == row["color_sources"] == ["Painter's Servant"]
-        )
-    else:
-        assert "color_sources" not in projected
-        assert "color_sources" not in row
-    if colors is None:
-        assert "colors" not in projected
-        assert "colors" not in row
-    else:
-        assert projected["colors"] == row["colors"] == colors
+    for view in (projected, row):
+        actual = {k: view[k] for k in ("colors", "color_sources") if k in view}
+        assert actual == expected

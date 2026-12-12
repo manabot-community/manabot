@@ -4,6 +4,7 @@ use crate::support::{
     game::{clear_summoning_sickness, five_color_setup},
     play::{activate, settle},
 };
+use managym::agent::observation::{Observation, PermanentData};
 
 /// The first ability makes a green-white Elf Warrior; the second copies each
 /// creature token its controller has, and only tokens.
@@ -515,6 +516,12 @@ fn faerie_macabre_exiles_cards_from_two_graveyards() {
     assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Exile));
 }
 
+fn observed_permanent<'a>(rows: &'a [PermanentData], name: &str) -> &'a PermanentData {
+    rows.iter()
+        .find(|p| p.characteristics.name == name)
+        .unwrap()
+}
+
 fn set_chosen_color(
     s: &mut crate::support::game::Scenario,
     source: managym::state::game_object::PermanentId,
@@ -561,7 +568,7 @@ fn painters_servant_makes_colorless_things_only_the_new_color() {
     );
 
     let hand_colors = |s: &crate::support::game::Scenario| {
-        managym::agent::observation::Observation::new(s.game(), [])
+        Observation::new(s.game(), [])
             .agent_cards
             .iter()
             .find(|card| card.name == "Gray Ogre")
@@ -629,7 +636,7 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
     set_chosen_color(&mut s, servant, Color::Blue);
     assert!(!castable_with_pool(&mut s, "1RR", thunder));
 
-    let observation = managym::agent::observation::Observation::new(s.game(), []);
+    let observation = Observation::new(s.game(), []);
     let hand_card = observation
         .agent_cards
         .iter()
@@ -643,7 +650,7 @@ fn painters_servant_colors_cards_in_hand_for_cast_prohibitions() {
     let object = card_of(&s, servant);
     s.game_mut().move_object(object, ZoneType::Graveyard);
     assert!(castable_with_pool(&mut s, "1RR", thunder));
-    let observation = managym::agent::observation::Observation::new(s.game(), []);
+    let observation = Observation::new(s.game(), []);
     assert!(observation
         .agent_cards
         .iter()
@@ -676,12 +683,8 @@ fn painters_servant_stacks_and_survives_later_layer_ability_loss() {
         "Layer 6 loss keeps the Layer 5 color"
     );
     assert!(has(&s, ogre, Color::Green) && has(&s, ogre, Color::Red));
-    let observed = managym::agent::observation::Observation::new(s.game(), []);
-    let painted = observed
-        .opponent_permanents
-        .iter()
-        .find(|p| p.characteristics.name == "Gray Ogre")
-        .unwrap();
+    let observed = Observation::new(s.game(), []);
+    let painted = observed_permanent(&observed.opponent_permanents, "Gray Ogre");
     assert_eq!(painted.color_sources, ["Painter's Servant"]);
 }
 
@@ -695,12 +698,8 @@ fn painters_servant_color_loses_to_a_later_set_colors_effect() {
     set_chosen_color(&mut s, servant, Color::Blue);
     until_end_of_turn(&mut s, ogre, Modification::SetColors([Color::Green].into()));
     s.game_mut().scenario_refresh_priority().unwrap();
-    let observed = managym::agent::observation::Observation::new(s.game(), []);
-    let painted = observed
-        .opponent_permanents
-        .iter()
-        .find(|p| p.characteristics.name == "Gray Ogre")
-        .unwrap();
+    let observed = Observation::new(s.game(), []);
+    let painted = observed_permanent(&observed.opponent_permanents, "Gray Ogre");
     assert!(painted.color_sources.is_empty());
     let colors = s.game().characteristics(ogre).colors.clone();
     assert!(colors.contains(&Color::Green));
@@ -713,10 +712,7 @@ fn painters_servant_color_loses_to_a_later_set_colors_effect() {
 #[test]
 fn painter_is_superseded_by_a_static_setting_the_same_color_or_colorless() {
     use crate::support::inspect::card_of;
-    use managym::{
-        agent::observation::Observation,
-        state::{game_object::AttachmentTarget, mana::Color},
-    };
+    use managym::state::{game_object::AttachmentTarget, mana::Color};
 
     for (host, aura, expected) in [
         ("Mountain", "Shimmerwilds Growth", vec!["Blue"]),
@@ -738,11 +734,7 @@ fn painter_is_superseded_by_a_static_setting_the_same_color_or_colorless() {
         s.game_mut().scenario_refresh_priority().unwrap();
 
         let observed = Observation::new(s.game(), []);
-        let mut permanent = observed
-            .agent_permanents
-            .into_iter()
-            .find(|p| p.characteristics.name == host)
-            .unwrap();
+        let mut permanent = observed_permanent(&observed.agent_permanents, host).clone();
         let wire = serde_json::to_value(&permanent).unwrap();
         assert_eq!(wire["colors"], serde_json::json!(expected));
         assert_eq!(wire["color_sources"], serde_json::json!([aura]));
@@ -756,14 +748,11 @@ fn painter_is_superseded_by_a_static_setting_the_same_color_or_colorless() {
 #[test]
 fn painter_scoped_static_and_record_from_the_same_source_have_distinct_provenance() {
     use crate::support::{game::until_end_of_turn, inspect::card_of};
-    use managym::{
-        agent::observation::Observation,
-        state::{
-            card::{StaticAbility, StaticScope},
-            effect::{EffectDuration, Modification},
-            game_object::PlayerId,
-            mana::Color,
-        },
+    use managym::state::{
+        card::{StaticAbility, StaticScope},
+        effect::{EffectDuration, Modification},
+        game_object::PlayerId,
+        mana::Color,
     };
     let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre"]);
     let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
@@ -786,22 +775,15 @@ fn painter_scoped_static_and_record_from_the_same_source_have_distinct_provenanc
     s.game_mut().scenario_refresh_priority().unwrap();
 
     let observed = Observation::new(s.game(), []);
-    let find = |name: &str| {
-        observed
-            .agent_permanents
-            .iter()
-            .find(|p| p.characteristics.name == name)
-            .unwrap()
-    };
     assert_eq!(
         s.game().characteristics(servant).color_origins,
         [managym::state::ability::AbilityOrigin::Own]
     );
     assert_eq!(
-        find("Painter's Servant").color_sources,
+        observed_permanent(&observed.agent_permanents, "Painter's Servant").color_sources,
         ["Painter's Servant"]
     );
-    let other = find("Gray Ogre");
+    let other = observed_permanent(&observed.agent_permanents, "Gray Ogre");
     assert_eq!(other.colors.as_ref().unwrap(), &["Blue", "Red"]);
     assert!(other.color_sources.is_empty());
 
@@ -829,7 +811,7 @@ fn painters_servant_spell_on_the_stack_loses_its_color_when_the_servant_leaves()
         inspect::card_of,
         play::{cast, cast_card, choose_entry_value, resolve_top, target_opponent},
     };
-    use managym::{agent::observation::Observation, state::zone::ZoneType};
+    use managym::state::zone::ZoneType;
     let mut s = five_color_setup(&["Painter's Servant", "Lightning Bolt", "Raging Goblin"]);
     s.force_permanent_on_battlefield(0, "Mountain");
     s.force_permanent_on_battlefield(0, "Raging Goblin");
@@ -844,11 +826,7 @@ fn painters_servant_spell_on_the_stack_loses_its_color_when_the_servant_leaves()
     let observed: Observation =
         managym::agent::observation_json::parse(&Observation::new(s.game(), []).to_json()).unwrap();
     for name in ["Mountain", "Raging Goblin", "Painter's Servant"] {
-        let permanent = observed
-            .agent_permanents
-            .iter()
-            .find(|p| p.characteristics.name == name)
-            .unwrap();
+        let permanent = observed_permanent(&observed.agent_permanents, name);
         assert_eq!(permanent.color_sources, ["Painter's Servant"]);
     }
     let hand = observed
@@ -923,7 +901,7 @@ fn painters_servant_keeps_hand_colors_after_ability_loss_and_hides_the_opponents
     force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     until_end_of_turn(&mut s, servant, Modification::LoseAllAbilities);
     s.game_mut().scenario_refresh_priority().unwrap();
-    let observation = managym::agent::observation::Observation::new(s.game(), []);
+    let observation = Observation::new(s.game(), []);
     let mine: Vec<_> = observation
         .agent_cards
         .iter()

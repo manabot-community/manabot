@@ -469,7 +469,15 @@ export function possessive(name: string): string {
 
 /** Stack badges for prepare-spell identity and how the spell was cast. */
 export function stackProvenance(entry: StackEntryView, sneakDefender?: string): string[] {
-  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback', entry.cast_with === 'Harmonize' && 'harmonize', entry.cast_with === 'BeamMeUp' && 'beam me up', entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`, entry.colors?.length ? colorReading(entry.colors, entry.color_sources, 'stack') : false].filter((tag): tag is string => Boolean(tag));
+  return [
+    entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'),
+    entry.from_prepared && 'prepare spell',
+    entry.flashback && 'flashback',
+    entry.cast_with === 'Harmonize' && 'harmonize',
+    entry.cast_with === 'BeamMeUp' && 'beam me up',
+    entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`,
+    entry.colors?.length && colorReading(entry.colors, entry.color_sources, 'stack'),
+  ].filter((tag): tag is string => Boolean(tag));
 }
 
 /**
