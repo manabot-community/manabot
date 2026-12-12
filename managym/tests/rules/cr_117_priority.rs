@@ -547,14 +547,10 @@ fn nonactive_storm_copies_keep_target_order_then_active_player_gets_priority() {
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert!(s.choose_target(caster));
     // Keep the original target on the second copy.
-    choose(&mut s, |action| {
-        matches!(
-            action,
-            Action::Decline {
-                player: PlayerId(1)
-            }
-        )
-    });
+    choose(
+        &mut s,
+        |action| matches!(action, Action::Decline { player } if *player == PlayerId(1)),
+    );
     assert_priority(&s, 0, 0);
     let stack = &s.game().state.stack_objects;
     assert_eq!(stack.len(), 3);

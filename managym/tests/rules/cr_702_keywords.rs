@@ -1155,21 +1155,16 @@ fn petroglyphs_pumps_a_face_down_morph_only_without_granted_haste() {
     };
     use managym::state::card::SpellProfile;
 
-    for haste in [false, true] {
-        let mut s =
-            response_priority_setup(&["Grim Haruspex", "Muraganda Petroglyphs", "Lavaleaper"]);
-        if haste {
-            s.force_permanent_on_battlefield(0, "Lavaleaper");
-        }
-        s.force_permanent_on_battlefield(0, "Muraganda Petroglyphs");
-        let card = move_to_hand(&mut s, "Grim Haruspex");
-        cast_profile(&mut s, card, SpellProfile::FaceDown);
-        settle(&mut s);
-        let morph = permanent_of(&s, card).unwrap();
-        assert_eq!(keywords(&s, morph).has(Keyword::Haste), haste);
-        assert_eq!(
-            s.game().characteristics(morph).pt(),
-            if haste { (2, 2) } else { (4, 4) }
-        );
-    }
+    let mut s = response_priority_setup(&["Grim Haruspex", "Muraganda Petroglyphs", "Lavaleaper"]);
+    s.force_permanent_on_battlefield(0, "Muraganda Petroglyphs");
+    let card = move_to_hand(&mut s, "Grim Haruspex");
+    cast_profile(&mut s, card, SpellProfile::FaceDown);
+    settle(&mut s);
+    let morph = permanent_of(&s, card).unwrap();
+    assert!(!keywords(&s, morph).has(Keyword::Haste));
+    assert_eq!(s.game().characteristics(morph).pt(), (4, 4));
+
+    s.force_permanent_on_battlefield(0, "Lavaleaper");
+    assert!(keywords(&s, morph).has(Keyword::Haste));
+    assert_eq!(s.game().characteristics(morph).pt(), (2, 2));
 }

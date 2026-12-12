@@ -2794,6 +2794,30 @@ fn lluwen_exchange_student_pest_friend_pest_token_and_sorcery_activation() {
 }
 
 #[test]
+fn already_prepared_lluwen_can_exile_two_creatures_without_copying_pest_friend_again() {
+    use crate::support::{inspect::offered_cards, play::select_card};
+
+    let mut s = five_color_setup(&["Lluwen, Exchange Student", "Gray Ogre"]);
+    let ogres = [0, 1].map(|_| move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard));
+    let lluwen = enter_battlefield(&mut s, "Lluwen, Exchange Student");
+    settle(&mut s);
+    assert!(is_prepared(&s, lluwen));
+    let copy = only_exiled(&s, "Pest Friend");
+    for ogre in ogres {
+        activate(&mut s, lluwen, 0);
+        if !offered_cards(&s).is_empty() {
+            select_card(&mut s, ogre);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        assert!(is_prepared(&s, lluwen));
+        assert_eq!(prepared_copy(&s, "Pest Friend"), Some(copy));
+    }
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Exile, 3);
+}
+
+#[test]
 fn increment_rules_thresholds_swap_buff_countered_and_noncreature() {
     use crate::support::{
         game::{move_to_hand, until_end_of_turn},
@@ -12951,34 +12975,4 @@ fn daydream_ruling_leaves_auras_and_equipment_behind() {
     let returned = s.battlefield_permanents_named(0, "Gray Ogre");
     assert_eq!(returned.len(), 1);
     assert_ne!(card_of(&s, returned[0]), ogre_card);
-}
-
-#[test]
-fn already_prepared_lluwen_can_exile_two_creatures_without_copying_pest_friend_again() {
-    use crate::support::{inspect::offered_cards, play::select_card};
-
-    let mut s = five_color_setup(&["Lluwen, Exchange Student", "Gray Ogre"]);
-    let ogres = [0, 1].map(|_| move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard));
-    let lluwen = enter_battlefield(&mut s, "Lluwen, Exchange Student");
-    settle(&mut s);
-    for ogre in ogres {
-        assert!(is_prepared(&s, lluwen));
-        activate(&mut s, lluwen, 0);
-        if !offered_cards(&s).is_empty() {
-            select_card(&mut s, ogre);
-        }
-        settle(&mut s);
-    }
-    s.assert_zone_size(0, ZoneType::Graveyard, 0);
-    let exile = s
-        .game()
-        .state
-        .zones
-        .zone_objects(ZoneType::Exile, PlayerId(0));
-    let mut names: Vec<_> = exile
-        .iter()
-        .map(|&id| s.game().state[id].name.as_str())
-        .collect();
-    names.sort_unstable();
-    assert_eq!(names, ["Gray Ogre", "Gray Ogre", "Pest Friend"]);
 }
