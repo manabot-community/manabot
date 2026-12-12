@@ -713,6 +713,9 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
             "inspected",
         ):
             _attach_definition_keys(data[side].get(zone, []), keys)
+        for spell in data[side]["stack"]:
+            # Native stack rows carry CardDefId::ANONYMOUS as signed -1.
+            spell["registry_key"] &= 0xFFFF_FFFF
     return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
 
 

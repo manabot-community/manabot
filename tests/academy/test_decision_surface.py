@@ -17,6 +17,7 @@ from managym.experience import Command, ExperienceFrame, InteractionOffer
 from managym.experience_projection import (
     decision_surface_view,
     label_offers_in_context,
+    seat_hand_view,
     serialize_observation,
 )
 from tests.academy.recordings import choices
@@ -362,3 +363,126 @@ def test_a_miracle_reveal_is_not_offered_as_a_payment() -> None:
     # A client submits a "pay" offer by default; revealing must be asked for.
     label_offers_in_context(offers, {"stage": "miracle"})
     assert offers[0]["verb"] == "choose"
+
+
+def test_board_definition_key_parity_through_morph_foretell_and_resolution() -> None:
+    env = priority_root(
+        ("Grim Haruspex", "Sozin's Comet", "Lightning Bolt"),
+        ("Mountain",) * 6 + ("Gray Ogre",),
+    )
+    seat = env.current_agent_index()
+    assert seat is not None
+    env.edit_game_state(
+        [managym.GameStateEdit.move_card(seat, "Mountain", "exile", "library")]
+    )
+    manifest = {
+        definition["card_def_id"]: definition["key"]
+        for definition in env.content_pack_manifest()["definitions"]
+    }
+
+    def check_boards(*, morph_on_stack: int | None = None) -> None:
+        for viewer in (seat, 1 - seat):
+            board = decision_surface_view(env, viewer)
+            observation = env.observation_for_player(viewer)
+            permanent_definitions = {
+                permanent.id: permanent.registry_key
+                for permanent in observation.agent_permanents
+                + observation.opponent_permanents
+            }
+            keys = env._board_definition_keys(viewer)
+            assert {
+                row["id"]: row["definition_key"] for row in seat_hand_view(env, viewer)
+            } == {row["id"]: row["definition_key"] for row in board["agent"]["hand"]}
+            assert board["opponent"]["hand"] == []
+            for side in ("agent", "opponent"):
+                for zone in ("battlefield", "hand", "graveyard", "exile", "stack"):
+                    for row in board[side][zone]:
+                        if row.get("face_down") or row["id"] == morph_on_stack:
+                            assert "definition_key" not in row
+                            assert row["id"] not in keys
+                        else:
+                            definition = (
+                                permanent_definitions[row["id"]]
+                                if zone == "battlefield"
+                                else row["registry_key"]
+                            )
+                            assert row["definition_key"] == manifest[definition]
+
+    check_boards()
+    _take_action(env, description="Foretell Sozin's Comet")
+    _take_action(env, description="Cast Grim Haruspex face down for {3}")
+    (morph,) = env.observation_for_player(seat).stack_objects
+    for viewer, side in ((seat, "agent"), (1 - seat, "opponent")):
+        board = decision_surface_view(env, viewer)
+        (row,) = board[side]["stack"]
+        assert row["id"] == morph.stack_object_id
+        assert "definition_key" not in row
+    check_boards(morph_on_stack=morph.stack_object_id)
+    _resolve_top(env)
+
+    board = decision_surface_view(env, seat)
+    (foretold,) = [row for row in board["agent"]["exile"] if row.get("face_down")]
+    assert foretold["name"] == "Sozin's Comet"
+    assert any(row.get("face_down") for row in board["agent"]["battlefield"])
+    assert all(
+        row["id"] != foretold["id"]
+        for row in decision_surface_view(env, 1 - seat)["opponent"]["exile"]
+    )
+
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL)
+    (ogre,) = [
+        row for row in board["agent"]["battlefield"] if row["name"] == "Gray Ogre"
+    ]
+    _take_action(env, action_type=managym.ActionEnum.CHOOSE_TARGET, target=ogre["id"])
+    (bolt,) = decision_surface_view(env, seat)["agent"]["stack"]
+    assert bolt["name"] == "Lightning Bolt"
+    check_boards()
+    _resolve_top(env)
+    assert {
+        row["name"] for row in decision_surface_view(env, seat)["agent"]["graveyard"]
+    } == {"Gray Ogre", "Lightning Bolt"}
+    check_boards()
+
+    keys = env._board_definition_keys(seat)
+    other_hand = seat_hand_view(env, 1 - seat)
+    env.determinize(seed=71, perspective=seat)
+    assert seat_hand_view(env, 1 - seat) != other_hand
+    assert env._board_definition_keys(seat) == keys
+
+
+def test_renamed_copy_keeps_its_copied_definition_key_on_the_board() -> None:
+    name = "Chameleon, Master of Disguise"
+    env = priority_root((name,), ("Island",) * 4 + ("Gray Ogre",))
+    seat = env.current_agent_index()
+    assert seat is not None
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL)
+    _resolve_top(env)
+    _take_action(env, action_type=managym.ActionEnum.CHOOSE_TARGET)
+    for viewer, side in ((seat, "agent"), (1 - seat, "opponent")):
+        field = decision_surface_view(env, viewer)[side]["battlefield"]
+        (copy,) = [row for row in field if row["name"] == name]
+        assert copy["copy_of"]["name"] == "Gray Ogre"
+        assert copy["definition_key"] == "lea.gray_ogre"
+
+
+def _take_action(
+    env: managym.Env,
+    *,
+    action_type: managym.ActionEnum | None = None,
+    description: str | None = None,
+    target: int | None = None,
+) -> None:
+    actions = env.decision_observation().action_space.actions
+    (index,) = [
+        index
+        for index, action in enumerate(actions)
+        if (action_type is None or action.action_type == action_type)
+        and (description is None or action.description == description)
+        and (target is None or action.focus == [target])
+    ]
+    env.step(index)
+
+
+def _resolve_top(env: managym.Env) -> None:
+    for _ in range(2):
+        _take_action(env, action_type=managym.ActionEnum.PRIORITY_PASS_PRIORITY)
