@@ -495,10 +495,25 @@ pub enum GameEvent {
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
 
-/// The variant of a `GameEvent`, which trigger conditions are indexed by
-/// (`flow/triggers.rs`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EventKind {
+/// The trigger index reserves bits 60–63 for entry and state triggers.
+pub(super) const FIRST_RESERVED_TRIGGER_BIT: u64 = 60;
+
+macro_rules! event_kinds {
+    ($($kind:ident $(= $value:expr)?),+ $(,)?) => {
+        /// The variant of a `GameEvent` used to index trigger conditions.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum EventKind {
+            $($kind $(= $value)?,)+
+        }
+
+        $(const _: () = assert!(
+            (EventKind::$kind as u64) < FIRST_RESERVED_TRIGGER_BIT,
+            concat!(stringify!($kind), " overlaps reserved trigger bits"),
+        );)+
+    };
+}
+
+event_kinds! {
     PermanentSacrificed,
     PermanentChampioned,
     CardRevealed,

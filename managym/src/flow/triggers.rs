@@ -313,7 +313,7 @@ impl EventKinds {
     const STATE_TRIGGER: Self = Self(1 << 63);
     const ENTERS: Self = Self(1 << 62);
     const SELF_ENTERS: Self = Self(1 << 61);
-    const LAND_ENTERS: Self = Self(1 << 60);
+    const LAND_ENTERS: Self = Self(1 << super::event::FIRST_RESERVED_TRIGGER_BIT);
 
     pub(super) fn of(kind: EventKind) -> Self {
         Self(1 << kind as u64)
