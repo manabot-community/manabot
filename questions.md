@@ -10,3 +10,6 @@ Engine-measure uses the synchronized base e6dd788aa and candidate 249a2c4af with
 Reuse the existing BoardFeature cache for spell-scope keyword grants. It already handles modified printings, nested static grants, command-zone sources and conservative copy effects, and lets every spell keyword reader share the negative check.
 
 Use a lazy counter-kind lookup for off-battlefield printing matches. It performs no object-counter map lookup unless a visited predicate clause asks for a particular kind. Compare Captain's new recipe with the branch's saved same-recipe output because the merge base predates it.
+Sync onto 00ead7684: preserve both hand-exile matching and joint counter-cost feasibility. Keep main’s CounterRemoved ahead of Unattached in the payment vocabulary and receipt enum.
+
+Treat Ghastly Mimicry's upkeep copy like Mechanized Production's equivalent instruction when the host leaves first. Use the recorded entry attachment for an Aura's own enters trigger when its host has since left, as ruled for Pain for All. Use SPM for incomplete booster coverage now that MSH opens.
