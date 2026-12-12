@@ -1361,6 +1361,7 @@ impl Game {
                         program: index.is_none(),
                         follows_departure: false,
                         triggering_amount: 0,
+                        triggering_modes: 0,
                         remembered: Vec::new(),
                         source_transforms: 0,
                         id,

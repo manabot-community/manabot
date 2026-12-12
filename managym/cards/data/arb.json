@@ -23,7 +23,7 @@
     "name": "Sen Triplets",
     "mana_cost": "{2}{W}{U}{B}",
     "supertypes": ["Legendary"],
-    "types": ["Artifact", "Creature"],
+    "types": ["Creature", "Artifact"],
     "subtypes": ["Human", "Wizard"],
     "power": 3,
     "toughness": 3,

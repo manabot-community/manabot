@@ -546,7 +546,12 @@
               "max": 1,
               "effects": [
                 {"effect": "Move", "what": "Selected", "to": "Exile"},
-                {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn", "terms": {"play_lands": true}},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "ThisTurn",
+                  "terms": {"play_lands": true}
+                },
                 {
                   "effect": "ForPlayer",
                   "player": "TriggeringPlayer",
