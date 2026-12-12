@@ -919,7 +919,7 @@ fn traxos_ignores_a_legendary_land_that_was_played() {
 /// once however many ways it is historic; an ordinary spell does not.
 #[test]
 fn jhoira_draws_once_per_historic_spell() {
-    use crate::support::play::{cast, settle, spend_colorless};
+    use crate::support::play::{cast, settle};
     let mut s = five_color_setup(&["Jhoira, Weatherlight Captain", "Sol Ring", "Bear Cub"]);
     s.force_permanent_on_battlefield(0, "Jhoira, Weatherlight Captain");
     s.set_player_mana_pool(0, "1G");
@@ -932,7 +932,6 @@ fn jhoira_draws_once_per_historic_spell() {
         "ordinary spell: no draw"
     );
     s.set_player_mana_pool(0, "1");
-    let _ = ();
     cast(&mut s, "Sol Ring");
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);

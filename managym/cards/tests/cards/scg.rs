@@ -284,13 +284,12 @@ fn decree_of_pain_cycling_gives_everything_minus_two() {
         play::{activate_card, settle},
     };
     let mut s = five_color_setup(&["Decree of Pain", "Gray Ogre", "Giant Growth"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
     let decree = move_to_hand(&mut s, "Decree of Pain");
     s.set_player_mana_pool(0, "3BB");
     activate_card(&mut s, decree, 0);
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
-    let _ = ogre;
 }
 
 /// Decree of Pain [2022-12-08]: the cycling trigger goes on the stack above the
@@ -356,7 +355,7 @@ fn decree_of_pain_draws_when_the_cycling_trigger_is_countered() {
     };
     use managym::state::{game_object::Target, zone::ZoneType};
     let mut s = five_color_setup(&["Decree of Pain", "Gray Ogre", "Stifle"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
     let decree = move_to_hand(&mut s, "Decree of Pain");
     let stifle = force_new_card_in_hand(&mut s, 0, "Stifle");
     s.set_player_mana_pool(0, "3BB");
@@ -373,7 +372,6 @@ fn decree_of_pain_draws_when_the_cycling_trigger_is_countered() {
         1,
         "no -2/-2"
     );
-    let _ = ogre;
     assert_eq!(
         s.zone_size(0, ZoneType::Hand),
         hand + 1,

@@ -102,10 +102,7 @@ fn disa_returns_each_discarded_lhurgoyf() {
 /// stack, and the land's entry trigger phases a creature out.
 #[test]
 fn talon_gates_of_madara_enters_from_hand_revealed_and_phases_a_creature_out() {
-    use crate::support::{
-        game::force_new_card_in_hand,
-        play::{activate_card, target_opponent},
-    };
+    use crate::support::{game::force_new_card_in_hand, play::activate_card};
     let mut s = five_color_setup(&["Talon Gates of Madara", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let gates = force_new_card_in_hand(&mut s, 0, "Talon Gates of Madara");
@@ -119,7 +116,6 @@ fn talon_gates_of_madara_enters_from_hand_revealed_and_phases_a_creature_out() {
             .any(|e| matches!(e, managym::flow::event::GameEvent::CardRevealed { .. })),
         "the card is revealed as the ability goes on the stack"
     );
-    let _ = target_opponent;
     s.pass_priority();
     s.pass_priority();
     // Entry trigger: up to one target creature.

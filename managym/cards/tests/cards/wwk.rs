@@ -669,18 +669,18 @@ fn block_offered(s: &Scenario) -> bool {
 #[test]
 fn thada_adel_islandwalk_follows_the_defenders_island_subtype() {
     use crate::support::game::until_end_of_turn;
-    use managym::state::{card::CardType, effect::Modification};
+    use managym::state::effect::Modification;
     #[derive(Clone, Copy)]
     enum Setup {
         Land(&'static str),
-        Retyped(&'static str),
+        Retyped,
         PhasedOut,
         OwnIsland,
     }
     for (setup, unblockable) in [
         (Setup::Land("Island"), true),
         (Setup::Land("Steam Vents"), true),
-        (Setup::Retyped("Island"), true),
+        (Setup::Retyped, true),
         (Setup::Land("Mountain"), false),
         (Setup::Land("Scalding Tarn"), false),
         (Setup::PhasedOut, false),
@@ -702,7 +702,7 @@ fn thada_adel_islandwalk_follows_the_defenders_island_subtype() {
             Setup::Land(name) => {
                 s.force_permanent_on_battlefield(1, name);
             }
-            Setup::Retyped(_) => {
+            Setup::Retyped => {
                 let land = s.force_permanent_on_battlefield(1, "Mountain");
                 until_end_of_turn(
                     &mut s,
@@ -718,7 +718,6 @@ fn thada_adel_islandwalk_follows_the_defenders_island_subtype() {
                 s.force_permanent_on_battlefield(0, "Island");
             }
         }
-        let _ = CardType::Land;
         crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         crate::support::play::attack_with(&mut s, thada);
         s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareBlockers);
