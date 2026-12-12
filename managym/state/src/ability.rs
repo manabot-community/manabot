@@ -4727,22 +4727,13 @@ pub enum Effect {
     DrainLife {
         amount: EffectValue,
     },
-    /// Each selected player mills `count` cards (CR 701.17a), in APNAP
-    /// order in one simultaneous move bound as `CardsThisWay`.
+    /// Each selected player mills `count` cards in one simultaneous batch
+    /// (CR 701.17a). Its public arrivals bind `CardsThisWay` (CR 701.17c).
     MillCards {
         #[author(default = PlayerSelector::You)]
         #[serde(skip_serializing_if = "PlayerSelector::is_you")]
         player: PlayerSelector,
         count: EffectValue,
-    },
-    /// For each selected player: reveal cards from the top of their library
-    /// until a card matching `predicate` is revealed or the library runs
-    /// out, then put every revealed card into their graveyard (Consuming
-    /// Aberration). All players' cards move as one batch bound as
-    /// `CardsThisWay`.
-    MillUntil {
-        player: PlayerSelector,
-        predicate: Box<CardPredicate>,
     },
     /// Choose a subset of exact objects from `from`, then run `effects` in
     /// a child scope where `Selected` names them and `Unselected` names the
@@ -7042,7 +7033,6 @@ impl Effect {
             | Self::RevealTopCrossLoseLife { .. }
             | Self::DrainLife { .. }
             | Self::MillCards { .. }
-            | Self::MillUntil { .. }
             | Self::SelectObjects { .. }
             | Self::SelectTargetRequirement { .. }
             | Self::Discard { .. }
@@ -7214,7 +7204,6 @@ impl Effect {
             | Self::CumulativeUpkeep { .. }
             | Self::ExchangeLifeTotals { .. }
             | Self::RevealTopCrossLoseLife { .. }
-            | Self::MillUntil { .. }
             | Self::TargetClause { .. }
             | Self::SelectTargetRequirement { .. }
             | Self::DiscardHand { .. }
@@ -7400,7 +7389,6 @@ impl Effect {
             | Self::RevealTopCrossLoseLife { .. }
             | Self::DrainLife { .. }
             | Self::MillCards { .. }
-            | Self::MillUntil { .. }
             | Self::SelectTargetRequirement { .. }
             | Self::Discard { .. }
             | Self::DiscardCards { .. }
@@ -7581,7 +7569,6 @@ impl Effect {
             | Self::RevealTopCrossLoseLife { .. }
             | Self::DrainLife { .. }
             | Self::MillCards { .. }
-            | Self::MillUntil { .. }
             | Self::TargetClause { .. }
             | Self::SelectTargetRequirement { .. }
             | Self::DiscardHand { .. }
@@ -7668,7 +7655,6 @@ impl Effect {
             | Self::ExchangeLifeTotals { with: who }
             | Self::RevealTopCrossLoseLife { players: who }
             | Self::MillCards { player: who, .. }
-            | Self::MillUntil { player: who, .. }
             | Self::ExileUntil { player: who, .. }
             | Self::LoseLife { player: who, .. }
             | Self::GainLife { who, .. }
@@ -7957,7 +7943,6 @@ impl Effect {
         let in_library = |what: &ObjectSelector| what.names_library(selected_in_library);
         let (moves, selected_in_library) = match self {
             Self::MillCards { .. }
-            | Self::MillUntil { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
             | Self::Learn

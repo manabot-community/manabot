@@ -978,6 +978,14 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 }
 
+fn selects_scoped_partition(what: &ObjectSelector) -> bool {
+    match what {
+        ObjectSelector::Selected | ObjectSelector::Unselected => true,
+        ObjectSelector::Union(members) => members.iter().all(selects_scoped_partition),
+        _ => false,
+    }
+}
+
 fn select_union<T: PartialEq>(
     members: &[ObjectSelector],
     select: impl FnMut(&ObjectSelector) -> Vec<T>,
@@ -3370,6 +3378,9 @@ impl Game {
                     })
                 });
                 let library_top_departure = what.is_library_top();
+                let inspected_selection = frame.selected_from.is_none()
+                    && !(*to == ZoneType::Hand && *unrevealed)
+                    && selects_scoped_partition(what);
                 let ninja_defender = frame.spent.returned_attack_target();
                 let mut events = Vec::new();
                 let mut reordered = Vec::new();
@@ -3415,9 +3426,7 @@ impl Game {
                     // keeps which looked-at card it was private.
                     let inspected_library_departure = !library_top_departure
                         && from == Some(ZoneType::Library)
-                        && matches!(what, ObjectSelector::Selected | ObjectSelector::Unselected)
-                        && frame.selected_from.is_none()
-                        && !(*to == ZoneType::Hand && *unrevealed);
+                        && inspected_selection;
                     let library_departure = if library_top_departure {
                         LibraryDeparture::Top
                     } else if inspected_library_departure {
@@ -3795,38 +3804,6 @@ impl Game {
                     .collect();
                 frame.this_way.clear();
                 frame.batch = Some(self.event_batch(EventBinding::Milled, events));
-                None
-            }
-            Effect::MillUntil { player, predicate } => {
-                let mut object_ids = Vec::new();
-                for player in self.selected_players(player, frame) {
-                    let start = object_ids.len();
-                    for object_id in self.library_top_objects(player, usize::MAX) {
-                        let definition = self.state[object_id].definition_id;
-                        self.emit(GameEvent::CardRevealed {
-                            owner: player,
-                            definition,
-                        });
-                        self.reveal_in_library(&[object_id]);
-                        object_ids.push(object_id);
-                        if self.object_matches_predicate(object_id, predicate, Asker::Frame(frame))
-                        {
-                            break;
-                        }
-                    }
-                    self.remember_decklist(player, &object_ids[start..]);
-                }
-                frame.this_way.clear();
-                frame.batch = Some(self.event_batch(
-                    EventBinding::Milled,
-                    object_ids.into_iter().map(|object| {
-                        self.zone_move_proposal(
-                            object,
-                            ZoneType::Graveyard,
-                            ZoneEntry::library_top(),
-                        )
-                    }),
-                ));
                 None
             }
             Effect::SelectObjects {

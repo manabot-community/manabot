@@ -168,7 +168,23 @@
         "Triggered": {
           "condition": {"when": "Casts", "who": "You"},
           "program": [
-            {"effect": "MillUntil", "player": "EachOpponent", "predicate": {"card_type": "Land"}}
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "RevealUntil",
+                  "predicate": {"card_type": "Land"},
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "what": {"Union": ["Unselected", "Selected"]},
+                      "to": "Graveyard"
+                    }
+                  ]
+                }
+              ]
+            }
           ]
         }
       }
