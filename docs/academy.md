@@ -2492,16 +2492,10 @@ noted. During stack resolution the sink holds the resolution as its active
 cause and carries it across stabilization until state-based actions finish, so
 state-based actions following a resolution or combat damage inherit that cause
 beside their `rule`; triggers carry the triggering event (or nothing for
-upkeep/delayed triggers). When a trigger matches through a simultaneous batch —
-such as a `Per::Batch` graveyard trigger (Moonshadow, Robot Domination) firing
-off a simultaneous mill — it attributes to the specific matching inner event
-that fired it: its `cause` points to that seat's coalesced `milled` line so
-history indents the trigger under the mill rather than the resolving spell or
-ability, even in multi-player or replacement-mixed batches (where another seat's
-mill or an exiled replacement does not capture the cause). When no matching
-inner event was told (for example, a reveal-and-put move to the graveyard),
-the projector climbs from the untold move fact to the resolving spell or
-ability.
+upkeep/delayed triggers). A simultaneous trigger uses the first matching event with a
+presentation line. For example, Robot Domination appears under its controller's
+coalesced `milled` line. If all matches are untold, the projector follows the
+first matching fact to its nearest visible cause.
 
 One non-destructive native read per viewer returns a step's facts with the
 per-event `labels` that viewer may read; a hidden-zone move names no card to

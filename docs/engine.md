@@ -2396,38 +2396,11 @@ Overture, the same opponent selector identifies both who mills and whose
 library determines the count.
 [Dispossess definition](../managym/cards/data/akh.json) · [Overture definition](../managym/cards/data/fin.json)
 
-Reserve `Effect::MillCards` for keyword mill (CR 701.17a). A "reveal until ...
-then put those cards into your graveyard" instruction (CR 701.20a) composes
-`Effect::RevealUntil` with `Effect::Move` over `{"Union": ["Unselected", "Selected"]}`,
-wrapped in `Effect::ForPlayer` when another seat reveals:
-
-```jsonc
-// Consuming Aberration: each opponent reveals cards from the top of their
-// library until they reveal a land card, then puts those cards into their
-// graveyard (reveal-and-put, not keyword mill).
-{
-  "effect": "ForPlayer",
-  "player": "EachOpponent",
-  "effects": [
-    {
-      "effect": "RevealUntil",
-      "predicate": {"card_type": "Land"},
-      "effects": [
-        {
-          "effect": "Move",
-          "what": {"Union": ["Unselected", "Selected"]},
-          "to": "Graveyard"
-        }
-      ]
-    }
-  ]
-}
-```
-
-The union places the nonland prefix before the stopping land, preserving reveal
-order. The revealed cards move to the graveyard in one batch (all cards if no land
-is found, still subject to graveyard replacements), narrate as `revealed` with no
-`milled` line, and never enter `ProposedEvent::Mill` or `EventBinding::Milled`.
+Use `Effect::MillCards` for keyword mill (CR 701.17a). Consuming Aberration
+uses `ForPlayer` to run `RevealUntil` for each opponent (CR 701.20a). Its
+`Move` sends `{"Union": ["Unselected", "Selected"]}` to the graveyard in one
+batch, placing the nonland prefix before the stopping land. If the library
+contains no land, the prefix is the whole library.
 [Consuming Aberration definition](../managym/cards/data/gtc.json)
 
 To read another player's zone or top library cards in an object slot, use
@@ -5190,11 +5163,8 @@ mill replacements finish across the batch before the engine reads any library
 cards or expands the surviving counts into library-to-graveyard `ZoneMove`s
 (CR 616.1g), so graveyard replacements such as Dryad Militant still apply to
 the moved cards without exposing unseen library cards during the mill choice.
-Reveal-and-put cards such as Consuming Aberration are authored with
-`Effect::RevealUntil` plus `Effect::Move`, not keyword mill
-(`Effect::MillCards`): they never enter `ProposedEvent::Mill` or
-`EventBinding::Milled`, narrate as `revealed` with no `milled` line, and go
-straight to graveyard moves.
+Reveal-and-put effects commit ordinary zone moves, so graveyard replacements
+apply and the cards never receive `EventBinding::Milled`.
 
 A mode chosen during resolution carries the instructions that choosing it will
 execute. For example, when Uncharted Voyage targets an opponent’s Gray Ogre,
