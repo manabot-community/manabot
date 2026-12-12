@@ -42,6 +42,7 @@ use crate::{
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
+        permanent::CounterKind,
         permission::{LeaveStack, PlayCost, PlayKeyword},
         predicate::CardPredicate,
         zone::{ZoneSet, ZoneType},
@@ -576,16 +577,13 @@ impl<'game> Projection<'game> {
                         }
                     }
                     CostComponent::RemoveCounters {
-                        kind,
-                        choosing_from: Some(id),
+                        choosing_from: Some(_),
                         ..
                     } => {
-                        let candidate = view
-                            .game
-                            .removable_kinds(*id, *kind)
-                            .find(|kind| *kind as usize == *mode)
+                        let candidate = CounterKind::ALL
+                            .get(*mode)
                             .ok_or_else(|| unsupported(action))?;
-                        program(&candidate)?
+                        program(candidate)?
                     }
                     _ => return Err(unsupported(action)),
                 };

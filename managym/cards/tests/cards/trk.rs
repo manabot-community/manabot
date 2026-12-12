@@ -15,8 +15,9 @@ use crate::support::{
     play::{
         activate, activate_card, attack_with, attack_with_group, cast, cast_card, cast_clone_as,
         castable, choose, choose_entry_value, choose_mode, enter_and_settle, enter_until_target,
-        move_and_settle, offers_ability, pass_until, play_land, resolve_top, select_card, settle,
-        spend_colorless, tapped_dual_land_pays_either_color, target_opponent,
+        move_and_settle, offers_ability, pass_until, play_land, resolve_top, select_card,
+        selection_command, settle, spend_colorless, tapped_dual_land_pays_either_color,
+        target_opponent,
     },
 };
 use managym::{
@@ -9957,7 +9958,7 @@ fn lieutenant_commander_data_trades_three_counters_among_creatures_for_a_card() 
 }
 
 #[test]
-fn lieutenant_commander_data_removes_counters_after_bounty_stops_being_a_creature() {
+fn lieutenant_commander_data_reserves_counters_while_bounty_is_a_creature() {
     const BOUNTY: &str = "H.M.S. Bounty, Unlikely Timeship";
     for mixed in [false, true] {
         let mut s = five_color_setup(&["Lieutenant Commander Data", BOUNTY, "Gray Ogre"]);
@@ -9984,12 +9985,17 @@ fn lieutenant_commander_data_removes_counters_after_bounty_stops_being_a_creatur
             select_card(&mut s, bounty_object);
         }
 
-        assert!(!s.game().characteristics(bounty).is_creature());
-        select_card(&mut s, bounty_object);
+        assert!(s.game().characteristics(bounty).is_creature());
+        let select = selection_command(&s, bounty_object);
+        s.assert_exact_restore(|s| {
+            s.game_mut().execute_semantic_command(&select).unwrap();
+        });
         if mixed {
             choose_mode(&mut s, CounterKind::PlusOnePlusOne as usize);
         }
+        assert_eq!(counters_of(&s, bounty, CounterKind::Charge), 8);
         spend_colorless(&mut s);
+        assert!(!s.game().characteristics(bounty).is_creature());
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), before + 1);
         assert_eq!(

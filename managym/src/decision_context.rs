@@ -898,7 +898,7 @@ impl Game {
                     ..
                 } => (
                     "additional_cost",
-                    "Choose a permanent to remove one of the stated counters from. Each removal commits immediately; the cost completes once the stated number of counters are removed from among the eligible permanents.",
+                    "Choose a permanent with a counter that can pay this cost. Chosen counters are reserved and removed together when the payment completes.",
                 ),
                 CostComponent::RemoveCounters { .. } => (
                     "additional_cost",
