@@ -16,3 +16,7 @@
 - Independently audited `r2://manabot/jobs/credit_assignment_forks/` under `doppler run -p loopflow -c prd`: all 9/9 `w160-*` training runs (`u0..u400` EMA checkpoints + telemetry blocks) AND all 20 `tla-w160-*` eval folders are complete with 100% deal coverage, 0 failed matches, 0 invalid play legs, and 0 duplicate deals (64/64d at u100/u200/u300 and 128/128d at u400 vs `native-v4`; 64/64d at u200 and 128/128d at u400 H2H vs `w160-control-a`; 32/32d at u200 and u400 fixed-parent timing KL).
 - No arms were retrained or re-evaluated ($0 incremental cost; total committed ~$2.94 of $25.00 cap; zero active `credit_assignment_forks` rentals).
 - Downstream `experiment-report` and `experiment-review` steps MUST use `doppler run -p loopflow -c prd` when reading `r2://manabot/jobs` (while `doppler run -p manabot -c prd` holds `ETUDE_SERVER_URL`/`ETUDE_SERVER_KEY`).
+
+## 2026-12-12 experiment-review (pass 2)
+- Audit passed: plain opening, one lead figure, claims match the R2-audited tables (loopflow/prd), cost stated once, revisit triggers present. `report()` wires tier/verdict/tags/revisit/lead/body; ledger row 162 has 7 columns, verdict `rejected`; `etude check` passes.
+- No person present to record a decision in their own words. Assumption: the best-guess "rejected — keep standing defaults" stands, with no default changes to promote; final call rests with review of PR #1062. No digest roll-up: this is a standalone screen.
