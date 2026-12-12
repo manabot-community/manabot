@@ -2574,6 +2574,15 @@ def test_small_exit_v2_declares_fixed_exit_only_and_reuses_saved_controls() -> N
         assert cfg.target_alpha == 0.0
         assert cfg.outcome_blend == 1.0
         assert cfg.unsearched_anchor_ratio == 1.0
+        resolved = small_exit_v2.settings(cfg)
+        assert resolved.learning.decision_schedule is None
+        assert resolved.learning.iteration_schedule is None
+        assert resolved.learning.learning_rate_min == pytest.approx(1e-4)
+        assert resolved.learning.learning_rate_max == pytest.approx(1e-4)
+        assert resolved.learning.tau_scale == pytest.approx(0.01259, abs=1e-4)
+        assert resolved.learning.tau_power == 0.0
+        assert resolved.learning.warmup_transitions == 5 * 256
+        assert resolved.learning.warmup_updates == 0
 
     # Simulate ended ExIt runs across 1h..6h and verify eval_jobs seats saved pure-rl
     # controls with empty `at={}` so Etude keeps them unplaced.

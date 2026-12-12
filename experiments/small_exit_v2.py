@@ -100,6 +100,9 @@ MODEL = SceneConfig(
 validate_training_head_width(MODEL.width, MODEL.heads)
 
 ANCHOR_UPDATE = 400
+ANCHOR_SCHEDULE_TRANSITIONS = ANCHOR_UPDATE * (
+    tla_trophy.DEFAULT_SCHEDULE_TRANSITIONS // tla_trophy.LARGE.updates
+)
 HOUR = 3600
 ACTIVE_HOURS = 6
 ACTIVE_SECONDS = ACTIVE_HOURS * HOUR
@@ -338,10 +341,12 @@ class Config(tla_trophy.Config):
 
 
 def _fork_rates(base: SelfPlay) -> tuple[float, float]:
-    """Hold the parent's standing LR and tau at ANCHOR_UPDATE + 1 across all arms."""
+    """Hold the parent's standing LR and tau at the u400 anchor across all arms."""
     learning = base.learning
     assert isinstance(learning, DampedPolicyLearning)
-    return learning.rates(ANCHOR_UPDATE + 1)
+    return learning.rates(
+        ANCHOR_UPDATE + 1, learner_transitions=ANCHOR_SCHEDULE_TRANSITIONS
+    )
 
 
 def settings(config: Config) -> SelfPlay:
@@ -388,14 +393,17 @@ def settings(config: Config) -> SelfPlay:
     parent_lr, parent_tau = _fork_rates(base)
     learning = base.learning
     assert isinstance(learning, DampedPolicyLearning)
+    minibatch_rows = learning.minibatch_rows or 256
     return base.model_copy(
         update={
             "learning": learning.model_copy(
                 update={
+                    "decision_schedule": None,
                     "iteration_schedule": None,
                     "learning_rate_min": parent_lr,
                     "learning_rate_max": parent_lr,
-                    "warmup_updates": 5,
+                    "warmup_transitions": 5 * minibatch_rows,
+                    "warmup_updates": 0,
                     "tau_scale": parent_tau,
                     "tau_power": 0.0,
                 }
