@@ -633,6 +633,9 @@ pub struct LegacyPermanentView {
     /// Counter kinds its controller put on it this turn (CR 122.6).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub counters_put_this_turn: Vec<String>,
+    /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opponent_counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 303.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<u32>,
@@ -696,6 +699,15 @@ pub struct LegacyPermanentView {
     /// It was dealt damage this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// It has dealt damage since entering, when tracked by the match.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_dealt_damage: bool,
+    /// It dealt damage as a source this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_dealt_damage_this_turn: bool,
+    /// It became tapped this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tapped_this_turn: bool,
     /// It entered the battlefield during this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub entered_this_turn: bool,

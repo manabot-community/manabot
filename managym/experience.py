@@ -672,6 +672,11 @@ class LegacyPermanentView(ProtocolModel):
         exclude_if=lambda value: not value,
         description="Counter kinds its controller put on it this turn (CR 122.6).",
     )
+    opponent_counters_put_this_turn: list[str] = Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        description="Counter kinds its controller's opponent put on it this turn (CR 122.6).",
+    )
     attached_to: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -736,6 +741,11 @@ class LegacyPermanentView(ProtocolModel):
     dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    has_dealt_damage: bool = Field(default=False, exclude_if=lambda value: not value)
+    has_dealt_damage_this_turn: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
+    tapped_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

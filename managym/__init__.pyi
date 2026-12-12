@@ -1452,6 +1452,7 @@ class Permanent:
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
     counters_put_this_turn: list[str]
+    opponent_counters_put_this_turn: list[str]
     once_each_turn_used: int
     granted_firebending: int
     chosen: str | None
@@ -1483,6 +1484,9 @@ class Permanent:
     attacked_this_turn: bool
     kicked: bool
     dealt_damage_this_turn: bool
+    has_dealt_damage: bool
+    has_dealt_damage_this_turn: bool
+    tapped_this_turn: bool
     # Continuous effects on this permanent, in timestamp order.
     effects: list[ContinuousEffect]
     # Its timestamp (CR 613.7d/e) when an attachment renewed it; None while

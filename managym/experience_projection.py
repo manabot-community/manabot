@@ -259,6 +259,10 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
     values: dict[str, Any] = {
         "counters": counters or None,
         "counters_put_this_turn": list(permanent.counters_put_this_turn) or None,
+        "opponent_counters_put_this_turn": list(
+            permanent.opponent_counters_put_this_turn
+        )
+        or None,
         "attached_to": permanent.attached_to,
         "chosen": permanent.chosen,
         **_effective_colors(permanent),
@@ -290,6 +294,10 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "cast_with": permanent.cast_with,
         "entered_this_turn": bool(permanent.entered_this_turn) or None,
         "dealt_damage_this_turn": bool(permanent.dealt_damage_this_turn) or None,
+        "has_dealt_damage": bool(permanent.has_dealt_damage) or None,
+        "has_dealt_damage_this_turn": bool(permanent.has_dealt_damage_this_turn)
+        or None,
+        "tapped_this_turn": bool(permanent.tapped_this_turn) or None,
         "effects": _effects(permanent.effects) or None,
         "copy_of": _copy(permanent.copy),
     }

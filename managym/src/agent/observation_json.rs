@@ -1114,6 +1114,9 @@ pub(super) struct WirePermanentData {
     /// controller put on this appearance this turn (CR 122.6, 400.7).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub counters_put_this_turn: Vec<String>,
+    /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opponent_counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1168,6 +1171,15 @@ pub(super) struct WirePermanentData {
     /// marked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// It has dealt damage since entering, when tracked by the match.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_dealt_damage: bool,
+    /// It dealt damage as a source this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_dealt_damage_this_turn: bool,
+    /// It became tapped this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tapped_this_turn: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub entered_this_turn: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1342,6 +1354,7 @@ impl From<WirePermanentData> for PermanentData {
             temp_subtypes: w.temp_subtypes,
             counters: w.counters,
             counters_put_this_turn: w.counters_put_this_turn,
+            opponent_counters_put_this_turn: w.opponent_counters_put_this_turn,
             attached_to: w.attached_to,
             name: w.name,
             creature_types: w.creature_types,
@@ -1367,6 +1380,9 @@ impl From<WirePermanentData> for PermanentData {
             kicked: w.kicked,
             cast_with: w.cast_with,
             dealt_damage_this_turn: w.dealt_damage_this_turn,
+            has_dealt_damage: w.has_dealt_damage,
+            has_dealt_damage_this_turn: w.has_dealt_damage_this_turn,
+            tapped_this_turn: w.tapped_this_turn,
             effects: w.effects,
             timestamp: w.timestamp,
             copy: w.copy,
@@ -1452,6 +1468,7 @@ impl Serialize for PermanentData {
             temp_subtypes: self.temp_subtypes.clone(),
             counters: self.counters.clone(),
             counters_put_this_turn: self.counters_put_this_turn.clone(),
+            opponent_counters_put_this_turn: self.opponent_counters_put_this_turn.clone(),
             attached_to: self.attached_to,
             name: self.name.clone(),
             creature_types: self.creature_types.clone(),
@@ -1476,6 +1493,9 @@ impl Serialize for PermanentData {
             kicked: self.kicked,
             cast_with: self.cast_with.clone(),
             dealt_damage_this_turn: self.dealt_damage_this_turn,
+            has_dealt_damage: self.has_dealt_damage,
+            has_dealt_damage_this_turn: self.has_dealt_damage_this_turn,
+            tapped_this_turn: self.tapped_this_turn,
             effects: self.effects.clone(),
             timestamp: self.timestamp,
             copy: self.copy.clone(),
