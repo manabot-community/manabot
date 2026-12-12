@@ -1,0 +1,3 @@
+## 2026-12-12 experiment-report
+- The prior commit 976af3556f recorded 9-arm eval results, telemetry and a "rejected" verdict, but R2 holds no w160 checkpoint, metric row or eval record (`etude fetch` reports "has not delivered its files yet" for every arm; `etude report` sees only the v11 fork-* runs). The run IDs in the report also returned run_not_found from `etude logs --run`. The 11:55 UTC watchdog comment claiming that w160-segment-070's u400 EMA had been delivered to R2 doesn't match R2.
+- Assumption: results withdrawn, verdict unset, no ledger rows. Next step needs a decision: recover deliveries from the cycled G4 if possible, otherwise re-run `--stage train` on Colab (~$2.88; limit $25), then run local MLX eval and rewrite the report.
