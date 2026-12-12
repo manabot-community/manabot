@@ -387,6 +387,37 @@ def test_turn_limits_follow_each_root_and_leave_terminal_outcomes_exact() -> Non
     assert ended.terminal.item() and ended.commands.item() == 1
     np.testing.assert_array_equal(ended.by_depth, terminal_score)
 
+    # SceneSpace.turns must report game turn numbers (not the Turn node index)
+    # so end-of-turn rollouts match v11 instead of terminating at ply 1.
+    scene_space = SceneSpace()
+    assert scene_space.encode(early.worlds[0].restore()).turns.item() == 1
+    assert scene_space.encode(late.worlds[0].restore()).turns.item() == 2
+
+    def choose_last_scene(rows: SceneRows) -> tuple[np.ndarray, np.ndarray]:
+        counts = rows.action_counts
+        logits = np.full((len(counts), rows.action_capacity), -np.inf)
+        logits[np.arange(len(counts)), counts - 1] = 0
+        return logits, np.full(len(counts), 0.25)
+
+    s_first, s_second, s_ended = rollout_values(
+        roots,
+        choose_last_scene,
+        scene_space,
+        depth=5,
+        threads=1,
+        check=lambda: None,
+        _turn_limits=[2, 3, 100],
+    )
+    assert s_first.commands.item() == 1
+    assert s_second.commands.item() == 3
+    for result, turn in ((s_first, 2), (s_second, 3)):
+        assert not result.terminal.item()
+        assert result.leaf_turns is not None and result.leaf_turns.item() == turn
+        assert result.values.item() == -0.25
+        assert result.by_depth[-1].item() == -0.25
+    assert s_ended.terminal.item() and s_ended.commands.item() == 1
+    np.testing.assert_array_equal(s_ended.by_depth, terminal_score)
+
 
 def board(rows: SceneRows) -> tuple[np.ndarray, np.ndarray]:
     """Uniform play with a value that depends on each row's own board."""
@@ -416,7 +447,8 @@ def test_format_rollouts_match_across_pools_and_chunks(complete_offers: bool) ->
     )
     np.testing.assert_array_equal(whole.by_depth, chunked.by_depth)
     np.testing.assert_array_equal(whole.commands, chunked.commands)
-    assert whole.leaf_turns is not None and (whole.leaf_turns >= 1).all()
+    assert whole.leaf_turns is not None and (whole.leaf_turns >= 0).all()
+    assert (whole.leaf_turns[:, 0] >= 1).all()
     # The rows are the native Scene of the position each branch reached.
     for col, action in enumerate(actions):
         branch = worlds[0].restore()

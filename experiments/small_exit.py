@@ -1039,17 +1039,28 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 def report() -> Report:
     return Report(
         title="Small-model Scene ExIt vs pure-RL on TLA",
+        verdict="inconclusive",
         summary=(
-            "Pre-launch design for a 2-seed, 6-hour equal-wall-time and equal-dollar "
-            "comparison of pure-RL, exit-hybrid, and exit-pure on a compact w160l8-p4 "
-            "RMSNorm+SwiGLU Scene policy (5.78M params, ema=0.99 with warmup)."
+            "Executed the 2-seed, 6-hour Colab G4 study on compact w160l8-p4 "
+            "RMSNorm+SwiGLU Scene (17,408 replay-verified held-out games, 100% "
+            "coverage). Compact pure-RL climbed cleanly from 46.29% to 68.55% "
+            "vs native-v4. Both ExIt arms collapsed (exit-pure 6.15%, exit-hybrid "
+            "27.93% H2H vs pure-RL) due to a silent SceneRows.turns bug in PR #1013 "
+            "that returned the Turn graph-node index (~30) instead of turn_number, "
+            "truncating every Scene end-of-turn rollout to 1 ply. Even with the "
+            "bug now fixed, cross-checkpoint diagnostics also exposed unsearched-state "
+            "forgetting (land drops fell 99.7% to 90.1%/93.6%) and alpha=0.02 uniform "
+            "entropy drift in search_exit."
         ),
         tier="experiment",
-        tags=("scene", "search", "expert-iteration", "tla"),
+        tags=("scene", "search", "expert-iteration", "tla", "defect"),
         revisit=(
-            "mature u1200+ anchor once u400 results land",
+            "clean Stage 2 + Stage 3 replication on the existing u400 anchors after "
+            "the SceneRows.turns fix (and deciding whether to anchor unsearched states "
+            "or lower alpha in search_exit)",
+            "mature u1402/u1446 pure-rl endpoints already saved in R2 if u400 true "
+            "end-of-turn ExIt shows positive lift",
             "Scene Value Lens split-half GapMSE once value_lens supports Scene",
-            "w256l8-p4 scale-up if small-model ExIt beats pure-RL",
         ),
         body=markdown_file("reports/small_exit.md"),
         clock="training_seconds",
@@ -1057,10 +1068,23 @@ def report() -> Report:
         score=Score(
             table="plays", value="score", unit="games", reference=0.5, range=(0, 1)
         ),
+        lead=Curve(
+            title="Held-out TLA vs native-v4 (hourly active time)",
+            caption=(
+                "Compact w160l8-p4 pure-RL rose from 46.3% to 68.6% over 6 active "
+                "hours across both seeds; SceneRows.turns truncated ExIt rollouts "
+                "to 1 ply, causing immediate collapse."
+            ),
+            matches=tuple(Matches(tag=f"{h}h-native") for h in range(ACTIVE_HOURS + 1)),
+            opponent="heuristic",
+        ),
         evals=(
             Curve(
-                title="Held-out TLA vs native-v4 (hourly active time)",
-                matches=Matches(tag="6h-native"),
+                title="Held-out TLA vs native-v4 (0h-6h active time)",
+                matches=tuple(
+                    Matches(tag=f"{h}h-native") for h in range(ACTIVE_HOURS + 1)
+                ),
+                opponent="heuristic",
             ),
             Curve(
                 title="6h endpoint direct head-to-head (128 paired deals/seed)",
