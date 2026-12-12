@@ -10004,19 +10004,23 @@ fn elektra_sneak_does_not_attack_a_planeswalker_that_left() {
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
     hand_card(&mut s, "Elektra, Daughter of the Hand", "1BB");
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    // In response, with Elektra on the stack, the planeswalker dies.
     assert_eq!(
-        s.game().state.combat.as_ref().unwrap().defender(angel),
+        top_spell(&s).sneak_defender,
         Some(AttackTarget::Permanent(walker_object)),
-        "the returned angel's defender was still the planeswalker"
+        "the spell remembers the returned Angel's defender"
     );
+    // In response, with Elektra on the stack, the planeswalker dies.
     set_counters(&mut s, walker, CounterKind::Loyalty, 0);
     settle(&mut s);
     let on_field = s.battlefield_permanents_named(0, "Elektra, Daughter of the Hand");
     assert_eq!(on_field.len(), 1, "Elektra entered");
     assert!(tapped(&s, on_field[0]));
-    let combat = s.game().state.combat.as_ref().unwrap();
-    assert_eq!(combat.defender(on_field[0]), None, "not attacking");
+    assert!(
+        !s.game().state.permanents[on_field[0]]
+            .as_ref()
+            .unwrap()
+            .attacking
+    );
 }
 
 /// CR 509.1h: a creature stays blocked after its blocker leaves combat, so it

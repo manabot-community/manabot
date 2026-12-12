@@ -46,6 +46,37 @@ pub(super) fn check(game: &Game, life_baseline: &LifeBaseline) -> Result<(), Str
             ));
         }
     }
+    if let Some(combat) = &game.state.combat {
+        let live = |id: crate::state::game_object::PermanentId| {
+            game.state
+                .permanents
+                .get(id.0)
+                .and_then(Option::as_ref)
+                .filter(|permanent| !permanent.is_phased_out())
+        };
+        for attacker in combat.attackers() {
+            if !live(attacker).is_some_and(|permanent| permanent.attacking) {
+                return Err(format!("invariant: stale combat attacker {attacker:?}"));
+            }
+        }
+        for (&attacker, blockers) in &combat.attacker_to_blockers {
+            if !combat.attackers().any(|id| id == attacker) {
+                return Err(format!(
+                    "invariant: stale block assignment for {attacker:?}"
+                ));
+            }
+            for &blocker in blockers {
+                if live(blocker).is_none() {
+                    return Err(format!("invariant: stale combat blocker {blocker:?}"));
+                }
+            }
+        }
+        for &blocker in &combat.orphaned_blockers {
+            if live(blocker).is_none() {
+                return Err(format!("invariant: stale orphaned blocker {blocker:?}"));
+            }
+        }
+    }
     for seat in [PlayerId(0), PlayerId(1)] {
         Observation::try_for_player(game, seat).map_err(|error| error.to_string())?;
     }

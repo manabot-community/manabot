@@ -2392,8 +2392,6 @@ impl Game {
     }
 
     /// Whether the permanent is the only creature still attacking (CR 506.5).
-    /// A departed attacker's row stays in `attack_targets`; only creatures
-    /// still in combat count (CR 506.4).
     pub(crate) fn is_attacking_alone(&self, id: PermanentId) -> bool {
         self.state.combat.as_deref().is_some_and(|combat| {
             let mut attacking = combat
@@ -3149,8 +3147,6 @@ impl Game {
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| !self.is_prepared(p.object))
             }
-            // A departed attacker's row stays in `attack_targets`; only
-            // creatures still in combat count (CR 506.4).
             Condition::SourceAttackingAlone => {
                 source_id().is_some_and(|id| self.is_attacking_alone(id))
             }

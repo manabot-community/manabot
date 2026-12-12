@@ -1,6 +1,6 @@
 {
   "identity": {
-    "authority_receipt_sha256": "64176be3cd807678ba4646dca7c62ce9c16aeef2e577feee956abb674447510b",
+    "authority_receipt_sha256": "6908a9c769bb6a2d279cfc9bc2e1577e285ef1cc263c1e1776d52ae56c81a85e",
     "command_tape_sha256": "e9aa0c17283ae8ebfc3b3f244bc3246869b0525b2ec9d05c5c3c359d159e121d",
     "matchup": "ur-lessons-vs-gw-allies",
     "seed": 0
@@ -2247,7 +2247,7 @@
           "ordered_consequences_sha256": "8b227d31143afe17bdc1dc197406cdca6527dcd7b5dc5834ef214bfb884be29e",
           "revision": 157,
           "semantic_event_cursor": 691,
-          "state_witness": "c6f54a13100e9db4cde9f6ad4214e39a90ebf3236b4462948afc47687bacde7e",
+          "state_witness": "80d2e474238aced57c87a2423e0c14a637b8d1bc901f03212c4e3ca1e4e41137",
           "viewer_observation_sha256": [
             "cd775f34fe097862903c24f508f400c166cac120ee718f9264a46f58433a3468",
             "818aa2ec311147f936bc0e115eaa80c795be53cfb7f6e733a3e641f2a936b75d"
@@ -2261,7 +2261,7 @@
           "ordered_consequences_sha256": "47d0d0829aa3be47c4bf25a2017cf2668833362044bedb853d49d95a482c8a6c",
           "revision": 158,
           "semantic_event_cursor": 692,
-          "state_witness": "7d3c7efbb6ccec5879043dcb51596d45fa2021422da14368fb407b8990204b07",
+          "state_witness": "a2a03353eb226debd00a163e8310139cfa59e2d6d42fd4733b0923894aaa102a",
           "viewer_observation_sha256": [
             "c40c941b5202e2211371101672ba45c35a89ffc9fcf77852a623298917da0fcf",
             "a483766892a31f9ab87bcab1ac65785c53f3a63a1743483b5eb21154dd66170b"

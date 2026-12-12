@@ -38133,7 +38133,7 @@
         "actor": 1,
         "command_id": "authority.policy.authored-authority-match.78",
         "resulting_revision": 157,
-        "resulting_state_digest": "c6f54a13100e9db4cde9f6ad4214e39a90ebf3236b4462948afc47687bacde7e"
+        "resulting_state_digest": "80d2e474238aced57c87a2423e0c14a637b8d1bc901f03212c4e3ca1e4e41137"
       },
       "encountered_definitions": [
         "stx.divide_by_zero",
@@ -39287,7 +39287,7 @@
       ],
       "source": "policy",
       "state": {
-        "after": "c6f54a13100e9db4cde9f6ad4214e39a90ebf3236b4462948afc47687bacde7e",
+        "after": "80d2e474238aced57c87a2423e0c14a637b8d1bc901f03212c4e3ca1e4e41137",
         "before": "282635f06f3eb73b39a2767d968c633ade8877fb95f9add0a90217eac6f22f53"
       },
       "to_revision": 157
@@ -39307,7 +39307,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.79",
         "resulting_revision": 158,
-        "resulting_state_digest": "7d3c7efbb6ccec5879043dcb51596d45fa2021422da14368fb407b8990204b07"
+        "resulting_state_digest": "a2a03353eb226debd00a163e8310139cfa59e2d6d42fd4733b0923894aaa102a"
       },
       "encountered_definitions": [
         "tla.firebending_lesson"
@@ -39388,8 +39388,8 @@
       ],
       "source": "client",
       "state": {
-        "after": "7d3c7efbb6ccec5879043dcb51596d45fa2021422da14368fb407b8990204b07",
-        "before": "c6f54a13100e9db4cde9f6ad4214e39a90ebf3236b4462948afc47687bacde7e"
+        "after": "a2a03353eb226debd00a163e8310139cfa59e2d6d42fd4733b0923894aaa102a",
+        "before": "80d2e474238aced57c87a2423e0c14a637b8d1bc901f03212c4e3ca1e4e41137"
       },
       "to_revision": 158
     },
@@ -40087,7 +40087,7 @@
       "source": "client",
       "state": {
         "after": "4c7ded1fc3c90dbe6802cda0de85a850c2adc767b65f5fa0bd3bddd3e5548db9",
-        "before": "7d3c7efbb6ccec5879043dcb51596d45fa2021422da14368fb407b8990204b07"
+        "before": "a2a03353eb226debd00a163e8310139cfa59e2d6d42fd4733b0923894aaa102a"
       },
       "to_revision": 159
     },

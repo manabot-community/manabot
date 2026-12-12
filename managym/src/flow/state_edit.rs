@@ -834,10 +834,6 @@ impl Game {
         let controller = lki.controller;
         let owner_knows_card = !row.is_face_down() || lki.owner == controller;
 
-        self.remove_permanent_from_combat(permanent);
-        if let Some(combat) = self.state.combat.as_mut() {
-            combat.remove_defender(object);
-        }
         let partner = self.retire_permanent(lki);
         self.end_effects_on(object);
         self.state.delayed_triggers_mut().retain(|trigger| {

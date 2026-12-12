@@ -725,20 +725,22 @@ mod tests {
 
     #[test]
     fn combat_counts_partners_and_committed_deaths_in_a_terminal_combat() {
+        use crate::flow::combat::AttackTarget;
         use crate::flow::turn::PhaseKind;
         let (active, defender) = (PlayerId(0), PlayerId(1));
         let mut game = Game::construct(
             &configs_with_card("Mountain").into(),
             17,
-            true,
+            false,
             Some(CaptureMode::Exposure),
             false,
         )
         .unwrap();
         game.keep_opening_hands();
         game.state.turn.current_phase = PhaseKind::Combat as usize;
-        game.state.turn.current_step = 3; // combat damage
-        game.state.turn.step_initialized = false;
+        game.state.turn.current_step = 1; // declare attackers
+        game.state.turn.step_initialized = true;
+        game.state.turn.turn_based_actions_complete = false;
         game.state.combat = Some(Default::default());
         let attackers: Vec<_> = (0..4)
             .map(|_| game.create_token("token.ally", active).unwrap())
@@ -748,12 +750,12 @@ mod tests {
             .collect();
         game.mark_permanents_not_summoning_sick(active);
         for &attacker in &attackers {
-            game.declare_attacker(
-                attacker,
-                Some(crate::flow::combat::AttackTarget::Player(defender)),
-            )
-            .unwrap();
+            game.declare_attacker(attacker, Some(AttackTarget::Player(defender)))
+                .unwrap();
         }
+        game.tick().unwrap();
+        game.state.turn.current_step = 3; // combat damage
+        game.state.turn.step_initialized = false;
         for (&blocker, attacker) in blockers.iter().zip([0, 0, 1, 2]) {
             game.declare_blocker(blocker, Some(attackers[attacker]))
                 .unwrap();
@@ -772,13 +774,9 @@ mod tests {
 
         // One more blocker receives lethal damage in the same batch as its
         // controller. Only earlier, committed deaths count on this branch.
-        let extra = game.create_token("token.ally", active).unwrap();
-        game.mark_permanents_not_summoning_sick(active);
-        game.declare_attacker(
-            extra,
-            Some(crate::flow::combat::AttackTarget::Player(defender)),
-        )
-        .unwrap();
+        let extra = game
+            .create_token_attacking("token.ally", active, AttackTarget::Player(defender))
+            .unwrap();
         let last = game.create_token("token.ally", defender).unwrap();
         game.declare_blocker(last, Some(extra)).unwrap();
         *game.state.life_mut(defender).unwrap() = 1;

@@ -138,9 +138,10 @@ impl Game {
     pub(crate) fn tick(&mut self) -> Result<bool, AgentError> {
         let mut completion = AttackCompletion::new();
         loop {
-            let action_space = self
-                .opening_actions()
-                .or_else(|| self.turn_tick(&mut completion));
+            let action_space = match self.opening_actions() {
+                Some(space) => Some(space),
+                None => self.turn_tick(&mut completion)?,
+            };
             if self.is_game_over() {
                 self.finish_combat_capture();
                 self.publish_folded_action_space(ActionSpace::game_over(), None);
@@ -228,7 +229,10 @@ impl Game {
         }
     }
 
-    fn turn_tick(&mut self, completion: &mut AttackCompletion) -> Option<ActionSpace> {
+    fn turn_tick(
+        &mut self,
+        completion: &mut AttackCompletion,
+    ) -> Result<Option<ActionSpace>, AgentError> {
         let step = self.state.turn.current_step_kind();
 
         if !self.state.turn.step_initialized {
@@ -239,25 +243,25 @@ impl Game {
         }
 
         if let Some(space) = self.suspended_decision_action_space() {
-            return Some(space);
+            return Ok(Some(space));
         }
 
         if !self.state.turn.turn_based_actions_complete {
-            if let Some(space) = self.perform_turn_based_actions(step, completion) {
-                return Some(space);
+            if let Some(space) = self.perform_turn_based_actions(step, completion)? {
+                return Ok(Some(space));
             }
             self.state.set_turn_based_actions_complete(true);
             if let Some(space) = self.suspended_decision_action_space() {
-                return Some(space);
+                return Ok(Some(space));
             }
         }
 
         if step != StepKind::Untap {
             if let Some(space) = self.tick_priority(step) {
-                return Some(space);
+                return Ok(Some(space));
             }
             if !self.state.turn.step_initialized || self.is_game_over() {
-                return None;
+                return Ok(None);
             }
         }
 
@@ -266,7 +270,7 @@ impl Game {
         // derived-cache revision, and most damage steps have no second pass.
         if self.visible_step() == StepKind::FirstStrikeCombatDamage {
             self.state.begin_regular_damage_step();
-            return None;
+            return Ok(None);
         }
         if self.state.turn.cleanup_priority {
             // CR 514.3a: repeat cleanup after its priority round finishes.
@@ -275,7 +279,7 @@ impl Game {
             self.advance_to_next_step();
         }
 
-        None
+        Ok(None)
     }
 
     /// CR 725.1d: leaving a combat step early also ends its combat phase.
@@ -502,15 +506,15 @@ impl Game {
         &mut self,
         step: StepKind,
         completion: &mut AttackCompletion,
-    ) -> Option<ActionSpace> {
-        match step {
+    ) -> Result<Option<ActionSpace>, AgentError> {
+        Ok(match step {
             StepKind::Untap => {
                 let active = self.active_player();
                 // CR 502.3 — Each choice not to untap comes before the
                 // permanents untap, one question at a time: either answer
                 // takes that permanent out of the next round of questions.
                 if let Some(space) = self.ask_next_may_not_untap(active) {
-                    return Some(space);
+                    return Ok(Some(space));
                 }
                 self.untap_all_permanents(active);
                 self.end_controllers_next_untap_step(active);
@@ -553,7 +557,7 @@ impl Game {
                     combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
                 }) && self.charge_attack_tax(active)
                 {
-                    return self.suspended_decision_action_space();
+                    return Ok(self.suspended_decision_action_space());
                 }
                 let Some(attacker) = self.state.next_declarer(DeclarationKind::Attackers) else {
                     // CR 508.1 — Attack triggers fire once the whole batch of
@@ -566,7 +570,7 @@ impl Game {
                         .expect("declaration began combat");
                     if first == combat.attack_targets.len() {
                         self.record_public_attackers(active, first);
-                        return None;
+                        return Ok(None);
                     }
                     let declared = combat.attack_targets[first..].to_vec();
                     let mut attackers = Vec::with_capacity(declared.len());
@@ -577,7 +581,9 @@ impl Game {
                         .attacked = true;
                     for (attacker, target) in declared {
                         attackers.push(attacker);
-                        let object = self.permanent_object(attacker).expect("declared attacker");
+                        let object = self.permanent_object(attacker).ok_or_else(|| {
+                            AgentError(format!("declared attacker {attacker:?} left combat"))
+                        })?;
                         self.state.record_attack(object);
                         if let Some(target @ super::combat::AttackTarget::Permanent(defender)) =
                             target
@@ -607,6 +613,9 @@ impl Game {
                         .record_player(active, PlayerHistoryFact::MaxAttackBatchPower);
                     let earlier_max_power = history.max_attack_batch_power;
                     history.max_attack_batch_power = earlier_max_power.max(total_power);
+                    if let Some(exposure) = self.exposure_mut() {
+                        exposure.combat.attackers.extend(&attackers);
+                    }
                     self.record_public_attackers(active, first);
                     self.emit(GameEvent::AttackersDeclared {
                         permanent_defenders: (!permanent_defenders.is_empty())
@@ -625,7 +634,7 @@ impl Game {
                             attackers: visible_attackers,
                         });
                     }
-                    return None;
+                    return Ok(None);
                 };
                 Some(self.declare_attacker_action_space(active, attacker, completion))
             }
@@ -669,7 +678,7 @@ impl Game {
                             assignments: visible_assignments,
                         });
                     }
-                    return None;
+                    return Ok(None);
                 };
                 Some(self.declare_blocker_action_space(defending, blocker))
             }
@@ -692,7 +701,7 @@ impl Game {
                         remaining: excess,
                         selected: Vec::new(),
                     });
-                    return self.suspended_decision_action_space();
+                    return Ok(self.suspended_decision_action_space());
                 }
                 // CR 514.2 — Damage marked on permanents is removed during cleanup.
                 self.clear_damage();
@@ -701,7 +710,7 @@ impl Game {
                 None
             }
             _ => None,
-        }
+        })
     }
 
     pub(super) fn declare_attacker_action_space(

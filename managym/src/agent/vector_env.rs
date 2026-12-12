@@ -1580,6 +1580,83 @@ mod tests {
         InfoValue::String(serde_json::to_string(&env.semantic_decision_frame().unwrap()).unwrap())
     }
 
+    #[test]
+    fn hob_declared_attacker_replay() {
+        use crate::{
+            agent::{
+                observation::EventType, observation_encoder::ObservationEncoderConfig,
+                observation_layout::configured_arrays, observation_rows::PackedRows,
+            },
+            flow::turn::StepKind,
+            state::{player::DecklistDisclosure, zone::ZoneType},
+        };
+
+        #[derive(serde::Deserialize)]
+        struct Replay {
+            seed: u64,
+            players: Vec<PlayerConfig>,
+            decklists: DecklistDisclosure,
+            actions: Vec<i64>,
+        }
+
+        // big_scene_9set_jace_r2 / set-by-set-9@40902 / stream 78, update 722.
+        let replay: Replay = serde_json::from_str(include_str!(
+            "../../tests/fixtures/hob_declared_attacker.json"
+        ))
+        .unwrap();
+        let mut setup = GameSetup::from(replay.players);
+        setup.decklists = replay.decklists.into();
+        let mut vector = VectorEnv::new(1, replay.seed, true, [PlayerPolicy::Agent; 2]);
+        vector.enable_decision_events();
+        vector.reset_all(setup).unwrap();
+        assert_eq!(replay.actions.len(), 69);
+        let (&payment, prefix) = replay.actions.split_last().unwrap();
+        let config = ObservationEncoderConfig::default();
+        let arrays = configured_arrays(&config.layout).unwrap();
+        let step = |vector: &mut VectorEnv, action, offset| {
+            let info = vector
+                .step_isolated_packed(&[action], &[true], false, |_, rows, _, done, cut| {
+                    assert!(!done && !cut);
+                    Ok(rows.append_to(&mut PackedRows::new(&arrays), &config)?)
+                })
+                .unwrap();
+            assert!(
+                !info[0].contains_key("game_error"),
+                "action {}: {:?}",
+                offset + 1,
+                info[0].get("game_error")
+            );
+        };
+        for (offset, &action) in prefix.iter().enumerate() {
+            step(&mut vector, action, offset);
+        }
+        let before = vector.envs[0].decision_observation().unwrap();
+        assert_eq!(before.turn.step, StepKind::DeclareAttackers);
+        assert_eq!(
+            before.action_space.actions[0].description.as_deref(),
+            Some("Spend {B} (expires at step end)")
+        );
+        assert!(before.agent_cards.iter().any(|card| {
+            card.characteristics.name == "Bolg of the North"
+                && card.zone == ZoneType::Graveyard
+                && card.from_battlefield_this_turn
+        }));
+        let mut pending = vector.envs[0].fork().unwrap();
+
+        step(&mut vector, payment, prefix.len());
+        let after = vector.envs[0].decision_observation().unwrap();
+        assert_eq!(after.turn.turn_number, before.turn.turn_number + 1);
+        assert_eq!(after.turn.step, StepKind::Upkeep);
+        assert!(after
+            .recent_events
+            .iter()
+            .all(|event| { event.event_type != EventType::CombatAttackersDeclared as i32 }));
+        let combat = pending.fixture_game_mut().state.combat.as_ref().unwrap();
+        assert!(combat.attack_targets.is_empty());
+        assert!(combat.attacked.is_empty());
+        assert!(!combat.attacker_removed);
+    }
+
     fn load_fresh(vector: &mut VectorEnv, slot: usize, setup: Option<GameSetup>) {
         vector
             .load_slots_into(

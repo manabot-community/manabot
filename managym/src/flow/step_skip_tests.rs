@@ -8,10 +8,11 @@ use crate::{
     flow::{combat::AttackTarget, game::Game, turn::StepKind},
     state::{
         ability::{Actor, TurnStep},
-        card::{ReplacementEffect, Skipped},
+        card::{Keyword, Keywords, ReplacementEffect, Skipped},
         effect::{Affected, EffectDuration, Modification},
         game_object::PlayerId,
         player::PlayerConfig,
+        zone::ZoneType,
     },
 };
 
@@ -106,12 +107,10 @@ fn passing_after_declaration_predicts_the_next_combat_step() {
         )
         .unwrap();
     let mut removed = joined.clone();
-    removed
-        .state
-        .combat
-        .as_mut()
-        .unwrap()
-        .remove_from_combat(attacker);
+    removed.move_object(
+        removed.permanent_object(attacker).unwrap(),
+        ZoneType::Graveyard,
+    );
 
     for (mut game, expected) in [
         (empty, StepKind::EndOfCombat),
@@ -120,6 +119,37 @@ fn passing_after_declaration_predicts_the_next_combat_step() {
     ] {
         assert_passes_to(&mut game, expected);
     }
+}
+
+#[test]
+fn first_strike_blocker_still_creates_a_damage_step_after_its_attacker_leaves() {
+    let active = PlayerId(0);
+    let defender = PlayerId(1);
+    let mut game = necrodominance_game();
+    pass_until(&mut game, |game| at(game, 0, StepKind::DeclareAttackers));
+    let attacker = game
+        .create_token_attacking("token.goblin_1_1_r", active, AttackTarget::Player(defender))
+        .unwrap();
+    pass_until(&mut game, |game| at(game, 0, StepKind::DeclareBlockers));
+    let blocker = game
+        .create_token_blocking("token.soldier", defender, attacker)
+        .unwrap();
+    game.apply_continuous(
+        None,
+        defender,
+        [Affected::Object(game.permanent_object(blocker).unwrap())],
+        Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+        EffectDuration::EndOfTurn,
+    );
+    game.move_object(
+        game.permanent_object(attacker).unwrap(),
+        ZoneType::Graveyard,
+    );
+
+    let combat = game.state.combat.as_ref().unwrap();
+    assert!(combat.attack_targets.is_empty());
+    assert_eq!(combat.orphaned_blockers, [blocker]);
+    assert_passes_to(&mut game, StepKind::FirstStrikeCombatDamage);
 }
 
 #[test]

@@ -2248,11 +2248,15 @@ impl Game {
     /// Remove a permanent from combat (CR 506.4), keeping its attacking flag
     /// aligned with `CombatState`.
     pub(crate) fn remove_permanent_from_combat(&mut self, permanent_id: PermanentId) {
+        let turn = &self.state.turn;
+        let declaring_attackers = turn.current_step_kind()
+            == super::turn::StepKind::DeclareAttackers
+            && !turn.turn_based_actions_complete;
         if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
             permanent.attacking = false;
         }
         if let Some(combat) = self.state.combat.as_mut() {
-            combat.remove_from_combat(permanent_id);
+            combat.remove_combatant(permanent_id, declaring_attackers);
         }
     }
 
@@ -2260,6 +2264,11 @@ impl Game {
     /// abilities that still refer to it. Return the other component of a meld
     /// so the caller can place both physical cards.
     pub(super) fn retire_permanent(&mut self, mut lki: PermanentLki) -> Option<LatestAppearance> {
+        // CR 506.4: drop live combat references before clearing the slot.
+        self.remove_permanent_from_combat(lki.permanent);
+        if let Some(combat) = self.state.combat.as_mut() {
+            combat.remove_defender(lki.object);
+        }
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
         self.state.object_to_permanent[lki.object.slot()] = None;

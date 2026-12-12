@@ -54,8 +54,8 @@ pub struct CombatState {
     pub first_strikers: Vec<PermanentId>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub regular_damage_step: bool,
-    /// Attacking creatures and their current defender (`None` once a
-    /// non-player defender has left combat, CR 506.4c).
+    /// Attacking creatures and pending attack choices with their current
+    /// defender (`None` after a non-player defender leaves combat, CR 506.4c).
     pub attack_targets: Vec<(PermanentId, Option<AttackTarget>)>,
     /// Every object declared as an attacker in this combat, kept after it
     /// leaves combat (CR 508.4 intervening-if "attacked this combat").
@@ -166,10 +166,17 @@ impl CombatState {
     }
 
     pub fn remove_from_combat(&mut self, id: PermanentId) {
+        self.remove_combatant(id, false);
+    }
+
+    pub(super) fn remove_combatant(&mut self, id: PermanentId, declaring_attackers: bool) {
         if let Some(index) = self.attack_targets.iter().position(|&(p, _)| p == id) {
             self.attack_targets.remove(index);
-            self.attacker_removed = true;
-            self.already_attacking -= usize::from(index < self.already_attacking);
+            let already_attacking = index < self.already_attacking;
+            // CR 508.1k: a creature lost while paying attack costs never
+            // becomes an attacker. CR 508.8 only counts actual attackers.
+            self.attacker_removed |= !declaring_attackers || already_attacking;
+            self.already_attacking -= usize::from(already_attacking);
         }
         self.attackers_to_declare.retain(|&p| p != id);
         self.blockers_to_declare.retain(|&p| p != id);

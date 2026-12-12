@@ -597,9 +597,6 @@ impl Game {
         if let Some(combat) = self.state.combat.as_mut() {
             combat.attack_targets.push((permanent_id, Some(target)));
             combat.attacker_to_blockers.entry(permanent_id).or_default();
-            if let Some(exposure) = self.exposure_mut() {
-                exposure.combat.attackers.push(permanent_id);
-            }
         }
     }
 
@@ -747,6 +744,7 @@ impl Game {
                 combat
                     .attackers()
                     .chain(combat.attacker_to_blockers.values().flatten().copied())
+                    .chain(combat.orphaned_blockers.iter().copied())
             })
             .filter(|id| {
                 self.still_in_combat(*id)
