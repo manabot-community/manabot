@@ -2988,9 +2988,9 @@ impl Game {
             return ModeSelection::Complete;
         };
         let mode_legal = |mode| self.spell_mode_legal(player, object, cast, rule, mode);
-        match rule.fixed_for(cast.kicked) {
-            Some(fixed) if chosen.is_empty() => {
-                if fixed.into_iter().all(mode_legal) {
+        match spell.fixed_spell_modes(cast.kicked) {
+            Some(fixed) => {
+                if (chosen.is_empty() || chosen == fixed) && fixed.into_iter().all(mode_legal) {
                     ModeSelection::Complete
                 } else {
                     ModeSelection::Impossible
@@ -3206,10 +3206,10 @@ impl Game {
         cast: CastChoices,
         chosen_modes: Vec<usize>,
     ) -> Result<(), AgentError> {
-        let rule = cast.spell(&self.state[object]).spell_modes();
+        let spell = cast.spell(&self.state[object]);
+        let rule = spell.spell_modes();
         let chosen_modes = if chosen_modes.is_empty() {
-            rule.and_then(|rule| rule.fixed_for(cast.kicked))
-                .unwrap_or(chosen_modes)
+            spell.fixed_spell_modes(cast.kicked).unwrap_or(chosen_modes)
         } else {
             chosen_modes
         };

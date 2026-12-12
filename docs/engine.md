@@ -3337,10 +3337,11 @@ its trigger active — including on stack copies.
 - **Additional costs (`additional_costs: Vec<AdditionalCost>`, CR 118.8).**
   Additive costs that apply on top of either the mana cost or a chosen
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
-  `Kicker(PaymentCost)`, `Optional(PaymentCost)` (teamwork, optional
+  `Kicker(PaymentCost)`, `Entwine(PaymentCost)`, `Optional(PaymentCost)` (teamwork, optional
   waterbend), `Bargain`, `Gift(GiftKind)`, `FlashSurcharge(ManaCost)`, and
-  `Replicate(ManaCost)`. Only optional additional costs (`Kicker`, `Optional`,
-  `Bargain`, `Gift`) set `kicked`; `FlashSurcharge` grants timing without
+  `Replicate(ManaCost)`. `Kicker`, `Entwine`, `Optional`, `Bargain`, and
+  `Gift` set the retained `kicked` bit. Paying `Entwine` selects all modes in
+  printed order (CR 702.42a). `FlashSurcharge` grants timing without
   setting `kicked`, and `Replicate` counts replications independently of
   announced `{X}` (CR 702.56a).
   `StaticAbility::SpellsHaveCasualty { predicate, power }` grants casualty to

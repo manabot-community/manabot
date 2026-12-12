@@ -362,7 +362,14 @@ fn sword_of_fire_and_ice_draws_nothing_when_its_target_became_illegal() {
 
 /// Set up Savage Beating (CR 702.42) during its caster's combat.
 fn savage_beating_combat() -> (Scenario, PermanentId) {
-    let mut s = five_color_setup(&["Savage Beating", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Savage Beating",
+        "Gray Ogre",
+        "Mocking Sprite",
+        "Thalia, Guardian of Thraben",
+        "Omniscience",
+        "Dualcaster Mage",
+    ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -417,4 +424,88 @@ fn savage_beating_entwined_chooses_both_modes() {
     let combats = &s.game().state.turn.additional_combats;
     assert_eq!(combats.len(), 1);
     assert!(!combats[0].follows_main());
+}
+
+/// CR 601.2f: apply increases and reductions after adding entwine.
+#[test]
+fn savage_beating_entwine_uses_the_modified_total_cost() {
+    let (root, _) = savage_beating_combat();
+    for (modifier, controller, short, exact, spent) in [
+        ("Mocking Sprite", 0, "2RRR", "3RRR", 6),
+        ("Thalia, Guardian of Thraben", 1, "4RRR", "5RRR", 8),
+    ] {
+        let mut s = root.clone();
+        s.force_permanent_on_battlefield(controller, modifier);
+        let card = force_new_card_in_hand(&mut s, 0, "Savage Beating");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, short);
+        cast_card(&mut s, card);
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. })));
+
+        let mut s = root.clone();
+        s.force_permanent_on_battlefield(controller, modifier);
+        let card = force_new_card_in_hand(&mut s, 0, "Savage Beating");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, exact);
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert_eq!(top_spell(&s).chosen_modes, [0, 1]);
+        assert_eq!(top_spell(&s).spent.mana().len(), spent);
+    }
+}
+
+/// CR 118.9d: the free alternative cost still permits paying entwine manually.
+#[test]
+fn savage_beating_entwine_can_be_paid_manually_with_a_free_base_cast() {
+    use crate::support::play::spend_named;
+    use managym::flow::cast_permission::PlayRoute;
+
+    let (mut s, _) = savage_beating_combat();
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let card = force_new_card_in_hand(&mut s, 0, "Savage Beating");
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.set_player_mana_pool(0, "1UR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| {
+        matches!(a, Action::CastSpell {
+        object, route: Some(PlayRoute::Static { kind: None, .. }), ..
+    } if *object == card)
+    });
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_named(&mut s, |label| label == "Spend {C} (expires at step end)");
+    assert_eq!(top_spell(&s).chosen_modes, [0, 1]);
+    assert_eq!(top_spell(&s).spent.mana().len(), 2);
+}
+
+/// CR 707.10: the copy retains both modes without a cast or a second payment.
+#[test]
+fn savage_beating_copy_retains_entwined_modes() {
+    use crate::support::play::{cast_only, resolve_top, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let (mut s, _) = savage_beating_combat();
+    let card = force_new_card_in_hand(&mut s, 0, "Savage Beating");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "4RRR");
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    let original = top_spell(&s).object;
+    s.force_card_in_hand(1, "Dualcaster Mage");
+    s.set_player_mana_pool(1, "1RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    cast_only(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut s);
+    let copy = top_spell(&s);
+    assert_ne!(copy.object, original);
+    assert_eq!(copy.chosen_modes, [0, 1]);
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.additional_combats.len(), 2);
 }

@@ -4102,7 +4102,7 @@ pub enum AdditionalCost {
     Kicker(PaymentCost),
     /// Entwine (CR 702.42): an optional mana cost that chooses every mode of
     /// a modal spell. Paying it marks the cast like any optional additional
-    /// cost; the spell's `Modes.when_kicked: ChooseAll` makes the choice.
+    /// cost.
     #[serde(serialize_with = "serialize_mana_bare")]
     Entwine(PaymentCost),
     /// "As an additional cost to cast this spell, you may [cost]" that is not
@@ -5039,6 +5039,20 @@ impl PrintedCharacteristics {
     /// Modes are announced before targets (CR 601.2b-c).
     pub fn spell_modes(&self) -> Option<&Modes> {
         self.spell_effects.modes()
+    }
+
+    /// CR 702.42a: paying entwine selects all modes in printed order.
+    pub fn fixed_spell_modes(&self, paid_additional: bool) -> Option<Vec<usize>> {
+        let rule = self.spell_modes()?;
+        if paid_additional
+            && self
+                .additional_costs
+                .iter()
+                .any(|cost| matches!(cost, AdditionalCost::Entwine(_)))
+        {
+            return Some((0..rule.modes.len()).collect());
+        }
+        rule.fixed_for(paid_additional)
     }
 
     pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {

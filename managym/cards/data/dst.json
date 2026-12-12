@@ -170,8 +170,7 @@
             },
             {"effect": "AdditionalCombatPhase"}
           ]
-        ],
-        "when_kicked": "ChooseAll"
+        ]
       }
     },
     "statics": [{"CastOnlyIf": "YourTurn"}, {"CastOnlyIf": "DuringCombat"}],
