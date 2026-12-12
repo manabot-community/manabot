@@ -921,3 +921,72 @@ fn cryptic_command_chooses_both_modes_on_cast_and_targets_follow_the_modes() {
     s.assert_zone_size(1, ZoneType::Hand, 1);
     s.assert_zone_size(0, ZoneType::Hand, 1);
 }
+
+#[test]
+fn ponder_orders_before_optional_shuffle_and_draw() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::hand,
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Ponder"]);
+    let [first, second, third] = pin_top(&mut s, &["Island", "Swamp", "Forest"])
+        .try_into()
+        .unwrap();
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Ponder");
+    resolve_top(&mut s);
+    let order = [second, third, first]
+        .map(|object| managym::experience::ObjectRenderId {
+            entity: s.game().state[object].id.0,
+            incarnation: object.generation(),
+        })
+        .to_vec();
+    s.game_mut()
+        .submit(
+            None,
+            &managym::flow::decision_group::DecisionChoice::OrderLibrary { order },
+        )
+        .unwrap();
+    let mut shuffled = s.clone();
+    choose_mode(&mut s, 1);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(s.game().state[hand(&s, 0)[0]].name, "Swamp");
+    assert_eq!(
+        s.game().state[crate::support::inspect::library(&s, 0)
+            .last()
+            .copied()
+            .unwrap()]
+        .name,
+        "Forest"
+    );
+    choose_mode(&mut shuffled, 0);
+    settle(&mut shuffled);
+    assert_eq!(hand(&shuffled, 0).len(), 1);
+    assert!(shuffled.game().state.players[0].known_library.is_empty());
+}
+
+#[test]
+fn ponder_looks_at_one_card_in_a_short_library_before_offering_shuffle() {
+    use crate::support::{
+        game::{five_color_setup, shorten_library},
+        inspect::library,
+        play::{cast_card, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Ponder"]);
+    s.force_card_in_hand(0, "Ponder");
+    shorten_library(&mut s, 0, 1);
+    let top = library(&s, 0)[0];
+    let definition = s.game().state[top].definition_id;
+    s.set_player_mana_pool(0, "U");
+    let ponder = crate::support::inspect::hand(&s, 0)[0];
+    cast_card(&mut s, ponder);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.players[0].known_library.own.get(&0),
+        Some(&definition)
+    );
+    assert!(s.game().state.players[0].known_library.public.is_empty());
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 1);
+}

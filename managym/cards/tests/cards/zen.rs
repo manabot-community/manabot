@@ -1260,3 +1260,94 @@ fn zendikar_fetchlands_pay_life_for_a_nonbasic_dual() {
         );
     }
 }
+
+#[test]
+fn mindbreak_trap_counts_casts_and_exiles_the_original_and_storm_copies() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::offered_targets,
+        play::{cast_card, castable, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Mindbreak Trap", "Shock", "Empty the Warrens"]);
+    let trap = move_from_library(&mut s, 0, "Mindbreak Trap", ZoneType::Hand);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "");
+    s.set_player_mana_pool(1, "3RRR");
+    for _ in 0..2 {
+        let shock = move_from_library(&mut s, 1, "Shock", ZoneType::Hand);
+        cast_card(&mut s, shock);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.pass_priority();
+        assert!(!castable(&mut s, trap));
+        s.pass_priority();
+    }
+    let warrens = move_from_library(&mut s, 1, "Empty the Warrens", ZoneType::Hand);
+    cast_card(&mut s, warrens);
+    s.pass_priority();
+    assert!(
+        castable(&mut s, trap),
+        "the third spell counts before it resolves"
+    );
+    assert!(s.game().state.stack_objects.len() == 2);
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+    s.pass_priority();
+    cast_card(&mut s, trap);
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 3);
+    for target in targets {
+        assert!(matches!(target, Target::StackSpell(_)));
+        assert!(s.choose_target(target));
+    }
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::Decline { .. }))
+    {
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    }
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_zone_size(1, ZoneType::Exile, 1);
+    s.assert_life(0, 16);
+}
+
+#[test]
+fn mindbreak_trap_can_exile_an_uncounterable_spell_or_choose_zero_targets() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        play::{cast_card, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Mindbreak Trap", "Rending Volley", "Savannah Lions"]);
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let trap = move_from_library(&mut s, 0, "Mindbreak Trap", ZoneType::Hand);
+    let volley = move_from_library(&mut s, 1, "Rending Volley", ZoneType::Hand);
+    s.set_player_mana_pool(0, "2UU");
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    cast_card(&mut s, volley);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    s.pass_priority();
+    cast_card(&mut s, trap);
+    let mut zero = s.clone();
+    choose(&mut zero, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut zero);
+    zero.assert_zone_size(1, ZoneType::Exile, 0);
+    zero.assert_zone_size(0, ZoneType::Graveyard, 2);
+    assert!(s.choose_target(crate::support::inspect::offered_targets(&s)[0]));
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Exile, 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions"), [lions]);
+}

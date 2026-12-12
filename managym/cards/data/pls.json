@@ -150,6 +150,21 @@
     "text_box": "{T}: Choose a color of a permanent you control. Add one mana of that color."
   },
   {
+    "key": "pls.terminate",
+    "scryfall_id": "190ca502-672d-4cc0-b6e0-b9de517058d0",
+    "name": "Terminate",
+    "mana_cost": "{B}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "Destroy target creature. It can't be regenerated."
+  },
+  {
     "key": "pls.thunderscape_familiar",
     "scryfall_id": "26c9c0aa-9412-4320-aaee-e05369b8bc7b",
     "name": "Thunderscape Familiar",
