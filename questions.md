@@ -1,0 +1,5 @@
+# Headless choices (320bf6 kickoff)
+
+1. **Private `Env._board_definition_keys(viewer)` vs public method or `PermanentDetails` field:** Bound `_board_definition_keys` privately on `PyEnv` (matching `_decision_board`), returning `dict[int, str]` directly. Passed over adding a public method on `Env` (keeps `tests/public_api.json` patch-clean) and adding `definition_key` to `PermanentDetails` (which only covers battlefield permanents and would still need a separate card/stack/hand path).
+2. **Departed face-down spell fix in `identity.rs`:** Included checking `self.state.spell_lki` in `observed_face_down` and `observed_source_definition` without adding fields to `SpellLki` (preserving the state-hash contract). Passed over leaving countered face-down spells untested or dropping their `Countered` presentation line.
+3. **Sideboard `{ of: 'card' }` lookup in `inspect.ts`:** Included in Pass 2 by replacing `OfferedCard.definition_key?: string` with `OfferedCard.ref?: CardRef`, unifying `{ of: 'key' }` group items and `{ of: 'card' }` sideboard candidates in one field.
