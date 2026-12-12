@@ -1039,6 +1039,38 @@ impl Restriction {
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
     Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum PreventionCounterRecipient {
+    DamagedPermanent,
+    PreventionSource,
+}
+
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum PreventionCounterAmount {
+    PreventedDamage,
+    Fixed(u32),
+}
+
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
     Debug,
     PartialEq,
     Eq,
@@ -1073,11 +1105,12 @@ pub enum DamageTransform {
     /// so it still applies when damage can't be prevented). Applies only to
     /// damage that is actually dealt (more than zero).
     HealPriorDamage,
-    /// "Prevent that damage and put that many `kind` counters on it"
-    /// (CR 615.1a): applicable to damage dealt to a permanent, and the
-    /// counters are put as the damage's simultaneous event commits.
+    /// Prevent damage and put counters on a permanent (CR 615.1a, 615.5).
+    /// A fixed amount still applies when damage can't be prevented (CR 615.12).
     PreventAndAddCounters {
         kind: CounterKind,
+        recipient: PreventionCounterRecipient,
+        amount: PreventionCounterAmount,
     },
     /// "If damage would be dealt to you, it's dealt to the creature this
     /// Aura enchants instead" (CR 614.9): a redirection that survives
@@ -1097,12 +1130,6 @@ pub enum DamageTransform {
     /// prevention, once per prevented event, by the replacement's source.
     /// Nothing is dealt when the damage can't be prevented (CR 615.12).
     PreventAndRetaliate,
-    /// "Prevent that damage and put a `kind` counter on this permanent"
-    /// (CR 615.1a), once per damage event. The counter survives "damage can't
-    /// be prevented" (CR 615.12), which only stops the prevention.
-    PreventAndCounterSource {
-        kind: CounterKind,
-    },
 }
 
 impl DamageTransform {
@@ -1119,7 +1146,6 @@ impl DamageTransform {
             | Self::PreventAndRemoveCounters { .. }
             | Self::PreventAndAddCounters { .. }
             | Self::PreventAndRetaliate
-            | Self::PreventAndCounterSource { .. }
             | Self::PreventNext { .. } => true,
             Self::Double
             | Self::Triple
@@ -1141,7 +1167,10 @@ impl DamageTransform {
             Self::PreventAndRemoveCounters {
                 kind: CounterKind::Shield,
                 ..
-            } | Self::PreventAndCounterSource { .. }
+            } | Self::PreventAndAddCounters {
+                amount: PreventionCounterAmount::Fixed(_),
+                ..
+            }
         )
     }
 }

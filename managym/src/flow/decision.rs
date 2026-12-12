@@ -2404,6 +2404,7 @@ impl Game {
     }
 
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
+        let mut followup_watch = super::priority::MandatoryLoopWatch::default();
         while !self.is_game_over() {
             self.refresh_control();
             self.refresh_visible_cards();
@@ -2425,8 +2426,9 @@ impl Game {
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
                         // results are already its own.
-                        if !followups.is_empty() {
-                            frame.batch = Some(self.event_batch(EventBinding::None, followups));
+                        frame.batch = self.followup_batch(followups, &mut followup_watch);
+                        if self.is_game_over() {
+                            return Ok(());
                         }
                         // CR 401.4: cards discarded onto one library together
                         // are ordered by their owner.

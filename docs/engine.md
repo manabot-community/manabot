@@ -2941,6 +2941,15 @@ it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
+`PreventAndAddCounters` specifies the counter recipient and quantity. Anti-Venom
+puts counters equal to the damage prevented on the damaged permanent. Nine Lives
+puts one counter on the prevention source even when damage can't be prevented
+(CR 615.12). Counter placement goes through its own replacement checks.
+Comeuppance proposes its retaliation as a separate damage event (CR 615.5).
+If opposing effects keep generating mandatory retaliation, the event pipeline
+can draw the game before the current spell finishes resolving (CR 104.4b).
+[Anti-Venom](../managym/cards/data/spm.json) · [Nine Lives](../managym/cards/data/m21.json) · [Comeuppance](../managym/cards/data/c14.json)
+
 ### Skip replacements
 
 `ReplacementEffect::Skip { who, what }` skips a step (`{"Step": <TurnStep>}`),

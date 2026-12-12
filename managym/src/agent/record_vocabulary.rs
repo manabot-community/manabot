@@ -352,9 +352,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
                 DamageTransform, EntryCopyScope, EntryScope, EntryUnless, GraveyardMover, Keywords,
-                LoyaltyCost, ReplacementEffect, ReplacementZone, Restriction, SacrificeCost,
-                SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
-                TransformAction, ValueChoiceKind,
+                LoyaltyCost, PreventionCounterAmount, PreventionCounterRecipient,
+                ReplacementEffect, ReplacementZone, Restriction, SacrificeCost, SpellProfile,
+                StateBasedAction, StaticAbility, StaticScope, TapCost, TransformAction,
+                ValueChoiceKind,
             },
             cost_modification::{CostModification, CostSubject},
             effect::{CopyEffect, CopyException, EffectDuration, Modification},
@@ -622,6 +623,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Permanent(Box::new(TriggerSubject::This)),
         EnchantedPlayer,
     );
+    witnesses!(out, PreventionCounterRecipient; DamagedPermanent, PreventionSource);
+    witnesses!(out, PreventionCounterAmount; PreventedDamage, Fixed(1));
     witnesses!(out, DamageTransform;
         Double,
         Triple,
@@ -631,11 +634,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         RedirectToSource,
         PreventAndRemoveCounters { kind: counter, then: vec![] },
         HealPriorDamage,
-        PreventAndAddCounters { kind: counter },
+        PreventAndAddCounters {
+            kind: counter,
+            recipient: PreventionCounterRecipient::DamagedPermanent,
+            amount: PreventionCounterAmount::PreventedDamage,
+        },
         RedirectToAttached,
         PreventNext { then: vec![] },
         PreventAndRetaliate,
-        PreventAndCounterSource { kind: counter },
     );
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
