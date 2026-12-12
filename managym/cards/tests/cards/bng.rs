@@ -231,9 +231,15 @@ fn mogis_devotion_counts_a_hybrid_symbol_once() {
     let god = s.force_permanent_on_battlefield(0, "Mogis, God of Slaughter");
     // Mogis {2}{B}{R} is 2; each Boggart {B/R}{B/R}{B/R} adds 3, not 6.
     s.force_permanent_on_battlefield(0, "Eclipsed Boggart");
-    assert!(!s.game().characteristics(god).is_creature(), "2 + 3 = 5 < 7");
+    assert!(
+        !s.game().characteristics(god).is_creature(),
+        "2 + 3 = 5 < 7"
+    );
     s.force_permanent_on_battlefield(1, "Eclipsed Boggart");
-    assert!(!s.game().characteristics(god).is_creature(), "opponent's permanents do not count");
+    assert!(
+        !s.game().characteristics(god).is_creature(),
+        "opponent's permanents do not count"
+    );
     s.force_permanent_on_battlefield(0, "Eclipsed Boggart");
     assert!(s.game().characteristics(god).is_creature(), "2 + 3 + 3 = 8");
 }

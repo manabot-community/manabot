@@ -131,6 +131,51 @@ fn sen_triplets_opens_the_opponents_hand_to_its_controller() {
     assert!(can_play_land(&s, land), "opponent's hand land is playable");
 }
 
+/// The revealed hand is remembered even when the board was already cached:
+/// a continuous reveal effect (not a static) must dirty the visibility
+/// feature, and it ends with the turn.
+#[test]
+fn sen_triplets_reveal_reaches_the_known_decklist_and_expires_at_cleanup() {
+    use crate::support::{game::move_from_library, inspect::can_cast};
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::PlayerId,
+    };
+
+    let mut s = five_color_setup(&["Sen Triplets", "Gray Ogre", "Dryad Arbor"]);
+    s.force_permanent_on_battlefield(0, "Sen Triplets");
+    let spell = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    // Warm the board cache before the reveal resolves.
+    assert!(!can_cast(&s, spell));
+    assert!(!s
+        .game()
+        .known_decklist(PlayerId(0))
+        .unwrap()
+        .known_main
+        .contains_key("Gray Ogre"));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    while s.action_space().kind != ActionSpaceKind::Priority
+        || s.action_space().player != Some(PlayerId(0))
+    {
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            continue;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(can_cast(&s, spell));
+    let known = s.game().known_decklist(PlayerId(0)).unwrap();
+    assert!(
+        known.known_main.contains_key("Gray Ogre"),
+        "revealed hand card is remembered"
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!can_cast(&s, spell), "the reveal ended at cleanup");
+}
+
 /// The lock Sen Triplets lays on the opponent stops their own casts and
 /// an instant they could otherwise cast on their own priority.
 #[test]

@@ -347,5 +347,7 @@ fn hull_breach_combined_mode_destroys_both() {
     assert!(s.choose_target(Target::Permanent(bastion)));
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
-    assert!(s.battlefield_permanents_named(1, "Bastion of Remembrance").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Bastion of Remembrance")
+        .is_empty());
 }

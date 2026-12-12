@@ -229,7 +229,12 @@ fn prosper_makes_a_treasure_for_any_card_played_from_exile() {
         play::{cast, cast_card, settle},
     };
     use managym::{agent::action::Action, state::zone::ZoneType};
-    let mut s = five_color_setup(&["Prosper, Tome-Bound", "Reckless Impulse", "Mountain", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Prosper, Tome-Bound",
+        "Reckless Impulse",
+        "Mountain",
+        "Gray Ogre",
+    ]);
     s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
     let cards = pin_top(&mut s, &["Mountain", "Gray Ogre"]);
     s.set_player_mana_pool(0, "RR");
@@ -238,7 +243,9 @@ fn prosper_makes_a_treasure_for_any_card_played_from_exile() {
     for card in &cards {
         assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
     }
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     s.set_player_mana_pool(0, "2R");
     let ogre = now(&s, cards[1]);
     cast_card(&mut s, ogre);

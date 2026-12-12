@@ -540,7 +540,9 @@ fn flare_of_fortitude_locks_your_life_total() {
     spend_colorless(&mut s);
     settle(&mut s);
     cast(&mut s, "Shock");
-    assert!(s.choose_target(managym::state::game_object::Target::Player(managym::state::game_object::PlayerId(0))));
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(0)
+    )));
     settle(&mut s);
     assert_eq!(s.life(0), 20);
 }
@@ -549,10 +551,7 @@ fn flare_of_fortitude_locks_your_life_total() {
 /// gains life for its controller, and a locked player's lifelink gains nothing.
 #[test]
 fn flare_of_fortitude_lock_changes_lifelink_results_without_preventing_damage() {
-    use crate::support::{
-        game::clear_summoning_sickness,
-        play::attack_with,
-    };
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
     for (locked, mine, theirs) in [(1, 21, 20), (0, 20, 19)] {
         let mut s = five_color_setup(&["Healer's Hawk"]);
         let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
@@ -599,7 +598,10 @@ fn flare_of_fortitude_lock_forbids_paying_life() {
     let mut s = five_color_setup(&["Dismember", "Gray Ogre"]);
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     let dismember = move_to_hand(&mut s, "Dismember");
-    assert!(castable_with_pool(&mut s, "1", dismember), "life pays Phyrexian mana");
+    assert!(
+        castable_with_pool(&mut s, "1", dismember),
+        "life pays Phyrexian mana"
+    );
     player_effect(
         &mut s,
         0,
@@ -614,10 +616,7 @@ fn flare_of_fortitude_lock_forbids_paying_life() {
 /// dealt, so "whenever a creature deals damage to you" abilities still trigger.
 #[test]
 fn flare_of_fortitude_lock_still_triggers_damage_to_you_abilities() {
-    use crate::support::{
-        game::clear_summoning_sickness,
-        play::attack_with,
-    };
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
     let mut s = five_color_setup(&["No Mercy", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "No Mercy");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");

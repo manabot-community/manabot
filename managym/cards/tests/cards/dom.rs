@@ -926,7 +926,11 @@ fn jhoira_draws_once_per_historic_spell() {
     let hand = s.zone_size(0, ZoneType::Hand);
     cast(&mut s, "Bear Cub");
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "ordinary spell: no draw");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand,
+        "ordinary spell: no draw"
+    );
     s.set_player_mana_pool(0, "1");
     let _ = ();
     cast(&mut s, "Sol Ring");
@@ -946,5 +950,9 @@ fn jhoira_draws_once_for_a_legendary_artifact_spell() {
     cast(&mut s, "Traxos, Scourge of Kroog");
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1, "drawn once, not twice");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before + 1,
+        "drawn once, not twice"
+    );
 }

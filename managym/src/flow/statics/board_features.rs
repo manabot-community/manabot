@@ -49,10 +49,11 @@ impl BoardFeature {
             Self::Restriction => board.restriction_bits != 0,
             Self::GlobalColors => board.global_added_colors != 0,
             Self::Visibility => {
-                board
-                    .play_rules
-                    .iter()
-                    .any(|p| p.library_top != LibraryTopAccess::Hidden)
+                board.has_hand_reveal_effect
+                    || board
+                        .play_rules
+                        .iter()
+                        .any(|p| p.library_top != LibraryTopAccess::Hidden)
                     || board.player_modifications.iter().flatten().any(|rule| {
                         matches!(
                             rule.modification,

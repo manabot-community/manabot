@@ -35,5 +35,7 @@ fn mikaeus_removing_last_counter_still_boosts_others() {
     activate(&mut s, mikaeus, 1);
     settle(&mut s);
     assert_eq!(counters(&s, ogre), 1);
-    assert!(s.battlefield_permanents_named(0, "Mikaeus, the Lunarch").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Mikaeus, the Lunarch")
+        .is_empty());
 }

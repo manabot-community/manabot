@@ -650,10 +650,15 @@ fn raging_ravine_animated_before_magus_keeps_its_granted_trigger() {
 /// Whether the blocker declaration offers any block at all.
 fn block_offered(s: &Scenario) -> bool {
     s.action_space().kind == ActionSpaceKind::DeclareBlocker
-        && s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }))
+        && s.action_space().actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        })
 }
 
 /// CR 702.14c, ruling 2010-02-01: islandwalk reads the defending player's
@@ -735,7 +740,11 @@ fn thada_adel_searches_the_damaged_players_library_for_an_artifact() {
     crate::support::play::attack_with(&mut s, thada);
     s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
     for _ in 0..6 {
-        if s.action_space().actions.iter().any(|a| matches!(a, Action::SelectCard { .. })) {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
             break;
         }
         s.pass_priority();
@@ -751,7 +760,10 @@ fn thada_adel_searches_the_damaged_players_library_for_an_artifact() {
         "the controller searched"
     );
     s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
-    assert!(crate::support::play::castable_with_pool(&mut s, "1", ring), "may play the exiled artifact this turn");
+    assert!(
+        crate::support::play::castable_with_pool(&mut s, "1", ring),
+        "may play the exiled artifact this turn"
+    );
 }
 
 /// Thada Adel's search happens even with no artifact to find, and a card
@@ -777,7 +789,12 @@ fn thada_adel_searches_without_an_artifact_and_unplayed_cards_stay_exiled() {
         crate::support::play::attack_with(&mut s, thada);
         s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
         for _ in 0..6 {
-            if searched(&s) || s.action_space().actions.iter().any(|a| matches!(a, Action::SelectCard { .. })) {
+            if searched(&s)
+                || s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
                 break;
             }
             s.pass_priority();
@@ -789,7 +806,11 @@ fn thada_adel_searches_without_an_artifact_and_unplayed_cards_stay_exiled() {
         assert!(searched(&s), "the search happens even with no artifact");
         if artifact {
             s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
-            assert_eq!(zone_of(&s, top), Some(ZoneType::Exile), "unplayed card stays exiled");
+            assert_eq!(
+                zone_of(&s, top),
+                Some(ZoneType::Exile),
+                "unplayed card stays exiled"
+            );
         } else {
             assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
         }

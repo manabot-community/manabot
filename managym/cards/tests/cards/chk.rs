@@ -2,8 +2,8 @@
 
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, until_end_of_turn, five_color_unfunded_setup,
-        force_new_card_in_hand, move_to_hand, plant_in_graveyard, Scenario,
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, move_to_hand, plant_in_graveyard, until_end_of_turn, Scenario,
     },
     inspect::{assert_choice_contract, card_of, permanent, permanent_named, tapped, zone_of},
     play::{
@@ -18,10 +18,10 @@ use managym::{
         ability::{Effect, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType, Keyword, Keywords},
         effect::Modification,
-        target::Target,
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::{Color, Mana},
         payment::How,
+        target::Target,
         zone::ZoneType,
     },
 };
@@ -646,10 +646,15 @@ fn godo_first_attack_untaps_samurai_and_adds_a_combat_phase() {
 /// Whether the blocker declaration offers any block at all.
 fn block_offered(s: &Scenario) -> bool {
     s.action_space().kind == ActionSpaceKind::DeclareBlocker
-        && s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }))
+        && s.action_space().actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        })
 }
 
 /// CR 702.36b: a creature with fear can't be blocked except by artifact
@@ -727,12 +732,13 @@ fn shizo_grants_fear_to_a_legendary_creature_only() {
 /// Minamo, School at Water's Edge: untaps only legendary permanents.
 #[test]
 fn minamo_targets_only_legendary_permanents() {
-    use crate::support::{
-        inspect::offered_targets,
-        play::activate,
-    };
+    use crate::support::{inspect::offered_targets, play::activate};
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Minamo, School at Water's Edge", "Torbran, Thane of Red Fell", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Minamo, School at Water's Edge",
+        "Torbran, Thane of Red Fell",
+        "Gray Ogre",
+    ]);
     let minamo = s.force_permanent_on_battlefield(0, "Minamo, School at Water's Edge");
     let torbran = s.force_permanent_on_battlefield(1, "Torbran, Thane of Red Fell");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");

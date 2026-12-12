@@ -1163,9 +1163,9 @@ impl Game {
         let defender = self.live_permanent(blocker_id).controller;
         if attacker_view.static_abilities.iter().any(|ability| {
             matches!(ability, StaticAbility::Landwalk(land)
-                if self.iter_battlefield_permanents(defender).any(|id| {
-                    self.permanent_matches_predicate_on_board(id, land, Asker::SourceNotKept, board)
-                }))
+            if self.iter_battlefield_permanents(defender).any(|id| {
+                self.permanent_matches_predicate_on_board(id, land, Asker::SourceNotKept, board)
+            }))
         }) {
             return false;
         }

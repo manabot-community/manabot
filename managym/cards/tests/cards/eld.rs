@@ -1290,7 +1290,10 @@ fn torbran_adds_two_to_each_amount_after_arc_trail_divides_damage() {
     assert!(s.choose_target(Target::Permanent(giant)));
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty(), "2 + 2 kills the 3/3");
+    assert!(
+        s.battlefield_permanents_named(1, "Hill Giant").is_empty(),
+        "2 + 2 kills the 3/3"
+    );
     assert_eq!(s.life(1), 17, "1 + 2");
 }
 
@@ -1316,6 +1319,10 @@ fn torbran_adds_nothing_when_all_the_damage_is_prevented() {
         s.advance_to_step(StepKind::DeclareAttackers);
         attack_with(&mut s, ogre);
         s.advance_to_step(StepKind::EndOfCombat);
-        assert_eq!(s.life(1), if darkness { 20 } else { 16 }, "2 + 2 unless prevented");
+        assert_eq!(
+            s.life(1),
+            if darkness { 20 } else { 16 },
+            "2 + 2 unless prevented"
+        );
     }
 }

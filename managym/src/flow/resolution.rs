@@ -2992,7 +2992,11 @@ impl Game {
                 }
                 None
             }
-            Effect::PutCountersFrom { from, on, kind: only } => {
+            Effect::PutCountersFrom {
+                from,
+                on,
+                kind: only,
+            } => {
                 // "Double the counters on each X" (`from == on`) reads every
                 // permanent's own counters; otherwise one source feeds all.
                 let shared = (from != on).then(|| self.selected_counters(from, frame));
@@ -3912,8 +3916,10 @@ impl Game {
                 let min = (*min).min(max);
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
-                if matches!(self.selection_zone(from, frame), Some((_, ZoneType::Library)))
-                    || searches_both
+                if matches!(
+                    self.selection_zone(from, frame),
+                    Some((_, ZoneType::Library))
+                ) || searches_both
                 {
                     frame.complete_with_event(GameEvent::LibrarySearched {
                         player: frame.controller,

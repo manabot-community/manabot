@@ -522,11 +522,7 @@ fn riku_of_many_paths_exiled_land_follows_normal_timing() {
 /// landfall trigger puts one on a target creature.
 #[test]
 fn bristly_bill_doubles_only_plus_one_counters_and_landfall_adds_one() {
-    use crate::support::{
-        game::set_counters,
-        inspect::counters_of,
-        play::play_land,
-    };
+    use crate::support::{game::set_counters, inspect::counters_of, play::play_land};
     use managym::state::permanent::CounterKind::{PlusOnePlusOne, Stun};
 
     let mut s = five_color_setup(&["Bristly Bill, Spine Sower", "Bear Cub", "Forest"]);

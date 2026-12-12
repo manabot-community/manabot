@@ -462,7 +462,11 @@ fn rishkar_grants_mana_to_creatures_with_counters() {
     let mut s = five_color_setup(&["Rishkar, Peema Renegade", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
-    assert!(s.game().characteristics(ogre).activated_abilities.is_empty());
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .activated_abilities
+        .is_empty());
     enter_until_target(&mut s, "Rishkar, Peema Renegade");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
@@ -486,7 +490,10 @@ fn rishkar_can_target_itself_not_twice_and_any_counter_grants_mana() {
     enter_until_target(&mut s, "Rishkar, Peema Renegade");
     let rishkar = s.battlefield_permanents_named(0, "Rishkar, Peema Renegade")[0];
     let offered = offered_targets(&s);
-    assert!(offered.contains(&Target::Permanent(rishkar)), "Rishkar can target itself");
+    assert!(
+        offered.contains(&Target::Permanent(rishkar)),
+        "Rishkar can target itself"
+    );
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(
         !offered_targets(&s).contains(&Target::Permanent(ogre)),
@@ -494,6 +501,13 @@ fn rishkar_can_target_itself_not_twice_and_any_counter_grants_mana() {
     );
     assert!(s.choose_target(Target::Permanent(rishkar)));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(giant).activated_abilities.len(), 1, "a non-+1/+1 counter suffices");
-    assert_eq!(s.game().characteristics(rishkar).activated_abilities.len(), 1);
+    assert_eq!(
+        s.game().characteristics(giant).activated_abilities.len(),
+        1,
+        "a non-+1/+1 counter suffices"
+    );
+    assert_eq!(
+        s.game().characteristics(rishkar).activated_abilities.len(),
+        1
+    );
 }

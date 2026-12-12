@@ -164,7 +164,10 @@ fn arcum_dagsson_does_nothing_when_its_target_is_gone() {
             s.action_space().kind,
             ActionSpaceKind::Priority | ActionSpaceKind::GameOver
         );
-        assert_eq!(searching, !target_leaves, "only a legal target earns the search");
+        assert_eq!(
+            searching, !target_leaves,
+            "only a legal target earns the search"
+        );
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Juggernaut").is_empty());
     }

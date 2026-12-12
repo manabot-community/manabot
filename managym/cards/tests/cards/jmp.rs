@@ -39,7 +39,10 @@ fn bruvac_doubles_opponent_mill_but_not_your_own() {
         game::five_color_setup,
         play::{cast, settle, spend_colorless},
     };
-    use managym::state::{game_object::{PlayerId, Target}, zone::ZoneType};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
 
     let mut s = five_color_setup(&["Bruvac the Grandiloquent", "Brain Freeze"]);
     s.force_permanent_on_battlefield(0, "Bruvac the Grandiloquent");
@@ -59,7 +62,11 @@ fn bruvac_doubles_opponent_mill_but_not_your_own() {
     assert!(s.choose_target(Target::Player(PlayerId(0))));
     let before = s.zone_size(0, ZoneType::Graveyard);
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 4, "3 milled plus the spell");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        before + 4,
+        "3 milled plus the spell"
+    );
 }
 
 /// Bruvac the Grandiloquent [2020-06-23]: with two Bruvacs each opponent mills
@@ -70,7 +77,10 @@ fn two_bruvacs_quadruple_opponent_mill() {
         game::five_color_setup,
         play::{cast, settle, spend_colorless},
     };
-    use managym::state::{game_object::{PlayerId, Target}, zone::ZoneType};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
 
     let mut s = five_color_setup(&[
         "Bruvac the Grandiloquent",

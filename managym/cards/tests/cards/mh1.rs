@@ -905,7 +905,11 @@ fn ranger_captain_sacrifice_lets_opponents_respond_before_the_lock_applies() {
 /// among other legendary permanents you control; Sisay itself does not count.
 #[test]
 fn sisay_counts_distinct_colors_of_other_legendary_permanents() {
-    let mut s = five_color_setup(&["Sisay, Weatherlight Captain", "Torbran, Thane of Red Fell", "Bruvac the Grandiloquent"]);
+    let mut s = five_color_setup(&[
+        "Sisay, Weatherlight Captain",
+        "Torbran, Thane of Red Fell",
+        "Bruvac the Grandiloquent",
+    ]);
     let sisay = s.force_permanent_on_battlefield(0, "Sisay, Weatherlight Captain");
     assert_eq!(s.game().characteristics(sisay).pt(), (2, 2));
     s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
@@ -925,14 +929,20 @@ fn sisay_treats_x_in_a_library_cards_mana_cost_as_zero() {
         "Mutagen Man, Living Ooze",
     ]);
     let sisay = s.force_permanent_on_battlefield(0, "Sisay, Weatherlight Captain");
-    let pinned = crate::support::game::pin_top(&mut s, &["Mikaeus, the Lunarch", "Mutagen Man, Living Ooze"]);
+    let pinned = crate::support::game::pin_top(
+        &mut s,
+        &["Mikaeus, the Lunarch", "Mutagen Man, Living Ooze"],
+    );
     let (mikaeus, ooze) = (pinned[0], pinned[1]);
     s.set_player_mana_pool(0, "WUBRG");
     activate(&mut s, sisay, 0);
     resolve_top(&mut s);
     let offered = crate::support::inspect::offered_cards(&s);
     assert!(offered.contains(&now(&s, mikaeus)), "{offered:?}");
-    assert!(!offered.contains(&now(&s, ooze)), "Mutagen Man's mana value 2 is too high");
+    assert!(
+        !offered.contains(&now(&s, ooze)),
+        "Mutagen Man's mana value 2 is too high"
+    );
     select_card(&mut s, mikaeus);
     settle(&mut s);
     assert_eq!(
@@ -963,5 +973,9 @@ fn sisay_uses_last_known_power_when_it_leaves_in_response() {
     resolve_top(&mut s);
     select_card(&mut s, ooze);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Man, Living Ooze").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mutagen Man, Living Ooze")
+            .len(),
+        1
+    );
 }

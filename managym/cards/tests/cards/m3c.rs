@@ -112,10 +112,11 @@ fn talon_gates_of_madara_enters_from_hand_revealed_and_phases_a_creature_out() {
     s.set_player_mana_pool(0, "4");
     activate_card(&mut s, gates, 1);
     assert!(
-        s.game().state.events.iter().any(|e| matches!(
-            e,
-            managym::flow::event::GameEvent::CardRevealed { .. }
-        )),
+        s.game()
+            .state
+            .events
+            .iter()
+            .any(|e| matches!(e, managym::flow::event::GameEvent::CardRevealed { .. })),
         "the card is revealed as the ability goes on the stack"
     );
     let _ = target_opponent;
@@ -124,7 +125,11 @@ fn talon_gates_of_madara_enters_from_hand_revealed_and_phases_a_creature_out() {
     // Entry trigger: up to one target creature.
     assert!(s.choose_target(managym::state::target::Target::Permanent(ogre)));
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Talon Gates of Madara").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Talon Gates of Madara")
+            .len(),
+        1
+    );
     assert!(s.game().is_phased_out(ogre), "the target phased out");
 }
 

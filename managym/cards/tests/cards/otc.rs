@@ -5,7 +5,13 @@ use crate::support::{
     inspect::{can_play_land, now},
     play::{cast, settle},
 };
-use managym::{flow::turn::StepKind, state::{game_object::{PlayerId, Target}, zone::ZoneType}};
+use managym::{
+    flow::turn::StepKind,
+    state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    },
+};
 
 /// Stella Lee, Wild Card: casting your second spell each turn exiles the top
 /// card of your library.

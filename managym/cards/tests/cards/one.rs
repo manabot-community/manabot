@@ -401,9 +401,17 @@ fn atraxa_grand_unifier_fills_each_card_type_once_with_overlapping_cards() {
 /// permanent you control trigger an additional time.
 #[test]
 fn drivnod_doubles_creature_death_triggers() {
-    use crate::support::{game::five_color_setup, play::{cast, settle}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Bastion of Remembrance", "Gray Ogre", "Shock"]);
+    let mut s = five_color_setup(&[
+        "Drivnod, Carnage Dominus",
+        "Bastion of Remembrance",
+        "Gray Ogre",
+        "Shock",
+    ]);
     s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
     s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -447,7 +455,10 @@ fn drivnod_two_copies_trigger_three_times_including_legend_rule_death() {
 /// own "when this creature dies" ability.
 #[test]
 fn drivnod_doubles_a_creatures_own_dies_trigger() {
-    use crate::support::{game::five_color_setup, play::{cast, settle}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Doomed Dissenter", "Shock"]);
     s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
@@ -462,7 +473,10 @@ fn drivnod_doubles_a_creatures_own_dies_trigger() {
 /// trigger twice when the creature leaves by dying.
 #[test]
 fn drivnod_doubles_leaves_the_battlefield_when_the_creature_dies() {
-    use crate::support::{game::five_color_setup, play::{cast, settle}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "City Pigeon", "Shock"]);
     s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
@@ -477,9 +491,18 @@ fn drivnod_doubles_leaves_the_battlefield_when_the_creature_dies() {
 /// targets are chosen separately for each instance.
 #[test]
 fn drivnod_chooses_targets_separately_for_each_instance() {
-    use crate::support::{game::five_color_setup, play::{cast, settle}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Bile-Vial Boggart", "Gray Ogre", "Hill Giant", "Shock"]);
+    let mut s = five_color_setup(&[
+        "Drivnod, Carnage Dominus",
+        "Bile-Vial Boggart",
+        "Gray Ogre",
+        "Hill Giant",
+        "Shock",
+    ]);
     s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
     let boggart = s.force_permanent_on_battlefield(0, "Bile-Vial Boggart");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -501,26 +524,51 @@ fn drivnod_chooses_targets_separately_for_each_instance() {
 #[test]
 #[ignore = "7c32e6: the leave trigger sees only its own departure, not the batch with the dying creature"]
 fn drivnod_doubles_a_simultaneous_leave_trigger_of_another_permanent() {
-    use crate::support::{game::five_color_setup, inspect::hand, play::{cast, settle}};
-    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Cryogen Relic", "Vicious Rivalry"]);
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&[
+        "Drivnod, Carnage Dominus",
+        "Cryogen Relic",
+        "Vicious Rivalry",
+    ]);
     s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
     s.force_permanent_on_battlefield(0, "Cryogen Relic");
     cast(&mut s, "Vicious Rivalry");
     crate::support::play::choose_mode(&mut s, 5);
     let before = hand(&s, 0).len();
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Drivnod, Carnage Dominus").is_empty());
-    assert!(s.battlefield_permanents_named(0, "Cryogen Relic").is_empty());
-    assert_eq!(hand(&s, 0).len(), before + 2, "Cryogen Relic's leave trigger draws twice");
+    assert!(s
+        .battlefield_permanents_named(0, "Drivnod, Carnage Dominus")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Cryogen Relic")
+        .is_empty());
+    assert_eq!(
+        hand(&s, 0).len(),
+        before + 2,
+        "Cryogen Relic's leave trigger draws twice"
+    );
 }
 
 /// Drivnod, Carnage Dominus [2023-02-04]: "put into a graveyard from the
 /// battlefield" events count too.
 #[test]
 fn drivnod_doubles_put_into_graveyard_triggers() {
-    use crate::support::{game::five_color_setup, inspect::counters_of, play::{cast, settle}};
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, settle},
+    };
     use managym::state::{game_object::Target, permanent::CounterKind};
-    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Soulcipher Board", "Gray Ogre", "Shock"]);
+    let mut s = five_color_setup(&[
+        "Drivnod, Carnage Dominus",
+        "Soulcipher Board",
+        "Gray Ogre",
+        "Shock",
+    ]);
     s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
     let board = s.force_permanent_on_battlefield(0, "Soulcipher Board");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");

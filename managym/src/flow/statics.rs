@@ -626,6 +626,10 @@ impl StaticKinds {
 #[derive(Debug, PartialEq)]
 pub(super) struct LayerBoard {
     pub(super) player_modifications: [Vec<PlayerRule>; 2],
+    /// A continuous effect (not a static) reveals a hand (CR 701.20a): the
+    /// visibility board feature must see it so a warm cache still remembers
+    /// the revealed decklist.
+    has_hand_reveal_effect: bool,
     control_changes: Vec<(PermanentId, PlayerId)>,
     objects: Vec<Option<Arc<Characteristics>>>,
     /// Static play rules indexed by the player they affect.
@@ -928,7 +932,12 @@ impl Game {
             // play cards from the top of your library") fold into the same
             // rules a permanent's static would, keyed to the granting source.
             let mut granted_play_statics = Vec::new();
+            let mut has_hand_reveal_effect = false;
             for effect in self.state.effects.as_slice() {
+                has_hand_reveal_effect |= matches!(
+                    effect.modification,
+                    Modification::HandRevealed | Modification::SeesOpponentsHands
+                );
                 arithmetic.add_effect(&effect.modification);
                 if let (
                     crate::state::effect::Affected::Player(player),
@@ -1198,6 +1207,7 @@ impl Game {
             reads.merge(evaluated.keyword_reads);
             LayerBoard {
                 player_modifications,
+                has_hand_reveal_effect,
                 control_changes,
                 reads,
                 dynamic_activations,

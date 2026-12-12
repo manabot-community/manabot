@@ -259,11 +259,11 @@ fn brain_freeze_storm_counts_a_countered_spell() {
 /// cycling puts -2/-2 on the stack above the cycling draw.
 #[test]
 fn decree_of_pain_draws_per_destroyed_creature() {
-    use managym::state::zone::ZoneType;
     use crate::support::{
         game::five_color_setup,
         play::{cast, settle, spend_colorless},
     };
+    use managym::state::zone::ZoneType;
     let mut s = five_color_setup(&["Decree of Pain", "Gray Ogre", "Hill Giant"]);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Hill Giant");
@@ -297,11 +297,11 @@ fn decree_of_pain_cycling_gives_everything_minus_two() {
 /// cycling ability, so it resolves before you draw.
 #[test]
 fn decree_of_pain_cycling_trigger_resolves_before_the_draw() {
-    use managym::state::zone::ZoneType;
     use crate::support::{
         game::{five_color_setup, move_to_hand},
         play::{activate_card, resolve_top, settle},
     };
+    use managym::state::zone::ZoneType;
     let mut s = five_color_setup(&["Decree of Pain", "Gray Ogre", "Giant Growth"]);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     let decree = move_to_hand(&mut s, "Decree of Pain");
@@ -312,7 +312,11 @@ fn decree_of_pain_cycling_trigger_resolves_before_the_draw() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "no draw yet");
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "then the cycling draw");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "then the cycling draw"
+    );
 }
 
 /// Decree of Pain [2022-12-08]: indestructible creatures survive "can't be
@@ -332,7 +336,11 @@ fn decree_of_pain_spares_indestructible_creatures_and_draws_only_for_destroyed_o
     cast(&mut s, "Decree of Pain");
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Darksteel Colossus").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Darksteel Colossus")
+            .len(),
+        1
+    );
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
@@ -360,7 +368,15 @@ fn decree_of_pain_draws_when_the_cycling_trigger_is_countered() {
     assert!(offered_targets(&s).contains(&trigger));
     assert!(s.choose_target(trigger));
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1, "no -2/-2");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gray Ogre").len(),
+        1,
+        "no -2/-2"
+    );
     let _ = ogre;
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "the cycling draw still resolved");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "the cycling draw still resolved"
+    );
 }
