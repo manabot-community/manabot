@@ -779,11 +779,15 @@ impl Game {
     /// nonmana abilities for `player`. It is the same for every
     /// object, so an offer scan answers it once.
     pub(super) fn nonmana_priority_locked(&self, player: PlayerId) -> bool {
+        self.split_second_on_stack()
+            || self.activation_lock(player, None) != super::effects::ActivationLock::None
+    }
+
+    pub(super) fn split_second_on_stack(&self) -> bool {
         self.state.stack_objects.iter().any(|item| {
             matches!(item, crate::state::stack_object::StackObject::Spell(spell)
                 if self.spell_keywords(spell.object, spell.controller).has(Keyword::SplitSecond))
-        }) || self.player_has(player, &Modification::CantCastOrActivateNonmana)
-            || self.player_has(player, &Modification::CantCastOrActivate)
+        })
     }
 
     /// The object's own "can't be cast". The player-wide
@@ -3876,7 +3880,8 @@ impl Game {
         if ability.mana_choices().is_some() {
             return self.activate_mana_ability(player, permanent_id, ability_index);
         }
-        self.check_permanent_activation_terms(player, permanent_id, ability)?;
+        self.check_loyalty_timing(player, permanent_id, ability)?;
+        self.check_activation_terms(player, permanent.object, ability)?;
         if !self.activation_costs_payable(player, permanent.object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
         }
@@ -4362,7 +4367,7 @@ impl Game {
         })
     }
 
-    pub(crate) fn check_permanent_activation_terms(
+    pub(super) fn check_loyalty_timing(
         &self,
         player: PlayerId,
         source: PermanentId,
@@ -4382,11 +4387,7 @@ impl Game {
                 ));
             }
         }
-        let object = self.state.permanents[source]
-            .as_ref()
-            .map(|permanent| permanent.object)
-            .ok_or_else(|| AgentError("activation source is not on the battlefield".into()))?;
-        self.check_activation_terms(player, object, ability)
+        Ok(())
     }
 
     /// The turn and condition terms every activation shares, whatever
@@ -4401,6 +4402,15 @@ impl Game {
         if self.player_has(player, &Modification::CantCastOrActivate) {
             return Err(AgentError("activation is prohibited".into()));
         }
+        self.check_unlocked_activation_terms(player, source, ability)
+    }
+
+    pub(super) fn check_unlocked_activation_terms(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> Result<(), AgentError> {
         if ability.restrictions.own_turn_only && self.active_player() != player {
             return Err(AgentError("activation requires your turn".into()));
         }

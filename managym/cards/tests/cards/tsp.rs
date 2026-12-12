@@ -1179,10 +1179,13 @@ fn angels_grace_does_not_shrink_the_damage_lifelink_sees() {
 
 #[test]
 fn angels_grace_has_split_second() {
-    let mut s = five_color_setup(&["Angel's Grace", "Lightning Bolt"]);
+    let mut s = five_color_setup(&["Angel's Grace", "Lightning Bolt", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.allow_priority_floats();
     let bolt = move_to_hand(&mut s, "Lightning Bolt");
     crate::support::play::cast(&mut s, "Angel's Grace");
     assert!(!crate::support::inspect::can_cast(&s, bolt));
+    tap_for_mana(&mut s, ring);
     settle(&mut s);
     assert!(crate::support::inspect::can_cast(&s, bolt));
 }
