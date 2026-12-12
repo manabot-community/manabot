@@ -387,8 +387,7 @@ def test_uncharted_haven_scores_five_entry_colors_and_produces_chosen_mana() -> 
             choose(branch, "Pass priority")
         else:
             raise AssertionError("Uncharted Haven did not untap")
-        mana, index = {"Blue": ("U", 1), "Green": ("G", 4)}[color]
-        choose(branch, f"Add {{{mana}}}")
+        index = {"Blue": 1, "Green": 4}[color]
         assert branch.observation_for_player(viewer).agent.mana == [
             int(slot == index) for slot in range(6)
         ]

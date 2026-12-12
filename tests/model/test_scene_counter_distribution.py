@@ -11,6 +11,7 @@ from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
+    answer,
     ask_terms,
     ask_text,
     columns,
@@ -53,6 +54,15 @@ def test_crashing_wave_scores_and_places_all_three_stun_counters() -> None:
         torch.manual_seed(609)
         policy = ScenePolicy(32, 4, depth=1).eval()
 
+    def assignments(position: managym.Env) -> list[str]:
+        scene = observe(position)
+        prepared = policy.prepare(scene)
+        return [
+            printing(names, scene, int(prepared.edge_target[index]))
+            for index, edge in enumerate(scene.edges)
+            if answer(edge, "selected")
+        ]
+
     picks = ("Hill Giant", "Hill Giant", "Llanowar Elves")
     for placed, recipient in enumerate(picks):
         scene = observe(env)
@@ -89,13 +99,8 @@ def test_crashing_wave_scores_and_places_all_three_stun_counters() -> None:
                 if stun in words and words[0] != put_this_turn
             ]
             placed_fact = [put_this_turn, stun, (TOKEN_KINDS["boolean"], 0)]
-            if count := picks[:placed].count(name):
-                (counter,) = counter_words
-                assert (integer, count) in counter
-                assert placed_fact in scene.nodes[focus].programs
-            else:
-                assert not counter_words
-                assert placed_fact not in scene.nodes[focus].programs
+            assert not counter_words
+            assert placed_fact not in scene.nodes[focus].programs
             native = raw.action_space.actions[action]
             assert native.action_type == managym.ActionEnum.SELECT_CARD
             assert native.focus == [opposing[name].object_id]
@@ -106,14 +111,21 @@ def test_crashing_wave_scores_and_places_all_three_stun_counters() -> None:
             actions[name] = action
         assert set(actions) == {"Hill Giant", "Wind Drake", "Llanowar Elves"}
 
+        assert assignments(env) == list(picks[:placed])
+        if placed == 1:
+            split = env.clone_env()
+            split.step(actions["Wind Drake"])
+            assert assignments(split) == ["Hill Giant", "Wind Drake"]
+
         env.step(actions[recipient])
         after = env.observation_for_player(actor)
         assert {
             p.characteristics.name: p.counters.get("stun", 0)
             for p in after.opponent_permanents
-        } == {name: picks[: placed + 1].count(name) for name in opposing}
+        } == {name: (picks.count(name) if placed == 2 else 0) for name in opposing}
 
     assert not after.stack_objects
+    assert not assignments(env)
     assert any(
         c.zone == managym.ZoneEnum.GRAVEYARD
         and c.characteristics.name == "Crashing Wave"

@@ -5063,3 +5063,40 @@ fn scene_keeps_announced_unattach_attached_until_payment() {
         "stacked activation should keep its unattached Equipment edge"
     );
 }
+
+pub(crate) fn check_pending_stun_counters(branch: &Game, player: PlayerId, same: bool) {
+    let scene = admitted_scene(branch, false);
+    let selected: Vec<_> = answers(&scene, "selected")
+        .map(|edge| edge.target)
+        .collect();
+    assert_eq!(selected.len(), 2);
+    assert_eq!(selected[0] == selected[1], same);
+    let pending = branch.decision_context(player).unwrap().pending;
+    assert!(
+        pending
+            .iter()
+            .any(|line| line.contains("1 stun counter left to assign")),
+        "{pending:?}"
+    );
+    let amounts = if same {
+        "2 stun counters pending on"
+    } else {
+        "1 stun counter pending on"
+    };
+    assert_eq!(
+        pending.iter().filter(|line| line.contains(amounts)).count(),
+        if same { 1 } else { 2 },
+        "{pending:?}"
+    );
+}
+
+pub(crate) fn check_conspire_source(game: &Game) {
+    let scene = admitted_scene(game, false);
+    let schemes = default_content_pack()
+        .definition_id("Raiding Schemes")
+        .unwrap();
+    let sources = answers(&scene, "from")
+        .filter(|edge| scene.nodes[edge.target].definition == Some(schemes.0))
+        .count();
+    assert_eq!(sources, 1);
+}

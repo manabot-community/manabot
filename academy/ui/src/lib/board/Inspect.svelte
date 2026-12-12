@@ -8,7 +8,7 @@
   import { cardArt, cardRef } from '$lib/card-art';
   import { cardFace } from '$lib/card-faces.svelte';
   import { cardTurnTerms, counterTerms, labelText, ptProvenance, signed, type InspectSubject } from './inspect';
-  import { badgeReading, badgesOf, type Badge } from './badges';
+  import { badgeReading, badgesOf, colorReading, type Badge } from './badges';
   import Pips from './Pips.svelte';
   import ManaText from './ManaText.svelte';
 
@@ -61,7 +61,7 @@
       <p class="state">{term}</p>
     {/each}
   {/if}
-  {#if card?.colors?.length}<p class="state">Colors: {card.colors.join(', ')}</p>{/if}
+  {#if card?.colors?.length}<p class="state">{colorReading(card.colors, card.color_sources)}</p>{/if}
   {#each castTerms as term}<p class="state">{term}</p>{/each}
   {#if pt}
     <div class="pt" data-testid="pt-provenance">

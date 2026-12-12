@@ -168,35 +168,6 @@ impl Game {
         }
     }
 
-    /// Tapped creatures the opponent of `player` controls.
-    pub(crate) fn tapped_opponent_creatures(&self, player: PlayerId) -> Vec<PermanentId> {
-        self.iter_battlefield_permanents(PlayerId(1 - player.0))
-            .filter(|id| {
-                self.permanent_is_battlefield_creature(*id)
-                    && self.state.permanents[*id]
-                        .as_ref()
-                        .is_some_and(|permanent| permanent.tapped)
-            })
-            .collect()
-    }
-
-    /// The next placement of `remaining` counters, if any remain and a
-    /// tapped opposing creature can receive one.
-    pub(crate) fn distribute_counters(
-        &self,
-        player: PlayerId,
-        kind: CounterKind,
-        remaining: usize,
-    ) -> Option<Decision> {
-        (remaining > 0 && !self.tapped_opponent_creatures(player).is_empty()).then_some(
-            Decision::DistributeCounters {
-                player,
-                kind,
-                remaining,
-            },
-        )
-    }
-
     /// A melded permanent sums the two front faces (CR 202.3c). A token
     /// copying the result has no constituent cards and keeps mana value zero.
     pub(super) fn meld_mana_value(&self, first: CardId, second: CardId) -> u8 {
@@ -1297,7 +1268,7 @@ impl Game {
             replicate: cast.replicate,
             storm: 0,
             casualty: Vec::new(),
-            conspire: cast.conspire,
+            conspire: Vec::new(),
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,

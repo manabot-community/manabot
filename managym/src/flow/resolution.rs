@@ -3708,7 +3708,20 @@ impl Game {
                 None
             }
             Effect::DistributeCountersToTappedOpponentCreatures { kind, count } => {
-                self.distribute_counters(frame.controller, *kind, *count)
+                let recipients: Vec<_> = self
+                    .iter_battlefield_permanents(PlayerId(1 - frame.controller.0))
+                    .filter(|&id| self.permanent_is_battlefield_creature(id))
+                    .filter_map(|id| self.state.permanents[id].as_ref())
+                    .filter(|permanent| permanent.tapped)
+                    .map(|permanent| permanent.object)
+                    .collect();
+                (*count > 0 && !recipients.is_empty()).then_some(Decision::DistributeCounters {
+                    player: frame.controller,
+                    kind: *kind,
+                    remaining: *count,
+                    recipients,
+                    allocations: Vec::new(),
+                })
             }
             Effect::ExchangeLifeTotals { with } => {
                 frame.life_lost = 0;

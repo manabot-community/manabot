@@ -529,7 +529,7 @@ pub struct CastChoices {
     pub casualty: u8,
     /// How many instances of conspire are paid (CR 702.78a).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub conspire: u8,
+    pub conspire: usize,
     /// The creature a harmonize cast taps (CR 702.180b).
     #[serde(skip_serializing_if = "HarmonizeTap::is_unchosen")]
     pub harmonize: HarmonizeTap,
@@ -645,9 +645,8 @@ pub enum CastChoiceStep {
     /// The casualty instance at this index of `Game::casualty_instances`,
     /// once the printed costs are settled (CR 702.153a).
     Casualty(usize),
-    /// One more instance of conspire (CR 702.78b), asked after the other
-    /// costs until declined or none is payable.
-    Conspire,
+    /// Index in Game::conspire_grants, independent of earlier answers (CR 702.78b).
+    Conspire(usize),
 }
 
 impl CastChoiceStep {
