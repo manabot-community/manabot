@@ -3667,6 +3667,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         cast_from: None,
         cast_outside_hand: false,
         not_owned_by_caster: false,
+        modal: false,
     };
     let event = GameEvent::SpellCast {
         object_id: second,

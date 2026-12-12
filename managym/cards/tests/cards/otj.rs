@@ -458,3 +458,61 @@ fn riku_of_many_paths_ignores_a_spell_without_modes() {
     cast(&mut s, "Bear Cub");
     assert_eq!(s.game().state.stack_objects.len(), 1, "only the spell");
 }
+
+/// WotC ruling 2024-04-12: X counts every time a mode was chosen, so a spell
+/// whose one mode was chosen three times lets Riku choose all three of its
+/// modes, and no Riku mode is offered twice (CR 700.2d).
+#[test]
+fn riku_of_many_paths_counts_repeated_modes_and_never_repeats_its_own() {
+    let mut s = five_color_unfunded_setup(&[
+        "Moment of Reckoning",
+        "Riku of Many Paths",
+        "Sol Ring",
+        "Bear Cub",
+        "Gray Ogre",
+    ]);
+    let riku = s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let victims = [
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+        s.force_permanent_on_battlefield(1, "Bear Cub"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    s.set_player_mana_pool(0, "3WWBB");
+    cast(&mut s, "Moment of Reckoning");
+    choose_modes(&mut s, &[0, 0, 0]);
+    target(&mut s, &victims.map(Target::Permanent));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(offered_modes(&s), [1, 2], "a Riku mode is chosen once");
+    choose_modes(&mut s, &[1, 2]);
+    settle(&mut s);
+    assert_eq!(counters(&s, riku), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
+/// WotC ruling 2024-04-12: cards exiled by Riku are played with normal costs
+/// and timing, so a land can't be played while the spell is on the stack.
+#[test]
+fn riku_of_many_paths_exiled_land_follows_normal_timing() {
+    use crate::support::{game::pin_library_top, inspect::can_play_land};
+    let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    choose_modes(&mut s, &[0]);
+    for _ in 0..2 {
+        if zone_of(&s, top) != Some(ZoneType::Exile) {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    assert!(!s.game().state.stack_objects.is_empty());
+    assert!(!can_play_land(&s, top), "the spell is still on the stack");
+    settle(&mut s);
+    assert!(can_play_land(&s, top), "empty stack in a main phase");
+}

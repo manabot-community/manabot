@@ -92,6 +92,73 @@
     "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
   },
   {
+    "key": "dmu.ertai_resurrected",
+    "scryfall_id": "7f7e780e-fbc5-4dc0-b5c7-efcb8645c7c6",
+    "name": "Ertai Resurrected",
+    "mana_cost": "{2}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Human", "Wizard"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Stack"], "abilities": {}},
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {"effect": "Counter", "what": "Target"},
+                      {
+                        "effect": "ForPlayer",
+                        "player": "TargetController",
+                        "effects": [{"effect": "DrawCards", "count": 1}]
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Creature", "Planeswalker"]
+                      },
+                      "min": 1,
+                      "max": 1,
+                      "another": true
+                    },
+                    "effects": [
+                      {"effect": "Destroy", "what": "Target"},
+                      {
+                        "effect": "ForPlayer",
+                        "player": "TargetController",
+                        "effects": [{"effect": "DrawCards", "count": 1}]
+                      }
+                    ]
+                  }
+                ]
+              ],
+              "up_to": 1
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Ertai Resurrected enters, choose up to one —\n• Counter target spell, activated ability, or triggered ability. Its controller draws a card.\n• Destroy another target creature or planeswalker. Its controller draws a card."
+  },
+  {
     "key": "dmu.garna_bloodfist_of_keld",
     "scryfall_id": "294c5f08-08e7-458f-8838-ff321dc5d9f2",
     "notes": [
@@ -542,72 +609,5 @@
       {"Ward": {"Mana": "{2}"}}
     ],
     "text_box": "This spell costs {1} less to cast for each instant and sorcery card in your graveyard.\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)"
-  },
-  {
-    "key": "dmu.ertai_resurrected",
-    "scryfall_id": "7f7e780e-fbc5-4dc0-b5c7-efcb8645c7c6",
-    "name": "Ertai Resurrected",
-    "mana_cost": "{2}{U}{B}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Phyrexian", "Human", "Wizard"],
-    "power": 3,
-    "toughness": 2,
-    "keywords": ["flash"],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": {
-            "Modes": {
-              "modes": [
-                [
-                  {
-                    "effect": "TargetClause",
-                    "requirement": {
-                      "spec": {"zones": ["Stack"], "abilities": {}},
-                      "min": 1,
-                      "max": 1
-                    },
-                    "effects": [
-                      {"effect": "Counter", "what": "Target"},
-                      {
-                        "effect": "ForPlayer",
-                        "player": "TargetController",
-                        "effects": [{"effect": "DrawCards", "count": 1}]
-                      }
-                    ]
-                  }
-                ],
-                [
-                  {
-                    "effect": "TargetClause",
-                    "requirement": {
-                      "spec": {
-                        "zones": ["Battlefield"],
-                        "card_types_any": ["Creature", "Planeswalker"]
-                      },
-                      "min": 1,
-                      "max": 1,
-                      "another": true
-                    },
-                    "effects": [
-                      {"effect": "Destroy", "what": "Target"},
-                      {
-                        "effect": "ForPlayer",
-                        "player": "TargetController",
-                        "effects": [{"effect": "DrawCards", "count": 1}]
-                      }
-                    ]
-                  }
-                ]
-              ],
-              "up_to": 1
-            }
-          }
-        }
-      }
-    ],
-    "text_box": "Flash\nWhen Ertai Resurrected enters, choose up to one —\n• Counter target spell, activated ability, or triggered ability. Its controller draws a card.\n• Destroy another target creature or planeswalker. Its controller draws a card."
   }
 ]

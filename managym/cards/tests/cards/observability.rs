@@ -438,6 +438,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CastOnlyAsSorcery),
         permanent(Modification::RemoveTypes(vec![CardType::Creature])),
         (true, Modification::CantCastOrActivateNonmana),
+        (true, Modification::CantCastOrActivate),
+        (true, Modification::HandRevealed),
         (true, Modification::FirstCoinFlipWins),
         (true, Modification::ReuseExhaustOnceEachTurn),
         (true, Modification::ExtraPowerUpActivation),
