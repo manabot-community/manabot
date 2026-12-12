@@ -498,7 +498,7 @@ can use an expanded card set on a later revision.
 | A token or record name the runtime emits was renamed, folded or removed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
 | A column was appended to an input array | Loads. The model reads the columns it was trained on; the rest are dropped before it sees the array. |
 | A column it reads was removed, renamed or moved | Refused, naming the column. |
-| A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Loads and runs under the run's limits. Omitted relation or effect limits in an older checkpoint take the runtime defaults (1024/128/4096/2048); nothing in the file is rewritten. |
+| A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Policy inference uses the game's limits. `ObservationConfig.from_checkpoint` keeps recorded limits and fills omitted relation or effect limits with the runtime defaults (1024/128/4096/2048). Fixed-layout evaluation games widen `relations` to at least 1024. Training resume and fork require the saved observation config to match the run. |
 | An object stride (`cards_per_player`, `permanents_per_player`, `stack_objects`), `max_focus_objects`, or decision-memory table presence changed | Refused, naming the buffer. |
 | A column's kind was corrected, or the rule from kind to reading changed | Loads and computes what it did. The model reads each column by the reading the checkpoint recorded (`input_readings`), never by the running rule. |
 | A category gained values | Loads at its recorded width (`one_hot:14`). A value above the recorded size lights the "above" flag; every value it trained on reads as before. |
@@ -911,13 +911,20 @@ raises a `ValueError` naming the incompatible field. Fact, relation, effect,
 event and positive decision-memory row budgets may differ.
 
 A self-play run supplies the row budgets. Its checkpoint and teacher must match
-the run's `mana_payment` and `mana_floats`. A vector deal or scalar evaluation
-game takes the larger budget for each limit across its two seats and applies
-mana settings per seat. `manabot sim` takes the larger row budgets and requires
-both checkpoints to agree on mana settings. Checkpoint-guided search keeps its
-registered policy configuration for search decisions.
-Arena registrations bind the exact resolved shapes. Create a new registration
-when the evaluation layout changes.
+the run's `mana_payment` and `mana_floats`. A bare `ObservationSpace` passed to
+`Env` keeps its explicit limits, including a lower `max_relations`.
+
+Vector deals, scalar evaluation games and `manabot sim` take the largest row
+budget across seats, with a runtime minimum of 1024 for relations. For example,
+two seats with 64 and 256 relations play at 1024. Pair either with a 2048 seat
+and both play at 2048. Evaluation applies mana settings per seat, while
+`manabot sim` requires them to match. Resume, fork and stored-row readers
+still see the checkpoint's recorded limits.
+
+Checkpoint-guided search keeps its registered policy configuration for search
+decisions. Arena registrations bind the exact resolved shapes. Create a new
+registration when the evaluation layout changes (including when a narrower
+checkpoint now resolves to `1024` relations).
 
 #### Cost of `max_permanents_per_player=256` on padded forwards
 

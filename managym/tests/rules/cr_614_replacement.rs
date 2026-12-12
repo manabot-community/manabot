@@ -866,3 +866,86 @@ fn cr_615_6_prevented_damage_does_not_create_a_death_replacement() {
     settle(&mut s);
     assert_eq!(zone_of(&s, protected_card), Some(ZoneType::Graveyard));
 }
+
+fn prevention_source(
+    s: &mut Scenario,
+    source: DamageSource,
+) -> managym::state::game_object::PermanentId {
+    use managym::state::{
+        ability::{Effect, ObjectSelector, PlayerSelector},
+        card::ActivatedAbilityDefinition,
+        effect::{EffectDuration, Modification},
+    };
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(s, ogre);
+    s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
+        effects: vec![Effect::ApplyContinuous {
+            affected: ObjectSelector::Players(PlayerSelector::EachPlayer),
+            modification: Modification::replacement(ReplacementEffect::ModifyDamage {
+                source,
+                recipient: DamageRecipient::any(),
+                kind: DamageKind::Any,
+                transform: DamageTransform::PreventAll,
+            }),
+            duration: EffectDuration::EndOfTurn,
+        }],
+        ..Default::default()
+    }];
+    ogre
+}
+
+#[test]
+fn cr_615_4_prevention_must_resolve_before_damage() {
+    use crate::support::play::{activate, cast, settle, target_opponent};
+
+    for in_response in [true, false] {
+        let mut s = response_priority_setup(&["Gray Ogre", "Lightning Bolt"]);
+        let ogre = prevention_source(&mut s, DamageSource::any());
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        if !in_response {
+            settle(&mut s);
+            s.assert_life(1, 17);
+        }
+        activate(&mut s, ogre, 0);
+        settle(&mut s);
+        s.assert_life(1, if in_response { 20 } else { 17 });
+    }
+}
+
+#[test]
+fn cr_611_2c_prevention_checks_creature_sources_at_damage_time() {
+    use crate::support::play::{activate, attack_with_group, cast, settle, target_opponent};
+    use managym::state::{ability::Whose, effect::Modification, predicate::CardPredicate};
+
+    let mut s = response_priority_setup(&["Gray Ogre", "Lightning Bolt", "Hill Giant"]);
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    let ogre = prevention_source(
+        &mut s,
+        DamageSource::matching(Whose::ANY, CardPredicate::creature()),
+    );
+    activate(&mut s, ogre, 0);
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    until_end_of_turn(&mut s, land, Modification::BecomeCreature);
+    until_end_of_turn(
+        &mut s,
+        land,
+        Modification::SetBasePt {
+            power: Some(2.into()),
+            toughness: Some(2.into()),
+        },
+    );
+    for id in [land, giant] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[land, giant]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 17);
+}

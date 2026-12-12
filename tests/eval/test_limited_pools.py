@@ -7,6 +7,7 @@ from etude.spec import Input
 import pytest
 
 from experiments import deck_schedule_eval
+from manabot.data import load_manifest
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
 from manabot.recipes import limited_pools
 from manabot.recipes.limited_pools import POPULATIONS
@@ -15,6 +16,15 @@ import managym
 
 def test_every_population_is_pinned_by_the_manifest() -> None:
     inputs = [limited_pools.corpus_input(p) for p in POPULATIONS]
+    paths = {
+        path
+        for path in load_manifest().files
+        if Path(path).match("experiments/data/*/pools-v1/corpus.json")
+    }
+    paths.update(limited_pools._OTHER_PATHS.values())
+    assert {i.uri for i in inputs} == {
+        (limited_pools.ROOT / path).as_uri() for path in paths
+    }
     assert len({i.sha256 for i in inputs}) == len(POPULATIONS)
     assert len({i.name for i in inputs}) == len(POPULATIONS)
 
@@ -35,21 +45,26 @@ def test_every_format_admits_basics(population: limited_pools.Population) -> Non
     assert fmt.issues({"Island": 40}, pool=managym.CardPool({})) == []
 
 
-@pytest.mark.parametrize("population", ["MSH", "SPM"])
-def test_uncollated_formats_admit_bonus_sheet_cards(
-    population: limited_pools.Population,
+@pytest.mark.parametrize(
+    ("population", "bonus"),
+    [
+        ("MSH", "Anthem of Champions"),
+        ("SPM", "Beast Within"),
+    ],
+)
+def test_formats_use_their_own_bonus_sheet(
+    population: limited_pools.Population, bonus: str
 ) -> None:
-    own = {c["registry_name"] for c in managym.set_cards([population.lower()])}
-    bonus = next(
-        c["registry_name"]
-        for c in managym.set_cards(["mar"])
-        if c["registry_name"] not in own
-        and c["kind"] == "card"
-        and c["eligibility"] == "eligible"
-    )
     fmt = limited_pools.limited_format(population)
     pool = managym.CardPool({bonus: 1})
     assert fmt.issues({bonus: 1, "Island": 39}, pool=pool) == []
+
+
+def test_spm_excludes_msh_only_bonus_cards() -> None:
+    fmt = limited_pools.limited_format("SPM")
+    pool = managym.CardPool({"Anthem of Champions": 1})
+    with pytest.raises(ValueError, match="Anthem of Champions: not legal"):
+        fmt.issues({"Anthem of Champions": 1, "Island": 39}, pool=pool)
 
 
 def test_readers_keep_split_positions_and_filter_unsupported_pools(

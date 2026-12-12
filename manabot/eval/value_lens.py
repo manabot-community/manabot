@@ -16,6 +16,7 @@ import numpy as np
 from pydantic import Field, model_validator
 
 from manabot.env.match import Match
+from manabot.env.observation import shared_space
 from manabot.eval.policy_games import (
     DecisionWave,
     Failure,
@@ -376,10 +377,10 @@ def score_critic_on_roots(
     *,
     streams: int,
 ) -> np.ndarray:
-    """Read signed critic values through the candidate's own observation layout."""
+    """Read signed critic values through the candidate's evaluation layout."""
     if policy.policy.value_semantic != "signed_outcome":
         raise ValueError("value lens requires a signed-outcome critic")
-    space = policy.policy.observation_space
+    space = shared_space(policy.policy.observation_space, seat_mana=True)
     predictions = np.full(len(roots), np.nan)
     for batch in batched(enumerate(roots), streams):
         positions: list[int] = []
