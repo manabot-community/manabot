@@ -578,15 +578,17 @@ mod tests {
         INCOMPLETE.get_or_init(|| {
             let mut collation = default_content_pack().collation("fdn").unwrap().clone();
             collation.set = "incomplete";
+            collation.cards[0].key = None;
             collation
         })
     }
 
     #[test]
     fn incomplete_and_unknown_sets_are_rejected() {
-        let error = BoosterCollation::from_collation(incomplete_collation(), true)
-            .unwrap_err()
-            .to_string();
+        let Err(error) = BoosterCollation::from_collation(incomplete_collation(), true) else {
+            panic!("incomplete collation opened");
+        };
+        let error = error.to_string();
         assert!(error.contains("without a definition"), "{error}");
         assert!(BoosterCollation::of_set("zzz", false).is_err());
     }
