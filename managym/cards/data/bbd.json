@@ -20,9 +20,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {
                   "effect": "ForPlayer",
                   "player": "TriggeringController",

@@ -1825,9 +1825,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {
                   "effect": "SelectCards",
                   "from": {"Zone": "Library"},
@@ -8753,9 +8752,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {
                   "effect": "ApplyContinuous",
                   "affected": "Triggering",

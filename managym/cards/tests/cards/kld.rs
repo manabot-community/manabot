@@ -127,12 +127,12 @@ fn noxious_gearhulk_gains_the_destroyed_creatures_toughness_only_if_destroyed() 
             } else if space
                 .actions
                 .iter()
-                .any(|a| matches!(a, Action::PayCost { .. }))
+                .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
             {
                 if accept {
-                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
                 } else {
-                    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+                    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
                 }
             } else if s.game().state.stack_objects.is_empty()
                 && s.game().state.pending_triggers.is_empty()

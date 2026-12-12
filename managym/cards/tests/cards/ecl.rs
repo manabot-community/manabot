@@ -1713,14 +1713,16 @@ fn dose_of_dawnglow_blights_outside_your_own_main_phase() {
 /// Changeling Wayfinder's search is a "may": declining neither searches nor shuffles.
 #[test]
 fn changeling_wayfinder_may_decline_its_search() {
-    use crate::support::play::enter_and_settle;
+    use crate::support::play::{cast, choose_mode, pass_until, settle};
     use managym::state::zone::ZoneType;
 
     let mut s = five_color_setup(&["Changeling Wayfinder", "Forest"]);
     let library = s.zone_size(0, ZoneType::Library);
     let hand = s.zone_size(0, ZoneType::Hand);
-    enter_and_settle(&mut s, "Changeling Wayfinder");
-    // `settle` takes the decline on the optional search.
+    cast(&mut s, "Changeling Wayfinder");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
@@ -9626,7 +9628,7 @@ fn spinerock_tyrant_copy_and_original_both_gain_wither() {
     assert!(s.choose_target(Target::Permanent(mine)));
     pay_rest(&mut s);
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     assert!(
         s.choose_target(Target::Permanent(theirs)),
         "{:?}",
@@ -10623,7 +10625,7 @@ fn spinerock_tyrant_copy_may_keep_the_target() {
     target_opponent(&mut s);
     pay_rest(&mut s);
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     resolve_everything(&mut s);
     assert_eq!(s.game().state.players[1].life, 14);
@@ -10949,12 +10951,12 @@ fn spinerock_tyrant_copies_a_countered_spell_with_wither() {
     // Counterspell has a single target too: decline that trigger, then
     // resolve the counter.
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 1);
     resolve_top(&mut s);
     let bolt = now(&s, bolt);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, theirs, CounterKind::MinusOneMinusOne), 3);

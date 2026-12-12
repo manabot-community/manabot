@@ -688,9 +688,8 @@
               "player": "TriggeringPlayer",
               "effects": [
                 {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [
+                  "effect": "May",
+                  "effects": [
                     {
                       "effect": "PutCounters",
                       "on": "This",
@@ -3009,9 +3008,8 @@
               "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
               "effects": [
                 {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [
+                  "effect": "May",
+                  "effects": [
                     {"effect": "ExchangeLifeTotals", "with": "Target"},
                     {"effect": "DrawCards", "count": "LifeLostThisWay"}
                   ]

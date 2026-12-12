@@ -2636,11 +2636,7 @@
                 "relation": {"DifferentControllerFrom": 0}
               },
               "effects": [
-                {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [{"effect": "ExchangeControl", "what": "AllTargets"}]
-                }
+                {"effect": "May", "effects": [{"effect": "ExchangeControl", "what": "AllTargets"}]}
               ]
             }
           ]
@@ -2674,11 +2670,7 @@
                 "relation": {"DifferentControllerFrom": 0}
               },
               "effects": [
-                {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [{"effect": "ExchangeControl", "what": "AllTargets"}]
-                }
+                {"effect": "May", "effects": [{"effect": "ExchangeControl", "what": "AllTargets"}]}
               ]
             }
           ]
@@ -5080,9 +5072,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "Attach", "attachment": "This", "what": "Triggering"}]
+              "effect": "May",
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Triggering"}]
             }
           ]
         }

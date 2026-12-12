@@ -6600,9 +6600,8 @@
                 "player": "TargetController",
                 "effects": [
                   {
-                    "effect": "OptionalPayment",
-                    "cost": {"Mana": "{0}"},
-                    "if_paid": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+                    "effect": "May",
+                    "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
                   }
                 ]
               }
@@ -8918,28 +8917,29 @@
               "player": {"Target": {"players": "Opponent"}},
               "effects": [
                 {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [
-                    {
-                      "effect": "ForPlayer",
-                      "player": "EachOpponent",
-                      "effects": [{"effect": "CreateToken", "token": "token.lander", "count": 2}]
-                    }
-                  ],
-                  "if_declined": [
-                    {
-                      "effect": "ForPlayer",
-                      "player": "EachOpponent",
-                      "effects": [
-                        {
-                          "effect": "PutCounters",
-                          "on": "This",
-                          "kind": "plus_one_plus_one",
-                          "amount": 2
-                        }
-                      ]
-                    }
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "EachOpponent",
+                        "effects": [{"effect": "CreateToken", "token": "token.lander", "count": 2}]
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "EachOpponent",
+                        "effects": [
+                          {
+                            "effect": "PutCounters",
+                            "on": "This",
+                            "kind": "plus_one_plus_one",
+                            "amount": 2
+                          }
+                        ]
+                      }
+                    ]
                   ]
                 }
               ]
@@ -9718,9 +9718,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {"effect": "DiscardHand", "who": "You"},
                 {"effect": "DrawCards", "count": 2}
               ]

@@ -2581,12 +2581,14 @@ fn mirkwood_meditator_layers_base_setters_and_modifiers() {
     );
     assert_eq!(s.game().characteristics(meditator).pt(), (4, 7));
     play_land(&mut s, "Island");
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     let mut decline = s.clone();
-    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut decline, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
     settle(&mut decline);
     assert_eq!(decline.game().characteristics(meditator).pt(), (4, 7));
-    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(s.game().characteristics(meditator).pt(), (7, 3));
     until_end_of_turn(&mut s, meditator, Modification::pump(0, 2));
@@ -2626,15 +2628,17 @@ fn mirkwood_meditator_lowering_toughness_makes_marked_damage_lethal() {
     assert_eq!(permanent(&s, meditator).damage, 3);
 
     play_land(&mut s, "Island");
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     let mut decline = s.clone();
-    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut decline, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
     settle(&mut decline);
     assert_eq!(permanent(&decline, meditator).damage, 3);
     decline.advance_to_active_step(1, StepKind::Main);
     assert_eq!(permanent(&decline, meditator).damage, 0);
 
-    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
 }

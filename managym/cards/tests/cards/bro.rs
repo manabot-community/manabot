@@ -371,16 +371,16 @@ fn demolition_field_destroys_nonbasic_and_lets_both_players_search_untapped_basi
     assert_eq!(zone_of(&s, field_card), Some(ZoneType::Graveyard));
 
     // Target's controller (player 1) may search for an untapped basic.
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     let their_basic = library_card(&s, 1, "Island");
     select_card(&mut s, their_basic);
 
     // Controller (player 0) may search for an untapped basic.
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     let our_basic = library_card(&s, 0, "Forest");
     select_card(&mut s, our_basic);
     settle(&mut s);
@@ -487,9 +487,9 @@ fn demolition_field_searches_for_an_indestructible_target_but_not_an_illegal_one
     assert!(illegal.battlefield_permanents_named(0, "Forest").is_empty());
 
     for (player, name) in [(1, "Island"), (0, "Forest")] {
-        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pass_until(&mut s, ActionSpaceKind::Modal);
         assert_eq!(s.action_space().player, Some(PlayerId(player)));
-        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
         let basic = library_card(&s, player, name);
         select_card(&mut s, basic);
         assert_eq!(zone_of(&s, basic), Some(ZoneType::Battlefield));

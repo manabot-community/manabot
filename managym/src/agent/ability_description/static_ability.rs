@@ -121,8 +121,8 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             condition.as_ref(),
             format!(
                 "You may cast {}{} as though they had flash",
-                if *owned { "cards you own: " } else { "" },
-                predicate_description(predicate, "spells")
+                predicate_description(predicate, if *owned { "cards" } else { "spells" }),
+                if *owned { " you own" } else { "" }
             ),
         ),
         StaticAbility::GrantsAnyColorManaAbility(predicate) => format!(
@@ -838,6 +838,24 @@ mod tests {
                 .zip(word.chars().skip(1))
                 .any(|(a, b)| a.is_lowercase() && b.is_uppercase());
             assert!(!camel, "{word:?} in {text}");
+        }
+    }
+
+    #[test]
+    fn flash_permission_describes_owned_cards_and_eligible_spells() {
+        for (owned, subject) in [(true, "creature cards you own"), (false, "creature spells")] {
+            let ability = StaticAbility::CastSpellsAsThoughFlash {
+                predicate: CardPredicate {
+                    card_type: Some(CardType::Creature),
+                    ..Default::default()
+                },
+                owned,
+                condition: None,
+            };
+            assert_eq!(
+                static_ability_description(&ability),
+                format!("You may cast {subject} as though they had flash")
+            );
         }
     }
 

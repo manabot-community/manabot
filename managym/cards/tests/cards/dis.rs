@@ -4,7 +4,7 @@ use crate::support::game::{
 };
 use crate::support::inspect::offered_targets;
 use crate::support::play::{attack_with, pass_until, settle};
-use managym::agent::action::{ActionSpaceKind, ActionType};
+use managym::agent::action::ActionSpaceKind;
 use managym::flow::turn::StepKind;
 use managym::state::game_object::Target;
 use managym::state::zone::ZoneType;
@@ -28,15 +28,11 @@ fn trygon_predator_may_destroy_an_artifact_the_damaged_player_controls() {
     s.assert_life(1, 18);
     // The only legal target is chosen without a decision.
     assert!(!offered_targets(&s).contains(&Target::Permanent(own)));
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     let pending = s.game().clone();
     for destroy in [false, true] {
         *s.game_mut() = pending.clone();
-        assert!(s.take_action_by_type(if destroy {
-            ActionType::PayCost
-        } else {
-            ActionType::DeclineChoice
-        }));
+        crate::support::play::choose_mode(&mut s, usize::from(!destroy));
         settle(&mut s);
         assert_eq!(s.game().state.permanents[theirs].is_none(), destroy);
         assert!(s.game().state.permanents[own].is_some());
@@ -348,23 +344,23 @@ fn cytoplast_manipulator_grafts_counters_onto_entering_creatures() {
     // Declining moves nothing.
     cast(&mut s, "Gray Ogre");
     spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 1);
     settle(&mut s);
     assert_eq!(counters(&s, manipulator), 2);
     // Accepting moves one counter onto the entering creature.
     cast(&mut s, "Hill Giant");
     spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(counters(&s, manipulator), 1);
     assert_eq!(counters(&s, permanent_named(&s, "Hill Giant")), 1);
     // Moving the last counter leaves a 0/0 Manipulator that dies.
     cast(&mut s, "Llanowar Elves");
     spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     settle(&mut s);
     assert!(s.game().state.permanents[manipulator].is_none());
     assert_eq!(counters(&s, permanent_named(&s, "Llanowar Elves")), 1);

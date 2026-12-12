@@ -2602,12 +2602,14 @@ Supported `Decision` kinds and grouped activation thresholds:
 
 Single-branch optional "you may" instructions use `Effect::May`, and
 multi-branch resolution-time pick-one choices (CR 608.2d, such as choosing a
-zone to search) and choice-of-output mana abilities (CR 605.3b) use
+zone to search or a free "you may X; if you don't, Y" choice) and
+choice-of-output mana abilities (CR 605.3b) use
 `Effect::ChooseOne`. Both suspend on `Decision::ChooseOption` (distinct from
 announced CR 700.2 modes on `Program::Modes`, while keeping the wire action
 `Action::ChooseMode` / `ActionSpaceKind::Modal`), emitting stage
 `"optional_effect"` for binary take-or-decline choices and `"resolution_mode"`
-for multi-branch choices.
+for multi-branch choices. `Effect::OptionalPayment` is reserved for nonzero
+costs (`{0}` mana costs are rejected by `--test catalog`).
 
 Proliferate offers each permanent and player with counters and a finish action.
 Finishing puts one counter of each existing kind on every chosen recipient as

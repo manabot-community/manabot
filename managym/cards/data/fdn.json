@@ -2905,9 +2905,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {"effect": "CreateToken", "token": "token.scion_of_the_deep", "count": 1}
               ]
             }
