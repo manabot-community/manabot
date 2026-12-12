@@ -847,6 +847,28 @@ fn sheoldred_drains_opponent_draws_and_gains_on_yours() {
     assert_eq!(s.life(1), 20);
 }
 
+/// Cranial Insertion 4302#q3: with a Sheoldred on each side, the active
+/// player's gain trigger goes on the stack first (CR 603.3b), so the
+/// opponent's lose-2 trigger resolves first and a player at 2 life loses
+/// before gaining.
+#[test]
+fn sheoldred_opposing_triggers_put_the_active_player_trigger_below() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Sheoldred, the Apocalypse"]);
+    s.force_permanent_on_battlefield(0, "Sheoldred, the Apocalypse");
+    s.force_permanent_on_battlefield(1, "Sheoldred, the Apocalypse");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().state.players[0].life = 2;
+    for _ in 0..8 {
+        if s.game().is_game_over() {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.assert_game_over();
+    s.assert_winner(1);
+}
+
 /// Sheoldred, the Apocalypse [2022-09-08]: each card an opponent draws costs
 /// that opponent 2 life, and each card you draw gains you 2.
 #[test]

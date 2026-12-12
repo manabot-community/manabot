@@ -1326,3 +1326,35 @@ fn torbran_adds_nothing_when_all_the_damage_is_prevented() {
         );
     }
 }
+
+/// Cranial Insertion 3912#q3: lethal damage is assigned without Torbran's
+/// bonus (CR 510.1c), so a 3-power trampling Torbran puts 2 on a 2/2 blocker
+/// and 1 on the player, and each of those hits is 2 higher (CR 614.1);
+/// lifelink gains all 7.
+#[test]
+fn torbran_with_shadowspear_tramples_over_a_blocker_for_seven() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Shadowspear", "Bear Cub"]);
+    let torbran = s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    clear_summoning_sickness(&mut s, torbran);
+    let spear = s.force_permanent_on_battlefield(0, "Shadowspear");
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let cub_card = s.game().permanent_object(cub).unwrap();
+    s.set_player_mana_pool(0, "8");
+    activate(&mut s, spear, 1);
+    assert!(s.choose_target(Target::Permanent(torbran)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, torbran);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 17);
+    s.assert_life(0, 27);
+}
