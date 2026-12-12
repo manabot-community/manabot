@@ -634,3 +634,69 @@ fn underworld_breach_escape_exiles_the_card_its_discard_cost_adds() {
     }
     settle(&mut s);
 }
+
+#[test]
+fn arasta_triggers_for_an_opponents_cast_even_if_countered() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{keywords, top_spell},
+        play::{cast, cast_card, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target},
+    };
+
+    let mut s = five_color_setup(&[
+        "Arasta of the Endless Web",
+        "Opt",
+        "Counterspell",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Arasta of the Endless Web");
+    let reply = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    let opt = force_new_card_in_hand(&mut s, 1, "Opt");
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Opt");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Spider Token").is_empty());
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "2RU");
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Spider Token").is_empty());
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, opt);
+    pay_rest(&mut s);
+    let spell = top_spell(&s).object;
+    let triggered = s.snapshot();
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).object, spell, "Opt has not resolved yet");
+    assert_eq!(s.battlefield_permanents_named(0, "Spider Token").len(), 1);
+
+    s.restore(&triggered);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "UU");
+    cast_card(&mut s, reply);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let hands = [
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        s.zone_size(1, managym::state::zone::ZoneType::Hand),
+    ];
+    settle(&mut s);
+    let spiders = s.battlefield_permanents_named(0, "Spider Token");
+    assert_eq!(spiders.len(), 1);
+    assert!(keywords(&s, spiders[0]).has(Keyword::Reach));
+    assert_eq!(s.game().characteristics(spiders[0]).pt(), (1, 2));
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hands[0]
+    );
+    assert_eq!(
+        s.zone_size(1, managym::state::zone::ZoneType::Hand),
+        hands[1]
+    );
+}

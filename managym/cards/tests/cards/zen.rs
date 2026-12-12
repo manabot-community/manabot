@@ -1351,3 +1351,73 @@ fn mindbreak_trap_can_exile_an_uncounterable_spell_or_choose_zero_targets() {
     s.assert_zone_size(1, ZoneType::Exile, 1);
     assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions"), [lions]);
 }
+
+#[test]
+fn lorthos_targets_permanents_before_choosing_whether_to_pay() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::tapped,
+        play::{attack_with, choose, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            effect::{EffectDuration, Modification},
+            game_object::{PlayerId, Target},
+        },
+    };
+
+    let mut s = combat_priority_setup(&["Lorthos, the Tidemaker", "Gray Ogre"]);
+    let octopus = s.force_permanent_on_battlefield(0, "Lorthos, the Tidemaker");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    clear_summoning_sickness(&mut s, octopus);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.set_player_mana_pool(0, "8");
+    attack_with(&mut s, octopus);
+    assert!(s.choose_target(Target::Permanent(octopus)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(plains)));
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let payment = s.snapshot();
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+
+    s.restore(&payment);
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, plains));
+    s.game_mut().state.permanents[plains]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    let affected = s.game().affected_permanent(ogre).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, octopus));
+    assert!(!tapped(&s, plains));
+    s.game_mut().state.permanents[plains]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, ogre));
+    assert!(!tapped(&s, octopus));
+    assert!(
+        !tapped(&s, plains),
+        "the earlier untap step consumed its restriction"
+    );
+}

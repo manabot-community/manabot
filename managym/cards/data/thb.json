@@ -1,5 +1,30 @@
 [
   {
+    "key": "thb.arasta_of_the_endless_web",
+    "scryfall_id": "7c38833a-96c5-48b5-8dd8-23f10e798537",
+    "name": "Arasta of the Endless Web",
+    "mana_cost": "{2}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Spider"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.spider_1_2_g_reach", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhenever an opponent casts an instant or sorcery spell, create a 1/2 green Spider creature token with reach."
+  },
+  {
     "key": "thb.nessian_hornbeetle",
     "scryfall_id": "8200fcda-e30c-460f-9964-47e657b7c758",
     "name": "Nessian Hornbeetle",

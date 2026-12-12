@@ -369,3 +369,49 @@ fn teleportation_circle_blinks_a_target_at_your_end_step_or_nothing() {
         }
     }
 }
+
+#[test]
+fn unexpected_windfall_discards_as_a_cost_and_creates_two_treasures() {
+    use crate::support::play::cast_discarding_a_chosen_card;
+    for auto in [false, true] {
+        let s = cast_discarding_a_chosen_card("Unexpected Windfall", 4, auto);
+        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), 3);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+    }
+}
+
+#[test]
+fn unexpected_windfall_countered_spell_keeps_the_discard_paid() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_to_hand},
+        inspect::{top_spell, zone_of},
+        play::{cast_card, pay_rest, select_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Unexpected Windfall",
+        "Gray Ogre",
+        "Hill Giant",
+        "Counterspell",
+    ]);
+    let spell = move_to_hand(&mut s, "Unexpected Windfall");
+    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, spell);
+    select_card(&mut s, discarded);
+    pay_rest(&mut s);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    assert!(
+        s.battlefield_permanents_named(0, "Treasure Token")
+            .is_empty()
+    );
+}

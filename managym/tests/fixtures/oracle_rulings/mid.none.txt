@@ -1,3 +1,4 @@
 mid.cathar_commando
 mid.eaten_alive
 mid.search_party_captain
+mid.infernal_grasp
