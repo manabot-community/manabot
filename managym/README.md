@@ -2328,6 +2328,11 @@ Warrior's Blades offers each creature its controller can afford to equip
 after reading that creature's +1/+1 counters. Twinned Vision's printed
 flashback route requires both the stated mana and a discard.
 
+Choosing a counter reserves it until payment commits. H.M.S. Bounty keeps
+all eight charge counters and stays a creature while Lieutenant Commander Data
+chooses counters. See [counter-removal costs](../docs/engine.md#counter-removal-costs)
+for mana abilities and composite payments.
+
 ### Mana taps at priority and during payment
 
 The seat chooses when to offer mana abilities at priority, including sources
@@ -2441,18 +2446,23 @@ from another offer set raises `managym.AgentError` and returns no plan.
 | `not_applicable` | The action has no automatic payment to preview. This includes choosing which floating mana to spend, paying 2 life for a pip, and activating a mana ability (whether it has a color choice or its own fee). |
 
 The preview reads the cost as the payment owes it (`Payment.owed`). While a
-sacrifice, discard, exile or forage is still the payer's to choose, the state
-is `needs_choice`; once those are paid and only mana is owed, the plan is
-exact. The preview is a forecast only: what is committed to the cost is a fact
-of the pending decision, `decision_context.paid`, one phrase per object in the
-order committed ("Gray Ogre will tap when you finish") with the current
-object. Same-name reserved creatures include the board number from that object
-reference. It is there at every payment step, including one with no Pay offer. A
-chosen sacrifice or return-to-hand permanent leaves as the payment completes, so
-until then its phrase is "Gray Ogre, sacrificed when the payment completes" or
-"Gray Ogre, returned to its owner's hand when the payment completes". A
-waterbend paid as an
-effect resolves lists its taps the same way. A cost with Phyrexian pips, `PayLifeForMana` substitution, convoke, improvise
+sacrifice, discard, exile, forage or counter removal is still the payer's to
+choose, the state is `needs_choice`; once those are paid and only mana is owed,
+the plan is exact. The preview is a forecast only: what is committed to the
+cost is a fact of the pending decision, `decision_context.paid`, one phrase per
+contribution in the order committed ("Gray Ogre will tap when you finish") with
+the current object. Same-name reserved creatures include the board number from
+that object reference. It is there at every payment step, including one with no
+Pay offer. A chosen sacrifice or return-to-hand permanent leaves as the payment
+completes, so until then its phrase is "Gray Ogre, sacrificed when the payment
+completes" or "Gray Ogre, returned to its owner's hand when the payment
+completes". A reserved counter removal names its counter kind the same way:
+"H.M.S. Bounty, Unlikely Timeship, charge counter removed when the payment
+completes" while pending, and "removed a charge counter from H.M.S. Bounty,
+Unlikely Timeship" once committed. When a permanent contributes more than one
+entry, Academy's board card joins its phrases with `"; "` while the rail lists
+each entry in order. A waterbend paid as an effect resolves lists its taps the
+same way. A cost with Phyrexian pips, `PayLifeForMana` substitution, convoke, improvise
 or delve previews its mana route like any other: automatic payment pays mana
 with mana and never spends life or picks a creature, artifact or card. When
 mana alone cannot pay, the state is `needs_choice` until the payer's own life

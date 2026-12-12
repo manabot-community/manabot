@@ -68,6 +68,8 @@ pub enum How {
     Chosen,
     /// A card put on the bottom of its owner's library as a cost (CR 118.1).
     LibraryBottom,
+    /// One counter removed from the permanent.
+    CounterRemoved(crate::permanent::CounterKind),
 }
 
 /// The part of the cost an object paid.
@@ -361,6 +363,13 @@ impl PaymentReceipt {
         self.contributions()
             .iter()
             .any(|paid| paid.toward == toward)
+    }
+
+    /// How many counters of this kind the receipt reserves or has paid.
+    pub fn removed_counters(&self, object: ObjectId, kind: crate::permanent::CounterKind) -> i32 {
+        self.paid_as(How::CounterRemoved(kind))
+            .filter(|&paid| paid == object)
+            .count() as i32
     }
 
     /// The objects that paid by being `how`, toward any part of the cost, in

@@ -3234,6 +3234,25 @@ impl Game {
             }
             Decision::Payment(payment) | Decision::Behold(payment) => {
                 let player = payment.player;
+                if let Some(CostComponent::RemoveCounters {
+                    choosing_from: Some(object),
+                    ..
+                }) = payment.current()
+                {
+                    return Some(ActionSpace {
+                        player: Some(player),
+                        kind: ActionSpaceKind::Modal,
+                        actions: self
+                            .resolution_counter_choices(payment, &suspended.frame, *object)
+                            .into_iter()
+                            .map(|kind| Action::ChooseMode {
+                                player,
+                                mode: kind as usize,
+                            })
+                            .collect(),
+                        focus: vec![self.state[*object].id],
+                    });
+                }
                 let selection = match payment.current() {
                     Some(CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
                         Some((ActionSpaceKind::Discard, source_focus()))
@@ -3244,7 +3263,10 @@ impl Game {
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
-                        | CostComponent::RemoveCounters { .. }
+                        | CostComponent::RemoveCounters {
+                            choosing_from: None,
+                            ..
+                        }
                         | CostComponent::Behold { .. }
                         | CostComponent::Blight(_)
                         | CostComponent::Choose(_),
@@ -4352,7 +4374,10 @@ impl Game {
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
-                        | CostComponent::RemoveCounters { .. }
+                        | CostComponent::RemoveCounters {
+                            choosing_from: None,
+                            ..
+                        }
                         | CostComponent::Behold { .. }
                         | CostComponent::Blight(_)
                         | CostComponent::Choose(_)
@@ -4364,22 +4389,83 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("object cannot pay this cost".into()));
                 }
+                let counters = self.resolution_counter_choices(payment, &suspended.frame, *object);
                 let (Decision::Payment(mut payment) | Decision::Behold(mut payment)) =
                     suspended.decision
                 else {
                     unreachable!()
                 };
-                if self.pay_cost_object(
-                    payment.player,
-                    &mut payment.owed[0],
-                    &mut payment.receipt,
-                    *object,
-                    candidates,
-                ) {
+                let complete = if let CostComponent::RemoveCounters { choosing_from, .. } =
+                    &mut payment.owed[0]
+                {
+                    if let [kind] = counters.as_slice() {
+                        Self::reserve_cost_counter(
+                            &mut payment.owed[0],
+                            &mut payment.receipt,
+                            *object,
+                            *kind,
+                        )
+                    } else {
+                        *choosing_from = Some(*object);
+                        false
+                    }
+                } else {
+                    self.pay_cost_object(
+                        payment.player,
+                        &mut payment.owed[0],
+                        &mut payment.receipt,
+                        *object,
+                    )
+                };
+                if complete {
                     self.advance_resolution_payment(payment, suspended.frame);
                 } else {
                     // Part of the cost is spent; the payer cannot back out.
                     payment.committed = true;
+                    self.continue_resolution(suspended.frame, Some(payment.decision()));
+                }
+                Ok(())
+            }
+            (
+                Decision::Payment(payment) | Decision::Behold(payment),
+                Action::ChooseMode { mode, .. },
+            ) if matches!(
+                payment.current(),
+                Some(CostComponent::RemoveCounters {
+                    choosing_from: Some(_),
+                    ..
+                })
+            ) =>
+            {
+                let Some(CostComponent::RemoveCounters {
+                    choosing_from: Some(object),
+                    ..
+                }) = payment.current()
+                else {
+                    unreachable!()
+                };
+                let object = *object;
+                let Some(kind) = self
+                    .resolution_counter_choices(payment, &suspended.frame, object)
+                    .into_iter()
+                    .find(|kind| *kind as usize == *mode)
+                else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("that counter cannot pay this cost".into()));
+                };
+                let (Decision::Payment(mut payment) | Decision::Behold(mut payment)) =
+                    suspended.decision
+                else {
+                    unreachable!()
+                };
+                if Self::reserve_cost_counter(
+                    &mut payment.owed[0],
+                    &mut payment.receipt,
+                    object,
+                    kind,
+                ) {
+                    self.advance_resolution_payment(payment, suspended.frame);
+                } else {
                     self.continue_resolution(suspended.frame, Some(payment.decision()));
                 }
                 Ok(())
@@ -7334,7 +7420,7 @@ mod payment_tests {
             .unwrap()
             .actions
             .contains(&Action::Decline { player }));
-        assert_eq!(game.pending_receipt().unwrap().life(), 0);
+        assert_eq!(game.pending_receipt().unwrap().0.life(), 0);
         apply_payment_action(&mut game, |action| matches!(action, Action::PayCost { .. }));
         assert_eq!(game.state.players[0].life, 18);
         assert!(game.state.permanents[island].as_ref().unwrap().tapped);
