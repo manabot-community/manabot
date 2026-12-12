@@ -16,4 +16,4 @@
 4. **Mogis, God of Slaughter entering-God prospective devotion (`024b90`):**
    - Open Task `024b90` owns prospective devotion during entry replacement effects (e.g., Purphoros / Mogis entering untapped under Authority of the Consuls at threshold devotion including itself).
    - **Reversible assumption:** Reuse `EffectValue::Devotion` identically to `ths.purphoros_god_of_the_forge`; do not shortcut `024b90` in this PR. Record `#[ignore = "024b90: ..."]` on the prospective-entry ruling witness if it reproduces `024b90`.
-5. Riku mode count reuses TriggeringAmount (cast-trigger amount = chosen_modes.len()) instead of a new EffectValue; reversible if a dedicated noun is wanted.
+5. Riku mode count now uses `EffectValue::TriggeringSpellModes` / `PendingTrigger.triggering_modes` (pass 28); the TriggeringAmount hijack is gone.

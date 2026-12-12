@@ -440,3 +440,6 @@ TRK collation `--table` (10,000 PremierDraft packs, z within ±2.5): rare_or_myt
 
 ## Pass 27
 Target 3 done (has_hand_reveal_effect on LayerBoard + Visibility feature; arb test passes; cargo fmt --all applied repo-wide). Remaining: 4 (Riku modes), 6 (rulings/edge tests), 7c (judge_qa rows, dead `let _`, rebuild ext, Python checks).
+
+## Pass 28
+Target 4 code done (uncommitted until focused riku test passes): `EffectValue::TriggeringSpellModes`, `triggering_modes: u8` on PendingTrigger/TriggeredAbilityOnStack/EffectFrame, otj.json Riku uses it; `cargo check -p managym --tests` and `-p managym-cards --tests` clean. Pending: riku tests result, record_coverage python check, Targets 6, 7c. Host steer: no new cargo builds while MSH build runs.
