@@ -536,9 +536,10 @@ impl Game {
         x: i32,
     ) -> bool {
         if Self::unattach_division(ability) {
-            return !self
+            return self
                 .activation_unattach_options(player, source, ability_index, ability, x)
-                .is_empty();
+                .next()
+                .is_some();
         }
         self.activation_targets_available_paid(
             player,
@@ -550,7 +551,7 @@ impl Game {
         )
     }
 
-    fn activation_targets_available_paid(
+    pub(super) fn activation_targets_available_paid(
         &self,
         player: PlayerId,
         source: ActivationSource,
@@ -569,55 +570,59 @@ impl Game {
     /// ("divided as you choose, where X is its mana value"), so that Equipment
     /// is announced before targets (CR 602.2b, 601.2d).
     pub(super) fn unattach_division(ability: &EffectiveActivation) -> bool {
-        ability.target_clauses().iter().any(|clause| {
-            clause.division().is_some_and(|value| {
-                matches!(
-                    value,
-                    EffectValue::Property { of, .. }
-                        if matches!(**of, ObjectSelector::Paid(How::Unattached))
-                )
+        ability
+            .costs
+            .iter()
+            .any(|cost| matches!(cost, PaymentCost::Unattach(_)))
+            && ability.target_clauses().iter().any(|clause| {
+                clause.division().is_some_and(|value| {
+                    matches!(
+                        value,
+                        EffectValue::Property { of, .. }
+                            if matches!(**of, ObjectSelector::Paid(How::Unattached))
+                    )
+                })
             })
-        })
     }
 
     /// Equipment the activation could unattach (CR 701.3d) that leaves its
     /// targets and division available.
-    pub(crate) fn activation_unattach_options(
-        &self,
+    pub(crate) fn activation_unattach_options<'a>(
+        &'a self,
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
-        ability: &EffectiveActivation,
+        ability: &'a EffectiveActivation,
         x: i32,
-    ) -> Vec<ObjectId> {
-        let Some(predicate) = ability.costs.iter().find_map(|cost| match cost {
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        let predicate = ability.costs.iter().find_map(|cost| match cost {
             PaymentCost::Unattach(predicate) => Some(predicate.clone()),
             _ => None,
-        }) else {
-            return Vec::new();
-        };
+        });
         let frame = EffectFrame::at_announcement(player, None, x, false);
-        self.cost_objects(
-            player,
-            self.activation_object(source),
-            &frame,
-            &CostComponent::Unattach(predicate),
-            PaymentReceipt::none(),
-        )
-        .into_iter()
-        .filter(|&object| {
-            let mut spent = PaymentReceipt::default();
-            spent.contribute(object, How::Unattached, Toward::Printed);
-            self.activation_targets_available_paid(
-                player,
-                source,
-                ability_index,
-                ability,
-                x,
-                &spent,
-            )
-        })
-        .collect()
+        predicate
+            .into_iter()
+            .flat_map(move |predicate| {
+                self.cost_objects(
+                    player,
+                    self.activation_object(source),
+                    &frame,
+                    &CostComponent::Unattach(predicate),
+                    PaymentReceipt::none(),
+                )
+            })
+            .filter(move |&object| {
+                let mut spent = PaymentReceipt::default();
+                spent.contribute(object, How::Unattached, Toward::Printed);
+                self.activation_targets_available_paid(
+                    player,
+                    source,
+                    ability_index,
+                    ability,
+                    x,
+                    &spent,
+                )
+            })
     }
 
     pub(super) fn trigger_mode_targets_available(

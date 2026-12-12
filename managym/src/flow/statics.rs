@@ -1995,29 +1995,15 @@ impl Game {
         let reads_pt = predicate.reads_pt();
         let reads_arrival = predicate.reads_graveyard_arrival();
         let reads_warped = predicate.reads_warped();
-        // CR 122.1: an object off the battlefield keeps its counters in
-        // `object_counters`; the printing match can't read them.
-        let counter = predicate.with_counter;
-        let predicate = match counter {
-            Some(_) => std::borrow::Cow::Owned(CardPredicate {
-                with_counter: None,
-                ..predicate.clone()
-            }),
-            None => std::borrow::Cow::Borrowed(predicate),
-        };
         move |id| {
-            if let Some(kind) = counter {
-                let held = self
-                    .state
-                    .object_counters
-                    .get(&id)
-                    .is_some_and(|counters| counters.get(kind) > 0);
-                if !held {
-                    return false;
-                }
-            }
             let object = &self.state[id];
             predicate.matches_printing_with_source(
+                |kind| {
+                    self.state
+                        .object_counters
+                        .get(&id)
+                        .is_some_and(|counters| counters.get(kind) > 0)
+                },
                 object,
                 object.kind(),
                 if reads_mana_value {
@@ -2165,6 +2151,7 @@ impl Game {
         };
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printing_with_source(
+                |_| false,
                 printing,
                 kind,
                 printing

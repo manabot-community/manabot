@@ -353,6 +353,7 @@ impl<'a> GameValueEnv<'a> {
     ) -> bool {
         super::value::matches_selection(of, &|predicate| {
             predicate.matches_printing_with_source(
+                |_| false,
                 printing,
                 ObjectKind::Card,
                 mana_value,

@@ -341,6 +341,7 @@ impl CastChoices {
                 &prohibition.spells,
                 |source| {
                     prohibition.spells.matches_printing_with_source(
+                        |_| false,
                         face,
                         card.kind(),
                         mana_value,
@@ -4569,12 +4570,13 @@ impl Game {
         copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
-        if !self.activation_targets_available(player, source, ability_index, &ability, x) {
-            return Err(AgentError("no legal ability targets".into()));
-        }
         if Self::unattach_division(&ability) {
-            let options =
-                self.activation_unattach_options(player, source, ability_index, &ability, x);
+            let options: Vec<_> = self
+                .activation_unattach_options(player, source, ability_index, &ability, x)
+                .collect();
+            if options.is_empty() {
+                return Err(AgentError("no legal ability targets".into()));
+            }
             self.pending_choice = Some(PendingChoice::ActivationUnattach {
                 player,
                 source,
@@ -4585,6 +4587,16 @@ impl Game {
                 options,
             });
             return Ok(());
+        }
+        if !self.activation_targets_available_paid(
+            player,
+            source,
+            ability_index,
+            &ability,
+            x,
+            PaymentReceipt::none(),
+        ) {
+            return Err(AgentError("no legal ability targets".into()));
         }
         self.advance_activation_targets(ActivatedTargeting {
             player,

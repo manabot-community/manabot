@@ -1114,6 +1114,17 @@ impl Game {
                     attacker_id,
                     blocker_id,
                 ),
+                StaticAbility::Landwalk(quality) => self
+                    .iter_battlefield_permanents(blocker_source.controller)
+                    .any(|land| {
+                        board.view(land).types.is_land()
+                            && self.permanent_matches_predicate_on_board(
+                                land,
+                                quality,
+                                Asker::Rules,
+                                board,
+                            )
+                    }),
                 _ => blocker_source.is_warded_off_by(ability, attacker.controller),
             })
         {
@@ -1166,20 +1177,6 @@ impl Game {
         {
             return false;
         }
-        // CR 702.14c: the defending player controls a matching land.
-        let defender = self.live_permanent(blocker_id).controller;
-        for ability in attacker_view.static_abilities.iter() {
-            let StaticAbility::Landwalk(quality) = ability else {
-                continue;
-            };
-            if self.iter_battlefield_permanents(defender).any(|land| {
-                board.view(land).types.is_land()
-                    && self.permanent_matches_predicate_on_board(land, quality, Asker::Rules, board)
-            }) {
-                return false;
-            }
-        }
-
         true
     }
 }
