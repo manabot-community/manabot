@@ -113,3 +113,121 @@ fn dark_depths_retriggers_after_a_counter_but_cannot_sacrifice_a_departed_land()
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Marit Lage").is_empty());
 }
+
+/// Fury of the Horde pitches two red cards (CR 118.9) and adds an additional
+/// combat followed by a main phase after this main phase (CR 500.8).
+#[test]
+fn fury_of_the_horde_exiles_two_red_cards_for_an_extra_combat() {
+    use crate::support::game::{clear_hand, five_color_unfunded_setup, move_to_hand};
+    use crate::support::inspect::{offer_labels, zone_of};
+    use crate::support::play::{cast_card, choose, select_card, settle};
+    use managym::agent::action::Action;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Fury of the Horde", "Gray Ogre", "Hill Giant"]);
+    clear_hand(&mut s, 0);
+    let fury = move_to_hand(&mut s, "Fury of the Horde");
+    let first = move_to_hand(&mut s, "Gray Ogre");
+    let second = move_to_hand(&mut s, "Hill Giant");
+    cast_card(&mut s, fury);
+    if offer_labels(&s).iter().any(|l| l.contains("exile")) {
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    }
+    select_card(&mut s, first);
+    select_card(&mut s, second);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
+    let turn = &s.game().state.turn;
+    assert_eq!(turn.additional_combats.len(), 1);
+    assert!(turn.additional_combats[0].followed_by_main);
+}
+
+#[test]
+fn fury_of_the_horde_cannot_pitch_with_fewer_than_two_other_red_cards() {
+    use crate::support::game::{clear_hand, five_color_unfunded_setup, move_to_hand};
+    use crate::support::play::castable;
+
+    let mut s = five_color_unfunded_setup(&["Fury of the Horde", "Gray Ogre", "Llanowar Elves"]);
+    clear_hand(&mut s, 0);
+    let fury = move_to_hand(&mut s, "Fury of the Horde");
+    move_to_hand(&mut s, "Gray Ogre");
+    move_to_hand(&mut s, "Llanowar Elves");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, fury));
+}
+
+/// Pitching two red cards changes the cost, not the timing: a sorcery stays
+/// uncastable during combat (CR 118.9c, 117.1a).
+#[test]
+fn fury_of_the_horde_alternative_cost_keeps_sorcery_timing() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup, move_to_hand};
+    use crate::support::play::{attack_with_group, castable, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = combat_priority_setup(&["Fury of the Horde", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let fury = move_to_hand(&mut s, "Fury of the Horde");
+    move_to_hand(&mut s, "Hill Giant");
+    move_to_hand(&mut s, "Hill Giant");
+    assert!(castable(&mut s, fury), "main phase with two red cards");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre]);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert!(!castable(&mut s, fury), "combat");
+}
+
+/// Outside a main phase Fury of the Horde only untaps the creatures that
+/// attacked; no combat phase is added (CR 500.8).
+#[test]
+fn fury_of_the_horde_outside_a_main_phase_only_untaps_attackers() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup, move_to_hand};
+    use crate::support::inspect::tapped;
+    use crate::support::play::{attack_with, cast_card, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = combat_priority_setup(&["Fury of the Horde", "Gray Ogre", "High Fae Trickster"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let bystander = s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    s.game_mut().state.permanents[bystander]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    assert!(tapped(&s, ogre));
+    s.set_player_mana_pool(0, "5RR");
+    let fury = move_to_hand(&mut s, "Fury of the Horde");
+    cast_card(&mut s, fury);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+    assert!(tapped(&s, bystander), "only creatures that attacked untap");
+    assert!(s.game().state.turn.additional_combats.is_empty());
+}
+
+/// CR 118.9d: an alternative cost does not remove cost increases, so Thalia's
+/// {1} tax is still paid when pitching two red cards.
+#[test]
+fn fury_of_the_horde_still_pays_a_cost_increase_when_pitching() {
+    use crate::support::game::{clear_hand, five_color_unfunded_setup, move_to_hand};
+    use crate::support::play::castable;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Fury of the Horde",
+        "Gray Ogre",
+        "Hill Giant",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    clear_hand(&mut s, 0);
+    let fury = move_to_hand(&mut s, "Fury of the Horde");
+    move_to_hand(&mut s, "Gray Ogre");
+    move_to_hand(&mut s, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, fury), "the one-mana tax is unpaid");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, fury));
+}

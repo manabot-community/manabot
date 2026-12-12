@@ -168,6 +168,8 @@ pub enum CostComponent {
     /// Exile a matching card from hand, other than the spell it pays for
     /// (`PaymentCost::ExileFromHand`).
     ExileFromHand(Box<CardPredicate>),
+    /// Unattach a matching permanent from the source (CR 701.3d).
+    Unattach(Box<CardPredicate>),
     /// Sacrifice matching permanents; the second value is the part of the
     /// cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
@@ -456,6 +458,7 @@ impl CostComponent {
             PaymentCost::ExileFromHand(predicate) => {
                 vec![Self::ExileFromHand(predicate.clone())]
             }
+            PaymentCost::Unattach(predicate) => vec![Self::Unattach(predicate.clone())],
             PaymentCost::Behold {
                 predicate,
                 count,
@@ -1437,6 +1440,18 @@ impl Game {
             CostComponent::ExileFromHand(predicate) => {
                 self.hand_exile_objects(player, source, predicate)
             }
+            CostComponent::Unattach(predicate) => (0..self.state.permanents.len())
+                .map(PermanentId)
+                .filter(|&id| {
+                    self.state.permanents[id]
+                        .as_ref()
+                        .is_some_and(|permanent| permanent.attached_object() == source)
+                })
+                .filter_map(|id| self.permanent_object(id))
+                .filter(|&object| {
+                    self.object_matches_predicate(object, predicate, Asker::if_present(source))
+                })
+                .collect(),
             CostComponent::Tap(cost, _) => {
                 self.tap_cost_objects(player, source, cost, frame).collect()
             }
@@ -1541,6 +1556,7 @@ impl Game {
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
         let mut sacrifices = Vec::new();
+        let mut hand_exiles = Vec::new();
         let each = parts.iter().all(|part| match part.borrow() {
             CostComponent::Discard => self.discard_candidates(player, reserved).next().is_some(),
             CostComponent::DiscardMatching(predicate) => {
@@ -1563,13 +1579,18 @@ impl Game {
                         .collect();
                     sacrifices.extend(std::iter::repeat_n(candidates, cost.count));
                 }
+                if let CostComponent::ExileFromHand(predicate) = part {
+                    hand_exiles.push(self.hand_exile_objects(player, Some(source), predicate));
+                }
                 matches!(part, CostComponent::RemoveCounters { .. })
                     || self.can_pay_component(player, Some(source), &frame, part, &receipt)
             }
         });
         // CR 701.21a: a permanent is sacrificed once, so two sacrifice costs
-        // need different permanents.
+        // need different permanents; likewise two exile-from-hand costs need
+        // different cards (CR 118.3).
         each && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
+            && (hand_exiles.len() < 2 || every_slot_fills(&hand_exiles))
             && self.counter_costs_payable(&parts, &frame, &receipt, None)
     }
 
@@ -1672,6 +1693,10 @@ impl Game {
                 receipt.contribute(object, How::Chosen, Toward::Printed);
                 true
             }
+            CostComponent::Unattach(_) => {
+                self.unattach_as_cost(object, receipt);
+                true
+            }
             _ => unreachable!("not an object payment"),
         }
     }
@@ -1719,7 +1744,7 @@ impl Game {
                 .behold_types(player, source, predicate, *count, receipt)
                 .is_empty(),
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
-            CostComponent::Choose(_) => !self
+            CostComponent::Choose(_) | CostComponent::Unattach(_) => !self
                 .cost_objects(player, source, frame, component, receipt)
                 .is_empty(),
             CostComponent::AddCounters(..) => source
@@ -2743,8 +2768,35 @@ impl Game {
         player: PlayerId,
         operation: Operation,
     ) -> Result<(), AgentError> {
-        let owed = self.cost_components(player, &operation)?;
+        self.begin_payment_pinning(player, operation, None)
+    }
+
+    /// Choose `object` to unattach from the source as the cost (CR 701.3d).
+    /// It stays attached until `complete_announced_payment` pays it (CR
+    /// 601.2h), so mana abilities it grants remain usable in CR 601.2g.
+    fn unattach_as_cost(&mut self, object: ObjectId, receipt: &mut PaymentReceipt) {
+        receipt.contribute(object, How::Unattached, Toward::Printed);
+    }
+
+    /// `begin_payment` for an activation whose Equipment to unattach was
+    /// announced before targets (CR 601.2c-d, 602.2b): that cost is paid
+    /// from the announcement, not asked for again.
+    pub(super) fn begin_payment_pinning(
+        &mut self,
+        player: PlayerId,
+        operation: Operation,
+        unattached: Option<ObjectId>,
+    ) -> Result<(), AgentError> {
+        let mut owed = self.cost_components(player, &operation)?;
         let mut receipt = PaymentReceipt::default();
+        if let Some(object) = unattached {
+            let slot = owed
+                .iter()
+                .position(|component| matches!(component, CostComponent::Unattach(_)))
+                .ok_or_else(|| AgentError("no unattach cost to pay".into()))?;
+            owed.remove(slot);
+            self.unattach_as_cost(object, &mut receipt);
+        }
         // CR 702.180b: the creature chosen at announcement taps with the
         // other chosen costs, and is reserved from mana abilities until then.
         if let Operation::Spell { cast, .. } = &operation {
@@ -3104,6 +3156,7 @@ impl Game {
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Choose(_)
+            | CostComponent::Unattach(_)
             | CostComponent::Reveal(_)) => {
                 let payable = match &component {
                     CostComponent::Sacrifice(cost, toward)
@@ -3733,6 +3786,13 @@ impl Game {
             }
         }
         self.commit_announced_taps(&payment)?;
+        for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
+            if let Some(id) = self.state.permanent_of(object) {
+                if let Some(permanent) = self.state.permanents[id].as_mut() {
+                    permanent.attached_to = None;
+                }
+            }
+        }
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
         let tap = payment.owes(&CostComponent::Source(How::Tapped));
@@ -3841,6 +3901,7 @@ impl Game {
                                 How::Beheld
                                 | How::Blighted
                                 | How::Chosen
+                                | How::Unattached
                                 | How::CounterRemoved(_) => {
                                     unreachable!("not a source cost")
                                 }

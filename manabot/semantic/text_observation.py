@@ -625,6 +625,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
             "the next creature card played can be played as though it had flash"
         ),
         "NextSpellFree": "the next matching spell it casts can be cast without paying its mana cost",
+        "NextSpellHasStorm": "the next matching spell it casts has storm",
         "CreatureRule": "creatures it controls follow a creature rule exception",
         "BlockRestriction": "blocking is restricted for creatures that match",
         "SpellCost": "spells it casts cost a different amount",
@@ -1492,6 +1493,7 @@ class _Renderer:
                     f"{quality} sources" if quality in _SOURCE_CARD_TYPES else quality
                 )
                 parts.append(f"{ability} from {label}")
+        parts.extend(permanent.landwalk)
         if permanent.abilities_lost:
             if remaining := permanent.remaining_activated_abilities:
                 noun = "ability" if len(remaining) == 1 else "abilities"

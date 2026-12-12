@@ -153,6 +153,10 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Decayed
         | Keyword::Infect
         | Keyword::Suspend
+        | Keyword::Rebound
+        | Keyword::Storm
+        | Keyword::Shadow
+        | Keyword::Fear
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -401,6 +405,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::LoyaltyAtInstantSpeed(Box::default())),
         (true, Modification::NextCreatureCastFlash),
         (true, Modification::NextSpellFree(Box::default())),
+        (true, Modification::NextSpellHasStorm(Box::default())),
         (
             true,
             Modification::CreatureRule(
@@ -464,7 +469,10 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::NoManaCost),
         (
             true,
-            Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
+            Modification::replacement(ReplacementEffect::MultiplyTokens {
+                multiplier: 2,
+                controlled_by: Actor::You,
+            }),
         ),
         (
             true,
@@ -1022,6 +1030,7 @@ effect_variants! {
     ChooseExiledWithSource,
     HaveAbilitiesOf,
     ApplyContinuous,
+    ShareAbilities,
     OptionalPayment,
     Sacrifice,
     DrainLife,
@@ -1182,6 +1191,20 @@ fn effect_witnesses() -> Vec<Effect> {
                 .property(ObjectProperty::ColorsSpent, Aggregate::Sum),
         },
         Effect::Train,
+        Effect::ShareAbilities {
+            among: ObjectSelector::Each {
+                clause: Box::new(ObjectClause::creature_you_control()),
+                controller: None,
+                except: None,
+                max_mana_value: None,
+                exact_mana_value: None,
+                max_toughness: None,
+            },
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Fear]),
+            protection: true,
+            landwalk: true,
+            duration: EffectDuration::EndOfTurn,
+        },
         Effect::may_sacrifice(CardPredicate::creature(), true),
         Effect::exile_linked(
             ObjectSelector::target(target()),
@@ -2090,6 +2113,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
         Condition::ControlsDistinctNamesAtLeast { .. } => "Condition::ControlsDistinctNamesAtLeast",
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
+        Condition::SourceDamagedCreatureThisTurn => "Condition::SourceDamagedCreatureThisTurn",
         Condition::AttackedThisTurn(_) => "Condition::AttackedThisTurn",
         Condition::AttackedThisCombat(_) => "Condition::AttackedThisCombat",
         Condition::AttackingYou(_) => "Condition::AttackingYou",
@@ -2163,6 +2187,7 @@ fn condition_witnesses() -> Vec<Condition> {
             predicate: CardPredicate::creature(),
         },
         Condition::UnspentManaAtLeast { count: 3 },
+        Condition::SourceDamagedCreatureThisTurn,
         Condition::attacked_this_turn(),
         Condition::AttackedThisCombat(CardPredicate::creature()),
         Condition::AttackingYou(CardPredicate::creature()),
@@ -2367,6 +2392,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
         StaticAbility::AbilitiesCantTarget(_) => witnessed("StaticAbility::AbilitiesCantTarget", Seen::Via("its learning tokens and the legal actions"), "Species 8472", "trk", "species_8472_cannot_be_targeted_by_opponents_artifact_abilities"),
+        StaticAbility::Landwalk(_) => witnessed("StaticAbility::Landwalk", Seen::Via("its learning tokens and the legal blocks"), "Lord of Atlantis", "lea", "lord_of_atlantis_gives_other_merfolk_islandwalk_against_an_island_controller"),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
         StaticAbility::PlayerHas { .. } => witnessed("StaticAbility::PlayerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
         StaticAbility::SpellsCantBeCountered(_) => witnessed("StaticAbility::SpellsCantBeCountered", Seen::Via("its learning tokens and the legal actions"), "Sphinx of the Final Word", "ogw", "sphinx_keeps_its_controllers_instant_on_the_stack"),
@@ -2739,7 +2765,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
         )
         .into(),
         StaticAbility::HexproofFrom(managym::state::card::SourceQuality::Color(Color::Black)),
+        StaticAbility::AbilitiesCantTarget(managym::state::card::SourceQuality::CardType(
+            CardType::Artifact,
+        )),
         StaticAbility::Protection(managym::state::card::SourceQuality::Everything),
+        StaticAbility::Landwalk(CardPredicate::subtype("Island")),
         StaticAbility::controller_has(Modification::Hexproof),
         StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
         StaticAbility::CantBeCountered,
@@ -4024,6 +4054,20 @@ fn copy_exception_statics(
     })
 }
 
+/// The statics a card's continuous statics grant (Lord of Atlantis's islandwalk).
+fn continuously_granted_statics(ability: &StaticAbility) -> impl Iterator<Item = &StaticAbility> {
+    let modifications = match ability {
+        StaticAbility::Continuous(continuous) => &continuous.modifications[..],
+        _ => &[],
+    };
+    modifications
+        .iter()
+        .filter_map(|modification| match modification {
+            Modification::GrantStatic(granted) => Some(&**granted),
+            _ => None,
+        })
+}
+
 /// Every variant is witnessed by a real card that prints it, and that card's
 /// named directed test exists in its card test file and names the card.
 #[test]
@@ -4035,6 +4079,7 @@ fn every_static_and_cost_variant_names_a_real_card_and_its_behavior_test() {
         let printed = card
             .statics
             .iter()
+            .chain(card.statics.iter().flat_map(continuously_granted_statics))
             .chain(
                 card.replacement_effects
                     .iter()
@@ -4114,6 +4159,14 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
         printed.statics.retain(|candidate| {
             std::mem::discriminant(candidate) != std::mem::discriminant(&ability)
         });
+        for candidate in &mut printed.statics {
+            if let StaticAbility::Continuous(continuous) = candidate {
+                continuous.modifications.retain(|modification| {
+                    !matches!(modification, Modification::GrantStatic(granted)
+                        if std::mem::discriminant(&**granted) == std::mem::discriminant(&ability))
+                });
+            }
+        }
         // A copy exception granting the same static (Sakashima) goes too.
         for effect in &mut printed.replacement_effects {
             if let managym::state::card::ReplacementEffect::EntersAsCopy { exceptions, .. } = effect
@@ -4825,6 +4878,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         blocking => [Join(Permanent, permanent::BLOCKING)],
         hexproof_from => [FactOccurrence(FactKind::EffectProgram)],
         protection_from => [FactOccurrence(FactKind::EffectProgram)],
+        landwalk => [FactOccurrence(FactKind::EffectProgram)],
         abilities_lost => [column(Permanent, permanent::ABILITIES_LOST)],
         remaining_activated_abilities => [Encoded::Excluded("v11 policy inputs are frozen")],
         remaining_activations => [Encoded::Excluded("typed source of remaining_activated_abilities for the built-in heuristic")],

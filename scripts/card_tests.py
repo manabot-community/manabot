@@ -89,8 +89,13 @@ class CardTestSelection:
         binary = f"binary(={self.target})"
         if self.whole:
             return binary
-        names = "|".join(map(re.escape, self.modules))
+        names = "|".join(map(re.escape, map(rust_module, self.modules)))
         return f"({binary} & test(/^({names})::/))"
+
+
+def rust_module(module: str) -> str:
+    """Rust modules cannot start with a digit: set `5dn` mounts as `_5dn`."""
+    return f"_{module}" if module[:1].isdigit() else module
 
 
 CargoTarget = TypedDict(
@@ -171,6 +176,9 @@ def behavior_mounts(source: Path) -> dict[str, Path]:
                 '#[path = "..."] mod <module>; mounts and support imports'
             )
         if module := item["module"]:
+            # Rust modules cannot start with a digit: set `5dn` mounts as `_5dn`.
+            if module[:1] == "_" and module[1:2].isdigit():
+                module = module[1:]
             if module in mounts:
                 raise ValueError(f"{source} mounts {module} twice")
             mounts[module] = (source.parent / item["path"]).resolve()
@@ -234,7 +242,13 @@ def require_card_tests(
             raise ValueError(
                 f"Missing required card tests in {binary}: {', '.join(missing)}"
             )
-        modules = {name.split("::", 1)[0] for name in selected if "::" in name}
+        modules = {
+            name.split("::", 1)[0].removeprefix("_")
+            if name[:1] == "_" and name[1:2].isdigit()
+            else name.split("::", 1)[0]
+            for name in selected
+            if "::" in name
+        }
         if missing := sorted(set(select.modules) - modules):
             raise ValueError(
                 f"No runnable card tests in {binary} for {', '.join(missing)}"
