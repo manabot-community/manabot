@@ -1984,3 +1984,8 @@ for the two co-resident arms, separately from the seed 40902 u800 comparison.
 - Measured on `W256L12_P6`; promoted for every Scene width (the default is `W384L12_P6`). The mechanism (idle stream removal, cut bootstraps) does not depend on width; the report names this as the first revisit.
 - Scene result files stay in the Etude run store (`r2://manabot/jobs/tla_batch_closure_scene/`) rather than being copied to `experiments/data/` through `manabot.data publish`.
 - The v11 `tla-v3` path keeps `complete-games`; its L4 screen stays inconclusive.
+
+## MTG-691 experiment-review (headless, 2026-12-12)
+
+- No person in this pass. The decision to promote rests on the Task brief ("Promote exact-quota into the standing recipe if equal-time playing strength wins cleanly without regressions"); the two-seat, two-seed time-matched win with no numeric/critic regression meets it. Ship-review can overturn: revert `batch_closure` in `tla_trophy.py` and set the ledger row to `deferred`.
+- Re-checked every headline number against the appendix tables (pooled pp deltas, 1.27×/1.29×/3.7× ratios, 9,468 updates, 1.04× placement). Only fix: ledger rounding 56.2 → 56.3 to match the report.
