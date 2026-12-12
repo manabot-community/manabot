@@ -23,6 +23,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("tdm", include_str!("collation/tdm.json")),
     ("tla", include_str!("collation/tla.json")),
     ("tmt", include_str!("collation/tmt.json")),
+    ("trk", include_str!("collation/trk.json")),
     ("vow", include_str!("collation/vow.json")),
 ];
 
