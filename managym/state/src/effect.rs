@@ -1106,6 +1106,7 @@ struct EffectRecordsInner {
     restriction_bits: u32,
     /// Four SpellCostRecord bits per player.
     spell_cost_bits: u8,
+    has_additional_trigger: bool,
     has_copy: bool,
     has_card_ability: bool,
     has_replacement: bool,
@@ -1138,6 +1139,7 @@ impl EffectRecordsInner {
             Affected::NextSpell(player) => self.next_spell[player.0].push(index),
         }
         match record.modification {
+            Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
             Modification::Copy(_) => self.has_copy = true,
             Modification::GrantActivated(ref ability)
                 if ability.zone != ActivationZone::Battlefield =>
@@ -1204,6 +1206,13 @@ impl EffectRecords {
         self.inner
             .as_ref()
             .is_some_and(|inner| !inner.next_spell[player.0].is_empty())
+    }
+
+    #[inline]
+    pub fn has_additional_trigger(&self) -> bool {
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| inner.has_additional_trigger)
     }
 
     /// Records affecting `object`, in timestamp order.

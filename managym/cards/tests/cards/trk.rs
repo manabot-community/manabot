@@ -8342,6 +8342,32 @@ fn lwaxana_doubles_the_targets_triggers_while_she_stays_tapped() {
 }
 
 #[test]
+fn lwaxana_doubles_a_triggered_mana_ability_while_tapped() {
+    let mut s = five_color_setup(&[
+        "Lwaxana Troi, Charming Guest",
+        "Badgermole Cub",
+        "Hermitic Herbalist",
+    ]);
+    let lwaxana = s.force_permanent_on_battlefield(0, "Lwaxana Troi, Charming Guest");
+    let cub = s.force_permanent_on_battlefield(0, "Badgermole Cub");
+    clear_summoning_sickness(&mut s, lwaxana);
+    force_lands(&mut s, 0, "Forest", 2);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, lwaxana, 0);
+    aim(&mut s, &[Target::Permanent(cub)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    s.allow_priority_floats();
+    let herbalist = s.force_permanent_on_battlefield(0, "Hermitic Herbalist");
+    clear_summoning_sickness(&mut s, herbalist);
+    let before = s.game().state.players[0].mana_pool.mana[4];
+    activate(&mut s, herbalist, 0);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[4] - before, 2);
+}
+
+#[test]
 fn lwaxana_asks_at_untap_and_staying_tapped_keeps_the_doubling_across_turns() {
     let (mut s, lwaxana, animals) = lwaxana_board();
     s.advance_to_active_step(1, StepKind::Main);

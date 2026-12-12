@@ -7757,7 +7757,8 @@ impl Game {
                         }
                         output => Cow::Borrowed(output),
                     };
-                    let times = 1 + self.additional_mana_triggers(id);
+                    let times =
+                        1 + self.additional_mana_triggers(board, source, permanent.controller);
                     for _ in 0..times {
                         triggers.push(ManaTrigger {
                             source,
