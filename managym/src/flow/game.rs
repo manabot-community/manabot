@@ -977,20 +977,17 @@ impl PendingChoice {
 /// derivation reads:
 ///
 /// - `characteristics`: permanents' characteristics and the static-source
-///   index, which read permanents, cards, the battlefield and graveyards,
-///   combat, continuous-effect records, and the turn's active player and
-///   history.
+///   index, which read battlefield objects and continuous-effect records.
 /// - `mana_pools`: both players' pools, which a static condition may read
 ///   ("as long as you have six or more unspent mana"). The cache compares it
 ///   only while a static source with such a condition is on the battlefield.
-/// - `tapped`: tap/untap state. Layers follow it only when a scope,
-///   condition or value predicate reads it. Dynamic activation finalization
-///   refreshes independently; trigger kinds follow the raw board. Removing a
+/// - `tapped_and_combat`: tap state and combat membership share a revision.
+///   Layers follow it only when a scope, condition or value reads either.
+///   Dynamic activation finalization refreshes independently. Removing a
 ///   stun counter advances `counters`.
 /// - `triggers`: the trigger-source index (`TriggerIndex`): which battlefield
-///   permanents have triggered abilities, printed or granted.
-/// - `life`: life totals, which a static condition may read ("as long as
-///   you have 25 or more life"); compared like `mana_pools`.
+///   permanents have triggered abilities, plus graveyard listeners.
+/// - `life`: life totals, tracked independently for mana payment witnesses.
 /// - `history`: committed turn facts (`PlayerTurnHistory`, written only
 ///   through `record_player`, life gained and lost and noncombat damage
 ///   taken included) and combat damage dealt by a battlefield incarnation,
@@ -1011,7 +1008,7 @@ pub(crate) struct Revisions {
     pub characteristics: u32,
     pub mana_pools: u32,
     pub hand: u32,
-    pub tapped: u32,
+    pub tapped_and_combat: u32,
     pub triggers: u32,
     pub life: u32,
     /// Player speed and the turn's current step: one counter keeps
@@ -1372,11 +1369,28 @@ impl TrackedState {
         &mut self.state.suspended_decision
     }
 
+    fn note_combat_write(&mut self) {
+        self.note_write();
+        self.revisions.tapped_and_combat += 1;
+    }
+
+    pub(super) fn combat_mut(&mut self) -> Option<&mut CombatState> {
+        self.note_combat_write();
+        self.state.combat.as_deref_mut()
+    }
+
+    pub(super) fn set_attacking(&mut self, id: PermanentId, attacking: bool) {
+        self.note_combat_write();
+        if let Some(permanent) = self.permanent_untracked(id) {
+            permanent.attacking = attacking;
+        }
+    }
+
     // Cached rules read the phase from the turn and combat facts from the
     // record. An absent record and a fresh one supply the same facts.
     pub(super) fn begin_combat(&mut self) {
         if self.state.combat.replace(Box::default()).is_some() {
-            self.invalidate_all();
+            self.note_combat_write();
         } else {
             self.note_write();
         }
@@ -1391,7 +1405,7 @@ impl TrackedState {
             }
         }
         if changed {
-            self.invalidate_all();
+            self.note_combat_write();
         }
     }
 
@@ -1403,7 +1417,7 @@ impl TrackedState {
             .take()
             .is_some_and(|combat| *combat != CombatState::default())
         {
-            self.invalidate_all();
+            self.note_combat_write();
         } else {
             self.note_write();
         }
@@ -1538,7 +1552,6 @@ impl TrackedState {
         &mut self.state.spell_lki
     }
 
-    /// Life totals feed `life` only.
     pub(crate) fn life_mut(&mut self, player: PlayerId) -> Option<&mut i32> {
         self.note_write();
         self.revisions.life += 1;
@@ -1615,8 +1628,6 @@ impl TrackedState {
         self.state.turn.advance_step_skipping(skips);
         if self.state.turn.turn_number != turn_number {
             self.stable_sba = None;
-            self.revisions.characteristics += 1;
-            self.revisions.triggers += 1;
             // Rollover resets every ThisTurn fact and shifts LastTurn, so it
             // is also the only write that changes the turn number `TurnsTaken` reads.
             self.log_history(HistoryWrite::ALL);
@@ -1634,7 +1645,7 @@ impl TrackedState {
 
     // Permanent fields with narrow or no cached readers: damage,
     // summoning sickness, activation limits, tap state, and counters.
-    // Control, attachment, animation and combat status go through `DerefMut`.
+    // Control, attachment, and animation go through `DerefMut`.
 
     fn permanent_untracked(&mut self, permanent_id: PermanentId) -> Option<&mut Permanent> {
         self.state
@@ -1655,7 +1666,7 @@ impl TrackedState {
     /// Returns whether the permanent was untapped.
     pub(crate) fn tap(&mut self, permanent_id: PermanentId) -> bool {
         self.note_turn_or_stack_write();
-        self.revisions.tapped += 1;
+        self.revisions.tapped_and_combat += 1;
         match self.permanent_untracked(permanent_id) {
             Some(permanent) if !permanent.tapped => {
                 permanent.tap();
@@ -1669,7 +1680,7 @@ impl TrackedState {
     /// Returns whether the permanent went from tapped to untapped.
     pub(crate) fn untap(&mut self, permanent_id: PermanentId) -> bool {
         self.note_turn_or_stack_write();
-        self.revisions.tapped += 1;
+        self.revisions.tapped_and_combat += 1;
         let Some(permanent) = self.permanent_untracked(permanent_id) else {
             return false;
         };
@@ -1685,7 +1696,7 @@ impl TrackedState {
     /// Direct tap-state edit without a rules untap or a stun-counter spend.
     pub(super) fn set_tapped(&mut self, permanent: PermanentId, tapped: bool) {
         self.note_turn_or_stack_write();
-        self.revisions.tapped += 1;
+        self.revisions.tapped_and_combat += 1;
         self.permanent_untracked(permanent)
             .expect("live permanent")
             .tapped = tapped;
@@ -2243,11 +2254,8 @@ impl TrackedState {
 
     /// Mint the appearance `object` becomes in `holder`'s `to_zone` (CR
     /// 400.7) and return it: the slot's next generation, with the row's
-    /// base and entry values consumed together. Characteristics read the
-    /// battlefield and graveyards; the trigger index reads the battlefield;
-    /// a hidden-zone move invalidates nothing. Only a battlefield object's
-    /// identity reaches a cached derivation (through its effect records and
-    /// static attachments).
+    /// base and entry values consumed together. Battlefield moves always
+    /// change the board. Other zones matter only to their readers.
     pub(crate) fn mint_appearance(
         &mut self,
         appearance: LatestAppearance,
@@ -2267,10 +2275,6 @@ impl TrackedState {
         if to_zone == ZoneType::Hand || from_zone == Some(ZoneType::Hand) {
             self.revisions.hand += 1;
         }
-        let touches = |zone: ZoneType| matches!(zone, ZoneType::Battlefield | ZoneType::Graveyard);
-        if touches(to_zone) || from_zone.is_some_and(touches) {
-            self.revisions.characteristics += 1;
-        }
         let reads_delve_zones = |zone| matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
         if reads_delve_zones(to_zone) || from_zone.is_some_and(reads_delve_zones) {
             self.revisions.graveyard_and_exile += 1;
@@ -2280,7 +2284,14 @@ impl TrackedState {
             self.board_features.take();
         }
         if to_zone == ZoneType::Battlefield || from_zone == Some(ZoneType::Battlefield) {
+            self.revisions.characteristics += 1;
             self.revisions.triggers += 1;
+        } else if from_zone == Some(ZoneType::Graveyard)
+            && !self.graveyard_triggers_absent.get()
+            && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
+        {
+            self.revisions.triggers += 1;
+            self.board_features.take();
         }
         assert!(
             self.state.zones.is_latest(object),
@@ -2294,6 +2305,7 @@ impl TrackedState {
             && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
         {
             self.graveyard_triggers_absent.set(false);
+            self.revisions.triggers += 1;
             self.board_features.take();
         }
         let arrival = self
@@ -2337,7 +2349,7 @@ impl TrackedState {
         self.graveyard_triggers_absent.set(false);
         self.revisions.characteristics += 1;
         self.revisions.mana_pools += 1;
-        self.revisions.tapped += 1;
+        self.revisions.tapped_and_combat += 1;
         self.revisions.triggers += 1;
         self.revisions.life += 1;
         self.revisions.speed_and_step += 1;

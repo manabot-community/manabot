@@ -851,8 +851,9 @@ impl DerivedCache {
         let state_changed = StateReads {
             hand: self.revisions.hand != revisions.hand,
             mana: self.revisions.mana_pools != revisions.mana_pools,
-            tapped: self.revisions.tapped != revisions.tapped,
+            tapped: self.revisions.tapped_and_combat != revisions.tapped_and_combat,
             life: self.revisions.life != revisions.life,
+            combat: self.revisions.tapped_and_combat != revisions.tapped_and_combat,
             speed: self.revisions.speed_and_step != revisions.speed_and_step,
             counters: self.revisions.counters != revisions.counters,
             step: self.revisions.speed_and_step != revisions.speed_and_step,
@@ -3979,6 +3980,158 @@ mod cache_tests {
     }
 
     #[test]
+    fn rollover_refreshes_only_turn_readers() {
+        use crate::state::ability::{PlayerQuantity, PlayerSelector};
+
+        let mut game = scan_fixture();
+        let active = game.active_player();
+        let next = game.next_player(active);
+        let soldier = game.create_token("token.soldier", next).unwrap();
+        let rollover = |game: &mut Game| {
+            let step = game.state.turn.current_step;
+            game.state.advance_step_from(step, &mut Default::default());
+            assert_eq!(game.active_player(), next);
+        };
+        let threshold = game.state.turn.own_turn_round(next.0) as i32 + 1;
+        for condition in [
+            Condition::YourTurn,
+            Condition::at_least(
+                EffectValue::Player {
+                    who: PlayerSelector::You,
+                    quantity: PlayerQuantity::TurnsTaken,
+                },
+                threshold,
+            ),
+        ] {
+            let mut fork = game.fork_unobserved();
+            grant_pt_static(&mut fork, soldier, StaticScope::This, Some(condition), 1);
+            assert_eq!(fork.characteristics(soldier).pt(), (2, 2));
+            let board = fork.layer_board();
+            fork.state.start_cleanup();
+            assert!(Arc::ptr_eq(&board, &fork.layer_board()));
+            rollover(&mut fork);
+            assert_eq!(fork.characteristics(soldier).pt(), (3, 3));
+        }
+        let board = game.layer_board();
+        let index = game.trigger_index();
+        game.state.start_cleanup();
+        rollover(&mut game);
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        assert!(Arc::ptr_eq(&index, &game.trigger_index()));
+    }
+
+    #[test]
+    fn graveyard_moves_refresh_only_listeners_and_graveyard_readers() {
+        use crate::state::ability::{Ability, TriggerCondition};
+
+        let mut game = opening_game();
+        game.keep_opening_hands();
+        let player = PlayerId(0);
+        let soldier = game.create_token("token.soldier", player).unwrap();
+        let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let mut fork = game.fork_unobserved();
+        grant_pt_static(
+            &mut fork,
+            soldier,
+            StaticScope::This,
+            Some(Condition::AnyGraveyardAtLeast { count: 1 }),
+            1,
+        );
+        assert_eq!(fork.characteristics(soldier).pt(), (2, 2));
+        let card = fork.move_object(top, ZoneType::Graveyard);
+        assert_eq!(fork.characteristics(soldier).pt(), (3, 3));
+        fork.move_object(card, ZoneType::Exile);
+        assert_eq!(fork.characteristics(soldier).pt(), (2, 2));
+
+        let board = game.layer_board();
+        let index = game.trigger_index();
+        let card = game.move_object(top, ZoneType::Graveyard);
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        assert!(Arc::ptr_eq(&index, &game.trigger_index()));
+        let card = game.move_object(card, ZoneType::Exile);
+        game.state[card].abilities = vec![Ability::Triggered {
+            condition: TriggerCondition::InGraveyard {
+                condition: Box::new(TriggerCondition::Draws {
+                    who: Actor::You,
+                    nth: None,
+                }),
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        }];
+        let board = game.layer_board();
+        let before = game.trigger_index();
+        let listener = game.move_object(card, ZoneType::Graveyard);
+        assert_ne!(before, game.trigger_index());
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        game.move_object(listener, ZoneType::Exile);
+        assert_eq!(before, game.trigger_index());
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+    }
+
+    #[test]
+    fn declarations_refresh_combat_readers_and_preserve_unrelated_boards() {
+        let mut game = scan_fixture();
+        let active = game.active_player();
+        let defender = game.next_player(active);
+        let attacker = game.create_token("token.soldier", active).unwrap();
+        let blocker = game.create_token("token.soldier", defender).unwrap();
+        game.state.clear_summoning_sickness(attacker);
+        game.state.begin_combat();
+        let attack = |game: &mut Game| {
+            game.declare_attacker(attacker, Some(AttackTarget::Player(defender)))
+                .unwrap();
+        };
+        for (id, condition) in [
+            (attacker, Condition::SourceAttacking),
+            (blocker, Condition::AttackingYou(CardPredicate::creature())),
+        ] {
+            let mut fork = game.fork_unobserved();
+            grant_pt_static(&mut fork, id, StaticScope::This, Some(condition), 1);
+            assert_eq!(fork.characteristics(id).pt(), (2, 2));
+            attack(&mut fork);
+            assert_eq!(fork.characteristics(id).pt(), (3, 3));
+            fork.remove_permanent_from_combat(attacker);
+            assert_eq!(fork.characteristics(id).pt(), (2, 2));
+        }
+        game.possible_trigger_kinds();
+        let board = game.layer_board();
+        let index = game.trigger_index();
+        let check = |game: &Game| {
+            assert!(game.state.board_features.get().is_some());
+            assert!(Arc::ptr_eq(&board, &game.layer_board()));
+            assert!(Arc::ptr_eq(&index, &game.trigger_index()));
+        };
+        attack(&mut game);
+        check(&game);
+        game.declare_blocker(blocker, Some(attacker)).unwrap();
+        check(&game);
+        game.state.clear_attacking();
+        game.state.finish_combat();
+        check(&game);
+    }
+
+    #[test]
+    fn keyword_grants_survive_draw_and_announcement() {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Gray Ogre".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 244, false);
+        game.keep_opening_hands();
+        let soldier = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        let object = game.permanent_object(soldier).unwrap();
+        game.state[object].statics.push(StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
+        ));
+        assert!(game.characteristics(soldier).keywords.has(Keyword::Flying));
+        let board = game.layer_board();
+        game.draw_cards(PlayerId(0), 1);
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        assert_cast_reuses_board(&mut game);
+    }
+
+    #[test]
     fn empty_combat_reuses_the_board_until_the_phase_changes() {
         use crate::flow::turn::PhaseKind;
 
@@ -4066,21 +4219,18 @@ mod cache_tests {
             1,
         );
         game.state.begin_combat();
-        game.state.permanents[attacker].as_mut().unwrap().attacking = true;
-        let combat = game.state.combat.as_mut().unwrap();
-        combat
-            .attack_targets
-            .push((attacker, Some(AttackTarget::Player(PlayerId(1)))));
-        combat.assign_blocker(blocker, attacker);
+        game.state.clear_summoning_sickness(attacker);
+        assert_eq!(game.characteristics(attacker).pt(), (2, 2));
+        game.declare_attacker(attacker, Some(AttackTarget::Player(PlayerId(1))))
+            .unwrap();
+        assert_eq!(game.characteristics(attacker).pt(), (3, 3));
+        assert_eq!(game.characteristics(blocker).pt(), (2, 2));
+        game.declare_blocker(blocker, Some(attacker)).unwrap();
         let board = game.layer_board();
         let mut fork = game.fork_unobserved();
         fork.state.clear_attacking();
         assert_eq!(fork.characteristics(attacker).pt(), (2, 2));
-        fork.state
-            .combat
-            .as_mut()
-            .unwrap()
-            .remove_from_combat(attacker);
+        fork.remove_permanent_from_combat(attacker);
         assert_eq!(fork.characteristics(blocker).pt(), (3, 3));
         fork.state.finish_combat();
         assert_eq!(fork.characteristics(blocker).pt(), (2, 2));
