@@ -1,134 +1,116 @@
 # Scene credit assignment when both casting and passing are legal
 
-**Recommendation: keep the standing default (`policy_lambda_clock="decision"`,
-$\lambda_\pi = 0.50$, $\lambda_V = 0.80$, global 75% quantile filter).** Across
-nine warm-Adam Scene (`w160l8-p4`, RMSNorm + SwiGLU, `ema=0.99`) forks trained
-for `+400` updates (`u400 -> u800`, ~21.5M transitions/arm) on closed-deck TLA
-trophy pools and scored locally at `$0` on M4 Max MLX BF16 (128 crossed deals /
-512 games per endpoint pair, `0` failed matches, `0` invalid legs), none of the
-seven alternative credit clocks, action-type stratification, or
-$\lambda_V = 0.95$ beat the standing control. Two arms tied `w160-control-a`
-head-to-head (`w160-segment-070` and `w160-strat`, both `50.00% ± 1.59 pp`),
-while uncoupled `own-turn-0.50` (`w160-round-raw`, `45.12%` H2H, `57.81%` vs
-`native-v4`) collapsed Main 2 casting to `11.2%` and longer critic traces
-(`w160-v095`, `46.88%` H2H) doubled value loss and doubled median pre-clip
-gradient norm. Total Colab G4 training cost was `~$2.94` (`$0.00` evaluation).
+**Keep the standing default.** We asked whether the Scene learner would get
+stronger if its policy advantages were traced over a whole turn or phase
+instead of decision by decision, if row selection were stratified by action
+type, or if the critic used a longer trace (value lambda 0.95 instead of 0.80).
+Nine forks of the same 400-update Scene parent trained 400 more updates each.
+None beat the unchanged control. The two best alternatives, phase-segment
+tracing and action-type stratification, tied it head-to-head at exactly 50%.
+Turn-length tracing that was also allowed to pick which rows to train on was
+clearly worse (45% head-to-head): the model nearly stopped casting in its
+second main phase. The longer critic trace doubled value loss and gradient norm
+and also lost ground. The screen cost about $2.94 of Colab training; scoring
+ran locally for free.
 
 ## Main results
 
-All nine arms forked from the same warm-Adam Scene `u400` anchor
-(`small_exit/anchor-u400@81002`, restoring raw weights, `ema_updates=400`, and
-Adam moments) at constant `u401` standing rates (`lr=1e-4`, `tau=0.01259`) with
-EMA export (`checkpoint_weights="ema"`). Every arm completed 400 updates with
-zero numerical incidents (`nonfinite = 0`, `rejected_steps = 0`,
-`skipped_steps = 0`).
+Each arm played 128 held-out TLA deals (512 games) at the u400 endpoint, both
+against the scripted `native-v4` opponent and head-to-head against
+`w160-control-a`. No match failed. `w160-control-b` is a second, unchanged
+control with a different seed; its distance from `control-a` is the noise
+floor.
 
-| Arm | Credit / selection / critic | `native-v4` u200 (64d) | `native-v4` u400 (128d) | H2H vs `control-a` u200 (64d) | H2H vs `control-a` u400 (128d) | u400 H2H 95% CI | Cost |
-| --- | --- | ---: | ---: | ---: | ---: | :---: | ---: |
-| **`w160-control-a`** | `decision-0.50`, $\lambda_V=0.80$ (seed 67901) | 58.20% | **67.19% ± 1.88 pp** | — | — | — | ~$0.27 |
-| **`w160-segment-070`** | `phase-segment-0.70`, decoupled `dec-0.50`, scale `0.6196` | 53.91% | 65.62% ± 1.66 pp | 51.95% ± 2.51 pp | **50.00% ± 1.59 pp** | `[46.88, 53.12]` | ~$0.28 |
-| **`w160-control-b`** (A/A) | `decision-0.50`, $\lambda_V=0.80$ (seed 67902) | 58.59% | 64.84% ± 1.97 pp | 49.61% ± 2.46 pp | 48.24% ± 1.57 pp | `[45.16, 51.33]` | ~$0.26 |
-| **`w160-strat`** | `decision-0.50`, `filter_stratify="action_type"` | 53.12% | 64.65% ± 1.74 pp | 49.22% ± 2.23 pp | **50.00% ± 1.59 pp** | `[46.88, 53.12]` | ~$0.37 |
-| **`w160-round-010`** | `own-turn-0.10`, decoupled `dec-0.50`, scale `0.5783` | 57.03% | 64.06% ± 1.81 pp | 46.88% ± 2.39 pp | 49.80% ± 1.74 pp | `[46.39, 53.22]` | ~$0.37 |
-| **`w160-round-000`** | `own-turn-0.00`, decoupled `dec-0.50`, scale `0.5899` | 58.20% | 60.35% ± 1.91 pp | 48.83% ± 2.45 pp | 49.61% ± 1.84 pp | `[46.00, 53.21]` | ~$0.35 |
-| **`w160-round-fixed`** | `own-turn-0.50`, decoupled `dec-0.50`, scale `0.4731` | 56.64% | 61.91% ± 1.88 pp | 49.22% ± 2.61 pp | 47.85% ± 1.66 pp | `[44.59, 51.11]` | ~$0.30 |
-| **`w160-v095`** | `decision-0.50`, $\lambda_V = 0.95$ | 53.12% | 62.11% ± 1.96 pp | 48.05% ± 2.63 pp | 46.88% ± 1.66 pp | `[43.61, 50.14]` | ~$0.37 |
-| **`w160-round-raw`** | `own-turn-0.50` (**uncoupled selection**, scale `1.0`) | 49.22% | **57.81% ± 1.83 pp** | 46.88% ± 2.52 pp | **45.12% ± 1.78 pp** | **`[41.63, 48.60]`** | ~$0.31 |
+| Arm | What changed | vs `native-v4` | H2H vs `control-a` | H2H 95% CI |
+| --- | --- | ---: | ---: | :---: |
+| **`control-a`** | nothing (decision clock, policy lambda 0.50, value lambda 0.80) | **67.2%** | — | — |
+| `control-b` (A/A) | nothing, second seed | 64.8% | 48.2% | [45.2, 51.3] |
+| `segment-070` | phase-segment trace 0.70, selection on decision clock | 65.6% | 50.0% | [46.9, 53.1] |
+| `strat` | quantile filter stratified by action type | 64.6% | 50.0% | [46.9, 53.1] |
+| `round-010` | own-turn trace 0.10, selection on decision clock | 64.1% | 49.8% | [46.4, 53.2] |
+| `round-000` | own-turn trace 0.00, selection on decision clock | 60.4% | 49.6% | [46.0, 53.2] |
+| `round-fixed` | own-turn trace 0.50, selection on decision clock | 61.9% | 47.9% | [44.6, 51.1] |
+| `v095` | value lambda 0.95 | 62.1% | 46.9% | [43.6, 50.1] |
+| **`round-raw`** | own-turn trace 0.50 also drives row selection | **57.8%** | **45.1%** | **[41.6, 48.6]** |
 
-Key readouts from the 128-deal endpoint:
+Arm names drop the `w160-` prefix used in run names. Per-arm standard errors
+against `native-v4` are about ±1.9 pp; the u200 midpoint (64 deals) and
+per-arm cost (~$0.26–0.37) are in the appendix table below.
 
-- **Controls lead against `native-v4`** (`67.19%` and `64.84%`, mean `66.02%`),
-  with an empirical A/A H2H spread of `48.24% ± 1.57 pp` (`[45.16, 51.33]`).
-- **`w160-segment-070` and `w160-strat` tie `w160-control-a` head-to-head**
-  (`50.00% ± 1.59 pp` each) and sit just below the control mean against
-  `native-v4` (`65.62%` and `64.65%`). Neither justifies adding extra
-  hyperparameters (`selection_lambda`, offline `advantage_scale` calibration,
-  or stratified quantiles).
-- **All `own-turn` variants trail the controls:** `w160-round-010` (`49.80%`
-  H2H, `64.06%` vs `native-v4`) and `w160-round-000` (`49.61%`, `60.35%`) fade
-  against `native-v4`, `w160-round-fixed` (`47.85%`, `61.91%`) trails despite
-  winning the offline MSE probe, and uncoupled `w160-round-raw` (`45.12%`,
-  `57.81%`) is significantly worse (`95% CI` strictly below `50%`).
-- **Longer critic trace (`w160-v095`, $\lambda_V = 0.95$) regresses**
-  (`46.88% ± 1.66 pp` H2H, `62.11%` vs `native-v4`, `−3.91 pp` vs control mean).
+What the table says:
 
-## How gameplay and cast timing changed
+- **The controls lead.** The two unchanged seeds scored 67.2% and 64.8%
+  against `native-v4`, and the A/A head-to-head landed at 48.2%: anything
+  within about ±3 pp of 50% is noise at this sample size.
+- **Phase-segment tracing and stratification tie.** Both scored exactly 50.0%
+  head-to-head and sat just under the control mean against `native-v4`. Each
+  adds a knob (a separate selection clock with an offline-calibrated advantage
+  scale, or per-type quantiles) without buying strength.
+- **Every own-turn variant trails,** and the one that also let the long trace
+  choose training rows (`round-raw`) is the only arm whose interval sits wholly
+  below 50%.
+- **The longer critic trace regresses** by about 4 pp against `native-v4`
+  relative to the control mean.
 
-Before training, the offline causal branch probe on Scene `u400` showed that
-the anchor **under-cast in Main 2** (`+6.25 pp ± 2.08 pp` win-rate gain from
-forcing a cast over a pass in Main 2), while Main 1 (`−1.41 ± 1.75 pp`) and
-Opponent turn (`+1.09 ± 1.60 pp`) were near parity. That is the opposite of the
-v11 champion's error (which over-cast on the opponent's turn by `−4.53 ± 1.48 pp`).
+## How play changed
 
-Over the next 400 updates, the controls and every decoupled/stratified fork
-corrected that Main 2 deficit on their own — whereas uncoupled
-`w160-round-raw` went in the opposite direction:
+Before training, a causal probe on the parent (force a cast vs force a pass
+from the same position, then play both out) found it **under-cast in its second
+main phase**: casting there was worth +6.3 ± 2.1 pp of win rate, while Main 1
+and the opponent's turn were near even. Over the next 400 updates the controls
+and every decoupled or stratified fork fixed that on their own. `round-raw` went
+the other way:
 
-| Arm (u400) | Live M1 cast | Live M2 cast | Live Opp cast | Fixed-parent $\Delta P(\text{cast})$ M1 / M2 / Opp | Fixed-parent KL M1 / M2 / Opp | Chump atk / blk |
-| --- | ---: | ---: | ---: | :---: | :---: | :---: |
-| `w160-control-a` | 51.3% | 43.3% | 10.5% | −1.17 / +6.69 / +6.35 pp | 0.211 / 0.289 / 0.408 | 5.0% / 22.0% |
-| `w160-segment-070` | 50.0% | 47.4% | 10.0% | −2.59 / +3.32 / +0.71 pp | 0.257 / 0.156 / 0.263 | 6.0% / 23.5% |
-| `w160-control-b` | 49.5% | 57.2% | 11.6% | −3.55 / +6.62 / +4.63 pp | 0.278 / 0.295 / 0.419 | 5.9% / 26.7% |
-| `w160-strat` | 50.4% | 55.5% | 11.9% | −1.75 / +5.85 / +8.07 pp | 0.207 / 0.244 / 0.431 | 5.5% / 23.2% |
-| `w160-round-010` | 49.9% | 58.7% | 13.4% | −2.85 / +8.38 / +5.68 pp | 0.231 / 0.292 / 0.360 | 5.3% / 25.3% |
-| `w160-round-000` | 49.0% | 53.2% | 11.1% | −3.82 / +5.24 / +1.66 pp | 0.230 / 0.185 / 0.286 | 5.9% / 28.4% |
-| `w160-round-fixed` | 50.7% | 58.8% | 11.2% | −2.14 / +8.55 / +5.45 pp | 0.227 / 0.389 / 0.426 | 6.1% / 25.6% |
-| `w160-v095` | 51.3% | 51.9% | 12.6% | −0.89 / +6.39 / +3.61 pp | 0.155 / 0.199 / 0.237 | 6.0% / 24.7% |
-| **`w160-round-raw`** | **55.8%** | **11.2%** | 11.2% | **+2.03 / +0.14 / −3.20 pp** | 0.153 / 0.062 / 0.283 | **7.7% / 30.3%** |
+| Arm (u400) | Cast when able: Main 1 | Main 2 | Opp. turn | Chump attacks | Chump blocks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `control-a` | 51.3% | 43.3% | 10.5% | 5.0% | 22.0% |
+| `control-b` | 49.5% | 57.2% | 11.6% | 5.9% | 26.7% |
+| `segment-070` | 50.0% | 47.4% | 10.0% | 6.0% | 23.5% |
+| `strat` | 50.4% | 55.5% | 11.9% | 5.5% | 23.2% |
+| `round-010` | 49.9% | 58.7% | 13.4% | 5.3% | 25.3% |
+| `round-000` | 49.0% | 53.2% | 11.1% | 5.9% | 28.4% |
+| `round-fixed` | 50.7% | 58.8% | 11.2% | 6.1% | 25.6% |
+| `v095` | 51.3% | 51.9% | 12.6% | 6.0% | 24.7% |
+| **`round-raw`** | **55.8%** | **11.2%** | 11.2% | **7.7%** | **30.3%** |
 
-- **Main 2 collapse in `w160-round-raw`:** While controls and decoupled forks
-  shifted fixed-parent Main 2 cast probability up by `+3.3 to +8.6 pp` (and
-  live Main 2 cast-when-able to `43–59%`), `w160-round-raw` left Main 2 cast
-  probability flat (`+0.14 pp`), collapsed live Main 2 cast-when-able to
-  **`11.2%`**, pushed more spells prematurely into Main 1 (`55.8%`,
-  `+2.03 pp`), cut opponent-turn casts (`−3.20 pp`), and committed noticeably
-  more chump attacks (`7.7%`) and chump blocks (`30.3%`, per committed block).
-- **Clean combat and mana efficiency in controls:** `w160-control-a` had the
-  lowest chump attack (`5.0%`) and chump block (`22.0%`) rates of all nine arms
-  while maintaining strong early/mid/late mana utilization
-  (`56.0% / 81.8% / 69.2%`).
+`round-raw` dumped spells into Main 1, almost never held a spell for Main 2,
+and chump-attacked and chump-blocked more than any other arm. On fixed parent
+positions its Main 2 cast probability barely moved (+0.1 pp) while every other
+arm's rose 3–9 pp. `control-a` had the cleanest combat of the nine. Per-phase
+fork-to-parent KL and cast-probability deltas are in the report's charts.
 
-## Why things worked or didn't
+## Why
 
-Final-50-update (`u351–u400`) training telemetry from R2 explains all three
-effects:
+Training telemetry over the last 50 updates (u351–u400):
 
-| Arm (u351–u400) | `value_loss` | `entropy` | `collection_kl` | `actor_adv_abs` | `grad_norm` med (mean) | `clip_frac` | M1 pass retention | M1 pass `adv_mean` |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `w160-control-a` | 0.0707 | 0.3368 | 0.0135 | 0.1493 | 1.625 (2.938) | 0.0717 | 19.4% | −0.0033 |
-| `w160-control-b` | 0.0759 | 0.3302 | 0.0158 | 0.1605 | 1.582 (2.228) | 0.0814 | 16.6% | −0.0018 |
-| `w160-segment-070` | 0.0608 | 0.3085 | 0.0122 | 0.1629 | 1.826 (2.666) | 0.0701 | 18.2% | +0.0064 |
-| `w160-strat` | 0.0718 | 0.3303 | 0.0129 | 0.1516 | 1.945 (2.664) | 0.0749 | 23.8% | −0.0012 |
-| `w160-round-010` | 0.0614 | 0.3342 | 0.0104 | 0.1560 | 1.345 (2.216) | 0.0587 | 20.7% | +0.0114 |
-| `w160-round-000` | 0.0567 | 0.3101 | 0.0086 | 0.1565 | 1.610 (1.914) | 0.0627 | 21.6% | +0.0096 |
-| `w160-round-fixed` | 0.0712 | 0.3429 | 0.0097 | 0.1659 | 1.756 (2.616) | 0.0636 | 19.8% | +0.0151 |
-| **`w160-v095`** | **0.1465** | 0.3191 | 0.0124 | 0.1640 | **3.141 (3.764)** | 0.0744 | 17.0% | −0.0027 |
-| **`w160-round-raw`** | 0.0488 | 0.3133 | 0.0098 | **0.5004** | 1.917 (2.613) | 0.0459 | **27.3%** | **+0.0457** |
+| Arm | Value loss | Mean abs. actor advantage | Median grad norm | Main 1 pass rows kept |
+| --- | ---: | ---: | ---: | ---: |
+| `control-a` | 0.071 | 0.149 | 1.63 | 19.4% |
+| `control-b` | 0.076 | 0.161 | 1.58 | 16.6% |
+| `segment-070` | 0.061 | 0.163 | 1.83 | 18.2% |
+| `strat` | 0.072 | 0.152 | 1.95 | 23.8% |
+| `round-010` | 0.061 | 0.156 | 1.35 | 20.7% |
+| `round-000` | 0.057 | 0.157 | 1.61 | 21.6% |
+| `round-fixed` | 0.071 | 0.166 | 1.76 | 19.8% |
+| **`v095`** | **0.147** | 0.164 | **3.14** | 17.0% |
+| **`round-raw`** | 0.049 | **0.500** | 1.92 | **27.3%** |
 
-1. **The selection confound is real and large (`round-raw` vs `round-fixed`).**
-   Our Scene `advantage_scale` calibration matched `actor_advantage_abs_mean`
-   across all decoupled arms (`0.152–0.166` vs `0.149–0.161` for controls). By
-   contrast, letting unscaled `own-turn-0.50` drive row selection in
-   `w160-round-raw` inflated `actor_advantage_abs_mean` to `0.5004`, boosted
-   Main 1 pass retention to `27.3%` (with `+0.0457` mean advantage), and
-   starved the learner of Main 2 tactical cast rows — costing `−2.73 pp` H2H
-   and `−4.10 pp` vs `native-v4` relative to `w160-round-fixed` alone.
-2. **Offline trace MSE does not predict online damped-RL strength.** On the
-   frozen `u400` checkpoint, `own-turn-0.50` cut branch-probe MSE by `27.8%`
-   (`0.1008` vs `0.1396`) and lifted sign agreement by `+14.2 pp` (`50.0%` vs
-   `35.8%`). Online, however, `own-turn-0.50` has `6.5×` higher trace variance
-   (`0.0369` vs `0.0057`) across long rounds (row-weighted mean `19.5`
-   decisions/round) and drove the largest Main 2 policy KL (`0.389`) without
-   beating control (`47.85%` H2H, `61.91%` vs `native-v4`). As the Scene critic
-   keeps improving from `u400 -> u800`, `decision-0.50`'s low-variance critic
-   bootstrapping wins out over lower-bias, higher-variance multi-decision
-   traces.
-3. **$\lambda_V = 0.95$ destabilizes the shared trunk's gradient budget.**
-   Pushing `value_lambda` from `0.80` to `0.95` doubled `value_loss` (`0.1465`
-   vs `0.0707–0.0759`) and roughly doubled median pre-clip gradient norm
-   (`3.141` vs `1.582–1.625`, mean `3.764` vs `2.228–2.938`) against the fixed
-   `max_grad_norm = 0.267`, crowding out actor updates and costing `−3.91 pp`
-   vs control mean against `native-v4`.
+1. **Letting a long trace pick training rows breaks the filter.** The
+   decoupled arms rescale their advantages to match the control's spread, and
+   their mean absolute advantage lands with the controls (0.15–0.17).
+   `round-raw` skips that step: its advantages run 3× larger, its quantile
+   filter keeps more Main 1 passes (27% vs ~19%, with positive mean advantage),
+   and it starves the learner of the Main 2 casts it needed. Same trace,
+   selection changed: −2.7 pp head-to-head and −4.1 pp against `native-v4`
+   relative to `round-fixed`.
+2. **Lower offline error did not mean stronger play.** On the frozen parent,
+   own-turn 0.50 cut trace error against the branch-probe ground truth by 28%
+   and agreed on sign more often (50% vs 36%). Online it carries 6.5× the
+   variance over rounds averaging ~20 decisions, and as the critic keeps
+   improving the decision clock's low-variance bootstrap wins.
+3. **Value lambda 0.95 crowds the shared trunk.** It doubled value loss and
+   median pre-clip gradient norm against a fixed clip of 0.267, leaving less of
+   each step for the policy.
 
 ## Recommendation and revisit triggers
 
@@ -144,7 +126,7 @@ effects:
   branch probe at late training (`>= u2000`), or if critic-trunk separation
   removes the gradient-norm competition that hurt `value_lambda=0.95`.
 
-## Scene offline probe (2026-12-12, `small_exit/anchor-u400@81002` raw)
+## Offline probe before training
 
 Before queuing the nine warm-Adam forks, both offline probes ran locally on M4
 Max MPS (`float32`, seed `67901`) against the Scene `u400` raw collection
@@ -160,14 +142,14 @@ policy (`00000400-raw.safetensors`, matching self-play collection weights):
 - **Filter replay (20,814 complete-game rows across 2,058 rounds, mean round
   size `10.11` / row-weighted `19.50`):**
 
-| Trace | `adv_std` | `advantage_scale` | MSE | `bias^2` | Var | Sign agree | Global pass / cast retention | Pass timing (M1 / M2 / Opp) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :---: |
-| `decision-0.50` (control) | 0.1079 | 1.0000 | 0.1396 | 0.1339 | 0.0057 | 35.8% | 18.8% / 42.7% | 17.8% / 14.0% / 22.9% |
-| `own-turn-0.00` | 0.2720 | 0.5899 | 0.1205 | 0.0987 | 0.0218 | 46.7% | 25.0% / 26.8% | 34.4% / 26.0% / 10.3% |
-| `own-turn-0.10` | 0.2775 | 0.5783 | 0.1160 | 0.0937 | 0.0223 | 47.5% | 25.0% / 26.7% | 34.2% / 25.8% / 10.3% |
-| `own-turn-0.50` | 0.3422 | 0.4731 | **0.1008** | **0.0639** | 0.0369 | **50.0%** | 26.0% / 25.2% | 32.0% / 27.6% / 16.5% |
-| `phase-segment-0.70` | 0.2430 | 0.6196 | 0.1131 | 0.0893 | 0.0238 | 44.2% | 25.6% / 24.2% | 19.8% / 26.6% / 29.1% |
-| `action_type` stratify (`dec-0.50`) | 0.1079 | 1.0000 | — | — | — | — | 25.0% / 25.0% | 26.3% / 21.5% / 25.3% |
+| Trace | Advantage scale | MSE | Variance | Sign agree | Pass rows kept |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| decision 0.50 (control) | 1.000 | 0.140 | 0.006 | 35.8% | 18.8% |
+| own-turn 0.00 | 0.590 | 0.121 | 0.022 | 46.7% | 25.0% |
+| own-turn 0.10 | 0.578 | 0.116 | 0.022 | 47.5% | 25.0% |
+| own-turn 0.50 | 0.473 | **0.101** | 0.037 | **50.0%** | 26.0% |
+| phase-segment 0.70 | 0.620 | 0.113 | 0.024 | 44.2% | 25.6% |
+| action-type stratify | 1.000 | — | — | — | 25.0% |
 
 ## Study design and operational notes
 
@@ -215,7 +197,26 @@ policy (`00000400-raw.safetensors`, matching self-play collection weights):
     `tla-w160-*` eval folders were independently re-audited with 100% deal
     coverage and zero failures.
 
-## Historical v11 offline probe context (2026-12-03, MTG-572)
+## Appendix: midpoint scores and cost
+
+| Arm | vs `native-v4` u200 (64d) | vs `native-v4` u400 (128d) | H2H u200 (64d) | H2H u400 (128d) | Cost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `control-a` | 58.2% | 67.2% ± 1.9 | — | — | ~$0.27 |
+| `control-b` | 58.6% | 64.8% ± 2.0 | 49.6% ± 2.5 | 48.2% ± 1.6 | ~$0.26 |
+| `segment-070` | 53.9% | 65.6% ± 1.7 | 52.0% ± 2.5 | 50.0% ± 1.6 | ~$0.28 |
+| `strat` | 53.1% | 64.6% ± 1.7 | 49.2% ± 2.2 | 50.0% ± 1.6 | ~$0.37 |
+| `round-010` | 57.0% | 64.1% ± 1.8 | 46.9% ± 2.4 | 49.8% ± 1.7 | ~$0.37 |
+| `round-000` | 58.2% | 60.4% ± 1.9 | 48.8% ± 2.5 | 49.6% ± 1.8 | ~$0.35 |
+| `round-fixed` | 56.6% | 61.9% ± 1.9 | 49.2% ± 2.6 | 47.9% ± 1.7 | ~$0.30 |
+| `v095` | 53.1% | 62.1% ± 2.0 | 48.1% ± 2.6 | 46.9% ± 1.7 | ~$0.37 |
+| `round-raw` | 49.2% | 57.8% ± 1.8 | 46.9% ± 2.5 | 45.1% ± 1.8 | ~$0.31 |
+
+All nine arms forked from `small_exit/anchor-u400@81002`, restoring raw
+weights, EMA state and Adam moments, at constant standing rates
+(`lr=1e-4`, `tau=0.01259`) with EMA checkpoint export. Every arm completed 400
+updates with no nonfinite, rejected or skipped steps.
+
+## Earlier v11 probe
 
 An earlier offline probe of the v11 TLA/FDN champion (`w384l8@65501`, raw u400)
 motivated the 9-arm design: forcing a cast on the opponent's turn scored

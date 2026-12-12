@@ -682,6 +682,7 @@ def report() -> Report:
     lead = Curve(
         title=f"TLA held-out score against {HEURISTIC}",
         matches=heuristic,
+        score=Score(table="plays", value="score", reference=0.5, range=(0.4, 0.75)),
         caption=(
             "All nine forks from the same u400 parent, scored on held-out TLA "
             "deals against native-v4. The two unchanged controls give the "
@@ -733,12 +734,12 @@ def report() -> Report:
     return Report(
         title="Scene credit-assignment clocks and row selection",
         summary=(
-            "Nine warm-Adam Scene (w160l8-p4 RMSNorm+SwiGLU) forks from a u400 "
-            "parent on TLA (~$2.94 on Colab G4, $0 local MLX eval): keep the "
-            "standing decision-0.50 / value_lambda=0.80 default. Phase-segment-0.70 "
-            "and action-type stratification tied control H2H (50.00% ± 1.59 pp), "
-            "while uncoupled own-turn-0.50 regressed to 45.12% (Main 2 casting "
-            "collapsed to 11.2%) and value_lambda=0.95 regressed to 46.88%."
+            "Nine forks of one 400-update Scene parent tested turn- and "
+            "phase-length credit traces, action-type row selection and a longer "
+            "critic trace on TLA. None beat the unchanged control: the best tied "
+            "it head-to-head at 50%, and letting a turn-length trace pick training "
+            "rows lost (45%) by nearly abandoning second-main-phase casts. Keep "
+            "the decision-clock default. About $2.94 of Colab training."
         ),
         tier="experiment",
         verdict="rejected",
