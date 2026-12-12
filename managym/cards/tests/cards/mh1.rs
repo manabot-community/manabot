@@ -708,6 +708,335 @@ fn winds_of_abandon_overload_with_no_creatures_searches_nothing() {
     assert_eq!(self::library(&s, 1), library);
 }
 
+/// CR 702.88a, 608.2g: Ephemerate cast from hand is exiled as it resolves;
+/// at its owner's next upkeep the trigger casts it free, and the copy cast
+/// from exile goes to the graveyard instead of rebounding again.
+#[test]
+fn ephemerate_rebounds_once_then_goes_to_the_graveyard() {
+    let mut s = five_color_setup(&["Ephemerate", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+}
+
+/// Rebound checks the spell's abilities after its instructions finish. A
+/// spell returning the source of its own grant loses rebound before that check.
+#[test]
+fn granted_rebound_depends_on_the_source_still_functioning_at_resolution() {
+    use managym::state::card::{Keyword, Keywords, StaticAbility, StaticKeywordGrant, StaticScope};
+
+    for return_source in [false, true] {
+        let mut s = five_color_setup(&["Unsummon", "Gray Ogre", "Craw Wurm"]);
+        let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let other = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let object = crate::support::inspect::permanent(&s, source).object;
+        s.game_mut().state[object]
+            .statics
+            .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::SpellsYouControl(Default::default()),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Rebound]),
+            }));
+        s.set_player_mana_pool(0, "U");
+        let spell = cast(&mut s, "Unsummon");
+        assert!(s.choose_target(Target::Permanent(if return_source {
+            source
+        } else {
+            other
+        })));
+        settle(&mut s);
+        let expected = if return_source {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Exile
+        };
+        assert_eq!(zone_of(&s, spell), Some(expected));
+    }
+}
+
+#[test]
+fn rebound_granted_to_the_spell_by_spent_mana_or_a_continuous_effect() {
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::{Affected, EffectDuration, Modification},
+        mana::{ManaClass, SpendEffect},
+    };
+
+    for from_mana in [false, true] {
+        let mut s = five_color_setup(&["Lightning Bolt"]);
+        if from_mana {
+            let class = ManaClass {
+                effect: Some(SpendEffect::SpellGainsKeyword {
+                    spell: Default::default(),
+                    keyword: Keyword::Rebound,
+                }),
+                ..Default::default()
+            };
+            s.game_mut().state.players[0].mana_pool =
+                Mana::of_class(class, [0, 0, 0, 1, 0, 0]).into();
+        } else {
+            s.set_player_mana_pool(0, "R");
+        }
+        let bolt = cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        if !from_mana {
+            let object = now(&s, bolt);
+            s.game_mut().apply_continuous(
+                None,
+                PlayerId(0),
+                [Affected::Object(object)],
+                Modification::AddKeywords(Keywords::of(&[Keyword::Rebound])),
+                EffectDuration::EndOfTurn,
+            );
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    }
+}
+
+/// CR 702.88a, 608.2g: the rebound cast is optional; declining leaves the
+/// card in exile and nothing triggers at later upkeeps.
+#[test]
+fn ephemerate_rebound_decline_leaves_it_exiled() {
+    let mut s = five_color_setup(&["Ephemerate", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Exile));
+}
+
+/// CR 608.2b, 702.88a: Ephemerate whose only target is gone does not
+/// resolve; it goes to the graveyard and never rebounds (XMage ReboundTest).
+#[test]
+fn ephemerate_with_its_target_removed_fizzles_without_rebounding() {
+    let mut s = five_color_setup(&["Ephemerate", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    s.force_card_in_hand(1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    let bolt = find_owned_card(&s, 1, "Lightning Bolt");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    choose(&mut s, casts(bolt));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+}
+
+/// CR 702.88a, 608.2g: a countered Ephemerate never resolves, so it does
+/// not rebound; it goes to the graveyard and nothing triggers at upkeep.
+#[test]
+fn countered_ephemerate_goes_to_the_graveyard_without_rebounding() {
+    let mut s = five_color_setup(&["Ephemerate", "Counterspell", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    s.force_card_in_hand(1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    let counterspell = find_owned_card(&s, 1, "Counterspell");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    choose(&mut s, casts(counterspell));
+    assert!(s.choose_target(Target::StackSpell(now(&s, ephemerate))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
+}
+
+/// CR 702.88a: rebound only applies to a spell cast from its owner's hand.
+/// Ephemerate exiled by an opponent's Dauthi Voidwalker and then cast from
+/// exile resolves to the graveyard and arms no upkeep trigger.
+#[test]
+fn ephemerate_cast_from_exile_does_not_rebound() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{cast_card, castable},
+    };
+    let mut s = five_color_setup(&["Ephemerate", "Gray Ogre", "Dauthi Voidwalker"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+    clear_summoning_sickness(&mut s, walker);
+    s.set_player_mana_pool(0, "W");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    // Mode 1 is the replacement that leaves a void counter (asserted below).
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    settle(&mut s);
+    let card = now(&s, ephemerate);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(
+        s.game()
+            .state
+            .object_counters
+            .get(&card)
+            .map_or(0, |c| c.get(managym::state::permanent::CounterKind::Void)),
+        1
+    );
+    let their_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "B");
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(their_ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ephemerate)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+}
+
+/// CR 616.1, 702.88a: an opponent's Dauthi Voidwalker and rebound both
+/// replace Ephemerate leaving the stack; the owner picks which applies.
+/// Choosing Dauthi's exile (void counter, no rebound) arms no upkeep trigger.
+#[test]
+fn ephemerate_with_competing_dauthi_replacement_follows_the_chosen_one() {
+    use managym::state::permanent::CounterKind;
+    let run = |mode: usize| {
+        let mut s = five_color_setup(&["Ephemerate", "Gray Ogre", "Dauthi Voidwalker"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+        s.set_player_mana_pool(0, "W");
+        let ephemerate = cast(&mut s, "Ephemerate");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+        settle(&mut s);
+        let voids = s
+            .game()
+            .state
+            .object_counters
+            .get(&now(&s, ephemerate))
+            .map_or(0, |c| c.get(CounterKind::Void));
+        let zone = zone_of(&s, ephemerate);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        let rebound_offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. }));
+        (zone, voids, rebound_offered)
+    };
+    let outcomes = [run(0), run(1)];
+    let dauthi = outcomes
+        .iter()
+        .find(|o| o.1 == 1)
+        .expect("one mode is Dauthi's");
+    let rebound = outcomes
+        .iter()
+        .find(|o| o.1 == 0)
+        .expect("one mode is rebound");
+    assert_eq!(dauthi.0, Some(ZoneType::Exile));
+    assert!(!dauthi.2, "Dauthi's exile arms no rebound: {outcomes:?}");
+    assert_eq!(rebound.0, Some(ZoneType::Exile));
+    assert!(
+        rebound.2,
+        "rebound's exile offers the upkeep cast: {outcomes:?}"
+    );
+}
+
+/// Force of Vigor: free by exiling a green card only on an opponent's turn;
+/// destroys up to two artifacts and/or enchantments.
+#[test]
+fn force_of_vigor_pitches_a_green_card_on_the_opponents_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{choose, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Force of Vigor",
+        "Llanowar Elves",
+        "Sol Ring",
+        "Privileged Position",
+    ]);
+    let vigor = force_new_card_in_hand(&mut s, 0, "Force of Vigor");
+    force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(1, "Privileged Position");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !crate::support::inspect::can_cast(&s, vigor),
+        "not free on your own turn"
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(crate::support::inspect::can_cast(&s, vigor));
+    crate::support::play::cast_card(&mut s, vigor);
+    let artifact = s.battlefield_permanents_named(1, "Privileged Position")[0];
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(artifact)));
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "the pitched green card");
+    assert!(s
+        .battlefield_permanents_named(1, "Privileged Position")
+        .is_empty());
+}
+
 /// Ranger-Captain tutors a creature with mana value 1 or less; sacrificing it
 /// stops opponents casting noncreature spells this turn.
 #[test]

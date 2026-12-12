@@ -185,6 +185,7 @@ impl BoardArithmeticProfile {
             | HexproofFrom(_)
             | AbilitiesCantTarget(_)
             | Protection(_)
+            | Landwalk(_)
             | SpellsCantBeCountered(_)
             | PlayPermission(_)
             | CastSpellsAsThoughFlash { .. }
@@ -334,6 +335,7 @@ impl BoardArithmeticProfile {
             | SpellCost(_)
             | NextSpellCost(_)
             | NextSpellFree(_)
+            | NextSpellHasStorm(_)
             | CreatureRule(_)
             | BlockRestriction(_)
             | CantCast(_)

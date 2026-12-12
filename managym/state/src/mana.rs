@@ -908,6 +908,7 @@ impl SpellSnapshot {
     fn matches(&self, predicate: &CardPredicate, x: u8, added_colors: u8) -> bool {
         let spell = &*self.0;
         predicate.matches_printing_with_source(
+            |_| false,
             spell,
             ObjectKind::Card,
             spell

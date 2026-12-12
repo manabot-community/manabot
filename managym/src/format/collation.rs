@@ -535,7 +535,10 @@ mod tests {
     fn sets_lists_only_sets_that_open() {
         assert_eq!(
             BoosterCollation::sets(),
-            ["dft", "ecl", "eoe", "fdn", "fin", "fra", "hob", "sos", "tdm", "tla", "tmt", "vow"]
+            [
+                "dft", "ecl", "eoe", "fdn", "fin", "fra", "hob", "msh", "sos", "tdm", "tla", "tmt",
+                "vow"
+            ]
         );
     }
 
@@ -550,12 +553,12 @@ mod tests {
                 .iter()
                 .all(|(name, n)| pool.cards()[name.as_str()] == *n));
         }
-        assert_eq!(pack_names("msh", true, 1, 2).unwrap().len(), 2);
+        assert_eq!(pack_names("spm", true, 1, 2).unwrap().len(), 2);
     }
 
     #[test]
     fn incomplete_and_unknown_sets_are_rejected() {
-        let error = BoosterCollation::of_set("msh", true)
+        let error = BoosterCollation::of_set("spm", true)
             .unwrap_err()
             .to_string();
         assert!(error.contains("without a definition"), "{error}");
@@ -564,7 +567,7 @@ mod tests {
 
     #[test]
     fn complete_sets_open_pools_a_limited_deck_can_use() {
-        for set in ["fdn", "tla", "fra", "vow", "hob"] {
+        for set in ["fdn", "tla", "fra", "vow", "hob", "msh"] {
             let booster = BoosterCollation::of_set(set, true).unwrap();
             let packs = booster.open_packs(7, 24).unwrap();
             assert!(packs
