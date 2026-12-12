@@ -1,3 +1,5 @@
+Read when the change touches engine rules, choices, payments, or replay.
+
 # Engine QA guide
 
 ## Debug validation and native builds
@@ -18,6 +20,12 @@
 - To reach one interaction on a live board, `Env.edit_game_state` places the
   permanents; pick offers by `capture_text_decision(env).actions[i].description`
   (`Env` action descriptions are `None` for printed abilities).
+- For payment QA from a fresh deal, reset `managym.Env(seed=…)` with a
+  `GameSetup` and play the offered commands until the payment appears.
+  Use `submit_response` with two external seats. With a built-in heuristic
+  opponent, use `Env.step(index)` to advance its turns. For a cold resume,
+  write `Env.snapshot().to_replay_json()` under `.runs/` and reopen via
+  `GameSnapshot.from_replay_json(...).restore()` before submitting the payment.
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render
   `manabot.semantic.text_observation.capture_text_decision` at every decision:
