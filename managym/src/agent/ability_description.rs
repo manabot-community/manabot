@@ -2343,9 +2343,15 @@ fn describe_selector(
             of,
             predicate,
             in_zone,
+            owned_by,
         } => format!(
-            "{}{} among {}{}",
+            "{}{}{} among {}{}",
             if collection { "" } else { "all " },
+            match owned_by {
+                Actor::You => "your ",
+                Actor::Opponent => "opponent's ",
+                Actor::AnyPlayer => "",
+            },
             predicate_description(predicate, if collection { "cards" } else { "card" }),
             describe_selector(triggering, of, collection),
             in_zone.map_or_else(String::new, |zone| format!(

@@ -754,7 +754,15 @@ impl ExecutionNote for EventBinding {
             } => format!("the damage dealt, for clause {}", clause + 1),
             EventBinding::Deaths => "the deaths".into(),
             EventBinding::Combat => "combat".into(),
-            EventBinding::Shuffle { player } => format!("{} shuffles", player.note()),
+            EventBinding::Shuffle { players } => format!(
+                "{} shuffle{}",
+                players
+                    .iter()
+                    .map(|player| player.note())
+                    .collect::<Vec<_>>()
+                    .join(" and "),
+                if players.len() == 1 { "s" } else { "" }
+            ),
             EventBinding::Bending { player, kind } => {
                 format!("{} {}s", player.note(), kind.note())
             }

@@ -1070,6 +1070,7 @@ impl ReadSet {
                 of,
                 predicate,
                 in_zone,
+                owned_by: _,
             } => {
                 let changes_on_delve =
                     self.selector(of) | in_zone.is_some_and(|zone| self.zone(zone));
@@ -3068,10 +3069,14 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
         let eval = self.eval;
         let game = eval.input.game();
         let mut visit = |object, id| {
-            if super::value::matches_selection(of, &|predicate| match id {
-                Some(id) => eval.matches(id, predicate, self.source),
-                None => self.card_matcher(predicate)(object),
-            }) {
+            if super::value::matches_selection(
+                of,
+                &|predicate| match id {
+                    Some(id) => eval.matches(id, predicate, self.source),
+                    None => self.card_matcher(predicate)(object),
+                },
+                &|owner| owner.includes(self.controller, game.state[object].owner),
+            ) {
                 visit(object, id);
             }
         };

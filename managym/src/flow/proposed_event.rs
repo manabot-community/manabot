@@ -1522,8 +1522,10 @@ pub(crate) enum EventBinding {
     /// State-based departures, simultaneous with opposing counter removal.
     Deaths,
     Combat,
+    /// Each of these players shuffles their library once the moves commit
+    /// (CR 701.24d), including a player whose selection was empty.
     Shuffle {
-        player: PlayerId,
+        players: Vec<PlayerId>,
     },
     Bending {
         player: PlayerId,
@@ -2781,8 +2783,7 @@ impl Game {
                     ProposedDamageTarget::Object(object) => Some(*object),
                     ProposedDamageTarget::Player(_) => None,
                 });
-                if let Some(object) = object.filter(|o| self.lookup_current_permanent(*o).is_ok())
-                {
+                if let Some(object) = object.filter(|o| self.lookup_current_permanent(*o).is_ok()) {
                     followups.push(ProposedEvent::CounterChange {
                         provenance: CounterProvenance::new(EventCause::Effect),
                         target: object,

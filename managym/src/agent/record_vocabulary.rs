@@ -674,7 +674,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Damage { result: Some(1) },
         Deaths,
         Combat,
-        Shuffle { player },
+        Shuffle { players: vec![player] },
         Bending { player, kind: Bending::Earth },
         Created { attacking: true },
         Amass,

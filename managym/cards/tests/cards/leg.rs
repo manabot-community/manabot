@@ -267,3 +267,43 @@ fn sylvan_library_may_be_ordered_with_another_draw_step_trigger() {
     }
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
 }
+
+/// Winds of Change moves every hand into its owner's library as one batch
+/// (nothing reaches a graveyard), then each player draws as many cards as
+/// they shuffled in, including a player who shuffled none.
+#[test]
+fn winds_of_change_redraws_each_players_own_hand_size() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::hand,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    for (spare, emptied) in [(3, false), (0, true)] {
+        let mut s = five_color_setup(&["Winds of Change", "Gray Ogre"]);
+        for _ in 0..spare {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        if emptied {
+            for card in hand(&s, 1) {
+                s.game_mut().move_object(card, ZoneType::Graveyard);
+            }
+        }
+        cast(&mut s, "Winds of Change");
+        let sizes = |s: &crate::support::game::Scenario| {
+            [0, 1].map(|p| {
+                [ZoneType::Hand, ZoneType::Library, ZoneType::Graveyard].map(|z| s.zone_size(p, z))
+            })
+        };
+        let before = sizes(&s);
+        settle(&mut s);
+        let after = sizes(&s);
+        // Hands and libraries are unchanged in size; only Winds itself reached a graveyard.
+        assert_eq!(after[0][0], before[0][0]);
+        assert_eq!(after[0][1], before[0][1]);
+        assert_eq!(after[0][2], before[0][2] + 1);
+        assert_eq!(after[1], before[1]);
+        assert_eq!(emptied, after[1][0] == 0);
+    }
+}

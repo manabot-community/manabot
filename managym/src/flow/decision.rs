@@ -2716,7 +2716,7 @@ impl Game {
                             };
                             let binding = if profile == SpellProfile::Omen {
                                 EventBinding::Shuffle {
-                                    player: self.state[object].owner,
+                                    players: vec![self.state[object].owner],
                                 }
                             } else {
                                 EventBinding::None
@@ -2909,7 +2909,11 @@ impl Game {
                 }
                 self.record_bending(player, kind);
             }
-            EventBinding::Shuffle { player } => self.shuffle_library(player),
+            EventBinding::Shuffle { players } => {
+                for player in players {
+                    self.shuffle_library(player);
+                }
+            }
             EventBinding::Created { .. } => frame.created = moved.collect(),
             // The Army creation may have been replaced by something else
             // (CR 701.47a): without an Army there is nothing to choose.
@@ -6008,7 +6012,10 @@ impl Game {
                 if zone.zone == ZoneType::Library && zone.owner == searcher);
         if found.is_empty()
             || !own_library
-            || !self.player_has(searcher, &crate::state::effect::Modification::SearchedCardsExiled)
+            || !self.player_has(
+                searcher,
+                &crate::state::effect::Modification::SearchedCardsExiled,
+            )
         {
             return found;
         }
@@ -6022,7 +6029,10 @@ impl Game {
     /// The searcher's opponent may play a card the search exiled, spending
     /// mana as though it were any color (Opposition Agent).
     fn grant_searched_exile_play(&mut self, searcher: PlayerId, exiled: ObjectId) {
-        if !self.player_has(searcher, &crate::state::effect::Modification::SearchedCardsExiled) {
+        if !self.player_has(
+            searcher,
+            &crate::state::effect::Modification::SearchedCardsExiled,
+        ) {
             return;
         }
         let terms = PlayTerms {

@@ -3794,6 +3794,10 @@ pub enum ObjectSelector {
         /// leaves out a card a replacement exiled instead (CR 614.6).
         #[serde(skip_serializing_if = "Option::is_none")]
         in_zone: Option<ZoneType>,
+        /// Only objects this player owns ("the cards you shuffled in this
+        /// way", CR 108.3), read where `you` is the resolving player.
+        #[serde(skip_serializing_if = "Actor::is_any")]
+        owned_by: Actor,
     },
     /// Cards the resolving player owns in a zone. Hidden selection retains
     /// the zone provenance across sampled worlds.
@@ -3936,6 +3940,7 @@ impl ObjectSelector {
             of: Box::new(self),
             predicate: Box::new(predicate),
             in_zone: None,
+            owned_by: Actor::AnyPlayer,
         }
     }
 
