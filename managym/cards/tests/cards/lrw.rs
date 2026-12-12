@@ -921,3 +921,56 @@ fn cryptic_command_chooses_both_modes_on_cast_and_targets_follow_the_modes() {
     s.assert_zone_size(1, ZoneType::Hand, 1);
     s.assert_zone_size(0, ZoneType::Hand, 1);
 }
+
+#[test]
+fn cryptic_command_draw_depends_on_its_final_counter_target() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{top_spell, zone_of},
+        play::{cast, choose_mode, resolve_top, settle, spend_colorless, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+
+    for redirect in [false, true] {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Shock",
+            "Cryptic Command",
+            "Reprieve",
+            "Redirect",
+        ]);
+        s.set_player_mana_pool(0, "5UUUUUWRR");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = top_spell(&s).object;
+        if redirect {
+            cast(&mut s, "Shock");
+            target_opponent(&mut s);
+        }
+        let second = top_spell(&s).object;
+        cast(&mut s, "Cryptic Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        spend_colorless(&mut s);
+        let command = top_spell(&s).object;
+        if redirect {
+            cast(&mut s, "Redirect");
+            assert!(s.choose_target(Target::StackSpell(command)));
+            resolve_top(&mut s);
+            assert!(s.choose_target(Target::StackSpell(second)));
+            settle(&mut s);
+            s.assert_life(1, 17);
+            s.assert_zone_size(0, ZoneType::Hand, 1);
+        } else {
+            cast(&mut s, "Reprieve");
+            assert!(s.choose_target(Target::StackSpell(bolt)));
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+            s.assert_life(1, 20);
+            s.assert_zone_size(0, ZoneType::Hand, 2);
+        }
+        assert_eq!(zone_of(&s, command), Some(ZoneType::Graveyard));
+    }
+}

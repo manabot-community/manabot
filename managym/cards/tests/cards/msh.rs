@@ -11261,6 +11261,8 @@ fn ultron_copies_a_noncreature_artifact_as_a_robot_villain() {
         .find(|&id| s.game().characteristics(id).power == 2)
         .expect("a 2/2 token copy");
     let c = s.game().characteristics(token);
+    assert!(c.types.is_artifact() && c.is_creature());
+    assert!(c.subtypes.iter().any(|t| t == "Robot"));
     assert!(c.subtypes.iter().any(|t| t == "Villain"));
     assert_eq!(c.toughness, 2);
 }
@@ -12990,4 +12992,97 @@ fn moloid_token_attack_mill_requires_a_card_in_library() {
         assert_eq!(s.zone_size(0, ZoneType::Library), 0);
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), library);
     }
+}
+
+#[test]
+fn absorbing_man_copies_an_enchantment_only_if_the_same_object_remains() {
+    use crate::support::{inspect::permanent_named, play::cast};
+
+    for blink in [false, true] {
+        let mut s = five_color_setup(&["Absorbing Man", "Impostor Syndrome", "Ephemerate"]);
+        let man = s.force_permanent_on_battlefield(0, "Absorbing Man");
+        let original = card_of(&s, man);
+        let enchantment = s.force_permanent_on_battlefield(0, "Impostor Syndrome");
+        s.force_permanent_on_battlefield(0, "Plains");
+        advance_to_own_first_main(&mut s);
+        assert!(s.choose_target(Target::Permanent(enchantment)));
+        if blink {
+            cast(&mut s, "Ephemerate");
+            assert!(s.choose_target(Target::Permanent(man)));
+        }
+        settle(&mut s);
+        let current = permanent_named(&s, "Absorbing Man");
+        assert_eq!(card_of(&s, current) != original, blink);
+        let c = s.game().characteristics(current);
+        assert_eq!(c.types.is_enchantment(), !blink);
+        assert!(c.is_creature());
+        assert!(c.subtypes.iter().any(|t| t == "Human"));
+        assert!(c.subtypes.iter().any(|t| t == "Villain"));
+        assert_eq!((c.power, c.toughness), (4, 4));
+    }
+}
+
+#[test]
+fn ultron_copies_a_drones_printed_stats_only_when_paid() {
+    use crate::support::{game::enter_battlefield, play::pass_until};
+
+    for pay in [false, true] {
+        let mut s = five_color_setup(&["Ultron, Artificial Malevolence", "Ultron Drone"]);
+        s.force_permanent_on_battlefield(0, "Ultron, Artificial Malevolence");
+        enter_battlefield(&mut s, "Ultron Drone");
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if pay {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        settle(&mut s);
+        let drones = s.battlefield_permanents_named(0, "Ultron Drone");
+        assert_eq!(drones.len(), if pay { 2 } else { 1 });
+        for drone in drones {
+            assert_eq!(pt(&s, drone), (2, 3));
+        }
+    }
+}
+
+#[test]
+fn ultron_copies_a_destroyed_artifact_using_last_known_information() {
+    use crate::support::{
+        inspect::{permanent_named, zone_of},
+        play::{cast, pass_until, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Ultron, Artificial Malevolence", "Sol Ring", "Disenchant"]);
+    s.force_permanent_on_battlefield(0, "Ultron, Artificial Malevolence");
+    let ring = cast(&mut s, "Sol Ring");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let original = permanent_named(&s, "Sol Ring");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(original)));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let copy = permanent_named(&s, "Sol Ring");
+    assert_eq!(pt(&s, copy), (2, 2));
+}
+
+#[test]
+fn ultron_ignores_an_opponents_artifact() {
+    use crate::support::game::put_onto_battlefield;
+
+    let mut s = five_color_setup(&["Ultron, Artificial Malevolence", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Ultron, Artificial Malevolence");
+    put_onto_battlefield(&mut s, 1, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+    assert_eq!(s.battlefield_permanents_named(1, "Sol Ring").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
 }
