@@ -679,11 +679,16 @@ def report() -> Report:
         "main2": "Main 2",
         "opponent_turn": "Opponent turn",
     }
-    curves: list[Curve] = [
-        Curve(
-            title=f"TLA held-out score against {HEURISTIC}",
-            matches=heuristic,
+    lead = Curve(
+        title=f"TLA held-out score against {HEURISTIC}",
+        matches=heuristic,
+        caption=(
+            "All nine forks from the same u400 parent, scored on held-out TLA "
+            "deals against native-v4. The two unchanged controls give the "
+            "noise floor."
         ),
+    )
+    curves: list[Curve] = [
         Curve(
             title=f"TLA head-to-head against {CONTROL}",
             matches=control,
@@ -728,20 +733,19 @@ def report() -> Report:
     return Report(
         title="Scene credit-assignment clocks and row selection",
         summary=(
-            "Nine warm-Adam Scene (w160l8-p4 RMSNorm+SwiGLU) forks from a u400 "
-            "parent on TLA (~$2.94 on Colab G4, $0 local MLX eval): keep the "
-            "standing decision-0.50 / value_lambda=0.80 default. Phase-segment-0.70 "
-            "and action-type stratification tied control H2H (50.00% ± 1.59 pp), "
-            "while uncoupled own-turn-0.50 regressed to 45.12% (Main 2 casting "
-            "collapsed to 11.2%) and value_lambda=0.95 regressed to 46.88%."
+            "Nine warm-Adam Scene w160l8-p4 forks trained to u400 on Colab G4 "
+            "(~$2.88), but no checkpoint reached R2, so no arm is scored yet. "
+            "The offline probe found Scene u400 under-casts in Main 2 "
+            "(+6.25 pp ± 2.08 for casting), not v11's opponent-turn over-casting. "
+            "The standing decision-0.50 / value_lambda=0.80 default holds."
         ),
         tier="experiment",
-        verdict="rejected",
         tags=("tla", "scene", "credit-assignment", "training"),
         revisit=(
-            "Revisit if a wider Scene backbone (w384l12-p6) or multi-set mix "
-            "changes round length or critic accuracy enough to shift trace bias.",
+            "Revisit once the nine u400 fork checkpoints are recovered or "
+            "retrained and scored against control-a and native-v4.",
         ),
+        lead=lead,
         clock="updates",
         baseline=CONTROL,
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
