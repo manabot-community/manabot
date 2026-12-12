@@ -35,6 +35,7 @@ pub(in crate::flow) enum BoardFeature {
     GlobalColors = 256,
     MayNotUntap = 512,
     SpellKeywordGrant = 1024,
+    SearchControl = 2048,
 }
 
 impl BoardFeature {
@@ -50,6 +51,13 @@ impl BoardFeature {
             Self::SuppressEnters => board.static_kinds.entry_trigger_suppression,
             Self::Restriction => board.restriction_bits != 0,
             Self::GlobalColors => board.global_added_colors != 0,
+            Self::SearchControl => board.player_modifications.iter().flatten().any(|rule| {
+                matches!(
+                    rule.modification,
+                    Modification::ControlledWhileSearchingLibrary
+                        | Modification::SearchedCardsExiled
+                )
+            }),
             Self::Visibility => {
                 board
                     .play_rules
@@ -100,6 +108,9 @@ impl BoardFeatures {
         match modification {
             Modification::Control => self.mechanics |= BoardFeature::Control as u16,
             Modification::SeesOpponentsHands => self.mechanics |= BoardFeature::Visibility as u16,
+            Modification::ControlledWhileSearchingLibrary | Modification::SearchedCardsExiled => {
+                self.mechanics |= BoardFeature::SearchControl as u16
+            }
             Modification::AddKeywords(keys) => self.mechanics |= keyword_features(*keys),
             Modification::Replacement(effect) => self.mechanics |= replacement_features(effect),
             Modification::Copy(_) | Modification::HasAbilitiesOfSource => {

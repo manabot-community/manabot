@@ -640,6 +640,8 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
         "ExtraPowerUpActivation": "may activate each power-up ability one more time",
         "SeesOpponentsHands": "sees their opponents' hands",
+        "ControlledWhileSearchingLibrary": "is controlled by the source's controller while searching their library",
+        "SearchedCardsExiled": "exiles each card they find while searching their library",
         "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
         "SpendAnyManaToCast": "may spend mana as though it were any type to cast certain spells",
         "CastOnlyFromHand": "can cast spells only from their hand",

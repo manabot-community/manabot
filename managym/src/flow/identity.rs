@@ -1,7 +1,7 @@
 // identity.rs
 // Exact rules-object identity plus player/game-over helpers.
 
-#[cfg(any(test, feature = "python"))]
+use super::statics::BoardFeature;
 use std::collections::BTreeMap;
 
 #[cfg(any(test, feature = "python"))]
@@ -554,7 +554,8 @@ impl Game {
 
     /// The opponent who controls `player` while they search their library.
     fn search_controller(&self, player: PlayerId) -> Option<PlayerId> {
-        (self.player_has(player, &Modification::ControlledWhileSearchingLibrary)
+        (self.may_have_board_feature(BoardFeature::SearchControl)
+            && self.player_has(player, &Modification::ControlledWhileSearchingLibrary)
             && self.searching_own_library(player))
         .then(|| self.next_player(player))
     }
