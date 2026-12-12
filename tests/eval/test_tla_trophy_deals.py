@@ -225,11 +225,11 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     def collect(scheduled: Match[Deal], result: Tables | Result | Exception) -> None:
         outcomes[scheduled.key] = result
 
-    with pytest.raises(ValueError, match="TLA trophy corpus SHA-256 mismatch"):
+    with pytest.raises(ValueError, match="Trophy corpus SHA-256 mismatch"):
         tla_trophy_deals.play_batch([match], collect)
-    with pytest.raises(ValueError, match="TLA trophy corpus SHA-256 mismatch"):
+    with pytest.raises(ValueError, match="Trophy corpus SHA-256 mismatch"):
         eval_throughput.local_pairings([match])
-    with pytest.raises(ValueError, match="TLA trophy corpus SHA-256 mismatch"):
+    with pytest.raises(ValueError, match="Trophy corpus SHA-256 mismatch"):
         eval_throughput.verified_corpus_sha256(2)
     assert not outcomes and not played and not checked
     path.write_bytes(data)
