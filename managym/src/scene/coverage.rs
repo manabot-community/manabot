@@ -100,6 +100,7 @@ coverage!(PERMANENT, PermanentData {
     owner_id => Column("viewer_owns"),
     is_token => Column("is_token"),
     colors => Term(TextTerm::EffectiveColors),
+    color_sources => Omitted("Inspect labels for the effective colors already encoded"),
     keyword_counter_timestamps => Omitted("layered characteristics already resolve timestamp order"),
     transforms => Term(TextTerm::Transforms),
     id => Node,
@@ -195,6 +196,7 @@ coverage!(CARD, CardData {
     counters => Program,
     chosen_creature_type => Program,
     colors => Term(TextTerm::EffectiveColors),
+    color_sources => Omitted("Inspect labels for the effective colors already encoded"),
 });
 
 coverage!(STACK_OBJECT, StackObjectData {
@@ -221,6 +223,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     flashback => Program,
     chosen_creature_type => Program,
     colors => Term(TextTerm::EffectiveColors),
+    color_sources => Omitted("Inspect labels for the effective colors already encoded"),
     spell => Derived("SpellData coverage below for stacked Object nodes"),
 });
 
@@ -291,7 +294,7 @@ fn scene_coverage_columns_and_gap_count() {
             "StackObjectData uses missing Effect column {name}"
         );
     }
-    assert_eq!(omissions.len(), 5, "Scene omissions: {omissions:?}");
+    assert_eq!(omissions.len(), 8, "Scene omissions: {omissions:?}");
 }
 
 #[cfg(test)]

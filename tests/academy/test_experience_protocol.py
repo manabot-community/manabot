@@ -517,6 +517,9 @@ def test_permanent_color_projection_preserves_empty_overrides(colors):
     observation = env._decision_board(viewer)
     (forest,) = observation.agent_permanents
     forest.colors = colors
+    assert forest.color_sources == []
+    if colors:
+        forest.color_sources = ["Painter's Servant"]
     observation.agent_permanents = [forest]
 
     (projected,) = serialize_observation(observation)["agent"]["battlefield"]
@@ -524,6 +527,13 @@ def test_permanent_color_projection_preserves_empty_overrides(colors):
         projected
     )
     row = LegacyPermanentView.model_validate(projected).model_dump(mode="json")
+    if colors:
+        assert (
+            projected["color_sources"] == row["color_sources"] == ["Painter's Servant"]
+        )
+    else:
+        assert "color_sources" not in projected
+        assert "color_sources" not in row
     if colors is None:
         assert "colors" not in projected
         assert "colors" not in row

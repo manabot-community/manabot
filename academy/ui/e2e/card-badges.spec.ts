@@ -437,16 +437,16 @@ test("Painter's Servant paints the battlefield until it dies", async ({ page }) 
     [servant, 'Blue', 'Blue'],
   ] as const) {
     await expect(colorChip(card)).toHaveText(label);
-    await expect(card).toHaveAccessibleName(new RegExp(`Colors: ${colors}`));
+    await expect(card).toHaveAccessibleName(new RegExp(`Colors: ${colors} from Painter's Servant`));
     await card.hover();
-    await expect(inspect).toContainText(`Colors: ${colors}`);
+    await expect(inspect).toContainText(`Colors: ${colors} from Painter's Servant`);
   }
   await expect(inspect).toContainText('chosen color Blue');
   await wholeChips(page);
 
   const boltInHand = page.locator('.ribbon-card button[data-card-name="Lightning Bolt"]').first();
   await boltInHand.hover();
-  await expect(inspect).toContainText('Colors: Blue, Red');
+  await expect(inspect).toContainText("Colors: Blue, Red from Painter's Servant");
 
   // Leave red mana and another Bolt available so the response window stays open.
   await playMountainOn(5);
@@ -454,7 +454,9 @@ test("Painter's Servant paints the battlefield until it dies", async ({ page }) 
   await offer("Target Painter's Servant").click();
   const boltOnStack = stack('Lightning Bolt');
   await expect(boltOnStack.getByTestId('stack-targets')).toContainText("Painter's Servant");
-  await expect(boltOnStack.getByTestId('stack-provenance')).toHaveText('colors Blue/Red');
+  await expect(boltOnStack.getByTestId('stack-provenance')).toHaveText("colors Blue/Red from Painter's Servant");
+  await boltOnStack.hover();
+  await expect(inspect).toContainText("Colors: Blue, Red from Painter's Servant");
   await expect(primary).toContainText('Pass priority');
   await primary.click();
   await expect(servant).toHaveCount(0);
