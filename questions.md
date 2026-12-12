@@ -12,3 +12,5 @@
 # Implementation choices
 
 6. Move both Python projections in the Rust binding commit so the new map has real consumers immediately. Keep board parity and sideboard inspection in the second pass.
+
+7. Build the extension with Maturin's debug profile and reuse the atomic wheel installer because the standard rebuild script forces a release build. Keep the signed anonymous registry sentinel normalization at the validated Academy decision projection boundary to preserve legacy serialization.

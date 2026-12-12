@@ -87,15 +87,9 @@ uv run python -m pytest tests/academy/test_decision_surface.py tests/academy/tes
 
 Rust now supplies board keys to both Python projections and shares the key rule with stack history. All eight presentation tests, the board-key privacy unit test, the Python-feature Cargo check, and Ruff passed. Resolution uses the live stack alias, the departed face-down Countered line stays absent, and both live and departed labels detect a renamed copy from its actual copy data.
 
-### Pass 2 — Board parity, sideboard inspection, and verification
+### Pass 2 — Implemented in `077e22e66`
 
-1. Rebuild the native extension via `uv run python scripts/build_managym_extension.py`.
-2. `tests/academy/test_decision_surface.py`:
-   - Add a parity test: over a played game with permanents, graveyard, exile, hand, and a spell on the stack, for both viewers, every row of `decision_surface_view` that is not face down carries the `definition_key` the old manifest join gave (`manifest key of row["registry_key"]`), and no face-down row carries one. Identify the morph by its stack alias because the serialized stack row has no `face_down` flag. Write the expected value from the manifest inside the test; do not keep the old join in production code.
-   - Add tests covering `seat_hand_view`, face-down permanent / face-down spell / face-down exile key omission, renamed-copy battlefield key retention, and determinization invariance of `_board_definition_keys`.
-3. `academy/ui/src/lib/board/inspect.ts` & `academy/ui/src/lib/board/inspect.test.ts`:
-   - Switch `OfferedCard` to `ref?: CardRef`, emit `{ of: 'card', target: item.candidate.name }` for sideboard candidates, and add a unit test covering sideboard candidate inspection alongside keyed/unkeyed group items.
-4. Run focused acceptance checks for the new cases. The additional card-set regressions and full diff verifier belong to pre-PR checks.
+Both-viewer parity covers face-up zones, Morph and Foretell key omission, seat hands, determinization, and renamed-copy key retention. Face-down stack rows exposed a signed anonymous registry sentinel that failed protocol validation, so the decision projection restores the unsigned value. Learn tray inspection now passes an explicit card reference. The debug extension rebuilt atomically, 71 Python tests and 111 UI tests passed, and Ruff passed. Additional card-set regressions and the full diff verifier remain for pre-PR checks.
 
 ## Review targets
 
