@@ -2781,10 +2781,13 @@ impl Game {
             {
                 self.regenerate(*target, shield);
             }
-            followups.extend(pending.counter_gain.iter().cloned());
-            if let Some(retaliation) = &pending.retaliate_damage {
-                followups.push((**retaliation).clone());
-            }
+            followups.extend(
+                pending
+                    .counter_gain
+                    .iter()
+                    .chain(pending.retaliate_damage.as_deref())
+                    .cloned(),
+            );
             if pending.suppressed {
                 results.push(EventResult::default());
                 continue;
@@ -4767,6 +4770,20 @@ impl Game {
         candidates.extend(statics.chain(records));
     }
 
+    fn retaliation_target(
+        &self,
+        source: ObjectId,
+        dealer: ObjectId,
+    ) -> Option<ProposedDamageTarget> {
+        if self.spell_matches_predicate(dealer, &CardPredicate::creature(), Asker::Source(source)) {
+            self.lookup_current_permanent(dealer).ok()?;
+            Some(ProposedDamageTarget::Object(dealer))
+        } else {
+            self.source_controller(dealer)
+                .map(ProposedDamageTarget::Player)
+        }
+    }
+
     fn prevention_counter_target(
         &self,
         recipient: PreventionCounterRecipient,
@@ -5370,29 +5387,17 @@ impl Game {
                 DamageTransform::PreventAndRetaliate => {
                     if *amount > 0 && self.damage_can_be_prevented(*combat) {
                         let source = candidate.identity.source;
-                        let retaliation = dealer.and_then(|dealer| {
-                            let creature = self.spell_matches_predicate(
-                                dealer,
-                                &CardPredicate::creature(),
-                                Asker::Source(source),
-                            );
-                            let target = if creature {
-                                self.lookup_current_permanent(dealer)
-                                    .ok()
-                                    .map(|_| ProposedDamageTarget::Object(dealer))
-                            } else {
-                                self.source_controller(dealer)
-                                    .map(ProposedDamageTarget::Player)
-                            };
-                            target.map(|target| ProposedEvent::Damage {
-                                source: Some(source),
-                                amount: *amount,
-                                target,
-                                combat: false,
-                            })
-                        });
-                        pending.retaliate_damage = retaliation.map(Box::new);
-                        *amount = 0;
+                        let prevented = std::mem::take(amount);
+                        pending.retaliate_damage = dealer
+                            .and_then(|dealer| self.retaliation_target(source, dealer))
+                            .map(|target| {
+                                Box::new(ProposedEvent::Damage {
+                                    source: Some(source),
+                                    amount: prevented,
+                                    target,
+                                    combat: false,
+                                })
+                            });
                     }
                 }
                 DamageTransform::PreventAll => *amount = 0,

@@ -371,7 +371,7 @@ impl<'a> GameValueEnv<'a> {
         )
     }
 
-    fn matches_affected_object(&self, of: &ObjectSelector, object: ObjectId) -> bool {
+    fn matches_object_selector(&self, of: &ObjectSelector, object: ObjectId) -> bool {
         super::value::matches_selection(
             of,
             &|predicate| self.matches(object, predicate),
@@ -424,12 +424,7 @@ impl<'a> GameValueEnv<'a> {
             .iter()
             .filter_map(|id| self.game.state.live(*id))
         {
-            if !departed_slots.contains(&object.slot())
-                && super::value::matches_selection(
-                    of,
-                    &|predicate| self.matches(object, predicate),
-                    &|owner| self.owned_by(object, owner),
-                )
+            if !departed_slots.contains(&object.slot()) && self.matches_object_selector(of, object)
             {
                 visit(object, None);
             }
@@ -445,11 +440,7 @@ impl<'a> GameValueEnv<'a> {
         let game = self.game;
         let base = super::value::selector_base(of);
         let mut visit = |object, view: Option<(PermanentId, &super::statics::Characteristics)>| {
-            if super::value::matches_selection(
-                of,
-                &|predicate| self.matches(object, predicate),
-                &|owner| self.owned_by(object, owner),
-            ) {
+            if self.matches_object_selector(of, object) {
                 visit(object, view);
             }
         };
@@ -668,7 +659,7 @@ impl ValueEnv for GameValueEnv<'_> {
             if let Some(object) = self.affected_object {
                 return Some(
                     aggregate.properties(
-                        self.matches_affected_object(of, object)
+                        self.matches_object_selector(of, object)
                             .then(|| live_or_lki(object))
                             .flatten()
                             .into_iter(),
@@ -844,7 +835,7 @@ impl ValueEnv for GameValueEnv<'_> {
             if let Some(object) = self.affected_object {
                 return Some(i32::from(
                     zone.is_none_or(|zone| self.game.state.zones.zone_of(object) == Some(zone))
-                        && self.matches_affected_object(of, object),
+                        && self.matches_object_selector(of, object),
                 ));
             }
             let (printing, mana_value) = self.affected_printing()?;
@@ -6014,27 +6005,25 @@ impl Game {
                 None
             }
             Effect::Scry { count } => {
-                let count = &(self.effect_value(count, frame).max(0) as usize);
-                if *count > 0 {
-                    frame.complete_with_event(GameEvent::Scried {
-                        player: frame.controller,
-                    });
-                }
-                let remaining = self.library_top_objects(frame.controller, *count);
-                if remaining.is_empty() {
-                    if *count > 0 {
-                        self.record_public_choice(
-                            frame.controller,
-                            crate::agent::public_facts::PublicChoice::Scried,
-                            0,
-                            0,
-                        );
-                    }
+                let count = self.effect_value(count, frame);
+                if count <= 0 {
                     return None;
                 }
-                self.remember_library_objects(frame.controller, &remaining);
+                let player = frame.controller;
+                frame.complete_with_event(GameEvent::Scried { player });
+                let remaining = self.library_top_objects(player, count as usize);
+                if remaining.is_empty() {
+                    self.record_public_choice(
+                        player,
+                        crate::agent::public_facts::PublicChoice::Scried,
+                        0,
+                        0,
+                    );
+                    return None;
+                }
+                self.remember_library_objects(player, &remaining);
                 Some(Decision::Scry {
-                    player: frame.controller,
+                    player,
                     looked: remaining.clone(),
                     remaining,
                     top: Vec::new(),

@@ -4414,8 +4414,8 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("named-search card did not move".into()));
                 };
-                if let Some(searcher) = searcher {
-                    self.grant_searched_exile_play(searcher, moved);
+                if let Some(player) = searcher.and_then(|p| self.searched_exile_grantee(p)) {
+                    self.grant_searched_exile_play(player, moved);
                 }
                 if let Some(remaining) = remaining {
                     *remaining -= 1;
@@ -6031,51 +6031,22 @@ impl Game {
         groups
     }
 
-    /// A found card goes to exile for the searcher's opponent to play instead
-    /// (CR 614.1a); the search's later instructions find nothing.
-    fn exile_searched_cards(
-        &mut self,
-        searcher: Option<PlayerId>,
-        found: Vec<ObjectId>,
-    ) -> Vec<ObjectId> {
-        let Some(searcher) = searcher else {
-            return found;
-        };
-        if found.is_empty()
-            || !self.player_has(
-                searcher,
-                &crate::state::effect::Modification::SearchedCardsExiled,
-            )
-        {
-            return found;
-        }
-        for card in found {
-            let exiled = self.move_object(card, ZoneType::Exile);
-            self.grant_searched_exile_play(searcher, exiled);
-        }
-        Vec::new()
-    }
-
-    /// The searcher's opponent may play a card the search exiled, spending
-    /// mana as though it were any color (Opposition Agent).
-    fn grant_searched_exile_play(&mut self, searcher: PlayerId, exiled: ObjectId) {
-        if !self.player_has(
+    /// The player allowed to play cards found by this search (CR 614.1a).
+    fn searched_exile_grantee(&self, searcher: PlayerId) -> Option<PlayerId> {
+        self.player_has(
             searcher,
             &crate::state::effect::Modification::SearchedCardsExiled,
-        ) {
-            return;
-        }
+        )
+        .then(|| self.next_player(searcher))
+    }
+
+    fn grant_searched_exile_play(&mut self, player: PlayerId, exiled: ObjectId) {
         let terms = PlayTerms {
             play_lands: true,
             spending: Some(crate::state::mana::ManaSpending::AnyColor),
             ..PlayTerms::default()
         };
-        let grant = self.bind_play_grant(
-            exiled,
-            self.next_player(searcher),
-            PlayDuration::WhileInZone,
-            terms,
-        );
+        let grant = self.bind_play_grant(exiled, player, PlayDuration::WhileInZone, terms);
         self.state.cast_permissions_mut().grant(grant);
     }
 
@@ -6084,7 +6055,7 @@ impl Game {
         let Decision::SelectObjects {
             origin,
             pool,
-            selected,
+            mut selected,
             from,
             effects,
             if_declined,
@@ -6121,9 +6092,14 @@ impl Game {
         let effects = if selected.is_empty() {
             if_declined
         } else {
+            if let Some(player) = searcher.and_then(|p| self.searched_exile_grantee(p)) {
+                for card in selected.drain(..) {
+                    let exiled = self.move_object(card, ZoneType::Exile);
+                    self.grant_searched_exile_play(player, exiled);
+                }
+            }
             effects
         };
-        let selected = self.exile_searched_cards(searcher, selected);
         let from = from.as_ref().and_then(SelectionDomain::whole_zone).cloned();
         frame.select_scope(selected, unselected, from, effects);
         frame.selected_library_top = library_top;
