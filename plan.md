@@ -400,3 +400,6 @@ Missing rulings 36 -> 33 (rows for Sheoldred ad32, Bruvac d6ad, Torbran 85dd map
 
 ### Progress (pass 21)
 Added Drivnod two-copies/legend-rule witness (one.rs) and Decree of Pain cycling-trigger-before-draw witness (scg.rs); 3 ledger rows. Missing rulings 33 -> 30. Remaining: Rishkar 3, Prosper 2, Arcum 3, Torbran f542ce6fbc65, Bruvac 49f874c77a32 (needs rules:: witness or out-of-scope), Sisay 2, Flare of Fortitude 6, Drivnod 5, Stella Lee 6, Decree 8cfe2ef9daa5. Deferred: pytest infra/coverage, validate_collation --set trk, 17Lands game-data gate.
+
+## Pass 23 (c81d74f1e)
+Rishkar (3), Bruvac, Decree of Pain countered-trigger witnessed + fixture rows; ledger validator (`cargo test --test rules_tests oracle_rulings`) now only fails on 22 missing rulings (Stella 6, Drivnod 5, Arcum 3, Prosper 2, Sisay 2, Torbran f542ce6fbc65, Flare 3). Two Bruvacs need Sakashima (legend-rule bypass). Next: write those witnesses (otc/one/csp/afc/mh1/eld .rs + .jsonl); Flare's three need a card or out-of-scope rows.
