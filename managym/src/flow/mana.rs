@@ -4316,15 +4316,8 @@ impl Game {
                     self.reserve_receipt_counters(&progress.receipt, model);
                     continue;
                 }
-                Decision::ManaUpfront {
-                    permanent,
-                    activation,
-                    sacrifice_remaining,
-                    ..
-                } => {
-                    self.reserve_mana_upfront(*permanent, activation, *sacrifice_remaining, |r| {
-                        model.reserve_source(r)
-                    });
+                Decision::ManaUpfront { .. } => {
+                    self.reserve_mana_upfront(decision, |r| model.reserve_source(r));
                     continue;
                 }
                 _ => continue,
@@ -4345,33 +4338,27 @@ impl Game {
     fn reserve_mana_upfronts(&self, mut reserve: impl FnMut(SourceReservation)) {
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions().rev() {
-                if let Decision::ManaUpfront {
-                    permanent,
-                    activation,
-                    sacrifice_remaining,
-                    ..
-                } = decision
-                {
-                    self.reserve_mana_upfront(
-                        *permanent,
-                        activation,
-                        *sacrifice_remaining,
-                        &mut reserve,
-                    );
-                }
+                self.reserve_mana_upfront(decision, &mut reserve);
             }
         }
     }
 
     fn reserve_mana_upfront(
         &self,
-        permanent: PermanentId,
-        activation: &ManaUpfrontActivation,
-        sacrifice_remaining: usize,
+        decision: &Decision,
         mut reserve: impl FnMut(SourceReservation),
     ) {
-        for reservation in SourceReservation::mana_activation(
+        let Decision::ManaUpfront {
             permanent,
+            activation,
+            sacrifice_remaining,
+            ..
+        } = decision
+        else {
+            return;
+        };
+        for reservation in SourceReservation::mana_activation(
+            *permanent,
             activation.tap_source,
             activation.source_departure.is_some(),
             activation.remove_counters,
@@ -4386,7 +4373,7 @@ impl Game {
         for object in activation.chosen.paid_as(How::Tapped) {
             if let Some(chosen) = self.state.permanent_of(object) {
                 // The activation may tap and then sacrifice the same object.
-                reserve(if sacrifice_remaining == 0 {
+                reserve(if *sacrifice_remaining == 0 {
                     SourceReservation::owed(chosen, true, false)
                 } else {
                     SourceReservation::tap(chosen)

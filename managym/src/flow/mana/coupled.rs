@@ -258,22 +258,27 @@ impl<'a> CoupledPayment<'a> {
             || any_activation_mutates(sources, profile, self.help)
     }
 
-    fn leaves(&self, id: PermanentId) -> bool {
-        self.reservations
-            .iter()
-            .any(|r| r.permanent() == id && r.leaves())
+    fn leaves(&self, game: &Game) -> impl Fn(PermanentId) -> bool + '_ {
+        let upfront = upfront_departures(game);
+        move |id| {
+            upfront.contains(&id)
+                || self
+                    .reservations
+                    .iter()
+                    .any(|r| r.permanent() == id && r.leaves())
+        }
     }
 
     fn tapped_return_holds(&self, game: &Game, eligible: impl Fn(PermanentId) -> bool) -> bool {
         self.tapped_return.as_ref().is_none_or(|need| {
-            let departing = upfront_departures(game);
+            let leaves = self.leaves(game);
             game.cost_candidates(
                 self.player,
                 How::Returned,
                 &need.cost.predicate,
                 Asker::if_present(need.source),
             )
-            .filter(|&id| !self.leaves(id) && !departing.contains(&id) && eligible(id))
+            .filter(|&id| !leaves(id) && eligible(id))
             .take(need.cost.count)
             .count()
                 == need.cost.count
@@ -678,10 +683,9 @@ impl CoupledSearch<'_, '_> {
         {
             return true;
         }
-        let departing = upfront_departures(game);
+        let leaves = self.payment.leaves(game);
         let returnable_after_tap = |id| {
-            !self.payment.leaves(id)
-                && !departing.contains(&id)
+            !leaves(id)
                 && game.permanent_is_battlefield_creature(id)
                 && !game.live_permanent(id).tapped
         };
