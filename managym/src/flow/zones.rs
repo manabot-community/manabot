@@ -2476,6 +2476,18 @@ impl Game {
         })
     }
 
+    /// Whether the spell on the stack is modal (CR 700.2a): it has modes to
+    /// choose among, which a kicker-replaced pair of effects does not.
+    pub(crate) fn spell_is_modal(&self, object: ObjectId) -> bool {
+        self.spell_on_stack(object).is_some_and(|spell| {
+            crate::cards::content_pack::spell_face(&self.state[object], spell.profile)
+                .and_then(|face| face.spell_modes())
+                .is_some_and(|modes| {
+                    modes.when_kicked != Some(crate::state::ability::WhenKicked::Instead)
+                })
+        })
+    }
+
     /// A live spell announcement always names the stack appearance.
     pub(crate) fn announced_spell(&self, object: ObjectId) -> Result<&SpellOnStack, AgentError> {
         self.spell_on_stack(object)

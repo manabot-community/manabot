@@ -855,6 +855,7 @@ impl Game {
             rule,
             &trigger.chosen_modes,
             trigger.x,
+            trigger.triggering_amount,
             |index| {
                 !source.is_some_and(|permanent| permanent.has_chosen_mode(index))
                     && self.trigger_mode_targets_available(
@@ -1642,6 +1643,14 @@ impl Game {
             ability,
         } in fired
         {
+            // "That many" of a cast trigger is the modes chosen for the spell
+            // (CR 700.2d), fixed as it is cast so a counter can't change it.
+            let amount = match event {
+                GameEvent::SpellCast { object_id, .. } => self
+                    .spell_on_stack(*object_id)
+                    .map_or(amount, |spell| spell.chosen_modes.len() as i32),
+                _ => amount,
+            };
             let source_object = source.object;
             let attacker = match event {
                 GameEvent::AttackersDeclared { attackers, .. } => attackers
@@ -4399,6 +4408,7 @@ impl Game {
                     cast_from,
                     cast_outside_hand,
                     not_owned_by_caster,
+                    modal,
                 },
                 GameEvent::SpellCast {
                     object_id: object,
@@ -4415,17 +4425,16 @@ impl Game {
                 who.includes(source_controller, caster)
                     && owner.includes(source_controller, self.state[*object].owner)
                     && (!not_owned_by_caster || self.state[*object].owner != caster)
+                    && (!modal || self.spell_is_modal(*object))
                     && cast_from.is_none_or(|zone| {
                         self.spell_on_stack(*object)
                             .is_some_and(|spell| spell.cast_from == Some(zone))
                     })
                     && (!cast_outside_hand
-                        || self
-                            .spell_on_stack(*object)
-                            .is_some_and(|spell| {
-                                spell.cast_from != Some(ZoneType::Hand)
-                                    || self.state[*object].owner != caster
-                            }))
+                        || self.spell_on_stack(*object).is_some_and(|spell| {
+                            spell.cast_from != Some(ZoneType::Hand)
+                                || self.state[*object].owner != caster
+                        }))
                     && self.object_matches_predicate(
                         *object,
                         predicate,

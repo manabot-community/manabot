@@ -393,3 +393,68 @@ fn return_the_favor_copies_an_ability_without_paying_its_costs() {
     s.assert_life(0, 20);
     s.assert_life(1, 18);
 }
+
+/// CR 700.2a, 700.2d, 603.3c: Riku's trigger lets its controller choose up to
+/// as many of its modes as modes they chose for the modal spell they cast.
+#[test]
+fn riku_of_many_paths_chooses_up_to_the_modes_chosen_for_the_spell() {
+    let mut s = five_color_unfunded_setup(&[
+        "Requisition Raid",
+        "Sol Ring",
+        "Bear Cub",
+        "Riku of Many Paths",
+    ]);
+    let riku = s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0, 2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(offered_modes(&s), [0, 1, 2]);
+    choose_modes(&mut s, &[1, 2]);
+    settle(&mut s);
+    assert_eq!(
+        counters(&s, riku),
+        2,
+        "Requisition Raid's counter and Riku's own"
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
+/// One mode chosen means at most one Riku mode, and Riku may choose none.
+#[test]
+fn riku_of_many_paths_with_one_spell_mode_chooses_at_most_one() {
+    let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_modes(&mut s, &[2]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+    assert!(
+        s.battlefield_permanents_named(0, "Riku of Many Paths")
+            .len()
+            == 1
+    );
+}
+
+/// A spell without modes doesn't trigger Riku (CR 700.2a).
+#[test]
+fn riku_of_many_paths_ignores_a_spell_without_modes() {
+    let mut s = five_color_unfunded_setup(&["Bear Cub", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    s.set_player_mana_pool(0, "5G");
+    cast(&mut s, "Bear Cub");
+    assert_eq!(s.game().state.stack_objects.len(), 1, "only the spell");
+}

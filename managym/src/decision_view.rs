@@ -439,6 +439,7 @@ impl WaitingEvent {
                 cast_from: None,
                 cast_outside_hand: false,
                 not_owned_by_caster: false,
+                modal: false,
                 ..
             } => Self::YouCastSpell,
             _ => Self::Condition,

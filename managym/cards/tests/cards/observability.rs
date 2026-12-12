@@ -1827,6 +1827,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             cast_from: None,
             cast_outside_hand: false,
             not_owned_by_caster: false,
+            modal: false,
         },
         TriggerCondition::Casts {
             owner: Default::default(),
@@ -1841,6 +1842,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             cast_from: None,
             cast_outside_hand: false,
             not_owned_by_caster: false,
+            modal: false,
         },
         TriggerCondition::GainsLife {
             who: Actor::You,
@@ -3167,6 +3169,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         cast_from: None,
         cast_outside_hand: false,
         not_owned_by_caster: false,
+        modal: false,
     });
     expected.push("SpellTargetFilter::Matches".into());
     for attackers in [

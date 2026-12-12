@@ -1524,6 +1524,7 @@ impl<'a> ReferenceCensus<'a> {
             cards_drawn: _,
             counters_removed: _,
             countered: _,
+            countered_abilities: _,
             applied_replacements,
             this_way,
             // A subset of `this_way`, marked with it.

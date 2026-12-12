@@ -707,3 +707,31 @@ fn jodah_trigger_uses_printed_mana_value_of_a_dashed_spell() {
     assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
     assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
 }
+
+/// CR 608.2h, WotC ruling 2022-09-09: Ertai can counter an activated ability,
+/// and its controller still draws the card after the ability has left the stack.
+#[test]
+fn ertai_resurrected_counters_an_activated_ability_and_its_controller_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, cast, choose, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Ertai Resurrected", "Fanatical Firebrand"]);
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    activate(&mut s, firebrand, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    cast(&mut s, "Ertai Resurrected");
+    let hand_before = hand(&s, 0).len();
+    crate::support::play::spend_colorless(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert!(s.choose_target(ability), "{:?}", s.action_space());
+    settle(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+}

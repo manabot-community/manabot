@@ -98,5 +98,53 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Copy target instant spell, sorcery spell, activated ability, or triggered ability. You may choose new targets for the copy.\n+ {1} — Change the target of target spell or ability with a single target."
+  },
+  {
+    "key": "otj.riku_of_many_paths",
+    "scryfall_id": "21b63544-4c31-4f38-9907-0407719a60b1",
+    "name": "Riku of Many Paths",
+    "mana_cost": "{U}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "modal": true},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+                  {
+                    "effect": "SelectCards",
+                    "from": "Moved",
+                    "min": 1,
+                    "max": 1,
+                    "effects": [
+                      {"effect": "GrantPlay", "what": "Selected", "until": "ThroughYourNextTurn"}
+                    ]
+                  }
+                ],
+                [
+                  {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "This",
+                    "modification": {"AddKeywords": ["trample"]},
+                    "duration": "EndOfTurn"
+                  }
+                ],
+                [{"effect": "CreateToken", "token": "token.bird_1_1_u_flying", "count": 1}]
+              ],
+              "up_to": "TriggeringAmount"
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku of Many Paths. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying."
   }
 ]

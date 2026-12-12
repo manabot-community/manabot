@@ -2969,7 +2969,7 @@ impl Game {
                     ModeSelection::Impossible
                 }
             }
-            _ => self.mode_selection(player, rule, chosen, i32::from(cast.x), mode_legal),
+            _ => self.mode_selection(player, rule, chosen, i32::from(cast.x), 0, mode_legal),
         }
     }
 

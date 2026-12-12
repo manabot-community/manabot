@@ -397,6 +397,10 @@ pub struct EffectFrame {
     /// Spells and abilities the scope's latest `Counter` actually countered.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub countered: i32,
+    /// Controllers of the abilities the scope's `Counter` removed from the
+    /// stack, so "its controller" still finds them (CR 608.2h).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub countered_abilities: Vec<(PublicId, PlayerId)>,
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
@@ -622,6 +626,7 @@ impl EffectFrame {
             cards_drawn: 0,
             counters_removed: 0,
             countered: 0,
+            countered_abilities: Vec::new(),
             applied_replacements: None,
             chosen_value: None,
             accepting: [false; 2],

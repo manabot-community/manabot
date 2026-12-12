@@ -620,9 +620,14 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             cast_from,
             cast_outside_hand,
             not_owned_by_caster,
+            modal,
         } => {
             let spell = describe_play_origin(
-                predicate_description(predicate, "spell"),
+                if *modal {
+                    format!("modal {}", predicate_description(predicate, "spell"))
+                } else {
+                    predicate_description(predicate, "spell")
+                },
                 *who,
                 *cast_from,
                 *cast_outside_hand,
@@ -5942,6 +5947,7 @@ mod tests {
                     cast_from: None,
                     cast_outside_hand: false,
                     not_owned_by_caster: false,
+                    modal: false,
                 },
                 "Whenever an opponent casts their second creature spell each turn",
             ),
@@ -6324,6 +6330,7 @@ mod tests {
                     cast_from: None,
                     cast_outside_hand: false,
                     not_owned_by_caster: false,
+                    modal: false,
                 },
                 intervening_if: None,
                 program: vec![

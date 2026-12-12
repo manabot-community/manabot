@@ -38,12 +38,14 @@ impl Game {
         rule: &Modes,
         chosen: &[usize],
         x: i32,
+        triggering_amount: i32,
         legal: impl Fn(usize) -> bool,
     ) -> ModeSelection {
         let (min, max) = match &rule.up_to {
             None => (1, 1),
             Some(limit) => {
-                let frame = EffectFrame::at_announcement(player, None, x, false);
+                let mut frame = EffectFrame::at_announcement(player, None, x, false);
+                frame.triggering_amount = triggering_amount;
                 (rule.min, self.effect_value(limit, &frame).max(0) as usize)
             }
         };

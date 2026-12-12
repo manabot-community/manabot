@@ -2471,8 +2471,12 @@ impl Game {
                 });
                 return Some(seats.into_iter().flatten());
             }
-            PlayerSelector::TargetController => self.controller_of_target(frame?.primary_target()),
-            PlayerSelector::TriggeringController => self.controller_of_target(frame?.context),
+            PlayerSelector::TargetController => {
+                self.controller_of_target(frame?.primary_target(), frame?)
+            }
+            PlayerSelector::TriggeringController => {
+                self.controller_of_target(frame?.context, frame?)
+            }
         };
         Some([player, None].into_iter().flatten())
     }
@@ -2486,10 +2490,23 @@ impl Game {
     }
 
     /// A spell or permanent's controller, using last known information after it leaves.
-    fn controller_of_target(&self, target: Option<Target>) -> Option<PlayerId> {
+    fn controller_of_target(
+        &self,
+        target: Option<Target>,
+        frame: &EffectFrame,
+    ) -> Option<PlayerId> {
         match target? {
             Target::Permanent(id) => self.last_known_controller(id),
             Target::StackSpell(object) => self.spell_info(object).map(|spell| spell.controller),
+            Target::StackAbility(ability) => self
+                .stack_index_of(Target::StackAbility(ability))
+                .map(|index| self.state.stack_objects[index].controller())
+                .or_else(|| {
+                    frame
+                        .countered_abilities
+                        .iter()
+                        .find_map(|&(id, controller)| (id == ability).then_some(controller))
+                }),
             _ => None,
         }
     }
@@ -4904,6 +4921,10 @@ impl Game {
                 for target in self.select_stack_targets(what, frame) {
                     match target {
                         Target::StackAbility(ability) => {
+                            if let Some(index) = self.stack_index_of(target) {
+                                let controller = self.state.stack_objects[index].controller();
+                                frame.countered_abilities.push((ability, controller));
+                            }
                             frame.countered += i32::from(self.counter_ability(ability, by));
                         }
                         Target::StackSpell(object) => spells.push(object),

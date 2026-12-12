@@ -838,6 +838,10 @@ pub enum TriggerCondition {
         /// is relative to the trigger's controller.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         not_owned_by_caster: bool,
+        /// "a modal spell" (CR 700.2a): the spell has two or more modes to
+        /// choose among, as `WhenKicked::Instead` pairs do not.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        modal: bool,
     },
     /// "Whenever [who] copies a [predicate] spell" (CR 707.10): once for
     /// each copy put onto the stack. Casting a copy is `Casts`.
@@ -1351,6 +1355,7 @@ impl TriggerCondition {
             cast_from: None,
             cast_outside_hand: false,
             not_owned_by_caster: false,
+            modal: false,
         }
     }
 

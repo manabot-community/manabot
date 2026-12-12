@@ -101,9 +101,7 @@ fn sen_triplets_opens_the_opponents_hand_to_its_controller() {
         inspect::{can_cast, can_play_land},
     };
     use managym::{
-        agent::action::ActionSpaceKind,
-        flow::turn::StepKind,
-        state::game_object::PlayerId,
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::PlayerId,
     };
 
     let mut s = five_color_setup(&["Sen Triplets", "Gray Ogre", "Dryad Arbor"]);
@@ -137,10 +135,7 @@ fn sen_triplets_opens_the_opponents_hand_to_its_controller() {
 /// an instant they could otherwise cast on their own priority.
 #[test]
 fn sen_triplets_locks_the_opponent_out_of_casting() {
-    use crate::support::{
-        game::move_from_library,
-        inspect::can_cast,
-    };
+    use crate::support::{game::move_from_library, inspect::can_cast};
     use managym::{
         agent::action::ActionSpaceKind,
         flow::turn::StepKind,
@@ -182,9 +177,7 @@ fn sen_triplets_does_not_open_hand_activations_or_extra_land_drops() {
         inspect::{can_activate_card, can_play_land},
     };
     use managym::{
-        agent::action::ActionSpaceKind,
-        flow::turn::StepKind,
-        state::game_object::PlayerId,
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::PlayerId,
     };
 
     let mut s = five_color_setup(&["Sen Triplets", "Night Market", "Dryad Arbor", "Mountain"]);
@@ -206,7 +199,10 @@ fn sen_triplets_does_not_open_hand_activations_or_extra_land_drops() {
     }
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::Main);
-    assert!(!can_activate_card(&s, market), "opponent hand cards keep their abilities closed");
+    assert!(
+        !can_activate_card(&s, market),
+        "opponent hand cards keep their abilities closed"
+    );
     assert!(can_play_land(&s, theirs));
     crate::support::play::play_land(&mut s, "Dryad Arbor");
     assert!(!can_play_land(&s, theirs), "one land drop per turn");
