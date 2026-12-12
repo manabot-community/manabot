@@ -7,3 +7,9 @@
 - **CRN progress probe:** `progress_probe_every=50`, `progress_probe_deals=63` (7 deals/set across all 9 sets = 252g/cell; 504g single-cohort, 1,008g two-cohort).
 - **Held-out eval:** Playable held-out pools via `filtered_pool_pairing` (FIN/MSH/SPM have unsupported pools in raw held-out splits). 16 disjoint deals/set on the every-250u ladder; 32 disjoint deals/set at `u2500` vs `native-v4` and all 6 direct H2H pairs (32 disjoint deals = 64 pools, fitting inside FIN's 76 playable held-out pools).
 - **Frozen R2 launch ID compatibility:** Ongoing Colab runs under `big_scene_9set_jace_r2` remain pinned to commit `ab5398067400` (`jace-geometric-fast@40902`, `jace-geometric-slow@40902`) and are mapped via `LAUNCH_ALIASES` in `experiments/big_scene_9set_geometric_expansion.py` so zero Colab hours or MLX eval results are orphaned.
+
+- **Interim review:** The single-seed screen supports an interim readout while the curriculum verdict stays open. Keep existing Etude experiment metadata while the operational pause is in effect. The Python experiment file is part of the held eval source bundle, so the review edits are in the report and ledger.
+
+> Training is paused (Colab hit 0 paid CU; Jack will restart on a second Colab account later). Do NOT rent RunPod or relaunch training right now — finish any local zsh MLX evals/interim report on existing R2 checkpoints and leave the queued Etude runs parked cleanly for resumption later.
+
+This is the recorded operational direction. There is no adopt, reject, or iterate decision on the curriculum.
