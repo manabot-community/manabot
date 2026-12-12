@@ -844,7 +844,9 @@ impl Projection<'_> {
         for ability in &view.static_abilities {
             if matches!(
                 ability,
-                StaticAbility::HexproofFrom(_) | StaticAbility::Protection(_)
+                StaticAbility::HexproofFrom(_)
+                    | StaticAbility::Protection(_)
+                    | StaticAbility::Landwalk(_)
             ) && ((hexproof_from_lost && matches!(ability, StaticAbility::HexproofFrom(_)))
                 || !printed_abilities.is_some_and(|face| face.statics.contains(ability)))
             {
@@ -1073,6 +1075,7 @@ impl Projection<'_> {
                 (How::Blighted, _) => answer(AnswerLabel::Blighted),
                 (How::Chosen, _) => answer(AnswerLabel::Chosen),
                 (How::CounterRemoved(_), _) => answer(AnswerLabel::CounterRemoved),
+                (How::Unattached, _) => answer(AnswerLabel::Selected),
                 _ => continue,
             };
             // The receipt names the card in hand that was chosen. Once the

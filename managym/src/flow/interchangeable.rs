@@ -809,6 +809,7 @@ impl<'a> ReferenceCensus<'a> {
             kicked: _,
             x: _,
             replicate: _,
+            storm: _,
             casualty,
             conspire: _,
             chosen_modes: _,
@@ -1255,8 +1256,12 @@ impl<'a> ReferenceCensus<'a> {
             copiable_ability: _,
             targets,
             x: _,
+            spent,
         } = targeting;
         self.walk_activation_source(*source);
+        for object in spent.paid_as(crate::state::payment::How::Unattached) {
+            self.mark_object(object);
+        }
         self.mark_ability_grant(ability.acquired);
         for &target in &targets.answers.chosen {
             self.mark_target(target);
@@ -1337,6 +1342,15 @@ impl<'a> ReferenceCensus<'a> {
                 copiable_ability: _,
                 x: _,
                 hybrid: _,
+            }
+            | PendingChoice::ActivationUnattach {
+                player: _,
+                source,
+                ability_index: _,
+                ability,
+                copiable_ability: _,
+                x: _,
+                options: _, // vouched candidates for the current decision
             } => {
                 match *source {
                     ActivationSource::Permanent(permanent) => self.mark_permanent(permanent),
@@ -1435,6 +1449,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Behold { .. }
             | CostComponent::BeholdChosenType { .. }
             | CostComponent::Blight(_)
+            | CostComponent::Unattach(_)
             | CostComponent::Choose(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
@@ -1517,6 +1532,7 @@ impl<'a> ReferenceCensus<'a> {
             life_lost: _,
             cards_drawn: _,
             counters_removed: _,
+            counters_moved: _,
             countered: _,
             countered_abilities: _,
             applied_replacements,
@@ -1544,6 +1560,7 @@ impl<'a> ReferenceCensus<'a> {
             active_requirement: _,
             context,
             attached,
+            entered_attached_to,
             triggering_player: _,
             grantor,
             ability_key,
@@ -1621,6 +1638,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         self.mark_opt_target(*context);
         self.mark_opt_object(*attached);
+        self.mark_opt_object(*entered_attached_to);
         self.mark_opt_object(*grantor);
         self.mark_opt_grant_key(*acquired);
         self.walk_frame_completion(completion);
@@ -1746,6 +1764,7 @@ impl<'a> ReferenceCensus<'a> {
         match binding {
             EventBinding::None
             | EventBinding::CountersPut
+            | EventBinding::CountersMoved
             | EventBinding::Surveil
             | EventBinding::ThisWay
             | EventBinding::Milled
@@ -1798,6 +1817,7 @@ impl<'a> ReferenceCensus<'a> {
             resolving_adventure: _,
             resolved_spell: _,
             adventure_player: _,
+            rebound: _,
             profile: _,
             prepared: _,
             shuffle_library: _,
@@ -3333,6 +3353,7 @@ impl Game {
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
                 | PendingChoice::ActivationHybrid { .. }
+                | PendingChoice::ActivationUnattach { .. }
                 | PendingChoice::SpellMode { .. }
                 | PendingChoice::ChooseTargets { .. }
                 | PendingChoice::DivideAmount { .. } => false,

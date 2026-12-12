@@ -192,6 +192,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.record(Token, "CopyEffect", None);
     out.record(Token, POOLED_MANA, None);
     out.variant("StaticAbility::HexproofFrom");
+    out.variant("StaticAbility::Landwalk");
     out.variant("StaticAbility::AbilitiesCantTarget");
     out.variant("StaticAbility::Protection");
     out.variant("StaticAbility::Landwalk");
@@ -495,7 +496,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, Swapped(TextSwap::Cleave));
     register_rules::<SpellProfile>(out, &SpellProfile::Swapped(TextSwap::Overload));
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
-    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen, LibraryBottom, CounterRemoved(counter));
+    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen, LibraryBottom, CounterRemoved(counter), Unattached);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
@@ -623,6 +624,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, DamageTransform;
         Double,
+        Triple,
         Add(Box::new(EffectValue::Fixed(1))),
         Prevent(1),
         PreventAll,
@@ -646,6 +648,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
     register_rules(out, &CandidateEffect::AdventureExile);
+    register_rules(out, &CandidateEffect::ReboundExile);
     witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
         Listed(vec!["Wizard".into()]),
@@ -659,6 +662,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, EventBinding;
         None,
         CountersPut,
+        CountersMoved,
         ThisWay,
         Surveil,
         Connive,
@@ -712,6 +716,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Behold { predicate: predicate(), remaining: 1, exile: false, creature_type: None },
         BeholdChosenType { predicate: predicate(), count: 1, scope: None },
         Choose(Box::new(ObjectClause::creature_you_control())),
+        Unattach(predicate()),
         DiscardAtRandom,
         DiscardHand,
         Blight(1),
@@ -752,6 +757,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         DiscardMatching(predicate()),
         Reveal(creature()),
         ExileFromHand(predicate()),
+        Unattach(predicate()),
         Forage,
         All(vec![PaymentCost::Life(1)]),
         AnyOf(vec![PaymentCost::Life(1)]),
@@ -843,7 +849,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
             AdditionalLandPlay,
-            NextCreatureCastFlash, NextSpellFree, CreatureRule, BlockRestriction,
+            NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,
             LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
@@ -874,7 +880,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             linked: true,
             gain_life: 2,
         },
-        GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile },
+        GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile, counter: None },
         ExileInstead,
         ExileOnResolve { counter: CounterKind::Dream },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile, yours: false, optional: false },
@@ -907,7 +913,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             controlled_by: managym_state::ability::Actor::You,
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer
         },
-        MultiplyTokens { multiplier: 2 },
+        MultiplyTokens { controlled_by: Actor::You, multiplier: 2 },
         Regenerate,
         ShieldDestruction,
         DestroyInstead { whose, predicate: Box::new(creature()), another: true, remove: CounterKind::PlusOnePlusOne },
@@ -1110,7 +1116,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
         ("LibraryEnd", &["Top", "Bottom", "BottomRandom"][..]),
         ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["PreventAll"][..]),
-        ("ReplacementEffect", &["AdventureExile"][..]),
+        ("ReplacementEffect", &["AdventureExile", "ReboundExile"][..]),
         (
             "EventCause",
             &["Effect", "Cost", "TurnAction", "StateBasedAction"][..],

@@ -139,6 +139,9 @@ pub enum CounterKind {
     Peace,
     /// No rules meaning of its own; Strixhaven Stadium counts it.
     Point,
+    /// No rules meaning of its own; Dauthi Voidwalker puts it on the cards it
+    /// exiles and plays one that has it.
+    Void,
 }
 
 impl CounterKind {
@@ -204,6 +207,7 @@ impl CounterKind {
             CounterKind::Tower => "tower",
             CounterKind::Peace => "peace",
             CounterKind::Point => "point",
+            CounterKind::Void => "void",
         }
     }
 
@@ -242,7 +246,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 59] = [
+    pub const ALL: [CounterKind; 60] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -302,6 +306,7 @@ impl CounterKind {
         CounterKind::Tower,
         CounterKind::Peace,
         CounterKind::Point,
+        CounterKind::Void,
     ];
 }
 

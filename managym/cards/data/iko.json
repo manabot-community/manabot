@@ -148,6 +148,34 @@
     "text_box": "Search your library for up to three monocolored cards with different names and exile them. An opponent chooses one of those cards. Shuffle that card into your library. You may cast the other cards without paying their mana costs. Exile Emergent Ultimatum."
   },
   {
+    "key": "iko.extinction_event",
+    "scryfall_id": "8725a869-462b-4381-880a-b4bcc63a655b",
+    "name": "Extinction Event",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ChooseValue",
+        "kind": "Parity",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "source_relation": "ChosenParity",
+                "card_type": "Creature"
+              }
+            },
+            "to": "Exile"
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose odd or even. Exile each creature with mana value of the chosen quality. (Zero is even.)"
+  },
+  {
     "key": "iko.fiend_artisan",
     "scryfall_id": "6cd9d800-6d31-42e2-87d2-772db0ff95ed",
     "name": "Fiend Artisan",
@@ -333,6 +361,41 @@
       }
     ],
     "text_box": "Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced.\n{5}{G}{U}: Look at the top five cards of your library. You may put a non-Human creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "iko.reconnaissance_mission",
+    "scryfall_id": "ae9f7efa-d125-4f83-825e-172ea099a62a",
+    "name": "Reconnaissance Mission",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Whenever a creature you control deals combat damage to a player, you may draw a card.\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
     "key": "iko.ruinous_ultimatum",

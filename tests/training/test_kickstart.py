@@ -138,9 +138,10 @@ def test_kickstart_config_validation(tmp_path: Path) -> None:
 def test_kickstart_update_schedule_decays_to_exact_zero(
     schedule: Literal["linear", "cosine"],
 ) -> None:
-    ks = Kickstart(
-        policy_weight=0.4, value_weight=0.2, schedule=schedule, fade_updates=4
-    )
+    with pytest.warns(DeprecationWarning, match="0.4.0"):
+        ks = Kickstart(
+            policy_weight=0.4, value_weight=0.2, schedule=schedule, fade_updates=4
+        )
     assert ks.weights(1) == (0.4, 0.2)
     mid_policy, mid_value = ks.weights(3)
     assert mid_policy == pytest.approx(0.2)
@@ -164,6 +165,7 @@ def test_kickstart_update_schedule_decays_to_exact_zero(
     assert one_step.weights(2) == (0.0, 0.0)
 
 
+@pytest.mark.filterwarnings("error::DeprecationWarning")
 def test_kickstart_transition_schedule_decays_to_exact_zero() -> None:
     ks = Kickstart(
         policy_weight=0.5, value_weight=0.1, schedule="linear", fade_transitions=100

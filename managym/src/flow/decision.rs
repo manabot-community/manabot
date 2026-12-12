@@ -397,6 +397,9 @@ pub struct EffectFrame {
     /// instructions; a child scope starts its own count.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub counters_removed: i32,
+    /// Counters the scope's latest `MoveCounters` actually moved (CR 122.5).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub counters_moved: i32,
     /// Spells and abilities the scope's latest `Counter` actually countered.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub countered: i32,
@@ -508,6 +511,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub attached: Option<ObjectId>,
+    /// The host an Aura entered attached to, for its own enters trigger.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub entered_attached_to: Option<ObjectId>,
     /// The trigger's player ("they": the caster of the triggering spell).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub triggering_player: Option<PlayerId>,
@@ -629,6 +636,7 @@ impl EffectFrame {
             life_lost: 0,
             cards_drawn: 0,
             counters_removed: 0,
+            counters_moved: 0,
             countered: 0,
             countered_abilities: Vec::new(),
             applied_replacements: None,
@@ -658,6 +666,7 @@ impl EffectFrame {
             active_requirement: 0,
             context: None,
             attached: None,
+            entered_attached_to: None,
             triggering_player: None,
             grantor: None,
             ability_key: None,
@@ -695,6 +704,7 @@ impl EffectFrame {
             active_requirement: self.active_requirement,
             context: self.context,
             attached: self.attached,
+            entered_attached_to: self.entered_attached_to,
             triggering_player: self.triggering_player,
             grantor: self.grantor,
             ability_key: self.ability_key,
@@ -712,7 +722,7 @@ impl EffectFrame {
                 .as_mut()
                 .expect("entry batch")
                 .cursor_entry_mut()
-                .chosen = Some(value);
+                .chosen = Some(Arc::new(value));
         } else {
             self.chosen_value = Some(Box::new(value));
         }
@@ -2701,6 +2711,15 @@ impl Game {
                                         resolved_spell: true,
                                         resolving_adventure: (profile == SpellProfile::Adventure)
                                             .then_some(frame.controller),
+                                        // CR 702.88a: a card (not a copy) cast from its
+                                        // owner's hand.
+                                        rebound: (self.state[object].is_card()
+                                            && cast_from == Some(ZoneType::Hand)
+                                            && self.state[object].owner == frame.controller
+                                            && self
+                                                .spell_keywords(object, frame.controller)
+                                                .has(crate::state::card::Keyword::Rebound))
+                                        .then_some(crate::flow::proposed_event::Rebound::Resolving),
                                         ..Default::default()
                                     },
                                 )
@@ -2838,6 +2857,21 @@ impl Game {
                         }
                     }
                 }
+            }
+            EventBinding::CountersMoved => {
+                frame.counters_moved = batch
+                    .events
+                    .iter()
+                    .zip(results)
+                    .filter_map(|(event, result)| match event.event {
+                        ProposedEvent::CounterChange { delta, .. }
+                            if result.committed && delta < 0 =>
+                        {
+                            Some(-delta)
+                        }
+                        _ => None,
+                    })
+                    .sum();
             }
             EventBinding::None
             | EventBinding::Deaths

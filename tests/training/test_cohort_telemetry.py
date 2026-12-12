@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.training.deck_schedule import classify_cohort_rows
+from manabot.training.deck_schedule import DeckSchedule, DeckStage, classify_cohort_rows
 from manabot.training.learning import Learning
 from manabot.training.updates.cohort_telemetry import (
     CohortSums,
@@ -34,6 +34,23 @@ def test_rows_follow_the_stage_that_first_used_their_group() -> None:
     # Group 1 is elves, alone in stage 0; ogres (0) arrive at update 3.
     assert classify_cohort_rows(SCHEDULE, 2, groups).tolist() == [1, 1, -1]
     assert classify_cohort_rows(SCHEDULE, 3, groups).tolist() == [1, 0, -1]
+
+
+def test_decision_cohorts_change_at_entry_even_before_the_blend_moves() -> None:
+    schedule = DeckSchedule(
+        groups=("elves", "ogres"),
+        stages=(
+            DeckStage(name="elves", weights=(1, 0), transitions=13),
+            DeckStage(name="both", weights=(1, 1), blend_transitions=5),
+        ),
+    )
+    groups = np.array([0, 1, -1])
+    assert classify_cohort_rows(
+        schedule, 100, groups, learner_transitions=12
+    ).tolist() == [1, 1, -1]
+    assert classify_cohort_rows(
+        schedule, deck_groups=groups, learner_transitions=13
+    ).tolist() == [0, 1, -1]
 
 
 def test_chunked_sums_are_weighted_means_without_empty_cells() -> None:

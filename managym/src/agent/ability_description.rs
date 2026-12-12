@@ -38,7 +38,7 @@ use crate::state::{
 
 mod static_ability;
 pub(crate) use static_ability::{
-    play_terms_description, static_ability_description, ward_description,
+    landwalk_description, play_terms_description, static_ability_description, ward_description,
 };
 
 /// Bindings available when describing a particular occurrence of a trigger.
@@ -1418,6 +1418,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::SourceDealtCombatDamage => "this permanent has dealt combat damage".into(),
         Condition::SourceDealtDamage => "this permanent has dealt damage".into(),
+        Condition::SourceDamagedCreatureThisTurn => {
+            "this permanent dealt damage to another creature this turn".into()
+        }
         Condition::AllOf(conditions) => conditions
             .iter()
             .map(|condition| condition_text_in(triggering, condition))
@@ -1621,6 +1624,8 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         counters,
         in_combat,
         attacking_alone,
+        blocking,
+        blocked,
         token,
         with_counter,
         attacking,
@@ -1883,6 +1888,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *attacking_alone {
         terms.insert(0, "attacking alone".into());
+    }
+    if *blocked {
+        terms.insert(0, "blocked".into());
+    }
+    if *blocking {
+        terms.insert(0, "blocking".into());
     }
     if *in_combat {
         terms.insert(0, "attacking or blocking".into());
@@ -2585,6 +2596,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::SharedCardTypesWithExiledWithSource => {
             "the number of card types it shares with cards exiled with this".into()
         }
+        EffectValue::MostPermanentsSharingName(predicate) => format!(
+            "the greatest number of {} you control with the same name",
+            predicate_description(predicate, "permanents"),
+        ),
         EffectValue::DistinctPermanentNames(predicate) => format!(
             "the number of differently named {} you control",
             predicate_description(predicate, "permanents"),
@@ -2798,6 +2813,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
         EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
+        EffectValue::CountersMovedThisWay => "the number of counters moved this way".into(),
         EffectValue::CoinsHeads => "the number of coins that came up heads".into(),
         EffectValue::DieResult => "the result".into(),
         EffectValue::CounteredThisWay => {
@@ -3108,6 +3124,10 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "exiling {} from your hand",
             with_indefinite_article(&predicate_description(predicate, "card"))
         ),
+        PaymentCost::Unattach(predicate) => format!(
+            "unattaching {} from this permanent",
+            with_indefinite_article(&predicate_description(predicate, "permanent"))
+        ),
         PaymentCost::DiscardMatching(predicate) => {
             format!(
                 "discarding {}",
@@ -3247,6 +3267,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::Reveal(predicate) => format!("Reveal {} from your hand", card(predicate)),
         PaymentCost::ExileFromHand(predicate) => {
             format!("Exile {} from your hand", card(predicate))
+        }
+        PaymentCost::Unattach(predicate) => {
+            format!("Unattach {} from this permanent", card(predicate))
         }
         PaymentCost::Forage => "Forage".into(),
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
@@ -3420,6 +3443,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Chosen => "Choose",
         How::Blighted => "Blight",
         How::Exerted => "Exert",
+        How::Unattached => "Unattach",
         How::LibraryBottom => "Put on the bottom of your library",
         How::CounterRemoved(_) => "Remove a counter from",
     }
@@ -3737,6 +3761,16 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         AddSpellEntryCounters { spell, kind, amount } => format!("{} enters with {} additional {} counters on it", selector_subject(triggering, spell), value_description(triggering, amount), counter_description(*kind)),
         Connive { what } => format!("{} connives", selector_description(triggering, what)),
+        ShareAbilities { among, keywords, protection, landwalk, duration } => {
+            let mut shared = keywords.names().iter().map(|name| name.to_string()).collect::<Vec<_>>();
+            if *protection {
+                shared.push("protection".into());
+            }
+            if *landwalk {
+                shared.push("landwalk".into());
+            }
+            format!("Each of {} gains {} if any of them has it{}", selector_description(triggering, among), shared.join(", "), duration_text(*duration))
+        }
         Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on, kind } => match kind {
             Some(kind) => format!("Put {} counters of {} on {}", counter_description(*kind), selector_description(triggering, from), selector_description(triggering, on)),
@@ -4185,17 +4219,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         If { condition, then, otherwise } if otherwise.is_empty() => format!("If {}: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then)),
         If { condition, then, otherwise } => format!("If {}: {}. Otherwise: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then),effects_description_in(triggering, otherwise)),
         RepeatWhile { effects, condition, optional } => format!("{}. If {}, {} this process", effects_description_in(triggering, effects), condition_text_in(triggering, condition), if *optional { "you may repeat" } else { "repeat" }),
-        DealDamage { amount, what, by } => {
+        DealDamage { amount, what, by, excess_to_controller } => {
             let verb = by.as_ref().map_or_else(
                 || "Deal".into(),
                 |by| format!("{} deals", selector_subject(triggering, by)),
             );
             let recipient = selector_description(triggering, what);
+            let excess = if *excess_to_controller { "; excess damage is dealt to that permanent's controller instead" } else { "" };
             match amount {
-                EffectValue::TargetDivision => format!("{verb} divided damage to {recipient}"),
-                EffectValue::Fixed(amount) => format!("{verb} {amount} damage to {recipient}"),
-                EffectValue::X => format!("{verb} X damage to {recipient}"),
-                amount => format!("{verb} X damage to {recipient}, where X is {}", value_description(triggering, amount)),
+                EffectValue::TargetDivision => format!("{verb} divided damage to {recipient}{excess}"),
+                EffectValue::Fixed(amount) => format!("{verb} {amount} damage to {recipient}{excess}"),
+                EffectValue::X => format!("{verb} X damage to {recipient}{excess}"),
+                amount => format!("{verb} X damage to {recipient}, where X is {}{excess}", value_description(triggering, amount)),
             }
         }
         Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_deref())),
@@ -4924,6 +4959,10 @@ fn modification_sentence(
                 "the next {spells} {subject} cast can be cast without paying its mana cost{until}"
             )
         }
+        Modification::NextSpellHasStorm(predicate) => {
+            let spells = predicate_description(predicate, "spell");
+            format!("the next {spells} {subject} cast has storm{until}")
+        }
         Modification::CreatureRule(rule) => {
             format!("{subject} {}{until}", creature_rule_description(*rule, false))
         }
@@ -5110,6 +5149,9 @@ fn continuous_replacement_description(
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
             "Damage that would be dealt to {player} or a permanent {control} would be doubled{until}"
         ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::Triple, .. } => format!(
+            "Damage that would be dealt to {player} or a permanent {control} would be tripled{until}"
+        ),
         ReplacementEffect::EntersWithCounters { kind, count, tapped_if, .. } => format!(
             "{subject} enters with additional {} counters: {}{}",
             kind.name(),
@@ -5154,12 +5196,16 @@ fn continuous_replacement_description(
             "if one or more counters would be put on {} {control}, each gets that many plus {additional} of each of those kinds of counters instead",
             predicate_description(predicate, "permanents")
         )),
-        ReplacementEffect::MultiplyTokens { multiplier } => {
+        ReplacementEffect::MultiplyTokens {
+            multiplier,
+            controlled_by,
+        } => {
             let times = match multiplier {
                 2 => "twice".to_string(),
                 n => format!("{n} times"),
             };
             let whose = match affected {
+                _ if !controlled_by.is_you() => "any player's".to_string(),
                 ObjectSelector::Players(PlayerSelector::You) => "your".to_string(),
                 _ => format!("{subject}'s"),
             };
@@ -5572,6 +5618,20 @@ mod tests {
             describe(ObjectSelector::Players(PlayerSelector::EachOpponent)),
             "Each opponent can't lose the game and their opponents can't win the game until end of turn"
         );
+    }
+
+    /// A bare land subtype reads "Islandwalk" so policy facts keep the subtype
+    /// (CR 702.14a); other qualities keep their land noun.
+    #[test]
+    fn landwalk_names_a_bare_subtype_as_one_word() {
+        assert_eq!(
+            landwalk_description(&CardPredicate::subtype("Island")),
+            "Islandwalk"
+        );
+        assert!(landwalk_description(
+            &CardPredicate::subtype("Island").and_not(CardPredicate::token())
+        )
+        .ends_with("landwalk"));
     }
 
     #[test]
@@ -6116,6 +6176,7 @@ mod tests {
                 amount: 2.into(),
                 what,
                 by: Some(ObjectSelector::Triggering),
+                excess_to_controller: false,
             }]),
             "It deals 2 damage to each opponent and each creature"
         );

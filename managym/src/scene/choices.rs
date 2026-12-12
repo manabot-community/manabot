@@ -211,6 +211,14 @@ impl<'game> Projection<'game> {
         let t = targeting;
         let effects = &t.ability.effects;
         let node = self.announce_activation(t.player, t.source, program(effects)?, t.x);
+        // The announced Equipment stays attached until payment (CR 601.2h);
+        // the node keeps which one was chosen.
+        for object in t.spent.paid_as(How::Unattached) {
+            if let Some(&equipment) = self.cards.get(&object) {
+                self.context
+                    .push((answer(AnswerLabel::Selected), equipment));
+            }
+        }
         let text = Instructions::whole(effects);
         self.bind(
             node,
@@ -559,6 +567,8 @@ impl<'game> Projection<'game> {
             self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
         } else if matches!(component, CostComponent::ExileFromHand(_)) {
             self.ask_term = Some(AskTerm::ExileFromHand);
+        } else if matches!(component, CostComponent::Unattach(_)) {
+            self.ask_term = Some(AskTerm::Unattach);
         } else {
             self.ask_text = program(component)?;
         }
@@ -2048,6 +2058,25 @@ impl<'game> Projection<'game> {
                     ))
                 })
             }
+            (
+                Some(PendingChoice::ActivationUnattach {
+                    player,
+                    source,
+                    ability,
+                    x,
+                    ..
+                }),
+                _,
+            ) => {
+                self.ask_term = Some(AskTerm::Unattach);
+                self.announce_activation(*player, *source, activation_program(ability, None)?, *x);
+                self.offers(actions, |view, action| {
+                    let Action::SelectCard { object, .. } = action else {
+                        return Err(unsupported(action));
+                    };
+                    Ok((literal(None, Vec::new()), Some(view.card(*object)?)))
+                })
+            }
             (Some(PendingChoice::Pay { player, payment }), _) => {
                 let (power, toward, selected) = match &payment.owed[0] {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
@@ -2140,6 +2169,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::Unattach(_)
                     | CostComponent::RemoveCounters { .. }) => {
                         self.payment_subject(*player, payment)?;
                         return self.component_offers(component, actions);

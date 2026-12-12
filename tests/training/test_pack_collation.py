@@ -23,7 +23,7 @@ def test_sets_lists_only_the_sets_that_open() -> None:
     # trk opens before its trophy corpus exists (PremierDraft game data is unpublished).
     assert BoosterCollation.sets() == sorted([*COMPLETE, "trk"])
     with pytest.raises(ValueError, match="without a definition"):
-        BoosterCollation.of_set("msh")
+        BoosterCollation.of_set("spm")
     with pytest.raises(ValueError, match="unknown collation set"):
         BoosterCollation.of_set("zzz")
 

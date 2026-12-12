@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import ExitStack
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,10 +13,15 @@ import torch
 
 from manabot.backends.torch.collection import CollectionSession
 from manabot.infra.profiler import Profiler
-from manabot.policy.checkpoint import read_safetensors
+from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training import progress_probe
-from manabot.training.deck_schedule import DeckSchedule, DeckStage, stage_cohorts
+from manabot.training.deck_schedule import (
+    DeckSchedule,
+    DeckStage,
+    StageCohorts,
+    stage_cohorts,
+)
 from manabot.training.loops import self_play as loop
 from manabot.training.progress_probe import (
     ProbeCohort,
@@ -57,12 +63,14 @@ def test_stages_inherit_every_group_an_earlier_stage_used() -> None:
         (1, 4, (0,), (1,)),
         (2, 6, (0, 1), (2,)),
     ]
-    assert [c.name for c in probe_cohorts(SCHEDULE, DECKS, 1)] == ["new"]
-    assert probe_cohorts(SCHEDULE, DECKS, 3) == (
+    assert [c.name for c in probe_cohorts(stage_cohorts(SCHEDULE, 1), DECKS)] == ["new"]
+    assert probe_cohorts(stage_cohorts(SCHEDULE, 3), DECKS) == (
         ProbeCohort("old", ((1,),)),
         ProbeCohort("new", ((0,),)),
     )
-    assert probe_cohorts(None, DECKS, 3) == (ProbeCohort("all", ((0, 1),)),)
+    assert probe_cohorts(progress_probe.probe_stage(None, 3), DECKS) == (
+        ProbeCohort("all", ((0, 1),)),
+    )
 
 
 def test_legs_follow_the_evaluation_pairing_order() -> None:
@@ -111,12 +119,13 @@ def test_a_deal_counts_only_when_all_four_legs_do() -> None:
 
 
 def test_the_baseline_is_the_stage_first_saved_policy(tmp_path: Path) -> None:
+    stage = stage_cohorts(SCHEDULE, 3)
     (tmp_path / "policies").mkdir()
-    assert baseline_update(tmp_path, "ema", 11, 14) is None
-    for update, weights in ((9, "ema"), (12, "ema"), (13, "ema"), (10, "raw")):
+    assert baseline_update(tmp_path, "ema", stage, 6) is None
+    for update, weights in ((1, "ema"), (4, "ema"), (5, "ema"), (2, "raw")):
         (tmp_path / f"policies/{update:08d}-{weights}.safetensors").touch()
-    assert baseline_update(tmp_path, "ema", 11, 14) == 12
-    assert baseline_update(tmp_path, "raw", 11, 14) == 10
+    assert baseline_update(tmp_path, "ema", stage, 6) == 4
+    assert baseline_update(tmp_path, "raw", stage, 6) == 2
 
 
 @pytest.mark.parametrize("architecture", ["v11", "scene"])
@@ -223,3 +232,28 @@ def test_a_stage_loads_its_baseline_once(
         updates=4,
     )
     assert loaded == ["00000000-ema.safetensors", "00000002-ema.safetensors"]
+
+
+def test_decision_baseline_reads_only_eligible_milestone_headers(
+    tmp_path: Path,
+) -> None:
+    policies = tmp_path / "policies"
+    policies.mkdir()
+    for update, completed in [(0, 0), (2, 42), (5, 108), (8, 200)]:
+        write_safetensors(
+            policies / f"{update:08d}-ema.safetensors",
+            {},
+            {"bc": json.dumps({"counts": {"learner_transitions": completed}})},
+        )
+    (policies / "00000001-raw.safetensors").touch()
+    (policies / "00000009-ema.safetensors").touch()
+
+    for start, expected in [(0, 0), (42, 2), (43, 5), (201, None)]:
+        stage = StageCohorts(
+            stage=1,
+            stage_start_transitions=start,
+            stage_start_update=None,
+            old_groups=(1,),
+            new_groups=(0,),
+        )
+        assert baseline_update(tmp_path, "ema", stage, 8) == expected

@@ -38,8 +38,8 @@ use crate::{
     flow::{
         decision::{
             Decision, EffectFrame, FrameCompletion, ManaProduction, ManaUpfrontActivation,
-            PendingManaBonus, PendingManaOutput, SpendCompletion, SuspendedResolution,
-            TappedForMana,
+            PendingManaBonus, PendingManaOutput, ResolutionRef, SpendCompletion,
+            SuspendedResolution, TappedForMana,
         },
         game::{ActivationSource, Game, PendingChoice},
         knowledge::Announcement,
@@ -4227,14 +4227,23 @@ impl Game {
         }
         // An announcement survives nested mana decisions in pending_choice;
         // its resources are owed in every phase, not only mana spending.
-        if let Some(PendingChoice::Pay {
-            player: payer,
-            payment,
-        }) = &self.pending_choice
-        {
-            self.reserve_announced_payment(player, *payer, payment, &mut model);
+        if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
+            self.reserve_announced_payment(payment, &mut model);
         }
-        self.reserve_mana_callers(player, &mut model);
+        // Reservations and closure use the same retained caller chain.
+        let continuation = self
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(SuspendedResolution::continuation);
+        let decisions = continuation.iter().flatten().filter_map(|part| match part {
+            ResolutionRef::Decision(decision) => Some(*decision),
+            ResolutionRef::Frame(_) => None,
+        });
+        self.reserve_mana_callers(&mut model, decisions.clone().rev());
+        for payment in self.closed_mana_callers(player, decisions) {
+            self.close_mana_abilities(&mut model, player, payment);
+        }
         self.mark_help_taps(&mut model, help);
         if !choosing_sacrifice
             && model
@@ -4262,60 +4271,77 @@ impl Game {
     /// Whether `player`'s pending payment has left CR 601.2g for CR 601.2h,
     /// announced or made during resolution (CR 608.2g).
     pub(crate) fn mana_abilities_closed(&self, player: PlayerId) -> bool {
-        let announced = self.paying().is_some_and(|(payer, payment, _)| {
-            payer == player && !payment.stage.mana_abilities_open()
-        });
-        announced
-            || self
-                .state
-                .suspended_decision
-                .as_ref()
-                .is_some_and(|suspended| {
-                    suspended.decisions().any(|decision| match decision {
-                        Decision::Payment(progress) => {
-                            progress.player == player && !progress.mana_abilities_open()
-                        }
-                        Decision::ManaSpend {
-                            player: spender,
-                            completion,
-                            ..
-                        } => match completion.as_ref() {
-                            SpendCompletion::Announced(payment) => {
-                                *spender == player && !payment.stage.mana_abilities_open()
-                            }
-                            SpendCompletion::Resolution(progress) => {
-                                progress.player == player && !progress.mana_abilities_open()
-                            }
-                            _ => false,
-                        },
-                        _ => false,
-                    })
-                })
+        let decisions = self
+            .state
+            .suspended_decision
+            .iter()
+            .flat_map(|suspended| suspended.decisions());
+        self.closed_mana_callers(player, decisions).next().is_some()
     }
 
-    fn reserve_mana_callers(&self, player: PlayerId, model: &mut PaymentModel) {
-        let Some(suspended) = &self.state.suspended_decision else {
-            return;
+    /// Resolution callers yield `None` because they owe no announced return cost.
+    fn closed_mana_callers<'a>(
+        &'a self,
+        player: PlayerId,
+        decisions: impl Iterator<Item = &'a Decision> + 'a,
+    ) -> impl Iterator<Item = Option<&'a Payment>> + 'a {
+        let announced = move |payer, payment: &'a Payment| {
+            (payer == player && !payment.stage.mana_abilities_open()).then_some(Some(payment))
         };
-        for decision in suspended.decisions().rev() {
+        let pending = match &self.pending_choice {
+            Some(PendingChoice::Pay { player, payment }) => announced(*player, payment),
+            _ => None,
+        };
+        let suspended = decisions.filter_map(move |decision| {
             let progress = match decision {
+                Decision::Payment(progress) => progress,
                 Decision::ManaSpend {
-                    player: spender,
-                    completion,
-                    ..
+                    player, completion, ..
                 } => match completion.as_ref() {
                     SpendCompletion::Announced(payment) => {
-                        self.reserve_announced_payment(player, *spender, payment, model);
+                        return announced(*player, payment);
+                    }
+                    SpendCompletion::Resolution(progress) => progress,
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            (progress.player == player && !progress.mana_abilities_open()).then_some(None)
+        });
+        pending.into_iter().chain(suspended)
+    }
+
+    fn close_mana_abilities(
+        &self,
+        model: &mut PaymentModel<'_>,
+        player: PlayerId,
+        payment: Option<&Payment>,
+    ) {
+        let awaiting =
+            payment.is_some_and(|payment| self.awaiting_return_needs_tap(player, payment));
+        model.close_mana_abilities(
+            self,
+            self.with_layer_board(|board| board.arithmetic),
+            awaiting,
+        );
+    }
+
+    fn reserve_mana_callers<'a>(
+        &self,
+        model: &mut PaymentModel<'_>,
+        decisions: impl Iterator<Item = &'a Decision>,
+    ) {
+        for decision in decisions {
+            let progress = match decision {
+                Decision::ManaSpend { completion, .. } => match completion.as_ref() {
+                    SpendCompletion::Announced(payment) => {
+                        self.reserve_announced_payment(payment, model);
                         continue;
                     }
                     SpendCompletion::Resolution(progress) => progress,
                     _ => continue,
                 },
-                Decision::Payment(progress) => progress,
-                Decision::Behold(progress) => {
-                    self.reserve_receipt_counters(&progress.receipt, model);
-                    continue;
-                }
+                Decision::Payment(progress) | Decision::Behold(progress) => progress,
                 Decision::ManaUpfront { .. } => {
                     self.reserve_mana_upfront(decision, |r| model.reserve_source(r));
                     continue;
@@ -4323,13 +4349,6 @@ impl Game {
                 _ => continue,
             };
             self.reserve_receipt_counters(&progress.receipt, model);
-            if progress.player == player && !progress.mana_abilities_open() {
-                model.close_mana_abilities(
-                    self,
-                    self.with_layer_board(|board| board.arithmetic),
-                    false,
-                );
-            }
         }
     }
 
@@ -4659,6 +4678,7 @@ impl Game {
                 what: ObjectSelector::Players(PlayerSelector::You),
                 amount: EffectValue::Fixed(_),
                 by: None,
+                ..
             }]
         ) {
             return None;
@@ -4906,13 +4926,7 @@ impl Game {
 
     /// Withhold the source's own costs and the chosen permanents from
     /// conflicting mana abilities. The board still shows them before payment.
-    fn reserve_announced_payment(
-        &self,
-        player: PlayerId,
-        payer: PlayerId,
-        payment: &Payment,
-        model: &mut PaymentModel,
-    ) {
+    fn reserve_announced_payment(&self, payment: &Payment, model: &mut PaymentModel<'_>) {
         if payment.stage != CostStage::ChosenCostsMade {
             self.reserve_receipt_counters(&payment.receipt, model);
             if let Operation::Activation {
@@ -4930,14 +4944,6 @@ impl Game {
                     }
                 }
             }
-        }
-        if payer == player && !payment.stage.mana_abilities_open() {
-            let awaiting = self.awaiting_return_needs_tap(player, payment);
-            model.close_mana_abilities(
-                self,
-                self.with_layer_board(|board| board.arithmetic),
-                awaiting,
-            );
         }
         if let Some(reservation) = owed_reservation(payment) {
             model.reserve(reservation);
@@ -7887,15 +7893,19 @@ impl Game {
                         }
                         output => Cow::Borrowed(output),
                     };
-                    triggers.push(ManaTrigger {
-                        source,
-                        controller: PlayerId(seat),
-                        printed_index: Some(index),
-                        who: ability.who,
-                        only_for,
-                        predicate: &ability.predicate,
-                        output,
-                    });
+                    let times =
+                        1 + self.additional_mana_triggers(board, source, permanent.controller);
+                    for _ in 0..times {
+                        triggers.push(ManaTrigger {
+                            source,
+                            controller: PlayerId(seat),
+                            printed_index: Some(index),
+                            who: ability.who,
+                            only_for,
+                            predicate: &ability.predicate,
+                            output: output.clone(),
+                        });
+                    }
                 }
             }
         }

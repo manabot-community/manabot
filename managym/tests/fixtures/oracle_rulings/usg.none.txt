@@ -3,3 +3,4 @@ usg.duress
 usg.telepathy
 usg.annul
 usg.phyrexian_tower
+usg.bedlam

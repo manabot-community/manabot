@@ -318,11 +318,7 @@ impl Game {
                     .collect();
             } else if payment.stage.mana_abilities_open() {
                 // Uncoupled, the graveyard's cards pay alike: ask once.
-                model.close_mana_abilities(
-                    self,
-                    self.with_layer_board(|board| board.arithmetic),
-                    false,
-                );
+                self.close_mana_abilities(&mut model, player, Some(payment));
                 let permissions = payment.mana_permissions().after_cost_paid();
                 let obligations = self.cost_obligations(
                     player,
@@ -372,11 +368,7 @@ impl Game {
         let tapped_return = self.announced_tapped_return(payment);
         let mut model =
             self.payment_model_with_help(player, None, help, None, tapped_return, false);
-        model.close_mana_abilities(
-            self,
-            self.with_layer_board(|board| board.arithmetic),
-            self.awaiting_return_needs_tap(player, payment),
-        );
+        self.close_mana_abilities(&mut model, player, Some(payment));
         for &permanent in &sacrificed {
             model.reserve(SourceReservation::owed(permanent, true, true));
         }
@@ -467,19 +459,18 @@ impl Game {
         candidates: &[PermanentId],
     ) -> Vec<(PermanentId, Vec<TapPayment>)> {
         let help = permissions.help.for_remaining_cost(cost);
-        let profile = self.with_layer_board(|board| board.arithmetic);
-        let payment = self.paying().filter(|(payer, _, _)| *payer == player);
-        let tapped_return =
-            payment.and_then(|(_, payment, _)| self.announced_tapped_return(payment));
+        let payment = self
+            .paying()
+            .filter(|(payer, _, _)| *payer == player)
+            .map(|(_, payment, _)| payment);
+        let tapped_return = payment.and_then(|payment| self.announced_tapped_return(payment));
         let mut model =
             self.payment_model_with_help(player, None, help, None, tapped_return, false);
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
         }
         // Help taps occur after the mana-ability window (CR 601.2h).
-        let awaiting =
-            payment.is_some_and(|(_, payment, _)| self.awaiting_return_needs_tap(player, payment));
-        model.close_mana_abilities(self, profile, awaiting);
+        self.close_mana_abilities(&mut model, player, payment);
         let pool = self.pooled_mana(player);
         let life = self.payment_life_owed(player);
         let coupled = model
