@@ -766,6 +766,55 @@ fn thada_adel_searches_the_damaged_players_library_for_an_artifact() {
     );
 }
 
+/// WotC ruling 2010-03-01 (Thada Adel): an artifact land found this way may be
+/// played as a land, using the turn's one land drop.
+#[test]
+fn thada_adel_lets_its_controller_play_an_exiled_artifact_land() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{can_play_land, permanent_of, zone_of},
+    };
+    let mut s = five_color_setup(&["Thada Adel, Acquisitor", "Power Depot", "Island"]);
+    let thada = s.force_permanent_on_battlefield(0, "Thada Adel, Acquisitor");
+    crate::support::game::clear_summoning_sickness(&mut s, thada);
+    s.force_permanent_on_battlefield(1, "Island");
+    let depot = pin_library_top(&mut s, 1, &["Power Depot"])[0];
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, thada);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
+    for _ in 0..6 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, depot);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, depot), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    let island = force_new_card_in_hand(&mut s, 0, "Island");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_play_land(&s, depot),
+        "the exiled artifact land is playable"
+    );
+    let live = crate::support::inspect::now(&s, depot);
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == live))
+        .unwrap();
+    s.step_action(index);
+    settle(&mut s);
+    assert!(permanent_of(&s, depot).is_some());
+    assert!(!can_play_land(&s, island), "it used the turn's land drop");
+}
+
 /// Thada Adel's search happens even with no artifact to find, and a card
 /// that goes unplayed stays exiled when the turn ends.
 #[test]
