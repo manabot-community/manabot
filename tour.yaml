@@ -1,0 +1,10 @@
+at: 8fa5d12f0f09d20b3b54adb102c116307c4bc632
+first:
+  - path: managym/cards/data/sld.json
+    why: Bonus-sheet card definitions
+  - path: managym/src/flow/
+    why: Engine rule changes backing the cards
+  - path: managym/cards/tests/cards/
+    why: Per-set card witnesses
+  - path: managym/examples/bench_states/mar.rs
+    why: MAR board performance measurement
