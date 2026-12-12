@@ -441,8 +441,10 @@ Each probed update writes these scalar keys:
 
 Cohorts are `old` and `new` when `DeckSchedule` is active (omitting whichever
 cohort is empty in the current stage) and `all` when no `DeckSchedule` is set.
-Opponents are `stage_start` (the earliest `out/policies/NNNNNNNN-{raw,ema}.safetensors`
-milestone for the configured `checkpoint_weights` with
+Opponents are `stage_start` (for decision-indexed `DeckSchedule`, the earliest
+`out/policies/NNNNNNNN-{raw,ema}.safetensors` milestone with
+`update <= counts.updates` whose recorded `learner_transitions >= stage_start_transitions`;
+for update-indexed schedules or unscheduled runs, the earliest milestone with
 `stage_start_update - 1 <= update <= counts.updates`; written at stage start
 without `run.checkpoint`, or at the current update if enabled mid-stage) and
 `heuristic` (Rust `heuristic:{max_actions}`; each table row carries its `heuristic_version`).

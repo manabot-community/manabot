@@ -570,12 +570,13 @@ distillation loss from a frozen published teacher checkpoint whose weight decays
 to exact zero (Schmitt et al., 2018):
 
 ```python
-from pathlib import Path
 from manabot.training.learning import DampedPolicyLearning, Kickstart
 
 learning = DampedPolicyLearning(
     gradient="damped_policy",
-    kickstart=Kickstart(policy_weight=0.2, fade_updates=200, schedule="linear"),
+    kickstart=Kickstart(
+        policy_weight=0.2, fade_transitions=8_000_000, schedule="linear"
+    ),
 )
 ```
 
@@ -594,10 +595,11 @@ zero teacher value weight, the critic still trains on every positive-weight row.
 Each execution chunk's first pass computes and checks its detached teacher
 targets. Later epochs in the same update reuse them.
 
-The kickstart schedule (`"linear"` or `"cosine"`)
-decays monotonically over `fade_updates` (1-based updates) or `fade_transitions`
-(completed learner decisions) to exact zero, after which teacher admission and
-forward passes stop completely and the teacher is released. `tau`,
+The kickstart schedule (`"linear"` or `"cosine"`) decays monotonically over
+`fade_transitions` (completed learner decisions) to exact zero, after which
+teacher admission and forward passes stop completely and the teacher is
+released. Deprecated `fade_updates` (1-based updates) remains functional with a
+`DeprecationWarning` through `0.3.x` and is removed in `0.4.0`. `tau`,
 `reference_forward_kl` and behavior collection remain unchanged (pure on-policy
 student self-play). Etude saves the teacher SHA-256 on `Counts` and refuses a
 changed or missing teacher on resume.
@@ -617,32 +619,43 @@ second group. When both groups reach the limit, the global post-clip norm is
 `sqrt(2) * max_grad_norm`. The probe found no strength advantage and kept
 global clipping for the screen. [Probe results](../experiments/reports/tla_scene_stabilized.md#probe-at-update-200)
 
-Step sizes depend on the absolute iteration $i$:
+Step sizes follow a curve position $p$:
 
-$$\text{lr}_i = \mathrm{clip}(0.5\,/\,i^{1.1},\ 5\times10^{-6},\ 10^{-4}) \qquad \tau_i = 0.05\,/\,i^{0.3}$$
+$$\text{lr}(p) = \mathrm{clip}(0.5\,/\,p^{1.1},\ 5\times10^{-6},\ 10^{-4}) \qquad \tau(p) = 0.05\,/\,p^{0.3}$$
 
-An `IterationSchedule` can rescale $i$ so a short run covers the same curve:
-update $u$ of a run with horizon $S$ sits at $i = 1 + 9{,}999\,(u-1)/(S-1)$.
-Without one, a run of a few hundred updates never leaves the learning-rate
-clamp, which holds until $i \approx 2{,}305$. New sampled-roster recipes
-(`manabot.recipes.builders.sampled_self_play`) take the measured seconds per
-update and declare $S$ as the updates the wall reaches at that cost
-(`fitted_horizon`), capped at 10,000; regimes that omit a schedule keep the
-absolute iteration.
+Standard recipes attach a `LearnerDecisionSchedule(transitions=T, reference_steps=10_000)`
+to `decision_schedule`: with $c$ completed learner decisions before the update,
+$p = 1 + 9{,}999\,\min(1, c / T)$, so learning rate and $\tau$ stay invariant
+to batch size, stream count, and `batch_closure`. The learning-rate clamp holds
+until $p \approx 2{,}305$ (about 23% of $T$). A `DampedPolicyLearning` with
+neither schedule set is update-indexed, taking $p$ from the raw 1-based update
+count (`builders.elemental_self_play()` and `manabot/recipes/elemental.py` run
+on that path). New sampled-roster recipes
+(`manabot.recipes.builders.sampled_self_play`) convert `fitted_horizon` updates
+into a `LearnerDecisionSchedule` using their per-update decision quota
+(`256 × 64`). `IterationSchedule` (`iteration_schedule`), which maps updates
+instead of decisions, emits a `DeprecationWarning` in `0.3.x` and is removed in
+`0.4.0`.
 
-For a positive `warmup_updates` of $N$, update $k \le N$ multiplies its clamped
-learning rate by $\frac{k-1}{N}$. Adam accumulates moments at zero learning
-rate on update 1 and uses the full scheduled rate from update $N+1$.
-Warmup follows the absolute update clock through resume. The default is zero.
+For a positive `warmup_transitions` of $W$, an update starting with $c < W$
+completed learner decisions multiplies its scheduled learning rate by $c / W$.
+Adam accumulates moments at zero learning rate on update 1 ($c = 0$) and uses
+the full scheduled rate once $c \ge W$. Warmup follows cumulative
+`learner_transitions` through resume; the default is zero. Deprecated
+`warmup_updates` remains in `0.3.x` (removed in `0.4.0`) and cannot be mixed
+with `warmup_transitions` or decision-indexed WSD.
 [Starting from trained weights](training.md#reuse-a-published-policy)
 
 An optional `WsdSchedule` (`DampedPolicyLearning.wsd_schedule`) replaces the
 power-law learning rate with Warmup-Stable-Decay: constant `peak_lr` on the
-plateau (indefinitely when `decay_start_update` and `decay_updates` are `None`),
-then linear or cosine decay from `decay_start_update` over `decay_updates` to
-`final_lr`, using $t = \min(1, (i - i_{\text{decay}} + 1) / D)$. The same
-`warmup_updates` multiplier applies on updates $k \le N$, while $\tau$ keeps
-its existing schedule ([schedules and clocks](training.md#schedules-and-clocks)).
+plateau (indefinitely when all decay fields are `None`), then linear or cosine
+decay from `decay_start_transitions` over `decay_transitions` to `final_lr`,
+using $t = \min(1, (c - c_{\text{decay}}) / D)$ for $c > c_{\text{decay}}$ (and
+`peak_lr` while $c \le c_{\text{decay}}$). The same `warmup_transitions`
+multiplier applies before `decay_start_transitions`
+(`decay_start_transitions >= warmup_transitions`), while $\tau$ keeps its own
+schedule ([schedules and clocks](training.md#schedules-and-clocks)). Deprecated
+`decay_start_update` and `decay_updates` remain in `0.3.x` (removed in `0.4.0`).
 
 The PPO-style `Learning` rule remains as a control. It normalizes advantages
 and shuffles minibatches, and may take several epochs. Its learning rate and
