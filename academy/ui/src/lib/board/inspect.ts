@@ -2,6 +2,7 @@
 import { cardRef, type CardRef } from '$lib/card-art';
 import type { CardFace } from '$lib/card-faces.svelte';
 import type { CardState, ContinuousEffect, ObjectRenderId, PermanentState } from '$lib/types';
+import type { LabelRefs } from './tell';
 import type { HistoryLine, HistoryTurn } from './history';
 import type { DecisionCard } from '$lib/decision-group';
 import { stackKind, type StackItem, type TrayItem } from './view';
@@ -183,8 +184,7 @@ export function subjectInspection(
   subjects: readonly ObjectRenderId[],
   permanents: ReadonlyMap<number, PermanentState>,
   cards: ReadonlyMap<number, CardState>,
-  ref?: CardRef,
-  faceRef?: CardRef,
+  { ref, faceRef }: LabelRefs = {},
 ): InspectSubject {
   const visible = subjects.map(subject => {
     if (subject.incarnation !== 0) return null;
@@ -309,7 +309,7 @@ export function inspected(selection: InspectSelection | null, board: InspectBoar
   if (selection.kind === 'line') {
     if (selection.scope !== board.historyScope) return null;
     const segment = historyLine(board.history, selection.line)?.segments[selection.segment];
-    return segment?.card ? subjectInspection(segment.card, segment.subjects ?? [], board.permanents, board.cards, segment.ref, segment.faceRef) : null;
+    return segment?.card ? subjectInspection(segment.card, segment.subjects ?? [], board.permanents, board.cards, segment) : null;
   }
   if (selection.scope !== board.scope) return null;
   switch (selection.kind) {

@@ -2509,7 +2509,7 @@ omitted when empty.)
 | `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`. State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
-| `labels` | Optional; omitted on older recordings or when no object or stack entry is cited. Viewer-safe `PresentationLabels` (`objects`, `stacks`, and optional `object_keys`, `stack_keys`, `object_face_keys`, `stack_face_keys`) naming only the objects and stack entries this event mentions, at exact incarnation. `object_keys`/`stack_keys` carry the catalog definition key for both art and printed face; `object_face_keys`/`stack_face_keys` (disjoint per ID from `*_keys`) carry the copied catalog definition key for printed-face inspection on renamed copies while art stays name-based. Face-down objects omit all keys, and every keyed ID also appears in `objects` or `stacks`. |
+| `labels` | Viewer-safe names and definition keys for the exact objects and stack entries cited by this event. Older recordings may omit them. See **Names and definition keys** below. |
 | `group` | The `seq` of the event's root, its move. It is not a turn identifier; `turn_started` events establish turn headings. |
 | `caused_by` | The Command that committed the step, or null. A move by the viewer's seat with a null `caused_by` is automation. |
 | `from_revision`, `to_revision` | The frame revisions the event lies between. |
@@ -2527,12 +2527,11 @@ noted. During stack resolution the sink holds the resolution as its active
 cause and carries it across stabilization until state-based actions finish, so
 state-based actions following a resolution or combat damage inherit that cause
 beside their `rule`; triggers carry the triggering event (or nothing for
-upkeep/delayed triggers). A resolution line (`resolved` / `ability_resolved`) is
-held back while a resolving spell or ability is suspended on a choice before any
-visible consequence, flushing (and allocating its `FactId` ahead of its children)
-only when a told consequence or draw occurs or when resolution completes; if a
-triggered ability's intervening-"if" condition fails on resolution (CR 603.4), the
-pending resolution line is discarded instead of flushed. Simultaneous, death, discard, exile, and graveyard
+upkeep/delayed triggers). The sink reserves a resolution’s `FactId` before
+its children so even silent moves retain their cause across choices. It publishes
+the resolution and withheld facts at the first visible consequence, draw or
+completion. A failed intervening-if check (CR 603.4) discards the pending
+resolution. Simultaneous, death, discard, exile, and graveyard
 departure triggers follow the first matching fact with a line for either
 viewer. For example, Robot Domination appears under its controller's coalesced
 `milled` line. A death uses `sacrificed` in preference to `destroyed` or `died`
@@ -2572,19 +2571,17 @@ mid-step `boards` patches beside `presentation` (outside replay identity) so
 Review draws per-line boards with the same patcher; Watch keeps its own
 acting-viewer transport and stores no person-seat `boards`.
 
-**Names and definition keys.** Each event's `labels` carry the viewer-safe names
-(`objects`, `stacks`) and catalog definition keys (`object_keys`, `stack_keys`,
-`object_face_keys`, `stack_face_keys`, each omitted when empty) for every object
-and stack entry it mentions, at exact incarnation, across live updates,
-reconnect `presentation_tail` and Review. `object_keys` and `stack_keys`
-identify the catalog definition whose art and printed face a label shows, so
-departed permanents, tokens and resolved stack entries still resolve via
-`of=key` after leaving the board. Renamed copies instead populate
-`object_face_keys` or `stack_face_keys` (disjoint per ID from `object_keys` /
-`stack_keys`) so History inspection shows the copied printed face (`of=key`)
-while keeping art lookup on the permanent's own name (`of=object`). Face-down
-objects omit all keys, and coalesced events that group distinct definitions under
-one name omit any single key on inspection. No reader recovers a name from text
+**Names and definition keys.** Live updates, reconnect `presentation_tail` and
+Review use the event’s `objects` and `stacks` names. Each named ID can appear
+in at most one corresponding key table, even after the subject leaves play.
+
+- `object_keys` and `stack_keys` supply both art and printed face (`of=key`).
+- `object_face_keys` and `stack_face_keys` supply a renamed copy’s printed face.
+  Its art follows its displayed name (`of=object`).
+- Face-down objects omit all keys. Inspection uses no single key for grouped
+  subjects with different definitions.
+
+No reader recovers a name from text
 or from a neighbouring frame (frame labels remain only as a fallback for older
 recordings); an object the viewer may not name stays unnamed.
 

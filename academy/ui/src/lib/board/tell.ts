@@ -17,13 +17,16 @@ import type {
   SubjectRef,
 } from '$lib/types';
 
-export interface Segment {
+export interface LabelRefs {
+  /** Catalog lookup for both art and face, or just the copied face on a renamed object. */
+  ref?: CardRef;
+  faceRef?: CardRef;
+}
+
+export interface Segment extends LabelRefs {
   text: string;
   /** Set when this segment is a card name the viewer can inspect. */
   card: string | null;
-  /** Catalog lookup when the shown board cannot supply the subject. */
-  ref?: CardRef;
-  faceRef?: CardRef;
   /**
    * The event's objects this name stands for. Inspection reads their text
    * where they are at the shown stop; without subjects (a name-only line, a
@@ -104,7 +107,6 @@ export function segmentText(parts: readonly Segment[]): string {
 }
 
 const txt = (text: string): Segment => ({ text, card: null });
-type LabelRefs = Pick<Segment, 'ref' | 'faceRef'>;
 const cardSeg = (name: string, subjects?: readonly ObjectRenderId[], refs?: LabelRefs): Segment =>
   ({ text: name, card: name, ...(subjects && { subjects }), ...refs });
 

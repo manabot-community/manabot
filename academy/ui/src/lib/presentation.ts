@@ -26,26 +26,35 @@ export interface PresentationSequence {
 }
 
 const labelKeys = {
+  players: [],
   objects: ['object_keys', 'object_face_keys'],
   stacks: ['stack_keys', 'stack_face_keys'],
 } as const;
+
+function copyLabel(
+  target: PresentationLabels,
+  source: Partial<PresentationLabels>,
+  table: keyof typeof labelKeys,
+  id: string,
+) {
+  const name = source[table]?.[id];
+  if (name === undefined) return;
+  target[table][id] = name;
+  for (const keys of labelKeys[table]) {
+    const key = source[keys]?.[id];
+    if (key !== undefined) (target[keys] ??= {})[id] = key;
+    else if (target[keys]) delete target[keys][id];
+  }
+}
 
 export function mergePresentationLabels(
   ...sources: readonly PresentationLabels[]
 ): PresentationLabels {
   const merged: PresentationLabels = { objects: {}, players: {}, stacks: {} };
   for (const source of sources) {
-    for (const table of ['objects', 'stacks'] as const) {
-      for (const [id, name] of Object.entries(source[table])) {
-        merged[table][id] = name;
-        for (const keys of labelKeys[table]) {
-          const key = source[keys]?.[id];
-          if (key !== undefined) (merged[keys] ??= {})[id] = key;
-          else if (merged[keys]) delete merged[keys][id];
-        }
-      }
+    for (const table of ['objects', 'stacks', 'players'] as const) {
+      for (const id of Object.keys(source[table])) copyLabel(merged, source, table, id);
     }
-    Object.assign(merged.players, source.players);
   }
   return merged;
 }
@@ -444,14 +453,7 @@ export function presentationEventLabels(event: PresentationEvent, labels: Presen
   for (const subject of presentationSubjects(event)) {
     const table = subject.kind === 'object' ? 'objects' : subject.kind === 'player' ? 'players' : 'stacks';
     const key = subject.kind === 'object' ? objectLabelKey(subject.id) : String(subject.id);
-    const value = event.labels && table !== 'players' ? event.labels[table]?.[key] : labels[table][key];
-    if (value === undefined) continue;
-    retained[table][key] = value;
-    if (table === 'players') continue;
-    for (const keys of labelKeys[table]) {
-      const definition = (event.labels ?? labels)[keys]?.[key];
-      if (definition !== undefined) (retained[keys] ??= {})[key] = definition;
-    }
+    copyLabel(retained, table === 'players' ? labels : event.labels ?? labels, table, key);
   }
   return retained;
 }

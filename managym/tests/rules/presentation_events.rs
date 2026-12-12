@@ -1702,37 +1702,25 @@ mod resolution_history {
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         settle(&mut s);
         let kinds = history(&s);
-        assert_eq!(kinds.iter().filter(|k| matches!(k, Kind::CoinFlipped { player: Seat(0), results } if results == &[true])).count(), 5);
-        assert_eq!(
-            kinds
-                .iter()
-                .filter(|k| matches!(
-                    k,
-                    Kind::TurnsSkipped {
-                        player: Seat(1),
-                        scheduled: true,
-                        count: 1
-                    }
-                ))
-                .count(),
-            5
-        );
+        let flips = kinds.iter().filter_map(|kind| match kind {
+            Kind::CoinFlipped {
+                player: Seat(0),
+                results,
+            } => Some(results.as_slice()),
+            _ => None,
+        });
+        assert_eq!(flips.collect::<Vec<_>>(), [[true]; 5]);
+        let opponent_skip = |kind: &Kind, scheduled| {
+            matches!(kind, Kind::TurnsSkipped {
+                player: Seat(1), scheduled: planned, count: 1
+            } if *planned == scheduled)
+        };
+        assert_eq!(kinds.iter().filter(|k| opponent_skip(k, true)).count(), 5);
+
         s.game_mut().take_presentation_positions();
         s.advance_to_active_step(0, StepKind::Upkeep);
         let kinds = history(&s);
-        let skip = kinds
-            .iter()
-            .position(|k| {
-                matches!(
-                    k,
-                    Kind::TurnsSkipped {
-                        player: Seat(1),
-                        scheduled: false,
-                        count: 1
-                    }
-                )
-            })
-            .unwrap();
+        let skip = kinds.iter().position(|k| opponent_skip(k, false)).unwrap();
         assert!(matches!(
             kinds[skip + 1],
             Kind::TurnStarted {

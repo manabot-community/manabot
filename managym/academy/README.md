@@ -119,14 +119,9 @@ commands below are for working on Academy from a checkout.
 
 In `decision_surface_view` and `seat_hand_view`, visible face-up cards,
 permanents and stacked spells carry `definition_key` from the engine's
-`observed_definition_key` rule when their catalog definition has a key. The same
-native rule populates `PresentationLabels` (`object_keys` and `stack_keys` for
-art and printed face, plus `object_face_keys` and `stack_face_keys` for
-printed-face-only inspection on renamed copies; each omitted when empty,
-disjoint per ID across `*_keys` and `*_face_keys`, and every keyed ID also
-appears in `objects` or `stacks`) for history lines, and `DecisionCard`
-(`definition_key`) for looked-at and arranged cards in Scry, Surveil,
-OrderLibrary and PartitionPiles. Same-named objects —
+`observed_definition_key` rule when their catalog definition has a key. History
+records those keys in `PresentationLabels`. Scry, Surveil, OrderLibrary and
+PartitionPiles carry them on `DecisionCard`. Same-named objects —
 such as white and red Monk Tokens, or the Ajani's Pridemate card
 (`m11.ajanis_pridemate`) and token (`token.ajanis_pridemate`) — therefore
 resolve to their own faces, images and credits across the board, hands, departed
@@ -145,12 +140,10 @@ printing still returns its face and gives HTTP 204 for art. The battlefield
 supplies triggered abilities such as Prowess in `keyword_abilities`.
 Deck lists, `revealed` history cards and offered sideboard candidates in a
 decision tray use `of=card`, so a sideboard card sharing a name with a token
-resolves to the card printing. On the battlefield, a renamed copy keeps its copied definition's
-`definition_key` beside `copy_of` (showing the copied face with the copy's own
-art); in `PresentationLabels`, renamed copies omit `object_keys`/`stack_keys`
-and instead emit `object_face_keys`/`stack_face_keys` so History inspection
-keeps showing the copied printed face (`of=key`) alongside the copy's own name
-art (`of=object`), even after departure. Objects without a key — including
+resolves to the card printing. History uses `object_keys` and `stack_keys` for
+both art and face. A renamed copy uses `object_face_keys` or `stack_face_keys`
+for its copied face and its displayed name for art, matching the battlefield’s
+`definition_key` and `copy_of` even after departure. Objects without a key — including
 older recordings, Arena Watch imports, and coalesced history entries whose
 subjects have differing keys — fall back to `of=object`.
 Face-down permanents, face-down spells, face-down exiled cards (even with

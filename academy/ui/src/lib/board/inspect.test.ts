@@ -160,7 +160,7 @@ describe('subjectInspection', () => {
   it('inspects a departed renamed copy with its own art and the copied face', () => {
     const name = 'Chameleon, Master of Disguise';
     const faceRef = { of: 'key', target: 'lea.gray_ogre' } as const;
-    expect(subjectInspection(name, of(81), at(), cards, undefined, faceRef)).toEqual({
+    expect(subjectInspection(name, of(81), at(), cards, { faceRef })).toEqual({
       name, text: null, faceRef, artRef: { of: 'object', target: name },
     });
   });
@@ -169,7 +169,7 @@ describe('subjectInspection', () => {
     const name = 'Monk Token';
     const ref = { of: 'key', target: 'token.monk_1_1_w_prowess' } as const;
     const white = permanent({ id: 81, name, definition_key: ref.target });
-    const read = (...present: PermanentState[]) => subjectInspection(name, of(81, 82), at(...present), cards, ref);
+    const read = (...present: PermanentState[]) => subjectInspection(name, of(81, 82), at(...present), cards, { ref });
     expect(read(white)).toEqual({ name, text: null, faceRef: ref, artRef: ref });
     expect(read({ ...white, name: 'Face-down creature', face_down: true }).faceRef).toBeUndefined();
     expect(read(white, { ...white, id: 82, definition_key: 'token.monk' }).faceRef).toBeUndefined();
