@@ -46,7 +46,7 @@ use crate::{
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
-        stack_object::{CopiableSpell, Departed, SpellLki, StackObject},
+        stack_object::{ConspireGrant, CopiableSpell, Departed, SpellLki, StackObject},
     },
 };
 
@@ -323,6 +323,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "choose the next conniver",
     "still to connive",
     "cast with",
+    "conspire grantor",
 ];
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -914,11 +915,31 @@ impl<'a> Projection<'a> {
         self.summary(|| division_description(visible, targets, divisions));
     }
 
+    fn focus_label(visible: &VisibleObjects<'_>, object: ObjectId) -> String {
+        let name = Self::label(visible.reference(object));
+        match visible.focus_id(object) {
+            Some(id) => format!("{name} #{}", id.0),
+            None => name,
+        }
+    }
+
+    fn conspire_grantors(&mut self, grants: &[ConspireGrant]) {
+        let visible = self.visible;
+        for grant in grants {
+            self.object("conspire grantor", grant.source);
+            self.summary(|| {
+                let source = Self::focus_label(visible, grant.source);
+                format!("Conspire from {source}.")
+            });
+        }
+    }
+
     fn payment(&mut self, payment: &Payment) -> Result<(), AgentError> {
         match &payment.operation {
             Operation::Spell { object, cast, .. } => {
                 let spell = self.visible.game.announced_spell(*object)?;
                 self.object_id("paid spell", *object);
+                self.conspire_grantors(&spell.conspire);
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
                 // viewer-safe object reference, including when it left to pay a cost.
@@ -1875,6 +1896,7 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
     match &payment.operation {
         Operation::Spell { object, .. } => {
             let spell = out.visible.game.announced_spell(*object)?;
+            out.conspire_grantors(&spell.conspire);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
         Operation::Activation { answers, .. } => out.division(&answers.chosen, &answers.divisions),
@@ -2643,10 +2665,35 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             }
         }
         Decision::DistributeCounters {
-            kind, remaining, ..
-        } => out.field_with_note("counters remaining", &(kind, remaining), || {
-            counted_counters(*kind, *remaining as i64)
-        }),
+            kind,
+            remaining,
+            allocations,
+            ..
+        } => {
+            out.summary(|| {
+                format!(
+                    "{} left to assign.",
+                    counted_counters(*kind, *remaining as i64)
+                )
+            });
+            out.field_with_note("counters remaining", &(kind, remaining), || {
+                counted_counters(*kind, *remaining as i64)
+            });
+            for &(object, amount) in allocations {
+                let visible = out.visible;
+                out.summary(|| {
+                    format!(
+                        "{} pending on {}.",
+                        counted_counters(*kind, i64::from(amount)),
+                        Projection::focus_label(visible, object)
+                    )
+                });
+                out.object("counter recipient", object);
+                out.field_with_note("selected so far", &(kind, amount), || {
+                    format!("assigned {}", counted_counters(*kind, i64::from(amount)))
+                });
+            }
+        }
         Decision::SearchNamed {
             owner,
             name,
