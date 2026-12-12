@@ -4285,39 +4285,28 @@ impl Game {
         player: PlayerId,
         decisions: impl Iterator<Item = &'a Decision> + 'a,
     ) -> impl Iterator<Item = Option<&'a Payment>> + 'a {
+        let announced = move |payer, payment: &'a Payment| {
+            (payer == player && !payment.stage.mana_abilities_open()).then_some(Some(payment))
+        };
         let pending = match &self.pending_choice {
-            Some(PendingChoice::Pay {
-                player: payer,
-                payment,
-            }) if *payer == player && !payment.stage.mana_abilities_open() => {
-                Some(Some(payment.as_ref()))
-            }
+            Some(PendingChoice::Pay { player, payment }) => announced(*player, payment),
             _ => None,
         };
-        let suspended = decisions.filter_map(move |decision| match decision {
-            Decision::Payment(progress)
-                if progress.player == player && !progress.mana_abilities_open() =>
-            {
-                Some(None)
-            }
-            Decision::ManaSpend {
-                player: spender,
-                completion,
-                ..
-            } => match completion.as_ref() {
-                SpendCompletion::Announced(payment)
-                    if *spender == player && !payment.stage.mana_abilities_open() =>
-                {
-                    Some(Some(payment))
-                }
-                SpendCompletion::Resolution(progress)
-                    if progress.player == player && !progress.mana_abilities_open() =>
-                {
-                    Some(None)
-                }
-                _ => None,
-            },
-            _ => None,
+        let suspended = decisions.filter_map(move |decision| {
+            let progress = match decision {
+                Decision::Payment(progress) => progress,
+                Decision::ManaSpend {
+                    player, completion, ..
+                } => match completion.as_ref() {
+                    SpendCompletion::Announced(payment) => {
+                        return announced(*player, payment);
+                    }
+                    SpendCompletion::Resolution(progress) => progress,
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            (progress.player == player && !progress.mana_abilities_open()).then_some(None)
         });
         pending.into_iter().chain(suspended)
     }
