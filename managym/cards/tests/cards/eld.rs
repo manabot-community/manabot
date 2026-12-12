@@ -1248,3 +1248,26 @@ fn deafening_silence_counts_a_countered_spell() {
     let second = put_in_hand(&mut s, 0, "Lightning Bolt");
     assert!(!can_cast(&s, second));
 }
+
+/// Torbran, Thane of Red Fell rulings [2019-10-04]: red sources you control
+/// deal 2 more damage to opponents and their permanents, not to you or yours.
+#[test]
+fn torbran_adds_two_to_red_damage_against_opponents_only() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Lightning Bolt", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 15, "3 + 2");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 18, "no bonus to yourself");
+}

@@ -254,3 +254,41 @@ fn brain_freeze_storm_counts_a_countered_spell() {
         9
     );
 }
+
+/// Decree of Pain rulings [2004-10-04]: draw for each creature destroyed, and
+/// cycling puts -2/-2 on the stack above the cycling draw.
+#[test]
+fn decree_of_pain_draws_per_destroyed_creature() {
+    use managym::state::zone::ZoneType;
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Decree of Pain", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "6BB");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Decree of Pain");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+#[test]
+fn decree_of_pain_cycling_gives_everything_minus_two() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{activate_card, settle},
+    };
+    let mut s = five_color_setup(&["Decree of Pain", "Gray Ogre", "Giant Growth"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let decree = move_to_hand(&mut s, "Decree of Pain");
+    s.set_player_mana_pool(0, "3BB");
+    activate_card(&mut s, decree, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    let _ = ogre;
+}

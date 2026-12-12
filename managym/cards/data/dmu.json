@@ -554,6 +554,33 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, create a 1/1 white Soldier creature token."
   },
   {
+    "key": "dmu.sheoldred_the_apocalypse",
+    "scryfall_id": "d67be074-cdd4-41d9-ac89-0a0456c4e4b2",
+    "name": "Sheoldred, the Apocalypse",
+    "mana_cost": "{2}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Praetor"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You"},
+          "program": [{"effect": "GainLife", "amount": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "Opponent"},
+          "program": [{"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 2}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
+  },
+  {
     "key": "dmu.take_up_the_shield",
     "scryfall_id": "851e842e-a497-4c36-90ee-8d64f806c378",
     "name": "Take Up the Shield",

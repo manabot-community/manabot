@@ -914,3 +914,22 @@ fn traxos_ignores_a_legendary_land_that_was_played() {
     assert_eq!(s.battlefield_permanents_named(0, "Eye of Ugin").len(), 1);
     assert!(tapped(&s, traxos), "a played legendary land is not a spell");
 }
+
+/// Jhoira, Weatherlight Captain rulings [2018-04-27]: a historic spell draws
+/// once however many ways it is historic; an ordinary spell does not.
+#[test]
+fn jhoira_draws_once_per_historic_spell() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Jhoira, Weatherlight Captain", "Sol Ring", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Jhoira, Weatherlight Captain");
+    s.set_player_mana_pool(0, "1G");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Bear Cub");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "ordinary spell: no draw");
+    s.set_player_mana_pool(0, "1");
+    let _ = ();
+    cast(&mut s, "Sol Ring");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}

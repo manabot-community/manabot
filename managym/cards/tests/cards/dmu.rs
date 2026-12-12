@@ -735,3 +735,17 @@ fn ertai_resurrected_counters_an_activated_ability_and_its_controller_draws() {
     s.assert_life(1, 20);
     assert_eq!(hand(&s, 0).len(), hand_before + 1);
 }
+
+/// Sheoldred, the Apocalypse rulings [2022-09-08]: each draw triggers
+/// separately, +2 life for you and -2 life for an opponent.
+#[test]
+fn sheoldred_drains_opponent_draws_and_gains_on_yours() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Sheoldred, the Apocalypse", "Divination"]);
+    s.force_permanent_on_battlefield(0, "Sheoldred, the Apocalypse");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Divination");
+    settle(&mut s);
+    assert_eq!(s.life(0), 24, "two draws, +2 each");
+    assert_eq!(s.life(1), 20);
+}

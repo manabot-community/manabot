@@ -25,6 +25,49 @@
     "text_box": "Target player mills three cards.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
   },
   {
+    "key": "scg.decree_of_pain",
+    "scryfall_id": "e1958a07-fc75-41cd-ac45-d92d49587754",
+    "name": "Decree of Pain",
+    "mana_cost": "{6}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "cant_regenerate": true
+      },
+      {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCycleThis",
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{3}{B}{B}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy all creatures. They can't be regenerated. Draw a card for each creature destroyed this way.\nCycling {3}{B}{B} ({3}{B}{B}, Discard this card: Draw a card.)\nWhen you cycle this card, all creatures get -2/-2 until end of turn."
+  },
+  {
     "key": "scg.dragon_mage",
     "scryfall_id": "7687a201-0ecc-4739-86e3-3b4090d345a8",
     "name": "Dragon Mage",

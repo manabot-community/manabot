@@ -1,5 +1,69 @@
 [
   {
+    "key": "otj.bristly_bill_spine_sower",
+    "scryfall_id": "52eef0d6-24b7-40b7-8403-e8e863d0cd55",
+    "name": "Bristly Bill, Spine Sower",
+    "mana_cost": "{1}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{G}{G}",
+        "effects": [
+          {
+            "effect": "PutCountersFrom",
+            "from": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "on": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "kind": "plus_one_plus_one"
+          }
+        ]
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."
+  },
+  {
     "key": "otj.requisition_raid",
     "scryfall_id": "154e9ba9-0d0e-4b0e-acf2-f66a993cf3a2",
     "name": "Requisition Raid",
@@ -151,59 +215,5 @@
       }
     ],
     "text_box": "Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying."
-  },
-  {
-    "key": "otj.bristly_bill_spine_sower",
-    "scryfall_id": "52eef0d6-24b7-40b7-8403-e8e863d0cd55",
-    "name": "Bristly Bill, Spine Sower",
-    "mana_cost": "{1}{G}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Plant", "Druid"],
-    "power": 2,
-    "toughness": 2,
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {
-            "when": "EntersTheBattlefield",
-            "subject": {
-              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
-            }
-          },
-          "program": [
-            {
-              "effect": "TargetClause",
-              "requirement": {
-                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-                "min": 1,
-                "max": 1
-              },
-              "effects": [{"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}]
-            }
-          ]
-        }
-      }
-    ],
-    "activated_abilities": [
-      {
-        "mana_cost": "{3}{G}{G}",
-        "effects": [
-          {
-            "effect": "PutCountersFrom",
-            "kind": "plus_one_plus_one",
-            "from": {
-              "select": "Each",
-              "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"}
-            },
-            "on": {
-              "select": "Each",
-              "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"}
-            }
-          }
-        ]
-      }
-    ],
-    "text_box": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."
   }
 ]

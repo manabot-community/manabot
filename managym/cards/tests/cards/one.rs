@@ -396,3 +396,21 @@ fn atraxa_grand_unifier_fills_each_card_type_once_with_overlapping_cards() {
     }
     assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
 }
+
+/// Drivnod, Carnage Dominus: a creature dying makes a triggered ability of a
+/// permanent you control trigger an additional time.
+#[test]
+fn drivnod_doubles_creature_death_triggers() {
+    use crate::support::{game::five_color_setup, play::{cast, settle}};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Bastion of Remembrance", "Gray Ogre", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 18, "Bastion of Remembrance drains twice");
+    assert_eq!(s.life(0), 22);
+}
