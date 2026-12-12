@@ -83,29 +83,19 @@ uv run python -m pytest tests/academy/test_decision_surface.py tests/academy/tes
 
 ## Passes
 
-### Pass 1 — Rust authority, departed face-down spell fix, and Rust regression tests
+### Pass 1 — Implemented in `27b5e40cf`
 
-1. `managym/src/flow/identity.rs`:
-   - Widen `observed_definition_key` to `pub(crate)`.
-   - Consult `self.state.spell_lki` in `observed_face_down` and `observed_source_definition`.
-   - Implement `Game::board_definition_keys(&self, viewer: PlayerId) -> BTreeMap<u32, String>` calling `observed_definition_key` across permanents, `visit_visible_cards`, and stacked spells; add focused unit tests.
-2. `managym/src/agent/env.rs`, `managym/src/python/bindings.rs`, `managym/__init__.pyi`:
-   - Add `Env::board_definition_keys` and private PyO3 `_board_definition_keys`.
-3. `managym/tests/rules/presentation_events.rs`:
-   - Add direct regression tests for dying face-down permanents, face-down spell naming (cast/resolve and cast/target/countered), and renamed-copy key omission (live and departed).
-4. Run `cargo check -p managym --features python` and targeted `cargo nextest run` (including `presentation_events`, `identity`, and `ktk`/`dsk`/`spm` face-down & copy tests to confirm zero regressions from the `spell_lki` fix).
+Rust now supplies board keys to both Python projections and shares the key rule with stack history. All eight presentation tests, the board-key privacy unit test, the Python-feature Cargo check, and Ruff passed. Resolution uses the live stack alias, the departed face-down Countered line stays absent, and both live and departed labels detect a renamed copy from its actual copy data.
 
-### Pass 2 — Python projection switch, `inspect.ts` sideboard lookup, and full verification
+### Pass 2 — Board parity, sideboard inspection, and verification
 
 1. Rebuild the native extension via `uv run python scripts/build_managym_extension.py`.
-2. `managym/experience_projection.py`:
-   - Replace the Python manifest `registry_key` joins in `decision_surface_view` and `seat_hand_view` with `env._board_definition_keys(...)` and `_attach_definition_keys`.
-3. `tests/academy/test_decision_surface.py`:
-   - Add a parity test: over a played game with permanents, graveyard, exile, hand, and a spell on the stack, for both viewers, every row of `decision_surface_view` that is not face down carries the `definition_key` the old manifest join gave (`manifest key of row["registry_key"]`), and no face-down row carries one. Write the expected value from the manifest inside the test; do not keep the old join in production code.
+2. `tests/academy/test_decision_surface.py`:
+   - Add a parity test: over a played game with permanents, graveyard, exile, hand, and a spell on the stack, for both viewers, every row of `decision_surface_view` that is not face down carries the `definition_key` the old manifest join gave (`manifest key of row["registry_key"]`), and no face-down row carries one. Identify the morph by its stack alias because the serialized stack row has no `face_down` flag. Write the expected value from the manifest inside the test; do not keep the old join in production code.
    - Add tests covering `seat_hand_view`, face-down permanent / face-down spell / face-down exile key omission, renamed-copy battlefield key retention, and determinization invariance of `_board_definition_keys`.
-4. `academy/ui/src/lib/board/inspect.ts` & `academy/ui/src/lib/board/inspect.test.ts`:
+3. `academy/ui/src/lib/board/inspect.ts` & `academy/ui/src/lib/board/inspect.test.ts`:
    - Switch `OfferedCard` to `ref?: CardRef`, emit `{ of: 'card', target: item.candidate.name }` for sideboard candidates, and add a unit test covering sideboard candidate inspection alongside keyed/unkeyed group items.
-5. Run the acceptance checks above plus `uv run --no-sync python scripts/verify_plan.py run`.
+4. Run focused acceptance checks for the new cases. The additional card-set regressions and full diff verifier belong to pre-PR checks.
 
 ## Review targets
 
