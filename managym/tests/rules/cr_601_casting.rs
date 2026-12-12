@@ -1028,3 +1028,84 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
     s.assert_life(0, 21);
     s.assert_life(1, 20);
 }
+
+#[test]
+fn sen_triplets_allows_casting_but_omniscience_only_frees_your_own_hand() {
+    use crate::support::{
+        inspect::can_cast,
+        play::{cast_card, settle, settle_targeting_opponent},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Sen Triplets", "Omniscience", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Sen Triplets");
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let theirs = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle_targeting_opponent(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+
+    let mine = move_to_hand(&mut s, "Gray Ogre");
+    assert!(can_cast(&s, mine));
+    assert!(!can_cast(&s, theirs));
+
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, theirs));
+    cast_card(&mut s, theirs);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn void_winnower_prohibits_zero_mana_artifacts_and_morph_but_allows_the_front() {
+    use crate::support::play::{cast_profiles, castable};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Void Winnower", "Grim Haruspex", "Mox Jasper"]);
+    let morph = move_to_hand(&mut s, "Grim Haruspex");
+    let mox = move_to_hand(&mut s, "Mox Jasper");
+    assert!(castable(&mut s, mox));
+    assert!(cast_profiles(&mut s, morph).contains(&SpellProfile::FaceDown));
+
+    s.force_permanent_on_battlefield(1, "Void Winnower");
+    assert!(!castable(&mut s, mox));
+    assert_eq!(cast_profiles(&mut s, morph), [SpellProfile::Front]);
+}
+
+#[test]
+fn muldrotha_spends_the_creature_allowance_even_when_devotion_changes_the_type() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{cast_card, castable, choose, settle},
+    };
+    use managym::{agent::action::Action, flow::cast_permission::PlayRoute, state::card::CardType};
+
+    let god = "Purphoros, God of the Forge";
+    let mut s = response_priority_setup(&[
+        "Muldrotha, the Gravetide",
+        god,
+        "Muraganda Petroglyphs",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+    let god = move_from_library(&mut s, 0, god, ZoneType::Graveyard);
+    let enchantment = move_from_library(&mut s, 0, "Muraganda Petroglyphs", ZoneType::Graveyard);
+    let creature = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    assert!(castable(&mut s, creature));
+    choose(&mut s, |action| {
+        matches!(action,
+            Action::CastSpell { object, route: Some(PlayRoute::Static { kind: Some(CardType::Creature), .. }), .. }
+            if *object == god
+        )
+    });
+    settle(&mut s);
+    assert!(!s
+        .game()
+        .characteristics(permanent_of(&s, god).unwrap())
+        .is_creature());
+    assert!(!castable(&mut s, creature));
+    cast_card(&mut s, enchantment);
+    settle(&mut s);
+    assert!(permanent_of(&s, enchantment).is_some());
+}

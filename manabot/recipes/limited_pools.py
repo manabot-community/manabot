@@ -25,7 +25,22 @@ from manabot.recipes.tla_trophy_pools import (
 )
 import managym
 
-Population = Literal["FDN", "VOW", "FRA", "TLA", "FIN", "DFT", "TMT", "MSH", "HOB", "SPM"]
+Population = Literal[
+    "FDN",
+    "VOW",
+    "FRA",
+    "TLA",
+    "FIN",
+    "DFT",
+    "TMT",
+    "MSH",
+    "HOB",
+    "SPM",
+    "EOE",
+    "TDM",
+    "SOS",
+    "ECL",
+]
 POPULATIONS: tuple[Population, ...] = get_args(Population)
 
 
@@ -33,12 +48,6 @@ POPULATIONS: tuple[Population, ...] = get_args(Population)
 _OTHER_PATHS: dict[Population, str] = {
     "FDN": "experiments/data/mtg540/pools-v1/corpus.json",
     "TLA": TLA_POOLS,
-}
-# MSH and SPM have no booster collation yet; their trophy decks also play MAR
-# bonus cards.
-_UNCOLLATED: dict[Population, tuple[str, ...]] = {
-    "MSH": ("msh", "mar"),
-    "SPM": ("spm", "mar"),
 }
 
 
@@ -78,16 +87,7 @@ def corpus_path(population: Population) -> Path:
 def limited_format(population: Population) -> managym.format.Limited:
     if population not in POPULATIONS:
         raise KeyError(population)
-    card_sets = _UNCOLLATED.get(population)
-    if card_sets is None:
-        return managym.format.Limited.of_boosters([population.lower()])
-    return managym.format.Limited(
-        [
-            card["registry_name"]
-            for card in managym.set_cards(card_sets)
-            if card["kind"] == "card" and card["eligibility"] == "eligible"
-        ]
-    )
+    return managym.format.Limited.of_boosters([population.lower()])
 
 
 def read_population_pools(population: Population, split: PoolSplit) -> tuple[Pool, ...]:

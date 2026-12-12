@@ -103,6 +103,32 @@
     "text_box": "Whenever a player taps a land for mana, that player adds one mana of any type that land produced."
   },
   {
+    "key": "chk.minamo_school_at_waters_edge",
+    "scryfall_id": "7536292c-da25-41c8-ba28-1e35758a7f3d",
+    "name": "Minamo, School at Water's Edge",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "supertype": "Legendary"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Untap", "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{U}"}],
+    "text_box": "{T}: Add {U}.\n{U}, {T}: Untap target legendary permanent."
+  },
+  {
     "key": "chk.myojin_of_nights_reach",
     "scryfall_id": "13a295b0-535e-4c2d-879d-62603d1f2f1b",
     "name": "Myojin of Night's Reach",
@@ -174,6 +200,39 @@
       }
     ],
     "text_box": "Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a +1/+1 counter on it."
+  },
+  {
+    "key": "chk.shizo_deaths_storehouse",
+    "scryfall_id": "2de9a046-3db1-436e-b666-ba96e2e8c5db",
+    "name": "Shizo, Death's Storehouse",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "supertype": "Legendary", "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["fear"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{B}"}],
+    "text_box": "{T}: Add {B}.\n{B}, {T}: Target legendary creature gains fear until end of turn. (It can't be blocked except by artifact creatures and/or black creatures.)"
   },
   {
     "key": "chk.time_stop",

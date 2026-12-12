@@ -1185,7 +1185,8 @@ impl ReadSet {
             EffectValue::GraveyardsAtLeast { .. } => {
                 self.zone(ZoneType::Graveyard);
             }
-            EffectValue::DistinctPermanentNames(predicate) => {
+            EffectValue::DistinctPermanentNames(predicate)
+            | EffectValue::MostPermanentsSharingName(predicate) => {
                 self.distinct_names(predicate);
             }
             EffectValue::PermanentsEnteredThisTurn { predicate, .. } => {
@@ -1314,7 +1315,8 @@ impl ReadSet {
             | Condition::PerformedThisTurn { .. }
             | Condition::FirstOfTurn(_)
             | Condition::SourceDealtCombatDamage
-            | Condition::SourceDealtDamage => self.condition_history(condition),
+            | Condition::SourceDealtDamage
+            | Condition::SourceDamagedCreatureThisTurn => self.condition_history(condition),
             Condition::PutCounterOnSourceThisTurn { .. } => {
                 self.state.counters = true;
                 self.condition_history(condition);
@@ -1443,7 +1445,9 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
             | Effect::PutCounters { amount, .. } => {
                 reads.value(amount);
             }
-            Effect::DealDamage { amount, what, by } => {
+            Effect::DealDamage {
+                amount, what, by, ..
+            } => {
                 reads.value(amount);
                 reads.selector(what);
                 if let Some(source) = by {
@@ -3318,6 +3322,11 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         }
     }
 
+    fn most_permanents_sharing_name(&self, predicate: &CardPredicate) -> usize {
+        self.eval
+            .most_permanents_sharing_name(self.controller, predicate, self.source)
+    }
+
     fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize {
         self.eval
             .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
@@ -3919,6 +3928,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         )
     }
 
+    fn most_permanents_sharing_name(
+        &self,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        source: Option<NodeSource>,
+    ) -> usize {
+        let matching =
+            self.live.iter().copied().filter(|&id| {
+                self.controller(id) == controller && self.matches(id, predicate, source)
+            });
+        super::statics::most_shared_name(matching.map(|id| self.view(id).name.as_str()))
+    }
+
     fn distinct_permanent_names(
         &self,
         controller: PlayerId,
@@ -3979,7 +4001,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Condition::SourceSaddled
                 | Condition::SourceDealtCombatDamage
-                | Condition::SourceDealtDamage => return false,
+                | Condition::SourceDealtDamage
+                | Condition::SourceDamagedCreatureThisTurn => return false,
                 Condition::PaidToward(toward) => {
                     return entry
                         .permanent
@@ -4906,6 +4929,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::Protection(_)
+        | StaticAbility::Landwalk(_)
         | StaticAbility::PlayerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)
         | StaticAbility::PlayPermission(_)
@@ -5332,6 +5356,20 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn blocking(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.is_blocking_creature(*id),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
+    fn blocked(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.is_blocked_attacker(*id),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
     fn attacking_alone(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.is_attacking_alone(*id),
@@ -5447,6 +5485,8 @@ impl CharacteristicView<'_> {
                 }
                 && (!p.in_combat || self.derived.in_combat())
                 && (!p.attacking_alone || self.derived.attacking_alone())
+                && (!p.blocking || self.derived.blocking())
+                && (!p.blocked || self.derived.blocked())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
                 && (!p.modified || self.modified.unwrap_or_else(|| self.derived.modified()))
                 && p.with_counter

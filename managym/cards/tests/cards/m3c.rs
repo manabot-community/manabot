@@ -96,3 +96,109 @@ fn disa_returns_each_discarded_lhurgoyf() {
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     }
 }
+
+/// CR 602.2a, ruling 2024-06-07: the {4} ability works from hand at instant
+/// speed without using a land play, reveals the card while it is on the
+/// stack, and the land's entry trigger phases a creature out.
+#[test]
+fn talon_gates_of_madara_enters_from_hand_revealed_and_phases_a_creature_out() {
+    use crate::support::{game::force_new_card_in_hand, play::activate_card};
+    let mut s = five_color_setup(&["Talon Gates of Madara", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let gates = force_new_card_in_hand(&mut s, 0, "Talon Gates of Madara");
+    s.set_player_mana_pool(0, "4");
+    activate_card(&mut s, gates, 1);
+    assert!(
+        s.game()
+            .state
+            .events
+            .iter()
+            .any(|e| matches!(e, managym::flow::event::GameEvent::CardRevealed { .. })),
+        "the card is revealed as the ability goes on the stack"
+    );
+    s.pass_priority();
+    s.pass_priority();
+    // Entry trigger: up to one target creature.
+    assert!(s.choose_target(managym::state::target::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Talon Gates of Madara")
+            .len(),
+        1
+    );
+    assert!(s.game().is_phased_out(ogre), "the target phased out");
+}
+
+/// Ruling 2024-06-07: if Talon Gates left the hand before the ability
+/// resolves, the ability does nothing.
+#[test]
+fn talon_gates_of_madara_does_nothing_when_it_left_the_hand() {
+    use crate::support::{game::force_new_card_in_hand, play::activate_card};
+    let mut s = five_color_setup(&["Talon Gates of Madara"]);
+    let gates = force_new_card_in_hand(&mut s, 0, "Talon Gates of Madara");
+    s.set_player_mana_pool(0, "4");
+    activate_card(&mut s, gates, 1);
+    let gates = move_card(&mut s, gates, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, gates), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn cr_122_1_final_act_exiles_graveyards_and_strips_opponent_counters_only() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Final Act", "Gray Ogre", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let grave = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    for (player, kind, n) in [
+        (0, CounterKind::Poison, 2),
+        (1, CounterKind::Poison, 3),
+        (1, CounterKind::Fire, 4),
+    ] {
+        s.game_mut().state.players[player].counters.change(kind, n);
+    }
+    s.set_player_mana_pool(0, "4BB");
+    cast(&mut s, "Final Act");
+    choose_mode(&mut s, 3);
+    choose_mode(&mut s, 4);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, grave), Some(ZoneType::Exile));
+    assert!(s.game().state.players[1].counters.is_empty());
+    assert_eq!(
+        s.game().state.players[0].counters.get(CounterKind::Poison),
+        2
+    );
+    // Creatures were not a chosen mode.
+    assert_eq!(permanent_named(&s, "Llanowar Elves"), elves);
+    assert!(s.game().permanent_object(ogre).is_some());
+}
+
+/// Final Act performs chosen modes in the order written (CR 700.2): the
+/// creature destroyed by the first mode is in the graveyard the fourth exiles.
+#[test]
+fn final_act_performs_chosen_modes_in_written_order() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, settle},
+    };
+    let mut s = five_color_setup(&["Final Act", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "4BB");
+    cast(&mut s, "Final Act");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    let count = |zone| {
+        s.game()
+            .state
+            .zone_cards(zone, managym::state::game_object::PlayerId(1))
+            .count()
+    };
+    assert_eq!(count(ZoneType::Exile), 1);
+    assert_eq!(count(ZoneType::Graveyard), 0);
+}

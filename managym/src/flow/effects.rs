@@ -44,6 +44,24 @@ fn held_skip(record: &ContinuousEffect, player: PlayerId, what: Skipped) -> bool
         .any(|you| record.affects_player(you) && is_skip(record, you, player, what))
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum ActivationLock {
+    #[default]
+    None,
+    Nonmana,
+    All,
+}
+
+impl ActivationLock {
+    fn from_rule(rule: &Modification) -> Self {
+        match rule {
+            Modification::CantCastOrActivate => Self::All,
+            Modification::CantCastOrActivateNonmana => Self::Nonmana,
+            _ => Self::None,
+        }
+    }
+}
+
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
     /// fixed at resolution (CR 611.2c) shares that timestamp.
@@ -376,6 +394,7 @@ impl Game {
                     | ReplacementEffect::GraveyardInstead {
                         what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                         to: ReplacementZone::Exile,
+                        counter: None,
                     }))
             })
     }
@@ -575,6 +594,44 @@ impl Game {
                 if matches!(**ability, StaticAbility::HexproofFrom(quality)
                     if source.matches(quality)))
         })
+    }
+
+    pub(super) fn activation_lock(
+        &self,
+        player: PlayerId,
+        board: Option<&super::statics::LayerBoard>,
+    ) -> ActivationLock {
+        let mut lock = self
+            .player_effects(player)
+            .map(|effect| ActivationLock::from_rule(&effect.modification))
+            .max()
+            .unwrap_or_default();
+        if lock == ActivationLock::All {
+            return lock;
+        }
+        let held;
+        let board = match board {
+            Some(board) => board,
+            None if self
+                .with_layer_board(|board| board.player_modifications[player.0].is_empty()) =>
+            {
+                return lock
+            }
+            None => {
+                held = self.layer_board();
+                &held
+            }
+        };
+        for rule in &board.player_modifications[player.0] {
+            let candidate = ActivationLock::from_rule(&rule.modification);
+            if candidate > lock && rule.applies(self) {
+                lock = candidate;
+                if lock == ActivationLock::All {
+                    break;
+                }
+            }
+        }
+        lock
     }
 
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {

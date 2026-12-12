@@ -1542,10 +1542,11 @@ that share a name — such as a white prowess Monk Token and a red prowess Monk
 Token, the different Beast Tokens, or a card and token both named Ajani's
 Pridemate — each show their own Scryfall art and colored frame, including when
 you inspect a departed token in History or arrange an Ajani's Pridemate card
-while scrying. Revealed deck cards resolve among cards rather than tokens. On
-the board, a copy whose own name replaces the copied card's name keeps art for
-its own name while showing the copied definition's printed face; once it leaves
-the board, its history entry shows its own name's art and face.
+while scrying. Revealed deck cards and offered sideboard cards (such as Lessons
+in a Learn tray) resolve among cards rather than tokens. On the board, a copy
+whose own name replaces the copied card's name keeps art for its own name while
+showing the copied definition's printed face; once it leaves the board, its
+history entry shows its own name's art and face.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -2470,7 +2471,7 @@ them is a source of game facts, and none can alter or delay the committed frame.
 | Field | Meaning |
 |---|---|
 | `seq` | Position on this viewer's track. |
-| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a mill, grouped by player), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
+| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
 | `labels` | Optional; omitted on older recordings or when no object or stack entry is cited. Viewer-safe `PresentationLabels` (`objects`, `stacks`, and optional `object_keys`, `stack_keys`) naming only the objects and stack entries this event mentions, at exact incarnation, along with the catalog definition keys whose art and printed face each label shows (omitted for face-down objects and renamed copies; every keyed ID also appears in `objects` or `stacks`). |
@@ -2491,7 +2492,14 @@ noted. During stack resolution the sink holds the resolution as its active
 cause and carries it across stabilization until state-based actions finish, so
 state-based actions following a resolution or combat damage inherit that cause
 beside their `rule`; triggers carry the triggering event (or nothing for
-upkeep/delayed triggers).
+upkeep/delayed triggers). Simultaneous, death, discard, exile, and graveyard
+departure triggers follow the first matching fact with a line for either
+viewer. For example, Robot Domination appears under its controller's coalesced
+`milled` line. A death uses `sacrificed` in preference to `destroyed` or `died`
+because a finished Saga also appears in the death batch. If no match has a
+line, the first matching fact becomes the cause. Each viewer's projector
+follows untold causes to the nearest visible ancestor, so a return from a
+graveyard to hand can lead back to the resolving spell.
 
 One non-destructive native read per viewer returns a step's facts with the
 per-event `labels` that viewer may read; a hidden-zone move names no card to

@@ -85,6 +85,10 @@ pub struct SpellOnStack {
     /// How many times the replicate cost was paid (CR 702.56a).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub replicate: u8,
+    /// How many instances of storm the spell was cast with (CR 702.40a):
+    /// its own keyword plus each granted by a resolved effect.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub storm: u8,
     /// The sources of each casualty instance paid as this was cast (CR
     /// 702.153a). A source that has left no longer grants the copy.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -262,6 +266,9 @@ pub struct TriggeredAbilityOnStack {
     pub follows_departure: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub triggering_amount: i32,
+    /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub triggering_modes: u8,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remembered: Vec<ObjectBinding>,

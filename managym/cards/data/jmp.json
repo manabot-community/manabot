@@ -1,5 +1,18 @@
 [
   {
+    "key": "jmp.bruvac_the_grandiloquent",
+    "scryfall_id": "5b43bdc7-e49e-4848-9101-6cad2ecab4dc",
+    "name": "Bruvac the Grandiloquent",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor"],
+    "power": 1,
+    "toughness": 4,
+    "replacement_effects": [{"replace": "ModifyMill", "who": "Opponent", "multiplier": 2}],
+    "text_box": "If an opponent would mill one or more cards, they mill twice that many cards instead. (To mill a card, a player puts the top card of their library into their graveyard.)"
+  },
+  {
     "key": "jmp.corsair_captain",
     "scryfall_id": "a9b016d4-ddf6-47d6-b934-a0b979b60680",
     "name": "Corsair Captain",

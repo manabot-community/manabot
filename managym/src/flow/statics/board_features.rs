@@ -34,6 +34,7 @@ pub(in crate::flow) enum BoardFeature {
     Restriction = 128,
     GlobalColors = 256,
     MayNotUntap = 512,
+    SpellKeywordGrant = 1024,
 }
 
 impl BoardFeature {
@@ -44,20 +45,23 @@ impl BoardFeature {
             Self::Skip => board.arithmetic.skip_replacements,
             Self::Control => !board.control_changes.is_empty(),
             Self::MayNotUntap => board.static_kinds.may_not_untap,
+            Self::SpellKeywordGrant => board.static_kinds.spell_keyword_grant,
             Self::AttackTax => board.static_kinds.attack_tax,
             Self::SuppressEnters => board.static_kinds.entry_trigger_suppression,
             Self::Restriction => board.restriction_bits != 0,
             Self::GlobalColors => board.global_added_colors != 0,
             Self::Visibility => {
-                board
-                    .play_rules
-                    .iter()
-                    .any(|p| p.library_top != LibraryTopAccess::Hidden)
+                board.has_hand_reveal_effect
                     || board
-                        .player_modifications
+                        .play_rules
                         .iter()
-                        .flatten()
-                        .any(|rule| rule.modification == Modification::SeesOpponentsHands)
+                        .any(|p| p.library_top != LibraryTopAccess::Hidden)
+                    || board.player_modifications.iter().flatten().any(|rule| {
+                        matches!(
+                            rule.modification,
+                            Modification::SeesOpponentsHands | Modification::HandRevealed
+                        )
+                    })
             }
         }
     }
@@ -97,7 +101,9 @@ impl BoardFeatures {
     fn include_modification<N>(&mut self, modification: &Modification<N>) {
         match modification {
             Modification::Control => self.mechanics |= BoardFeature::Control as u16,
-            Modification::SeesOpponentsHands => self.mechanics |= BoardFeature::Visibility as u16,
+            Modification::SeesOpponentsHands | Modification::HandRevealed => {
+                self.mechanics |= BoardFeature::Visibility as u16
+            }
             Modification::AddKeywords(keys) => self.mechanics |= keyword_features(*keys),
             Modification::Replacement(effect) => self.mechanics |= replacement_features(effect),
             Modification::Copy(_) | Modification::HasAbilitiesOfSource => {
@@ -130,6 +136,9 @@ impl BoardFeatures {
                 self.mechanics |= BoardFeature::Visibility as u16
             }
             StaticAbility::KeywordGrant(grant) => {
+                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) {
+                    self.mechanics |= BoardFeature::SpellKeywordGrant as u16;
+                }
                 self.mechanics |= keyword_features(grant.keywords)
             }
             StaticAbility::PlayerHas { modification, .. } => {

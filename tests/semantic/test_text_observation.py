@@ -89,6 +89,8 @@ def test_every_native_decision_code_has_a_label() -> None:
             "CantCastOrActivateNonmana",
             "can't cast spells or activate nonmana abilities",
         ),
+        ("CantCastOrActivate", "can't cast spells or activate abilities"),
+        ("HandRevealed", "plays with their hand revealed"),
         (
             "CantLoseAndOpponentsCantWin",
             "can't lose the game and their opponents can't win the game",
@@ -113,8 +115,8 @@ NATIVELY_DESCRIBED = frozenset(
     """AddChosenColor AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan
     CantPhaseIn Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
-    ModifyCounters ModifyDamage MultiplyTokens Regenerate RemoveTypes SetChosenColor SetColors SetName
-    SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
+    ModifyCounters ModifyDamage MultiplyTokens Regenerate RemoveTypes
+    SetChosenColor SetColors SetName SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
 )
 
 
@@ -1869,6 +1871,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "controller_id": "controller",
         "hexproof_from": "hexproof from the observed source quality",
         "protection_from": "protection from the observed source quality",
+        "landwalk": "landwalk quality",
         "entry_controller_id": "entered under the entry controller's control",
         "tapped": "tapped",
         "damage": "damage",

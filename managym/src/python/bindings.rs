@@ -2224,6 +2224,10 @@ impl PyPermanent {
         self.data.protection_from.clone()
     }
     #[getter]
+    fn landwalk(&self) -> Vec<String> {
+        self.data.landwalk.clone()
+    }
+    #[getter]
     fn remaining_activated_abilities(&self) -> Vec<String> {
         self.data.remaining_activated_abilities.clone()
     }
@@ -4236,6 +4240,15 @@ impl PyEnv {
         Ok(PyObservation::from(
             env.decision_board(viewer).map_err(map_agent_err)?,
         ))
+    }
+
+    #[pyo3(name = "_board_definition_keys")]
+    fn board_definition_keys(&self, viewer: usize) -> PyResult<BTreeMap<u32, String>> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.board_definition_keys(viewer).map_err(map_agent_err)
     }
 
     /// Return a fixed-viewer projection even when another player now acts.

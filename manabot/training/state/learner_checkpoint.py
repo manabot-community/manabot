@@ -216,7 +216,7 @@ def read_pretrained_learner(
             raise ValueError(
                 "this milestone predates policy records and cannot be bound to the "
                 f"current catalog, so start from the sibling {sibling} "
-                "with warmup_updates."
+                "with warmup_transitions."
             )
         policy_metadata = TypeAdapter(dict[str, str]).validate_json(header["policy"])
         policy_record = decode_policy_record(policy_metadata)

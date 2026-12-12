@@ -562,6 +562,7 @@ fn stack(
             source_face: Some(game.state[source_object].copiable_definition()),
             kicked: false,
             triggering_amount: 0,
+            triggering_modes: 0,
             program: false,
             remembered: Vec::new(),
             source_transforms: 0,
@@ -1016,6 +1017,7 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                             .property(ObjectProperty::Power, Aggregate::Sum),
                         what: ObjectSelector::ClauseTarget(1),
                         by: Some(ObjectSelector::ClauseTarget(0)),
+                        excess_to_controller: false,
                     },
                     Effect::gain_life(7),
                 ],
@@ -1162,6 +1164,7 @@ fn counter_spell_cannot_affect_an_ability() {
         source_face: Some(game.state[source_object].copiable_definition()),
         kicked: false,
         triggering_amount: 0,
+        triggering_modes: 0,
         program: false,
         remembered: Vec::new(),
         source_transforms: 0,
@@ -3029,6 +3032,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
                         ..Default::default()
                     }),
                     to: ReplacementZone::Exile,
+                    counter: None,
                 });
         }
         game.run_frame(EffectFrame::new(
@@ -3812,6 +3816,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
             .push(ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::all_cards(CardPredicate::creature()),
                 to,
+                counter: None,
             });
         if to == ReplacementZone::Exile {
             source.state[object]
@@ -3822,6 +3827,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
                         ..Default::default()
                     }),
                     to,
+                    counter: None,
                 });
         }
     }
@@ -4585,6 +4591,7 @@ fn manifest_dread_suspended_replacement_guards_sampling_and_clears_public_prefix
                 .push(ReplacementEffect::GraveyardInstead {
                     what: GraveyardMover::all_cards(CardPredicate::default()),
                     to,
+                    counter: None,
                 });
         }
         let objects = game.library_top_objects(you, 6);
@@ -4829,6 +4836,7 @@ fn mill_batch_with_a_shuffle_replacement_shifts_below_the_staying_card() {
                 end: None,
                 reveal: true,
             },
+            counter: None,
         });
     game.run_frame(EffectFrame::new(you, vec![Effect::mill(3)]));
     assert!(game.state.suspended_decision.is_none());
@@ -4863,6 +4871,7 @@ fn exile_redirected_mill_shifts_known_library_and_keeps_viewer_privacy() {
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::all_cards(CardPredicate::default()),
             to: ReplacementZone::Exile,
+            counter: None,
         });
     game.run_frame(EffectFrame::new(you, vec![Effect::mill(2)]));
     for object in &objects[..2] {
@@ -4986,6 +4995,7 @@ fn suspended_each_player_mill_samples_only_before_the_unseen_mover() {
                 .push(ReplacementEffect::GraveyardInstead {
                     what: GraveyardMover::all_cards(CardPredicate::default()),
                     to,
+                    counter: None,
                 });
         }
         // Forcing the sources onto the battlefield took cards from the library.
@@ -6697,8 +6707,10 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
             .scenario_force_battlefield(player, "Mountain", true)
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
-        game.state[object].replacement_effects =
-            vec![ReplacementEffect::MultiplyTokens { multiplier }];
+        game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            controlled_by: Actor::You,
+            multiplier,
+        }];
     }
     counter_replacement_drivers(&mut game, player);
     let mut frame = EffectFrame::new(
@@ -9077,8 +9089,10 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
             .scenario_force_battlefield(player, "Mountain", true)
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
-        game.state[object].replacement_effects =
-            vec![ReplacementEffect::MultiplyTokens { multiplier }];
+        game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            controlled_by: Actor::You,
+            multiplier,
+        }];
     }
     let card = *game
         .state
@@ -11271,6 +11285,7 @@ fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
                 end: None,
                 reveal: true,
             },
+            counter: None,
         });
     game.run_frame(EffectFrame::new(
         owner,
@@ -11571,7 +11586,10 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
     let (selector, who) = target(PlayerId(1));
     let (searched, suspended) = search(&mut game, selector, who);
     assert!(suspended, "an opponent's library offers cards");
-    assert_eq!(searched, 0, "Bribery-style looks are not searches");
+    assert_eq!(
+        searched, 1,
+        "searching an opponent's library is a search (CR 701.23)"
+    );
 
     let mut game = fresh();
     let (searched, suspended) = search(&mut game, PlayerSelector::EachPlayer, None);
@@ -11605,6 +11623,7 @@ fn mill_modifiers_on_opponents_ogre(
             .push(ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::all_cards(CardPredicate::default()),
                 to: ReplacementZone::Exile,
+                counter: None,
             });
     }
     game.process_game_events();

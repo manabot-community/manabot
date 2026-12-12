@@ -2812,6 +2812,7 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
             ..Default::default()
         },
         x: 3,
+        spent: Default::default(),
     };
     let definition = serde_json::to_string(&activation.ability.ability).unwrap();
     let header = format!(
@@ -3667,6 +3668,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         cast_from: None,
         cast_outside_hand: false,
         not_owned_by_caster: false,
+        modal: false,
     };
     let event = GameEvent::SpellCast {
         object_id: second,

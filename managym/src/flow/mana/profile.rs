@@ -185,6 +185,7 @@ impl BoardArithmeticProfile {
             | HexproofFrom(_)
             | AbilitiesCantTarget(_)
             | Protection(_)
+            | Landwalk(_)
             | SpellsCantBeCountered(_)
             | PlayPermission(_)
             | CastSpellsAsThoughFlash { .. }
@@ -277,7 +278,8 @@ impl BoardArithmeticProfile {
             FirstCoinFlipWins
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
-            | PayLifeForMana(_) => self.writes_non_pt = true,
+            | PayLifeForMana(_)
+            | CantCastOrActivate => self.writes_non_pt = true,
             CantActivatePowerUp | CantDraw => {}
             DamageCantBePrevented(_) => self.damage_replacements = true,
             // Protection prevents damage (CR 702.16e).
@@ -334,6 +336,7 @@ impl BoardArithmeticProfile {
             | SpellCost(_)
             | NextSpellCost(_)
             | NextSpellFree(_)
+            | NextSpellHasStorm(_)
             | CreatureRule(_)
             | BlockRestriction(_)
             | CantCast(_)
@@ -341,6 +344,7 @@ impl BoardArithmeticProfile {
             | CastOnlyFromHand
             | CastOnlyAsSorcery
             | CantCastOrActivateNonmana
+            | HandRevealed
             | SeesOpponentsHands
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin

@@ -1146,3 +1146,25 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
         );
     }
 }
+
+#[test]
+fn petroglyphs_pumps_a_face_down_morph_only_without_granted_haste() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{cast_profile, settle},
+    };
+    use managym::state::card::SpellProfile;
+
+    let mut s = response_priority_setup(&["Grim Haruspex", "Muraganda Petroglyphs", "Lavaleaper"]);
+    s.force_permanent_on_battlefield(0, "Muraganda Petroglyphs");
+    let card = move_to_hand(&mut s, "Grim Haruspex");
+    cast_profile(&mut s, card, SpellProfile::FaceDown);
+    settle(&mut s);
+    let morph = permanent_of(&s, card).unwrap();
+    assert!(!keywords(&s, morph).has(Keyword::Haste));
+    assert_eq!(s.game().characteristics(morph).pt(), (4, 4));
+
+    s.force_permanent_on_battlefield(0, "Lavaleaper");
+    assert!(keywords(&s, morph).has(Keyword::Haste));
+    assert_eq!(s.game().characteristics(morph).pt(), (2, 2));
+}

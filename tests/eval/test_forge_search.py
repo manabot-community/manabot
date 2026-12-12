@@ -1,5 +1,6 @@
 """Search the same native root live and after projection, without a learned policy."""
 
+from dataclasses import replace
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from manabot.eval.forge.protocol import Decision, GameRequest
 from manabot.eval.forge.run import main
 from manabot.eval.forge.seats import EvaluationSeat, SearchMetrics, checkpoint_seat
 from manabot.eval.forge.translate import DecisionMetrics, translate
+from manabot.infra.config import ObservationConfig
 from manabot.scene.rows import SceneSpace
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 from managym import ActionEnum as A, Env, GameSetup, PlayerConfig, StackObjectKindEnum
@@ -49,6 +51,46 @@ def search_seat(request):
         params={"depth": 2, "turns": 1, "gate": "no_mana_payment"},
     )
     return EvaluationSeat(decklists="open", sampler=policy, search=arm)
+
+
+def test_forge_uses_game_limits_for_warmup_play_and_overflow(monkeypatch):
+    space = ObservationSpace(ObservationConfig(max_relations=256))
+    sampler = Sampler(
+        "uniform",
+        SimpleNamespace(
+            inputs=SimpleNamespace(space=space, world_binding={}),
+            active=UniformEvaluator(),
+        ),
+    )
+    seat = EvaluationSeat(sampler=sampler)
+    deck = smoke_fdn_deck()
+    request = GameRequest(seed=42, seat=0, decks=(deck, deck))
+    monkeypatch.setattr(Sampler, "admit", lambda self, match: None)
+    seen = []
+
+    def choose(self, env, obs, seed, *, v11_space):
+        seen.append(v11_space.layout.limits.relations)
+        return 0
+
+    def predict(evaluator, layout, obs, overflow, *, env):
+        seen.append(layout.limits.relations)
+        return np.ones(len(obs.action_space.actions)), 0.0
+
+    monkeypatch.setattr(Sampler, "choose_native", choose)
+    monkeypatch.setattr(search_benchmark, "predict_root", predict)
+    env = seat.env(42)
+    obs, _ = env.reset(seat.setup(request, control=False))
+    seat.warm(request, control=False)
+    seat.open_game()(env, obs, 7)
+    search = replace(seat, search=search_benchmark.SearchArm(algorithm="flat_mirror"))
+    search.warm(request, control=False)
+    play = search.open_game()
+    play(env, obs, 7, loss=SimpleNamespace(truncated=True))
+    oversized = SimpleNamespace(
+        action_space=SimpleNamespace(actions=range(space.config.max_actions + 1))
+    )
+    play(env, oversized, 7)
+    assert seen == [1024] * 5
 
 
 def _step(env, kind):

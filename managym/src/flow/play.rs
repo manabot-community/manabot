@@ -341,6 +341,7 @@ impl CastChoices {
                 &prohibition.spells,
                 |source| {
                     prohibition.spells.matches_printing_with_source(
+                        |_| false,
                         face,
                         card.kind(),
                         mana_value,
@@ -779,10 +780,15 @@ impl Game {
     /// nonmana abilities for `player`. It is the same for every
     /// object, so an offer scan answers it once.
     pub(super) fn nonmana_priority_locked(&self, player: PlayerId) -> bool {
+        self.split_second_on_stack()
+            || self.activation_lock(player, None) != super::effects::ActivationLock::None
+    }
+
+    pub(super) fn split_second_on_stack(&self) -> bool {
         self.state.stack_objects.iter().any(|item| {
             matches!(item, crate::state::stack_object::StackObject::Spell(spell)
                 if self.spell_keywords(spell.object, spell.controller).has(Keyword::SplitSecond))
-        }) || self.player_has(player, &Modification::CantCastOrActivateNonmana)
+        })
     }
 
     /// The object's own "can't be cast". The player-wide
@@ -906,7 +912,7 @@ impl Game {
             .then(|| crate::cards::content_pack::spell_face(card, profile))
             .flatten()
             .filter(|face| {
-                zone == Some(ZoneType::Hand)
+                (zone == Some(ZoneType::Hand) && card.owner == player)
                     || face.types.is_land()
                     || !self.casts_only_from_hand(player)
             });
@@ -1374,7 +1380,7 @@ impl Game {
         }
         self.start_public_land_play(player, object);
         self.state.record_land_play();
-        if from != Some(ZoneType::Hand) {
+        if from != Some(ZoneType::Hand) || self.state[object].owner != player {
             super::turn::saturating_bump(
                 &mut self
                     .state
@@ -1935,7 +1941,9 @@ impl Game {
     ) -> bool {
         let help = self.spell_help(player, object, cast, cost);
         let pool = self.pooled_mana(player);
-        let tapped_return = TappedReturn::owed(extra, Some(object));
+        let tapped_return = TappedReturn::owed(extra, Some(object), |_, toward| {
+            self.granted_beam_source(object, cast, toward)
+        });
         let graveyard = extra.iter().find_map(|component| match component {
             CostComponent::ExileFromGraveyard {
                 predicate,
@@ -2035,12 +2043,9 @@ impl Game {
         } else {
             return payable(self, discarded, None);
         };
-        let granter = (toward == Toward::BeamMeUp)
-            .then(|| self.granted_beam_source(object, cast))
-            .flatten();
-        let mut candidates = self
-            .cost_candidates(player, how, &sacrifice.predicate, asker)
-            .filter(|&id| Some(id) != granter && self.can_pay_toward(id, toward));
+        let granter = self.granted_beam_source(object, cast, toward);
+        let mut candidates =
+            self.component_candidates(player, how, sacrifice, toward, asker, granter);
         if granter.is_some() && sacrifice.count == 1 && pool.can_pay(cost) {
             // One payable return proves the cast can be offered. Payment itself
             // still enumerates every choice, including mana-producing creatures.
@@ -2968,7 +2973,7 @@ impl Game {
                     ModeSelection::Impossible
                 }
             }
-            _ => self.mode_selection(player, rule, chosen, i32::from(cast.x), mode_legal),
+            _ => self.mode_selection(player, rule, chosen, i32::from(cast.x), 0, 0, mode_legal),
         }
     }
 
@@ -3394,6 +3399,49 @@ impl Game {
         self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
     }
 
+    /// CR 602.2b, 601.2d: the Equipment unattached as the cost is chosen
+    /// before targets, so its mana value fixes the division.
+    pub(super) fn announce_activation_unattach_action(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::ActivationUnattach {
+            player: chooser,
+            options,
+            ..
+        }) = &self.pending_choice
+        else {
+            return Err(AgentError("no unattach announcement is pending".into()));
+        };
+        if *chooser != player || !options.contains(&object) {
+            return Err(AgentError("illegal unattach announcement".into()));
+        }
+        let Some(PendingChoice::ActivationUnattach {
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
+            x,
+            ..
+        }) = self.pending_choice.take()
+        else {
+            unreachable!();
+        };
+        let mut spent = PaymentReceipt::default();
+        spent.contribute(object, How::Unattached, Toward::Printed);
+        self.advance_activation_targets(ActivatedTargeting {
+            player,
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
+            x,
+            targets: Default::default(),
+            spent,
+        })
+    }
+
     pub(super) fn announce_activation_hybrid_action(
         &mut self,
         player: PlayerId,
@@ -3620,7 +3668,8 @@ impl Game {
             },
             PendingChoice::ActivatedTarget(_)
             | PendingChoice::ActivationX { .. }
-            | PendingChoice::ActivationHybrid { .. } => None,
+            | PendingChoice::ActivationHybrid { .. }
+            | PendingChoice::ActivationUnattach { .. } => None,
         }
     }
 
@@ -3697,7 +3746,8 @@ impl Game {
         else {
             unreachable!("activation prepared before costs")
         };
-        let outside_hand = self.announced_spell(object)?.cast_from != Some(ZoneType::Hand);
+        let outside_hand = self.announced_spell(object)?.cast_from != Some(ZoneType::Hand)
+            || self.state[object].owner != player;
         if outside_hand {
             super::turn::saturating_bump(
                 &mut self
@@ -3706,6 +3756,25 @@ impl Game {
                     .plays_outside_hand,
                 1,
             );
+        }
+        // CR 702.40a: storm granted by a resolved effect is latched onto the
+        // spell before it joins the turn's cast spells, so it does not count
+        // itself and a later grant can't reach it.
+        let granted_storm: Vec<Timestamp> = self
+            .player_effects(player)
+            .filter_map(|effect| match &effect.modification {
+                Modification::NextSpellHasStorm(predicate)
+                    if cast.matches_spell(self, object, predicate, Asker::Rules) =>
+                {
+                    Some(effect.timestamp)
+                }
+                _ => None,
+            })
+            .collect();
+        let printed_storm = self.spell_keywords(object, player).has(Keyword::Storm);
+        let storm = u8::from(printed_storm) + granted_storm.len() as u8;
+        if storm > 0 {
+            self.announced_spell_mut(object)?.storm = storm;
         }
         self.state.record_cast(
             player,
@@ -3723,6 +3792,7 @@ impl Game {
         // the next matching cast, even when the player paid its mana cost.
         let mut spent = next_spell_costs;
         spent.extend(self.matching_free_cast_grants(player, object, cast));
+        spent.extend(granted_storm);
         if !spent.is_empty() {
             self.end_effects(|effect| {
                 effect.affects_player(player) && spent.contains(&effect.timestamp)
@@ -3874,7 +3944,8 @@ impl Game {
         if ability.mana_choices().is_some() {
             return self.activate_mana_ability(player, permanent_id, ability_index);
         }
-        self.check_permanent_activation_terms(player, permanent_id, ability)?;
+        self.check_loyalty_timing(player, permanent_id, ability)?;
+        self.check_activation_terms(player, permanent.object, ability)?;
         if !self.activation_costs_payable(player, permanent.object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
         }
@@ -4267,15 +4338,7 @@ impl Game {
                 HybridAnnouncement::default(),
             );
         }
-        self.advance_activation_targets(ActivatedTargeting {
-            player,
-            source,
-            ability_index,
-            ability,
-            copiable_ability,
-            x,
-            targets: Default::default(),
-        })
+        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
     }
 
     /// Activate an ability of a card in `player`'s hand or graveyard. Only
@@ -4360,7 +4423,7 @@ impl Game {
         })
     }
 
-    pub(crate) fn check_permanent_activation_terms(
+    pub(super) fn check_loyalty_timing(
         &self,
         player: PlayerId,
         source: PermanentId,
@@ -4380,17 +4443,25 @@ impl Game {
                 ));
             }
         }
-        let object = self.state.permanents[source]
-            .as_ref()
-            .map(|permanent| permanent.object)
-            .ok_or_else(|| AgentError("activation source is not on the battlefield".into()))?;
-        self.check_activation_terms(player, object, ability)
+        Ok(())
     }
 
     /// The turn and condition terms every activation shares, whatever
     /// its source, mana abilities included: the one authority for "activate
     /// only ..." restrictions (CR 602.5).
     pub(crate) fn check_activation_terms(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> Result<(), AgentError> {
+        if self.player_has(player, &Modification::CantCastOrActivate) {
+            return Err(AgentError("activation is prohibited".into()));
+        }
+        self.check_unlocked_activation_terms(player, source, ability)
+    }
+
+    pub(super) fn check_unlocked_activation_terms(
         &self,
         player: PlayerId,
         source: ObjectId,
@@ -4513,7 +4584,32 @@ impl Game {
         copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
-        if !self.activation_targets_available(player, source, ability_index, &ability, x) {
+        if Self::unattach_division(&ability) {
+            let options: Vec<_> = self
+                .activation_unattach_options(player, source, ability_index, &ability, x)
+                .collect();
+            if options.is_empty() {
+                return Err(AgentError("no legal ability targets".into()));
+            }
+            self.pending_choice = Some(PendingChoice::ActivationUnattach {
+                player,
+                source,
+                ability_index,
+                ability,
+                copiable_ability,
+                x,
+                options,
+            });
+            return Ok(());
+        }
+        if !self.activation_targets_available_paid(
+            player,
+            source,
+            ability_index,
+            &ability,
+            x,
+            PaymentReceipt::none(),
+        ) {
             return Err(AgentError("no legal ability targets".into()));
         }
         self.advance_activation_targets(ActivatedTargeting {
@@ -4524,6 +4620,7 @@ impl Game {
             copiable_ability,
             x,
             targets: Default::default(),
+            spent: PaymentReceipt::default(),
         })
     }
 
@@ -4539,7 +4636,7 @@ impl Game {
         targeting: ActivatedTargeting,
     ) -> Result<(), AgentError> {
         let answers = targeting.targets.into_compact_answers();
-        self.begin_payment(
+        self.begin_payment_pinning(
             targeting.player,
             Operation::Activation {
                 source: targeting.source,
@@ -4549,6 +4646,7 @@ impl Game {
                 answers,
                 x: targeting.x,
             },
+            targeting.spent.paid_as(How::Unattached).next(),
         )
     }
 
@@ -4658,9 +4756,12 @@ impl Game {
             .live(self.state.object_of(card))
             .ok_or_else(|| AgentError("missing activation source identity".into()))?;
         let source_definition_id = self.state[self.state.object_of(card)].definition_id;
-        if ability.ninjutsu {
-            // CR 702.49a: the ninja is revealed from hand as the ability is put on the stack.
-            let object = self.state.object_of(card);
+        // CR 602.2a: a card still in its hand after costs is revealed as its
+        // ability goes on the stack (ninjutsu, CR 702.49a, returns it there).
+        let object = self.state.object_of(card);
+        if ability.zone.zone() == ZoneType::Hand
+            && self.state.zones.contains(object, ZoneType::Hand, player)
+        {
             self.reveal_hand_cards(player, &[object]);
         }
         let id = self.state.id_gen_mut().next_id();

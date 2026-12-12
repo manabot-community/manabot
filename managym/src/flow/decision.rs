@@ -372,6 +372,9 @@ pub struct EffectFrame {
     pub resolutions_this_turn: u32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub triggering_amount: i32,
+    /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub triggering_modes: u8,
     /// Kicker choice of the resolving spell or the spell that became the trigger source.
     pub kicked: bool,
     /// The resolving spell's or ability's announced X; 0 without one.
@@ -394,9 +397,16 @@ pub struct EffectFrame {
     /// instructions; a child scope starts its own count.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub counters_removed: i32,
+    /// Counters the scope's latest `MoveCounters` actually moved (CR 122.5).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub counters_moved: i32,
     /// Spells and abilities the scope's latest `Counter` actually countered.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub countered: i32,
+    /// Controllers of the abilities the scope's `Counter` removed from the
+    /// stack, so "its controller" still finds them (CR 608.2h).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub countered_abilities: Vec<(PublicId, PlayerId)>,
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
@@ -501,6 +511,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub attached: Option<ObjectId>,
+    /// The host an Aura entered attached to, for its own enters trigger.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub entered_attached_to: Option<ObjectId>,
     /// The trigger's player ("they": the caster of the triggering spell).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub triggering_player: Option<PlayerId>,
@@ -614,6 +628,7 @@ impl EffectFrame {
             resolving_controller: None,
             resolutions_this_turn: 0,
             triggering_amount: 0,
+            triggering_modes: 0,
             kicked: false,
             x: 0,
             spent: Default::default(),
@@ -621,7 +636,9 @@ impl EffectFrame {
             life_lost: 0,
             cards_drawn: 0,
             counters_removed: 0,
+            counters_moved: 0,
             countered: 0,
+            countered_abilities: Vec::new(),
             applied_replacements: None,
             chosen_value: None,
             accepting: [false; 2],
@@ -649,6 +666,7 @@ impl EffectFrame {
             active_requirement: 0,
             context: None,
             attached: None,
+            entered_attached_to: None,
             triggering_player: None,
             grantor: None,
             ability_key: None,
@@ -678,6 +696,7 @@ impl EffectFrame {
             follows_departure: self.follows_departure,
             resolutions_this_turn: self.resolutions_this_turn,
             triggering_amount: self.triggering_amount,
+            triggering_modes: self.triggering_modes,
             kicked: self.kicked,
             x: self.x,
             spent: self.spent.clone(),
@@ -685,6 +704,7 @@ impl EffectFrame {
             active_requirement: self.active_requirement,
             context: self.context,
             attached: self.attached,
+            entered_attached_to: self.entered_attached_to,
             triggering_player: self.triggering_player,
             grantor: self.grantor,
             ability_key: self.ability_key,
@@ -702,7 +722,7 @@ impl EffectFrame {
                 .as_mut()
                 .expect("entry batch")
                 .cursor_entry_mut()
-                .chosen = Some(value);
+                .chosen = Some(Arc::new(value));
         } else {
             self.chosen_value = Some(Box::new(value));
         }
@@ -2691,6 +2711,15 @@ impl Game {
                                         resolved_spell: true,
                                         resolving_adventure: (profile == SpellProfile::Adventure)
                                             .then_some(frame.controller),
+                                        // CR 702.88a: a card (not a copy) cast from its
+                                        // owner's hand.
+                                        rebound: (self.state[object].is_card()
+                                            && cast_from == Some(ZoneType::Hand)
+                                            && self.state[object].owner == frame.controller
+                                            && self
+                                                .spell_keywords(object, frame.controller)
+                                                .has(crate::state::card::Keyword::Rebound))
+                                        .then_some(crate::flow::proposed_event::Rebound::Resolving),
                                         ..Default::default()
                                     },
                                 )
@@ -2828,6 +2857,21 @@ impl Game {
                         }
                     }
                 }
+            }
+            EventBinding::CountersMoved => {
+                frame.counters_moved = batch
+                    .events
+                    .iter()
+                    .zip(results)
+                    .filter_map(|(event, result)| match event.event {
+                        ProposedEvent::CounterChange { delta, .. }
+                            if result.committed && delta < 0 =>
+                        {
+                            Some(-delta)
+                        }
+                        _ => None,
+                    })
+                    .sum();
             }
             EventBinding::None
             | EventBinding::Deaths

@@ -123,11 +123,12 @@ def test_warmup_scales_the_clamped_rate_on_absolute_updates(clock: str) -> None:
         assert warm.rates(update, learner_transitions=completed) == (rate * scale, tau)
 
 
+@pytest.mark.parametrize("field", ["warmup_updates", "warmup_transitions"])
 @pytest.mark.parametrize("invalid", [-1, 1.5, "3", True])
-def test_warmup_requires_a_nonnegative_integer(invalid: object) -> None:
-    with pytest.raises(ValidationError, match="warmup_updates"):
+def test_warmup_requires_a_nonnegative_integer(field: str, invalid: object) -> None:
+    with pytest.raises(ValidationError, match=field):
         DampedPolicyLearning.model_validate(
-            {"gradient": "damped_policy", "warmup_updates": invalid}
+            {"gradient": "damped_policy", field: invalid}
         )
 
 
@@ -138,10 +139,14 @@ def test_zero_rate_update_fills_adam_without_moving_weights() -> None:
         agent = learner.agent
         initial = {key: value.copy() for key, value in policy_arrays(agent).items()}
         learning = DampedPolicyLearning(
-            gradient="damped_policy", warmup_updates=1, min_advantage=0
+            gradient="damped_policy",
+            warmup_transitions=batch.actions.size,
+            min_advantage=0,
         )
 
-        first = update_damped_iteration(learner, batch, learning, 1)
+        first = update_damped_iteration(
+            learner, batch, learning, 1, learner_transitions=0
+        )
         assert first["learning_rate"] == 0
         assert first["numerical"]["optimizer_steps"] == 1
         same_arrays(policy_arrays(agent), initial)
@@ -150,7 +155,9 @@ def test_zero_rate_update_fills_adam_without_moving_weights() -> None:
         assert any(np.any(moment) for moment in adam.exp_avg.values())
         assert any(np.any(moment) for moment in adam.exp_avg_sq.values())
 
-        second = update_damped_iteration(learner, batch, learning, 2)
+        second = update_damped_iteration(
+            learner, batch, learning, 2, learner_transitions=batch.actions.size
+        )
         assert second["learning_rate"] == learning.learning_rate_max
         assert second["numerical"]["optimizer_steps"] == 1
         assert any(
@@ -190,6 +197,7 @@ def test_resume_legacy_run_without_new_learning_defaults(
     # The learner milestone setting was introduced alongside warmup.
     del first["settings"]["checkpoint_learner"]
     assert first["settings"]["learning"].pop("warmup_updates") == 0
+    assert first["settings"]["learning"].pop("warmup_transitions") == 0
     assert first["settings"]["learning"].pop("snapshot_value_lambda") is None
     assert first["settings"]["learning"].pop("snapshot_critic_scope") == "filtered"
     assert first["settings"]["learning"].pop("separate_critic_clip") is False
@@ -199,6 +207,7 @@ def test_resume_legacy_run_without_new_learning_defaults(
     state = selected.path / "state.json"
     saved = json.loads(state.read_bytes())
     assert saved["extra"]["learning"].pop("warmup_updates") == 0
+    assert saved["extra"]["learning"].pop("warmup_transitions") == 0
     assert saved["extra"]["learning"].pop("snapshot_value_lambda") is None
     assert saved["extra"]["learning"].pop("snapshot_critic_scope") == "filtered"
     assert saved["extra"]["learning"].pop("separate_critic_clip") is False
@@ -211,6 +220,8 @@ def test_resume_legacy_run_without_new_learning_defaults(
 
     with pytest.raises(ValueError, match="resumed learning settings differ"):
         train(learning.model_copy(update={"warmup_updates": 3}), resume=True)
+    with pytest.raises(ValueError, match="resumed learning settings differ"):
+        train(learning.model_copy(update={"warmup_transitions": 3}), resume=True)
 
     assert train(learning, resume=True).name == "00000002-ema.safetensors"
     assert (out / "policies/00000002-learner.safetensors").is_file()
@@ -756,7 +767,7 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
 
     reject(
         "legacy-learner",
-        r"predates policy records.*sibling \d{8}-raw\.safetensors with warmup_updates",
+        r"predates policy records.*sibling \d{8}-raw\.safetensors with warmup_transitions",
         tensors={
             key: value
             for key, value in expected.items()

@@ -305,20 +305,24 @@ that reads and runs them. Use an experiment's recorded revision and lock to
 reproduce it; do not translate its schedules or recovery contracts silently.
 
 A new recipe fixes its learning horizon before launch and leaves the stopping
-target to Etude. To size that horizon from an earlier run, read its updates
-and training seconds from its Etude clocks. Equal updates do not imply equal
-transitions, exposures or dollars.
+target to Etude. To size that horizon from an earlier run, read its
+`learner_transitions` (alongside updates and training seconds) from its Etude
+clocks. Equal updates do not imply equal transitions, exposures or dollars.
 
 ## The standing TLA recipe
 
 The standing TLA trophy recipe, `tla-v4`, trains the Scene `W384L12_P6` policy
 (`W256L12_P6` is the smaller preset) and exports EMA weights, with one epoch of
-256-row packed minibatches and a 4,000-update learning schedule. Each update
-closes at exactly 64 decisions per stream (`batch_closure="exact-quota"`), so
-updates are smaller and come about 3.7× as often as with complete games; the
-update-indexed schedule decays correspondingly sooner in wall time. Training uses
-`bf16` on CUDA, and `float32` on CPU and MPS. Passing `scene=None` selects the
-deprecated v11 recipe, which reproduces recorded `0.3.x` experiments.
+256-row packed minibatches and a decision-indexed `160M`-transition learning
+schedule (`LearnerDecisionSchedule(transitions=160_000_000, reference_steps=10_000)`).
+Each update closes at exactly 64 decisions per stream
+(`batch_closure="exact-quota"`, 16,384 decisions per update at 256 streams), so
+updates come about 3.7× as often as with complete games while learning-rate and
+`tau` decay stay invariant to batch size and closure. Training uses `bf16` on
+CUDA, and `float32` on CPU and MPS. Passing `scene=None` selects the deprecated
+v11 recipe (`complete-games` and `IterationSchedule` unless
+`schedule_transitions` is passed explicitly), which reproduces recorded `0.3.x`
+experiments and is removed in `0.4.0`.
 [Recipe](../manabot/recipes/tla_trophy.py)
 
 The cohort module defines the presets, frozen controls and anchors. The
@@ -434,18 +438,22 @@ training conditions, including machine class and process packing. For example,
 the default solo `LARGE` candidate and the retained two-slot control yield a
 diagnostic reading.
 
-All three presets share `IterationSchedule(steps=LARGE.updates, reference_steps=10_000)`
-(`steps=4000`), so `SMALL` and `MEDIUM` follow the exact rate trajectory of
-`LARGE`: LR stays at `1e-4` through `u800` (`tau=0.01023`) and reaches the
-terminal rate (`lr=1.99e-5`, `tau=0.00631`) at `u4000`.
+All three presets follow the same 160M-decision curve. At 16,384 decisions
+per update, `MEDIUM` ends at 8.2% with the learning rate still at `1e-4`.
+`LARGE` ends at 41% with the rate near `5.31e-5`. Update 9,766 crosses the
+horizon and the next update uses the terminal rate of `1.99e-5`.
+[Preset counts and rates](../manabot/recipes/tla_trophy.md#notes-on-tla-v4)
+
+Override the horizon with `tla_trophy.settings(..., schedule_transitions=...)`.
+Set the teacher fade separately with `tla_trophy.kickstart(fade_transitions=...)`.
 
 For a shorter screen that does not need to train from scratch, fork with warm
 Adam state from a mature champion's `out/policies/NNNNNNNN-learner.safetensors`
 milestone via `SelfPlay.pretrained`, paired with a matched control arm forked
-from the same milestone. A fork restarts its update count — and therefore its
-LR and `tau` schedule — at zero; hold the parent's rates from
-`base.learning.rates(fork_update + 1)` on every arm when testing late-stage
-behavior ([reuse a published policy](training.md#reuse-a-published-policy)).
+from the same milestone. A fork resets the update and decision counts to
+zero. To compare late-stage behavior, hold every arm at the parent's next rates from
+`base.learning.rates(fork_update + 1, learner_transitions=parent_transitions)`
+([reuse a published policy](training.md#reuse-a-published-policy)).
 
 A `SMALL` bench omits `eval_jobs` and uses `tla_trophy.report()`.
 `control_evaluations` and `control_report` require a comparison version.

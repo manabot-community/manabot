@@ -194,6 +194,12 @@ pub enum Modification<N = i32> {
     /// without paying its mana cost (World War Hulk). Casting any matching
     /// spell ends every such record, whether or not the cost was waived.
     NextSpellFree(Box<super::predicate::CardPredicate>),
+    /// The next spell the player casts that matches the predicate has storm
+    /// (CR 702.40a; Storm, Force of Nature). The grant is latched onto the
+    /// spell as it is cast, before it joins the turn's cast spells, and casting
+    /// any matching spell ends every such record. Each record is a separate
+    /// instance of storm (CR 702.40b).
+    NextSpellHasStorm(Box<super::predicate::CardPredicate>),
     /// The next spell the player casts that the modifier's subject matches is
     /// priced by it (Don & Raph's affinity). Casting any matching spell ends
     /// every such record, even when the change reduced nothing.
@@ -247,6 +253,11 @@ pub enum Modification<N = i32> {
     CastOnlyAsSorcery,
     /// The affected player can't cast spells or activate nonmana abilities.
     CantCastOrActivateNonmana,
+    /// The affected player can't cast spells or activate abilities, mana
+    /// abilities included (CR 101.2, 602.5, 605.3a).
+    CantCastOrActivate,
+    /// The affected player plays with their hand revealed (CR 402.3).
+    HandRevealed,
     /// The affected player can't lose the game and their opponents can't win it.
     CantLoseAndOpponentsCantWin,
     /// "Damage that would reduce your life total to less than 1 reduces it to
@@ -327,6 +338,7 @@ impl<N> Modification<N> {
             | Self::LoyaltyAtInstantSpeed(_)
             | Self::NextCreatureCastFlash
             | Self::NextSpellFree(_)
+            | Self::NextSpellHasStorm(_)
             | Self::NextSpellCost(_)
             | Self::CreatureRule(_)
             | Self::BlockRestriction(_)
@@ -344,6 +356,8 @@ impl<N> Modification<N> {
             | Self::CastOnlyFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
+            | Self::CantCastOrActivate
+            | Self::HandRevealed
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
@@ -456,6 +470,7 @@ impl<N> Modification<N> {
             }
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
+            Self::NextSpellHasStorm(p) => Modification::NextSpellHasStorm(p.clone()),
             Self::NextSpellCost(modifier) => Modification::NextSpellCost(modifier.clone()),
             Self::CreatureRule(rule) => Modification::CreatureRule(*rule),
             Self::BlockRestriction(r) => Modification::BlockRestriction(r.clone()),
@@ -472,6 +487,8 @@ impl<N> Modification<N> {
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
+            Self::CantCastOrActivate => Modification::CantCastOrActivate,
+            Self::HandRevealed => Modification::HandRevealed,
             Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
             Self::DamageLifeFloor => Modification::DamageLifeFloor,
             Self::FirstCoinFlipWins => Modification::FirstCoinFlipWins,
@@ -1098,6 +1115,7 @@ struct EffectRecordsInner {
     restriction_bits: u32,
     /// Four SpellCostRecord bits per player.
     spell_cost_bits: u8,
+    has_additional_trigger: bool,
     has_copy: bool,
     has_card_ability: bool,
     has_replacement: bool,
@@ -1130,6 +1148,7 @@ impl EffectRecordsInner {
             Affected::NextSpell(player) => self.next_spell[player.0].push(index),
         }
         match record.modification {
+            Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
             Modification::Copy(_) => self.has_copy = true,
             Modification::GrantActivated(ref ability)
                 if ability.zone != ActivationZone::Battlefield =>
@@ -1196,6 +1215,13 @@ impl EffectRecords {
         self.inner
             .as_ref()
             .is_some_and(|inner| !inner.next_spell[player.0].is_empty())
+    }
+
+    #[inline]
+    pub fn has_additional_trigger(&self) -> bool {
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| inner.has_additional_trigger)
     }
 
     /// Records affecting `object`, in timestamp order.

@@ -54,6 +54,7 @@ BOOSTERS = {
     "tdm": ("play", "play-arena"),
     "tla": ("play", "play-arena"),
     "tmt": ("play", "play-arena"),
+    "trk": ("play", "play"),
     "vow": ("draft", "arena"),
 }
 
@@ -86,6 +87,8 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("fra", "arena"),
         ("hob", "paper"),
         ("hob", "arena"),
+        ("trk", "paper"),
+        ("trk", "arena"),
         # Without it 26% of opened msh packs had all five colors in their
         # commons; all 68,632 unopened MSH packs did.
         ("msh", "arena"),

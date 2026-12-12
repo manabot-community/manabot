@@ -625,6 +625,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
             "the next creature card played can be played as though it had flash"
         ),
         "NextSpellFree": "the next matching spell it casts can be cast without paying its mana cost",
+        "NextSpellHasStorm": "the next matching spell it casts has storm",
         "CreatureRule": "creatures it controls follow a creature rule exception",
         "BlockRestriction": "blocking is restricted for creatures that match",
         "SpellCost": "spells it casts cost a different amount",
@@ -644,6 +645,8 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CastOnlyFromHand": "can cast spells only from their hand",
         "CastOnlyAsSorcery": "can cast spells only any time they could cast a sorcery",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
+        "CantCastOrActivate": "can't cast spells or activate abilities",
+        "HandRevealed": "plays with their hand revealed",
         "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
         "CantActivatePowerUp": "can't activate power-up abilities",
         "DamageLifeFloor": (
@@ -1492,6 +1495,7 @@ class _Renderer:
                     f"{quality} sources" if quality in _SOURCE_CARD_TYPES else quality
                 )
                 parts.append(f"{ability} from {label}")
+        parts.extend(permanent.landwalk)
         if permanent.abilities_lost:
             if remaining := permanent.remaining_activated_abilities:
                 noun = "ability" if len(remaining) == 1 else "abilities"

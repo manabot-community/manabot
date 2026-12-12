@@ -6,6 +6,7 @@ import hashlib
 import math
 from pathlib import Path
 from typing import Literal
+import warnings
 
 from etude.experiment import observe
 import numpy as np
@@ -14,14 +15,16 @@ import pytest
 from experiments import belief
 from manabot.belief.sampling_data import read_dataset
 from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.recipes import elemental
+from manabot.recipes import baseline, elemental
 from manabot.recipes.belief_sampler import BeliefConfig, train
 from manabot.recipes.builders import (
     gray_ogre_match,
     gray_ogre_self_play,
+    move_learning,
     sampled_self_play,
 )
 from manabot.recipes.local import LocalConfig
+from manabot.training.learning import IterationSchedule, LearnerDecisionSchedule
 from manabot.training.loops.self_play import (
     CLOCKS,
     Counts,
@@ -41,6 +44,44 @@ from manabot.training.rollout.selection_data import (
 )
 from tests.fixtures.training_records import recording
 from tests.training.offer_positions import three_offers
+
+
+def test_baseline_and_sampled_horizons_count_learner_decisions() -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        warnings.filterwarnings(
+            "ignore",
+            message=".*the v11 flat policy input is removed",
+            category=DeprecationWarning,
+        )
+        base = baseline.settings(baseline.BaselineConfig(device="cpu"))
+        half = baseline.settings(baseline.BaselineConfig(updates=64))
+        sampled = sampled_self_play(
+            world="world",
+            agent=base.v11_model,
+            observation=base.v11_observation,
+            match=gray_ogre_match(),
+            wall_seconds=61,
+            seconds_per_update=2,
+        )
+    assert base.learning.decision_schedule == LearnerDecisionSchedule(
+        transitions=109_116
+    )
+    assert half.learning.decision_schedule == LearnerDecisionSchedule(
+        transitions=54_558
+    )
+    assert sampled.learning.decision_schedule == LearnerDecisionSchedule(
+        transitions=30 * 256 * 64
+    )
+    assert all(s.learning.iteration_schedule is None for s in (base, half, sampled))
+
+
+def test_move_learning_preserves_recorded_and_unscheduled_curves() -> None:
+    with pytest.warns(DeprecationWarning, match="update-indexed"):
+        legacy = move_learning(IterationSchedule(steps=128, reference_steps=2048))
+    unscheduled = move_learning()
+    assert legacy.rates(128) == unscheduled.rates(2048)
+    assert legacy.rates(128) != unscheduled.rates(128)
 
 
 def test_elemental_records_games_for_one_update(

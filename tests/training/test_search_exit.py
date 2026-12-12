@@ -65,7 +65,9 @@ from managym.search import Root, physical_search_worlds
 from tests.fixtures.training_records import recording
 
 
-def settings(*, warmup_updates: int = 0) -> exit_loop.SearchExit:
+def settings(
+    *, warmup_transitions: int = 0, warmup_updates: int = 0
+) -> exit_loop.SearchExit:
     base = gray_ogre_self_play(horizon=2)
     assert base.match is not None
     base = base.model_copy(
@@ -77,6 +79,7 @@ def settings(*, warmup_updates: int = 0) -> exit_loop.SearchExit:
                 minibatch_rows=4,
                 learning_rate_min=5e-5,
                 learning_rate_max=5e-5,
+                warmup_transitions=warmup_transitions,
                 warmup_updates=warmup_updates,
             ),
             "game_errors": GameErrorPolicy(recover_capacity=True),
@@ -937,7 +940,9 @@ def test_active_time_checkpoints_compose_with_update_cadence_after_resume(
 def test_hybrid_resume_replays_rl_and_search_with_one_adam(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: bool
 ) -> None:
-    ex = settings(warmup_updates=5).model_copy(update={"hybrid_rl_steps": 1})
+    # Five decisions span two four-row minibatches. Keep the old ramp on v11.
+    base = settings(warmup_transitions=5) if scene else settings(warmup_updates=5)
+    ex = base.model_copy(update={"hybrid_rl_steps": 1})
     if scene:
         ex = with_scene(ex)
     rate = 5e-5
@@ -963,7 +968,7 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
             row, errors = exit_step(settings, learner, ema, counts, rng, **kwargs)
         assert rates[-1] == row["exit/learning_rate"] == rate
         if first:
-            ramp = min(5, len(rates))
+            ramp = min(2 if scene else 5, len(rates))
             assert rates == pytest.approx(
                 [rate * min(1, index / ramp) for index in range(1, len(rates) + 1)]
             )
