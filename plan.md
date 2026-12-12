@@ -437,3 +437,6 @@ Rishkar (3), Bruvac, Decree of Pain countered-trigger witnessed + fixture rows; 
 
 ## Pass 26 (done: targets 1,2,5 + 7a/7b) — commit follows
 TRK collation `--table` (10,000 PremierDraft packs, z within ±2.5): rare_or_mythic z=+2.5 (opened 1.349 vs 1.335); all others |z|<2. Remaining: 3 (HandRevealed warm cache), 4 (TriggeringSpellModes), 6 (rulings+witnesses), 7c (judge_qa rows 3912#q3, 4302#q3, dead `let _ =`, cargo fmt, rebuild).
+
+## Pass 27
+Target 3 done (has_hand_reveal_effect on LayerBoard + Visibility feature; arb test passes; cargo fmt --all applied repo-wide). Remaining: 4 (Riku modes), 6 (rulings/edge tests), 7c (judge_qa rows, dead `let _`, rebuild ext, Python checks).
