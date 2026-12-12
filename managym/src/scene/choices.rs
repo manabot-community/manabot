@@ -232,9 +232,9 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, SceneReadEr
                     let mut iter = parts.into_iter();
                     Ok(match (iter.next(), iter.next()) {
                         (Some(single), None) => single,
-                        (first, second) => PaymentCost::All(
-                            first.into_iter().chain(second).chain(iter).collect(),
-                        ),
+                        (first, second) => {
+                            PaymentCost::All(first.into_iter().chain(second).chain(iter).collect())
+                        }
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
@@ -2602,4 +2602,107 @@ impl<'game> Projection<'game> {
 #[track_caller]
 pub(super) fn unsupported(action: &Action) -> SceneReadError {
     SceneReadError::projection(format!("unsupported offer {:?}", action.action_type()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flow::payment::Help;
+    use crate::scene::admit_words;
+    use crate::state::{card::CardType, mana::SpendingContext};
+
+    #[test]
+    fn resolution_cost_projects_counters_any_of_and_clamped_counts() {
+        let mut mana = ManaCost::parse("2U");
+        mana.purpose = SpendingContext::cast([], [CardType::Instant]);
+        let any_of = CostComponent::AnyOf(vec![
+            vec![CostComponent::GetCounters(CounterKind::Poison, 2)],
+            vec![
+                CostComponent::Mana {
+                    cost: mana,
+                    help: Help::default(),
+                },
+                CostComponent::Discard,
+            ],
+        ]);
+        let projected = resolution_cost(&any_of).expect("project AnyOf resolution cost");
+        let encoded = program(&[projected]).expect("encode AnyOf resolution cost");
+        assert!(admit_words(encoded).is_ok());
+
+        let tap_power = resolution_cost(&CostComponent::TapPower {
+            power: i64::MAX,
+            toward: Toward::Crew,
+            selected: Vec::new(),
+        })
+        .expect("clamp TapPower");
+        assert_eq!(
+            tap_power,
+            PaymentCost::TapPower {
+                power: i32::MAX,
+                toward: Toward::Crew,
+            }
+        );
+
+        let remove_source =
+            resolution_cost(&CostComponent::RemoveSourceCounters(CounterKind::Time, -5))
+                .expect("clamp negative source counters");
+        assert_eq!(
+            remove_source,
+            PaymentCost::RemoveCounters {
+                from: ObjectSelector::This,
+                kind: Some(CounterKind::Time),
+                count: 0,
+            }
+        );
+
+        let loyalty = resolution_cost(&CostComponent::Loyalty(i32::MIN)).expect("clamp loyalty");
+        assert_eq!(loyalty, PaymentCost::Loyalty(LoyaltyCost::Fixed(i16::MIN)));
+    }
+
+    #[test]
+    fn public_cost_component_strips_internal_mana_fields_inside_any_of() {
+        use crate::flow::game::Game;
+        use crate::state::player::{GameSetup, PlayerConfig};
+        use std::collections::BTreeMap;
+
+        let deck = BTreeMap::from([("Island".to_owned(), 40)]);
+        let game = Game::new(
+            GameSetup::from(vec![
+                PlayerConfig::new("a", deck.clone()),
+                PlayerConfig::new("b", deck),
+            ]),
+            1,
+            false,
+        );
+        let object = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))[0];
+
+        let mut mana = ManaCost::parse("3B");
+        mana.purpose = SpendingContext::cast([], [CardType::Sorcery]);
+        let component = CostComponent::AnyOf(vec![
+            vec![CostComponent::Mana {
+                cost: mana,
+                help: Help {
+                    delve: Some(object),
+                    ..Help::default()
+                },
+            }],
+            vec![CostComponent::Life(LifePayment::LIFE)],
+        ]);
+        let raw = program(&component).expect("encode unsanitized component");
+        assert!(admit_words(raw).is_err());
+        let sanitized = public_cost_component(&component);
+        let CostComponent::AnyOf(branches) = &sanitized else {
+            panic!("expected AnyOf");
+        };
+        let CostComponent::Mana { cost, help } = &branches[0][0] else {
+            panic!("expected Mana branch");
+        };
+        assert_eq!(cost.purpose, SpendingContext::default());
+        assert_eq!(help.delve, None);
+        let cleaned = program(&sanitized).expect("encode sanitized component");
+        assert!(admit_words(cleaned).is_ok());
+    }
 }
