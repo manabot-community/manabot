@@ -510,13 +510,8 @@ impl Game {
         }
     }
 
-    /// Bind the triggers `event` added from index `from` of the pending list
-    /// to the fact that told `event`. A permanent leaving the battlefield for
-    /// a graveyard is told as the death that names it ("dies", CR 700.4).
-    pub(crate) fn presentation_triggers(&mut self, event: &GameEvent, from: usize) {
-        if self.presentation.is_none() || self.state.pending_triggers.len() <= from {
-            return;
-        }
+    fn presentation_fact_for(&self, event: &GameEvent) -> Option<(FactId, bool)> {
+        let sink = self.presentation.as_deref()?;
         let (departed_obj, died) = match event {
             GameEvent::CardMoved {
                 departed: Some(departed),
@@ -525,9 +520,6 @@ impl Game {
                 ..
             } => (Some(*departed), self.object_event_ref(*departed)),
             _ => (None, None),
-        };
-        let Some(sink) = self.presentation.as_deref_mut() else {
-            return;
         };
         let found = died.and_then(|died| {
             sink.facts.iter().rev().find(|fact| {
@@ -541,14 +533,53 @@ impl Game {
             Some(Note::CombatDamage { dealt, told }) => dealt == event || told == event,
             _ => false,
         };
-        let Some(fact) = found
+        found
             .or_else(|| sink.facts.iter().rev().find(same))
-            .map(|fact| fact.id)
-        else {
+            .map(|fact| (fact.id, fact.lines.iter().any(|lines| !lines.is_empty())))
+    }
+
+    pub(crate) fn presentation_simultaneous_cause<'a>(
+        &self,
+        events: impl IntoIterator<Item = &'a GameEvent>,
+    ) -> Option<FactId> {
+        self.presentation.as_ref()?;
+        let mut fallback = None;
+        for (id, told) in events
+            .into_iter()
+            .filter_map(|event| self.presentation_fact_for(event))
+        {
+            if told {
+                return Some(id);
+            }
+            fallback.get_or_insert(id);
+        }
+        fallback
+    }
+
+    pub(crate) fn presentation_trigger_cause(&mut self, id: TriggerId, fact: FactId) {
+        if let Some(sink) = self.presentation.as_deref_mut() {
+            sink.trigger_causes.push((id, fact));
+        }
+    }
+
+    /// Bind the triggers `event` added from index `from` of the pending list
+    /// to the fact that told `event`. A permanent leaving the battlefield for
+    /// a graveyard is told as the death that names it ("dies", CR 700.4).
+    pub(crate) fn presentation_triggers(&mut self, event: &GameEvent, from: usize) {
+        if self.state.pending_triggers.len() <= from {
+            return;
+        }
+        let Some((fact, _)) = self.presentation_fact_for(event) else {
             return;
         };
-        for trigger in self.state.pending_triggers.iter().skip(from) {
-            sink.trigger_causes.push((trigger.id, fact));
+        if let Some(sink) = self.presentation.as_deref_mut() {
+            sink.trigger_causes.extend(
+                self.state
+                    .pending_triggers
+                    .iter()
+                    .skip(from)
+                    .map(|trigger| (trigger.id, fact)),
+            );
         }
     }
 

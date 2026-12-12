@@ -1232,3 +1232,118 @@ fn permanent_presentation_keys_follow_the_shown_face_through_death() {
         }
     }
 }
+
+#[test]
+fn simultaneous_mill_attributes_each_trigger_to_its_own_seat() {
+    use crate::support::play::{activate_named, settle};
+    use managym::{
+        experience::{PlayerId as Seat, PresentationKind},
+        state::{
+            ability::{Ability, Actor, Effect, Per, TriggerCondition},
+            game_object::PlayerId,
+            predicate::CardPredicate,
+        },
+    };
+
+    let mut scenario = five_color_setup(&["Syr Konrad, the Grim", "Robot Domination", "Gray Ogre"]);
+    scenario.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
+    let listeners = [
+        scenario.force_permanent_on_battlefield(0, "Forest"),
+        scenario.force_permanent_on_battlefield(1, "Robot Domination"),
+    ];
+    let watcher = scenario.game().permanent_object(listeners[0]).unwrap();
+    inject_ability(
+        &mut scenario,
+        watcher,
+        Ability::Triggered {
+            condition: TriggerCondition::OnceEachTurn {
+                condition: Box::new(TriggerCondition::PutIntoGraveyard {
+                    whose: Actor::You,
+                    predicate: CardPredicate::creature(),
+                    except_from: None,
+                    per: Per::Batch,
+                }),
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
+    );
+    for player in 0..2 {
+        pin_library_top(&mut scenario, player, &["Gray Ogre"]);
+    }
+    scenario.game_mut().enable_presentation();
+    activate_named(&mut scenario, "Syr Konrad, the Grim", 0);
+    settle(&mut scenario);
+
+    let facts = scenario.game().presentation_facts(PlayerId(0));
+    let lines: Vec<_> = facts
+        .iter()
+        .flat_map(|fact| fact.lines.iter().map(move |line| (fact, &line.kind)))
+        .collect();
+    for (seat, listener) in listeners.into_iter().enumerate() {
+        let entity = scenario.game().state.permanents[listener]
+            .as_ref()
+            .unwrap()
+            .id
+            .0;
+        let mill = lines
+            .iter()
+            .find(|(_, kind)| matches!(kind, PresentationKind::Milled { player, .. } if *player == Seat(seat as u8)))
+            .expect("each seat milled")
+            .0;
+        let causes: Vec<_> = lines
+            .iter()
+            .filter(|(_, kind)| matches!(kind, PresentationKind::Triggered { source, .. } if source.entity == entity))
+            .map(|(fact, _)| fact.cause)
+            .collect();
+        assert_eq!(causes, [Some(mill.id)], "seat {seat}");
+    }
+}
+
+#[test]
+fn simultaneous_mill_ignores_a_card_redirected_to_exile() {
+    use crate::support::play::{cast_card, settle};
+    use managym::{experience::PresentationKind, state::game_object::PlayerId};
+
+    let mut scenario = five_color_setup(&[
+        "Undead Butler",
+        "Dryad Militant",
+        "Robot Domination",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    scenario.force_permanent_on_battlefield(0, "Dryad Militant");
+    let domination = scenario.force_permanent_on_battlefield(0, "Robot Domination");
+    let source_id = scenario.game().state.permanents[domination]
+        .as_ref()
+        .unwrap()
+        .id;
+    let butler = force_new_card_in_hand(&mut scenario, 0, "Undead Butler");
+    pin_top(&mut scenario, &["Lightning Bolt", "Gray Ogre", "Island"]);
+    scenario.game_mut().enable_presentation();
+    cast_card(&mut scenario, butler);
+    settle(&mut scenario);
+
+    let facts = scenario.game().presentation_facts(PlayerId(0));
+    let trigger = facts
+        .iter()
+        .find(|fact| {
+            fact.lines.iter().any(|line| match line.kind {
+                PresentationKind::Triggered { source, .. } => source.entity == source_id.0,
+                _ => false,
+            })
+        })
+        .expect("Domination triggered");
+    let cause = facts
+        .iter()
+        .find(|fact| Some(fact.id) == trigger.cause)
+        .expect("trigger cause");
+    assert!(cause.lines.iter().any(|line| {
+        matches!(line.kind, PresentationKind::Milled { .. })
+            && line.labels.objects.values().any(|name| name == "Gray Ogre")
+    }));
+    assert!(facts
+        .iter()
+        .flat_map(|fact| &fact.lines)
+        .any(|line| matches!(line.kind, PresentationKind::Exiled { .. })));
+}
