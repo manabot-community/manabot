@@ -845,10 +845,11 @@ when `schedule.clock == "learner_transitions"`. Legacy stages use a one-based
 `update` and default to a ten-update blend. Their `updates` and `blend_updates`
 fields warn in `0.3.x` and go away in `0.4.0`. A missing clock raises `ValueError`.
 
-The update row records the zero-based `deck_schedule/stage` and target
-`deck_schedule/weight/<group>`. Realized exposure follows the decks actually in
-play. A game's first attempted decision counts one ordered `deck_schedule/pairs/<seat0>/<seat1>`
-and two seat starts under `deck_schedule/started/<group>`. Each nontrivial
+The update row records the zero-based `deck_schedule/stage`, target
+`deck_schedule/weight/<group>`, and `deck_schedule/same_group_games` /
+`deck_schedule/cross_group_games`. Realized exposure follows the decks actually
+in play. A game's first attempted decision counts toward same- or cross-group
+starts and two seat starts under `deck_schedule/started/<group>`. Each nontrivial
 attempt counts toward the acting seat's `deck_schedule/decisions/<group>`,
 including recovered failures. Replay and snapshot branches are excluded.
 Group labels are URL-escaped.

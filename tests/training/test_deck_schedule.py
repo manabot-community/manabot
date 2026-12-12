@@ -311,16 +311,15 @@ def test_mixed_blend_boundary_counts_only_played_roots_and_actual_choosers(
             "weight/elves": (1, 0.5),
             "started/elves": (4, 2),
             "started/ogres": (0, 4),
-            "pairs/elves/elves": (2, 0),
-            "pairs/elves/ogres": (0, 0),
-            "pairs/ogres/elves": (0, 2),
-            "pairs/ogres/ogres": (0, 1),
+            "same_group_games": (2, 1),
+            "cross_group_games": (0, 2),
             "decisions/elves": (26, 6),
             "decisions/ogres": (0, 20),
         }.items():
             points = data.points(f"deck_schedule/{name}", "updates")
             assert tuple(points.x) == (1, 2)
             assert tuple(points.y) == values, name
+        assert not any(m.startswith("deck_schedule/pairs/") for m in data.metrics())
 
 
 def test_identical_deck_entries_keep_their_scheduled_group(
