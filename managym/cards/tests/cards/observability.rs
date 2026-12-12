@@ -8153,10 +8153,20 @@ fn player_control_card_costs_and_trigger_threshold_reach_learning_tokens() {
 fn wedding_ring_event_player_conditions_reach_learning_tokens() {
     let ring = tokens_of(&card_definition("Wedding Ring"));
     let restriction = (TokenKind::Field, name_value("player_condition"));
-    assert_eq!(ring.iter().filter(|token| **token == restriction).count(), 2);
-    for name in ["Condition::YourTurn", "Condition::ControlsDistinctNamesAtLeast"] {
+    assert_eq!(
+        ring.iter().filter(|token| **token == restriction).count(),
+        2
+    );
+    for name in [
+        "Condition::YourTurn",
+        "Condition::ControlsDistinctNamesAtLeast",
+    ] {
         let token = (TokenKind::Variant, name_value(name));
-        assert_eq!(ring.iter().filter(|entry| **entry == token).count(), 2, "{name}");
+        assert_eq!(
+            ring.iter().filter(|entry| **entry == token).count(),
+            2,
+            "{name}"
+        );
     }
 }
 

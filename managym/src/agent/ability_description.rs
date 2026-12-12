@@ -329,7 +329,10 @@ fn bound_x(condition: &TriggerCondition) -> Option<&'static str> {
 /// creature" for an Aura, "equipped creature" for Equipment).
 fn event_player_condition_text(condition: Option<&Condition>) -> String {
     condition.map_or_else(String::new, |condition| {
-        format!(" (if the acting player meets “{}”)", condition_text("card", condition))
+        format!(
+            " (if the acting player meets “{}”)",
+            condition_text("card", condition)
+        )
     })
 }
 

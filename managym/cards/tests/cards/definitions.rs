@@ -133,8 +133,8 @@ fn walk_values(
                     ) => Needs::SOURCE,
                     (
                         _,
-                        "active_if" | "holds" | "player_condition" | "CostModification" | "cost_modifications"
-                        | "TypeGrant" | "SetsLandType",
+                        "active_if" | "holds" | "player_condition" | "CostModification"
+                        | "cost_modifications" | "TypeGrant" | "SetsLandType",
                     ) => Needs::SOURCE,
                     ("CostModification", "change")
                         if fields.get("subject").is_some_and(|subject| {

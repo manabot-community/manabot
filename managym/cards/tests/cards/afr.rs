@@ -410,8 +410,7 @@ fn unexpected_windfall_countered_spell_keeps_the_discard_paid() {
     settle(&mut s);
     assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
     assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
-    assert!(
-        s.battlefield_permanents_named(0, "Treasure Token")
-            .is_empty()
-    );
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
 }
