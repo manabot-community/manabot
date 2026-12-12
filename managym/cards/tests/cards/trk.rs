@@ -4814,12 +4814,12 @@ fn georgiou_survives_zero_life_but_not_her_departure() {
     destroy(&mut s, georgiou);
     s.game_mut().scenario_refresh_priority().unwrap();
     s.pass_priority();
-    assert!(s.game().is_game_over());
+    s.assert_winner(1);
 }
 
 #[test]
 fn georgiou_loses_three_draws_and_then_raises_ten_officers() {
-    for (life, officers) in [(4, 0), (3, 10)] {
+    for (life, officers) in [(20, 0), (4, 0), (3, 10), (-5, 10)] {
         let mut s = five_color_setup(&["Georgiou, Terran Emperor"]);
         s.force_permanent_on_battlefield(0, "Georgiou, Terran Emperor");
         s.game_mut().scenario_set_life(PlayerId(0), life);
@@ -4828,10 +4828,18 @@ fn georgiou_loses_three_draws_and_then_raises_ten_officers() {
         settle(&mut s);
         s.assert_life(0, life - 3);
         s.assert_zone_size(0, ZoneType::Hand, hand + 1);
-        assert_eq!(
-            s.battlefield_permanents_named(0, "Officer Token").len(),
-            officers
-        );
+        let tokens = s.battlefield_permanents_named(0, "Officer Token");
+        assert_eq!(tokens.len(), officers);
+        for token in tokens {
+            assert_eq!(size(&s, token), (1, 1));
+            let view = s.game().characteristics(token);
+            assert_eq!(view.colors, [managym::state::mana::Color::Red].into());
+            assert!(view.subtypes.iter().any(|t| t == "Officer"));
+        }
+        s.advance_to_active_step(1, StepKind::End);
+        settle(&mut s);
+        s.assert_life(0, life - 3);
+        s.assert_life(1, 20);
     }
 }
 
@@ -4876,7 +4884,7 @@ fn daniels_returns_a_creature_then_goes_under_the_library() {
 
 #[test]
 fn borg_cube_exiles_first_and_assimilates_what_it_exiled() {
-    let mut s = five_color_setup(&["Borg Cube", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Borg Cube", "Gray Ogre", "Craw Wurm"]);
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = card_of(&s, theirs);
     let cube = enter_until_target(&mut s, "Borg Cube");
@@ -4885,10 +4893,17 @@ fn borg_cube_exiles_first_and_assimilates_what_it_exiled() {
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
 
     let cube = entered(&s, cube);
-    set_counters(&mut s, cube, CounterKind::Charge, 12);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        activate(&mut s, cube, 0);
+        settle_taking(&mut s);
+    }
+    assert_eq!(size(&s, cube), (6, 6));
+    assert!(keywords(&s, cube).has(Keyword::Flying));
     clear_summoning_sickness(&mut s, cube);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, cube);
+    aim(&mut s, &[]);
     settle(&mut s);
     let borg = permanent_of(&s, now(&s, card)).expect("assimilated");
     assert_eq!(permanent(&s, borg).controller, PlayerId(0));
@@ -4898,6 +4913,56 @@ fn borg_cube_exiles_first_and_assimilates_what_it_exiled() {
     let types = s.game().characteristics(borg);
     assert!(types.types.is_artifact() && types.types.is_creature());
     assert_eq!(types.subtypes.iter().count(), 1);
+    assert!(types.subtypes.iter().any(|t| t == "Borg"));
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 14);
+}
+
+#[test]
+fn borg_cube_loses_its_exile_link_after_blinking() {
+    let mut s = five_color_setup(&["Borg Cube", "Gray Ogre", "Ephemerate"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let ship = enter_until_target(&mut s, "Borg Cube");
+    aim(&mut s, &[Target::Permanent(ogre)]);
+    settle(&mut s);
+    let cube = entered(&s, ship);
+    set_counters(&mut s, cube, CounterKind::Charge, 12);
+    put_on_stack(&mut s, "Ephemerate", None, &[Target::Permanent(cube)]);
+    settle(&mut s);
+    let returned = entered(&s, ship);
+    assert_ne!(returned, cube);
+    set_counters(&mut s, returned, CounterKind::Charge, 12);
+    clear_summoning_sickness(&mut s, returned);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, returned);
+    aim(&mut s, &[]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn borg_cube_can_exile_again_after_exiling_a_token() {
+    let mut s = five_color_setup(&["Borg Cube", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let token = s
+        .game_mut()
+        .create_token("token.human_0_1_w", PlayerId(1))
+        .unwrap();
+    let ship = enter_until_target(&mut s, "Borg Cube");
+    aim(&mut s, &[Target::Permanent(token)]);
+    settle(&mut s);
+    assert!(s.game().permanent_object(token).is_none());
+    s.assert_zone_size(1, ZoneType::Exile, 0);
+    let cube = entered(&s, ship);
+    set_counters(&mut s, cube, CounterKind::Charge, 12);
+    clear_summoning_sickness(&mut s, cube);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, cube);
+    aim(&mut s, &[Target::Permanent(ogre)]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -4922,22 +4987,70 @@ fn borg_cube_that_assimilates_leaves_its_target_alone() {
 }
 
 #[test]
-fn death_is_irrelevant_assimilates_from_any_graveyard() {
-    let mut s = five_color_setup(&["Death Is Irrelevant", "Dryad Arbor"]);
+fn death_is_irrelevant_protects_only_friendly_artifact_creatures() {
+    let mut s = five_color_setup(&[
+        "Death Is Irrelevant",
+        "Collective Drone",
+        "Gray Ogre",
+        "Sol Ring",
+        "Day of Judgment",
+        "Disenchant",
+    ]);
     s.force_permanent_on_battlefield(0, "Death Is Irrelevant");
-    let arbor = plant_in_graveyard(&mut s, 1, "Dryad Arbor");
+    let ours = s.force_permanent_on_battlefield(0, "Collective Drone");
+    let theirs = s.force_permanent_on_battlefield(1, "Collective Drone");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let cards = [theirs, ogre, ring].map(|id| card_of(&s, id));
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Day of Judgment");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1W");
+    put_on_stack(&mut s, "Disenchant", None, &[Target::Permanent(ring)]);
+    settle(&mut s);
+    assert!(keywords(&s, ours).has(Keyword::Indestructible));
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn death_is_irrelevant_only_returns_creatures_on_your_end_step() {
+    let mut s = five_color_setup(&["Death Is Irrelevant", "Gray Ogre", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Death Is Irrelevant");
+    let ring = plant_in_graveyard(&mut s, 1, "Sol Ring");
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
-    let borg = permanent_of(&s, now(&s, arbor)).expect("assimilated");
-    assert_eq!(permanent(&s, borg).controller, PlayerId(0));
-    assert!(keywords(&s, borg).has(Keyword::Indestructible));
-    let types = s.game().characteristics(borg);
-    assert!(types.types.is_land() && types.types.is_artifact());
-    // It keeps its land type and trades Dryad for Borg.
-    assert!(["Forest", "Borg"]
-        .iter()
-        .all(|t| types.subtypes.iter().any(|s| s == t)));
-    assert!(types.subtypes.iter().all(|s| s != "Dryad"));
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn death_is_irrelevant_assimilates_from_any_graveyard() {
+    for owner in [0, 1] {
+        let mut s = five_color_setup(&["Death Is Irrelevant", "Dryad Arbor"]);
+        let enchantment = s.force_permanent_on_battlefield(0, "Death Is Irrelevant");
+        let arbor = plant_in_graveyard(&mut s, owner, "Dryad Arbor");
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let borg = permanent_of(&s, now(&s, arbor)).expect("assimilated");
+        assert_eq!(permanent(&s, borg).controller, PlayerId(0));
+        assert!(keywords(&s, borg).has(Keyword::Indestructible));
+        destroy(&mut s, enchantment);
+        assert!(!keywords(&s, borg).has(Keyword::Indestructible));
+        assert_eq!(plus_ones(&s, borg), 1);
+        assert_eq!(size(&s, borg), (2, 2));
+        let types = s.game().characteristics(borg);
+        assert!(types.types.is_creature() && types.types.is_land() && types.types.is_artifact());
+        // It keeps its land type and trades Dryad for Borg.
+        assert!(["Forest", "Borg"]
+            .iter()
+            .all(|t| types.subtypes.iter().any(|s| s == t)));
+        assert!(types.subtypes.iter().all(|s| s != "Dryad"));
+    }
 }
 
 /// The gain and the lethal damage are simultaneous, so both triggers exist
@@ -5004,9 +5117,13 @@ fn dr_crusher_does_not_double_a_damage_batch_that_includes_a_gain() {
 
 #[test]
 fn borg_cube_may_decline_and_never_assimilates_a_noncreature() {
-    let mut s = five_color_setup(&["Borg Cube", "Sol Ring"]);
+    let mut s = five_color_setup(&["Borg Cube", "Sol Ring", "Gray Ogre"]);
     s.force_permanent_on_battlefield(1, "Sol Ring");
-    let cube = enter_and_settle(&mut s, "Borg Cube");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let cube = enter_until_target(&mut s, "Borg Cube");
+    aim(&mut s, &[]);
+    settle(&mut s);
+    assert!(s.game().permanent_object(ogre).is_some());
     assert!(permanent_of(&s, now(&s, cube)).is_some());
     assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Sol Ring").len(), 1);
@@ -5014,20 +5131,22 @@ fn borg_cube_may_decline_and_never_assimilates_a_noncreature() {
 
 #[test]
 fn borg_cube_costs_less_for_each_artifact_creature() {
-    for (golems, castable_now) in [(1, false), (2, true)] {
-        let mut s = five_color_unfunded_setup(&["Borg Cube", "Collective Drone"]);
-        for _ in 0..golems {
-            s.force_permanent_on_battlefield(0, "Collective Drone");
-        }
-        let cube = move_to_hand(&mut s, "Borg Cube");
-        s.set_player_mana_pool(0, "3WB");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert_eq!(
-            castable(&mut s, cube),
-            castable_now,
-            "{golems} artifact creatures"
-        );
+    use crate::support::play::castable_with_pool;
+    let mut s =
+        five_color_unfunded_setup(&["Borg Cube", "Collective Drone", "Gray Ogre", "Howling Mine"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Collective Drone");
     }
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Howling Mine");
+    let cube = move_to_hand(&mut s, "Borg Cube");
+    for mana in ["2WB", "4W", "4B"] {
+        assert!(!castable_with_pool(&mut s, mana, cube), "{mana}");
+    }
+    assert!(castable_with_pool(&mut s, "3WB", cube));
+    cast_card(&mut s, cube);
+    settle(&mut s);
+    assert!(permanent_of(&s, cube).is_some());
 }
 
 /// Two resolutions add two of each kind, to counters being put and to counters
