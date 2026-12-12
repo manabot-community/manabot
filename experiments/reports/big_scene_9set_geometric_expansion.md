@@ -1,6 +1,6 @@
 # Big Scene 9-set geometric expansion curriculum with CRN probes and WSD LR
 
-Does starting with fewer cards or sets lead to a stronger nine-set Limited policy after training on the full pool? The single-seed screen reached the early checkpoints, and the final comparison is still open.
+**Exploratory (single-seed screen, paused before learning-rate decay).** Does starting with fewer cards or sets lead to a stronger nine-set Limited policy after training on the full pool? The four arms reached early checkpoints (`u845–u1143`) before Colab ran out of paid compute units, so the consolidation comparison through `u2500` is still open.
 
 At update 750, training on all nine sets from the start scored **60.76% against native-v4**. Set-by-set expansion scored **60.07%** and fast geometric expansion scored **58.68%**. Both paired-deal intervals include a tie. Slow geometric expansion scored **50.69%**, trailing flat training by **10.07 percentage points** (95% paired-deal interval −14.24 to −5.90). At update 1000, the two arms with checkpoints scored 65.80% (flat) and 63.37% (set by set).
 
@@ -72,7 +72,7 @@ At `u750`, `geometric-expansion-fast` scored higher than `flat-9set` on `TMT` (`
 
 ## u750 In-Distribution Intersection
 
-At `u750` (the latest checkpoint shared by all four arms), `set-by-set-9` had not yet seen `MSH` (entering at `u801`), `geometric-expansion-fast` had trained only up to `cards-1024`, and `geometric-expansion-slow` had trained only up to `cards-256`. To separate in-distribution playing strength from out-of-distribution card exposure, all four `u750` checkpoints were scored on their exact 8-set intersections (`{FDN, VOW, FRA, TLA, FIN, SPM, TMT, HOB}`, excluding `MSH`) across 16 disjoint held-out deals per set (`128` deals = `512` crossed games/cell, M4 Max MLX `bf16`, `ETUDE_EVAL_WORKERS=1`, `$0.00` rental). Projections use the exact `ab5398067400` 2,360-card training vocabulary (`order[:256]` and `order[:1024]` via `_project()`), keeping 100% deal-pair alignment with the existing real-deck `u750` evaluations across all 8 sets. All 95% confidence intervals resample the 128 whole deals (10,000 bootstrap draws).
+At `u750` (the latest checkpoint shared by all four arms), `set-by-set-9` had not yet seen `MSH` (entering at `u801`), `geometric-expansion-fast` had trained only up to `cards-1024`, and `geometric-expansion-slow` had trained only up to `cards-256`. To separate in-distribution playing strength from out-of-distribution card exposure, all four `u750` checkpoints were scored on their exact 8-set intersections (`{FDN, VOW, FRA, TLA, FIN, SPM, TMT, HOB}`, excluding `MSH`) across 16 disjoint held-out deals per set (`128` deals = `512` crossed games/cell, M4 Max MLX `bf16`, `ETUDE_EVAL_WORKERS=1`, `$0.00` rental). Projections use the frozen 2,360-card training vocabulary from launch (the first 256 and 1,024 nonbasics in nested order), keeping exact deal-pair alignment with the existing real-deck `u750` evaluations across all 8 sets. All 95% confidence intervals resample the 128 whole deals (10,000 bootstrap draws).
 
 ### 1. Four-arm intersection on `cards-256` (256 nonbasics + basics)
 
@@ -194,7 +194,7 @@ Three behavioral patterns stand out across checkpoints:
 
 ### 1. Unstratified cross-set frequency starved `TLA` and `FIN` 4:1
 
-`_normalized_frequency` normalized each card's copy count by the number of training pools in its set so huge corpora wouldn't drown out small corpora — **but did not normalize by set size (distinct card count)**. Small sets (`HOB`: 185 nonbasics, `SPM`: 195, `TMT`: 208) naturally have ~1.6–1.8× higher per-card copy rates than large sets (`TLA`: 324, `FIN`: 327). Ranking globally by copies/pool therefore handed small sets 4× as many slots in early stages:
+The card-frequency ranker normalized each card's copy count by the number of training pools in its set so huge corpora wouldn't drown out small corpora — **but did not normalize by set size (distinct card count)**. Small sets (`HOB`: 185 nonbasics, `SPM`: 195, `TMT`: 208) naturally have ~1.6–1.8× higher per-card copy rates than large sets (`TLA`: 324, `FIN`: 327). Ranking globally by copies/pool therefore handed small sets 4× as many slots in early stages:
 
 | Stage | `FDN` (279) | `VOW` (265) | `FRA` (287) | `TLA` (324) | `FIN` (327) | `TMT` (208) | `MSH` (286) | `HOB` (185) | `SPM` (195) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -226,7 +226,7 @@ The observe-only CRN probes logged `58,464` games with zero invalid games.
 
 ## Best guess going forward and revisit triggers
 
-**Review status: open.** The interim recommendation is to keep flat training. A separate four-set experiment saw uniform expansion go from trailing by 4.69 pp at the end of staging to leading by 4.19 pp after 200 consolidation updates. The nine-set screen has yet to measure that endpoint. [Four-set curriculum experiment](four_set_curriculum.md)
+**Review status: open.** The interim best guess is to keep flat training as the multi-set default until consolidation runs finish. In the [four-set curriculum experiment](four_set_curriculum.md), uniform expansion went from trailing by 4.69 pp at the end of staging to leading by 4.19 pp after 200 consolidation updates; this nine-set screen has not yet measured that endpoint.
 
 1. **Finish the consolidation readout first.** Training is paused pending Colab compute units on a second account. Once Colab is available and resumption is authorized, continue the four parked `big_scene_9set_jace_r2` runs through `u2500`. Score `u1250`, `u1750`, and `u2500` against `native-v4` plus all six `u2500` head-to-head pairs locally on M4 Max MLX.
 2. **Fix per-set slot stratification before any follow-up geometric-expansion trial.** Replace global `copies / len(pools)` ranking with round-robin within-set rank selection so large sets (`TLA`, `FIN`) get equal representation alongside small sets (`HOB`, `SPM`, `TMT`) at every stage.
@@ -252,7 +252,7 @@ Combined launcher cost across active runs (`~$8.68`) plus superseded pre-fix run
 | `geometric-expansion-slow` | [`f43184dd73c645d4bd21e3c872b9a050`](https://server.etude.gg/runs/f43184dd73c645d4bd21e3c872b9a050) (`jace-geometric-slow@40902`) | `u816` / `u815` / `u865` | `u0, u250, u500, u750` | `7.43` / `9.11 GiB` | `queued` (0 Colab CU) | `~16.72 CU (~$1.67)` |
 | `set-by-set-9` | [`9a3ec8ed56b24043a04d64c160c1cd51`](https://server.etude.gg/runs/9a3ec8ed56b24043a04d64c160c1cd51) (`set-by-set-9@40902`) | `u1007`\* / `u1026` / `u1049` | `u0, u250, u500, u750, u1000` | `5.38` / `24.76 GiB` | `queued` (0 Colab CU) | `~16.72 CU (~$1.67)` |
 
-\*When Colab terminated `colab-g4-s8-e3b5f703af8e` at 0 CU, `set-by-set-9@40902`'s metric manifest had registered trailing block `2-00001010-00001037-19c862748219.blk` before its R2 upload completed (blocks through `u1009` and the `u1026` state save are intact).
+\*When Colab terminated `colab-g4-s8-e3b5f703af8e` at 0 CU, `set-by-set-9@40902`'s metric manifest had registered trailing block `2-00001010-00001037-19c862748219.blk` before its R2 upload completed (blocks through `u1009` and the `u1026` state save are intact). Direct `etude report --source r2://manabot/jobs` export fails on that missing block until `set-by-set-9@40902` resumes or the trailing manifest entry is cleared.
 
 **Evaluation receipts:** `278/278` tournaments finished (`126` ladder vs `native-v4` + `152` `u750` in-distribution intersection: `80` `cards-256`, `48` `cards-1024`, `24` `real` H2H), `4,448/4,448` deals complete (`4/4` valid crossed legs per deal, `17,792/17,792` valid games, `0` failed, `0` truncated), single uniform target (`backend="mlx"`, `device="mps"`, `precision="bf16"`, compiled MLX Scene policy on local M4 Max, `ETUDE_EVAL_WORKERS=1`, `$0.00` rental).
 

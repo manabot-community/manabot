@@ -1227,7 +1227,8 @@ def report() -> Report:
                 "TLA exposes both curriculum mechanisms at a glance: set-by-set-9 jumps to "
                 "match flat-9set right after TLA enters at u301 (59.4% vs 60.9% at u750), "
                 "while geometric-expansion-fast (45.3%) and slow (29.7%) lag because "
-                "unstratified global card frequency starved TLA 4:1 relative to small sets."
+                "unstratified global card frequency starved TLA 4:1 relative to small sets "
+                "(fast jumps +17.2 pp to 62.5% on TLA once evaluated in-distribution on cards-1024)."
             ),
         }
     )
@@ -1262,13 +1263,17 @@ def report() -> Report:
             "title": "Big Scene 9-set geometric expansion curriculum with CRN probes and WSD LR",
             "summary": (
                 "Exploratory single-seed u2500 Colab screen paused pre-consolidation at "
-                "u845–u1143 (0 Colab CU). Across 126 completed MLX held-out tournaments "
-                "(2,016 deals, 0 failed), geometric-expansion-fast tied flat-9set at u500 "
-                "(51.2%) on 512 cards and trailed by 2.1 pp at u750 before full-pool entry, "
-                "set-by-set-9 trailed by 0.7 pp at u750 and 2.4 pp at u1000, and "
-                "geometric-expansion-slow lagged by 10.1 pp on cards-256 while saturating "
-                "its CRN probe by +150u. Exposed a 4:1 small-set ranking bias starving TLA/FIN, "
-                "+42% longer projected self-play games, and 24.8 GiB peak reserved VRAM at full 9-set."
+                "u845–u1143 (0 Colab CU). Across 278 completed M4 Max MLX tournaments "
+                "(4,448 deals, 17,792 valid games, 0 failed), flat-9set led the 9-set u750 "
+                "ladder at 60.76% vs native-v4 ahead of set-by-set-9 (60.07%), "
+                "geometric-expansion-fast (58.68%, before full-pool entry), and "
+                "geometric-expansion-slow (50.69%, saturating its cards-128 CRN probe by +150u). "
+                "On the u750 8-set in-distribution intersections, both geometric arms beat "
+                "flat/set-by-set by 10–15 pp H2H on cards-256 (60.35–64.65%, with fast retaining "
+                "that skill 300u later), fast tied flat (50.78% H2H) and beat set-by-set "
+                "(53.52%) on cards-1024 (+17.2 pp TLA recovery), and flat/set-by-set tied "
+                "(49.80% H2H) on real 8-set decks. Exposed a 4:1 small-set ranking bias starving "
+                "TLA/FIN, +42% longer projected self-play games, and 24.8 GiB peak reserved VRAM."
             ),
             "tier": "experiment",
             "verdict": "open",
@@ -1293,7 +1298,6 @@ def report() -> Report:
             "evals": tuple(per_set_curves.values()),
             "body": markdown_file(
                 "reports/big_scene_9set_geometric_expansion.md",
-                include_heading=False,
                 slots={"crn_probes": crn_probe_panels},
             ),
         }
