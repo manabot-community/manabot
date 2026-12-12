@@ -36,6 +36,7 @@ from manabot.training.learning import (
     DampedPolicyLearning,
     IterationSchedule,
     Kickstart,
+    LearnerDecisionSchedule,
     recommended_training_precision,
 )
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
@@ -44,6 +45,7 @@ from manabot.training.state.game_errors import GameErrorPolicy
 import managym
 
 RECIPE_VERSION = "tla-v4"
+DEFAULT_SCHEDULE_TRANSITIONS = 160_000_000
 TEACHER = LARGE_40902.player(2000)
 DEFAULT_TRAINING_RESOURCES = Resources(vram_gb=10, ram_gb=9, vcpus=2)
 W384L12_P6 = SceneConfig(
@@ -78,17 +80,20 @@ class Config(SelfPlayRecipe):
 
 
 def kickstart(
-    fade_updates: int,
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    fade_updates: int | None = None,
     *,
+    fade_transitions: int | None = None,
     policy_weight: float = 0.2,
     value_weight: float = 0.0,
     schedule: Literal["linear", "cosine"] = "linear",
 ) -> Kickstart:
-    """Default cross-architecture kickstarting schedule (weight 0.2, linear fade)."""
+    """Fade teacher supervision over `fade_transitions` completed learner decisions."""
     return Kickstart(
         policy_weight=policy_weight,
         value_weight=value_weight,
         schedule=schedule,
+        fade_transitions=fade_transitions,
         fade_updates=fade_updates,
     )
 
@@ -135,11 +140,15 @@ def settings(
     config: Config,
     *,
     scene: SceneConfig | None = W384L12_P6,
-    schedule_steps: int = LARGE.updates,
+    schedule_transitions: int | None = None,
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    schedule_steps: int | None = None,
     deck_source: UniformDecks | None = None,
     deck_schedule: DeckSchedule | None = None,
 ) -> SelfPlay:
     """The standing run; `scene=None` is the recorded v11 recipe."""
+    if schedule_steps is not None and schedule_transitions is not None:
+        raise ValueError("choose schedule_transitions or schedule_steps")
     if deck_source is None:
         pools = playable("train")
         deck_source = UniformDecks(
@@ -174,14 +183,27 @@ def settings(
         )
         checkpoint_weights = "raw"
         batch_closure = "complete-games"
+        if schedule_transitions is None and schedule_steps is None:
+            schedule_steps = LARGE.updates
     else:
         validate_training_head_width(scene.width, scene.heads)
         decisions = DecisionSettings(max_actions=64, action_overflow="first-legal")
+    decision_schedule = iteration_schedule = None
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    if schedule_steps is not None:
+        iteration_schedule = IterationSchedule(
+            steps=schedule_steps, reference_steps=REFERENCE_UPDATES
+        )
+    else:
+        if schedule_transitions is None:
+            schedule_transitions = DEFAULT_SCHEDULE_TRANSITIONS
+        decision_schedule = LearnerDecisionSchedule(
+            transitions=schedule_transitions, reference_steps=REFERENCE_UPDATES
+        )
     learning = DampedPolicyLearning(
         gradient="damped_policy",
-        iteration_schedule=IterationSchedule(
-            steps=schedule_steps, reference_steps=REFERENCE_UPDATES
-        ),
+        decision_schedule=decision_schedule,
+        iteration_schedule=iteration_schedule,
         tau_scale=0.1,
         advantage_quantile=0.75,
         min_advantage=0.01,

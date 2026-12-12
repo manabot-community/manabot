@@ -144,11 +144,12 @@ later target has nothing left to do and is refused. For a launched run,
 `etude continue` creates a child from its saved state and leaves the parent
 unchanged ([recovery](#recovery)).
 
-`--until updates=N` sets only the stop target. It leaves the recipe's own
-config — which fixes the baseline decision horizon and checkpoint grid —
-unchanged: `manabot/recipes/baseline.py --until updates=32` runs the first
-32 updates along its 128-update baseline decision schedule
-([schedules and clocks](#schedules-and-clocks)).
+`manabot/recipes/baseline.py --until updates=32` stops after 32 updates and
+keeps the default checkpoint grid and 109,116-decision horizon. That horizon
+comes from a 128-update CPU run with both seats learning. Finishing games
+makes the number of decisions per update variable. Changing
+`BaselineConfig.updates` to 32 instead scales the horizon to 27,279 decisions
+and sets checkpoints every 16 updates ([schedules and clocks](#schedules-and-clocks)).
 
 The recipes we maintain are the files in `manabot/recipes/` that define
 `train`: `local.py` (a two-update smoke with no evaluation, for checking an
@@ -698,11 +699,11 @@ inherited parent average makes up 60.5% of the fork's EMA at update 50, 36.6% at
 update 100, and 4.9% at update 300. Forks of `0.999` champions therefore
 publish EMA checkpoints weaker than raw for their first ~300 updates.
 
-The target (`updates`, or `--until updates=N` on a new, resumed or continued run) says where
-training stops and nothing else. Rates are set by the learning record from
-completed `learner_transitions` before each update, so the updates a run has
-already made are invariant to batch size, stream count, `batch_closure`, and
-later stop targets:
+The launch target (`updates` or `--until updates=N`) sets where training stops.
+A decision schedule reads `learner_transitions` before each update. At the
+same completed decision count, the learning rate and τ are the same across
+batch sizes, stream counts, closure modes, and stop targets. Larger batches
+sample the curve less often.
 
 ```python
 from manabot.training.learning import (
