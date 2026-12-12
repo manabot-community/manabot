@@ -1212,6 +1212,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def report() -> Report:
+    title = "Big Scene 9-set geometric expansion curriculum with CRN probes and WSD LR"
     per_set_curves = {
         population: Curve(
             title=f"{population} held-out score against native-v4",
@@ -1223,12 +1224,10 @@ def report() -> Report:
         update={
             "caption": (
                 "Held-out TLA win rate vs native-v4 (16 disjoint paired deals = 64 games "
-                "per checkpoint, M4 Max MLX bf16; single-environment diagnostic slice). "
-                "TLA exposes both curriculum mechanisms at a glance: set-by-set-9 jumps to "
-                "match flat-9set right after TLA enters at u301 (59.4% vs 60.9% at u750), "
-                "while geometric-expansion-fast (45.3%) and slow (29.7%) lag because "
-                "unstratified global card frequency starved TLA 4:1 relative to small sets "
-                "(fast jumps +17.2 pp to 62.5% on TLA once evaluated in-distribution on cards-1024)."
+                "per checkpoint, M4 Max MLX bf16). By u750, set-by-set-9 scored 59.4% "
+                "against native-v4 versus 60.9% for flat-9set. The geometric arms scored "
+                "45.3% (fast) and 29.7% (slow). The same fast checkpoint scored 62.5% on "
+                "projected cards-1024 TLA decks."
             ),
         }
     )
@@ -1252,28 +1251,23 @@ def report() -> Report:
                 "progress_probe/new/stage_start/score",
             ),
             caption=(
-                "Old-cohort retention stays >= 48.8% across every transition (zero catastrophic "
-                "forgetting), while new-cohort win rate separates active learning from saturation "
-                "(cards-128 plateaus at ~65% after +150u on geometric-expansion-slow)."
+                "Old-cohort scores against stage-start weights stayed at or above 48.8% "
+                "on observed post-transition probes. The slow arm's cards-128 score "
+                "plateaued around 65% after 150 updates in that stage."
             ),
         ),
     )
     return self_play_report(other_metrics=True).model_copy(
         update={
-            "title": "Big Scene 9-set geometric expansion curriculum with CRN probes and WSD LR",
+            "title": title,
             "summary": (
-                "Exploratory single-seed u2500 Colab screen paused pre-consolidation at "
-                "u845–u1143 (0 Colab CU). Across 278 completed M4 Max MLX tournaments "
-                "(4,448 deals, 17,792 valid games, 0 failed), flat-9set led the 9-set u750 "
-                "ladder at 60.76% vs native-v4 ahead of set-by-set-9 (60.07%), "
-                "geometric-expansion-fast (58.68%, before full-pool entry), and "
-                "geometric-expansion-slow (50.69%, saturating its cards-128 CRN probe by +150u). "
-                "On the u750 8-set in-distribution intersections, both geometric arms beat "
-                "flat/set-by-set by 10–15 pp H2H on cards-256 (60.35–64.65%, with fast retaining "
-                "that skill 300u later), fast tied flat (50.78% H2H) and beat set-by-set "
-                "(53.52%) on cards-1024 (+17.2 pp TLA recovery), and flat/set-by-set tied "
-                "(49.80% H2H) on real 8-set decks. Exposed a 4:1 small-set ranking bias starving "
-                "TLA/FIN, +42% longer projected self-play games, and 24.8 GiB peak reserved VRAM."
+                "This single-seed exploratory screen favors flat training as the interim "
+                "default. At u750 against native-v4 on nine real sets, flat scored 60.76%, "
+                "set-by-set 60.07%, fast geometric expansion 58.68%, and slow expansion "
+                "50.69%. Both geometric arms led direct matchups on projected cards-256 decks. "
+                "On real eight-set decks, the flat, set-by-set, and fast expansion matchups "
+                "all had intervals spanning parity. The u2500 consolidation comparison remains "
+                "open pending Colab compute units."
             ),
             "tier": "experiment",
             "verdict": "open",
@@ -1298,6 +1292,8 @@ def report() -> Report:
             "evals": tuple(per_set_curves.values()),
             "body": markdown_file(
                 "reports/big_scene_9set_geometric_expansion.md",
+                section=title,
+                include_heading=False,
                 slots={"crn_probes": crn_probe_panels},
             ),
         }
