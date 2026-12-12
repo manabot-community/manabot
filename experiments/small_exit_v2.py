@@ -970,17 +970,29 @@ def report() -> Report:
         title="Fixed Scene ExIt vs saved pure-RL controls on TLA",
         verdict="inconclusive",
         summary=(
-            "Not run yet: the three ExIt distillation fixes (alpha=0, 1:1 "
-            "unsearched self-KL anchors, outcome_blend=1.0) landed as tested "
-            "defaults, but an Etude Server outage blocked the Stage 2 probe, so "
-            "no training or scoring against the saved small_exit u400 anchors "
-            "and pure-RL controls has happened."
+            "Paused at 2.1h/6h awaiting Colab CU top-up (~$1.59 settled, ~$7.51 "
+            "of $10 committed, zero active rentals; 4 Stage 3 runs queued to "
+            "auto-resume). Post-fix Stage 2 probe hit 26.05 true end-of-turn "
+            "labels/active-s (+0.0167 held-out Q gain, 93.4% split-half). Local "
+            "$0 M4 Max MLX interim scoring (3,584 replay-verified games) confirms "
+            "the three distillation fixes (target_alpha=0.0, 1:1 unsearched "
+            "anchors, outcome_blend=1.0; kept as search_exit defaults) cured "
+            "land-drop forgetting (99.9% exit-hybrid, 99.5% exit-pure) and lifted "
+            "exit-hybrid to 48.6% vs native-v4 (+10.9 pp over small_exit), yet "
+            "both arms still trail pure-rl at 2h (44.1% and 24.2% H2H) due to "
+            "16-33x fewer games/h and exit-pure critic overfitting (r=0.66-0.72)."
         ),
         tier="experiment",
         tags=("scene", "search", "expert-iteration", "tla"),
         revisit=(
-            "launch the Stage 2 probe once server.etude.gg answers; update after "
-            "Stage 3 6h fixed ExIt runs and local M4 Max MLX scoring complete",
+            "top up Colab CU (~25-30 CU) so the 4 queued Stage 3 runs auto-resume "
+            "from 2.1h to 6.0h, then run official local M4 Max MLX etude eval",
+            "if exit-hybrid still trails pure-rl at 6h from u400, test ExIt from "
+            "the saved mature u1402/u1446 pure-rl anchors or raise hybrid_rl_steps "
+            "to 4-8 RL steps per ExIt generation",
+            "stabilize exit-pure's critic on low game counts (~192 games/gen) via "
+            "critic anchor/EMA regularization or RL-assisted value updates before "
+            "retrying pure ExIt",
         ),
         body=markdown_file("reports/small_exit_v2.md"),
         clock="training_seconds",
@@ -993,7 +1005,9 @@ def report() -> Report:
             caption=(
                 "Held-out TLA win rate vs native-v4 across 1h-6h active training "
                 "time for fixed exit-hybrid and exit-pure forked from saved u400 "
-                "anchors (compared against saved small_exit pure-rl controls)."
+                "anchors against saved small_exit pure-rl controls (populates once "
+                "queued 6h runs complete official etude eval; 2h interim scores "
+                "appear in the report below)."
             ),
             matches=tuple(
                 Matches(tag=f"v2-{h}h-native") for h in range(1, ACTIVE_HOURS + 1)
