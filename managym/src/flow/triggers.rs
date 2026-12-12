@@ -858,6 +858,8 @@ impl Game {
             rule,
             &trigger.chosen_modes,
             trigger.x,
+            trigger.triggering_amount,
+            trigger.triggering_modes,
             |index| {
                 !source.is_some_and(|permanent| permanent.has_chosen_mode(index))
                     && self.trigger_mode_targets_available(
@@ -962,6 +964,7 @@ impl Game {
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
             triggering_amount: trigger.triggering_amount,
+            triggering_modes: trigger.triggering_modes,
             program: trigger.program,
             remembered: trigger.remembered,
             source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
@@ -1645,6 +1648,14 @@ impl Game {
             ability,
         } in fired
         {
+            // A modal spell's chosen modes (CR 700.2d) are fixed as it is cast,
+            // so a counter can't change them.
+            let modes = match event {
+                GameEvent::SpellCast { object_id, .. } if self.spell_is_modal(*object_id) => self
+                    .spell_on_stack(*object_id)
+                    .map_or(0, |spell| spell.chosen_modes.len() as u8),
+                _ => 0,
+            };
             let source_object = source.object;
             let attacker = match event {
                 GameEvent::AttackersDeclared { attackers, .. } => attackers
@@ -1667,6 +1678,7 @@ impl Game {
             let mut trigger = PendingTrigger {
                 follows_departure,
                 triggering_amount: amount,
+                triggering_modes: modes,
                 source_lki: source_lki.as_ref().and_then(|(_, lki)| lki.clone()),
                 context,
                 remembered,
@@ -4099,7 +4111,9 @@ impl Game {
                 });
                 who.includes(source_controller, *player)
                     && played_from.is_none_or(|zone| Some(zone) == *from)
-                    && (!outside_hand || *from != Some(ZoneType::Hand))
+                    && (!outside_hand
+                        || *from != Some(ZoneType::Hand)
+                        || self.state[*land].owner != *player)
                     && self.object_matches_predicate(
                         *land,
                         predicate,
@@ -4482,6 +4496,7 @@ impl Game {
                     cast_from,
                     cast_outside_hand,
                     not_owned_by_caster,
+                    modal,
                 },
                 GameEvent::SpellCast {
                     object_id: object,
@@ -4498,14 +4513,16 @@ impl Game {
                 who.includes(source_controller, caster)
                     && owner.includes(source_controller, self.state[*object].owner)
                     && (!not_owned_by_caster || self.state[*object].owner != caster)
+                    && (!modal || self.spell_is_modal(*object))
                     && cast_from.is_none_or(|zone| {
                         self.spell_on_stack(*object)
                             .is_some_and(|spell| spell.cast_from == Some(zone))
                     })
                     && (!cast_outside_hand
-                        || self
-                            .spell_on_stack(*object)
-                            .is_some_and(|spell| spell.cast_from != Some(ZoneType::Hand)))
+                        || self.spell_on_stack(*object).is_some_and(|spell| {
+                            spell.cast_from != Some(ZoneType::Hand)
+                                || self.state[*object].owner != caster
+                        }))
                     && self.object_matches_predicate(
                         *object,
                         predicate,

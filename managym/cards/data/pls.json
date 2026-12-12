@@ -40,6 +40,61 @@
     "text_box": "Search your library for a creature card, reveal that card, put it into your hand, then shuffle."
   },
   {
+    "key": "pls.hull_breach",
+    "scryfall_id": "6907fa19-29ed-4319-8835-68f424c92831",
+    "name": "Hull Breach",
+    "mana_cost": "{R}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                "min": 1,
+                "max": 1
+              }
+            },
+            {"effect": "Destroy", "what": "AllTargets"}
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy target artifact.\n• Destroy target enchantment.\n• Destroy target artifact and target enchantment."
+  },
+  {
     "key": "pls.lord_of_the_undead",
     "scryfall_id": "0a7f50f4-37a0-476e-8655-edba228aafd6",
     "name": "Lord of the Undead",

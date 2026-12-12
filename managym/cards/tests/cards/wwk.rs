@@ -646,3 +646,221 @@ fn raging_ravine_animated_before_magus_keeps_its_granted_trigger() {
     s.advance_to_step(StepKind::PostcombatMain);
     assert_eq!(counters_of(&s, ravine, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// Whether the blocker declaration offers any block at all.
+fn block_offered(s: &Scenario) -> bool {
+    s.action_space().kind == ActionSpaceKind::DeclareBlocker
+        && s.action_space().actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        })
+}
+
+/// CR 702.14c, ruling 2010-02-01: islandwalk reads the defending player's
+/// lands' subtypes, so a typed nonbasic Island or a land turned into an
+/// Island counts, while a land that merely makes {U}, an Island turned into
+/// another land type, a phased-out Island, or the attacker's own Island does
+/// not.
+#[test]
+fn thada_adel_islandwalk_follows_the_defenders_island_subtype() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+    #[derive(Clone, Copy)]
+    enum Setup {
+        Land(&'static str),
+        Retyped,
+        PhasedOut,
+        OwnIsland,
+    }
+    for (setup, unblockable) in [
+        (Setup::Land("Island"), true),
+        (Setup::Land("Steam Vents"), true),
+        (Setup::Retyped, true),
+        (Setup::Land("Mountain"), false),
+        (Setup::Land("Scalding Tarn"), false),
+        (Setup::PhasedOut, false),
+        (Setup::OwnIsland, false),
+    ] {
+        let mut s = five_color_setup(&[
+            "Thada Adel, Acquisitor",
+            "Bear Cub",
+            "Island",
+            "Steam Vents",
+            "Mountain",
+            "Scalding Tarn",
+        ]);
+        let thada = s.force_permanent_on_battlefield(0, "Thada Adel, Acquisitor");
+        crate::support::game::clear_summoning_sickness(&mut s, thada);
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        crate::support::game::clear_summoning_sickness(&mut s, cub);
+        match setup {
+            Setup::Land(name) => {
+                s.force_permanent_on_battlefield(1, name);
+            }
+            Setup::Retyped => {
+                let land = s.force_permanent_on_battlefield(1, "Mountain");
+                until_end_of_turn(
+                    &mut s,
+                    land,
+                    Modification::AddSubtypes(vec!["Island".into()]),
+                );
+            }
+            Setup::PhasedOut => {
+                let island = s.force_permanent_on_battlefield(1, "Island");
+                s.game_mut().phase_out([island]);
+            }
+            Setup::OwnIsland => {
+                s.force_permanent_on_battlefield(0, "Island");
+            }
+        }
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        crate::support::play::attack_with(&mut s, thada);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareBlockers);
+        assert_eq!(!block_offered(&s), unblockable);
+    }
+}
+
+/// Thada Adel searches the damaged player's library: the artifact is exiled,
+/// the library shuffled, and its controller may play the card this turn.
+#[test]
+fn thada_adel_searches_the_damaged_players_library_for_an_artifact() {
+    use crate::support::{game::pin_library_top, inspect::zone_of};
+    let mut s = five_color_setup(&["Thada Adel, Acquisitor", "Sol Ring", "Island"]);
+    let thada = s.force_permanent_on_battlefield(0, "Thada Adel, Acquisitor");
+    crate::support::game::clear_summoning_sickness(&mut s, thada);
+    s.force_permanent_on_battlefield(1, "Island");
+    let ring = pin_library_top(&mut s, 1, &["Sol Ring"])[0];
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, thada);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
+    for _ in 0..6 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Exile));
+    assert!(
+        s.game().state.events.iter().any(|e| matches!(
+            e,
+            managym::flow::event::GameEvent::LibrarySearched { player } if *player == PlayerId(0)
+        )),
+        "the controller searched"
+    );
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    assert!(
+        crate::support::play::castable_with_pool(&mut s, "1", ring),
+        "may play the exiled artifact this turn"
+    );
+}
+
+/// WotC ruling 2010-03-01 (Thada Adel): an artifact land found this way may be
+/// played as a land, using the turn's one land drop.
+#[test]
+fn thada_adel_lets_its_controller_play_an_exiled_artifact_land() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{can_play_land, permanent_of, zone_of},
+    };
+    let mut s = five_color_setup(&["Thada Adel, Acquisitor", "Power Depot", "Island"]);
+    let thada = s.force_permanent_on_battlefield(0, "Thada Adel, Acquisitor");
+    crate::support::game::clear_summoning_sickness(&mut s, thada);
+    s.force_permanent_on_battlefield(1, "Island");
+    let depot = pin_library_top(&mut s, 1, &["Power Depot"])[0];
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, thada);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
+    for _ in 0..6 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, depot);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, depot), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    let island = force_new_card_in_hand(&mut s, 0, "Island");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_play_land(&s, depot),
+        "the exiled artifact land is playable"
+    );
+    let live = crate::support::inspect::now(&s, depot);
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == live))
+        .unwrap();
+    s.step_action(index);
+    settle(&mut s);
+    assert!(permanent_of(&s, depot).is_some());
+    assert!(!can_play_land(&s, island), "it used the turn's land drop");
+}
+
+/// Thada Adel's search happens even with no artifact to find, and a card
+/// that goes unplayed stays exiled when the turn ends.
+#[test]
+fn thada_adel_searches_without_an_artifact_and_unplayed_cards_stay_exiled() {
+    use crate::support::{game::pin_library_top, inspect::zone_of};
+    let searched = |s: &crate::support::game::Scenario| {
+        s.game().state.events.iter().any(|e| {
+            matches!(
+                e,
+                managym::flow::event::GameEvent::LibrarySearched { player } if *player == PlayerId(0)
+            )
+        })
+    };
+    for artifact in [false, true] {
+        let mut s = five_color_setup(&["Thada Adel, Acquisitor", "Sol Ring", "Island"]);
+        let thada = s.force_permanent_on_battlefield(0, "Thada Adel, Acquisitor");
+        crate::support::game::clear_summoning_sickness(&mut s, thada);
+        s.force_permanent_on_battlefield(1, "Island");
+        let top = pin_library_top(&mut s, 1, &[if artifact { "Sol Ring" } else { "Island" }])[0];
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        crate::support::play::attack_with(&mut s, thada);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
+        for _ in 0..6 {
+            if searched(&s)
+                || s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        if artifact {
+            select_card(&mut s, top);
+        }
+        settle(&mut s);
+        assert!(searched(&s), "the search happens even with no artifact");
+        if artifact {
+            s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+            assert_eq!(
+                zone_of(&s, top),
+                Some(ZoneType::Exile),
+                "unplayed card stays exiled"
+            );
+        } else {
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+        }
+    }
+}

@@ -92,6 +92,73 @@
     "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
   },
   {
+    "key": "dmu.ertai_resurrected",
+    "scryfall_id": "7f7e780e-fbc5-4dc0-b5c7-efcb8645c7c6",
+    "name": "Ertai Resurrected",
+    "mana_cost": "{2}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Human", "Wizard"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Stack"], "abilities": {}},
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {"effect": "Counter", "what": "Target"},
+                      {
+                        "effect": "ForPlayer",
+                        "player": "TargetController",
+                        "effects": [{"effect": "DrawCards", "count": 1}]
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Creature", "Planeswalker"]
+                      },
+                      "min": 1,
+                      "max": 1,
+                      "another": true
+                    },
+                    "effects": [
+                      {"effect": "Destroy", "what": "Target"},
+                      {
+                        "effect": "ForPlayer",
+                        "player": "TargetController",
+                        "effects": [{"effect": "DrawCards", "count": 1}]
+                      }
+                    ]
+                  }
+                ]
+              ],
+              "up_to": 1
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Ertai Resurrected enters, choose up to one —\n• Counter target spell, activated ability, or triggered ability. Its controller draws a card.\n• Destroy another target creature or planeswalker. Its controller draws a card."
+  },
+  {
     "key": "dmu.garna_bloodfist_of_keld",
     "scryfall_id": "294c5f08-08e7-458f-8838-ff321dc5d9f2",
     "notes": [
@@ -485,6 +552,33 @@
       }
     ],
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, create a 1/1 white Soldier creature token."
+  },
+  {
+    "key": "dmu.sheoldred_the_apocalypse",
+    "scryfall_id": "d67be074-cdd4-41d9-ac89-0a0456c4e4b2",
+    "name": "Sheoldred, the Apocalypse",
+    "mana_cost": "{2}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Praetor"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You"},
+          "program": [{"effect": "GainLife", "amount": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "Opponent"},
+          "program": [{"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 2}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
   },
   {
     "key": "dmu.take_up_the_shield",

@@ -530,6 +530,113 @@ fn countering_a_replicated_spell_or_its_copy_leaves_the_other_on_the_stack() {
     }
 }
 
+/// Flare of Fortitude rulings [2024-06-07]: your life total can't change
+/// until end of turn.
+#[test]
+fn flare_of_fortitude_locks_your_life_total() {
+    let mut s = five_color_setup(&["Flare of Fortitude", "Shock"]);
+    s.set_player_mana_pool(0, "2WWR");
+    cast(&mut s, "Flare of Fortitude");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(0)
+    )));
+    settle(&mut s);
+    assert_eq!(s.life(0), 20);
+}
+
+/// Flare of Fortitude [2024-06-07]: lifelink damage to a locked player still
+/// gains life for its controller, and a locked player's lifelink gains nothing.
+#[test]
+fn flare_of_fortitude_lock_changes_lifelink_results_without_preventing_damage() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    for (locked, mine, theirs) in [(1, 21, 20), (0, 20, 19)] {
+        let mut s = five_color_setup(&["Healer's Hawk"]);
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        clear_summoning_sickness(&mut s, hawk);
+        player_effect(
+            &mut s,
+            locked,
+            Modification::LifeTotalCantChange,
+            EffectDuration::EndOfTurn,
+        );
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, hawk);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(0, mine);
+        s.assert_life(1, theirs);
+    }
+}
+
+/// Flare of Fortitude [2024-06-07]: "set your life total" does nothing.
+#[test]
+fn flare_of_fortitude_lock_ignores_set_life_total() {
+    for (locked, expected) in [(false, 10), (true, 15)] {
+        let mut s = five_color_setup(&["The Endstone"]);
+        s.force_permanent_on_battlefield(0, "The Endstone");
+        s.game_mut().scenario_set_life(PlayerId(0), 15);
+        if locked {
+            player_effect(
+                &mut s,
+                0,
+                Modification::LifeTotalCantChange,
+                EffectDuration::Indefinite,
+            );
+        }
+        s.advance_to_active_step(0, StepKind::Cleanup);
+        s.assert_life(0, expected);
+    }
+}
+
+/// Flare of Fortitude [2024-06-07]: a cost that includes paying life can't be
+/// paid while your life total can't change.
+#[test]
+fn flare_of_fortitude_lock_forbids_paying_life() {
+    use crate::support::{game::move_to_hand, play::castable_with_pool};
+    let mut s = five_color_setup(&["Dismember", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let dismember = move_to_hand(&mut s, "Dismember");
+    assert!(
+        castable_with_pool(&mut s, "1", dismember),
+        "life pays Phyrexian mana"
+    );
+    player_effect(
+        &mut s,
+        0,
+        Modification::LifeTotalCantChange,
+        EffectDuration::EndOfTurn,
+    );
+    assert!(!castable_with_pool(&mut s, "1", dismember));
+    assert!(castable_with_pool(&mut s, "1BB", dismember));
+}
+
+/// Flare of Fortitude [2024-06-07]: damage dealt to a locked player is still
+/// dealt, so "whenever a creature deals damage to you" abilities still trigger.
+#[test]
+fn flare_of_fortitude_lock_still_triggers_damage_to_you_abilities() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    let mut s = five_color_setup(&["No Mercy", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "No Mercy");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    player_effect(
+        &mut s,
+        0,
+        Modification::LifeTotalCantChange,
+        EffectDuration::Indefinite,
+    );
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.assert_life(0, 20);
+    assert!(
+        s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+        "No Mercy still destroys the creature that dealt the damage"
+    );
+}
+
 /// Harbinger of the Seas: nonbasic lands become Islands; basics keep their type.
 #[test]
 fn harbinger_of_the_seas_makes_nonbasic_lands_islands() {

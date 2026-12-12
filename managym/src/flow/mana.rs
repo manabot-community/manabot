@@ -4727,6 +4727,8 @@ impl Game {
             .then(|| self.tap_multipliers(player, &board).collect::<Vec<_>>());
         let kind = crate::state::card::Restriction::CantActivateAbilities;
         let restricted = self.state.effects.has_restriction(kind) || board.has_restriction(kind);
+        let locked =
+            self.activation_lock(player, Some(&board)) == super::effects::ActivationLock::All;
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
         for permanent in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent) else {
@@ -4745,7 +4747,8 @@ impl Game {
                 waterbend: !source.tapped && raw.has_waterbend_type(),
             };
             // Every permanent remains available for other costs (tap, sacrifice, waterbend).
-            if !raw.has_activations()
+            if locked
+                || !raw.has_activations()
                 || (restricted && self.activations_prohibited_on(&board, permanent))
             {
                 sources.push(mana_source);
@@ -4777,7 +4780,7 @@ impl Game {
                 let tap_source = ability.taps_source();
                 if (tap_source && !*can_tap)
                     || self
-                        .check_activation_terms(player, source.object, ability)
+                        .check_unlocked_activation_terms(player, source.object, ability)
                         .is_err()
                     || self.activation_used(source, ability, *limits)
                     || !source.can_pay_counters(ability, 0)
@@ -8515,7 +8518,9 @@ impl Game {
         // One board for every view; a permanent with no activated
         // ability (a basic land's mana ability is not one) costs nothing more.
         let board = self.layer_board();
-        if self.nonmana_priority_locked(player) {
+        if self.split_second_on_stack()
+            || self.activation_lock(player, Some(&board)) != super::effects::ActivationLock::None
+        {
             return probe;
         }
         for (index, source) in model.sources.iter().enumerate() {
@@ -8550,7 +8555,7 @@ impl Game {
                     || ability.mana_choices().is_some()
                     || self.activation_used(permanent, ability, self.activation_limits(player))
                     || self
-                        .check_activation_terms(player, permanent.object, ability)
+                        .check_unlocked_activation_terms(player, permanent.object, ability)
                         .is_err()
                     || (ability.taps_source() && !can_tap)
                     || (single_use && ability.mana_cost == *cost)

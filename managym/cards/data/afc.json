@@ -1,5 +1,45 @@
 [
   {
+    "key": "afc.prosper_tome_bound",
+    "scryfall_id": "0333ccf1-239a-4de2-bb0a-9b4ac1649adf",
+    "name": "Prosper, Tome-Bound",
+    "mana_cost": "{2}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Tiefling", "Warlock"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "Casts", "who": "You", "cast_from": "Exile"},
+              {"when": "PlaysLand", "who": "You", "played_from": "Exile"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nMystic Arcanum — At the beginning of your end step, exile the top card of your library. Until the end of your next turn, you may play that card.\nPact Boon — Whenever you play a card from exile, create a Treasure token."
+  },
+  {
     "key": "afc.robe_of_stars",
     "scryfall_id": "b2992175-5499-4a83-9ff2-03c7c34819c3",
     "name": "Robe of Stars",

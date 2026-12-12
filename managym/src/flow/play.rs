@@ -780,10 +780,15 @@ impl Game {
     /// nonmana abilities for `player`. It is the same for every
     /// object, so an offer scan answers it once.
     pub(super) fn nonmana_priority_locked(&self, player: PlayerId) -> bool {
+        self.split_second_on_stack()
+            || self.activation_lock(player, None) != super::effects::ActivationLock::None
+    }
+
+    pub(super) fn split_second_on_stack(&self) -> bool {
         self.state.stack_objects.iter().any(|item| {
             matches!(item, crate::state::stack_object::StackObject::Spell(spell)
                 if self.spell_keywords(spell.object, spell.controller).has(Keyword::SplitSecond))
-        }) || self.player_has(player, &Modification::CantCastOrActivateNonmana)
+        })
     }
 
     /// The object's own "can't be cast". The player-wide
@@ -907,7 +912,7 @@ impl Game {
             .then(|| crate::cards::content_pack::spell_face(card, profile))
             .flatten()
             .filter(|face| {
-                zone == Some(ZoneType::Hand)
+                (zone == Some(ZoneType::Hand) && card.owner == player)
                     || face.types.is_land()
                     || !self.casts_only_from_hand(player)
             });
@@ -1375,7 +1380,7 @@ impl Game {
         }
         self.start_public_land_play(player, object);
         self.state.record_land_play();
-        if from != Some(ZoneType::Hand) {
+        if from != Some(ZoneType::Hand) || self.state[object].owner != player {
             super::turn::saturating_bump(
                 &mut self
                     .state
@@ -2969,7 +2974,7 @@ impl Game {
                     ModeSelection::Impossible
                 }
             }
-            _ => self.mode_selection(player, rule, chosen, i32::from(cast.x), mode_legal),
+            _ => self.mode_selection(player, rule, chosen, i32::from(cast.x), 0, 0, mode_legal),
         }
     }
 
@@ -3742,7 +3747,8 @@ impl Game {
         else {
             unreachable!("activation prepared before costs")
         };
-        let outside_hand = self.announced_spell(object)?.cast_from != Some(ZoneType::Hand);
+        let outside_hand = self.announced_spell(object)?.cast_from != Some(ZoneType::Hand)
+            || self.state[object].owner != player;
         if outside_hand {
             super::turn::saturating_bump(
                 &mut self
@@ -3939,7 +3945,8 @@ impl Game {
         if ability.mana_choices().is_some() {
             return self.activate_mana_ability(player, permanent_id, ability_index);
         }
-        self.check_permanent_activation_terms(player, permanent_id, ability)?;
+        self.check_loyalty_timing(player, permanent_id, ability)?;
+        self.check_activation_terms(player, permanent.object, ability)?;
         if !self.activation_costs_payable(player, permanent.object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
         }
@@ -4417,7 +4424,7 @@ impl Game {
         })
     }
 
-    pub(crate) fn check_permanent_activation_terms(
+    pub(super) fn check_loyalty_timing(
         &self,
         player: PlayerId,
         source: PermanentId,
@@ -4437,17 +4444,25 @@ impl Game {
                 ));
             }
         }
-        let object = self.state.permanents[source]
-            .as_ref()
-            .map(|permanent| permanent.object)
-            .ok_or_else(|| AgentError("activation source is not on the battlefield".into()))?;
-        self.check_activation_terms(player, object, ability)
+        Ok(())
     }
 
     /// The turn and condition terms every activation shares, whatever
     /// its source, mana abilities included: the one authority for "activate
     /// only ..." restrictions (CR 602.5).
     pub(crate) fn check_activation_terms(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> Result<(), AgentError> {
+        if self.player_has(player, &Modification::CantCastOrActivate) {
+            return Err(AgentError("activation is prohibited".into()));
+        }
+        self.check_unlocked_activation_terms(player, source, ability)
+    }
+
+    pub(super) fn check_unlocked_activation_terms(
         &self,
         player: PlayerId,
         source: ObjectId,
@@ -4742,9 +4757,12 @@ impl Game {
             .live(self.state.object_of(card))
             .ok_or_else(|| AgentError("missing activation source identity".into()))?;
         let source_definition_id = self.state[self.state.object_of(card)].definition_id;
-        if ability.ninjutsu {
-            // CR 702.49a: the ninja is revealed from hand as the ability is put on the stack.
-            let object = self.state.object_of(card);
+        // CR 602.2a: a card still in its hand after costs is revealed as its
+        // ability goes on the stack (ninjutsu, CR 702.49a, returns it there).
+        let object = self.state.object_of(card);
+        if ability.zone.zone() == ZoneType::Hand
+            && self.state.zones.contains(object, ZoneType::Hand, player)
+        {
             self.reveal_hand_cards(player, &[object]);
         }
         let id = self.state.id_gen_mut().next_id();

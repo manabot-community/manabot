@@ -838,6 +838,10 @@ pub enum TriggerCondition {
         /// is relative to the trigger's controller.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         not_owned_by_caster: bool,
+        /// "a modal spell" (CR 700.2a): the spell has two or more modes to
+        /// choose among, as `WhenKicked::Instead` pairs do not.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        modal: bool,
     },
     /// "Whenever [who] copies a [predicate] spell" (CR 707.10): once for
     /// each copy put onto the stack. Casting a copy is `Casts`.
@@ -1354,6 +1358,7 @@ impl TriggerCondition {
             cast_from: None,
             cast_outside_hand: false,
             not_owned_by_caster: false,
+            modal: false,
         }
     }
 
@@ -3047,6 +3052,9 @@ pub enum EffectValue {
     ExcessDamage,
     /// Amount from the event that triggered this ability (damage dealt or life lost).
     TriggeringAmount,
+    /// Modes chosen for the modal spell that fired this cast trigger (CR 700.2d);
+    /// 0 for any other trigger.
+    TriggeringSpellModes,
     /// Total life actually lost to this scope's latest LoseLife instruction.
     LifeLostThisWay,
     /// Cards actually drawn by the latest draw instruction in this scope.
@@ -4526,6 +4534,10 @@ pub enum Effect {
     PutCountersFrom {
         from: ObjectSelector,
         on: ObjectSelector,
+        /// Only counters of this kind ("double the number of +1/+1
+        /// counters"); unset puts every kind.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
     },
     /// The players `who` names sacrifice each permanent `what` names that
     /// they control (CR 701.21a), as one event; a `Chosen` selector asks
@@ -7486,7 +7498,7 @@ impl Effect {
                 CastFrom::Objects(selector) | CastFrom::CopiesOf(selector) => f(selector),
                 _ => None,
             },
-            Effect::PutCountersFrom { from, on }
+            Effect::PutCountersFrom { from, on, .. }
             | Effect::MoveCounters { from, to: on, .. }
             | Effect::Fight {
                 first: from,
@@ -8181,6 +8193,7 @@ impl Effect {
         Effect::PutCountersFrom {
             from: on.clone(),
             on,
+            kind: None,
         }
     }
 
@@ -8953,7 +8966,9 @@ impl EffectValue {
                 read == ContextRead::SourceCastPayment
             }
             Self::SpellsCastBeforeTriggering { .. } => read == ContextRead::TriggeringObject,
-            Self::TriggeringAmount => read == ContextRead::TriggeringEventValue,
+            Self::TriggeringAmount | Self::TriggeringSpellModes => {
+                read == ContextRead::TriggeringEventValue
+            }
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
             | Self::Devotion { who, .. } => who.reads(read),
@@ -9001,7 +9016,9 @@ impl EffectValue {
             Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME
                 .union(Needs::TRIGGERING)
                 .union(Needs::predicate(spells)),
-            Self::TriggeringAmount => Needs::FRAME.union(Needs::TRIGGERING),
+            Self::TriggeringAmount | Self::TriggeringSpellModes => {
+                Needs::FRAME.union(Needs::TRIGGERING)
+            }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::X
             | Self::ChosenNumber
