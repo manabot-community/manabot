@@ -1028,3 +1028,31 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
     s.assert_life(0, 21);
     s.assert_life(1, 20);
 }
+
+#[test]
+fn sen_triplets_allows_casting_but_omniscience_only_frees_your_own_hand() {
+    use crate::support::{
+        inspect::can_cast,
+        play::{cast_card, settle, settle_targeting_opponent},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Sen Triplets", "Omniscience", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Sen Triplets");
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let theirs = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle_targeting_opponent(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+
+    let mine = move_to_hand(&mut s, "Gray Ogre");
+    assert!(can_cast(&s, mine));
+    assert!(!can_cast(&s, theirs));
+
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, theirs));
+    cast_card(&mut s, theirs);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}

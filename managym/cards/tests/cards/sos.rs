@@ -12952,3 +12952,33 @@ fn daydream_ruling_leaves_auras_and_equipment_behind() {
     assert_eq!(returned.len(), 1);
     assert_ne!(card_of(&s, returned[0]), ogre_card);
 }
+
+#[test]
+fn already_prepared_lluwen_can_exile_two_creatures_without_copying_pest_friend_again() {
+    use crate::support::{inspect::offered_cards, play::select_card};
+
+    let mut s = five_color_setup(&["Lluwen, Exchange Student", "Gray Ogre"]);
+    let ogres = [0, 1].map(|_| move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard));
+    let lluwen = enter_battlefield(&mut s, "Lluwen, Exchange Student");
+    settle(&mut s);
+    for ogre in ogres {
+        assert!(is_prepared(&s, lluwen));
+        activate(&mut s, lluwen, 0);
+        if !offered_cards(&s).is_empty() {
+            select_card(&mut s, ogre);
+        }
+        settle(&mut s);
+    }
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0));
+    let mut names: Vec<_> = exile
+        .iter()
+        .map(|&id| s.game().state[id].name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Gray Ogre", "Gray Ogre", "Pest Friend"]);
+}
