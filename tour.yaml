@@ -1,13 +1,15 @@
-at: 0a88fa8c6321bdb0c02c92959786380bef0101b7
+at: 12fe17769527240ccbc483f03d7185ce529ea7f9
 first:
   - path: experiments/reports/credit_assignment_forks.md
-    why: Study question, status, withdrawn results
+    why: Verdict and results for the 9-arm screen
   - path: experiments/credit_assignment_forks.py
-    why: Scene 9-arm experiment definition
+    why: Scene experiment definition
   - path: manabot/policy/cast_timing.py
-    why: Scene support for cast timing
-  - path: scripts/credit_assignment_probe.py
-    why: Probe CLI for Scene checkpoints
-hide:
+    why: Scene support in cast timing
+  - path: manabot/eval/
+    why: Scene support in probes and eval
   - path: tests/
-    why: Coverage follows the code changes
+    why: Coverage for the above
+hide:
+  - path: experiments/ledger.tsv
+    why: One appended row
