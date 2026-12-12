@@ -714,6 +714,7 @@ fn thada_adel_islandwalk_follows_the_defenders_island_subtype() {
             }
         }
         let _ = CardType::Land;
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         crate::support::play::attack_with(&mut s, thada);
         s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareBlockers);
         assert_eq!(!block_offered(&s), unblockable);
@@ -730,6 +731,7 @@ fn thada_adel_searches_the_damaged_players_library_for_an_artifact() {
     crate::support::game::clear_summoning_sickness(&mut s, thada);
     s.force_permanent_on_battlefield(1, "Island");
     let ring = pin_library_top(&mut s, 1, &["Sol Ring"])[0];
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     crate::support::play::attack_with(&mut s, thada);
     s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
     for _ in 0..6 {
@@ -748,5 +750,6 @@ fn thada_adel_searches_the_damaged_players_library_for_an_artifact() {
         )),
         "the controller searched"
     );
-    assert!(castable(&mut s, ring), "may play the exiled artifact this turn");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    assert!(crate::support::play::castable_with_pool(&mut s, "1", ring), "may play the exiled artifact this turn");
 }
