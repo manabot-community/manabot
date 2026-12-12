@@ -1,0 +1,13 @@
+at: 0a88fa8c6321bdb0c02c92959786380bef0101b7
+first:
+  - path: experiments/reports/credit_assignment_forks.md
+    why: Study question, status, withdrawn results
+  - path: experiments/credit_assignment_forks.py
+    why: Scene 9-arm experiment definition
+  - path: manabot/policy/cast_timing.py
+    why: Scene support for cast timing
+  - path: scripts/credit_assignment_probe.py
+    why: Probe CLI for Scene checkpoints
+hide:
+  - path: tests/
+    why: Coverage follows the code changes
