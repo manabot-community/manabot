@@ -1314,7 +1314,7 @@ impl Game {
                         replicate: 0,
                         storm: 0,
                         casualty: Vec::new(),
-                        conspire: 0,
+                        conspire: Vec::new(),
                         chosen_modes: announced.modes.clone(),
                         spent: Default::default(),
                         extra_entry_counters: None,

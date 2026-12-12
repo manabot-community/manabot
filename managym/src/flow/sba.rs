@@ -64,7 +64,7 @@ impl Game {
         groups
     }
 
-    /// CR 704.5y: of the Roles one player controls attached to the same
+    /// CR 704.5z: of the Roles one player controls attached to the same
     /// permanent, every one but the newest.
     fn replaced_roles(&self, board: &LayerBoard) -> Vec<PermanentId> {
         if !board.has_auras {
