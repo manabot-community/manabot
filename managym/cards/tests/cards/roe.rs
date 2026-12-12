@@ -1451,6 +1451,21 @@ fn eldrazi_temple_mana_pays_only_colorless_eldrazi() {
     assert_ne!(outputs[0], Mana::parse("CC"));
 }
 
+#[test]
+fn eldrazi_temple_pays_one_unrestricted_mana_for_an_artifact() {
+    let mut s =
+        crate::support::game::five_color_unfunded_setup(&["Eldrazi Temple", "Chromatic Lantern"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Eldrazi Temple");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let lantern = force_new_card_in_hand(&mut s, 0, "Chromatic Lantern");
+    assert!(!crate::support::play::castable(&mut s, lantern));
+    s.force_permanent_on_battlefield(0, "Mountain");
+    cast_card(&mut s, lantern);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lantern), Some(ZoneType::Battlefield));
+}
+
 /// The mana as it is paid: {C}{C} is a colorless Eldrazi spell's whole cost,
 /// and gives a green Eldrazi nothing.
 #[test]

@@ -208,7 +208,8 @@ fn morph_turns_face_up_for_its_morph_cost_without_using_the_stack() {
 fn haruspex_draws_only_while_face_up_and_never_for_itself() {
     for face_up in [false, true] {
         let mut s = five_color_setup(&[HARUSPEX, "Gray Ogre", "Day of Judgment"]);
-        face_down_haruspex(&mut s);
+        let morph = face_down_haruspex(&mut s);
+        let card = crate::support::inspect::card_of(&s, morph);
         if face_up {
             turn_face_up(&mut s);
         }
@@ -218,6 +219,10 @@ fn haruspex_draws_only_while_face_up_and_never_for_itself() {
         cast(&mut s, "Day of Judgment");
         spend_colorless(&mut s);
         settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, card),
+            Some(ZoneType::Graveyard)
+        );
         let drawn = s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) - hand;
         assert_eq!(drawn, usize::from(face_up), "face up: {face_up}");
     }
@@ -372,10 +377,15 @@ fn deflecting_palm_turns_a_burn_spell_back_on_its_controller() {
     let mut s = crate::support::game::five_color_setup(&[PALM, "Lightning Bolt"]);
     let bolt = cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    let palm_holder = 1;
-    respond(&mut s, palm_holder, PALM);
+    let palm = respond(&mut s, 1, PALM);
     choose_source(&mut s, bolt);
     settle(&mut s);
+    for spell in [bolt, palm] {
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, spell),
+            Some(ZoneType::Graveyard)
+        );
+    }
     s.assert_life(1, 20);
     s.assert_life(0, 17);
 }

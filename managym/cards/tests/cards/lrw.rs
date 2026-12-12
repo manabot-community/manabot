@@ -406,19 +406,28 @@ fn dolmen_gate_protects_attacking_creatures_from_combat_damage() {
     };
     use managym::{flow::turn::StepKind, state::zone::ZoneType};
 
-    let mut s = five_color_setup(&["Dolmen Gate", "Gray Ogre"]);
-    s.force_permanent_on_battlefield(0, "Dolmen Gate");
-    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, attacker);
-    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let (attacker_card, blocker_card) = (card_of(&s, attacker), card_of(&s, blocker));
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, attacker);
-    s.advance_to_active_step(0, StepKind::DeclareBlockers);
-    s.declare_block();
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
-    assert_eq!(zone_of(&s, blocker_card), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, attacker_card), Some(ZoneType::Battlefield));
+    for gate_controller in [0, 1] {
+        let mut s = five_color_setup(&["Dolmen Gate", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(gate_controller, "Dolmen Gate");
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (attacker_card, blocker_card) = (card_of(&s, attacker), card_of(&s, blocker));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        s.declare_block();
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        s.assert_life(0, 20);
+        s.assert_life(1, 20);
+        assert_eq!(zone_of(&s, blocker_card), Some(ZoneType::Graveyard));
+        let expected = if gate_controller == 0 {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, attacker_card), Some(expected));
+    }
 }
 
 /// Heat Shimmer's token copy has haste and is exiled at the beginning of the
