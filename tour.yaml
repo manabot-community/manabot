@@ -1,20 +1,21 @@
-at: e62606efd6f37c5716f355d323a81359c8c46b6b
+at: 5e22073116c1966f7a0ad3523a636d8420ef0829
 first:
   - path: experiments/reports/big_scene_9set_geometric_expansion.md
-    why: Interim 9-set findings, gameplay analysis, CRN calibration, operational log
+    why: Interim pre-consolidation report, u750 intersections, and operational findings
   - path: experiments/ledger.tsv
-    why: Ledger rows for geometric expansion, set-by-set, and CRN probes
+    why: Three ledger entries recording interim curriculum and probe verdicts
   - path: experiments/big_scene_9set_geometric_expansion.py
-    why: Four-arm 9-set training, WSD LR, MLX eval, report wiring
+    why: Four-arm 9-set training, u750 intersection evals, and report
   - path: managym/src/scene/choices.rs
-    why: Resolution cost projection and public cost sanitization for 9-set mechanics
+    why: Resolving cost projection, mana sanitization, offers, and unit tests
   - path: managym/src/scene/replacements.rs
-    why: Handle non-batch card naming during spell resolution
+    why: Fallback naming prompt when entry frame lacks batch
   - path: managym/src/scene/execution.rs
-    why: Project Proliferated completion event in Scene execution
+    why: Map Proliferated event completion to Scene program word
   - path: managym/src/flow/selection_sampling.rs
-    why: Treat ExileLinked as zone inspection during opponent sampling
+    why: Expose target zone during pending ExileLinked selection
   - path: tests/eval/test_experiment_files.py
-    why: Register big_scene_9set_geometric_expansion in experiment file inventory
+    why: Register experiment in runnable inventory
   - path: tests/infra/test_module_hygiene.py
-    why: Remove limited_pools test-only allowlist now imported by experiment
+    why: Drop limited_pools from test-only exemption
+hide: []
