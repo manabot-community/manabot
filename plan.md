@@ -185,19 +185,7 @@ Audited all 25 missing cards from `uv run python scripts/cards/coverage.py repor
   `CARGO_BUILD_JOBS=2 cargo nextest run --test-threads 2 -p managym-cards --test a_c -E 'test(arb::)'`
   `CARGO_BUILD_JOBS=2 cargo nextest run --test-threads 2 -p managym-engine -p managym-cards --lib --test observability -E 'test(record_vocabulary) | test(effect_execution) | test(observability::every_effect_variant_reaches_the_learning_tokens)'`
 
-### Slice 2 — Modal Spell Cast Trigger, Mode Count & Stack-Ability Target Controller LKI
-- **Engine changes:**
-  - `managym/state/src/ability.rs`: `TriggerCondition::Casts.modal: bool`, `EffectValue::TriggeringSpellModes`.
-  - `managym/src/flow/trigger.rs`, `managym/src/flow/triggers.rs`, `managym/src/flow/modes.rs`, `managym/src/flow/value.rs`, `managym/src/flow/decision.rs`: detect CR 700.2a modal spells (excluding `WhenKicked::Instead`), capture `chosen_modes.len()` on `PendingTrigger.triggering_modes`, pass through `EffectFrame::at_announcement` into `mode_selection`.
-  - `managym/src/flow/decision.rs`, `managym/src/flow/resolution.rs`: add `#[serde(skip)] pub ability_controller: Option<PlayerId>` on `ResolutionTarget` (populated in `resolve_targets`) so `TargetController` succeeds after `Effect::Counter` on `Target::StackAbility` (plus live lookup in `controller_of_target` for `TriggeringController`).
-  - Consumer projections: `ability_description.rs`, `record_vocabulary.rs`, `observability.rs`, `scene/`.
-- **Cards & tokens authored (2 cards + 1 token):**
-  - `token.bird_1_1_u_flying` (`mpr` #4, `managym/cards/data/tokens.json`)
-  - `otj.riku_of_many_paths` (`managym/cards/data/otj.json`)
-  - `dmu.ertai_resurrected` (`managym/cards/data/dmu.json`)
-- **Tests & roots:** `otj.rs` (`--test n_r`), `dmu.rs` (`--test d_g`), plus `observability`. Reproduces `RikuOfManyPathsTest` + repeatable-mode/countered/0-mode/non-modal cases + all 5 Riku rulings + all 4 Ertai rulings (incl. countering activated/triggered/delayed triggers + draw when uncounterable/indestructible).
-- **Focused checks:**
-  `CARGO_BUILD_JOBS=2 cargo nextest run --test-threads 2 -p managym-cards --test n_r --test d_g -E 'test(otj::) | test(dmu::)'`
+### Slice 2 — Modal Spell Cast Trigger, Mode Count & Stack-Ability Target Controller LKI — DONE (commits after 643e7b00a): `Casts.modal`; mode count rides existing `triggering_amount` (`EffectValue::TriggeringAmount`, no new EffectValue); `EffectFrame.countered_abilities` for Ertai LKI. Riku 5 rulings, Ertai 4 rulings classified, printings refreshed. Also fixed Slice 1 catalog/observability failures (Sen Triplets `ClauseTarget`, observability witnesses).
 
 ### Slice 3 — Combat Evasion (Fear & Landwalk), Opponent-Library Search Event & Hand-Activation Reveal
 - **Engine changes:**
