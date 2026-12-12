@@ -140,7 +140,7 @@ enum Seen {
 }
 
 /// Evergreen keywords have fixed columns. Changeling, split second,
-/// daybound, nightbound, storied, shroud and decayed use keyword facts.
+/// daybound, nightbound, storied, shroud, fear and decayed use keyword facts.
 fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     Some(match keyword {
         Keyword::Changeling
@@ -443,6 +443,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CastOnlyAsSorcery),
         permanent(Modification::RemoveTypes(vec![CardType::Creature])),
         (true, Modification::CantCastOrActivateNonmana),
+        (true, Modification::CantCastOrActivate),
+        (true, Modification::HandRevealed),
         (true, Modification::FirstCoinFlipWins),
         (true, Modification::ReuseExhaustOnceEachTurn),
         (true, Modification::ExtraPowerUpActivation),
@@ -1177,6 +1179,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::PutCountersFrom {
             from: ObjectSelector::Triggering,
             on: ObjectSelector::This,
+            kind: None,
         },
         Effect::MoveCounters {
             from: ObjectSelector::This,
@@ -1843,6 +1846,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             cast_from: None,
             cast_outside_hand: false,
             not_owned_by_caster: false,
+            modal: false,
         },
         TriggerCondition::Casts {
             owner: Default::default(),
@@ -1857,6 +1861,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             cast_from: None,
             cast_outside_hand: false,
             not_owned_by_caster: false,
+            modal: false,
         },
         TriggerCondition::GainsLife {
             who: Actor::You,
@@ -2328,6 +2333,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Raiding Schemes",
             "ecl",
             "raiding_schemes_conspire_taps_two_sharing_a_color_and_copies_once",
+        ),
+        StaticAbility::Landwalk(_) => witnessed(
+            "StaticAbility::Landwalk",
+            Seen::Actions("a defender controlling the land type has no legal blocker option"),
+            "Thada Adel, Acquisitor",
+            "wwk",
+            "thada_adel_islandwalk_follows_the_defenders_island_subtype",
         ),
         StaticAbility::Continuous(_) => witnessed(
             "StaticAbility::Continuous",
@@ -3190,6 +3202,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         cast_from: None,
         cast_outside_hand: false,
         not_owned_by_caster: false,
+        modal: false,
     });
     expected.push("SpellTargetFilter::Matches".into());
     for attackers in [

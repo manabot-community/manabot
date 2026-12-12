@@ -2,8 +2,8 @@
 
 from typing import NamedTuple
 
-# 17Lands writes some non-ASCII card names with `?`.
-CARD_NAMES = {"Bespoke B?": "Bespoke Bō"}
+# 17Lands writes some non-ASCII card names with `?` and spaces out ellipses.
+CARD_NAMES = {"Bespoke B?": "Bespoke Bō", "All Good Things . . .": "All Good Things..."}
 
 
 class TrophyCorpus(NamedTuple):

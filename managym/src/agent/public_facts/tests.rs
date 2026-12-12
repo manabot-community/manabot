@@ -160,13 +160,18 @@ fn public_facts_off_board_activation_uses_only_a_visible_source() {
             |action| matches!(action, Action::ActivateCardAbility { object: chosen, .. } if *chosen == object),
         );
         let log = fact_log(&game);
-        let [fact] = log.facts.as_slice() else {
-            panic!("expected one activation")
+        let facts: Vec<_> = log
+            .facts
+            .iter()
+            .filter(|fact| matches!(fact.kind, PublicFactKind::Stack { .. }))
+            .collect();
+        let [fact] = facts.as_slice() else {
+            panic!("expected one activation: {:?}", log.facts)
         };
-        assert_eq!(
-            full_slice(&game, player).group_header[0].kind,
-            PublicGroupKind::Stack as i32
-        );
+        assert!(full_slice(&game, player)
+            .group_header
+            .iter()
+            .any(|header| header.kind == PublicGroupKind::Stack as i32));
         let stack = &log.boards[fact.board].observation.stack_objects[0];
         assert_eq!(
             stack.source_card_registry_key,

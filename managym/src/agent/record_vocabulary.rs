@@ -472,6 +472,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         &StaticAbility::AbilitiesCantTarget(SourceQuality::Everything),
     );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
+    register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));
     // The untap question offered for "you may choose not to untap" (CR 502.3).
     register_rules(
         out,
@@ -852,7 +853,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             AdditionalLandPlay,
             NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,
             LifeTotalCantChange,
-            CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana,
+            CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
             SeesOpponentsHands, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
             CantLoseAndOpponentsCantWin, DamageLifeFloor,

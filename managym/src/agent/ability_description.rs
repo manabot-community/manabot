@@ -620,9 +620,14 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             cast_from,
             cast_outside_hand,
             not_owned_by_caster,
+            modal,
         } => {
             let spell = describe_play_origin(
-                predicate_description(predicate, "spell"),
+                if *modal {
+                    format!("modal {}", predicate_description(predicate, "spell"))
+                } else {
+                    predicate_description(predicate, "spell")
+                },
                 *who,
                 *cast_from,
                 *cast_outside_hand,
@@ -2836,6 +2841,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::TriggeringAmount => {
             "the amount of the triggering event (damage dealt or life lost)".into()
         }
+        EffectValue::TriggeringSpellModes => "the number of modes chosen for the spell".into(),
         EffectValue::LifeLostThisWay => "the life lost this way".into(),
         EffectValue::ManaSpentToCast { color: None } => {
             "the amount of mana spent to cast it".into()
@@ -3780,7 +3786,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             format!("Each of {} gains {} if any of them has it{}", selector_description(triggering, among), shared.join(", "), duration_text(*duration))
         }
         Train => "Put a +1/+1 counter on this creature (training)".into(),
-        PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
+        PutCountersFrom { from, on, kind } => match kind {
+            Some(kind) => format!("Put {} counters of {} on {}", counter_description(*kind), selector_description(triggering, from), selector_description(triggering, on)),
+            None => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
+        },
         AddAnotherCounter { what, kind } => format!("Put another {} on {}", kind.map_or_else(|| "counter of a chosen kind".into(), |kind| format!("{} counter", counter_description(kind))), selector_description(triggering, what)),
         MoveCounters { from, to, kind, count } => format!("Move {} {} from {} onto {}", value_description(triggering.targeting_only(), count), kind.map_or_else(|| "counters of a chosen kind".into(), |kind| format!("{} counters", counter_description(kind))), selector_description(triggering, from), selector_description(triggering, to)),
         Sacrifice { who, what, optional, exploit } => match who {
@@ -5006,6 +5015,12 @@ fn modification_sentence(
         Modification::CantCastOrActivateNonmana => {
             format!("{subject} can't cast spells or activate nonmana abilities{until}")
         }
+        Modification::CantCastOrActivate => {
+            format!("{subject} can't cast spells or activate abilities{until}")
+        }
+        Modification::HandRevealed => {
+            format!("{subject} plays with their hand revealed{until}")
+        }
         Modification::FirstCoinFlipWins => {
             format!("The first time {subject} flips a coin each turn, they win the flip{until}")
         }
@@ -6016,6 +6031,7 @@ mod tests {
                     cast_from: None,
                     cast_outside_hand: false,
                     not_owned_by_caster: false,
+                    modal: false,
                 },
                 "Whenever an opponent casts their second creature spell each turn",
             ),
@@ -6399,6 +6415,7 @@ mod tests {
                     cast_from: None,
                     cast_outside_hand: false,
                     not_owned_by_caster: false,
+                    modal: false,
                 },
                 intervening_if: None,
                 program: vec![

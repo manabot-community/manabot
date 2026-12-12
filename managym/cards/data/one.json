@@ -111,6 +111,34 @@
     "text_box": "Target creature gets +3/+1 until end of turn.\nExile the top card of your library. Until the end of your next turn, you may play that card."
   },
   {
+    "key": "one.drivnod_carnage_dominus",
+    "scryfall_id": "682cdf8e-6248-49bc-816d-35e75de64a1f",
+    "name": "Drivnod, Carnage Dominus",
+    "mana_cost": "{3}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Horror"],
+    "power": 8,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "ExileFromGraveyard", "predicate": {"card_type": "Creature"}, "count": 3}
+        ],
+        "mana_cost": "{B/P}{B/P}",
+        "effects": [{"effect": "PutCounters", "on": "This", "kind": "indestructible", "amount": 1}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "on": "CreatureDies"
+      }
+    ],
+    "text_box": "If a creature dying causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.\n{B/P}{B/P}, Exile three creature cards from your graveyard: Put an indestructible counter on Drivnod. ({B/P} can be paid with either {B} or 2 life.)"
+  },
+  {
     "key": "one.offer_immortality",
     "scryfall_id": "b0aac10a-6d47-4a6c-8a10-2b7c06f3ff32",
     "name": "Offer Immortality",

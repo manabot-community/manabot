@@ -1,3 +1,4 @@
+use super::effects::ActivationLock;
 use crate::state::card::NameFilter;
 use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // action.rs
@@ -1247,8 +1248,15 @@ impl Game {
 
     pub(crate) fn compute_player_actions(&self, player: PlayerId) -> Vec<Action> {
         let mode = self.mana_float_mode(player);
-        let locked = self.nonmana_priority_locked(player);
         let board = self.layer_board();
+        let lock =
+            self.activation_lock(player, Some(&board))
+                .max(if self.split_second_on_stack() {
+                    ActivationLock::Nonmana
+                } else {
+                    ActivationLock::None
+                });
+        let locked = lock != ActivationLock::None;
         let rules = &board.play_rules[player.0];
         let mut spell_spends = false;
         let mut actions = Vec::new();
@@ -1308,7 +1316,7 @@ impl Game {
                             player,
                             card,
                             zone,
-                            locked,
+                            lock,
                             &mut card_activations,
                         );
                     }
@@ -1325,7 +1333,7 @@ impl Game {
                     player,
                     card,
                     ZoneType::Exile,
-                    locked,
+                    lock,
                     &mut card_activations,
                 );
             }
@@ -1351,7 +1359,7 @@ impl Game {
             self.priority_actions_for_object(player, object, locked, rules, &mut offer);
         }
         let mut floats = Vec::new();
-        self.append_priority_activations(player, mode, locked, &board, &mut actions, &mut floats);
+        self.append_priority_activations(player, mode, lock, &board, &mut actions, &mut floats);
         actions.extend(card_activations);
         actions.extend(
             self.state
@@ -1474,12 +1482,11 @@ impl Game {
         }
     }
 
-    /// `locked` is `nonmana_priority_locked(player)` for this enumeration.
     fn append_priority_activations(
         &self,
         player: PlayerId,
         mode: ManaFloats,
-        locked: bool,
+        lock: ActivationLock,
         board: &LayerBoard,
         actions: &mut Vec<Action>,
         floats: &mut Vec<Action>,
@@ -1503,6 +1510,9 @@ impl Game {
                     object: permanent.object,
                 });
             }
+            if lock == ActivationLock::All {
+                continue;
+            }
             let raw = board.view(permanent_id);
             if raw.activated_abilities.is_empty()
                 || self.activations_prohibited_on(board, permanent_id)
@@ -1513,7 +1523,8 @@ impl Game {
             for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
                 let source = ActivationSource::Permanent(permanent_id);
                 if ability.zone != ActivationZone::Battlefield
-                    || ((locked || self.nonmana_source_prohibited(permanent.object))
+                    || ((lock != ActivationLock::None
+                        || self.nonmana_source_prohibited(permanent.object))
                         && !ability.is_mana_ability())
                 {
                     continue;
@@ -1531,8 +1542,11 @@ impl Game {
                         )
                 };
                 if self
-                    .check_permanent_activation_terms(player, permanent_id, ability)
+                    .check_loyalty_timing(player, permanent_id, ability)
                     .is_err()
+                    || self
+                        .check_unlocked_activation_terms(player, permanent.object, ability)
+                        .is_err()
                     || !self.can_pay_ability_counters(player, permanent_id, ability)
                     || self.activation_used(permanent, ability, *limits)
                 {
@@ -1600,17 +1614,20 @@ impl Game {
         player: PlayerId,
         card: CardId,
         zone: ZoneType,
-        locked: bool,
+        lock: ActivationLock,
         actions: &mut Vec<Action>,
     ) {
+        if lock == ActivationLock::All {
+            return;
+        }
         let object = self.state.object_of(card);
         let source = ActivationSource::Card(card);
         for (ability_index, ability) in self.card_abilities(object).enumerate() {
             if ability.zone.zone() != zone
-                || ((locked || self.nonmana_source_prohibited(object))
+                || ((lock != ActivationLock::None || self.nonmana_source_prohibited(object))
                     && !ability.is_mana_ability())
                 || self
-                    .check_activation_terms(player, object, ability)
+                    .check_unlocked_activation_terms(player, object, ability)
                     .is_err()
                 || !self.activation_costs_payable(player, object, ability)
             {

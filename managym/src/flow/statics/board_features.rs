@@ -59,15 +59,17 @@ impl BoardFeature {
                 )
             }),
             Self::Visibility => {
-                board
-                    .play_rules
-                    .iter()
-                    .any(|p| p.library_top != LibraryTopAccess::Hidden)
+                board.has_hand_reveal_effect
                     || board
-                        .player_modifications
+                        .play_rules
                         .iter()
-                        .flatten()
-                        .any(|rule| rule.modification == Modification::SeesOpponentsHands)
+                        .any(|p| p.library_top != LibraryTopAccess::Hidden)
+                    || board.player_modifications.iter().flatten().any(|rule| {
+                        matches!(
+                            rule.modification,
+                            Modification::SeesOpponentsHands | Modification::HandRevealed
+                        )
+                    })
             }
         }
     }
@@ -107,7 +109,9 @@ impl BoardFeatures {
     fn include_modification<N>(&mut self, modification: &Modification<N>) {
         match modification {
             Modification::Control => self.mechanics |= BoardFeature::Control as u16,
-            Modification::SeesOpponentsHands => self.mechanics |= BoardFeature::Visibility as u16,
+            Modification::SeesOpponentsHands | Modification::HandRevealed => {
+                self.mechanics |= BoardFeature::Visibility as u16
+            }
             Modification::ControlledWhileSearchingLibrary | Modification::SearchedCardsExiled => {
                 self.mechanics |= BoardFeature::SearchControl as u16
             }

@@ -394,6 +394,209 @@ fn return_the_favor_copies_an_ability_without_paying_its_costs() {
     s.assert_life(1, 18);
 }
 
+/// CR 700.2a, 700.2d, 603.3c: Riku's trigger lets its controller choose up to
+/// as many of its modes as modes they chose for the modal spell they cast.
+#[test]
+fn riku_of_many_paths_chooses_up_to_the_modes_chosen_for_the_spell() {
+    let mut s = five_color_unfunded_setup(&[
+        "Requisition Raid",
+        "Sol Ring",
+        "Bear Cub",
+        "Riku of Many Paths",
+    ]);
+    let riku = s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0, 2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(offered_modes(&s), [0, 1, 2]);
+    choose_modes(&mut s, &[1, 2]);
+    settle(&mut s);
+    assert_eq!(
+        counters(&s, riku),
+        2,
+        "Requisition Raid's counter and Riku's own"
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
+/// One mode chosen means at most one Riku mode, and Riku may choose none.
+#[test]
+fn riku_of_many_paths_with_one_spell_mode_chooses_at_most_one() {
+    let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_modes(&mut s, &[2]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+    assert!(
+        s.battlefield_permanents_named(0, "Riku of Many Paths")
+            .len()
+            == 1
+    );
+}
+
+/// A spell without modes doesn't trigger Riku (CR 700.2a).
+#[test]
+fn riku_of_many_paths_ignores_a_spell_without_modes() {
+    let mut s = five_color_unfunded_setup(&["Bear Cub", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    s.set_player_mana_pool(0, "5G");
+    cast(&mut s, "Bear Cub");
+    assert_eq!(s.game().state.stack_objects.len(), 1, "only the spell");
+}
+
+/// WotC ruling 2024-04-12: X counts every time a mode was chosen, so a spell
+/// whose one mode was chosen three times lets Riku choose all three of its
+/// modes, and no Riku mode is offered twice (CR 700.2d).
+#[test]
+fn riku_of_many_paths_counts_repeated_modes_and_never_repeats_its_own() {
+    let mut s = five_color_unfunded_setup(&[
+        "Moment of Reckoning",
+        "Riku of Many Paths",
+        "Sol Ring",
+        "Bear Cub",
+        "Gray Ogre",
+    ]);
+    let riku = s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let victims = [
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+        s.force_permanent_on_battlefield(1, "Bear Cub"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    s.set_player_mana_pool(0, "3WWBB");
+    cast(&mut s, "Moment of Reckoning");
+    choose_modes(&mut s, &[0, 0, 0]);
+    target(&mut s, &victims.map(Target::Permanent));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(offered_modes(&s), [1, 2], "a Riku mode is chosen once");
+    choose_modes(&mut s, &[1, 2]);
+    settle(&mut s);
+    assert_eq!(counters(&s, riku), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
+/// A kicked "instead" spell has one effect to choose, not a mode to choose
+/// among, so it is not modal and doesn't trigger Riku (CR 700.2a).
+#[test]
+fn riku_of_many_paths_ignores_a_kicked_instead_spell() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_unfunded_setup(&["Highly Illogical", "Craw Wurm", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    s.set_player_mana_pool(0, "4GG");
+    let wurm = cast(&mut s, "Craw Wurm");
+    spend_colorless(&mut s);
+    let illogical = force_new_card_in_hand(&mut s, 0, "Highly Illogical");
+    assert!(castable_with_pool(&mut s, "UUUU", illogical));
+    cast_card(&mut s, illogical);
+    assert!(s.choose_target(Target::StackSpell(wurm)));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "the Wurm and Highly Illogical, with no Riku trigger"
+    );
+}
+
+/// The modes chosen for the spell were fixed when Riku's trigger went on the
+/// stack, so countering the spell in response leaves Riku's count intact
+/// (CR 603.3c, 700.2d).
+#[test]
+fn riku_of_many_paths_keeps_its_count_when_the_spell_is_countered() {
+    let mut s = five_color_unfunded_setup(&[
+        "Requisition Raid",
+        "Sol Ring",
+        "Counterspell",
+        "Riku of Many Paths",
+    ]);
+    let riku = s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "5WUU");
+    let raid = cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0, 2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_modes(&mut s, &[1, 2]);
+    cast(&mut s, "Counterspell");
+    assert!(s.choose_target(Target::StackSpell(raid)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, raid), Some(ZoneType::Graveyard), "countered");
+    assert_eq!(counters(&s, riku), 1, "only Riku's own counter");
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
+/// WotC ruling 2024-04-12: cards exiled by Riku are played with normal costs
+/// and timing, so a land can't be played while the spell is on the stack.
+#[test]
+fn riku_of_many_paths_exiled_land_follows_normal_timing() {
+    use crate::support::{game::pin_library_top, inspect::can_play_land};
+    let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+    s.set_player_mana_pool(0, "5W");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    choose_modes(&mut s, &[0]);
+    for _ in 0..2 {
+        if zone_of(&s, top) != Some(ZoneType::Exile) {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    assert!(!s.game().state.stack_objects.is_empty());
+    assert!(!can_play_land(&s, top), "the spell is still on the stack");
+    settle(&mut s);
+    assert!(can_play_land(&s, top), "empty stack in a main phase");
+}
+
+/// Bristly Bill, Spine Sower rulings [2024-04-12]: the doubling puts as many
+/// +1/+1 counters as each creature has and leaves other kinds alone; the
+/// landfall trigger puts one on a target creature.
+#[test]
+fn bristly_bill_doubles_only_plus_one_counters_and_landfall_adds_one() {
+    use crate::support::{game::set_counters, inspect::counters_of, play::play_land};
+    use managym::state::permanent::CounterKind::{PlusOnePlusOne, Stun};
+
+    let mut s = five_color_setup(&["Bristly Bill, Spine Sower", "Bear Cub", "Forest"]);
+    let bill = s.force_permanent_on_battlefield(0, "Bristly Bill, Spine Sower");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    set_counters(&mut s, cub, PlusOnePlusOne, 3);
+    set_counters(&mut s, cub, Stun, 2);
+
+    play_land(&mut s, "Forest");
+    assert!(s.choose_target(Target::Permanent(bill)));
+    settle(&mut s);
+    assert_eq!(counters(&s, bill), 1);
+
+    s.set_player_mana_pool(0, "3GG");
+    activate(&mut s, bill, 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, cub), 6);
+    assert_eq!(counters_of(&s, cub, Stun), 2, "other kinds are not doubled");
+    assert_eq!(counters(&s, bill), 2);
+}
+
 /// Final Showdown: the {3}{W}{W} mode destroys every creature.
 #[test]
 fn final_showdown_destroy_mode_wipes_every_creature() {

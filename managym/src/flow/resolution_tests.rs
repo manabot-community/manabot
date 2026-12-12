@@ -562,6 +562,7 @@ fn stack(
             source_face: Some(game.state[source_object].copiable_definition()),
             kicked: false,
             triggering_amount: 0,
+            triggering_modes: 0,
             program: false,
             remembered: Vec::new(),
             source_transforms: 0,
@@ -1163,6 +1164,7 @@ fn counter_spell_cannot_affect_an_ability() {
         source_face: Some(game.state[source_object].copiable_definition()),
         kicked: false,
         triggering_amount: 0,
+        triggering_modes: 0,
         program: false,
         remembered: Vec::new(),
         source_transforms: 0,
@@ -11586,7 +11588,10 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
     let (selector, who) = target(PlayerId(1));
     let (searched, suspended) = search(&mut game, selector, who);
     assert!(suspended, "an opponent's library offers cards");
-    assert_eq!(searched, 0, "Bribery-style looks are not searches");
+    assert_eq!(
+        searched, 1,
+        "searching an opponent's library is a search (CR 701.23)"
+    );
 
     let mut game = fresh();
     let (searched, suspended) = search(&mut game, PlayerSelector::EachPlayer, None);

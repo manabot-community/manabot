@@ -946,6 +946,7 @@ impl ValueEnv for GameValueEnv<'_> {
                 _ => 0,
             },
             EffectValue::TriggeringAmount => frame.triggering_amount,
+            EffectValue::TriggeringSpellModes => i32::from(frame.triggering_modes),
             EffectValue::ExcessDamage => frame.excess_damage,
             EffectValue::LifeLostThisWay => frame.life_lost,
             EffectValue::CardsDrawnThisWay => frame.cards_drawn,
@@ -1975,6 +1976,7 @@ impl Game {
             source_transforms: triggered.source_transforms,
             kicked: triggered.kicked,
             triggering_amount: triggered.triggering_amount,
+            triggering_modes: triggered.triggering_modes,
             x: triggered.x,
             spent: triggered.spent,
             context: triggered.context,
@@ -2572,8 +2574,12 @@ impl Game {
                 });
                 return Some(seats.into_iter().flatten());
             }
-            PlayerSelector::TargetController => self.controller_of_target(frame?.primary_target()),
-            PlayerSelector::TriggeringController => self.controller_of_target(frame?.context),
+            PlayerSelector::TargetController => {
+                self.controller_of_target(frame?.primary_target(), frame?)
+            }
+            PlayerSelector::TriggeringController => {
+                self.controller_of_target(frame?.context, frame?)
+            }
         };
         Some([player, None].into_iter().flatten())
     }
@@ -2587,10 +2593,23 @@ impl Game {
     }
 
     /// A spell or permanent's controller, using last known information after it leaves.
-    fn controller_of_target(&self, target: Option<Target>) -> Option<PlayerId> {
+    fn controller_of_target(
+        &self,
+        target: Option<Target>,
+        frame: &EffectFrame,
+    ) -> Option<PlayerId> {
         match target? {
             Target::Permanent(id) => self.last_known_controller(id),
             Target::StackSpell(object) => self.spell_info(object).map(|spell| spell.controller),
+            Target::StackAbility(ability) => self
+                .stack_index_of(Target::StackAbility(ability))
+                .map(|index| self.state.stack_objects[index].controller())
+                .or_else(|| {
+                    frame
+                        .countered_abilities
+                        .iter()
+                        .find_map(|&(id, controller)| (id == ability).then_some(controller))
+                }),
             _ => None,
         }
     }
@@ -3123,7 +3142,11 @@ impl Game {
                 }
                 None
             }
-            Effect::PutCountersFrom { from, on } => {
+            Effect::PutCountersFrom {
+                from,
+                on,
+                kind: only,
+            } => {
                 // "Double the counters on each X" (`from == on`) reads every
                 // permanent's own counters; otherwise one source feeds all.
                 let shared = (from != on).then(|| self.selected_counters(from, frame));
@@ -3132,6 +3155,9 @@ impl Game {
                     let permanent = self.live_permanent(id);
                     let counters = shared.as_ref().unwrap_or(&permanent.counters);
                     for (kind, delta) in counters.iter() {
+                        if only.is_some_and(|only| only != kind) {
+                            continue;
+                        }
                         events.push(ProposedEvent::CounterChange {
                             provenance: crate::flow::proposed_event::CounterProvenance::new(
                                 crate::flow::proposed_event::EventCause::Effect,
@@ -4034,8 +4060,10 @@ impl Game {
                 let min = (*min).min(max);
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
-                if self.selection_zone(from, frame) == Some((frame.controller, ZoneType::Library))
-                    || searches_both
+                if matches!(
+                    self.selection_zone(from, frame),
+                    Some((_, ZoneType::Library))
+                ) || searches_both
                 {
                     frame.complete_with_event(GameEvent::LibrarySearched {
                         player: frame.controller,
@@ -5071,6 +5099,10 @@ impl Game {
                 for target in self.select_stack_targets(what, frame) {
                     match target {
                         Target::StackAbility(ability) => {
+                            if let Some(index) = self.stack_index_of(target) {
+                                let controller = self.state.stack_objects[index].controller();
+                                frame.countered_abilities.push((ability, controller));
+                            }
                             frame.countered += i32::from(self.counter_ability(ability, by));
                         }
                         Target::StackSpell(object) => spells.push(object),
