@@ -1736,18 +1736,8 @@ impl Game {
                     .count()
                     == cost.count
             }
-            CostComponent::RemoveCounters {
-                from,
-                kind,
-                remaining,
-                ..
-            } => {
-                self.select(from, frame)
-                    .into_iter()
-                    .flat_map(|object| self.removable_counters(object, *kind, receipt))
-                    .map(|(_, count)| u64::from(count.unsigned_abs()))
-                    .sum::<u64>()
-                    >= u64::from(*remaining)
+            CostComponent::RemoveCounters { .. } => {
+                self.counter_costs_payable(std::slice::from_ref(component), frame, receipt, None)
             }
             CostComponent::ExileFromGraveyard { remaining, .. } => {
                 self.cost_objects(player, source, frame, component, receipt)

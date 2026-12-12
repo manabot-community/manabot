@@ -2328,18 +2328,10 @@ Warrior's Blades offers each creature its controller can afford to equip
 after reading that creature's +1/+1 counters. Twinned Vision's printed
 flashback route requires both the stated mana and a discard.
 
-Counter-removal costs reserve each chosen counter on the payment receipt until
-the payment completes rather than removing counters one by one. For example,
-activating Lieutenant Commander Data to remove three counters from creatures
-you control while H.M.S. Bounty, Unlikely Timeship has eight charge counters
-keeps Bounty at eight counters—and still a creature for the remaining counter
-picks, creature mana, or convoke—until all chosen costs commit together in one
-event batch (counter removals before any sacrifices, returns, or exiles on the
-same payment). Reserved counters and owed source-counter costs cannot be spent
-by mana abilities or lost to a mana ability that makes the permanent leave,
-though the permanent can still tap for mana or pay the same cost's tapped
-return. Composite costs with multiple counter-removal components check joint
-feasibility upfront and filter choices that would starve a later component.
+Choosing a counter reserves it until payment commits. H.M.S. Bounty keeps
+all eight charge counters and stays a creature while Lieutenant Commander Data
+chooses counters. See [counter-removal costs](../docs/engine.md#counter-removal-costs)
+for mana abilities and composite payments.
 
 ### Mana taps at priority and during payment
 

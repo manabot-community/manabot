@@ -5354,6 +5354,8 @@ and text payment views report how many remain (`sacrifices remaining` /
 ability (`sacrificed` / `returned`) until the payment completes; once returned,
 hidden cards in hand are not linked on the stack.
 
+<a id="counter-removal-costs"></a>
+
 Counter-removal costs reserve chosen counters on `PaymentReceipt` the same way
 until chosen costs commit (`CostStage::ChosenCostsMade`, or when a resolution
 payment finishes). When activating Lieutenant Commander Data with H.M.S.
