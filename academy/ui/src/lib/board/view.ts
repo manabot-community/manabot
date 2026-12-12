@@ -587,8 +587,12 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   };
 
   // What the pending cost has already taken, by the object as it is now.
-  const paid = new Map((frame.projection.decision_context?.paid ?? [])
-    .flatMap(entry => (entry.object ? [[entry.object.display_id, entry.phrase] as const] : [])));
+  const paid = new Map<number, string>();
+  for (const { object, phrase } of frame.projection.decision_context?.paid ?? []) {
+    if (!object) continue;
+    const previous = paid.get(object.display_id);
+    paid.set(object.display_id, previous === undefined ? phrase : `${previous}; ${phrase}`);
+  }
   const items = attachedItems(seats, players, agent, offersAt, paid);
   const stack = stackItems(frame, players, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));
