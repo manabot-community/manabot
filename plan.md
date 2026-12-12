@@ -447,3 +447,8 @@ Target 4 code done (uncommitted until focused riku test passes): `EffectValue::T
 ## Pass 28 status
 - Target 4 (Riku modes) committed fcd52721a; tests/model/test_record_coverage.py 52 passed (no record_vocabulary/observability edits needed).
 - Next: Target 6 (arb.jsonl reclassify eb0d1f5e68bb/991f6794539c/f41bbc9e607b + cards::arb witnesses; payment_sources lock at managym/src/flow/mana.rs:4625; Ertai dmu.rs; Riku otj.rs; Thada wwk.rs), then Target 7c (judge_qa rows 3912#q3, 4302#q3; rebuild ext; catalog + test_check_scryfall).
+
+## Pass 29 (Targets 6 and 7c done)
+- Target 6: three Sen Triplets rulings are `tested` (mana lock via `can_pay_mana_cost`, tapped Tranquil Cove, Howling Mine trigger), plus an owner/outlasting-source test. Ertai: destroy mode, self-exclusion, indestructible target, zero modes. Riku: kicked-instead spell, countered modal spell. Thada: exiled artifact land (Power Depot). Not witnessed: Ertai countering an uncounterable spell (needs opponent-cast priority juggling) and copied modal spells under Riku.
+- Target 7c: judge_qa rows 3912#q3 (eld Torbran+Shadowspear) and 4302#q3 (dmu Sheoldred pair); census check clean. Dead `let _ =` bindings removed. Fixed the python-feature build (`external_position.rs` missing `triggering_modes`). Extension rebuilt; catalog (after format-write), `test_check_scryfall`, `test_record_coverage` pass.
+- Left: re-check `game_data_public.TRK.PremierDraft.csv.gz` (HTTP 404 at last check) for the trophy corpus and `CLOSED_LIMITED_SETS`; final handoff checks (printings/rulings refresh, `tests/infra/test_card_coverage_audit.py`, `tests/training/test_pack_collation.py -k trk`).
