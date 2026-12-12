@@ -1138,18 +1138,8 @@ fn landfall(accept: bool) -> (crate::support::game::Scenario, ObjectId) {
     let mut s = five_color_setup(&[BLOODGHAST, "Forest"]);
     let ghast = plant_in_graveyard(&mut s, 0, BLOODGHAST);
     play_land(&mut s, "Forest");
-    answer(&mut s, accept);
+    settle_choosing(&mut s, accept);
     (s, ghast)
-}
-
-fn answer(s: &mut crate::support::game::Scenario, accept: bool) {
-    for _ in 0..12 {
-        match s.action_space().kind {
-            ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
-            ActionSpaceKind::Priority => s.pass_priority(),
-            _ => crate::support::play::choose_mode(s, usize::from(!accept)),
-        }
-    }
 }
 
 /// WotC: the card must already be in the graveyard when the land enters.
@@ -1190,7 +1180,7 @@ fn bloodghast_sees_lands_enter_not_permanents_becoming_lands() {
     assert!(s.game().state.stack_objects.is_empty());
     put_onto_battlefield(&mut s, 0, "Forest");
     s.pass_priority();
-    answer(&mut s, true);
+    settle_choosing(&mut s, true);
     assert_ne!(
         s.game().state.zones.zone_of(ghast),
         Some(ZoneType::Graveyard)
