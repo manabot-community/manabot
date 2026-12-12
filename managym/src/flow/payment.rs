@@ -1082,15 +1082,32 @@ pub(crate) struct GraveyardExile {
 pub(super) struct TappedReturn {
     pub(super) source: Option<ObjectId>,
     pub(super) cost: Box<SacrificeCost>,
+    pub(super) excluded: Option<PermanentId>,
+    pub(super) toward: Toward,
 }
 
 impl TappedReturn {
-    pub(super) fn owed(components: &[CostComponent], source: Option<ObjectId>) -> Option<Self> {
-        components.iter().find_map(|component| match component {
-            CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped => Some(Self {
-                source,
-                cost: Box::new(cost.clone()),
-            }),
+    pub(super) fn owed(
+        components: &[CostComponent],
+        source: Option<ObjectId>,
+        excluded: impl FnOnce(&SacrificeCost, Toward) -> Option<PermanentId>,
+    ) -> Option<Self> {
+        let (cost, toward) = Self::components(components).next()?;
+        Some(Self {
+            source,
+            cost: Box::new(cost.clone()),
+            excluded: excluded(cost, toward),
+            toward,
+        })
+    }
+
+    pub(super) fn components(
+        components: &[CostComponent],
+    ) -> impl Iterator<Item = (&SacrificeCost, Toward)> {
+        components.iter().filter_map(|component| match component {
+            CostComponent::ReturnToHand(cost, toward) if cost.predicate.tapped => {
+                Some((cost, *toward))
+            }
             _ => None,
         })
     }
@@ -2013,7 +2030,27 @@ impl Game {
             .owed
             .first()
             .is_some_and(|component| self.returns_unblocked_attacker(component, source));
-        let excluded = match payment.operation {
+        let excluded = self.return_excluded_permanent(&payment.operation, cost, toward);
+        self.component_candidates(
+            player,
+            how,
+            cost,
+            toward,
+            Asker::if_present(source),
+            excluded,
+        )
+        .filter(move |&id| selected.is_none_or(|selected| id == selected))
+        .filter(move |id| !chosen.contains(id))
+        .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
+    }
+
+    pub(super) fn return_excluded_permanent<A>(
+        &self,
+        operation: &Operation<A>,
+        cost: &SacrificeCost,
+        toward: Toward,
+    ) -> Option<PermanentId> {
+        match *operation {
             Operation::Activation {
                 source: ActivationSource::Permanent(id),
                 ..
@@ -2022,12 +2059,21 @@ impl Game {
                 self.granted_beam_source(object, cast)
             }
             _ => None,
-        };
-        self.cost_candidates(player, how, &cost.predicate, Asker::if_present(source))
-            .filter(move |&id| selected.is_none_or(|selected| id == selected))
-            .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
-            .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
-            .filter(move |&id| self.can_pay_toward(id, toward))
+        }
+    }
+
+    /// Candidates allowed by the cost before payment-local selections.
+    pub(super) fn component_candidates<'a>(
+        &'a self,
+        player: PlayerId,
+        how: How,
+        cost: &'a SacrificeCost,
+        toward: Toward,
+        asker: Asker<'a>,
+        excluded: Option<PermanentId>,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
+        self.cost_candidates(player, how, &cost.predicate, asker)
+            .filter(move |&id| Some(id) != excluded && self.can_pay_toward(id, toward))
     }
 
     /// A granted beam me up never returns the permanent that grants it
