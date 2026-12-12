@@ -2866,31 +2866,37 @@ impl Game {
     /// While a decision is suspended it is the receipt of the innermost
     /// payment in that decision's caller chain; a spend choice adds the
     /// units it has already spent. Otherwise it is the announced payment's.
-    pub(crate) fn pending_receipt(&self) -> Option<PaymentReceipt> {
-        fn receipt_of(caller: ResolutionRef<'_>) -> Option<PaymentReceipt> {
+    /// The boolean reports whether chosen costs still await commitment.
+    pub(crate) fn pending_receipt(&self) -> Option<(PaymentReceipt, bool)> {
+        fn receipt_of(caller: ResolutionRef<'_>) -> Option<(PaymentReceipt, bool)> {
             let ResolutionRef::Decision(decision) = caller else {
                 return None;
             };
             match decision {
                 Decision::Payment(PaymentProgress { receipt, .. })
-                | Decision::Behold(PaymentProgress { receipt, .. }) => Some(receipt.clone()),
-                Decision::ManaUpfront { activation, .. } => Some(activation.chosen.clone()),
+                | Decision::Behold(PaymentProgress { receipt, .. }) => {
+                    Some((receipt.clone(), true))
+                }
+                Decision::ManaUpfront { activation, .. } => Some((activation.chosen.clone(), true)),
                 Decision::ManaSpend {
                     completion, spent, ..
                 } => {
-                    let mut receipt = match completion.as_ref() {
-                        SpendCompletion::Announced(Payment { receipt, .. })
-                        | SpendCompletion::Resolution(PaymentProgress { receipt, .. }) => {
-                            receipt.clone()
-                        }
+                    let (mut receipt, pending) = match completion.as_ref() {
+                        SpendCompletion::Announced(payment) => (
+                            payment.receipt.clone(),
+                            payment.stage != CostStage::ChosenCostsMade,
+                        ),
+                        SpendCompletion::Resolution(payment) => (payment.receipt.clone(), true),
                         SpendCompletion::Upfront(upfront) => match upfront.as_ref() {
-                            Decision::ManaUpfront { activation, .. } => activation.chosen.clone(),
+                            Decision::ManaUpfront { activation, .. } => {
+                                (activation.chosen.clone(), true)
+                            }
                             _ => return None,
                         },
                         SpendCompletion::Foretell(_) | SpendCompletion::Suspend(_) => return None,
                     };
                     receipt.record_mana(spent.mana().iter().cloned());
-                    Some(receipt)
+                    Some((receipt, pending))
                 }
                 _ => None,
             }
@@ -2906,7 +2912,10 @@ impl Game {
                     .find_map(receipt_of)
             })
             .or_else(|| match &self.pending_choice {
-                Some(PendingChoice::Pay { payment, .. }) => Some(payment.receipt.clone()),
+                Some(PendingChoice::Pay { payment, .. }) => Some((
+                    payment.receipt.clone(),
+                    payment.stage != CostStage::ChosenCostsMade,
+                )),
                 _ => None,
             })
     }

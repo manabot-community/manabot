@@ -7420,7 +7420,7 @@ mod payment_tests {
             .unwrap()
             .actions
             .contains(&Action::Decline { player }));
-        assert_eq!(game.pending_receipt().unwrap().life(), 0);
+        assert_eq!(game.pending_receipt().unwrap().0.life(), 0);
         apply_payment_action(&mut game, |action| matches!(action, Action::PayCost { .. }));
         assert_eq!(game.state.players[0].life, 18);
         assert!(game.state.permanents[island].as_ref().unwrap().tapped);

@@ -86,6 +86,21 @@ describe('what is committed to the pending cost', () => {
     expect(permanents(view).find(item => item.permanent.id === other.id)?.paid).toBeNull();
   });
 
+  it('joins every reserved counter on the same permanent in receipt order', () => {
+    const context = paying.projection.decision_context!;
+    const object = context.paid[0].object;
+    const phrases = ['charge counter removed when the payment completes', 'shield counter removed when the payment completes'];
+    const frame: ExperienceFrame = {
+      ...paying,
+      projection: {
+        ...paying.projection,
+        decision_context: { ...context, paid: phrases.map(phrase => ({ phrase, object })) },
+      },
+    };
+    const item = permanents(boardView(frame, PLAYERS)).find(item => item.permanent.id === ogre.id);
+    expect(item?.paid).toBe(phrases.join('; '));
+  });
+
   it('marks nothing when nothing has paid', () => {
     expect(permanents(boardView(pay, PLAYERS)).every(item => item.paid === null)).toBe(true);
   });

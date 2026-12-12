@@ -36,7 +36,7 @@ use crate::{
         card::{AdditionalCost, AlternativeCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         mana::ManaCost,
-        payment::{PaidWith, PaymentReceipt, Toward},
+        payment::{PaidWith, Toward},
         stack_object::StackObject,
     },
 };
@@ -722,10 +722,10 @@ impl Game {
         view.paid = self
             .pending_receipt()
             .iter()
-            .flat_map(PaymentReceipt::in_order)
-            .map(|paid| match paid {
+            .flat_map(|(receipt, pending)| receipt.in_order().map(move |paid| (paid, *pending)))
+            .map(|(paid, pending)| match paid {
                 PaidWith::Object(paid) => PaidView {
-                    phrase: contribution_phrase(&visible, paid),
+                    phrase: contribution_phrase(&visible, paid, pending),
                     object: self.paid_object(paid.object, viewer),
                 },
                 PaidWith::Mana(unit) => PaidView {
