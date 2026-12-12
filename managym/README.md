@@ -2141,17 +2141,13 @@ the paid cost are excluded, including another source's equal-cost ability.
 
 Ties among fixed sources favor basic lands, other lands, utility lands, other
 permanents, then creatures. Within each tier, colorless output comes first.
-A permanent whose only mana ability is a plain `{T}: Add` activation for
-fixed, unrestricted mana with no extra cost or effect is a fixed source, the
-same as one printed in `mana_abilities`. It keeps its basic or nonbasic tier,
-is tapped through `TapForMana` rather than `ActivateAbility`, and appears once
-in planning and in manual payment. For example, Imprisoned in the Moon on a
-land plus Secret Tunnel paying `{1}` orders the two by the ranking above, and
-Magus of the Moon puts Dark Depths in the ordinary nonbasic tier. The built-in
-heuristic reads the same rule, so every printed lone plain tap has a fixed
-output. A second mana option or any other battlefield activation puts a
-noncreature land in the utility tier, and an activation tax keeps a plain tap a
-priced activation.
+The engine and heuristic count a lone plain `{T}: Add` mana ability as one
+fixed source, whether printed or granted. Its output must be fixed and
+unrestricted, with no other costs or effects. Manual payment offers one
+`TapForMana` action. An activation tax keeps the tap on the priced activation
+path. A second mana option or any other battlefield activation puts a
+noncreature land in the utility tier. For example, a land enchanted with
+Imprisoned in the Moon pays `{1}` before Secret Tunnel.
 
 The class search stops after 1024 arithmetic checks and keeps a payable
 candidate. Payments with saved obligations only receive surplus pruning.
