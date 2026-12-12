@@ -1396,6 +1396,7 @@ impl Game {
     pub(crate) fn global_color_sources(&self, id: ObjectId) -> Vec<String> {
         let printed = self.state[id].color_bits();
         self.color_source_names(
+            None,
             self.layer_board()
                 .global_color_sources
                 .iter()

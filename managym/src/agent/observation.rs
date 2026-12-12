@@ -2113,7 +2113,10 @@ impl Observation {
                 || game.state.zones.melded_card(permanent.object).is_some())
             .then(|| game.object_mana_value(permanent.object)),
             color_sources: if changed_colors {
-                game.color_source_names(characteristics.color_origins.iter().copied())
+                game.color_source_names(
+                    Some(&characteristics.name),
+                    characteristics.color_origins.iter().copied(),
+                )
             } else {
                 Vec::new()
             },

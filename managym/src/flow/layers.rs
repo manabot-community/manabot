@@ -4714,17 +4714,21 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 | Modification::AddChosenColor
                 | Modification::AddChosenCreatureType => {}
                 Modification::SetColors(colors) => {
-                    // A set supersedes earlier additions even when the result is identical.
-                    if !self.view(id).color_origins.is_empty() {
-                        self.view_mut(id).details_mut().color_origins.clear();
-                    }
-                    if self.view(id).colors != *colors {
+                    // A set replaces earlier sources even if it repeats their colors.
+                    // Only a departure from the copiable colors needs attribution.
+                    let changed = self.view(id).colors != *colors;
+                    let attribute =
+                        ctx.is_static && self.seeds[id.0].as_ref().unwrap().view.colors != *colors;
+                    if changed || attribute || !self.view(id).color_origins.is_empty() {
                         let details = self.view_mut(id).details_mut();
-                        details.colors = colors.clone();
-                        if ctx.is_static {
-                            details.color_origins.push(ctx.source.origin());
+                        details.color_origins.clear();
+                        if attribute {
+                            details.color_origins.push(origin);
                         }
-                        self.object_mut(id).dirty |= DIRTY_TYPES;
+                        if changed {
+                            details.colors = colors.clone();
+                            self.object_mut(id).dirty |= DIRTY_TYPES;
+                        }
                     }
                 }
                 Modification::AddColors(colors) => {
@@ -4732,7 +4736,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         let details = self.view_mut(id).details_mut();
                         details.colors.extend(colors);
                         if ctx.is_static {
-                            details.color_origins.push(ctx.source.origin());
+                            details.color_origins.push(origin);
                         }
                         self.object_mut(id).dirty |= DIRTY_TYPES;
                     }

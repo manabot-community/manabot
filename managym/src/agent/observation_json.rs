@@ -1417,7 +1417,11 @@ impl Serialize for PermanentData {
             front_mana_value: self.front_mana_value,
             back_face_up: self.back_face_up,
             colors: self.colors.clone(),
-            color_sources: self.color_sources.clone(),
+            color_sources: if self.colors.is_some() {
+                self.color_sources.clone()
+            } else {
+                Vec::new()
+            },
             keyword_counter_timestamps: self.keyword_counter_timestamps.clone(),
             transforms: self.transforms,
             id: self.id,

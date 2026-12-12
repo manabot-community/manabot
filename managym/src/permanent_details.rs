@@ -106,13 +106,14 @@ impl Game {
 
     pub(crate) fn color_source_names(
         &self,
+        own_name: Option<&str>,
         origins: impl IntoIterator<Item = AbilityOrigin>,
     ) -> Vec<String> {
         let mut names = Vec::new();
-        for name in origins
-            .into_iter()
-            .filter_map(|origin| self.origin_name(origin))
-        {
+        for name in origins.into_iter().filter_map(|origin| match origin {
+            AbilityOrigin::Own => own_name.map(str::to_owned),
+            _ => self.origin_name(origin),
+        }) {
             if !names.contains(&name) {
                 names.push(name);
             }

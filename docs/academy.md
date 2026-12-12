@@ -775,8 +775,9 @@ activations, and ability loss). For example, a creature
 enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. With Painter's
 Servant naming Blue, a Raging Goblin reads `Colors: Blue, Red from Painter's
 Servant`, as does a Lightning Bolt in hand or on the stack; a Layer 5 spell
-reads `from Color spell, until end of turn`. If a later effect sets the colors,
-only that effect is named. A recorded draw appears as
+reads `from Color spell, until end of turn`. If Shimmerwilds Growth sets a
+painted Mountain to Blue, Inspect names Shimmerwilds Growth even though
+the color stays Blue. A recorded draw appears as
 `Drawn this turn` in inspection and in the card’s accessible name. Revealing
 a hand with Duress shows the cards’ identities while keeping draw history
 private. A card that entered either graveyard this turn shows one arrival line
