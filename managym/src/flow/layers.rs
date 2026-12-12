@@ -1024,6 +1024,11 @@ impl ReadSet {
             !p.counters.is_unconstrained() || p.with_counter.is_some() || p.modified;
         for (read, fact) in [
             (p.entered_this_turn, HistoryReads::ENTRY),
+            (
+                p.put_into_graveyard_this_turn || p.from_battlefield_this_turn,
+                HistoryReads::GRAVEYARD_ARRIVAL,
+            ),
+            (p.discarded_this_turn, HistoryReads::DISCARDED),
             (p.attacked_this_turn, HistoryReads::ATTACKS),
             (p.dealt_damage_this_turn, HistoryReads::DAMAGE_TAKEN),
             (p.has_dealt_damage_this_turn, HistoryReads::DAMAGE_DEALT),
@@ -1589,11 +1594,27 @@ impl SourcePlan {
                 _ => {}
             }
         }
-        // A power or toughness expression may evaluate a card's own CDA
-        // (e.g. Maro in a graveyard) beyond the expression scanned here.
-        if reads.state.graveyard.fields & POWER != 0 {
-            reads.state.hand = true;
-            reads.state.history.include(HistoryReads::TURN);
+        // Eval::card_pt evaluates the selected card's CDA. Its expression
+        // is unknown when the source plan is built, so watch every state slice
+        // while preserving the selector fields used to distinguish Delve costs.
+        if reads.state.graveyard.fields & POWER != 0
+            || (reads.state.hand && reads.fields & POWER != 0)
+        {
+            reads.state = StateReads {
+                mana: true,
+                hand: true,
+                tapped: true,
+                life: true,
+                combat: true,
+                speed: true,
+                counters: true,
+                step: true,
+                history: HistoryReads::ALL,
+                graveyard: GraveyardReads {
+                    any: true,
+                    ..reads.state.graveyard
+                },
+            };
         }
         self.creature_subtypes = CreatureSubtypeMatch::prepare(&mut self.scope);
         self.layers = layers;

@@ -4021,6 +4021,127 @@ mod cache_tests {
     }
 
     #[test]
+    fn rollover_expires_graveyard_arrival_predicates() {
+        use crate::flow::proposed_event::{DiscardCause, ZoneEntry};
+
+        let mut game = scan_fixture();
+        let player = PlayerId(0);
+        let soldier = game.create_token("token.soldier", player).unwrap();
+        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let _ = game
+            .move_object_with_entry(
+                game.latest_appearance(card).unwrap(),
+                ZoneType::Graveyard,
+                ZoneEntry {
+                    discard: Some(DiscardCause::Cost(player)),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        for predicate in [
+            CardPredicate {
+                put_into_graveyard_this_turn: true,
+                ..Default::default()
+            },
+            CardPredicate {
+                discarded_this_turn: true,
+                ..Default::default()
+            },
+        ] {
+            let mut fork = game.fork_unobserved();
+            let count = ObjectSelector::graveyard(Actor::You, predicate).count();
+            grant_pt_static(
+                &mut fork,
+                soldier,
+                StaticScope::This,
+                Some(Condition::at_least(count, 1)),
+                1,
+            );
+            fork.state.start_cleanup();
+            assert_eq!(fork.characteristics(soldier).power, 3);
+            let step = fork.state.turn.current_step;
+            fork.state.advance_step_from(step, &mut Default::default());
+            assert_eq!(fork.characteristics(soldier).power, 2);
+        }
+    }
+
+    fn grant_power_sum(game: &mut Game, on: PermanentId, cards: ObjectSelector) {
+        let affected = game.affected_permanent(on).unwrap();
+        let power = cards.property(ObjectProperty::Power, Aggregate::Sum);
+        game.apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::GrantStatic(Box::new(StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::SetBasePt {
+                    power: Some(power),
+                    toughness: None,
+                }],
+            ))),
+            EffectDuration::Indefinite,
+        );
+    }
+
+    fn power_from_cda(zone: ZoneType, power: EffectValue) -> (Game, PermanentId) {
+        let mut game = opening_game();
+        game.keep_opening_hands();
+        let player = PlayerId(0);
+        let soldier = game.create_token("token.soldier", player).unwrap();
+        let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let card = game.move_object(top, zone);
+        game.state[card].statics = vec![StaticAbility::cda(vec![Modification::SetBasePt {
+            power: Some(power),
+            toughness: None,
+        }])];
+        grant_power_sum(&mut game, soldier, ObjectSelector::Zone(zone));
+        (game, soldier)
+    }
+
+    #[test]
+    fn hand_power_follows_a_cda_counting_graveyard_cards() {
+        let count = ObjectSelector::Zone(ZoneType::Graveyard).count();
+        let (mut game, soldier) = power_from_cda(ZoneType::Hand, count);
+        assert_eq!(game.characteristics(soldier).power, 0);
+        let top = game
+            .state
+            .zones
+            .top(ZoneType::Library, PlayerId(0))
+            .unwrap();
+        game.move_object(top, ZoneType::Graveyard);
+        assert_eq!(game.characteristics(soldier).power, 1);
+    }
+
+    #[test]
+    fn graveyard_power_follows_a_cda_counting_counters() {
+        let counters = ObjectSelector::each_you_control(CardPredicate::creature())
+            .property(ObjectProperty::TotalCounters, Aggregate::Sum);
+        let (mut game, soldier) = power_from_cda(ZoneType::Graveyard, counters);
+        assert_eq!(game.characteristics(soldier).power, 0);
+        game.state
+            .change_counters(soldier, CounterKind::Quest, 1)
+            .unwrap();
+        assert_eq!(game.characteristics(soldier).power, 1);
+    }
+
+    #[test]
+    fn graveyard_power_follows_a_cda_counting_attackers() {
+        let attackers = ObjectSelector::each_you_control(CardPredicate {
+            attacking: true,
+            ..Default::default()
+        })
+        .count();
+        let (mut game, soldier) = power_from_cda(ZoneType::Graveyard, attackers);
+        game.state.clear_summoning_sickness(soldier);
+        game.state.begin_combat();
+        assert_eq!(game.characteristics(soldier).power, 0);
+        game.declare_attacker(soldier, Some(AttackTarget::Player(PlayerId(1))))
+            .unwrap();
+        assert_eq!(game.characteristics(soldier).power, 1);
+    }
+
+    #[test]
     fn graveyard_moves_refresh_only_listeners_and_graveyard_readers() {
         use crate::state::ability::{Ability, TriggerCondition};
 
@@ -4718,24 +4839,10 @@ mod cache_tests {
             .unwrap();
         let maro = game.state.zones.top(ZoneType::Library, player).unwrap();
         game.move_object(maro, ZoneType::Graveyard);
-        let affected = game.affected_permanent(ogre).unwrap();
-        // The Ogre reads the graveyard. Maro, the only creature card there,
-        // defines its power from its owner's current hand even in that zone.
-        let power = ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature())
-            .property(ObjectProperty::Power, Aggregate::Sum);
-        game.apply_continuous(
-            None,
-            player,
-            [affected],
-            Modification::GrantStatic(Box::new(StaticAbility::continuous(
-                StaticScope::This,
-                None,
-                vec![Modification::SetBasePt {
-                    power: Some(power),
-                    toughness: None,
-                }],
-            ))),
-            EffectDuration::Indefinite,
+        grant_power_sum(
+            &mut game,
+            ogre,
+            ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature()),
         );
         let hand_size = game.hand_size(player);
         assert_eq!(game.characteristics(ogre).power, hand_size);
