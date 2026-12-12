@@ -8,17 +8,6 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
-    // Both counter placements use the same prevention transform (CR 615.12).
-    (
-        Variant,
-        "DamageTransform::PreventAndCounterSource",
-        Some("DamageTransform::PreventAndAddCounters"),
-    ),
-    (
-        Structure,
-        "/DamageTransform::PreventAndCounterSource",
-        Some("/DamageTransform::PreventAndAddCounters"),
-    ),
     // One additional-step effect names which step (CR 500.9).
     (
         Variant,

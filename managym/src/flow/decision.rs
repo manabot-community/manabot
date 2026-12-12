@@ -2433,7 +2433,10 @@ impl Game {
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
                         // results are already its own.
-                        frame.batch = self.followup_batch(followups, &mut followup_watch);
+                        if let Some(next) = self.followup_batch(followups, &mut followup_watch) {
+                            debug_assert!(frame.batch.is_none());
+                            frame.batch = Some(next);
+                        }
                         if self.is_game_over() {
                             return Ok(());
                         }

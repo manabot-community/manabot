@@ -4760,6 +4760,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         source_permanent_id => [column(Card, card::PERMISSION_HAS_SOURCE)],
         flash => [column(Card, card::PERMISSION_FLASH)],
         any_mana => [column(Card, card::PERMISSION_ANY_MANA)],
+        any_color => [Excluded("v11 policy inputs are frozen")],
         waterbend => [column(Card, card::PERMISSION_WATERBEND)],
         flashback => [FactOccurrence(FactKind::EffectProgram)],
         follows_source_controller => [FactOccurrence(FactKind::EffectProgram)],
