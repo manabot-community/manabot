@@ -1372,12 +1372,19 @@ pub enum Decision {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         others: Vec<ObjectId>,
     },
-    /// Place one of `remaining` `kind` counters on a tapped creature an
-    /// opponent of `player` controls; candidates are read at each placement.
+    /// Allocate one counter at a time, then place them together (CR 608.2d–f).
     DistributeCounters {
         player: PlayerId,
         kind: CounterKind,
         remaining: usize,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        recipients: Vec<ObjectId>,
+        /// One total per recipient in first-choice order.
+        #[serde(
+            serialize_with = "crate::state::game_object::exact",
+            skip_serializing_if = "Vec::is_empty"
+        )]
+        allocations: Vec<(ObjectId, i32)>,
     },
     /// Select exact objects without moving them until the subset is complete.
     #[serde(rename = "SelectCards")]
@@ -3484,15 +3491,16 @@ impl Game {
                     focus: source_focus(),
                 }
             }
-            Decision::DistributeCounters { player, .. } => ActionSpace {
+            Decision::DistributeCounters {
+                player, recipients, ..
+            } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LookAndSelect,
-                actions: self
-                    .tapped_opponent_creatures(*player)
-                    .into_iter()
-                    .map(|id| Action::SelectCard {
+                actions: recipients
+                    .iter()
+                    .map(|&object| Action::SelectCard {
                         player: *player,
-                        object: self.state.permanents[id].as_ref().unwrap().object,
+                        object,
                     })
                     .collect(),
                 focus: source_focus(),
@@ -4779,34 +4787,31 @@ impl Game {
                     player,
                     kind,
                     remaining,
+                    recipients,
+                    allocations,
                 },
-                Action::SelectCard {
-                    object: object_id, ..
-                },
+                Action::SelectCard { object, .. },
             ) => {
-                let selected = self
-                    .state
-                    .permanent_of(*object_id)
-                    .filter(|id| self.tapped_opponent_creatures(*player).contains(id));
-                let Some(selected) = selected else {
+                if !recipients.contains(object) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal counter recipient".into()));
-                };
-                let batch = self.event_batch(
-                    EventBinding::None,
-                    [crate::flow::proposed_event::ProposedEvent::CounterChange {
-                        provenance: crate::flow::proposed_event::CounterProvenance::new(
-                            crate::flow::proposed_event::EventCause::Effect,
-                        ),
-                        target: self.permanent_object(selected).expect("chosen permanent"),
-                        kind: *kind,
-                        delta: 1,
-                        by: Some(*player),
-                    }],
-                );
-                let next = self.distribute_counters(*player, *kind, *remaining - 1);
-                suspended.frame.batch = Some(batch);
-                self.continue_resolution(suspended.frame, next);
+                }
+                if let Some((_, amount)) = allocations.iter_mut().find(|(id, _)| id == object) {
+                    *amount += 1;
+                } else {
+                    allocations.push((*object, 1));
+                }
+                *remaining -= 1;
+                if *remaining > 0 {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Ok(());
+                }
+                // Each replacement sees the full amount for its recipient once (CR 614.5).
+                let events = allocations.drain(..).filter_map(|(target, amount)| {
+                    ProposedEvent::put_counters(Affected::Object(target), *kind, amount, *player)
+                });
+                suspended.frame.batch = Some(self.event_batch(EventBinding::None, events));
+                self.run_frame(suspended.frame);
                 Ok(())
             }
             (

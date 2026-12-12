@@ -313,7 +313,7 @@ impl EventKinds {
     const STATE_TRIGGER: Self = Self(1 << 63);
     const ENTERS: Self = Self(1 << 62);
     const SELF_ENTERS: Self = Self(1 << 61);
-    const LAND_ENTERS: Self = Self(1 << 60);
+    const LAND_ENTERS: Self = Self(1 << super::event::FIRST_RESERVED_TRIGGER_BIT);
 
     pub(super) fn of(kind: EventKind) -> Self {
         Self(1 << kind as u64)
@@ -3202,17 +3202,9 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
-        let (spent, cast_x, replicate, conspire, storm) = self
+        let (spent, cast_x, replicate, storm) = self
             .spell_on_stack(object)
-            .map(|spell| {
-                (
-                    spell.spent.clone(),
-                    spell.x,
-                    spell.replicate,
-                    spell.conspire,
-                    spell.storm,
-                )
-            })
+            .map(|spell| (spell.spent.clone(), spell.x, spell.replicate, spell.storm))
             .unwrap_or_default();
         let fired: Vec<_> = self.state[object]
             .abilities
@@ -3259,16 +3251,19 @@ impl Game {
             trigger.x = i32::from(cast_x);
             self.state.pending_triggers_mut().push(trigger);
         }
-        // CR 702.153a: a paid casualty copies the spell while the static that
-        // gave it casualty still functions.
-        for grant in self.paid_casualty_grants(object, caster) {
+        let enqueue_copy = |game: &mut Self, grant| {
             let copy = InlineTrigger::new(
                 TriggerCarrier::Condition(TriggerCondition::YouCastThis),
                 vec![Effect::CopyTriggeringObject],
             );
             let context = Some(Target::StackSpell(object));
-            self.enqueue_inline_trigger(source, caster, copy, context)
+            game.enqueue_inline_trigger(source, caster, copy, context)
                 .acquired = Some(grant);
+        };
+        // CR 702.153a: a paid casualty copies the spell while the static that
+        // gave it casualty still functions.
+        for grant in self.paid_casualty_grants(object, caster) {
+            enqueue_copy(self, grant);
         }
         for (grant, inline) in granted {
             let context = inline
@@ -3290,16 +3285,8 @@ impl Game {
         }
         // CR 702.78a: each paid instance of conspire triggers on its own and
         // copies the spell once.
-        for _ in 0..conspire {
-            self.enqueue_inline_trigger(
-                source,
-                caster,
-                InlineTrigger::new(
-                    TriggerCarrier::Condition(TriggerCondition::YouCastThis),
-                    vec![Effect::CopyTriggeringObject],
-                ),
-                Some(Target::StackSpell(object)),
-            );
+        for grant in self.paid_conspire_grants(object, caster) {
+            enqueue_copy(self, grant);
         }
         // CR 702.56a: replicate copies the spell once per payment, each copy
         // with a chance to choose new targets.
@@ -3340,6 +3327,27 @@ impl Game {
         }
     }
 
+    // CR 601.2i: an unpaid grant cannot stand in for one lost during payment.
+    fn paid_conspire_grants(&self, object: ObjectId, caster: PlayerId) -> Vec<GrantKey> {
+        let Some(spell) = self
+            .spell_on_stack(object)
+            .filter(|s| !s.conspire.is_empty())
+        else {
+            return Vec::new();
+        };
+        let cast = super::game::CastChoices {
+            profile: spell.profile,
+            ..Default::default()
+        };
+        let current = self.conspire_grants(caster, object, cast);
+        spell
+            .conspire
+            .iter()
+            .filter(|grant| current.contains(grant))
+            .map(|grant| grant.key)
+            .collect()
+    }
+
     /// The grants of casualty `spell` was cast having paid and still has.
     fn paid_casualty_grants(&self, spell: ObjectId, caster: PlayerId) -> Vec<GrantKey> {
         let Some(paid) = self
@@ -3360,7 +3368,7 @@ impl Game {
         grants
     }
 
-    fn static_grant_key(&self, source: StaticSource) -> GrantKey {
+    pub(super) fn static_grant_key(&self, source: StaticSource) -> GrantKey {
         let timestamp = source
             .permanent
             .and_then(|id| self.state.permanents[id].as_ref())

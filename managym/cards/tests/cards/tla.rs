@@ -8927,6 +8927,78 @@ fn cr_701_67b_spirit_water_revival_taps_only_for_waterbend() {
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
 
+fn crashing_wave_with_boimler(double: bool) -> (Scenario, PermanentId, PermanentId) {
+    let mut s = five_color_unfunded_setup(&[
+        "Crashing Wave",
+        "Nebelgast Beguiler",
+        "Brad Boimler, Eager Ensign",
+        "Gray Ogre",
+        "Doubling Season",
+    ]);
+    let beguiler = s.force_permanent_on_battlefield(0, "Nebelgast Beguiler");
+    let boimler = s.force_permanent_on_battlefield(1, "Brad Boimler, Eager Ensign");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    if double {
+        s.force_permanent_on_battlefield(1, "Doubling Season");
+    }
+    clear_summoning_sickness(&mut s, beguiler);
+    s.set_player_mana_pool(0, "W");
+    activate(&mut s, beguiler, 0);
+    assert!(s.choose_target(Target::Permanent(boimler)));
+    settle(&mut s);
+    assert!(tapped(&s, boimler));
+    s.set_player_mana_pool(0, "1UU");
+    cast(&mut s, "Crashing Wave");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    resolve_top(&mut s);
+    (s, ogre, boimler)
+}
+
+#[test]
+fn crashing_wave_batches_stun_counter_replacements() {
+    let (mut s, ogre, boimler) = crashing_wave_with_boimler(false);
+    let first = card_of(&s, ogre);
+    let second = card_of(&s, boimler);
+    for _ in 0..2 {
+        select_card(&mut s, first);
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 0);
+    }
+    for (last, expected) in [(first, [4, 0]), (second, [3, 2])] {
+        s.clone().assert_exact_restore(|line| {
+            select_card(line, last);
+            assert_eq!(
+                [ogre, boimler].map(|id| counters_of(line, id, CounterKind::Stun)),
+                expected
+            );
+            assert!(line.game().state.stack_objects.is_empty());
+        });
+    }
+}
+
+#[test]
+fn crashing_wave_orders_replacements_once_for_the_full_allocation() {
+    let (mut s, ogre, _) = crashing_wave_with_boimler(true);
+    let recipient = card_of(&s, ogre);
+    for _ in 0..3 {
+        select_card(&mut s, recipient);
+    }
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 0);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    let mut totals = [0, 1].map(|order| {
+        let mut branch = s.clone();
+        branch.assert_exact_restore(|line| {
+            choose_mode(line, order);
+            assert!(line.game().state.stack_objects.is_empty());
+        });
+        counters_of(&branch, ogre, CounterKind::Stun)
+    });
+    totals.sort_unstable();
+    assert_eq!(totals, [7, 8]);
+}
+
 #[test]
 fn crashing_wave_waterbends_x_taps_up_to_x_and_distributes_three_stun_counters() {
     use managym::state::stack_object::StackObject;

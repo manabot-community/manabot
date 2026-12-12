@@ -1,6 +1,4 @@
-Read when the change touches engine rules, choices, payments, or replay.
-
-# Engine QA guide
+Read when the change touches engine rules, action offers, payments, observations, or replay.
 
 ## Debug validation and native builds
 
@@ -17,15 +15,14 @@ Read when the change touches engine rules, choices, payments, or replay.
   anything else is a play change to explain, including twins that stop folding.
   `touch` a `git archive` base tree before building it: archive mtimes make Cargo
   reuse newer artifacts, and both wheels run the same engine.
-- To reach one interaction on a live board, `Env.edit_game_state` places the
-  permanents; pick offers by `capture_text_decision(env).actions[i].description`
-  (`Env` action descriptions are `None` for printed abilities).
-- For payment QA from a fresh deal, reset `managym.Env(seed=…)` with a
-  `GameSetup` and play the offered commands until the payment appears.
-  Use `submit_response` with two external seats. With a built-in heuristic
-  opponent, use `Env.step(index)` to advance its turns. For a cold resume,
-  write `Env.snapshot().to_replay_json()` under `.runs/` and reopen via
-  `GameSnapshot.from_replay_json(...).restore()` before submitting the payment.
+- To set up a controlled live board, place permanents with `Env.edit_game_state`.
+  From a fresh deal, reset `managym.Env(seed=…)` with a `GameSetup` and play legal
+  offers until the interaction appears. Use `submit_response` with two external
+  seats and `Env.step(index)` to advance a built-in heuristic opponent. Read full
+  offer text with `capture_text_decision(env).actions[i].description`.
+- To resume a live choice, save `env.snapshot().to_replay_json()` under ignored
+  `.runs/` and reopen it with `GameSnapshot.from_replay_json(raw).restore()`.
+  Record `env.state_digest()` before and after the next choice on both envs.
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render
   `manabot.semantic.text_observation.capture_text_decision` at every decision:
@@ -37,10 +34,9 @@ Read when the change touches engine rules, choices, payments, or replay.
   `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
   the base must fail where fixed and match byte for byte elsewhere.
 - Check Python bindings quickly without linking: `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
-- Rebuild the release Python extension from `managym/` and install the matching `.so` atomically (`mv`) to avoid macOS codesign `SIGKILL`:
-  ```sh
-  uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels
-  ```
+- Rebuild and atomically install the checkout's extension with
+  `uv run --no-sync python scripts/build_managym_extension.py` from the repo root.
+  The conformance recorder runs this build itself.
 - After merging `main` or changing Rust code, verify `uv run --no-sync python -c "import managym; print(managym._managym.__file__)"` points to the checkout's rebuilt `.so` (never rely on `python -I`, which skips repo root and can load an older wheel).
 
 ## Conformance, replay, and fixtures
