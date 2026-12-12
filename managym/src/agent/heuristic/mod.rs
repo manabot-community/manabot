@@ -282,7 +282,7 @@ impl Heuristic {
             Prompt::Surveil => choices::surveil(&board),
             Prompt::OrderLibrary => choices::order_library(&board),
             Prompt::SelectForLoss => choices::select_for_loss(&board),
-            Prompt::Stun => choices::place_stun_counter(&board),
+            Prompt::Stun(pending) => choices::place_stun_counter(&board, pending),
             Prompt::TapForCost => choices::tap_for_cost(&board),
             Prompt::Declare(declaration) => {
                 combat::declare(&board, declaration, &mut self.declaration)

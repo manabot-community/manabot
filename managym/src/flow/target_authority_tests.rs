@@ -3045,6 +3045,57 @@ fn diaochan_replays_object_bound_commands_across_the_chooser_switch() {
 }
 
 #[test]
+fn crashing_wave_replays_pending_counters_in_scene_context_and_heuristic() {
+    use crate::{agent::heuristic::Heuristic, flow::state_edit::GameStateEdit};
+
+    let (mut env, caster) = replayable_announcement(&[("Crashing Wave", 20), ("Island", 20)]);
+    let mut board = vec![ready_permanent(caster, "Island"); 2];
+    for key in ["token.beast_4_4_g", "token.beast_4_4_g_trample"] {
+        board.push(GameStateEdit::CreateToken {
+            key: key.into(),
+            controller: 1 - caster,
+            ready: true,
+            tapped: true,
+        });
+    }
+    env.edit_game_state(board).unwrap();
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::Cast);
+    // Only X = 0 is affordable. Both creatures are already tapped.
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::ChooseMode);
+    for _ in 0..2 {
+        execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PassPriority);
+    }
+
+    let pick = |env: &Env| {
+        let view = env.decision_view(caster).unwrap();
+        assert_eq!(view.offers.len(), 2);
+        Heuristic::default()
+            .select_action_from_view(&view, None)
+            .unwrap() as i64
+    };
+    let first = pick(&env);
+    env.step(first).unwrap();
+    let other = pick(&env);
+    assert_ne!(first, other);
+    for (slot, same) in [(first, true), (other, false)] {
+        let mut branch = env.fork().unwrap();
+        branch.step(slot).unwrap();
+        let mut restored = cold_restore(&branch);
+        crate::scene::tests::check_pending_stun_counters(
+            restored.fork().unwrap().fixture_game_mut(),
+            PlayerId(caster),
+            same,
+        );
+        branch.step(first).unwrap();
+        restored.step(first).unwrap();
+        assert_eq!(
+            branch.state_digest().unwrap(),
+            restored.state_digest().unwrap()
+        );
+    }
+}
+
+#[test]
 fn rolling_thunder_replays_target_commands_and_pending_spell_division() {
     use crate::{agent::decision_surface::PublicCommitment, flow::state_edit::GameStateEdit};
 

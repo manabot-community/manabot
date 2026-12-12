@@ -2648,10 +2648,29 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             allocations,
             ..
         } => {
+            out.summary(|| {
+                format!(
+                    "{} left to assign.",
+                    counted_counters(*kind, *remaining as i64)
+                )
+            });
             out.field_with_note("counters remaining", &(kind, remaining), || {
                 counted_counters(*kind, *remaining as i64)
             });
             for &(object, amount) in allocations {
+                let visible = out.visible;
+                out.summary(|| {
+                    let recipient = visible.reference(object);
+                    let id = recipient
+                        .object
+                        .map(|id| format!(" #{id}"))
+                        .unwrap_or_default();
+                    format!(
+                        "{} pending on {}{id}.",
+                        counted_counters(*kind, i64::from(amount)),
+                        Projection::label(recipient)
+                    )
+                });
                 out.object("counter recipient", object);
                 out.field_with_note("selected so far", &(kind, amount), || {
                     format!("assigned {}", counted_counters(*kind, i64::from(amount)))

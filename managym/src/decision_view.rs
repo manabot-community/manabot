@@ -289,6 +289,8 @@ pub struct SuspendedDecision {
     pub chosen_object_action: Option<ChosenObjectAction>,
     /// `Scry`: cards already kept on top, in selection order.
     pub kept_on_top: Vec<i32>,
+    /// Visible object IDs and amounts assigned before counters are placed.
+    pub pending_counters: Vec<(i32, i32)>,
     /// `SelectObjects`: each player chooses in turn.
     pub each_player: bool,
     /// `OrderLibrary`: the end being ordered.
@@ -629,6 +631,7 @@ impl Game {
             kind: decision.kind(),
             chosen_object_action: None,
             kept_on_top: Vec::new(),
+            pending_counters: Vec::new(),
             each_player: decision.walks_each_player(),
             ordered_end: None,
             source: VisibleReference::default(),
@@ -729,6 +732,14 @@ impl Game {
                 if *end == LibraryEnd::Top {
                     suspended.count = Some(*next);
                 }
+            }
+            Decision::DistributeCounters { allocations, .. } => {
+                suspended.pending_counters = allocations
+                    .iter()
+                    .filter_map(|&(object, amount)| {
+                        Some((self.visible_reference(object, viewer).object?, amount))
+                    })
+                    .collect();
             }
             Decision::Scry { top, .. } => {
                 suspended.kept_on_top = top

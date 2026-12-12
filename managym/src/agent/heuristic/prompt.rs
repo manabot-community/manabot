@@ -28,7 +28,7 @@ pub(super) enum Prompt<'a> {
     ChooseObject(ChosenObjectAction),
     SelectForLoss,
     TapForCost,
-    Stun,
+    Stun(&'a [(i32, i32)]),
     Name,
     Priority,
     Target,
@@ -102,7 +102,7 @@ impl<'a> Prompt<'a> {
                 Kind::OrderLibrary => return Self::OrderLibrary,
                 Kind::DiscardFromRevealedHand | Kind::ExileLinked => return Self::SelectForLoss,
                 Kind::SelectObjects if suspended.each_player => return Self::SelectForLoss,
-                Kind::DistributeCounters => return Self::Stun,
+                Kind::DistributeCounters => return Self::Stun(&suspended.pending_counters),
                 _ => (),
             }
         }

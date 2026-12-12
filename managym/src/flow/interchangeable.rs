@@ -1990,7 +1990,16 @@ impl<'a> ReferenceCensus<'a> {
             | Decision::DiscardFromRevealedHand { .. }
             | Decision::ChooseOption { .. }
             | Decision::Learn { .. } => {}
-            Decision::DistributeCounters { recipients, .. } => {
+            Decision::DistributeCounters {
+                player: _,
+                kind: _,
+                remaining: _,
+                recipients,
+                allocations,
+            } => {
+                for &(object, _) in allocations {
+                    self.mark_object(object);
+                }
                 for &object in recipients {
                     self.mark_object(object);
                 }
