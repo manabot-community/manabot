@@ -343,6 +343,11 @@ def _type_flags(types: managym.CardTypes) -> str:
     return f"; type flags {flags}" if flags else ""
 
 
+def _colors(colors: list[str], sources: list[str]) -> str:
+    label = ", ".join(colors) or "colorless"
+    return f"colors {label} from {', '.join(sources)}" if sources else f"colors {label}"
+
+
 def _ward_life(characteristics: managym.ObservationCharacteristics) -> str:
     """A ward paid in life, which the ward mana value cannot state."""
     if characteristics.ward_life <= 0:
@@ -1310,7 +1315,7 @@ class _Renderer:
             if card.chosen_creature_type:
                 optional += f"; chosen {card.chosen_creature_type}"
             if card.colors:
-                optional += f"; colors {', '.join(card.colors)}"
+                optional += "; " + _colors(card.colors, card.color_sources)
             mana_cost = characteristics.mana_cost
             cost = self._occurrence_cost(mana_cost, card.registry_key)
             lines.append(
@@ -1406,7 +1411,7 @@ class _Renderer:
             if permanent.attacking:
                 optional += "; attacking"
             if permanent.colors is not None:
-                optional += f"; colors {', '.join(permanent.colors) or 'colorless'}"
+                optional += "; " + _colors(permanent.colors, permanent.color_sources)
             if permanent.keyword_counter_timestamps:
                 optional += f"; keyword counter timestamps {permanent.keyword_counter_timestamps}"
             if permanent.chosen:
@@ -1817,7 +1822,7 @@ class _Renderer:
             if item.chosen_creature_type:
                 details.append(f"chosen {item.chosen_creature_type}")
             if item.colors:
-                details.append(f"colors {', '.join(item.colors)}")
+                details.append(_colors(item.colors, item.color_sources))
             if targets:
                 details.append("targets " + ", ".join(targets))
             spell = ""

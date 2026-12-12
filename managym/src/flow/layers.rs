@@ -414,6 +414,11 @@ struct NodeSource {
 }
 
 impl NodeSource {
+    fn origin(self) -> AbilityOrigin {
+        self.permanent
+            .map_or(AbilityOrigin::Object(self.object), AbilityOrigin::Permanent)
+    }
+
     #[inline]
     fn permanent(object: ObjectId, id: PermanentId) -> Self {
         Self {
@@ -449,6 +454,7 @@ pub(super) struct EvaluatedBoard<'a> {
     /// layer pass itself; a Layer 6 ability loss does not undo this
     /// (CR 613.6).
     pub global_added_colors: u8,
+    pub global_color_sources: Vec<(AbilityOrigin, u8)>,
     pub has_layer_effects: bool,
     pub has_layers_before_power: bool,
     pub command_static_sources: [Vec<ObjectId>; 2],
@@ -2396,6 +2402,7 @@ pub(super) fn evaluate_board<T>(
         _ => live,
     };
     let seeds_slice: &[Option<Arc<SourceSeed>>] = seeds.as_slice();
+    let mut global_color_sources = Vec::new();
     let mut eval = Eval {
         input,
         targets: live,
@@ -2481,7 +2488,14 @@ pub(super) fn evaluate_board<T>(
                                         if let Operation::Modify(Modification::AddColors(colors)) =
                                             operation
                                         {
-                                            eval.global_added_colors |= Color::bits(colors);
+                                            let added =
+                                                Color::bits(colors) & !eval.global_added_colors;
+                                            if added != 0 {
+                                                let origin =
+                                                    nodes[index].source(seeds_slice).origin();
+                                                global_color_sources.push((origin, added));
+                                                eval.global_added_colors |= added;
+                                            }
                                         }
                                     }
                                 }
@@ -2614,6 +2628,7 @@ pub(super) fn evaluate_board<T>(
         pool_history_reads: game.pool_history_reads,
         removes_abilities,
         global_added_colors,
+        global_color_sources,
         has_layers_before_power: active_layers & !Layer::Ability.after_mask() != 0,
         has_layer_effects: active_layers != 0 || has_pt_counters,
         command_static_sources,
@@ -4394,10 +4409,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         let value = instruction.value;
         let origin = if Some(id) == ctx.source.permanent {
             ctx.origin
-        } else if let Some(permanent) = ctx.source.permanent {
-            AbilityOrigin::Permanent(permanent)
         } else {
-            AbilityOrigin::Object(ctx.source.object)
+            ctx.source.origin()
         };
         let grantor = ctx.source.permanent;
         let static_slot = ctx
@@ -4706,14 +4719,30 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 | Modification::AddChosenColor
                 | Modification::AddChosenCreatureType => {}
                 Modification::SetColors(colors) => {
-                    if self.view(id).colors != *colors {
-                        self.view_mut(id).details_mut().colors = colors.clone();
-                        self.object_mut(id).dirty |= DIRTY_TYPES;
+                    // A set replaces earlier sources even if it repeats their colors.
+                    // Only a departure from the copiable colors needs attribution.
+                    let changed = self.view(id).colors != *colors;
+                    let attribute =
+                        ctx.is_static && self.seeds[id.0].as_ref().unwrap().view.colors != *colors;
+                    if changed || attribute || !self.view(id).color_origins.is_empty() {
+                        let details = self.view_mut(id).details_mut();
+                        details.color_origins.clear();
+                        if attribute {
+                            details.color_origins.push(origin);
+                        }
+                        if changed {
+                            details.colors = colors.clone();
+                            self.object_mut(id).dirty |= DIRTY_TYPES;
+                        }
                     }
                 }
                 Modification::AddColors(colors) => {
                     if colors.iter().any(|c| !self.view(id).colors.contains(c)) {
-                        self.view_mut(id).details_mut().colors.extend(colors);
+                        let details = self.view_mut(id).details_mut();
+                        details.colors.extend(colors);
+                        if ctx.is_static {
+                            details.color_origins.push(origin);
+                        }
                         self.object_mut(id).dirty |= DIRTY_TYPES;
                     }
                 }
