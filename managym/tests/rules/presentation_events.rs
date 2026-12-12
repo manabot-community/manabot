@@ -1347,3 +1347,231 @@ fn simultaneous_mill_ignores_a_card_redirected_to_exile() {
         .flat_map(|fact| &fact.lines)
         .any(|line| matches!(line.kind, PresentationKind::Exiled { .. })));
 }
+
+mod batch_moves {
+    use super::*;
+    use crate::support::play::{attack_with, cast, settle};
+    use managym::{
+        experience::{PlayerId as Seat, PresentationKind as Kind},
+        flow::presentation::PresentationFact,
+        state::{
+            game_object::{PlayerId, PublicId},
+            permanent::CounterKind,
+            target::Target,
+        },
+    };
+
+    fn listener(s: &mut Scenario, seat: usize, name: &str) -> PublicId {
+        let permanent = s.force_permanent_on_battlefield(seat, name);
+        s.game().state.permanents[permanent].as_ref().unwrap().id
+    }
+
+    fn cause(facts: &[PresentationFact], id: PublicId) -> &PresentationFact {
+        let mut triggers = facts.iter().filter(|fact| {
+            fact.lines.iter().any(
+                |line| matches!(line.kind, Kind::Triggered { source, .. } if source.entity == id.0),
+            )
+        });
+        let trigger = triggers.next().expect("listener triggered");
+        assert!(triggers.next().is_none(), "one occurrence");
+        facts
+            .iter()
+            .find(|fact| Some(fact.id) == trigger.cause)
+            .expect("trigger cause")
+    }
+
+    #[test]
+    fn death_batch_follows_the_other_creature_even_when_the_listener_dies() {
+        for watcher in ["Great Fierce Bee", "Kraven the Hunter"] {
+            for spell in ["Day of Judgment", "Pyroclasm", "Blasphemous Edict"] {
+                let mut s = five_color_setup(&[watcher, "Raging Goblin", spell]);
+                let id = listener(&mut s, 0, watcher);
+                s.force_permanent_on_battlefield(1, "Raging Goblin");
+                s.game_mut().enable_presentation();
+                cast(&mut s, spell);
+                settle(&mut s);
+                let facts = s.game().presentation_facts(PlayerId(0));
+                let death = cause(&facts, id);
+                assert!(
+                    death.lines.iter().any(|line| matches!(
+                        (spell, &line.kind),
+                        ("Day of Judgment", Kind::Destroyed { .. })
+                            | ("Pyroclasm", Kind::Died { .. })
+                            | (
+                                "Blasphemous Edict",
+                                Kind::Sacrificed {
+                                    player: Seat(1),
+                                    ..
+                                }
+                            )
+                    )),
+                    "{watcher} after {spell}: {death:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn token_deaths_still_have_an_arrival_after_the_tokens_cease() {
+        let mut s = five_color_setup(&["Great Fierce Bee", "Dragon Fodder", "Day of Judgment"]);
+        let id = listener(&mut s, 0, "Great Fierce Bee");
+        cast(&mut s, "Dragon Fodder");
+        settle(&mut s);
+        s.game_mut().enable_presentation();
+        cast(&mut s, "Day of Judgment");
+        settle(&mut s);
+        let facts = s.game().presentation_facts(PlayerId(0));
+        assert!(cause(&facts, id)
+            .lines
+            .iter()
+            .any(|line| matches!(line.kind, Kind::Destroyed { .. })));
+    }
+
+    #[test]
+    fn finished_saga_follows_the_sacrifice_even_when_listed_as_dead() {
+        let mut s = five_color_setup(&["Great Fierce Bee", "Summon: Choco/Mog"]);
+        let id = listener(&mut s, 0, "Great Fierce Bee");
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Choco/Mog");
+        s.game_mut().enable_presentation();
+        set_counters(&mut s, saga, CounterKind::Lore, 3);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        let facts = s.game().presentation_facts(PlayerId(0));
+        assert!(cause(&facts, id)
+            .lines
+            .iter()
+            .any(|line| matches!(line.kind, Kind::Sacrificed { .. })));
+    }
+
+    #[test]
+    fn each_mako_follows_its_own_discard_including_a_redirect_to_exile() {
+        let mut s = five_color_setup(&[
+            "Dragon Mage",
+            "Marauding Mako",
+            "Dryad Militant",
+            "Lightning Bolt",
+            "Gray Ogre",
+        ]);
+        let dragon = s.force_permanent_on_battlefield(0, "Dragon Mage");
+        clear_summoning_sickness(&mut s, dragon);
+        s.force_permanent_on_battlefield(0, "Dryad Militant");
+        let makos = [0, 1].map(|seat| listener(&mut s, seat, "Marauding Mako"));
+        // The creature-only listener must skip the first card of seat one's discard.
+        use managym::state::{
+            ability::{Ability, Actor, Effect, Per, TriggerCondition, TriggerSubject},
+            predicate::CardPredicate,
+        };
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        let filtered = s.game().state.permanents[forest].as_ref().unwrap().id;
+        let object = s.game().permanent_object(forest).unwrap();
+        inject_ability(
+            &mut s,
+            object,
+            Ability::Triggered {
+                condition: TriggerCondition::Discards {
+                    who: Actor::You,
+                    card: TriggerSubject::any(CardPredicate::creature()),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                program: vec![Effect::gain_life(1)].into(),
+            },
+        );
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        for (seat, name) in ["Gray Ogre", "Lightning Bolt"].into_iter().enumerate() {
+            clear_hand(&mut s, seat);
+            force_new_card_in_hand(&mut s, seat, name);
+        }
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.game_mut().enable_presentation();
+        attack_with(&mut s, dragon);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        let facts = s.game().presentation_facts(PlayerId(0));
+        assert!(cause(&facts, filtered).lines.iter().any(|line| matches!(
+            line.kind,
+            Kind::Discarded {
+                player: Seat(1),
+                ..
+            }
+        )));
+        assert!(cause(&facts, makos[0]).lines.iter().any(|line| matches!(
+            line.kind,
+            Kind::Discarded {
+                player: Seat(0),
+                ..
+            }
+        )));
+        assert!(cause(&facts, makos[1])
+            .lines
+            .iter()
+            .any(|line| matches!(line.kind, Kind::Exiled { .. })));
+    }
+
+    #[test]
+    fn ketramose_ignores_library_exile_and_follows_the_battlefield_exile() {
+        let god = "Ketramose, the New Dawn";
+        let mut s =
+            five_color_setup(&[god, "Reckless Impulse", "Swords to Plowshares", "Gray Ogre"]);
+        let id = listener(&mut s, 0, god);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().enable_presentation();
+        cast(&mut s, "Reckless Impulse");
+        settle(&mut s);
+        cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let facts = s.game().presentation_facts(PlayerId(0));
+        assert!(cause(&facts, id).lines.iter().any(|line| matches!(
+            line.kind,
+            Kind::Exiled { .. }
+        ) && line
+            .labels
+            .objects
+            .values()
+            .any(|name| name == "Gray Ogre")));
+    }
+
+    #[test]
+    fn exile_and_graveyard_triggers_follow_the_same_lantern_move() {
+        for watcher in [
+            "Ketramose, the New Dawn",
+            "Fang, Fearless l'Cie",
+            "Syr Konrad, the Grim",
+        ] {
+            let mut s = five_color_setup(&[watcher, "Soul-Guide Lantern", "Gray Ogre"]);
+            let id = listener(&mut s, 0, watcher);
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            s.game_mut().enable_presentation();
+            cast(&mut s, "Soul-Guide Lantern");
+            settle(&mut s);
+            let facts = s.game().presentation_facts(PlayerId(0));
+            assert!(cause(&facts, id)
+                .lines
+                .iter()
+                .any(|line| matches!(line.kind, Kind::Exiled { .. })));
+        }
+    }
+
+    #[test]
+    fn untold_graveyard_departures_keep_the_resolving_spell_as_parent() {
+        for watcher in ["Fang, Fearless l'Cie", "Syr Konrad, the Grim"] {
+            let mut s = five_color_setup(&[watcher, "Zombify", "Gray Ogre"]);
+            let id = listener(&mut s, 0, watcher);
+            let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            s.game_mut().enable_presentation();
+            cast(&mut s, "Zombify");
+            assert!(s.choose_target(Target::GraveyardCard(ogre)));
+            settle(&mut s);
+            let facts = s.game().presentation_facts(PlayerId(0));
+            let moved = cause(&facts, id);
+            assert!(moved.lines.is_empty());
+            assert!(facts.iter().any(|fact| Some(fact.id) == moved.cause
+                && fact
+                    .lines
+                    .iter()
+                    .any(|line| matches!(line.kind, Kind::Resolved { .. }))));
+        }
+    }
+}

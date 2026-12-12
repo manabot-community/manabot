@@ -1,9 +1,11 @@
 """Land plays, discards, mills and reveals reach the person's presentation track
 as the public objects they became, so the table can tell and point at every move."""
 
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import pytest
 from test_presentation import _command
 from test_recording_narration import play_passing
 
@@ -123,17 +125,14 @@ def test_the_opponent_s_reveals_are_told_and_named_in_the_log(
     assert named
 
 
-def test_batch_trigger_follows_the_coalesced_mill_line(tmp_path: Path) -> None:
+def _main_phase(
+    tmp_path: Path, battlefield: list[str], hand: list[str]
+) -> server.GameSession:
     game = server.GameSession(tmp_path)
     game.new_game(
         {
             **CONFIG,
-            "hero_deck": {
-                "Gray Ogre": 20,
-                "Swamp": 2,
-                "Robot Domination": 1,
-                "Undead Butler": 1,
-            },
+            "hero_deck": dict(Counter(["Gray Ogre"] * 20 + battlefield + hand)),
             "villain_deck": {"Island": 20},
             "villain_type": "passive",
             "mana_payment": "auto",
@@ -144,10 +143,10 @@ def test_batch_trigger_follows_the_coalesced_mill_line(tmp_path: Path) -> None:
     assert game.env is not None
     seat = game.human_seat
     game.env.scenario_clear_hand(seat)
-    game.env.scenario_force_battlefield(seat, "Robot Domination", ready=True)
-    for _ in range(2):
-        game.env.scenario_force_battlefield(seat, "Swamp", ready=True)
-    game.env.scenario_force_card_in_hand(seat, "Undead Butler")
+    for name in battlefield:
+        game.env.scenario_force_battlefield(seat, name, ready=True)
+    for name in hand:
+        game.env.scenario_force_card_in_hand(seat, name)
     game.obs = game.env.scenario_refresh()
     game.published_prompt = None
     for index in range(8):
@@ -157,24 +156,69 @@ def test_batch_trigger_follows_the_coalesced_mill_line(tmp_path: Path) -> None:
             _command(game, "Pass priority", f"main-pass-{index}")["status"]
             == "accepted"
         )
-    assert _command(game, "Cast Undead Butler", "cast")["status"] == "accepted"
+    return game
 
-    def robot_triggers() -> list[dict[str, Any]]:
+
+@pytest.mark.parametrize(
+    ("watcher", "lands", "spell", "kind"),
+    [
+        ("Robot Domination", ["Swamp"] * 2, "Undead Butler", "milled"),
+        ("Great Fierce Bee", ["Plains"] * 4, "Day of Judgment", "destroyed"),
+        ("Great Fierce Bee", ["Mountain"] * 2, "Pyroclasm", "died"),
+        ("Marauding Mako", ["Mountain"] * 2, "Thrill of Possibility", "discarded"),
+        ("Ketramose, the New Dawn", ["Mountain"] * 3, "Soul-Guide Lantern", "exiled"),
+        ("Fang, Fearless l'Cie", ["Mountain"] * 3, "Soul-Guide Lantern", "exiled"),
+        (
+            "Fang, Fearless l'Cie",
+            ["Mountain"] * 2 + ["Swamp"] * 4,
+            "Zombify",
+            "resolved",
+        ),
+    ],
+)
+def test_batch_trigger_follows_the_visible_move_or_its_resolution(
+    tmp_path: Path, watcher: str, lands: list[str], spell: str, kind: str
+) -> None:
+    battlefield = [watcher, *lands]
+    hand = [spell]
+    if kind == "discarded":
+        hand.append("Gray Ogre")
+    elif kind != "milled":
+        battlefield.append("Gray Ogre")
+    needs_graveyard = spell in {"Soul-Guide Lantern", "Zombify"}
+    if needs_graveyard:
+        hand.append("Pyroclasm")
+    game = _main_phase(tmp_path, battlefield, hand)
+    if needs_graveyard:
+        assert _command(game, "Cast Pyroclasm", "setup")["status"] == "accepted"
+        for index in range(4):
+            if any(e["kind"]["kind"] == "died" for e in game.presentation_events):
+                break
+            assert (
+                _command(game, "Pass priority", f"setup-{index}")["status"]
+                == "accepted"
+            )
+
+    start = len(game.presentation_events)
+    assert _command(game, f"Cast {spell}", "cast")["status"] == "accepted"
+
+    def triggers() -> list[dict[str, Any]]:
         return [
             event
-            for event in game.presentation_events
+            for event in game.presentation_events[start:]
             if event["kind"]["kind"] == "triggered"
-            and "Robot Domination" in event["labels"]["stacks"].values()
+            and watcher in event["labels"]["stacks"].values()
         ]
 
-    play_passing(game, 10, stop_when=lambda: bool(robot_triggers()))
-
-    events = game.presentation_events
-    (mill,) = [event for event in events if event["kind"]["kind"] == "milled"]
-    assert mill["kind"]["player"] == seat
-    assert len(mill["kind"]["objects"]) == 3
-    (trigger,) = robot_triggers()
-    assert trigger["cause"] == mill["seq"]
+    play_passing(game, 12, stop_when=lambda: bool(triggers()))
+    (trigger,) = triggers()
+    (parent,) = [
+        e for e in game.presentation_events[start:] if e["kind"]["kind"] == kind
+    ]
+    assert trigger["cause"] == parent["seq"]
+    if kind == "milled":
+        assert parent["kind"]["player"] == game.human_seat
+        assert len(parent["kind"]["objects"]) == 3
 
 
 def test_reveal_and_put_names_the_reveal_on_its_ability(tmp_path: Path) -> None:
