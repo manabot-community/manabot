@@ -112,6 +112,7 @@ MODEL = SceneConfig(
 )
 validate_training_head_width(MODEL.width, MODEL.heads)
 
+COHORT = "r2"
 ANCHOR_UPDATE = 400
 ANCHOR_CHECKPOINT_EVERY = 200
 HOUR = 3600
@@ -162,7 +163,7 @@ PROBE_MAX_USD = Decimal("2.45")
 # - l4-3arm (fallback): 2 x colab-l4-4x-s2 (3 arms/pod = 1 seed/pod, 4 vCPUs & 14 GiB RAM/arm).
 TRAIN_MAX_HOURS = COLAB_LEASE_HOURS
 TRAIN_RESOURCES_G4_6ARM = Resources(vram_gb=6, ram_gb=9, vcpus=2)
-TRAIN_MAX_USD_G4_6ARM = Decimal("1.50")
+TRAIN_MAX_USD_G4_6ARM = Decimal("1.80")
 TRAIN_RESOURCES_G4_3ARM = Resources(vram_gb=20, ram_gb=28, vcpus=5)
 TRAIN_MAX_USD_G4_3ARM = Decimal("2.50")
 TRAIN_RESOURCES_L4_3ARM = Resources(vram_gb=6, ram_gb=14, vcpus=4)
@@ -562,6 +563,18 @@ def _run_probe(config: Config, run: TrainingRun) -> None:
                         "held_out_q_gain": float(
                             metrics.get("labels/held_out_q_gain", 0.0)
                         ),
+                        "median_top_two_gap_se": float(
+                            metrics.get("labels/median_top_two_gap_se", 0.0)
+                        ),
+                        "kl_search_to_raw": float(
+                            metrics.get("labels/kl_search_to_raw", 0.0)
+                        ),
+                        "roots_per_game": float(
+                            metrics.get("throughput/roots_per_game", 0.0)
+                        ),
+                        "rollouts_per_root": float(
+                            metrics.get("labels/rollouts_per_root", 0.0)
+                        ),
                         "card_vector_cache_hit_rate": float(
                             metrics.get("perf/card_vector_cache_hit_rate", 0.0)
                         ),
@@ -763,9 +776,9 @@ def training_jobs(
             threads=2,
         )
         probe_name = (
-            "throughput-probe-colab-l4"
+            f"throughput-probe-colab-l4-{COHORT}"
             if placement == "l4-3arm"
-            else "throughput-probe-colab-g4"
+            else f"throughput-probe-colab-g4-{COHORT}"
         )
         return [
             TrainingJob(
@@ -835,7 +848,7 @@ def training_jobs(
             )
             jobs.append(
                 TrainingJob(
-                    name=f"s{seed}-u400-{arm}",
+                    name=f"s{seed}-u400-{COHORT}-{arm}",
                     train=train,
                     config=smoke if fixture else full,
                     smoke=smoke,
@@ -943,13 +956,13 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     players=(anchor, native),
                     config=tla_trophy_deals.held_out_deal(i, "bf16"),
                     games=1,
-                    tags=(f"s{seed}-0h-native", "0h-native"),
+                    tags=(f"{COHORT}-s{seed}-0h-native", f"{COHORT}-0h-native"),
                 )
                 for i in CURVE_DEALS
             ]
             jobs.append(
                 _shard_eval(
-                    f"small-exit-0h-s{seed}-agents-v1",
+                    f"small-exit-{COHORT}-0h-s{seed}-agents-v1",
                     seats,
                     pools=pools,
                     environment=environment,
@@ -957,9 +970,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             )
 
         arm_lines = {
-            arm: lines[(f"s{seed}-u400-{arm}", seed)]
+            arm: lines[(f"s{seed}-u400-{COHORT}-{arm}", seed)]
             for arm in ARMS
-            if (f"s{seed}-u400-{arm}", seed) in lines
+            if (f"s{seed}-u400-{COHORT}-{arm}", seed) in lines
         }
         if len(arm_lines) != len(ARMS):
             continue
@@ -992,13 +1005,19 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 tuple[str, list[tuple[CheckpointPlayer, CheckpointPlayer | Code]]]
             ] = (
                 [
-                    (f"small-exit-{hour}h-native-s{seed}-agents-v1", native_pairs),
-                    (f"small-exit-{hour}h-h2h-s{seed}-agents-v1", h2h_pairs),
+                    (
+                        f"small-exit-{COHORT}-{hour}h-native-s{seed}-agents-v1",
+                        native_pairs,
+                    ),
+                    (
+                        f"small-exit-{COHORT}-{hour}h-h2h-s{seed}-agents-v1",
+                        h2h_pairs,
+                    ),
                 ]
                 if hour == ACTIVE_HOURS
                 else [
                     (
-                        f"small-exit-{hour}h-s{seed}-agents-v1",
+                        f"small-exit-{COHORT}-{hour}h-s{seed}-agents-v1",
                         [*native_pairs, *h2h_pairs],
                     )
                 ]
@@ -1014,13 +1033,13 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                             config=tla_trophy_deals.held_out_deal(i, "bf16"),
                             games=1,
                             tags=(
-                                f"{hour}h-{label}",
-                                f"s{seed}-{hour}h-{label}",
-                                "endpoint-h2h"
+                                f"{COHORT}-{hour}h-{label}",
+                                f"{COHORT}-s{seed}-{hour}h-{label}",
+                                f"{COHORT}-endpoint-h2h"
                                 if hour == ACTIVE_HOURS and second != native
-                                else f"{hour}h-native"
+                                else f"{COHORT}-{hour}h-native"
                                 if second == native
-                                else f"{hour}h-h2h",
+                                else f"{COHORT}-{hour}h-h2h",
                             ),
                         )
                         for i in deals
@@ -1060,7 +1079,7 @@ def report() -> Report:
         ),
         body=markdown_file("reports/small_exit.md"),
         clock="training_seconds",
-        baseline=f"s{SEEDS[0]}-u400-pure-rl",
+        baseline=f"s{SEEDS[0]}-u400-{COHORT}-pure-rl",
         score=Score(
             table="plays", value="score", unit="games", reference=0.5, range=(0, 1)
         ),
@@ -1071,20 +1090,23 @@ def report() -> Report:
                 "hours across both seeds; SceneRows.turns truncated ExIt rollouts "
                 "to 1 ply, causing immediate collapse."
             ),
-            matches=tuple(Matches(tag=f"{h}h-native") for h in range(ACTIVE_HOURS + 1)),
+            matches=tuple(
+                Matches(tag=f"{COHORT}-{h}h-native") for h in range(ACTIVE_HOURS + 1)
+            ),
             opponent="heuristic",
         ),
         evals=(
             Curve(
                 title="Held-out TLA vs native-v4 (0h-6h active time)",
                 matches=tuple(
-                    Matches(tag=f"{h}h-native") for h in range(ACTIVE_HOURS + 1)
+                    Matches(tag=f"{COHORT}-{h}h-native")
+                    for h in range(ACTIVE_HOURS + 1)
                 ),
                 opponent="heuristic",
             ),
             Curve(
                 title="6h endpoint direct head-to-head (128 paired deals/seed)",
-                matches=Matches(tag="endpoint-h2h"),
+                matches=Matches(tag=f"{COHORT}-endpoint-h2h"),
             ),
         ),
         ml=(
