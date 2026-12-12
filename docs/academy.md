@@ -1542,10 +1542,11 @@ that share a name — such as a white prowess Monk Token and a red prowess Monk
 Token, the different Beast Tokens, or a card and token both named Ajani's
 Pridemate — each show their own Scryfall art and colored frame, including when
 you inspect a departed token in History or arrange an Ajani's Pridemate card
-while scrying. Revealed deck cards resolve among cards rather than tokens. On
-the board, a copy whose own name replaces the copied card's name keeps art for
-its own name while showing the copied definition's printed face; once it leaves
-the board, its history entry shows its own name's art and face.
+while scrying. Revealed deck cards and offered sideboard cards (such as Lessons
+in a Learn tray) resolve among cards rather than tokens. On the board, a copy
+whose own name replaces the copied card's name keeps art for its own name while
+showing the copied definition's printed face; once it leaves the board, its
+history entry shows its own name's art and face.
 
 | Setting | Default | Meaning |
 |---|---|---|

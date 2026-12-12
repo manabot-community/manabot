@@ -260,6 +260,12 @@ class SceneRow:
         return int(self.bounds["turn"])
 
     @property
+    def turn_number(self) -> int:
+        """Game turn number from the Scene's Turn node (not its node index)."""
+        turn_node = self.nodes[self.turn]
+        return int(self.batch.values[turn_node["value_start"]])
+
+    @property
     def holder(self) -> int:
         return int(self.bounds["holder"])
 
@@ -318,7 +324,9 @@ class SceneRows:
 
     @cached_property
     def turns(self) -> np.ndarray:
-        return np.fromiter((row.turn for row in self.scenes), np.int32, len(self))
+        return np.fromiter(
+            (row.turn_number for row in self.scenes), np.int32, len(self)
+        )
 
     @cached_property
     def action_counts(self) -> np.ndarray:
