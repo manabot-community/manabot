@@ -10,7 +10,7 @@ from gymnasium import spaces
 
 # Local imports
 from manabot.infra.log import getLogger
-from manabot.policy.game_input import GamePolicyInput, game_input
+from manabot.policy.game_input import GamePolicyInput, decision_settings
 import managym
 from managym.decision import (
     Command,
@@ -82,7 +82,9 @@ class Env(gym.Env[managym.Observation, int]):
         game = (
             obs_space
             if isinstance(obs_space, GamePolicyInput)
-            else game_input(obs_space, seat_mana=True)
+            else GamePolicyInput(
+                decision_settings(obs_space), obs_space, on_demand=False
+            )
         )
         self._capture = (
             capture

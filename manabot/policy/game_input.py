@@ -144,4 +144,11 @@ def game_input(*spaces: PolicySpace, seat_mana: bool) -> GamePolicyInput:
             "players have different observation layouts (decision_memory_include_own)"
         )
     shared = shared_space(*v11, seat_mana=seat_mana) if v11 else None
+    if shared is not None:
+        # Older checkpoints predate the relation budget required by crowded games.
+        minimum = managym.ObservationLimits().relations
+        if shared.config.max_relations < minimum:
+            shared = ObservationSpace(
+                shared.config.model_copy(update={"max_relations": minimum})
+            )
     return GamePolicyInput(settings, shared, on_demand)
