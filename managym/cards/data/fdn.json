@@ -2905,9 +2905,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {"effect": "CreateToken", "token": "token.scion_of_the_deep", "count": 1}
               ]
             }
@@ -4237,24 +4236,21 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "RevealUntil",
-                    "predicate": {"card_type": "Creature"},
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      {
-                        "effect": "Move",
-                        "library_end": "BottomRandom",
-                        "what": "Unselected",
-                        "to": "Library"
-                      }
-                    ]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "RevealUntil",
+                  "predicate": {"card_type": "Creature"},
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ]
+                }
               ]
             }
           ]

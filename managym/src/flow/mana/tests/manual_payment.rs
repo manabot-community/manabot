@@ -973,6 +973,39 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
 }
 
 #[test]
+fn fixed_taps_follow_printed_and_temporary_activation_restrictions() {
+    use crate::state::card::Restriction::CantActivateAbilities;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Forest", 40)]);
+    game.keep_opening_hands();
+    let land = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let object = game.permanent_object(land).unwrap();
+    let can_pay =
+        |game: &Game| game.can_pay_with_mana_abilities(player, &ManaCost::parse("G"), None);
+    assert!(can_pay(&game));
+    game.state[object].statics.push(StaticAbility::restriction(
+        StaticScope::This,
+        CantActivateAbilities,
+    ));
+    assert!(!can_pay(&game));
+    game.state[object].statics.clear();
+    assert!(can_pay(&game));
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(land).unwrap()],
+        Modification::Restriction(CantActivateAbilities),
+        EffectDuration::EndOfTurn,
+    );
+    assert!(!can_pay(&game));
+    game.end_turn_effects();
+    assert!(can_pay(&game));
+}
+
+#[test]
 fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production() {
     use crate::{
         flow::trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
@@ -1031,9 +1064,13 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
     assert_eq!(bonuses(&game), [(first, Some(0)), (land_object, None)]);
     assert_eq!(game.producible_mana(player), Mana::parse("GGR"));
     assert!(can_pay_red(&game));
+    game.phase_out([game.lookup_current_permanent(first).unwrap()]);
+    assert_eq!(bonuses(&game), [(land_object, None)]);
+    assert!(can_pay_red(&game));
+    assert_eq!(game.producible_mana(player), Mana::parse("GR"));
     game.state.delayed_triggers_mut().clear();
     assert!(!can_pay_red(&game));
-    assert_eq!(game.producible_mana(player), Mana::parse("GG"));
+    assert_eq!(game.producible_mana(player), Mana::parse("G"));
 }
 
 #[test]
@@ -1499,6 +1536,301 @@ fn repeatable_mana_suffix_uses_the_stack() {
     assert_eq!(game.state.stack_objects.len(), 1);
     assert_eq!(game.pooled_mana(player), Mana::default());
     assert!(game.state.permanents[permanent].as_ref().unwrap().tapped);
+}
+
+#[test]
+fn counter_removal_keeps_bounty_available_for_convoke() {
+    use crate::state::card::AdditionalCost;
+
+    let player = PlayerId(0);
+    const BOUNTY: &str = "H.M.S. Bounty, Unlikely Timeship";
+    let mut game = payment_game(343, [("Gray Ogre", 4), (BOUNTY, 4), ("Forest", 32)]);
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    let bounty = game
+        .scenario_force_battlefield(player, BOUNTY, true)
+        .unwrap();
+    let object = game.live_permanent(bounty).object;
+    game.state.change_counters(bounty, CounterKind::Charge, 8);
+    game.state[spell].mana_cost = Some(ManaCost::parse("1"));
+    game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Convoke]);
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::RemoveCounters {
+        from: ObjectSelector::each_you_control(CardPredicate::creature()),
+        kind: Some(CounterKind::Charge),
+        count: 2,
+    })];
+    game.scenario_refresh_priority().unwrap();
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .unwrap()
+        .clone();
+    step_action(&mut game, cast).unwrap();
+
+    for _ in 0..2 {
+        step_action(&mut game, Action::SelectCard { player, object }).unwrap();
+        assert!(game.characteristics(bounty).is_creature());
+        assert_eq!(
+            game.live_permanent(bounty)
+                .counter_count(CounterKind::Charge),
+            8
+        );
+    }
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player,
+            permanent: bounty,
+        },
+    )
+    .unwrap();
+    if game.paying().is_some() {
+        step_action(&mut game, Action::PayCost { player }).unwrap();
+    }
+    assert!(game.live_permanent(bounty).tapped);
+    assert!(!game.characteristics(bounty).is_creature());
+    assert_eq!(
+        game.live_permanent(bounty)
+            .counter_count(CounterKind::Charge),
+        6
+    );
+    assert!(matches!(
+        game.state.stack_objects.last(),
+        Some(StackObject::Spell(_))
+    ));
+}
+
+#[test]
+fn counter_removal_reservation_protects_chosen_and_source_counters_from_mana() {
+    let player = PlayerId(0);
+    let kind = CounterKind::Charge;
+    for source_cost in [false, true] {
+        let mut game = payment_game(347, [("Gray Ogre", 4), ("Forest", 36)]);
+        game.keep_opening_hands();
+        let id = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let object = game.live_permanent(id).object;
+        game.state.change_counters(id, kind, 2);
+        game.state[object].activated_abilities = vec![
+            ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("G"),
+                costs: vec![if source_cost {
+                    PaymentCost::remove_counters(kind, 1)
+                } else {
+                    PaymentCost::RemoveCounters {
+                        from: ObjectSelector::each_you_control(CardPredicate::creature()),
+                        kind: Some(kind),
+                        count: 1,
+                    }
+                }],
+                effects: vec![Effect::gain_life(1)],
+                ..Default::default()
+            },
+            ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::remove_counters(kind, 2)],
+                effects: vec![Effect::add_mana(Mana::parse("G"))],
+                ..Default::default()
+            },
+            ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                effects: vec![Effect::add_mana(Mana::parse("G"))],
+                ..Default::default()
+            },
+            ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::add_mana(Mana::parse("G"))],
+                ..Default::default()
+            },
+        ];
+        announce_activation(&mut game, player, id);
+        if !source_cost {
+            game.pay_with_object(player, object).unwrap();
+        }
+        let payment = game.pending_payment(player).unwrap();
+        assert_eq!(
+            payment.receipt.removed_counters(object, kind),
+            i32::from(!source_cost)
+        );
+        let model = game.payment_model(player, None);
+        let source = model
+            .sources
+            .iter()
+            .find(|source| source.permanent == id)
+            .unwrap();
+        assert!(source.owed);
+        assert!(source
+            .abilities
+            .iter()
+            .all(|ability| ability.counter_cost.is_none() && ability.source_departure.is_none()));
+        assert!(model.payable(super::super::PaymentQuery::new(
+            &Mana::default(),
+            &[Obligation::mana(ManaCost::parse("G"))]
+        )));
+        assert_eq!(game.live_permanent(id).counter_count(kind), 2);
+    }
+}
+
+#[test]
+fn counter_removal_and_source_cost_leave_a_creature_available_for_tapped_return() {
+    let player = PlayerId(0);
+    let kind = CounterKind::Charge;
+    let mut game = payment_game(347, [("Gray Ogre", 4), ("Forest", 36)]);
+    game.keep_opening_hands();
+    game.mana_payment[player.0] = ManaPayment::Manual;
+    let id = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.live_permanent(id).object;
+    game.state.change_counters(id, kind, 1);
+    game.state[object].activated_abilities = vec![
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("G"),
+            costs: vec![
+                PaymentCost::RemoveCounters {
+                    from: ObjectSelector::each_you_control(CardPredicate::creature()),
+                    kind: Some(kind),
+                    count: 1,
+                },
+                PaymentCost::remove_counters(kind, 1),
+                PaymentCost::ReturnToHand(SacrificeCost {
+                    predicate: CardPredicate {
+                        tapped: true,
+                        ..CardPredicate::creature()
+                    },
+                    another: false,
+                    count: 1,
+                    attached_to_source: false,
+                }),
+            ],
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            ..Default::default()
+        },
+    ];
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: id,
+        ability_index: 0,
+    };
+    game.tick().unwrap();
+    assert!(!game.action_space().unwrap().actions.contains(&activate));
+    game.state.change_counters(id, kind, 1);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate).unwrap();
+    let select = Action::SelectCard { player, object };
+    step_action(&mut game, select.clone()).unwrap();
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: id,
+            ability_index: 1,
+        },
+    )
+    .unwrap();
+    for _ in 0..3 {
+        let actions = &game.action_space().unwrap().actions;
+        let [action @ (Action::ChooseMode { .. } | Action::PayCost { .. })] = actions.as_slice()
+        else {
+            break;
+        };
+        let action = action.clone();
+        step_action(&mut game, action).unwrap();
+    }
+    assert_eq!(game.live_permanent(id).counter_count(kind), 2);
+    step_action(&mut game, select).unwrap();
+    assert!(game.state.events.iter().any(|event| matches!(
+        event, crate::flow::event::GameEvent::LastCounterRemoved { permanent, kind: removed }
+            if *permanent == id && *removed == kind
+    )));
+    assert!(game.permanent_object(id).is_none());
+    assert!(matches!(
+        game.state.stack_objects.last(),
+        Some(StackObject::ActivatedAbility(_))
+    ));
+}
+
+#[test]
+fn counter_removal_commits_once_when_delve_uses_a_chosen_sacrifice() {
+    use crate::state::card::AdditionalCost;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        343,
+        [("Gray Ogre", 4), ("Runeclaw Bear", 4), ("Forest", 32)],
+    );
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let ogre_object = game.live_permanent(ogre).object;
+    let bear = game
+        .scenario_force_battlefield(player, "Runeclaw Bear", true)
+        .unwrap();
+    let bear_object = game.live_permanent(bear).object;
+    game.state.change_counters(ogre, CounterKind::Charge, 2);
+    game.state[spell].mana_cost = Some(ManaCost::parse("1"));
+    game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Delve]);
+    game.state[spell].additional_costs = vec![
+        AdditionalCost::Pay(PaymentCost::RemoveCounters {
+            from: ObjectSelector::each_you_control(CardPredicate::creature()),
+            kind: Some(CounterKind::Charge),
+            count: 1,
+        }),
+        AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate {
+                named: Some("Runeclaw Bear".into()),
+                ..CardPredicate::creature()
+            },
+            another: false,
+            count: 1,
+            attached_to_source: false,
+        })),
+    ];
+    game.scenario_refresh_priority().unwrap();
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .unwrap()
+        .clone();
+    step_action(&mut game, cast).unwrap();
+    let select = |object| Action::SelectCard { player, object };
+    step_action(&mut game, select(ogre_object)).unwrap();
+    step_action(&mut game, select(bear_object)).unwrap();
+    assert_eq!(
+        game.live_permanent(ogre).counter_count(CounterKind::Charge),
+        2
+    );
+    step_action(&mut game, select(bear_object)).unwrap();
+    if game.paying().is_some() {
+        step_action(&mut game, Action::PayCost { player }).unwrap();
+    }
+    assert_eq!(
+        game.live_permanent(ogre).counter_count(CounterKind::Charge),
+        1
+    );
+    assert!(game
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, player)
+        .iter()
+        .any(|&object| game.state[object].name == "Runeclaw Bear"));
+    assert!(matches!(
+        game.state.stack_objects.last(),
+        Some(StackObject::Spell(_))
+    ));
 }
 
 #[test]

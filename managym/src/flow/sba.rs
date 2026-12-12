@@ -64,6 +64,29 @@ impl Game {
         groups
     }
 
+    /// CR 704.5y: of the Roles one player controls attached to the same
+    /// permanent, every one but the newest.
+    fn replaced_roles(&self, board: &LayerBoard) -> Vec<PermanentId> {
+        if !board.has_auras {
+            return Vec::new();
+        }
+        let mut roles: Vec<_> = board
+            .iter()
+            .filter(|(_, characteristics)| characteristics.has_subtype("Role"))
+            .filter_map(|(id, _)| {
+                let permanent = self.state.permanents[id].as_ref()?;
+                let host = self.attached_permanent(id)?;
+                Some((host, permanent.controller, permanent.timestamp, id))
+            })
+            .collect();
+        roles.sort_unstable();
+        roles
+            .windows(2)
+            .filter(|pair| (pair[0].0, pair[0].1) == (pair[1].0, pair[1].1))
+            .map(|pair| pair[0].3)
+            .collect()
+    }
+
     fn sba_exempt(
         &self,
         view: &Characteristics,
@@ -102,11 +125,22 @@ impl Game {
         }
         self.state.procedure = GameProcedure::Finished(outcome);
 
-        // CR 708.9: reveal the retained printing, leaving the permanent face down.
+        // CR 708.9: reveal each face-down permanent's and spell's retained
+        // printing, leaving the object face down.
         let reveals: Vec<_> = [PlayerId(0), PlayerId(1)]
             .into_iter()
             .flat_map(|player| self.state.zones.battlefield_objects(player))
-            .filter_map(|&id| {
+            .copied()
+            .chain(
+                self.state
+                    .stack_objects
+                    .iter()
+                    .filter_map(|item| match item {
+                        StackObject::Spell(spell) => Some(spell.object),
+                        _ => None,
+                    }),
+            )
+            .filter_map(|id| {
                 let object = &self.state[id];
                 if !object.is_face_down() {
                     return None;
@@ -188,6 +222,7 @@ impl Game {
 
     fn check_state_based_actions(&mut self) -> SbaProgress {
         self.remove_invalid_defenders();
+        self.remove_noncreatures_from_combat();
         // Choose all legends before applying any of this simultaneous batch.
         // Terminal SBAs take precedence over asking a player who already lost.
         if self.is_game_over() {
@@ -251,6 +286,7 @@ impl Game {
         let mut has_non_aura_attachments = false;
         let mut has_opposing_counters = false;
         let mut has_deathtouch_damage = false;
+        let replaced_roles = self.replaced_roles(board);
         let (candidates, events) = {
             let mut candidates = Vec::new();
             for (permanent_id, characteristics) in board.iter() {
@@ -285,6 +321,8 @@ impl Game {
                     && self.aura_attachment_illegal(permanent_id, characteristics)
                 {
                     PresentationRule::UnattachedAura
+                } else if replaced_roles.contains(&permanent_id) {
+                    PresentationRule::RoleRule
                 } else if creature
                     && ((permanent.damage > 0 && permanent.damage >= characteristics.toughness)
                         || permanent.deathtouch_damage)
@@ -308,6 +346,7 @@ impl Game {
                         ProposedEvent::Destroy {
                             target,
                             cause: EventCause::StateBasedAction,
+                            cant_regenerate: false,
                         }
                     } else {
                         self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())
@@ -395,6 +434,34 @@ impl Game {
     pub(crate) fn finish_state_based_batch(&mut self) -> bool {
         let detached = self.detach_illegal_attachments();
         self.remove_transient_objects() || detached
+    }
+
+    /// CR 506.4: a permanent that stops being a creature is removed from
+    /// combat (Purphoros, God of the Forge below five devotion).
+    fn remove_noncreatures_from_combat(&mut self) {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return;
+        };
+        let has_members = combat.attackers().next().is_some()
+            || combat.attacker_to_blockers.values().any(|b| !b.is_empty())
+            || !combat.orphaned_blockers.is_empty();
+        if !has_members {
+            return;
+        }
+        let departed: Vec<PermanentId> = self.with_layer_board(|board| {
+            let Some(combat) = self.state.combat.as_ref() else {
+                return Vec::new();
+            };
+            combat
+                .attackers()
+                .chain(combat.attacker_to_blockers.values().flatten().copied())
+                .chain(combat.orphaned_blockers.iter().copied())
+                .filter(|&id| board.get(id).is_some_and(|view| !view.is_creature()))
+                .collect()
+        });
+        for id in departed {
+            self.remove_permanent_from_combat(id);
+        }
     }
 
     fn detach_illegal_attachments(&mut self) -> bool {

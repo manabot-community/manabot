@@ -847,13 +847,13 @@ impl Game {
             {
                 effect
             }
-            (None, Some(effect @ Effect::ChooseOne { options }))
+            (None, Some(effect @ Effect::May { effects }))
                 if matches!(
-                    options.as_slice(),
-                    [yes, no] if no.is_empty()
-                        && matches!(yes.as_slice(), [Effect::SelectObjects {
-                            from: ObjectSelector::Zone(ZoneType::Library), ..
-                        }])
+                    effects.as_slice(),
+                    [Effect::SelectObjects {
+                        from: ObjectSelector::Zone(ZoneType::Library),
+                        ..
+                    }]
                 ) =>
             {
                 effect
@@ -1297,7 +1297,7 @@ impl Game {
                     }
                     StackObject::Spell(SpellOnStack {
                         leave_stack: Default::default(),
-                        cast_from: ZoneType::Hand,
+                        cast_from: Some(ZoneType::Hand),
                         from_prepared: false,
                         profile: Default::default(),
                         id,

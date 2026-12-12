@@ -61,6 +61,7 @@ scene_words!(AnswerLabel {
     Tapped => field("tapped"),
     Target => field("target"),
     Watched => field("watched"),
+    CounterRemoved => field("counter_removed"),
 });
 
 scene_words!(AskTerm {
@@ -137,6 +138,7 @@ scene_words!(TextTerm {
     DealtDamageThisTurn => field("dealt_damage_this_turn"),
     HasDealtDamage => field("has_dealt_damage"),
     DiscardedThisTurn => field("discarded_this_turn"),
+    DrawnThisTurn => field("drawn_this_turn"),
     EffectiveCharacteristics => field("effective_characteristics"),
     EffectiveColors => field("effective_colors"),
     EffectiveName => field("effective_name"),
@@ -146,6 +148,8 @@ scene_words!(TextTerm {
     SpeedTriggerFired => field("speed_trigger_fired"),
     EnteredThisTurn => field("entered_this_turn"),
     ExtraTurn => field("extra_turn"),
+    ExtraTurnsBegun => field("extra_turns_begun"),
+    CastInEarlierTurn => field("cast_in_earlier_turn"),
     Face => field("face"),
     FaceDown => field("face_down"),
     FaceUp => field("face_up"),
@@ -184,6 +188,7 @@ scene_words!(TextTerm {
     CastSpell => variant("Action::CastSpell"),
     Decline => variant("Action::Decline"),
     Foretell => variant("Action::Foretell"),
+    Suspend => variant("Action::Suspend"),
     LearnTakeLesson => variant("Action::LearnTakeLesson"),
     PassPriority => variant("Action::PassPriority"),
     PayCost => variant("Action::PayCost"),

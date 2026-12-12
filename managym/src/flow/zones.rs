@@ -48,17 +48,6 @@ use crate::{
     },
 };
 
-/// The prospective entry and the permanent share these copiable values.
-static MANIFESTED: std::sync::LazyLock<std::sync::Arc<PrintedCharacteristics>> =
-    std::sync::LazyLock::new(|| {
-        std::sync::Arc::new(PrintedCharacteristics {
-            types: crate::state::card::CardTypes::new([crate::state::card::CardType::Creature]),
-            power: Some(2),
-            toughness: Some(2),
-            ..Default::default()
-        })
-    });
-
 /// What makes a permanent transform (CR 701.27). Daybound and nightbound
 /// permanents transform only with day and night (CR 702.145).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,7 +70,7 @@ impl ZoneEntry {
     ) -> Permanent {
         let mut permanent = Permanent::new(id, object_id, object);
         permanent.chosen = self.chosen.map(std::sync::Arc::new);
-        permanent.entered_face_down = self.face == EntryFace::Manifested;
+        permanent.entered_face_down = self.face == EntryFace::FaceDown;
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;
         permanent.without_continuous_control = without_continuous_control;
@@ -97,7 +86,10 @@ impl ZoneEntry {
             EntryFace::ModalBack | EntryFace::Transformed if !object.is_transformed() => {
                 show_back_face(object);
             }
-            EntryFace::Manifested => object.turn_face_down(MANIFESTED.clone()),
+            // A face-down spell's profile has already turned it face down.
+            EntryFace::FaceDown if !object.is_face_down() => {
+                object.turn_face_down(PrintedCharacteristics::face_down().clone());
+            }
             EntryFace::Melded { result, .. } if !self.entry_copy => {
                 let row = default_content_pack()
                     .definition(result)
@@ -479,6 +471,56 @@ impl Game {
         }
     }
 
+    /// CR 502.3: ask `player` about the next tapped permanent that they may
+    /// choose not to untap. Choosing to untap does it at once; choosing not
+    /// to leaves a record that it doesn't untap this step. A permanent that
+    /// can't untap, or whose stun counter would be removed instead, asks
+    /// nothing.
+    pub(crate) fn ask_next_may_not_untap(
+        &mut self,
+        player: PlayerId,
+    ) -> Option<crate::agent::action::ActionSpace> {
+        use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
+        use crate::state::ability::{Effect, ObjectSelector};
+        use crate::state::card::Restriction;
+        use crate::state::effect::{EffectDuration, Modification};
+        if !self.may_have_board_feature(super::statics::BoardFeature::MayNotUntap) {
+            return None;
+        }
+        let asked = self
+            .layer_views(self.iter_battlefield_permanents(player))
+            .filter(|(id, view)| {
+                view.static_abilities.contains(&StaticAbility::MayNotUntap)
+                    && self.state.permanents[*id]
+                        .as_ref()
+                        .is_some_and(|permanent| {
+                            permanent.tapped && permanent.counter_count(CounterKind::Stun) == 0
+                        })
+                    && !self.doesnt_untap(*id)
+                    && !self.cant_become_untapped(*id)
+            })
+            .find_map(|(id, _)| self.permanent_object(id))?;
+        let mut frame = EffectFrame::new(player, Vec::new());
+        frame.completion = FrameCompletion::Continue;
+        frame.bind_source(Some(asked), Some(asked));
+        let this = || ObjectSelector::This;
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame,
+            decision: Decision::ChooseOption {
+                player,
+                options: vec![
+                    vec![Effect::ApplyContinuous {
+                        affected: this(),
+                        modification: Modification::Restriction(Restriction::DoesntUntap),
+                        duration: EffectDuration::YourNextUntapStep,
+                    }],
+                    vec![Effect::Untap { what: this() }],
+                ],
+            },
+        });
+        self.suspended_decision_action_space()
+    }
+
     /// Untap the other players' permanents that untap during each other
     /// player's untap step (Bender's Waterskin), unless they've lost that
     /// ability.
@@ -669,6 +711,12 @@ impl Game {
         self.capture_drawing = None;
         let drawn = drawn?;
         let nth_this_turn = self.state.record_draw(player);
+        if self
+            .history_reads()
+            .reads(super::history_reads::HistoryReads::DRAWN)
+        {
+            self.state.record_drawn_card(drawn.arrival.id());
+        }
         self.emit(GameEvent::CardDrawn {
             player,
             nth_this_turn,
@@ -718,6 +766,13 @@ impl Game {
         }
         let untapped = self.state.untap(permanent_id);
         if untapped {
+            if let Some(object) = self.permanent_object(permanent_id) {
+                // CR 611.2b: "for as long as [this] remains tapped".
+                self.end_effects(|effect| {
+                    effect.duration == EffectDuration::WhileSourceTapped
+                        && effect.source_object == Some(object)
+                });
+            }
             self.emit(GameEvent::PermanentUntapped {
                 permanent: permanent_id,
             });
@@ -746,6 +801,27 @@ impl Game {
             ZoneEntry {
                 tapped: true,
                 attack_target: Some(target),
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Create an Aura token already attached to `host` (CR 303.7), absent if
+    /// it can't legally enchant it.
+    pub fn create_token_attached(
+        &mut self,
+        key: &str,
+        controller: PlayerId,
+        host: PermanentId,
+    ) -> Option<PermanentId> {
+        let attached_to = self
+            .permanent_object(host)
+            .map(crate::state::game_object::AttachmentTarget::Permanent)?;
+        self.create_token_with_entry(
+            key,
+            controller,
+            ZoneEntry {
+                attached_to: Some(attached_to),
                 ..Default::default()
             },
         )
@@ -860,11 +936,15 @@ impl Game {
             } else {
                 HistoryReads::definition(definition)
             };
+            let previous = self.pool_history_reads;
             self.pool_history_reads.include(reads);
+            if previous != self.pool_history_reads {
+                // Layer finalization consults the pool for granted abilities' history reads.
+                self.state.invalidate_all();
+            }
+            self.pool_morph_or_suspend |= printed.may_morph_or_suspend();
         }
-        self.state.objects.push(object);
-        self.state.object_to_permanent.push(None);
-        self.state.zones.allocate()
+        self.state.allocate_unzoned_object(object)
     }
 
     /// A spell copy starts in its creation zone at incarnation zero. Capture its
@@ -1179,7 +1259,10 @@ impl Game {
         cast: CastChoices,
     ) -> Option<LatestAppearance> {
         let prior = appearance.id();
-        let cast_from = self.cast_origin_zone(prior, cast)?;
+        let cast_from = self.cast_origin_zone(prior, cast);
+        if cast_from.is_none() {
+            self.remember_outside_game_play(prior);
+        }
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let arrival = self
             .move_object_with_entry(
@@ -1450,7 +1533,7 @@ impl Game {
     ) -> Option<&PrintedCharacteristics> {
         let object = self.state.entry_object(object);
         let face: &PrintedCharacteristics = match entry.face {
-            EntryFace::Manifested => &MANIFESTED,
+            EntryFace::FaceDown => PrintedCharacteristics::face_down(),
             _ if entry.entry_copy => object,
             EntryFace::Front => object,
             EntryFace::ModalBack => {
@@ -1650,6 +1733,15 @@ impl Game {
                 &mut history.creatures_died,
                 u16::from(to_zone == ZoneType::Graveyard && lki.was_creature()),
             );
+            if to_zone == ZoneType::Hand {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::PermanentsReturnedToHand)
+                        .permanents_returned_to_hand,
+                    1,
+                );
+            }
             if to_zone == ZoneType::Graveyard && self.state.combat.is_some() {
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.deaths.insert(lki.permanent);
@@ -1672,7 +1764,8 @@ impl Game {
                         .then(|| lki.spent.clone()),
                     cast_from: self.state[spell.object]
                         .is_card()
-                        .then_some(spell.cast_from),
+                        .then_some(spell.cast_from)
+                        .flatten(),
                     cast_keyword: lki.spent.cast_keyword(),
                 });
                 let object = spell.object;
@@ -1804,10 +1897,16 @@ impl Game {
                         .collect()
                 })
                 .unwrap_or_default();
-            // CR 702.62a: copies aren't cast, and only a creature spell gains haste.
-            let suspend_cast = self.state[object_id].types.is_creature()
+            // CR 702.62a, 702.109a: copies aren't cast, and only a creature
+            // spell gains haste.
+            let cast_keyword = cast.as_ref().and_then(|cast| cast.cast_keyword);
+            let hasty_cast = self.state[object_id].types.is_creature()
                 && cast.as_ref().is_some_and(|cast| {
-                    cast.payment.is_some() && cast.cast_keyword == Some(PlayKeyword::Suspend)
+                    cast.payment.is_some()
+                        && matches!(
+                            cast.cast_keyword,
+                            Some(PlayKeyword::Suspend | PlayKeyword::Dash)
+                        )
                 });
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
@@ -1822,8 +1921,13 @@ impl Game {
                 }
             }
             self.push_effects(carried);
-            if suspend_cast {
-                self.grant_suspend_haste(object_id, holder);
+            if hasty_cast {
+                let duration = if cast_keyword == Some(PlayKeyword::Dash) {
+                    EffectDuration::Indefinite
+                } else {
+                    EffectDuration::WhileYouControlAffected
+                };
+                self.grant_cast_haste(object_id, holder, duration);
             }
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications
@@ -2335,7 +2439,18 @@ impl Game {
             x: spell.x,
             cast_from: spell.cast_from,
             spent: spell.spent.clone(),
-            colors: object.colors(),
+            colors: {
+                let mut colors = object.colors();
+                let added = self.global_added_colors();
+                if added != 0 {
+                    colors.extend(
+                        crate::state::mana::Color::COLORS
+                            .into_iter()
+                            .filter(|c| added & c.bit() != 0),
+                    );
+                }
+                colors
+            },
             targets: spell.answers.chosen.clone(),
         }
     }

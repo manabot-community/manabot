@@ -1234,3 +1234,316 @@ fn lotus_field_makes_three_of_one_color() {
     assert!(can_cast(&s, divination));
     assert!(!can_cast(&s, charm), "three of one color, not two colors");
 }
+
+/// Risen Reef puts a top-of-library land onto the battlefield tapped when the
+/// player takes it; otherwise the card goes to hand with no second choice, no
+/// reveal and nothing learned by the opponent (ruling 16c75d7c90bf).
+#[test]
+fn risen_reef_puts_a_land_onto_the_battlefield_or_into_hand() {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_library_top},
+        inspect::{library_card, now, permanent_of, tapped, zone_of},
+        play::{choose, pass_until, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::event::GameEvent,
+        state::zone::ZoneType,
+    };
+
+    let enter = |top: &str| {
+        let mut s = five_color_setup(&["Risen Reef", "Forest", "Gray Ogre"]);
+        let top = pin_library_top(&mut s, 0, &[top])[0];
+        let reef = library_card(&s, 0, "Risen Reef");
+        move_card(&mut s, reef, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        resolve_top(&mut s);
+        (s, top)
+    };
+    let no_reveal = |s: &crate::support::game::Scenario| {
+        !s.game()
+            .state
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::CardRevealed { .. }))
+    };
+
+    let (mut s, top) = enter("Forest");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top);
+    settle(&mut s);
+    let land = permanent_of(&s, now(&s, top)).expect("land entered");
+    assert!(tapped(&s, land));
+
+    let (mut s, top) = enter("Forest");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert!(
+        no_reveal(&s),
+        "the opponent learns nothing about the card: {:?}",
+        s.game().state.events
+    );
+
+    let (mut s, top) = enter("Gray Ogre");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+    assert!(no_reveal(&s), "the opponent learns nothing about the card");
+}
+
+/// With nothing in the library the trigger does nothing.
+#[test]
+fn risen_reef_with_an_empty_library_does_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{library, library_card},
+        play::{resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Risen Reef"]);
+    let reef = library_card(&s, 0, "Risen Reef");
+    for card in library(&s, 0) {
+        if card != reef {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+    }
+    move_card(&mut s, reef, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(library(&s, 0).is_empty());
+}
+
+/// Each Elemental entering triggers every Reef already on the battlefield, so
+/// a second Reef entering triggers both (XMage
+/// `croakingCounterPartCountsForTrigger`): one trigger, then two.
+#[test]
+fn risen_reef_triggers_for_each_elemental_that_enters() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library, pin_library_top},
+        inspect::hand,
+        play::{resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Risen Reef", "Risen Reef", "Gray Ogre"]);
+    pin_library_top(&mut s, 0, &["Gray Ogre"; 3]);
+    let before = hand(&s, 0).len();
+    move_from_library(&mut s, 0, "Risen Reef", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    move_from_library(&mut s, 0, "Risen Reef", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 3);
+}
+
+/// Veil of Summer resolved by seat 0 after seat 1 cast `provocation`.
+fn veiled(provocation: Option<&str>) -> (crate::support::game::Scenario, usize) {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::PlayerId;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Veil of Summer",
+        "Dark Ritual",
+        "Lightning Bolt",
+        "Counterspell",
+        "Gray Ogre",
+    ]);
+    for name in provocation.into_iter().flat_map(|names| names.split('+')) {
+        s.pass_priority();
+        let card = crate::support::game::force_new_card_in_hand(&mut s, 1, name);
+        cast_card(&mut s, card);
+        if name == "Lightning Bolt" {
+            s.choose_target(managym::state::game_object::Target::Player(PlayerId(0)));
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    cast(&mut s, "Veil of Summer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let drawn = s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) - hand;
+    (s, drawn)
+}
+
+#[test]
+fn veil_of_summer_draws_only_after_an_opponents_blue_or_black_spell() {
+    // The cast Veil came into the hand and left it, so the net is the draw.
+    assert_eq!(veiled(None).1, 0);
+    assert_eq!(veiled(Some("Lightning Bolt")).1, 0);
+    assert_eq!(veiled(Some("Dark Ritual")).1, 1);
+    assert_eq!(veiled(Some("Dark Ritual+Dark Ritual")).1, 1);
+}
+
+#[test]
+fn veil_of_summer_gives_you_and_your_permanents_hexproof_from_blue_and_black() {
+    use crate::support::play::{cast_card, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+
+    let (mut s, _) = veiled(None);
+    s.pass_priority();
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    // Hexproof from blue and black leaves red targets alone.
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+}
+
+#[test]
+fn veil_of_summer_keeps_later_spells_from_being_countered() {
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::zone::ZoneType;
+
+    let (mut s, _) = veiled(None);
+    cast(&mut s, "Lightning Bolt");
+    s.choose_target(Target::Player(PlayerId(1)));
+    spend_colorless(&mut s);
+    let bolt = *s
+        .game()
+        .state
+        .stack_objects
+        .last()
+        .map(|o| match o {
+            managym::state::stack_object::StackObject::Spell(spell) => &spell.object,
+            _ => panic!("a spell"),
+        })
+        .unwrap();
+    s.pass_priority();
+    let counter = crate::support::game::force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    // A counter may still target the spell; it just does nothing to it.
+    s.choose_target(Target::StackSpell(bolt));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 17);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Graveyard, PlayerId(1)),
+        1
+    );
+}
+
+#[test]
+fn veil_of_summer_stops_black_targets_on_you_and_your_creatures() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Veil of Summer", "Duress", "Fatal Push", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Veil of Summer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let blade = force_new_card_in_hand(&mut s, 1, "Fatal Push");
+    s.pass_priority();
+    cast_card(&mut s, blade);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    // The protection ended at cleanup.
+    s.set_player_mana_pool(1, "BB");
+    let duress = force_new_card_in_hand(&mut s, 1, "Duress");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, duress);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+}
+
+#[test]
+fn veil_of_summer_does_nothing_if_countered() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::stack_object::StackObject;
+
+    let mut s = five_color_setup(&["Veil of Summer", "Counterspell"]);
+    cast(&mut s, "Veil of Summer");
+    spend_colorless(&mut s);
+    let Some(StackObject::Spell(veil)) = s.game().state.stack_objects.last() else {
+        panic!("Veil is on the stack");
+    };
+    let veil = veil.object;
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    s.choose_target(Target::StackSpell(veil));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .game()
+        .state
+        .effects
+        .on_player(PlayerId(0))
+        .next()
+        .is_none());
+}
+
+/// Cavalier of Dawn destroys the chosen nonland permanent and its controller
+/// gets the Golem; its death returns an artifact card from your graveyard.
+#[test]
+fn cavalier_of_dawn_gives_the_destroyed_permanents_controller_a_golem_and_recurs_an_artifact() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{enter_until_target, move_and_settle},
+    };
+    let mut s = five_color_setup(&["Cavalier of Dawn", "Gray Ogre", "Sol Ring"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Cavalier of Dawn");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.battlefield_permanents_named(1, "Golem Token").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
+
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    let ring = move_and_settle(&mut s, ring, ZoneType::Graveyard);
+    let id = s.battlefield_permanents_named(0, "Cavalier of Dawn")[0];
+    let card = crate::support::inspect::card_of(&s, id);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+}
+
+/// 2025-02-07: the enters ability may go on the stack with no target; nothing is
+/// destroyed and no Golem is created even though a legal target exists.
+#[test]
+fn cavalier_of_dawn_enters_ability_may_be_put_on_the_stack_without_a_target() {
+    use crate::support::play::{choose, enter_until_target};
+    let mut s = five_color_setup(&["Cavalier of Dawn", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Cavalier of Dawn");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some());
+    assert!(s.battlefield_permanents_named(1, "Golem Token").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Cavalier of Dawn").len(),
+        1
+    );
+}
+
+/// Ruling: an indestructible target survives, yet its controller still gets the Golem.
+#[test]
+fn cavalier_of_dawn_gives_a_golem_even_when_the_target_is_indestructible() {
+    use crate::support::play::enter_until_target;
+    let mut s = five_color_setup(&["Cavalier of Dawn", "Darksteel Colossus"]);
+    let colossus = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+    enter_until_target(&mut s, "Cavalier of Dawn");
+    assert!(s.choose_target(Target::Permanent(colossus)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[colossus].is_some());
+    assert_eq!(s.battlefield_permanents_named(1, "Golem Token").len(), 1);
+}

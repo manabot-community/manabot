@@ -459,7 +459,7 @@ fn prepared_copy_follows_its_controllers_cast_permission() {
     cast_card(&mut s, copy);
     let spell = top_spell(&s);
     assert_eq!(spell.controller, PlayerId(1));
-    assert_eq!(spell.cast_from, ZoneType::Exile);
+    assert_eq!(spell.cast_from, Some(ZoneType::Exile));
     assert!(s.game().state.turn.cast_of(spell.object).is_some());
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Exile, 0);
@@ -6646,14 +6646,16 @@ fn erode_destroys_and_controller_searches_or_fizzles_without_search() {
     assert!(s.choose_target(Target::Permanent(target)));
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, target_card), Some(ZoneType::Graveyard));
-    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
 
     let mut declined = s.clone();
-    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut declined, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
     assert_eq!(library(&declined, 1), before);
 
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     let basics = offered_cards(&s);
     assert!(!basics.is_empty());
@@ -7076,7 +7078,7 @@ fn practiced_offense_independent_targets_keyword_choice_and_flashback() {
     let in_graveyard = now(&s, offense);
     announce(&mut s, in_graveyard);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.cast_from, Some(ZoneType::Graveyard));
     assert_eq!(spell.spent.total(), 2);
     assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 3);
     resolve_top(&mut s);
@@ -9311,7 +9313,7 @@ fn spell_copy_aziza_and_mica_copy_resolves_even_if_the_spell_is_countered() {
 fn spell_copy_social_snub_copies_only_while_you_control_a_creature() {
     use crate::support::{
         inspect::card_of,
-        play::{select_card, settle},
+        play::{choose_mode, select_card, settle},
     };
     use managym::agent::action::ActionSpaceKind;
     let mut s = granted_spell_setup(&["Social Snub", "Gray Ogre", "Hill Giant"]);
@@ -9327,7 +9329,7 @@ fn spell_copy_social_snub_copies_only_while_you_control_a_creature() {
     cast_spell_now(&mut s, "Social Snub");
     assert_eq!(triggers_on_stack(&s), 1);
     crate::support::play::resolve_top(&mut s);
-    pay_cost(&mut s, true);
+    choose_mode(&mut s, 0);
     crate::support::play::resolve_top(&mut s);
     // The turn's player chooses first, then each other player (CR 101.4);
     // nothing leaves until both have chosen.
@@ -10976,7 +10978,7 @@ fn composition_strixhaven_skycoach_searches_and_crews() {
     while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
         s.pass_priority();
     }
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     settle(&mut s);
     assert_eq!(

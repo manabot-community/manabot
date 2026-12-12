@@ -133,6 +133,135 @@
     "text_box": "Whenever another creature you control dies, draw a card if it was attacking. Otherwise, Garna deals 1 damage to each opponent."
   },
   {
+    "key": "dmu.jodah_the_unifier",
+    "scryfall_id": "e4b1aa1e-b4e3-4346-8937-76b312501c70",
+    "name": "Jodah, the Unifier",
+    "mana_cost": "{W}{U}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"supertype": "legendary"},
+            "cast_from": "Hand"
+          },
+          "program": [
+            {
+              "effect": "ExileUntil",
+              "player": "You",
+              "until": {"Card": {"supertype": "legendary", "none_of": [{"card_type": "Land"}]}},
+              "max_mana_value": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                "right": 1
+              },
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Selected"},
+                  "cost": "WithoutPayingManaCost"
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"supertype": "legendary", "card_type": "Creature"}
+          }
+        },
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "supertype": "legendary",
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "supertype": "legendary",
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Legendary creatures you control get +X/+X, where X is the number of legendary creatures you control.\nWhenever you cast a legendary spell from your hand, exile cards from the top of your library until you exile a legendary nonland card with lesser mana value. You may cast that card without paying its mana cost. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "dmu.leaf_crowned_visionary",
+    "scryfall_id": "aa7bd814-9f88-4e01-932d-07ac1abc060e",
+    "name": "Leaf-Crowned Visionary",
+    "mana_cost": "{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"subtype": "Elf"}},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{G}"},
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Elf"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Elves you control get +1/+1.\nWhenever you cast an Elf spell, you may pay {G}. If you do, draw a card."
+  },
+  {
     "key": "dmu.magnigoth_sentry",
     "scryfall_id": "d939d4bc-b7e8-4ee8-b904-68f0bff0fde1",
     "name": "Magnigoth Sentry",
@@ -159,26 +288,23 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {
-                      "card_types_any": ["Instant", "Sorcery"],
-                      "min_mana_value": 1,
-                      "max_mana_value": 1
-                    },
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {
+                    "card_types_any": ["Instant", "Sorcery"],
+                    "min_mana_value": 1,
+                    "max_mana_value": 1
+                  },
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]

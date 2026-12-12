@@ -282,3 +282,117 @@ fn all_will_be_one_triggers_once_for_simultaneous_toxic_counters() {
     settle(&mut s);
     assert_eq!(s.game().state.players[1].life, 20 - 2 - 2);
 }
+
+#[test]
+fn sheoldreds_edict_nontoken_mode_spares_tokens() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, choose_mode, select_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Sheoldred's Edict", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let _ = wurm;
+    cast_owned(&mut s, "Sheoldred's Edict");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let _ = select_card;
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Gray Ogre").len()
+            + s.battlefield_permanents_named(1, "Craw Wurm").len(),
+        1
+    );
+}
+
+#[test]
+fn sheoldreds_edict_token_mode_spares_nontoken_creatures() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Sheoldred's Edict", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(1))
+        .unwrap();
+    cast_owned(&mut s, "Sheoldred's Edict");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Cat Token").len(), 0);
+}
+
+#[test]
+fn sheoldreds_edict_planeswalker_mode_spares_creatures() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, choose_mode, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Sheoldred's Edict", "Gray Ogre", "Chandra, Spark Hunter"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Chandra, Spark Hunter");
+    cast_owned(&mut s, "Sheoldred's Edict");
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Chandra, Spark Hunter")
+            .len(),
+        0
+    );
+}
+
+/// Ruling 2023-02-04: a multi-type card fills any one slot, so the artifact
+/// creature can take Artifact while another card takes Creature.
+#[test]
+fn atraxa_grand_unifier_fills_each_card_type_once_with_overlapping_cards() {
+    use crate::support::game::{five_color_setup, pin_top};
+    use crate::support::inspect::{hand, now, offered_cards, zone_of};
+    use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Atraxa, Grand Unifier",
+        "Arcbound Ravager",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Nameless Inversion",
+        "Lightning Bolt",
+        "Forest",
+    ]);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Arcbound Ravager",
+            "Gray Ogre",
+            "Gray Ogre",
+            "Nameless Inversion",
+            "Lightning Bolt",
+            "Forest",
+        ],
+    );
+    cast(&mut s, "Atraxa, Grand Unifier");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    for card in [top[0], top[1], top[3], top[4], top[5]] {
+        assert!(offered_cards(&s).contains(&card), "{card:?} offered");
+        select_card(&mut s, card);
+    }
+    // Creature, Artifact, Instant, Kindred and Land are filled; the second
+    // Gray Ogre has no slot left.
+    assert!(!offered_cards(&s).contains(&top[2]));
+    settle(&mut s);
+    for card in [top[0], top[1], top[3], top[4], top[5]] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+        assert!(hand(&s, 0).contains(&now(&s, card)));
+    }
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+}

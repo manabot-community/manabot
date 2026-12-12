@@ -42,6 +42,7 @@ use crate::{
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
+        permanent::CounterKind,
         permission::{LeaveStack, PlayCost, PlayKeyword},
         predicate::CardPredicate,
         zone::{ZoneSet, ZoneType},
@@ -431,7 +432,7 @@ impl<'game> Projection<'game> {
                 node
             }
         };
-        self.cost_objects(node, &payment.receipt);
+        self.cost_objects(node, &payment.receipt)?;
         for object in payment.receipt.paid_as(How::Sacrificed) {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
         }
@@ -532,6 +533,7 @@ impl<'game> Projection<'game> {
             kind,
             remaining,
             choosing_from,
+            ..
         } = component
         {
             self.ask_term = Some(AskTerm::Counters);
@@ -575,16 +577,13 @@ impl<'game> Projection<'game> {
                         }
                     }
                     CostComponent::RemoveCounters {
-                        kind,
-                        choosing_from: Some(id),
+                        choosing_from: Some(_),
                         ..
                     } => {
-                        let candidate = view
-                            .game
-                            .removable_kinds(*id, *kind)
-                            .find(|kind| *kind as usize == *mode)
+                        let candidate = CounterKind::ALL
+                            .get(*mode)
                             .ok_or_else(|| unsupported(action))?;
-                        program(&candidate)?
+                        program(candidate)?
                     }
                     _ => return Err(unsupported(action)),
                 };
@@ -744,7 +743,7 @@ impl<'game> Projection<'game> {
             activation_program(&terms, None)?,
             0,
         );
-        self.cost_objects(node, &activation.chosen);
+        self.cost_objects(node, &activation.chosen)?;
         for object in activation.sacrificed() {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
         }
@@ -825,6 +824,7 @@ impl<'game> Projection<'game> {
                 }
                 Decision::Payment(payment) => {
                     let node = self.resolving_node(&suspended.frame, decision)?;
+                    self.cost_objects(node, &payment.receipt)?;
                     self.context.push((answer(AnswerLabel::Resolving), node));
                     (node, resolution_costs(payment)?)
                 }
@@ -1544,7 +1544,8 @@ impl<'game> Projection<'game> {
                     );
                 }
                 Decision::Payment(payment) | Decision::Behold(payment) => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.cost_objects(node, &payment.receipt)?;
                     return self.resolution_payment(payment, actions);
                 }
                 Decision::ChoosePaymentX { if_paid, .. } => {
@@ -1643,10 +1644,12 @@ impl<'game> Projection<'game> {
                             self.upfront_subject(*player, *permanent, activation)?;
                             self.interrupted_payment(*player, suspended, resume.as_deref())?;
                         }
-                        SpendCompletion::Resolution(_) => {
-                            self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                        SpendCompletion::Resolution(payment) => {
+                            let node =
+                                self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                            self.cost_objects(node, &payment.receipt)?;
                         }
-                        SpendCompletion::Foretell(card) => {
+                        SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
                             let subject = self.card(game.state.object_of(*card))?;
                             self.ask_on(subject);
                         }
@@ -2271,9 +2274,22 @@ impl<'game> Projection<'game> {
                         None,
                     )),
                     Action::TurnFaceUp { object, .. } => {
-                        let cost = game.manifest_cost(*object).ok_or_else(|| unsupported(a))?;
+                        // Where two rules allow it, the first (morph) is shown.
+                        let costs = game.turn_up_mana_costs(*object);
+                        let cost = *costs.first().ok_or_else(|| unsupported(a))?;
                         Ok((
                             literal(Some(TextTerm::TurnFaceUp.word()), pips(cost)?),
+                            Some(view.card(*object)?),
+                        ))
+                    }
+                    Action::Suspend { object, .. } => {
+                        let (_, cost) = game
+                            .state
+                            .card_of(*object)
+                            .and_then(|_| game.state[*object].suspend())
+                            .ok_or_else(|| unsupported(a))?;
+                        Ok((
+                            literal(Some(TextTerm::Suspend.word()), pips(cost)?),
                             Some(view.card(*object)?),
                         ))
                     }

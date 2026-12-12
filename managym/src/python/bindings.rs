@@ -1017,6 +1017,10 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub extra_turns: u32,
     #[pyo3(get, set)]
+    pub extra_turns_begun: u32,
+    #[pyo3(get, set)]
+    pub cast_in_earlier_turn: bool,
+    #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
     pub additional_upkeep_steps: u32,
@@ -1291,6 +1295,8 @@ impl From<PlayerData> for PyPlayer {
             spells_cast: value.spells_cast,
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
+            extra_turns_begun: value.extra_turns_begun,
+            cast_in_earlier_turn: value.cast_in_earlier_turn,
             additional_combats: value.additional_combats,
             additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
@@ -1343,6 +1349,8 @@ impl From<PyPlayer> for PlayerData {
             spells_cast: value.spells_cast,
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
+            extra_turns_begun: value.extra_turns_begun,
+            cast_in_earlier_turn: value.cast_in_earlier_turn,
             additional_combats: value.additional_combats,
             additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
@@ -1733,6 +1741,16 @@ impl PyCard {
     fn set_discarded_this_turn(&mut self, value: bool) {
         self.data.discarded_this_turn = value;
     }
+
+    #[getter]
+    fn drawn_this_turn(&self) -> bool {
+        self.data.drawn_this_turn
+    }
+
+    #[setter]
+    fn set_drawn_this_turn(&mut self, value: bool) {
+        self.data.drawn_this_turn = value;
+    }
     /// The creature type an emblem was created with.
     #[getter]
     fn chosen_creature_type(&self) -> Option<String> {
@@ -1741,6 +1759,15 @@ impl PyCard {
     #[setter]
     fn set_chosen_creature_type(&mut self, value: Option<String>) {
         self.data.chosen_creature_type = value;
+    }
+    /// Effective colors when a global effect adds one (CR 613.1e).
+    #[getter]
+    fn colors(&self) -> Option<Vec<String>> {
+        self.data.colors.clone()
+    }
+    #[setter]
+    fn set_colors(&mut self, value: Option<Vec<String>>) {
+        self.data.colors = value;
     }
     /// Counters on the card off the battlefield, by kind name.
     #[getter]
@@ -1873,6 +1900,7 @@ impl PyPermanent {
     fn mana_value(&self) -> u8 {
         self.data.mana_value()
     }
+    /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
     #[getter]
     fn colors(&self) -> Option<Vec<String>> {
         self.data.colors.clone()
@@ -2777,6 +2805,10 @@ impl PyStackObject {
     #[getter]
     fn chosen_creature_type(&self) -> Option<String> {
         self.data.chosen_creature_type.clone()
+    }
+    #[getter]
+    fn colors(&self) -> Option<Vec<String>> {
+        self.data.colors.clone()
     }
     #[getter]
     fn announced_x(&self) -> Option<i32> {

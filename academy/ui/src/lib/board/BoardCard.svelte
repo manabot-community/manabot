@@ -26,9 +26,10 @@
    * toward its target and tilts a few degrees; a target of something on the
    * stack has a dashed edge in the damage colour.
    */
-  import { artUrl, loadArt } from '$lib/card-art';
-  import { cardFace, frameColors, nameRequest } from '$lib/card-faces.svelte';
+  import { cardArt, cardRef, type CardObject } from '$lib/card-art';
+  import { cardFace, frameColors } from '$lib/card-faces.svelte';
   import { badgeReading, badgesOf, chipWidth, fitBadges } from './badges';
+  import { cardTurnTerms } from './inspect';
   import ManaText from './ManaText.svelte';
   import type { StopDelta } from './beats';
   import type { CardState, PermanentState } from '$lib/types';
@@ -48,6 +49,7 @@
     bar?: 'head' | 'foot';
     permanent?: PermanentState | null;
     card?: CardState | null;
+    offered?: CardObject | null;
     offers?: PlacedOffer[];
     /** Offers may be committed now. */
     live?: boolean;
@@ -100,7 +102,7 @@
   }
 
   let {
-    connectSource = false, connectTarget = false, drop = false, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, offers = [], live = false, asked = false,
+    connectSource = false, connectTarget = false, drop = false, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, offered = null, offers = [], live = false, asked = false,
     toward = null, blocks = null, side = 'you', touched = false, beat = false, dealt = 0, stopDeltas = [], planned = null, paid = null, enchanting = null,
     count = null, piled = false, slice = null, dim = null, targeted = false, draft = null, note = null, travel = true, onactivate, onpreview,
   }: Props = $props();
@@ -119,9 +121,8 @@
   const creature = $derived(permanent ? permanent.types?.is_creature ?? permanent.power !== null : card?.types.is_creature ?? false);
   const power = $derived(permanent?.power ?? card?.power ?? null);
   const toughness = $derived(permanent?.toughness ?? card?.toughness ?? null);
-  // A known card in hand is its deck entry; anything else may share its name.
-  const of = $derived(nameRequest(card, permanent));
-  const face = $derived(cardFace(permanent?.copy_of?.name ?? name, of));
+  const object = $derived(permanent ?? card ?? offered);
+  const face = $derived(cardFace(cardRef(name, object, 'face')));
   // Type comes from the six sizes of DESIGN.md, each with its line height.
   // Battlefield names are 12 px at every size: a crowded row wraps them.
   const LINE: Record<number, number> = { 12: 16, 14: 20 };
@@ -174,19 +175,13 @@
     return `--bar: linear-gradient(90deg, ${stops.join(', ')}); ${ink}`;
   });
 
-  const url = $derived(artUrl(name, 'art', of));
-  let loaded = $state<string | null>(null);
-  $effect(() => {
-    const requested = url;
-    let active = true;
-    void loadArt(requested, name, of).then(ok => { if (active && ok) loaded = requested; });
-    return () => { active = false; };
-  });
-  const art = $derived(loaded === url ? url : null);
+  const art = $derived(cardArt(cardRef(name, object), name));
 
   const enchantingLabel = $derived(enchanting ? `enchanting ${enchanting}` : '');
+  const cardState = $derived(card ?? (offered && 'zone' in offered ? offered : null));
   const facts = $derived([
     ...badges.map(badgeReading),
+    ...(permanent ? [] : cardTurnTerms(cardState).map(term => term.toLowerCase())),
     dealt ? `dealt ${dealt} since your last move` : '',
     enchantingLabel,
     paid ? `committed to this cost: ${paid}` : '',
@@ -266,8 +261,8 @@
       {/if}
     </span>
     <span class="art" aria-hidden="true" bind:clientHeight={artHeight}>
-      <span class="picture" style:background-image={art ? `url('${art}')` : undefined}>
-        {#if !art}<span class="no-art">{face?.type_line ?? ''}</span>{/if}
+      <span class="picture" style:background-image={$art ? `url('${$art}')` : undefined}>
+        {#if !$art}<span class="no-art">{face?.type_line ?? ''}</span>{/if}
       </span>
       <span class="corner">
         {#if showCost && face?.cost}<span class="cost"><Pips cost={face.cost} size={pip} /></span>{/if}

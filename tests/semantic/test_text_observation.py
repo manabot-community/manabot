@@ -65,7 +65,7 @@ from managym.experience_projection import (
     serialize_observation,
 )
 from tests.fixtures.observation_rows import observation_arrays
-from tests.fixtures.representation import advance_to_next_turn
+from tests.fixtures.representation import advance_to_next_turn, sylvan_library_draw_root
 
 
 def test_every_native_decision_code_has_a_label() -> None:
@@ -110,11 +110,11 @@ def test_player_rule_effect_text_without_native_description(
 
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
-    """AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan Copy
-    EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm GrantStatic
-    GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
-    ModifyCounters ModifyDamage MultiplyTokens Regenerate SetChosenColor SetColors SetName
-    SetTypes StateBasedActionDoesntApply""".split()
+    """AddChosenColor AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan
+    CantPhaseIn Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
+    GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
+    ModifyCounters ModifyDamage MultiplyTokens Regenerate RemoveTypes SetChosenColor SetColors SetName
+    SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
 )
 
 
@@ -1432,6 +1432,25 @@ def test_face_down_card_text_appears_only_when_present() -> None:
     assert "face down" in line
 
 
+def test_drawn_this_turn_reaches_python_json_and_semantic_text() -> None:
+    env = sylvan_library_draw_root()
+    decision = capture_text_decision(env)
+    obs = _viewer_observation(decision)
+    hand = [card for card in obs.agent_cards if card.zone == managym.ZoneEnum.HAND]
+    [held] = [card for card in hand if not card.drawn_this_turn]
+    assert sum(card.drawn_this_turn for card in hand) == 3
+    assert (
+        sum(
+            "; drawn this turn;" in line
+            for line in decision.text.splitlines()
+            if "; zone hand;" in line
+        )
+        == 3
+    )
+    held.drawn_this_turn = True
+    assert held.drawn_this_turn
+
+
 def test_put_into_graveyard_this_turn_text_distinguishes_arrival_origin() -> None:
     env = priority_root(("Gray Ogre",), ())
     decision = capture_text_decision(env)
@@ -1933,6 +1952,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "warped": "warped",
     },
     managym.Card: {
+        "colors": "colors",
         "characteristics": "name, P/T, types, keywords, cost, ward, kicker and Rules",
         "id": "the card's alias",
         "registry_key": "[definition]",
@@ -1945,10 +1965,12 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "from_battlefield_this_turn": "put into the graveyard from the battlefield this turn",
         "put_into_graveyard_this_turn": "put into the graveyard this turn",
         "discarded_this_turn": "discarded this turn",
+        "drawn_this_turn": "drawn this turn",
         "counters": "stash counters",
         "chosen_creature_type": "chosen creature type",
     },
     managym.StackObject: {
+        "colors": "colors",
         "cast_from_graveyard": "cast from graveyard",
         "cast_with": "cast with <keyword>",
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
@@ -1995,6 +2017,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "cards_put_into_exile": "had N cards put into exile",
         "tokens_created": "created N tokens",
         "dilemmas_faced": "faced N dilemmas",
+        "permanents_returned_to_hand": "had N permanents returned to their hand",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
@@ -2045,6 +2068,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spells_cast": "cast N spells",
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
+        "extra_turns_begun": "Has begun N extra turn(s)",
+        "cast_in_earlier_turn": "Has cast a spell in an earlier turn",
         "additional_combats": "additional combat phase",
         "additional_upkeep_steps": "additional upkeep step",
         "additional_end_steps": "additional end step",
@@ -2251,6 +2276,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "keeps_red_mana": True,
         "no_maximum_hand_size": True,
         "extra_turns": 1,
+        "extra_turns_begun": 2,
+        "cast_in_earlier_turn": True,
         "spells_cast": 2,
         "turn_history": {
             "attacked": True,
@@ -2304,6 +2331,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert "Keeps unspent red mana until end of turn." in text
     assert "Has no maximum hand size for the rest of the game." in text
     assert "Will take 1 extra turn(s) after this one." in text
+    assert "Has begun 2 extra turn(s) this game." in text
+    assert "Has cast a spell in an earlier turn of this game." in text
     assert (
         "This turn: attacked; sacrificed 2 permanents; had a land enter under "
         "their control; drew 1 card; gained life 2 times; gained 5 life; had 1 "
@@ -4086,8 +4115,14 @@ def test_live_warp_route_and_exile_gate_reach_text_and_academy() -> None:
     )
 
 
-@pytest.mark.parametrize("scanship", [True, False], ids=["scanship", "tannuk"])
-def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
+@pytest.mark.parametrize(
+    "scanship, sylvan",
+    [(True, False), (True, True), (False, False)],
+    ids=["scanship", "scanship-sylvan-library", "tannuk"],
+)
+def test_eoe_hand_offers_are_private_to_the_chooser(
+    scanship: bool, sylvan: bool
+) -> None:
     from managym.academy.trace import academy_actions
     from managym.experience_projection import definition_names
     from tests.fixtures.scene_nodes import hand_counts, offer_edges, printing
@@ -4098,6 +4133,8 @@ def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
     lands = 4 if scanship else 3
     env = managym.Env(seed=23, skip_trivial=False)
     deck = {"Gray Ogre": 40, played: 1, secret: 1, land: lands}
+    if sylvan:
+        deck["Sylvan Library"] = 1
     actor = reset_to_first_main(
         env,
         managym.GameSetup(
@@ -4118,6 +4155,8 @@ def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
         env.scenario_force_card_in_hand(actor, played)
     else:
         env.scenario_force_battlefield(actor, played, ready=True)
+    if sylvan:
+        env.scenario_force_battlefield(actor, "Sylvan Library", ready=True)
     env.scenario_refresh()
 
     if scanship:
@@ -4155,6 +4194,9 @@ def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
         if wording in action.description
     ]
     expected = (secret, "Gray Ogre") if scanship else (secret,)
+    if sylvan:
+        # A drawn Ogre is now unlike the held one, so each is offered (CR 121.1).
+        expected = (*expected, "Gray Ogre")
     assert len(private) == len(expected)
     names = definition_names(env)
     assert {
@@ -4181,9 +4223,11 @@ def test_eoe_hand_offers_are_private_to_the_chooser(scanship: bool) -> None:
     known_before = [env.known_decklist(seat).known_main for seat in (actor, other)]
     assert secret not in known_before[1]
     if scanship:
-        for discarded in expected:
+        for discarded in set(expected):
             branch = env.clone_env()
-            _choose(branch, discarded)
+            offered = capture_text_decision(branch)
+            pick = next(a for a in offered.actions if discarded in a.description)
+            submit_response(branch, offered, pick.reference)
             for seat, side in ((actor, "agent"), (other, "opponent")):
                 board = decision_surface_view(branch, seat)
                 assert discarded in {card["name"] for card in board[side]["graveyard"]}
@@ -4694,7 +4738,7 @@ def test_restored_retarget_assignment_binds_viewer_frames(
             )
         assert "retarget" not in retained["projection"]["decision_context"]
         assert retained["frame_hash"] == (
-            "eb558b8d3455da8204b5a1b3824ce5ea194e106565909a60fd0ea485ac1424b9"
+            "56d726af84f1617c2778c5e820c6c12c22972a6f430eb512bc2f76601135ec71"
         )
 
         _choose(branch, "Keep P11 (Llanowar Elves)")
@@ -5439,3 +5483,17 @@ def test_monocolored_hybrid_cost_reaches_text() -> None:
     """The capture names hybrid colors; a {2/color} card failed to render."""
     env = priority_root((), ("Reigning Victor",))
     assert "{2/R}{2/W}{2/B}" in capture_text_decision(env).text
+
+
+def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
+    env = priority_root(("Deflecting Palm",), ("Mountain", "Plains", "Plains"))
+    _choose(env, "Deflecting Palm")
+    asked = _advance_quietly(
+        env, lambda d: any(a.description.startswith("Select") for a in d.actions)
+    )
+    assert render_decision(asked.capture_json).text == asked.text
+    pick = next((a for a in asked.actions if "(Mountain)" in a.description), None)
+    assert pick, [a.description for a in asked.actions]
+    submit_response(env, asked, pick.reference)
+    shielded = _advance_quietly(env, lambda d: "Effect 1:" in d.text)
+    assert "The next time Mountain would deal damage to that player" in shielded.text

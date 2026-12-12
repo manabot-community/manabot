@@ -2004,9 +2004,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {"effect": "DiscardHand", "who": "You"},
                 {
                   "effect": "DrawCards",
@@ -3248,44 +3247,41 @@
         "effects": [
           {"effect": "MillCards", "count": 2},
           {
-            "effect": "ChooseOne",
-            "options": [
-              [
-                {"effect": "Sacrifice", "what": "This"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [
-                    {
-                      "effect": "WhenYouDo",
-                      "program": [
-                        {
-                          "effect": "TargetClause",
-                          "requirement": {
-                            "spec": {
-                              "zones": ["Graveyard"],
-                              "whose": {"owned_by": "You"},
-                              "card_types_any": [
-                                "Artifact",
-                                "Battle",
-                                "Creature",
-                                "Enchantment",
-                                "Land",
-                                "Planeswalker"
-                              ]
-                            },
-                            "min": 1,
-                            "max": 1,
-                            "another": true
+            "effect": "May",
+            "effects": [
+              {"effect": "Sacrifice", "what": "This"},
+              {
+                "effect": "If",
+                "condition": "Moved",
+                "then": [
+                  {
+                    "effect": "WhenYouDo",
+                    "program": [
+                      {
+                        "effect": "TargetClause",
+                        "requirement": {
+                          "spec": {
+                            "zones": ["Graveyard"],
+                            "whose": {"owned_by": "You"},
+                            "card_types_any": [
+                              "Artifact",
+                              "Battle",
+                              "Creature",
+                              "Enchantment",
+                              "Land",
+                              "Planeswalker"
+                            ]
                           },
-                          "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ],
-              []
+                          "min": 1,
+                          "max": 1,
+                          "another": true
+                        },
+                        "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+                      }
+                    ]
+                  }
+                ]
+              }
             ]
           }
         ]
@@ -3421,13 +3417,7 @@
             "op": "Ge",
             "right": 14
           },
-          "program": [
-            {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "Transform", "what": "This"}]
-            }
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "Transform", "what": "This"}]}]
         }
       }
     ],
@@ -5423,9 +5413,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {"effect": "Move", "what": "This", "to": "Exile"},
                 {
                   "effect": "Move",
@@ -8521,22 +8510,19 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "DrawCards", "count": 1},
-                  {
-                    "effect": "If",
-                    "condition": {
-                      "if": "Compare",
-                      "left": "CardsDrawnThisWay",
-                      "op": "Ge",
-                      "right": 1
-                    },
-                    "then": [{"effect": "Discard"}]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": "CardsDrawnThisWay",
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Discard"}]
+                }
               ]
             }
           ]
@@ -8967,9 +8953,8 @@
               "player": "TargetController",
               "effects": [
                 {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [
+                  "effect": "May",
+                  "effects": [
                     {
                       "effect": "SelectCards",
                       "from": {"Zone": "Library"},
@@ -9010,24 +8995,21 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {
-                      "any_of": [{"subtype": "Bird"}, {"supertype": "basic", "card_type": "Land"}]
-                    },
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {
+                    "any_of": [{"subtype": "Bird"}, {"supertype": "basic", "card_type": "Land"}]
+                  },
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -9455,13 +9437,7 @@
             "op": "Ge",
             "right": 2
           },
-          "program": [
-            {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "Transform", "what": "This"}]
-            }
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "Transform", "what": "This"}]}]
         }
       }
     ],
@@ -14308,13 +14284,7 @@
       {
         "Triggered": {
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
-          "program": [
-            {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "Transform", "what": "This"}]
-            }
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "Transform", "what": "This"}]}]
         }
       }
     ],

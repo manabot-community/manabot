@@ -1713,14 +1713,16 @@ fn dose_of_dawnglow_blights_outside_your_own_main_phase() {
 /// Changeling Wayfinder's search is a "may": declining neither searches nor shuffles.
 #[test]
 fn changeling_wayfinder_may_decline_its_search() {
-    use crate::support::play::enter_and_settle;
+    use crate::support::play::{cast, choose_mode, pass_until, settle};
     use managym::state::zone::ZoneType;
 
     let mut s = five_color_setup(&["Changeling Wayfinder", "Forest"]);
     let library = s.zone_size(0, ZoneType::Library);
     let hand = s.zone_size(0, ZoneType::Hand);
-    enter_and_settle(&mut s, "Changeling Wayfinder");
-    // `settle` takes the decline on the optional search.
+    cast(&mut s, "Changeling Wayfinder");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
@@ -2711,7 +2713,7 @@ fn catharsis_cast_from_exile_can_be_evoked() {
     let catharsis = now(&s, catharsis);
     s.set_player_mana_pool(0, "WW");
     cast_card(&mut s, catharsis);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert!(s.game().state.players[0].mana_pool.total() == 0);
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
@@ -8019,6 +8021,38 @@ fn raiding_schemes_conspire_needs_two_creatures_sharing_a_color() {
     }
 }
 
+/// A colorless noncreature spell shares no color with anything (CR 702.78a), until
+/// Painter's Servant makes it the chosen color (CR 105.2) and the Ogre and
+/// Giant, both red, can conspire it.
+#[test]
+fn raiding_schemes_conspires_a_colorless_spell_only_once_painted() {
+    use managym::state::{mana::Color, permanent::ValueChoice};
+    for painted in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Raiding Schemes",
+            "Painter's Servant",
+            "Sol Ring",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Raiding Schemes");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        if painted {
+            let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+            s.game_mut().state.permanents[servant]
+                .as_mut()
+                .unwrap()
+                .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Red)));
+            s.game_mut().scenario_refresh_priority().unwrap();
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "1");
+        cast_card(&mut s, spell);
+        assert_eq!(asked_to_conspire(&s), painted, "painted = {painted}");
+    }
+}
+
 /// CR 702.78b: each instance is paid and triggers separately.
 #[test]
 fn raiding_schemes_two_instances_pay_and_copy_separately() {
@@ -9594,7 +9628,7 @@ fn spinerock_tyrant_copy_and_original_both_gain_wither() {
     assert!(s.choose_target(Target::Permanent(mine)));
     pay_rest(&mut s);
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     assert!(
         s.choose_target(Target::Permanent(theirs)),
         "{:?}",
@@ -10591,7 +10625,7 @@ fn spinerock_tyrant_copy_may_keep_the_target() {
     target_opponent(&mut s);
     pay_rest(&mut s);
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     resolve_everything(&mut s);
     assert_eq!(s.game().state.players[1].life, 14);
@@ -10917,12 +10951,12 @@ fn spinerock_tyrant_copies_a_countered_spell_with_wither() {
     // Counterspell has a single target too: decline that trigger, then
     // resolve the counter.
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 1);
     resolve_top(&mut s);
     let bolt = now(&s, bolt);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, theirs, CounterKind::MinusOneMinusOne), 3);

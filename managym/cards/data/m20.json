@@ -129,6 +129,70 @@
     "text_box": "Choose up to two target permanent cards in your graveyard that were put there from the battlefield this turn. Return them to the battlefield tapped."
   },
   {
+    "key": "m20.cavalier_of_dawn",
+    "scryfall_id": "f7b1919e-c0c1-4ac7-9061-a337b6fe7273",
+    "name": "Cavalier of Dawn",
+    "mana_cost": "{2}{W}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Knight"],
+    "power": 4,
+    "toughness": 6,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"card_type": "Land"}],
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Destroy", "what": "Target"},
+                {
+                  "effect": "ForPlayer",
+                  "player": "TargetController",
+                  "effects": [{"effect": "CreateToken", "token": "token.golem_3_3", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "any_of": [{"card_type": "Artifact"}, {"card_type": "Enchantment"}]
+              },
+              "to": "Hand"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, destroy up to one target nonland permanent. Its controller creates a 3/3 colorless Golem artifact creature token.\nWhen this creature dies, return target artifact or enchantment card from your graveyard to your hand."
+  },
+  {
     "key": "m20.colossus_hammer",
     "scryfall_id": "fa35b2b5-3e91-4a6c-90b1-8581b4ecaf8b",
     "name": "Colossus Hammer",
@@ -435,6 +499,46 @@
     "text_box": "Flying\nWhen this creature enters, create two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "m20.risen_reef",
+    "scryfall_id": "82389aaa-9f32-4169-a71c-1aea5af9e935",
+    "name": "Risen Reef",
+    "mana_cost": "{1}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtype": "Elemental"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 1},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+              ],
+              "if_declined": [
+                {"effect": "Move", "unrevealed": true, "what": "Unselected", "to": "Hand"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand."
+  },
+  {
     "key": "m20.spectral_sailor",
     "scryfall_id": "67483891-36d1-46f2-8b4f-b8b7bd54bdcc",
     "name": "Spectral Sailor",
@@ -482,5 +586,56 @@
       }
     ],
     "text_box": "Whenever you gain life, put a +1/+1 counter on this creature.\nAs long as you have 25 or more life, this creature has double strike. (It deals both first-strike and regular combat damage.)"
+  },
+  {
+    "key": "m20.veil_of_summer",
+    "scryfall_id": "aa686c34-1c11-469f-93c2-f9891aea521f",
+    "name": "Veil of Summer",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"if": "CastThisTurn", "who": "Opponent", "colors_any": ["Blue", "Black"]},
+        "then": [{"effect": "DrawCards", "count": 1}]
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"GrantStatic": {"static": "SpellsCantBeCountered"}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Blue"}}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Black"}}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Blue"}}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Black"}}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof from blue and from black until end of turn. (You and they can't be the targets of blue or black spells or abilities your opponents control.)"
   }
 ]

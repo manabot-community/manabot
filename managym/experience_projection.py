@@ -143,6 +143,14 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
         announced_x = card.x
         if card.face_down:
             details["face_down"] = True
+        if card.drawn_this_turn:
+            details["drawn_this_turn"] = True
+        if card.put_into_graveyard_this_turn:
+            details["put_into_graveyard_this_turn"] = True
+        if card.from_battlefield_this_turn:
+            details["from_battlefield_this_turn"] = True
+        if card.discarded_this_turn:
+            details["discarded_this_turn"] = True
         permissions = [
             _serialize_cast_permission(grant) for grant in card.cast_permissions
         ]
@@ -155,6 +163,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["counters"] = {kind: int(n) for kind, n in card.counters.items()}
         if card.chosen_creature_type:
             details["chosen_creature_type"] = card.chosen_creature_type
+        if card.colors:
+            details["colors"] = list(card.colors)
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
     if announced_x is not None:
@@ -241,6 +251,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "counters_put_this_turn": list(permanent.counters_put_this_turn) or None,
         "attached_to": permanent.attached_to,
         "chosen": permanent.chosen,
+        "colors": permanent.colors,
         "creature_types": permanent.creature_types,
         "is_granted_land": bool(permanent.is_granted_land) or None,
         "blocked": bool(permanent.blocked) or None,
@@ -308,6 +319,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "cards_put_into_exile": history.cards_put_into_exile,
         "tokens_created": history.tokens_created,
         "dilemmas_faced": history.dilemmas_faced,
+        "permanents_returned_to_hand": history.permanents_returned_to_hand,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
@@ -522,6 +534,16 @@ def _serialize_player(
         ),
         **({"extra_turns": player.extra_turns} if player.extra_turns else {}),
         **(
+            {"extra_turns_begun": player.extra_turns_begun}
+            if player.extra_turns_begun
+            else {}
+        ),
+        **(
+            {"cast_in_earlier_turn": True}
+            if player.cast_in_earlier_turn
+            else {}
+        ),
+        **(
             {"additional_combats": player.additional_combats}
             if player.additional_combats
             else {}
@@ -663,22 +685,51 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     observation = env._decision_board(viewer)
     data = serialize_observation(observation, include_details=True)
     details = json.loads(env.permanent_details_json(viewer))
-    for side in ("agent", "opponent"):
-        for permanent in data[side]["battlefield"]:
+    definitions = env.content_pack_manifest()["definitions"]
+    keys = {row["card_def_id"]: row["key"] for row in definitions if row["key"]}
+    for side, permanents in (
+        ("agent", observation.agent_permanents),
+        ("opponent", observation.opponent_permanents),
+    ):
+        for permanent, observed in zip(
+            data[side]["battlefield"], permanents, strict=True
+        ):
             permanent.update(details[str(permanent["id"])])
+            if not observed.face_down and (key := keys.get(observed.registry_key)):
+                permanent["definition_key"] = key
     data["player_controls"] = json.loads(env.player_controls_json())
     data["schedule"] = json.loads(env.public_schedule_json())
     context = json.loads(env.decision_context_json(viewer))
     if context is not None:
         data["decision_context"] = context
-    names = definition_names(env)
+    names = {row["card_def_id"]: row["registry_name"] for row in definitions}
     data["stack_objects"] = stack_entries(env, observation, names)
     visible = _definitions_known_to_viewer(observation)
     visible.update(observation.opponent.main_counts or {})
     visible.update(observation.opponent.sideboard_counts or {})
     data["definition_names"] = {str(key): names[key] for key in visible if key in names}
     redact_observation(data)
+    for side in ("agent", "opponent"):
+        for zone in ("hand", "graveyard", "exile", "command", "stack", "inspected"):
+            _attach_card_definition_keys(data[side].get(zone, []), keys)
     return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
+
+
+def _attach_card_definition_keys(
+    cards: list[dict[str, Any]], keys: dict[int, str]
+) -> list[dict[str, Any]]:
+    for card in cards:
+        if not card.get("face_down") and (key := keys.get(card["registry_key"])):
+            card["definition_key"] = key
+    return cards
+
+
+def seat_hand_view(env: managym.Env, seat: int) -> list[dict[str, Any]]:
+    """`seat`'s face-up hand rows with catalog `definition_key` attached."""
+    definitions = env.content_pack_manifest()["definitions"]
+    keys = {row["card_def_id"]: row["key"] for row in definitions if row["key"]}
+    hand = serialize_observation(env.observation_for_player(seat))["agent"]["hand"]
+    return _attach_card_definition_keys(hand, keys)
 
 
 def stack_entries(
@@ -728,6 +779,7 @@ def stack_entries(
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",
             "cast_with": entry.cast_with,
             "chosen_creature_type": entry.chosen_creature_type,
+            "colors": list(entry.colors) if entry.colors else None,
         }
         for entry in entries
     ]

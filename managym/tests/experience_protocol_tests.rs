@@ -95,6 +95,20 @@ fn curated_asset_pack_reference_round_trips_through_rust_authority_types() {
 }
 
 #[test]
+fn presentation_catalog_labels_round_trip_through_rust_authority_types() {
+    let mut source: serde_json::Value = serde_json::from_str(FIXTURE).expect("fixture JSON");
+    source["recovery"]["presentation_tail"][0]["labels"] = serde_json::json!({
+        "objects": {"31:0": "Lightning Bolt"},
+        "object_keys": {"31:0": "lea.lightning_bolt"},
+        "stacks": {"4001": "Lightning Bolt"},
+        "stack_keys": {"4001": "lea.lightning_bolt"},
+    });
+    let bundle: ProtocolV1ConformanceBundle =
+        serde_json::from_value(source.clone()).expect("catalog labels conform");
+    assert_eq!(serde_json::to_value(bundle).unwrap(), source);
+}
+
+#[test]
 fn unsupported_protocol_versions_fail_at_the_rust_boundary() {
     let invalid = FIXTURE.replacen("\"protocol\": 1", "\"protocol\": 2", 1);
     let error = serde_json::from_str::<ProtocolV1ConformanceBundle>(&invalid)
@@ -170,6 +184,7 @@ fn permanent_details_round_trip_alongside_historical_permanents() {
         to_value(from_value::<LegacyPermanentView>(row.clone()).unwrap()).unwrap()
     };
     assert_eq!(round_trip(&row), row);
+    row["definition_key"] = json!("tla.platypus_bear");
     row["attacks_despite_defender"] = json!(true);
     row["restrictions"] = json!([{"kind": "cant_block"}]);
     row["keyword_grants"] = json!({"menace": {"source": "Sokka"}});
@@ -177,8 +192,71 @@ fn permanent_details_round_trip_alongside_historical_permanents() {
     row["remaining_activated_abilities"] =
         json!([{"label": "{T}: Add {R}", "granted": true, "source": "Magus of the Moon"}]);
     assert_eq!(round_trip(&row), row);
+    for colors in [json!(["Blue", "Red"]), json!([])] {
+        row["colors"] = colors;
+        assert_eq!(round_trip(&row), row);
+    }
     row["unknown_detail"] = json!(true);
     assert!(from_value::<LegacyPermanentView>(row).is_err());
+}
+
+fn forest_card() -> serde_json::Value {
+    serde_json::json!({
+        "id": 8, "registry_key": 3, "name": "Forest", "zone": "HAND",
+        "owner_id": 1, "power": 0, "toughness": 0, "mana_value": 0,
+        "types": {
+            "is_land": true, "is_creature": false, "is_spell": false,
+            "is_artifact": false, "is_enchantment": false, "is_planeswalker": false,
+            "is_battle": false,
+        },
+    })
+}
+
+#[test]
+fn card_definition_key_round_trips_when_present() {
+    use managym::experience::LegacyCardView;
+    use serde_json::{from_value, json, to_value};
+
+    let mut row = forest_card();
+    let round_trip = |row: &serde_json::Value| {
+        to_value(from_value::<LegacyCardView>(row.clone()).unwrap()).unwrap()
+    };
+    assert_eq!(round_trip(&row), row);
+    row["definition_key"] = json!("lands.forest");
+    assert_eq!(round_trip(&row), row);
+}
+
+#[test]
+fn graveyard_arrival_flags_round_trip_and_omit_false() {
+    use managym::experience::LegacyCardView;
+    use serde_json::{from_value, json, to_value};
+
+    let mut card = forest_card();
+    card["zone"] = json!("GRAVEYARD");
+    let round_trip = |row: &serde_json::Value| {
+        to_value(from_value::<LegacyCardView>(row.clone()).unwrap()).unwrap()
+    };
+    let flags = [
+        "put_into_graveyard_this_turn",
+        "from_battlefield_this_turn",
+        "discarded_this_turn",
+    ];
+    let legacy = card.clone();
+    for flag in flags {
+        card[flag] = json!(false);
+    }
+    assert_eq!(round_trip(&card), legacy);
+
+    card = legacy;
+    card[flags[0]] = json!(true);
+    assert_eq!(round_trip(&card), card);
+    for flag in &flags[1..] {
+        let mut with_origin = card.clone();
+        with_origin[*flag] = json!(true);
+        assert_eq!(round_trip(&with_origin), with_origin);
+    }
+    card["unknown_arrival"] = json!(true);
+    assert!(from_value::<LegacyCardView>(card).is_err());
 }
 
 #[test]

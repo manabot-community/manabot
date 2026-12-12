@@ -60,6 +60,7 @@ RESOLVING_STAGES = frozenset(
         "order_library_bottom",
         "order_library_top",
         "order_spell_copies",
+        "choose_damage_source",
         "as_enters_exile",
         "as_enters_sacrifice",
         "entry_choice",
@@ -72,6 +73,7 @@ RESOLVING_STAGES = frozenset(
         "name_card",
         "choose_creature_type",
         "resolution_mode",
+        "optional_effect",
         "discard",
         "select_cards",
         "revealed_hand",
@@ -736,6 +738,7 @@ class Recording:
         labels: dict[str, dict[str, str]] = {"objects": {}, "players": {}, "stacks": {}}
         if event.labels is not None:
             return {
+                **event.labels.model_dump(mode="json"),
                 "objects": dict(event.labels.objects),
                 "players": {"0": "Seat 1", "1": "Seat 2"},
                 "stacks": dict(event.labels.stacks),

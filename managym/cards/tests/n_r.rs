@@ -10,6 +10,8 @@ mod nec;
 mod nem;
 #[path = "cards/neo.rs"]
 mod neo;
+#[path = "cards/nph.rs"]
+mod nph;
 #[path = "cards/ody.rs"]
 mod ody;
 #[path = "cards/ogw.rs"]
@@ -20,18 +22,24 @@ mod one;
 mod ons;
 #[path = "cards/ori.rs"]
 mod ori;
+#[path = "cards/otj.rs"]
+mod otj;
 #[path = "cards/p02.rs"]
 mod p02;
 #[path = "cards/pcy.rs"]
 mod pcy;
 #[path = "cards/pjou.rs"]
 mod pjou;
+#[path = "cards/plc.rs"]
+mod plc;
 #[path = "cards/pls.rs"]
 mod pls;
 #[path = "cards/pm13.rs"]
 mod pm13;
 #[path = "cards/pm15.rs"]
 mod pm15;
+#[path = "cards/pmor.rs"]
+mod pmor;
 #[path = "cards/por.rs"]
 mod por;
 #[path = "cards/prtr.rs"]

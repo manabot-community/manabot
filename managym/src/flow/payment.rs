@@ -214,11 +214,8 @@ pub enum CostComponent {
         tapped: ObjectId,
         options: Vec<TapPayment>,
     },
-    /// Remove `remaining` more counters from among the objects `from`
-    /// names, one at a time (CR 602.2b): of `kind`, or of any kinds when
-    /// `None` (Quilled Greatwurm). Each removal commits at once.
-    /// `choosing_from` is the object just chosen while its payer names which
-    /// of its several kinds to remove.
+    /// Reserve `remaining` counters from the objects `from` names. If
+    /// `kind` is absent, the payer can choose any kind.
     RemoveCounters {
         from: ObjectSelector,
         kind: Option<CounterKind>,
@@ -453,7 +450,8 @@ impl CostComponent {
             | PaymentCost::SacrificeX(_)
             | PaymentCost::SacrificeManaValueX(_)
             | PaymentCost::TapX(_)
-            | PaymentCost::ExileFromGraveyardX { .. } => Vec::new(),
+            | PaymentCost::ExileFromGraveyardX { .. }
+            | PaymentCost::DiscardX => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::ExileFromHand(predicate) => {
                 vec![Self::ExileFromHand(predicate.clone())]
@@ -1420,7 +1418,7 @@ impl Game {
     ) -> Vec<ObjectId> {
         match component {
             CostComponent::Sacrifice(cost, toward) | CostComponent::ReturnToHand(cost, toward) => {
-                let sneak = self.is_sneak_return(component, source);
+                let sneak = self.returns_unblocked_attacker(component, source);
                 let how = component.object_cost_how();
                 self.cost_candidates(player, how, &cost.predicate, Asker::Frame(frame))
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
@@ -1445,7 +1443,11 @@ impl Game {
             CostComponent::RemoveCounters { from, kind, .. } => self
                 .select(from, frame)
                 .into_iter()
-                .filter(|&object| self.removable_kinds(object, *kind).next().is_some())
+                .filter(|&object| {
+                    self.removable_kinds(object, *kind, receipt)
+                        .next()
+                        .is_some()
+                })
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
             CostComponent::ExileFromGraveyard { predicate, .. }
@@ -1526,20 +1528,20 @@ impl Game {
         parts: impl IntoIterator<Item = impl Borrow<CostComponent>>,
         reserved: Option<ObjectId>,
     ) -> bool {
-        let mut parts = parts
+        let parts: smallvec::SmallVec<[_; 4]> = parts
             .into_iter()
             .filter(|part| {
                 let part = part.borrow();
                 !matches!(part, CostComponent::Mana { .. }) && !part.is_tapped_return()
             })
-            .peekable();
-        if parts.peek().is_none() {
+            .collect();
+        if parts.is_empty() {
             return true;
         }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
         let mut sacrifices = Vec::new();
-        let each = parts.all(|part| match part.borrow() {
+        let each = parts.iter().all(|part| match part.borrow() {
             CostComponent::Discard => self.discard_candidates(player, reserved).next().is_some(),
             CostComponent::DiscardMatching(predicate) => {
                 self.discard_candidates(player, reserved).any(|candidate| {
@@ -1561,12 +1563,14 @@ impl Game {
                         .collect();
                     sacrifices.extend(std::iter::repeat_n(candidates, cost.count));
                 }
-                self.can_pay_component(player, Some(source), &frame, part, &receipt)
+                matches!(part, CostComponent::RemoveCounters { .. })
+                    || self.can_pay_component(player, Some(source), &frame, part, &receipt)
             }
         });
         // CR 701.21a: a permanent is sacrificed once, so two sacrifice costs
         // need different permanents.
         each && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
+            && self.counter_costs_payable(&parts, &frame, &receipt, None)
     }
 
     /// Record one legal object payment and return whether this completes
@@ -1599,26 +1603,6 @@ impl Game {
                 receipt.contribute(object, How::Tapped, *toward);
                 cost.count -= 1;
                 cost.count == 0
-            }
-            CostComponent::RemoveCounters {
-                kind,
-                remaining,
-                choosing_from,
-                ..
-            } => {
-                let kind = match *kind {
-                    Some(kind) => kind,
-                    None => {
-                        let mut kinds = self.removable_kinds(object, None);
-                        let first = kinds.next().expect("legal object has a removable counter");
-                        if kinds.next().is_some() {
-                            *choosing_from = Some(object);
-                            return false;
-                        }
-                        first
-                    }
-                };
-                self.remove_cost_counter(object, kind, remaining)
             }
             CostComponent::Exile { .. } => {
                 let Some(exiled) = self
@@ -1752,18 +1736,8 @@ impl Game {
                     .count()
                     == cost.count
             }
-            CostComponent::RemoveCounters {
-                from,
-                kind,
-                remaining,
-                ..
-            } => {
-                self.select(from, frame)
-                    .into_iter()
-                    .flat_map(|object| self.removable_counters(object, *kind))
-                    .map(|(_, count)| u64::from(count.unsigned_abs()))
-                    .sum::<u64>()
-                    >= u64::from(*remaining)
+            CostComponent::RemoveCounters { .. } => {
+                self.counter_costs_payable(std::slice::from_ref(component), frame, receipt, None)
             }
             CostComponent::ExileFromGraveyard { remaining, .. } => {
                 self.cost_objects(player, source, frame, component, receipt)
@@ -1882,7 +1856,16 @@ impl Game {
         {
             return Vec::new();
         }
-        self.cost_objects(payment.player, source, &frame, component, &payment.receipt)
+        let mut objects =
+            self.cost_objects(payment.player, source, &frame, component, &payment.receipt);
+        if matches!(component, CostComponent::RemoveCounters { .. }) {
+            objects.retain(|&object| {
+                !self
+                    .counter_choices(&payment.owed, &frame, &payment.receipt, object)
+                    .is_empty()
+            });
+        }
+        objects
     }
 
     /// Whether `payment` can finish after choosing `branch` of its front
@@ -1945,12 +1928,19 @@ impl Game {
         if payment.waterbend || payment.waterbends() {
             self.record_bending(payment.player, crate::flow::turn::Bending::Water);
         }
-        let cost_events: Vec<_> = payment
-            .receipt
-            .paid_as(How::Sacrificed)
-            .map(|target| ProposedEvent::Sacrifice { target })
-            .chain(self.returned_permanent_moves(&payment.receipt))
-            .chain(self.blight_counter_events(payment.player, &payment.receipt))
+        let counters = self.removed_counter_events(payment.player, &payment.receipt);
+        debug_assert!(counters.is_ok());
+        let cost_events: Vec<_> = counters
+            .unwrap_or_default()
+            .into_iter()
+            .chain(
+                payment
+                    .receipt
+                    .paid_as(How::Sacrificed)
+                    .map(|target| ProposedEvent::Sacrifice { target })
+                    .chain(self.returned_permanent_moves(&payment.receipt))
+                    .chain(self.blight_counter_events(payment.player, &payment.receipt)),
+            )
             .collect();
         if !payment.if_paid.is_empty() {
             // A permanent tapped only to help pay mana is not an object the
@@ -1997,12 +1987,15 @@ impl Game {
         let sneak = payment
             .owed
             .first()
-            .is_some_and(|component| self.is_sneak_return(component, source));
+            .is_some_and(|component| self.returns_unblocked_attacker(component, source));
         let excluded = match payment.operation {
             Operation::Activation {
                 source: ActivationSource::Permanent(id),
                 ..
             } if cost.another => Some(id),
+            Operation::Spell { object, cast, .. } if toward == Toward::BeamMeUp => {
+                self.granted_beam_source(object, cast)
+            }
             _ => None,
         };
         self.cost_candidates(player, how, &cost.predicate, Asker::if_present(source))
@@ -2012,17 +2005,42 @@ impl Game {
             .filter(move |&id| self.can_pay_toward(id, toward))
     }
 
+    /// A granted beam me up never returns the permanent that grants it
+    /// ("can't be beamed up to cast a spell this way").
+    pub(super) fn granted_beam_source(
+        &self,
+        spell: ObjectId,
+        cast: super::game::CastChoices,
+    ) -> Option<PermanentId> {
+        let granted = self.cast_play_permission(spell, cast).is_some_and(|play| {
+            play.terms().cost == crate::state::permission::PlayCost::GrantedBeamMeUp
+        });
+        match cast.route {
+            Some(super::cast_permission::PlayRoute::Static { source, .. }) if granted => {
+                self.state.permanent_of(source)
+            }
+            _ => None,
+        }
+    }
+
     /// CR 702.196b: a permanent that can't be beamed up can't be returned to
     /// pay a beam me up cost. Every other payment accepts it.
     pub(super) fn can_pay_toward(&self, permanent: PermanentId, toward: Toward) -> bool {
         toward != Toward::BeamMeUp || !self.has_restriction(permanent, Restriction::CantBeBeamedUp)
     }
 
-    fn is_sneak_return(&self, component: &CostComponent, source: Option<ObjectId>) -> bool {
-        matches!(
-            component,
-            CostComponent::ReturnToHand(_, Toward::Alternative)
-        ) && source.is_some_and(|spell| self.is_sneak_cast(spell))
+    fn returns_unblocked_attacker(
+        &self,
+        component: &CostComponent,
+        source: Option<ObjectId>,
+    ) -> bool {
+        match component {
+            CostComponent::ReturnToHand(_, Toward::Ninjutsu) => true,
+            CostComponent::ReturnToHand(_, Toward::Alternative) => {
+                source.is_some_and(|spell| self.is_sneak_cast(spell))
+            }
+            _ => false,
+        }
     }
 
     /// Whether the spell on the stack was cast with its sneak cost, not
@@ -2323,71 +2341,215 @@ impl Game {
         }
     }
 
-    /// Only positive counts are stored, in CounterKind order.
-    fn removable_counters(
-        &self,
+    fn removable_counters<'a>(
+        &'a self,
         object: ObjectId,
         kind: Option<CounterKind>,
-    ) -> impl Iterator<Item = (CounterKind, i32)> + '_ {
+        receipt: &'a PaymentReceipt,
+    ) -> impl Iterator<Item = (CounterKind, i32)> + 'a {
         self.state
             .permanent_of(object)
             .and_then(|id| self.state.permanents[id].as_ref())
             .into_iter()
             .flat_map(|permanent| permanent.counters.iter())
             .filter(move |(present, _)| kind.is_none_or(|kind| kind == *present))
+            .filter_map(move |(kind, count)| {
+                let free = count - receipt.removed_counters(object, kind);
+                (free > 0).then_some((kind, free))
+            })
     }
 
-    /// Pay one counter and report whether it completes this component.
-    fn remove_cost_counter(
-        &mut self,
+    pub(crate) fn removable_kinds<'a>(
+        &'a self,
+        object: ObjectId,
+        kind: Option<CounterKind>,
+        receipt: &'a PaymentReceipt,
+    ) -> impl Iterator<Item = CounterKind> + 'a {
+        self.removable_counters(object, kind, receipt)
+            .map(|(kind, _)| kind)
+    }
+
+    /// Check that all remaining counter costs can use distinct counters.
+    fn counter_costs_payable(
+        &self,
+        parts: &[impl Borrow<CostComponent>],
+        frame: &EffectFrame,
+        receipt: &PaymentReceipt,
+        picked: Option<(ObjectId, CounterKind)>,
+    ) -> bool {
+        let demands: smallvec::SmallVec<[_; 2]> = parts
+            .iter()
+            .filter_map(|part| match part.borrow() {
+                CostComponent::RemoveCounters {
+                    from,
+                    kind,
+                    remaining,
+                    ..
+                } => Some((from, *kind, usize::from(*remaining))),
+                _ => None,
+            })
+            .collect();
+        let total: usize = demands.iter().map(|(_, _, count)| count).sum();
+        let source = frame.source_ref();
+        let available = |object, kind| {
+            self.removable_counters(object, kind, receipt)
+                .filter_map(move |(kind, count)| {
+                    let fixed: i32 = if Some(object) == source {
+                        parts
+                            .iter()
+                            .filter_map(|part| match part.borrow() {
+                                CostComponent::RemoveSourceCounters(owed, amount)
+                                    if *owed == kind =>
+                                {
+                                    Some(*amount)
+                                }
+                                _ => None,
+                            })
+                            .sum()
+                    } else {
+                        0
+                    };
+                    let free = count - fixed;
+                    if picked == Some((object, kind)) && free <= 0 {
+                        return None;
+                    }
+                    Some((
+                        kind,
+                        (free - i32::from(picked == Some((object, kind)))).max(0) as usize,
+                    ))
+                })
+        };
+        if let Some((object, kind)) = picked {
+            if available(object, Some(kind)).next().is_none() {
+                return false;
+            }
+        }
+        let mut slots = Vec::new();
+        for (index, (from, kind, count)) in demands.iter().enumerate() {
+            let count = count - usize::from(index == 0 && picked.is_some());
+            if count == 0 {
+                continue;
+            }
+            let objects = self.select(from, frame);
+            if demands.len() == 1 {
+                return objects
+                    .into_iter()
+                    .flat_map(|object| available(object, *kind))
+                    .map(|(_, free)| free)
+                    .sum::<usize>()
+                    >= count;
+            }
+            let candidates: Vec<_> = objects
+                .into_iter()
+                .flat_map(|object| {
+                    available(object, *kind).flat_map(move |(kind, free)| {
+                        (0..free.min(total)).map(move |unit| (object, kind, unit))
+                    })
+                })
+                .collect();
+            if candidates.len() < count {
+                return false;
+            }
+            slots.extend(std::iter::repeat_n(candidates, count));
+        }
+        every_slot_fills(&slots)
+    }
+
+    fn counter_choices(
+        &self,
+        parts: &[CostComponent],
+        frame: &EffectFrame,
+        receipt: &PaymentReceipt,
+        object: ObjectId,
+    ) -> Vec<CounterKind> {
+        let Some(CostComponent::RemoveCounters { kind, .. }) = parts.first() else {
+            return Vec::new();
+        };
+        let kinds = self.removable_kinds(object, *kind, receipt);
+        if !parts[1..].iter().any(|part| {
+            matches!(
+                part,
+                CostComponent::RemoveCounters { .. } | CostComponent::RemoveSourceCounters(..)
+            )
+        }) {
+            return kinds.collect();
+        }
+        kinds
+            .filter(|&kind| self.counter_costs_payable(parts, frame, receipt, Some((object, kind))))
+            .collect()
+    }
+
+    pub(crate) fn announced_counter_choices(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        object: ObjectId,
+    ) -> Vec<CounterKind> {
+        let source = self.payment_source_object(&payment.operation);
+        self.counter_choices(
+            &payment.owed,
+            &self.cost_frame(player, source),
+            &payment.receipt,
+            object,
+        )
+    }
+
+    pub(crate) fn resolution_counter_choices(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+        object: ObjectId,
+    ) -> Vec<CounterKind> {
+        let (_, frame) = self.resolution_payment_frame(payment, resolving);
+        self.counter_choices(&payment.owed, &frame, &payment.receipt, object)
+    }
+
+    /// Record one legal counter choice and report whether the component is finished.
+    pub(super) fn reserve_cost_counter(
+        component: &mut CostComponent,
+        receipt: &mut PaymentReceipt,
         object: ObjectId,
         kind: CounterKind,
-        remaining: &mut u16,
     ) -> bool {
-        self.remove_counters_up_to(object, kind, 1);
+        let CostComponent::RemoveCounters {
+            remaining,
+            choosing_from,
+            ..
+        } = component
+        else {
+            unreachable!("counter choice requires a counter cost");
+        };
+        *choosing_from = None;
+        receipt.contribute(object, How::CounterRemoved(kind), Toward::Printed);
         *remaining -= 1;
         *remaining == 0
     }
 
-    /// Name the kind of counter to remove from the object just chosen for
-    /// a counter-removal cost; `mode` is the kind's `CounterKind` index.
+    /// Name the kind of counter to reserve from the object just chosen.
     pub(crate) fn remove_counter_kind_action(
         &mut self,
         player: PlayerId,
         mode: usize,
     ) -> Result<(), AgentError> {
         let mut payment = self.pending_payment(player)?.clone();
-        let CostComponent::RemoveCounters {
-            kind,
-            remaining,
-            choosing_from,
+        let Some(CostComponent::RemoveCounters {
+            choosing_from: Some(object),
             ..
-        } = &mut payment.owed[0]
+        }) = payment.owed.first()
         else {
             return Err(AgentError("no counter kind is being chosen".into()));
         };
-        let object = choosing_from
-            .take()
-            .ok_or_else(|| AgentError("no counter kind is being chosen".into()))?;
+        let object = *object;
         let kind = self
-            .removable_kinds(object, *kind)
+            .announced_counter_choices(player, &payment, object)
+            .into_iter()
             .find(|kind| *kind as usize == mode)
-            .ok_or_else(|| AgentError("that creature has no counter of this kind".into()))?;
+            .ok_or_else(|| AgentError("that counter cannot pay this cost".into()))?;
         self.pending_choice = None;
-        if self.remove_cost_counter(object, kind, remaining) {
+        if Self::reserve_cost_counter(&mut payment.owed[0], &mut payment.receipt, object, kind) {
             payment.owed.remove(0);
         }
         self.advance_payment(player, payment)
-    }
-
-    /// The kinds of counter on `object` a removal of `kind` (any kind when
-    /// `None`) may take, in `CounterKind` order.
-    pub(crate) fn removable_kinds(
-        &self,
-        object: ObjectId,
-        kind: Option<CounterKind>,
-    ) -> impl Iterator<Item = CounterKind> + '_ {
-        self.removable_counters(object, kind).map(|(kind, _)| kind)
     }
 
     /// Price a cast with the supplied targets, or with none for a preview.
@@ -2478,7 +2640,13 @@ impl Game {
                     .costs
                     .iter()
                     .filter(|cost| !ActivatedAbilityDefinition::pays_at_named_step(cost))
-                    .flat_map(CostComponent::resolving)
+                    .flat_map(|cost| {
+                        if ability.ninjutsu {
+                            CostComponent::resolving_toward(cost, Toward::Ninjutsu)
+                        } else {
+                            CostComponent::resolving(cost)
+                        }
+                    })
                 {
                     match component {
                         CostComponent::Mana { cost: extra, .. } => cost = cost.plus(&extra),
@@ -2688,31 +2856,37 @@ impl Game {
     /// While a decision is suspended it is the receipt of the innermost
     /// payment in that decision's caller chain; a spend choice adds the
     /// units it has already spent. Otherwise it is the announced payment's.
-    pub(crate) fn pending_receipt(&self) -> Option<PaymentReceipt> {
-        fn receipt_of(caller: ResolutionRef<'_>) -> Option<PaymentReceipt> {
+    /// The boolean reports whether chosen costs still await commitment.
+    pub(crate) fn pending_receipt(&self) -> Option<(PaymentReceipt, bool)> {
+        fn receipt_of(caller: ResolutionRef<'_>) -> Option<(PaymentReceipt, bool)> {
             let ResolutionRef::Decision(decision) = caller else {
                 return None;
             };
             match decision {
                 Decision::Payment(PaymentProgress { receipt, .. })
-                | Decision::Behold(PaymentProgress { receipt, .. }) => Some(receipt.clone()),
-                Decision::ManaUpfront { activation, .. } => Some(activation.chosen.clone()),
+                | Decision::Behold(PaymentProgress { receipt, .. }) => {
+                    Some((receipt.clone(), true))
+                }
+                Decision::ManaUpfront { activation, .. } => Some((activation.chosen.clone(), true)),
                 Decision::ManaSpend {
                     completion, spent, ..
                 } => {
-                    let mut receipt = match completion.as_ref() {
-                        SpendCompletion::Announced(Payment { receipt, .. })
-                        | SpendCompletion::Resolution(PaymentProgress { receipt, .. }) => {
-                            receipt.clone()
-                        }
+                    let (mut receipt, pending) = match completion.as_ref() {
+                        SpendCompletion::Announced(payment) => (
+                            payment.receipt.clone(),
+                            payment.stage != CostStage::ChosenCostsMade,
+                        ),
+                        SpendCompletion::Resolution(payment) => (payment.receipt.clone(), true),
                         SpendCompletion::Upfront(upfront) => match upfront.as_ref() {
-                            Decision::ManaUpfront { activation, .. } => activation.chosen.clone(),
+                            Decision::ManaUpfront { activation, .. } => {
+                                (activation.chosen.clone(), true)
+                            }
                             _ => return None,
                         },
-                        SpendCompletion::Foretell(_) => return None,
+                        SpendCompletion::Foretell(_) | SpendCompletion::Suspend(_) => return None,
                     };
                     receipt.record_mana(spent.mana().iter().cloned());
-                    Some(receipt)
+                    Some((receipt, pending))
                 }
                 _ => None,
             }
@@ -2728,7 +2902,10 @@ impl Game {
                     .find_map(receipt_of)
             })
             .or_else(|| match &self.pending_choice {
-                Some(PendingChoice::Pay { payment, .. }) => Some(payment.receipt.clone()),
+                Some(PendingChoice::Pay { payment, .. }) => Some((
+                    payment.receipt.clone(),
+                    payment.stage != CostStage::ChosenCostsMade,
+                )),
                 _ => None,
             })
     }
@@ -2923,10 +3100,6 @@ impl Game {
             }
             component @ (CostComponent::Sacrifice(..)
             | CostComponent::ReturnToHand(..)
-            | CostComponent::RemoveCounters {
-                choosing_from: None,
-                ..
-            }
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
@@ -2958,12 +3131,26 @@ impl Game {
                 // CR 702.190b: the returned attacker's defender is the one
                 // the sneak spell enters attacking; it leaves combat on return.
                 let source = self.payment_source_object(&payment.operation);
-                if let Some(spell) = source.filter(|_| self.is_sneak_return(&component, source)) {
+                if let Some(spell) = source.filter(|_| {
+                    matches!(
+                        component,
+                        CostComponent::ReturnToHand(_, Toward::Alternative)
+                    ) && self.returns_unblocked_attacker(&component, source)
+                }) {
                     let defender = self
                         .state
                         .permanent_of(object)
                         .and_then(|id| self.state.combat.as_ref()?.defender(id));
                     self.announced_spell_mut(spell)?.sneak_defender = defender;
+                }
+                if matches!(component, CostComponent::ReturnToHand(_, Toward::Ninjutsu)) {
+                    // CR 702.49a: the ability puts its source onto the
+                    // battlefield attacking the returned creature's defender.
+                    let defender = self
+                        .state
+                        .permanent_of(object)
+                        .and_then(|id| self.state.combat.as_ref()?.defender(id));
+                    payment.receipt.attack_target_returned(defender);
                 }
                 // Like a sacrifice, a permanent chosen for exile leaves only
                 // once mana abilities are done, so it may tap for this cost
@@ -3083,6 +3270,33 @@ impl Game {
                     min_symbols,
                     symbols: symbols.saturating_add(gained),
                 };
+            }
+            component @ CostComponent::RemoveCounters {
+                choosing_from: None,
+                ..
+            } => {
+                if !self
+                    .announced_cost_objects(player, &payment, &component)
+                    .contains(&object)
+                {
+                    return Err(AgentError("object cannot pay this counter cost".into()));
+                }
+                let kinds = self.announced_counter_choices(player, &payment, object);
+                self.pending_choice = None;
+                if let [kind] = kinds.as_slice() {
+                    if Self::reserve_cost_counter(
+                        &mut payment.owed[0],
+                        &mut payment.receipt,
+                        object,
+                        *kind,
+                    ) {
+                        payment.owed.remove(0);
+                    }
+                } else if let CostComponent::RemoveCounters { choosing_from, .. } =
+                    &mut payment.owed[0]
+                {
+                    *choosing_from = Some(object);
+                }
             }
             CostComponent::RemoveCounters { .. } => {
                 return Err(AgentError("choose which counter to remove".into()));
@@ -3298,8 +3512,9 @@ impl Game {
         delve: Option<ObjectId>,
     ) -> Result<(), AgentError> {
         let events = self.chosen_card_events(player, &payment)?;
+        let counters = self.announced_counter_events(player, &payment)?;
         self.commit_announced_taps(&payment)?;
-        let batch = self.announced_cost_batch(&payment.receipt, events);
+        let batch = self.announced_cost_batch(&payment.receipt, counters, events);
         payment.stage = CostStage::ChosenCostsMade;
         self.run_payment_frame(EffectFrame {
             batch: Some(batch),
@@ -3382,6 +3597,43 @@ impl Game {
             })
     }
 
+    fn removed_counter_events(
+        &self,
+        player: PlayerId,
+        receipt: &PaymentReceipt,
+    ) -> Result<Vec<ProposedEvent>, AgentError> {
+        let mut removals: Vec<(ObjectId, CounterKind, i32)> = Vec::new();
+        for paid in receipt.contributions() {
+            if let How::CounterRemoved(kind) = paid.how {
+                match removals
+                    .iter_mut()
+                    .find(|(object, existing, _)| *object == paid.object && *existing == kind)
+                {
+                    Some((_, _, count)) => *count += 1,
+                    None => removals.push((paid.object, kind, 1)),
+                }
+            }
+        }
+        removals
+            .into_iter()
+            .map(|(target, kind, count)| {
+                if !self
+                    .removable_counters(target, Some(kind), PaymentReceipt::none())
+                    .any(|(_, available)| available >= count)
+                {
+                    return Err(AgentError("cannot pay counter cost".into()));
+                }
+                Ok(ProposedEvent::CounterChange {
+                    provenance: CounterProvenance::new(EventCause::Cost),
+                    target,
+                    kind,
+                    delta: -count,
+                    by: Some(player),
+                })
+            })
+            .collect()
+    }
+
     fn returned_permanent_moves<'a>(
         &'a self,
         receipt: &'a PaymentReceipt,
@@ -3462,6 +3714,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         // Read before the source's own costs join the receipt.
         let mut chosen = self.chosen_card_events(player, &payment)?;
+        let mut counters = self.announced_counter_events(player, &payment)?;
         if payment.owed.contains(&CostComponent::DiscardHand) {
             let rest: Vec<_> = self
                 .discard_candidates(player, None)
@@ -3486,7 +3739,7 @@ impl Game {
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.completion = match payment.operation {
             Operation::Spell { .. } => {
-                frame.batch = Some(self.announced_cost_batch(&payment.receipt, chosen));
+                frame.batch = Some(self.announced_cost_batch(&payment.receipt, counters, chosen));
                 FrameCompletion::Paid { player, payment }
             }
             Operation::Activation {
@@ -3546,7 +3799,13 @@ impl Game {
                             )?
                         }
                         CostComponent::RemoveSourceCounters(kind, count) => {
-                            self.source_counter_cost(player, source_object, kind, -count)?
+                            counters.push(self.source_counter_cost(
+                                player,
+                                source_object,
+                                kind,
+                                -count,
+                            )?);
+                            continue;
                         }
                         CostComponent::AddCounters(kind, count) => {
                             self.source_counter_cost(player, source_object, kind, i32::from(count))?
@@ -3579,7 +3838,10 @@ impl Game {
                                     ZoneType::Exile,
                                     Default::default(),
                                 ),
-                                How::Beheld | How::Blighted | How::Chosen => {
+                                How::Beheld
+                                | How::Blighted
+                                | How::Chosen
+                                | How::CounterRemoved(_) => {
                                     unreachable!("not a source cost")
                                 }
                                 How::Returned => self.zone_move_proposal(
@@ -3609,6 +3871,7 @@ impl Game {
                 }
                 frame.batch = Some(self.announced_cost_batch(
                     &payment.receipt,
+                    counters,
                     chosen.into_iter().chain(source_costs),
                 ));
                 ability.paid = payment.receipt;
@@ -3676,18 +3939,34 @@ impl Game {
             .collect()
     }
 
+    fn announced_counter_events(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+    ) -> Result<Vec<ProposedEvent>, AgentError> {
+        if payment.stage == CostStage::ChosenCostsMade {
+            Ok(Vec::new())
+        } else {
+            self.removed_counter_events(player, &payment.receipt)
+        }
+    }
+
     /// Sacrifices and the other cost events of a completing announced
     /// payment, as one event (CR 601.2h, 602.2b).
     fn announced_cost_batch(
         &self,
         receipt: &PaymentReceipt,
+        counters: Vec<ProposedEvent>,
         source_costs: impl IntoIterator<Item = ProposedEvent>,
     ) -> EventBatch {
         let sacrifices = receipt
             .paid_as(How::Sacrificed)
             .filter(|object| self.state.permanent_of(*object).is_some())
             .map(|target| ProposedEvent::Sacrifice { target });
-        self.event_batch(EventBinding::None, sacrifices.chain(source_costs))
+        self.event_batch(
+            EventBinding::None,
+            counters.into_iter().chain(sacrifices).chain(source_costs),
+        )
     }
 
     /// Legal physical taps for crew, saddle or teamwork, in battlefield order.
@@ -3790,13 +4069,16 @@ impl Game {
                 .collect();
         }
         let source = self.payment_source_object(&payment.operation);
-        self.cost_objects(
-            player,
-            source,
-            &self.cost_frame(player, source),
-            component,
-            &payment.receipt,
-        )
+        let frame = self.cost_frame(player, source);
+        let mut objects = self.cost_objects(player, source, &frame, component, &payment.receipt);
+        if matches!(component, CostComponent::RemoveCounters { .. }) {
+            objects.retain(|&object| {
+                !self
+                    .counter_choices(&payment.owed, &frame, &payment.receipt, object)
+                    .is_empty()
+            });
+        }
+        objects
     }
 
     pub(crate) fn payment_source_object<A>(&self, operation: &Operation<A>) -> Option<ObjectId> {

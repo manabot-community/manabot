@@ -3,6 +3,7 @@ use crate::{
     support::game::{protection, Scenario},
 };
 use managym::state::card::SourceQuality;
+use managym::state::card::TextSwap;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permanent::Designation;
 use managym::state::permission::LeaveStack;
@@ -181,7 +182,7 @@ fn prepared_spells_accept_independent_alternative_costs() {
         cast_card(&mut s, tether);
         let spell = top_spell(&s);
         assert_eq!(spell.spent.total(), spent);
-        assert_eq!(spell.cast_from, ZoneType::Exile);
+        assert_eq!(spell.cast_from, Some(ZoneType::Exile));
         assert!(spell.from_prepared);
         assert!(!s.game().state.permanents[improviser]
             .as_ref()
@@ -5501,13 +5502,13 @@ fn omnipresence_excludes_other_alternative_costs_but_keeps_additional_costs() {
     let offers = &s.action_space().actions;
     assert!(offers.iter().any(|a| free(a, path)));
     assert!(offers.iter().any(|a| matches!(a, Action::CastSpell {
-        object, profile: SpellProfile::Cleaved, route: None, ..
+        object, profile: SpellProfile::Swapped(TextSwap::Cleave), route: None, ..
     } if *object == path)));
     assert!(!offers.iter().any(|a| free(a, path)
         && matches!(
             a,
             Action::CastSpell {
-                profile: SpellProfile::Cleaved,
+                profile: SpellProfile::Swapped(TextSwap::Cleave),
                 ..
             }
         )));
@@ -12291,7 +12292,7 @@ fn bestial_incursion_can_flash_back_at_first_priority_after_discard() {
         &mut s,
         |action| matches!(action, Action::CastSpell { object, .. } if *object == incursion),
     );
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
     assert_eq!(top_spell(&s).leave_stack, LeaveStack::Exile);
 }
 

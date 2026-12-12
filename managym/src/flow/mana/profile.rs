@@ -183,6 +183,7 @@ impl BoardArithmeticProfile {
             | BeginOnBattlefieldWith { .. }
             | AnyNumberInDeck
             | HexproofFrom(_)
+            | AbilitiesCantTarget(_)
             | Protection(_)
             | SpellsCantBeCountered(_)
             | PlayPermission(_)
@@ -193,6 +194,8 @@ impl BoardArithmeticProfile {
             | FlashIf(_)
             | CastOnlyIf(_)
             | Foretell(_)
+            | Morph(_)
+            | Suspend { .. }
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
@@ -205,6 +208,7 @@ impl BoardArithmeticProfile {
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
+            | MayNotUntap
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }
             | SpellsHaveConspire { .. }
@@ -292,12 +296,15 @@ impl BoardArithmeticProfile {
             | SetName(_)
             | SetCreatureTypes(_)
             | AddTypes(_)
+            | RemoveTypes(_)
             | SetTypes { .. }
             | SetColors(_)
             | AddColors(_)
             | SetChosenColor
+            | AddChosenColor
             | AddChosenCreatureType
             | GrantEmbalm
+            | TriggersAdditionalTime
             | NoManaCost
             | GrantActivated(_)
             | GrantStatic(_)
@@ -332,10 +339,12 @@ impl BoardArithmeticProfile {
             | CantCast(_)
             | CantCastMoreThan { .. }
             | CastOnlyFromHand
+            | CastOnlyAsSorcery
             | CantCastOrActivateNonmana
             | SeesOpponentsHands
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
+            | DamageLifeFloor
             | Hexproof => {}
         }
     }
@@ -364,7 +373,9 @@ impl BoardArithmeticProfile {
             }
             ReplacementEffect::Skip { .. } => self.skip_replacements = true,
             // Destruction is no payment event.
-            ReplacementEffect::Regenerate | ReplacementEffect::ShieldDestruction => {}
+            ReplacementEffect::Regenerate
+            | ReplacementEffect::ShieldDestruction
+            | ReplacementEffect::DestroyInstead { .. } => {}
             ReplacementEffect::ModifyDamage {
                 source,
                 recipient,
@@ -410,6 +421,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }
+            | ReplacementEffect::EntersAttacking { .. }
             | ReplacementEffect::EntersUntapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::Riot { .. }

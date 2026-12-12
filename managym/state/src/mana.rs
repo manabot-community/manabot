@@ -252,9 +252,15 @@ impl SpendPredicate {
 
     pub fn matches(&self, context: &SpendingContext) -> bool {
         match (self, context) {
-            (Self::Spell(predicate), SpendingContext::Cast { spell, x, .. }) => {
-                spell.matches(predicate, *x)
-            }
+            (
+                Self::Spell(predicate),
+                SpendingContext::Cast {
+                    spell,
+                    x,
+                    added_colors,
+                    ..
+                },
+            ) => spell.matches(predicate, *x, *added_colors),
             (
                 Self::Activated {
                     source,
@@ -429,15 +435,15 @@ impl ManaRestriction {
                 SpendingContext::Cast { spell, .. } if !spell.0.types.is_artifact()
             ),
             Self::OnlySpellsFrom(zone) => {
-                matches!(context, SpendingContext::Cast { from, .. } if from == zone)
+                matches!(context, SpendingContext::Cast { from, .. } if *from == Some(*zone))
             }
             Self::OnlySpellsOutsideHand => {
-                matches!(context, SpendingContext::Cast { from, .. } if *from != ZoneType::Hand)
+                matches!(context, SpendingContext::Cast { from, .. } if *from != Some(ZoneType::Hand))
             }
             Self::ExceptSpellsFromHand => !matches!(
                 context,
                 SpendingContext::Cast {
-                    from: ZoneType::Hand,
+                    from: Some(ZoneType::Hand),
                     ..
                 }
             ),
@@ -616,7 +622,13 @@ pub enum SpendEffect {
 impl SpendEffect {
     /// Whether spending this mana in `context` has its effect.
     pub fn applies(&self, context: &SpendingContext) -> bool {
-        let SpendingContext::Cast { spell, x, .. } = context else {
+        let SpendingContext::Cast {
+            spell,
+            x,
+            added_colors,
+            ..
+        } = context
+        else {
             return false;
         };
         match self {
@@ -626,7 +638,7 @@ impl SpendEffect {
             Self::SpellGainsKeyword {
                 spell: predicate, ..
             }
-            | Self::CopySpell { spell: predicate } => spell.matches(predicate, *x),
+            | Self::CopySpell { spell: predicate } => spell.matches(predicate, *x, *added_colors),
         }
     }
 }
@@ -824,7 +836,7 @@ impl SpendingObject {
         types.types.hash(&mut hasher);
         colors.hash(&mut hasher);
         Arc::new(Self {
-            types: types.clone(),
+            types: *types,
             subtypes,
             all_creature_types,
             colors,
@@ -893,7 +905,7 @@ impl Eq for SpellSnapshot {}
 impl SpellSnapshot {
     /// Match the spell on the stack, where its announced X counts toward its
     /// mana value (CR 202.3e).
-    fn matches(&self, predicate: &CardPredicate, x: u8) -> bool {
+    fn matches(&self, predicate: &CardPredicate, x: u8, added_colors: u8) -> bool {
         let spell = &*self.0;
         predicate.matches_printing_with_source(
             spell,
@@ -906,6 +918,7 @@ impl SpellSnapshot {
             None,
             false,
             None,
+            added_colors,
         )
     }
 }
@@ -941,10 +954,15 @@ pub enum SpendingContext {
     /// it moves to the stack).
     Cast {
         spell: SpellSnapshot,
-        from: ZoneType,
+        /// `None` from outside the game (CR 400.11).
+        from: Option<ZoneType>,
         /// The announced value of X. The cost's own symbols already show it.
         #[serde(skip)]
         x: u8,
+        /// Colors a global color addition gives every spell (Painter's
+        /// Servant, CR 613.1e).
+        #[serde(skip)]
+        added_colors: u8,
     },
     Activate {
         zone: ZoneType,
@@ -967,8 +985,9 @@ impl SpendingContext {
                 types: crate::card::CardTypes::new(types),
                 ..Default::default()
             })),
-            from: ZoneType::Hand,
+            from: Some(ZoneType::Hand),
             x: 0,
+            added_colors: 0,
         }
     }
 

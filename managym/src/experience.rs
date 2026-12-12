@@ -317,6 +317,9 @@ pub struct LegacyCardView {
     pub text_box: String,
     pub id: u32,
     pub registry_key: u32,
+    /// Stable catalog key for the visible printed face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition_key: Option<String>,
     pub name: String,
     pub zone: String,
     pub owner_id: u32,
@@ -327,6 +330,18 @@ pub struct LegacyCardView {
     /// Foretold and face down in exile; only its owner's views list it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
+    /// A recorded draw visible to this hand card's viewer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drawn_this_turn: bool,
+    /// This card entered the graveyard this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub put_into_graveyard_this_turn: bool,
+    /// This card entered the graveyard from the battlefield this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_battlefield_this_turn: bool,
+    /// This card was discarded into the graveyard this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub discarded_this_turn: bool,
     /// The permission to play this card from its current zone, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cast_permission: Option<LegacyCastPermissionView>,
@@ -341,6 +356,9 @@ pub struct LegacyCardView {
     /// The creature type an emblem was created with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_creature_type: Option<String>,
+    /// Effective colors when a global effect adds one (CR 613.1e).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Vec<String>>,
     /// Public continuous effects on the card off the battlefield (CR 611.2c), such as
     /// the haste a suspended creature will have.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -545,6 +563,9 @@ pub struct LegacyPermanentView {
     pub is_token: Option<bool>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exile_if_dies_this_turn: bool,
+    /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Vec<String>>,
     /// Exhaust abilities this object has used (CR 702.177a).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: u32,
@@ -584,6 +605,9 @@ pub struct LegacyPermanentView {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text_box: String,
     pub id: u32,
+    /// Stable catalog key for the visible printed face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition_key: Option<String>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub name: RequiredNullable<String>,
     pub controller_id: u32,
@@ -795,6 +819,12 @@ pub struct LegacyPlayerView {
     /// Extra turns this player will take after this one.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub extra_turns: u32,
+    /// Extra turns this player has begun this game.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub extra_turns_begun: u32,
+    /// Whether this player has cast a spell in an earlier turn of the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cast_in_earlier_turn: bool,
     /// Additional combat phases still to come this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
@@ -947,6 +977,9 @@ pub struct StackEntryView {
     /// The creature type chosen as the spell was cast.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_creature_type: Option<String>,
+    /// Effective colors when a global effect adds one (CR 613.1e).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Vec<String>>,
     /// The defender a sneaked creature spell will enter attacking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<SubjectRef>,
@@ -1266,6 +1299,17 @@ pub enum PresentationKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         object: Option<ObjectRenderId>,
     },
+    /// An optional mill skipped because the library was too short (CR 701.17b).
+    MillSkipped {
+        player: PlayerId,
+        count: u32,
+    },
+    /// Cards a player milled (CR 701.17a), named as the graveyard objects
+    /// they became.
+    Milled {
+        player: PlayerId,
+        objects: Vec<ObjectRenderId>,
+    },
     /// Cards a player discarded (CR 701.9a), named as the graveyard objects
     /// they became.
     Discarded {
@@ -1389,6 +1433,7 @@ pub enum PresentationRule {
     ZeroDefense,
     LegendRule,
     UnattachedAura,
+    RoleRule,
     ZeroLife,
     EmptyLibrary,
     Poison,
@@ -1402,6 +1447,12 @@ pub struct PresentationLabels {
     pub objects: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stacks: BTreeMap<String, String>,
+    /// The catalog definitions whose art and printed face the object labels show.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub object_keys: BTreeMap<String, String>,
+    /// The catalog definitions whose art and printed face the stack labels show.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stack_keys: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

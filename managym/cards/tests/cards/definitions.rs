@@ -9,8 +9,8 @@ use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, Condition, ContextRead,
         DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
-        ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector, Program, TargetRelation,
-        TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
+        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
+        TargetRelation, TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope, ManaAbility,
@@ -702,6 +702,7 @@ fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
                 on: EntryCopyScope::This(clause(zone)),
                 exceptions: vec![],
                 additional_counters: None,
+                copied_counters: false,
                 then: Vec::new(),
             }],
             ..Default::default()
@@ -1033,12 +1034,19 @@ impl TargetAudit {
                     children("otherwise", otherwise);
                 }
                 Effect::OptionalPayment {
+                    cost,
                     if_paid,
                     if_declined,
-                    ..
                 } => {
                     children("if_paid", if_paid);
                     children("if_declined", if_declined);
+                    if matches!(cost.as_ref(), PaymentCost::Mana(mana) if *mana == ManaCost::default())
+                    {
+                        self.reject(
+                            &path,
+                            "a free optional effect must use May or a two-branch ChooseOne",
+                        );
+                    }
                 }
                 Effect::SelectObjects {
                     effects,
@@ -1079,7 +1087,11 @@ impl TargetAudit {
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));
                 }
+                Effect::May { effects } => children("effects", effects),
                 Effect::ChooseOne { options } => {
+                    if options.len() == 2 && options.iter().any(Vec::is_empty) {
+                        self.reject(&path, "single-branch optional effects must use May");
+                    }
                     body.as_object_mut().unwrap().remove("options");
                     for (i, effects) in options.iter().enumerate() {
                         for (j, effect) in effects.iter().enumerate() {
@@ -1178,8 +1190,10 @@ impl TargetAudit {
                 | Effect::Surveil { .. }
                 | Effect::Proliferate
                 | Effect::AddCounterOfEachKind { .. }
+                | Effect::AddAnotherCounter { .. }
                 | Effect::RememberChoice { .. }
                 | Effect::FlipCoins { .. }
+                | Effect::RollDie { .. }
                 | Effect::RevealLibraryTop
                 | Effect::PutTopCardsInHand { .. }
                 | Effect::CopyTriggeringObject
@@ -1347,6 +1361,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
     let reads_target = || Effect::destroy(ObjectSelector::ClauseTarget(0));
     let clause = TargetRequirement::one(managym::state::ability::TargetSpec::creature());
     let exile_until = |effects| Effect::ExileUntil {
+        max_mana_value: None,
         player: PlayerSelector::You,
         until: Box::new(ExileStop::Card(CardPredicate::default())),
         effects,
@@ -2404,6 +2419,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                     matches!(
                         **effect,
                         ReplacementEffect::ModifyDamage { .. }
+                            | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
                             | ReplacementEffect::ReplaceTokenCreation { .. }
@@ -2754,6 +2770,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         4,
         &[
             "Avenger of the Fallen",
+            "Berserk",
             "Biolume Egg",
             "Blastoneuron",
             "Bone-Cairn Butcher",
@@ -2766,15 +2783,18 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Dalkovan Packbeasts",
             "Devastating Onslaught",
             "Dominion Infiltration",
+            "Dr. Leonard \"Bones\" McCoy",
             "Dragonback Lancer",
             "Elrond, Moon-Reader",
             "Ennis, Debate Moderator",
+            "Erica Ortegas, Plucky Pilot",
             "Explosive Getaway",
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
             "Ghost of Illyria",
             "Gray and Adira, Forever Joined",
             "Hide on the Ceiling",
+            "Inalla, Archmage Ritualist",
             "Koya, Death from Above",
             "Kykar, Zephyr Awakener",
             "L'Rell, Fierce Visionary",
@@ -2816,8 +2836,10 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
     (
         5,
         &[
+            "Codie, Vociferous Codex",
             "Ether",
             "Flamehold Grappler",
+            "Glimpse of Nature",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",
@@ -2851,6 +2873,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Esper Terra",
             "Foggy Swamp Visions",
             "Mardu Siegebreaker",
+            "Will Riker, First in the Field",
         ],
     ),
     (
@@ -2877,8 +2900,10 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Summon: Leviathan",
             "Summon: Leviathan",
             "The Clone Saga",
+            "The Inner Light",
             "The Last Ronin",
             "The Naked Time",
+            "The Wrath of Khan",
             "Thunder of Unity",
             "Thunder of Unity",
             "Wall of Tears",

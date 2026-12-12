@@ -68,6 +68,7 @@ player_history_facts! {
     CardsPutIntoExile,
     TokensCreated,
     DilemmasFaced,
+    PermanentsReturnedToHand,
 }
 
 impl PlayerHistoryFact {
@@ -120,6 +121,7 @@ impl PlayerHistoryFact {
             TurnCount::CardsPutIntoExile => Self::CardsPutIntoExile,
             TurnCount::TokensCreated => Self::TokensCreated,
             TurnCount::DilemmasFaced => Self::DilemmasFaced,
+            TurnCount::PermanentsReturnedToHand => Self::PermanentsReturnedToHand,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -238,6 +240,7 @@ object_history_bits! {
     DISCARDED = 13,
     MANA_SPENT = 14,
     SOURCE_DAMAGE = 15,
+    DRAWN = 16,
 }
 
 impl HistoryReads {
@@ -366,6 +369,12 @@ impl HistoryReads {
             .any(|ability| ability.restrictions.power_up)
         {
             facts = facts.union(Self::ENTRY);
+        }
+        // CR 121.1: which source can ask for the cards drawn this turn.
+        if possible.reads(Self::DRAWN) {
+            for trigger in &view.triggered_abilities {
+                facts = facts.union(Self::program(&trigger.ability).intersection(Self::DRAWN));
+            }
         }
         if possible.reads(Self::SOURCE_FACTS) {
             for trigger in &view.triggered_abilities {
@@ -548,7 +557,9 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         let reads = match name {
             "Expend" => Player::ManaSpentCasting.bit(ThisTurn),
             "ManaSpentToCast" => HistoryReads::MANA_SPENT,
-            "CastThisTurn" | "CastAnotherThisTurn" => Player::SpellsCast.bit(ThisTurn),
+            "CastThisTurn" | "CastAnotherThisTurn" | "FirstSpellOfGame" => {
+                Player::SpellsCast.bit(ThisTurn)
+            }
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),
             "AttackedThisCombat" => HistoryReads::ATTACKS,
@@ -560,6 +571,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "DamagedBySourceInCombat" => HistoryReads::COMBAT_HITS,
             "SourceDealtCombatDamage" => HistoryReads::SOURCE_COMBAT_DAMAGE,
             "SourceDealtDamage" => HistoryReads::SOURCE_DAMAGE,
+            "DrawnThisTurn" => HistoryReads::DRAWN,
             "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => HistoryReads::MANA_SPENT,
             "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
             "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
@@ -621,6 +633,7 @@ mod tests {
             (HistoryReads::COUNTERS_PUT, "msh.kid_loki"),
             (HistoryReads::COUNTERS_PUT, "tdm.stalwart_successor"),
             (HistoryReads::SOURCE_DAMAGE, "tdm.karakyk_guardian"),
+            (HistoryReads::DRAWN, "leg.sylvan_library"),
             (HistoryReads::ATTACKS, "khm.varragoth_bloodsky_sire"),
             (HistoryReads::ENTRY, "fra.gallia_the_merrymaker"),
             (HistoryReads::DAMAGE_PAIRS, "dka.predator_ooze"),
@@ -779,6 +792,7 @@ mod tests {
             "omen",
             "prepared",
             "cleave",
+            "overload",
             "is_token",
             "is_emblem",
         ];

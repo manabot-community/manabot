@@ -10,7 +10,7 @@ use crate::{
         functioning_abilities::StaticSource,
         game::{CombatDamagePass, Game},
         proposed_event::{EventBinding, ProposedDamageTarget, ProposedEvent},
-        statics::{Asker, Characteristics, LayerBoard},
+        statics::{Asker, BoardFeature, Characteristics, LayerBoard},
         turn::StepKind,
     },
     state::{
@@ -307,8 +307,11 @@ impl Game {
     }
 
     fn has_permitted_attack(&self, attacker: PermanentId) -> bool {
-        self.declaration_targets(self.active_player())
-            .any(|target| self.attack_permitted(attacker, target))
+        // The opposing player is always among the declaration targets.
+        !self.may_have_restriction(Restriction::CantAttackYou)
+            || self
+                .declaration_targets(self.active_player())
+                .any(|target| self.attack_permitted(attacker, target))
     }
 
     /// The mana that must be paid for one creature to attack `target`: the
@@ -319,7 +322,7 @@ impl Game {
         let AttackTarget::Player(defender) = target else {
             return None;
         };
-        if !self.layer_board().static_kinds.attack_tax {
+        if !self.may_have_board_feature(BoardFeature::AttackTax) {
             return None;
         }
         let mut total: Option<ManaCost> = None;
@@ -351,7 +354,7 @@ impl Game {
     /// attacked for free.
     fn untaxed_attack_exists(&self) -> bool {
         let active = self.active_player();
-        !self.layer_board().static_kinds.attack_tax
+        !self.may_have_board_feature(BoardFeature::AttackTax)
             || self
                 .declaration_targets(active)
                 .any(|target| self.attack_tax(target).is_none())
@@ -362,7 +365,7 @@ impl Game {
     pub(crate) fn declared_attack_tax(&self) -> Option<ManaCost> {
         let combat = self.state.combat.as_ref()?;
         let declared = &combat.attack_targets[combat.already_attacking..];
-        if declared.is_empty() || !self.layer_board().static_kinds.attack_tax {
+        if declared.is_empty() || !self.may_have_board_feature(BoardFeature::AttackTax) {
             return None;
         }
         declared
@@ -387,6 +390,9 @@ impl Game {
                 || !self.attack_permitted(attacker, player)
                 || self.attack_tax(player).is_some();
         };
+        if !self.may_have_restriction(Restriction::CantAttackYou) {
+            return true;
+        }
         let board = self.layer_board();
         let barred = self
             .restriction_sources(&board, attacker, Restriction::CantAttackYou)
@@ -402,7 +408,7 @@ impl Game {
         if !self.attack_permitted(attacker, target) {
             return false;
         }
-        if !self.layer_board().static_kinds.attack_tax {
+        if !self.may_have_board_feature(BoardFeature::AttackTax) {
             return true;
         }
         let owed = match (self.declared_attack_tax(), self.attack_tax(target)) {
@@ -441,7 +447,9 @@ impl Game {
         let Some(combat) = &self.state.combat else {
             return false;
         };
-        if combat.attackers_to_declare.is_empty() || !self.layer_board().static_kinds.attack_tax {
+        if combat.attackers_to_declare.is_empty()
+            || !self.may_have_board_feature(BoardFeature::AttackTax)
+        {
             return false;
         }
         let declared = &combat.attack_targets[combat.already_attacking..];
@@ -1001,15 +1009,31 @@ impl Game {
     }
 
     pub(crate) fn eligible_attackers(&self, player: PlayerId) -> Vec<PermanentId> {
+        if !self.player_can_attack(player) {
+            return Vec::new();
+        }
         self.iter_battlefield_permanents(player)
-            .filter(|&permanent_id| self.permanent_can_attack(permanent_id))
+            .filter(|&id| self.creature_can_attack(id))
             .collect()
+    }
+
+    fn player_can_attack(&self, player: PlayerId) -> bool {
+        !self.player_has(
+            player,
+            &crate::state::effect::Modification::Restriction(Restriction::CantAttack),
+        )
+    }
+
+    fn permanent_can_attack(&self, id: PermanentId) -> bool {
+        self.state.permanents[id].as_ref().is_some_and(|permanent| {
+            self.creature_can_attack(id) && self.player_can_attack(permanent.controller)
+        })
     }
 
     /// Whether a permanent can be declared as an attacker (CR 508.1a):
     /// a creature that can tap, without defender unless an effect lets it
     /// attack as though it didn't have defender (Platypus-Bear).
-    fn permanent_can_attack(&self, permanent_id: PermanentId) -> bool {
+    fn creature_can_attack(&self, permanent_id: PermanentId) -> bool {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return false;
         };
