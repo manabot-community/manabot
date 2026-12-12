@@ -49,10 +49,8 @@ payments before publishing the next decision.
   `managym.AgentError` from `Env.step`). In isolated vector stepping
   (`step_isolated_into_buffers`), only the failing slot is poisoned while
   sibling slots finish and return normally.
-- Before the single-action check, actions that differ only in which of several
-  game-indistinguishable objects they name fold into one offer, so a choice
-  among identical copies — such as discarding one card from two identical
-  unpinned cards in hand — collapses to one action and is skipped as forced
+- The engine folds interchangeable objects before checking for a forced choice.
+  Discarding one of two identical unpinned cards can therefore skip the prompt
   ([indistinguishable objects](../managym/README.md#indistinguishable-objects)).
 - Every decision count in these docs excludes forced choices. Decisions per
   game and learner decisions both mean real choices.
@@ -62,22 +60,8 @@ payments before publishing the next decision.
 
 ### Who chooses
 
-The published decision names its chooser once, from the legal actions
-themselves. Nothing downstream remaps it.
-
-From `publish_action_space` in [`managym/src/flow/tick.rs`](../managym/src/flow/tick.rs):
-
-```rust
-self.decision_epoch = self
-    .decision_epoch
-    .checked_add(1)
-    .expect("decision epoch exhausted");
-action_space.player = action_space
-    .actions
-    .first()
-    .map(|action| action.player())
-    .map(|player| self.decision_controller(player));
-```
+The engine derives the chooser from the legal actions before folding and
+stores it in the published decision.
 
 - `Action::player()` (and `Decision::player()`) say whose rules decision it is; `decision_controller`
   resolves who controls that player's choices, which matters for effects that
@@ -228,28 +212,34 @@ on that permanent. With Wonder Man, Hollywood Hero in play, the first use
 counts even while the ability can still be activated again. Observation JSON and Academy
 omit the count at zero. Semantic text renders a positive count as `power-up abilities activated N`.
 
-If you discard Spider-Islanders to cast Thrill of Possibility, both cards
-are in the graveyard after Thrill resolves. Only the discarded copy qualifies for Mayhem.
+If you discard Spider-Islanders to cast Thrill of Possibility and a creature
+dies in combat that turn, all three cards entered the graveyard this turn, but
+each carries its own arrival flags. Only the discarded Spider-Islanders
+qualifies for Mayhem.
 
-| Graveyard card | `put_into_graveyard_this_turn` | `discarded_this_turn` |
-| --- | --- | --- |
-| Spider-Islanders discarded to pay for Thrill | true | true |
-| Thrill of Possibility after resolution | true | false |
-| Spider-Islanders already there from a prior turn | false | false |
+| Graveyard card | `put_into_graveyard_this_turn` | `from_battlefield_this_turn` | `discarded_this_turn` |
+| --- | --- | --- | --- |
+| Spider-Islanders discarded to pay for Thrill | true | false | true |
+| Creature that died from the battlefield | true | true | false |
+| Thrill of Possibility after resolution | true | false | false |
+| Spider-Islanders already there from a prior turn | false | false | false |
 
-Observation JSON includes `"discarded_this_turn": true` for the discarded copy.
-An absent key reads as false, including in older captures. The flag expires at
-turn change and belongs to that graveyard appearance (CR 400.7). A discard
-redirected to exile never sets it. Semantic text appends `; discarded this turn`
-to the arrival clause. Scene emits `DiscardedThisTurn` when a roster card reads
-it. Frozen v11 policy inputs omit the flag. Academy's `LegacyCardView` omits
-all three graveyard arrival flags. [Scene history gating](#runtime-facts-history-gating-and-coverage)
+Observation JSON and Experience v1 (`LegacyCardView`) include the true graveyard
+arrival flags for both seats (graveyards are public, CR 404.2) and omit them
+when false. An absent key reads as false, including in older captures and
+imported MTG Arena logs. The flags expire at turn change and belong to that
+graveyard appearance (CR 400.7). A discard redirected to exile never sets them.
+Semantic text appends `; discarded this turn` to the arrival clause. Scene emits
+`PutIntoGraveyardThisTurn`, `FromBattlefieldThisTurn`, and `DiscardedThisTurn`
+when a roster card reads them. Frozen v11 policy inputs omit these flags.
+[Scene history gating](#runtime-facts-history-gating-and-coverage)
 
 A hand card has `Card.drawn_this_turn` when its current appearance was recorded
 as a draw this turn (CR 121.1) and the viewer shares its owner's information.
 Closed decklists record every draw. Open decklists record draws when a roster
 card such as Sylvan Library reads draw history. Opening-hand cards, cards that
-leave and return (CR 400.7), and draws from earlier turns read as false.
+leave and return (CR 400.7), and draws from earlier turns read as false. Action
+and target folding use the same visibility rule.
 Observation JSON and Experience v1 omit the field when false. Older captures
 default to false. Semantic text marks recorded draws with `drawn this turn`.
 Frozen v11 policy inputs omit this field.
