@@ -13,3 +13,5 @@
 > Training is paused (Colab hit 0 paid CU; Jack will restart on a second Colab account later). Do NOT rent RunPod or relaunch training right now — finish any local zsh MLX evals/interim report on existing R2 checkpoints and leave the queued Etude runs parked cleanly for resumption later.
 
 This is the recorded operational direction. There is no adopt, reject, or iterate decision on the curriculum.
+
+- Pass 2 review treats the completed u750 intersection as exploratory evidence about projected decks. Flat training remains the interim recommendation. Read-only Etude status and R2 checkpoint listings confirmed zero paid Colab compute units and no u1250 or later checkpoints. Resume only after Colab access and direction are available, then score the planned consolidation milestones and record the curriculum decision.
