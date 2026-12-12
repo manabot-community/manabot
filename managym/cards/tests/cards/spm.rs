@@ -973,37 +973,65 @@ fn the_soul_stone_harness_cost_then_upkeep_reanimation() {
         play::{activate_named, choose, resolve_top, settle},
     };
     use managym::flow::turn::StepKind;
-    let mut s = five_color_setup(&["The Soul Stone", "Gray Ogre", "Savannah Lions"]);
-    s.force_permanent_on_battlefield(0, "The Soul Stone");
-    s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
-    s.set_player_mana_pool(0, "6B");
-    assert!(s
-        .game()
-        .characteristics(permanent_named(&s, "The Soul Stone"))
-        .triggered_abilities
-        .is_empty());
-    activate_named(&mut s, "The Soul Stone", 0);
-    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
-    resolve_top(&mut s);
-    settle(&mut s);
-    assert_eq!(
-        s.zone_size(0, ZoneType::Exile),
-        1,
-        "the Ogre paid the harness cost"
-    );
-    assert_eq!(
-        s.game()
+    use managym::state::game_object::Target;
+    for blink in [false, true] {
+        let mut s = five_color_setup(&[
+            "Teleportation Circle",
+            "The Soul Stone",
+            "Gray Ogre",
+            "Savannah Lions",
+        ]);
+        let stone = s.force_permanent_on_battlefield(0, "The Soul Stone");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+        s.set_player_mana_pool(0, "6B");
+        assert!(s
+            .game()
             .characteristics(permanent_named(&s, "The Soul Stone"))
             .triggered_abilities
-            .len(),
-        1
-    );
-    for step in [StepKind::Upkeep, StepKind::End, StepKind::Upkeep] {
-        s.advance_to_step(step);
+            .is_empty());
+        activate_named(&mut s, "The Soul Stone", 0);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            1,
+            "the Ogre paid the harness cost"
+        );
+        assert_eq!(
+            s.game()
+                .characteristics(permanent_named(&s, "The Soul Stone"))
+                .triggered_abilities
+                .len(),
+            1
+        );
+        if blink {
+            s.force_permanent_on_battlefield(0, "Teleportation Circle");
+            s.advance_to_step(StepKind::End);
+            assert!(s.choose_target(Target::Permanent(stone)));
+            settle(&mut s);
+            let returned = permanent_named(&s, "The Soul Stone");
+            assert!(s
+                .game()
+                .characteristics(returned)
+                .triggered_abilities
+                .is_empty());
+        }
+        for step in [StepKind::Upkeep, StepKind::End, StepKind::Upkeep] {
+            s.advance_to_step(step);
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+        assert_eq!(
+            zone_of(&s, lions),
+            Some(if blink {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Battlefield
+            })
+        );
     }
-    settle(&mut s);
-    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
 }
 
 /// A creature chosen for the harness cost is exiled only after mana abilities
@@ -5135,12 +5163,11 @@ fn terrific_team_up_two_creatures_each_deal_their_power() {
     let mut s = five_color_setup(&[
         "Terrific Team-Up",
         "Gray Ogre",
-        "Spider-Gwen, Free Spirit",
         "Spider-Rex, Daring Dino",
         "Lizard, Connors's Curse",
     ]);
     let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let b = s.force_permanent_on_battlefield(0, "Spider-Gwen, Free Spirit");
+    let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(0, "Spider-Rex, Daring Dino");
     let foe = s.force_permanent_on_battlefield(1, "Lizard, Connors's Curse");
     s.set_player_mana_pool(0, "1G");
@@ -5150,6 +5177,10 @@ fn terrific_team_up_two_creatures_each_deal_their_power() {
     assert!(s.choose_target(Target::Permanent(foe)));
     resolve_top(&mut s);
     settle(&mut s);
+    for id in [a, b] {
+        let c = s.game().characteristics(id);
+        assert_eq!((c.power, c.toughness), (3, 2));
+    }
     // (2+1) + (2+1) = 6 damage kills the 5/5; one pumped creature would not.
     assert!(s
         .battlefield_permanents_named(1, "Lizard, Connors's Curse")
@@ -6364,35 +6395,57 @@ fn riot_haste_lasts_past_end_of_turn_and_leaves_no_response_window() {
     );
 }
 
-/// Spider-Punk makes a counterspell resolve without effect: the spell can
-/// still be targeted, the counterspell leaves the stack, and the target spell
-/// resolves normally.
 #[test]
-fn spider_punk_lets_a_counterspell_be_targeted_but_not_counter() {
+fn spider_punk_protects_spells_and_activated_abilities_from_counters() {
     use crate::support::{
-        game::{five_color_setup, force_new_card_in_hand},
-        inspect::{stack_spell_card, zone_of},
-        play::{cast_card, settle},
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::{permanent_named, stack_spell_card},
+        play::{activate, attack_with_group, cast_card, pass_until, settle, target_opponent},
     };
-    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
-    let mut s = five_color_setup(&["Spider-Punk", "Lightning Bolt", "Counterspell"]);
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::Target, player::ManaPayment},
+    };
+    let mut s = five_color_setup(&[
+        "Spider-Punk",
+        "Giant Spider",
+        "Counterspell",
+        "Stifle",
+        "Fanatical Firebrand",
+    ]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-    s.force_permanent_on_battlefield(0, "Spider-Punk");
-    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    cast_card(&mut s, bolt);
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
-    let spell = stack_spell_card(&s, "Lightning Bolt");
+    let punk = s.force_permanent_on_battlefield(0, "Spider-Punk");
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    clear_summoning_sickness(&mut s, punk);
+    clear_summoning_sickness(&mut s, firebrand);
+    let spider = force_new_card_in_hand(&mut s, 0, "Giant Spider");
+    cast_card(&mut s, spider);
+    let spell = stack_spell_card(&s, "Giant Spider");
     s.pass_priority();
     let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
     cast_card(&mut s, counter);
-    assert!(
-        s.choose_target(Target::StackSpell(spell)),
-        "the spell is still a legal target"
-    );
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    riot_pick(&mut s, false);
     settle(&mut s);
-    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
-    assert_eq!(s.life(1), 17, "Lightning Bolt resolved");
     assert_eq!(zone_of(&s, counter), Some(ZoneType::Graveyard));
+    let giant = permanent_named(&s, "Giant Spider");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[punk, giant]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 16);
+    activate(&mut s, firebrand, 0);
+    target_opponent(&mut s);
+    let ping = s.game().state.stack_objects.last().unwrap().id();
+    s.pass_priority();
+    s.set_player_mana_pool(1, "U");
+    let stifle = force_new_card_in_hand(&mut s, 1, "Stifle");
+    cast_card(&mut s, stifle);
+    assert!(s.choose_target(Target::StackAbility(ping)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, stifle), Some(ZoneType::Graveyard));
+    s.assert_life(1, 15);
 }
 
 /// Spider-Verse stops the legend rule for Spiders only, per permanent: a
@@ -7321,34 +7374,43 @@ fn mysterio_exiles_his_tokens_only_if_he_was_still_there() {
     assert_eq!(tokens(&s), 1, "no watcher exists, so the token stays");
 }
 
-/// The Clone Saga III names a card; the watcher outlives the sacrificed Saga.
 #[test]
-fn the_clone_saga_chapter_three_draws_for_the_named_creature() {
+fn the_clone_saga_copies_ragavan_and_draws_for_both_attackers() {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        game::{five_color_setup, set_counters},
         inspect::hand,
-        play::{attack_with_group, choose_entry_value, resolve_top, settle},
+        play::{attack_with_group, cast, choose, choose_entry_value, resolve_top, settle},
     };
     use managym::{flow::turn::StepKind, state::permanent::CounterKind};
-    let mut s = five_color_setup(&["The Clone Saga", "Gray Ogre"]);
+    let name = "Ragavan, Nimble Pilferer";
+    let mut s = five_color_setup(&["The Clone Saga", name]);
     let saga = s.force_permanent_on_battlefield(0, "The Clone Saga");
-    set_counters(&mut s, saga, CounterKind::Lore, 2);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, ogre);
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, name);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let attackers = s.battlefield_permanents_named(0, name);
+    assert_eq!(attackers.len(), 2);
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Main);
     resolve_top(&mut s);
-    choose_entry_value(&mut s, "Gray Ogre");
+    choose_entry_value(&mut s, name);
     settle(&mut s);
     assert!(s
         .battlefield_permanents_named(0, "The Clone Saga")
         .is_empty());
     let before = hand(&s, 0).len();
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with_group(&mut s, &[ogre]);
+    attack_with_group(&mut s, &attackers);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     settle(&mut s);
-    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    s.assert_life(1, 16);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
 }
 
 /// Interdimensional Web Watch exiles two cards it lets you play, and its
@@ -9372,37 +9434,77 @@ fn symbiote_spider_man_digs_for_the_damage_dealt() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), gy0 + 1);
 }
 
-/// The Spot exiles a nonland permanent on entry; when it dies it goes to the
-/// bottom of its owner's library and the exiled card returns to its owner's hand.
+/// The Spot returns only the cards chosen for its two independent targets.
 #[test]
 fn the_spot_returns_the_exiled_card_when_it_goes_to_the_library() {
     use crate::support::{
-        game::five_color_setup,
+        game::{five_color_setup, plant_in_graveyard},
         inspect::{permanent_named, zone_of},
-        play::{bolt, enter_until_target, settle},
+        play::{bolt, choose, enter_until_target, settle},
     };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["The Spot, Living Portal", "Gray Ogre", "Lightning Bolt"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
-    enter_until_target(&mut s, "The Spot, Living Portal");
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Exile));
-    let spot = permanent_named(&s, "The Spot, Living Portal");
-    let library = s.zone_size(0, ZoneType::Library);
-    bolt(&mut s, spot);
-    settle(&mut s);
-    bolt(&mut s, spot);
-    s.pass_priority();
-    settle(&mut s);
-    assert_eq!(
-        s.zone_size(0, ZoneType::Library),
-        library - 1,
-        "two Bolts drawn from the library, Spot added to it"
-    );
-    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2, "only the Bolts");
-    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+    for (field, grave) in [(true, true), (true, false), (false, true)] {
+        let mut s = five_color_setup(&[
+            "Savannah Lions",
+            "The Spot, Living Portal",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+        let source = enter_until_target(&mut s, "The Spot, Living Portal");
+        if field {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        if grave {
+            assert!(s.choose_target(Target::GraveyardCard(lions)));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, ogre_object),
+            Some(if field {
+                ZoneType::Exile
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+        assert_eq!(
+            zone_of(&s, lions),
+            Some(if grave {
+                ZoneType::Exile
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+        let spot = permanent_named(&s, "The Spot, Living Portal");
+        bolt(&mut s, spot);
+        settle(&mut s);
+        bolt(&mut s, spot);
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(zone_of(&s, source), Some(ZoneType::Library));
+        assert_eq!(
+            zone_of(&s, ogre_object),
+            Some(if field {
+                ZoneType::Hand
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+        assert_eq!(
+            zone_of(&s, lions),
+            Some(if grave {
+                ZoneType::Hand
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+    }
 }
 
 /// Ruling 2025-09-19: a token The Spot can't be moved from the graveyard (it
@@ -10168,5 +10270,73 @@ fn electro_spends_stored_ritual_mana_unless_showdown_strips_its_abilities() {
         }
         assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
         assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+}
+
+#[test]
+fn spider_man_noir_becomes_five_five_attacking_alone() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Spider-Man Noir"]);
+    let noir = s.force_permanent_on_battlefield(0, "Spider-Man Noir");
+    clear_summoning_sickness(&mut s, noir);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, noir);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let c = s.game().characteristics(noir);
+    assert_eq!((c.power, c.toughness), (5, 5));
+}
+
+#[test]
+fn superior_spider_man_keeps_steiners_knight_type_and_lifelink() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{keywords, permanent_named},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Superior Spider-Man", "Adelbert Steiner"]);
+    let card = plant_in_graveyard(&mut s, 0, "Adelbert Steiner");
+    s.set_player_mana_pool(0, "2UB");
+    cast(&mut s, "Superior Spider-Man");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let id = permanent_named(&s, "Superior Spider-Man");
+    let c = s.game().characteristics(id);
+    for subtype in ["Knight", "Spider", "Hero", "Human"] {
+        assert!(c.subtypes.iter().any(|t| t == subtype), "{subtype}");
+    }
+    assert!(keywords(&s, id).has(Keyword::Lifelink));
+}
+
+#[test]
+fn the_soul_stone_has_no_upkeep_trigger_outside_the_battlefield() {
+    use crate::support::game::{five_color_setup_counts, move_from_library};
+    let name = "The Soul Stone";
+    let mut s = five_color_setup_counts(&[(name, 12)]);
+    for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
+        move_from_library(&mut s, 0, name, zone);
+    }
+    for zone in [
+        ZoneType::Hand,
+        ZoneType::Library,
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+    ] {
+        let (_, card) = s
+            .game()
+            .state
+            .latest_objects()
+            .find(|(id, c)| {
+                c.name == name && c.owner == PlayerId(0) && zone_of(&s, *id) == Some(zone)
+            })
+            .unwrap();
+        assert!(card.abilities.is_empty(), "{zone:?}");
     }
 }
