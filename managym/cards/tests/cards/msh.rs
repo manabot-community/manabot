@@ -2558,29 +2558,16 @@ fn she_hulk_redirects_damage_dealt_to_a_creature_you_control() {
     use crate::support::{game::five_color_setup, inspect::permanent, play::cast};
     use managym::{flow::zones::TransformCause, state::game_object::Target};
 
-    let mut s = five_color_setup(&["Jennifer Walters", "Lightning Strike"]);
+    let mut s = five_color_setup(&["Jennifer Walters", "Shock", "Hill Giant"]);
     let she_hulk = s.force_permanent_on_battlefield(0, "Jennifer Walters");
     s.game_mut()
         .transform_permanent(she_hulk, TransformCause::Instruction);
-    cast(&mut s, "Lightning Strike");
-    assert!(s.choose_target(Target::Permanent(she_hulk)));
-    pick_offer(&mut s, "Spend {R}");
-    for _ in 0..6 {
-        if s.choose_target(Target::Player(PlayerId(1))) {
-            break;
-        }
-        s.pass_priority();
-    }
-    for _ in 0..6 {
-        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
-            assert!(s.take_action_by_type(managym::agent::action::ActionType::PayCost));
-            break;
-        }
-        s.pass_priority();
-    }
-    settle(&mut s);
-    assert_eq!(permanent(&s, she_hulk).damage, 3);
-    assert_eq!(s.game().state.players[1].life, 17);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle_accepting(&mut s, &[Target::Player(PlayerId(1))]);
+    assert_eq!(permanent(&s, giant).damage, 2);
+    assert_eq!(s.game().state.players[1].life, 18);
 }
 
 /// "Do this only once each turn" counts uses, not offers: declining the first
@@ -3411,6 +3398,27 @@ fn leader_draws_before_a_creature_connives() {
         assert_eq!(hand(&s, 0).len(), leaders, "{leaders} Leaders");
         s.assert_zone_size(0, ZoneType::Graveyard, 1);
     }
+}
+
+#[test]
+fn leader_combat_connive_draws_twice_and_grows_the_target() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{hand, zone_of},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Leader, Super-Genius", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Leader, Super-Genius");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    pin_top(&mut s, &["Island", "Island"]);
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle_accepting(&mut s, &[]);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(counter_count(&s, ogre, CounterKind::PlusOnePlusOne), 1);
 }
 
 /// Leader's combat trigger still connives after Eruth replaces both draws.
@@ -5236,6 +5244,56 @@ fn the_thing_triggers_once_for_two_heroes_dealing_damage() {
     assert_eq!(counters_of(&s, thing, CounterKind::PlusOnePlusOne), 2);
 }
 
+#[test]
+fn political_triumph_scries_per_friendly_entry_and_pays_out_on_four() {
+    use crate::support::{
+        inspect::{hand, zone_of},
+        play::{cast, move_and_settle, pass_until},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Political Triumph", "Hop to It", "Gray Ogre"]);
+    let plan = s.force_permanent_on_battlefield(0, "Political Triumph");
+    let card = card_of(&s, plan);
+    let opposing = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    move_and_settle(&mut s, opposing, ZoneType::Battlefield);
+    assert_eq!(counter_count(&s, plan, CounterKind::Plan), 0);
+    let play = |s: &mut Table, spell: &str, mana: &str, entries: usize| {
+        s.set_player_mana_pool(0, mana);
+        cast(s, spell);
+        for _ in 0..entries {
+            pass_until(s, ActionSpaceKind::Scry);
+            choose(s, |a| {
+                matches!(
+                    a,
+                    Action::ScryCard {
+                        to_bottom: false,
+                        ..
+                    }
+                )
+            });
+        }
+        settle(s);
+    };
+    play(&mut s, "Hop to It", "2W", 3);
+    let rabbits = s.battlefield_permanents_named(0, "Rabbit Token");
+    assert_eq!(rabbits.len(), 3);
+    assert_eq!(counter_count(&s, plan, CounterKind::Plan), 3);
+    assert!(hand(&s, 0).is_empty());
+    for &rabbit in &rabbits {
+        assert_eq!(counter_count(&s, rabbit, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    play(&mut s, "Gray Ogre", "2R", 1);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), 1);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 1);
+    for creature in rabbits.into_iter().chain(ogres) {
+        assert_eq!(counter_count(&s, creature, CounterKind::PlusOnePlusOne), 1);
+    }
+}
+
 /// Political Triumph's last counter puts +1/+1 counters on three Heroes at
 /// once; Invisible Woman, one of them, sees "other Heroes" and makes exactly
 /// one Wall.
@@ -5270,21 +5328,32 @@ fn invisible_woman_makes_one_wall_for_a_batch_of_hero_counters() {
 /// draws, costs 1 life, and the third counter sacrifices it for three Robots.
 #[test]
 fn robot_domination_pays_out_three_robots_on_the_third_counter() {
-    use crate::support::{game::set_counters, play::move_and_settle};
+    use crate::support::{
+        inspect::{hand, zone_of},
+        play::move_and_settle,
+    };
     use managym::state::{permanent::CounterKind, zone::ZoneType};
-    let mut s = five_color_unfunded_setup(&["Robot Domination", "Gray Ogre", "Island"]);
+    let mut s = five_color_unfunded_setup(&["Robot Domination", "Gray Ogre", "Lightning Bolt"]);
     let plan = s.force_permanent_on_battlefield(0, "Robot Domination");
-    set_counters(&mut s, plan, CounterKind::Plan, 2);
-    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    let life = s.game().state.players[0].life;
-    move_and_settle(&mut s, ogre, ZoneType::Graveyard);
-    for _ in 0..6 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        resolve_top(&mut s);
+    let card = card_of(&s, plan);
+    for (player, name) in [(1, "Gray Ogre"), (0, "Lightning Bolt")] {
+        let other = force_new_card_in_hand(&mut s, player, name);
+        move_and_settle(&mut s, other, ZoneType::Graveyard);
     }
-    assert_eq!(s.game().state.players[0].life, life - 1);
+    for n in 0..3 {
+        assert_eq!(counter_count(&s, plan, CounterKind::Plan), n);
+        assert!(s
+            .battlefield_permanents_named(0, "Robot Villain Token")
+            .is_empty());
+        assert_eq!(hand(&s, 0).len(), n as usize);
+        assert_eq!(s.life(0), 20 - n as i32);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let object = card_of(&s, ogre);
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+    }
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), 3);
+    assert_eq!(s.life(0), 17);
     assert_eq!(
         s.battlefield_permanents_named(0, "Robot Villain Token")
             .len(),
@@ -5415,9 +5484,12 @@ fn mjolnir_equips_only_worthy_creatures() {
         "Gray Ogre",
     ]);
     let hammer = s.force_permanent_on_battlefield(0, "Mjölnir, Hammer of Thor");
-    let host = s.force_permanent_on_battlefield(0, "Wolverine, Fierce Fighter");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.set_player_mana_pool(0, "8");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_activate(&s, hammer));
+    let host = s.force_permanent_on_battlefield(0, "Wolverine, Fierce Fighter");
+    s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, hammer, 0);
     assert!(!s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(host)));
@@ -6697,6 +6769,7 @@ fn robot_domination_batches_simultaneous_deaths_and_honors_a_doubler() {
             times,
             "doubled={doubled}"
         );
+        s.assert_zone_size(0, managym::state::zone::ZoneType::Hand, times as usize);
         // Fumigate gains life for each creature destroyed; the trigger costs 1.
         assert_eq!(s.game().state.players[0].life, life + 2 - times as i32);
     }
@@ -7310,6 +7383,32 @@ fn beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn() {
         keywords(&s, beast).has(Keyword::Flying),
         "history outlives the counter"
     );
+}
+
+#[test]
+fn a_clone_of_beast_tracks_its_own_counters() {
+    use crate::support::{
+        inspect::{keywords, permanent_of},
+        play::cast,
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
+    let mut s =
+        five_color_unfunded_setup(&["Beast, Erudite Aerialist", "Clone", "Take Up the Shield"]);
+    let beast = s.force_permanent_on_battlefield(1, "Beast, Erudite Aerialist");
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(beast)));
+    settle(&mut s);
+    let copy = permanent_of(&s, clone).unwrap();
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(copy)));
+    settle(&mut s);
+    assert_eq!(counter_count(&s, copy, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, copy).has(Keyword::Flying));
+    assert!(!keywords(&s, beast).has(Keyword::Flying));
 }
 
 /// Beast's flying lasts one turn, and a Beast that leaves and re-enters is a
@@ -11989,11 +12088,66 @@ fn zemo_boast_needs_fifteen_black_symbols_counting_hybrid() {
     assert!(can_activate(&s, zemo));
 }
 
+// Identical cards are offered once, both during payment and when casting copies.
+fn zemo_offer(s: &Table, name: &str) -> Option<ObjectId> {
+    s.action_space().actions.iter().find_map(|a| match a {
+        Action::SelectCard { object, .. } if s.game().state[*object].name == name => Some(*object),
+        _ => None,
+    })
+}
+
+fn zemo_select(s: &mut Table, name: &str) {
+    let card = zemo_offer(s, name).unwrap_or_else(|| panic!("missing offer for {name}"));
+    crate::support::play::select_card(s, card);
+}
+
+#[test]
+fn zemo_second_boast_only_offers_copies_from_that_payment() {
+    use crate::support::{inspect::can_activate, play::activate};
+    let god = "Zodiark, Umbral God";
+    let hama = "Hama, the Bloodbender";
+    let artisan = "Fiend Artisan";
+    let spawn = "Vampire Spawn";
+    let second = [
+        hama, hama, hama, artisan, artisan, artisan, spawn, spawn, spawn,
+    ];
+    let graveyard = [[god; 3].as_slice(), &second, &["Typhoid Rats"]].concat();
+    let (mut s, zemo) = zemo_scenario(&graveyard);
+    assert!(!can_activate(&s, zemo));
+    zemo_attacks(&mut s, zemo);
+    activate(&mut s, zemo, 0);
+    for _ in 0..3 {
+        zemo_select(&mut s, god);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    resolve_top(&mut s);
+    assert!(zemo_offer(&s, god).is_some());
+    settle(&mut s);
+
+    s.advance_to_step(StepKind::Upkeep);
+    zemo_attacks(&mut s, zemo);
+    s.advance_to_step(StepKind::PostcombatMain);
+    activate(&mut s, zemo, 0);
+    for name in second {
+        zemo_select(&mut s, name);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    resolve_top(&mut s);
+    for _ in 0..3 {
+        assert!(zemo_offer(&s, god).is_none());
+        zemo_select(&mut s, spawn);
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, spawn).len(), 3);
+    assert_eq!(s.life(0), 26);
+    assert_eq!(s.life(1), 20 - 2 * 3 - 3 * 2);
+}
+
 /// Past fifteen symbols the payer may finish or keep exiling; every exiled
 /// card is copied, and at most three copies are cast free.
 #[test]
 fn zemo_boast_exiles_extra_cards_and_casts_up_to_three_copies_free() {
-    use crate::support::play::{activate, select_card};
+    use crate::support::play::activate;
     let (mut s, zemo) = zemo_scenario(&[
         "Zodiark, Umbral God",
         "Zodiark, Umbral God",
@@ -12005,19 +12159,6 @@ fn zemo_boast_exiles_extra_cards_and_casts_up_to_three_copies_free() {
     ]);
     zemo_attacks(&mut s, zemo);
     activate(&mut s, zemo, 0);
-    // Identical cards are offered once, so pick the offered card by name.
-    let graveyard = |s: &Table, name: &str| {
-        s.action_space()
-            .actions
-            .iter()
-            .find_map(|a| match a {
-                Action::SelectCard { object, .. } if s.game().state[*object].name == name => {
-                    Some(*object)
-                }
-                _ => None,
-            })
-            .unwrap_or_else(|| panic!("{name} offered"))
-    };
     for _ in 0..3 {
         assert!(
             !s.action_space()
@@ -12026,8 +12167,7 @@ fn zemo_boast_exiles_extra_cards_and_casts_up_to_three_copies_free() {
                 .any(|a| matches!(a, Action::PayCost { .. })),
             "below 15"
         );
-        let zodiark = graveyard(&s, "Zodiark, Umbral God");
-        select_card(&mut s, zodiark);
+        zemo_select(&mut s, "Zodiark, Umbral God");
     }
     // Fifteen symbols: finishing is offered alongside more cards.
     assert!(s
@@ -12036,8 +12176,7 @@ fn zemo_boast_exiles_extra_cards_and_casts_up_to_three_copies_free() {
         .iter()
         .any(|a| matches!(a, Action::PayCost { .. })));
     for name in ["Fiend Artisan", "Messenger Hawk", "Pretending Poxbearers"] {
-        let card = graveyard(&s, name);
-        select_card(&mut s, card);
+        zemo_select(&mut s, name);
     }
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     s.pass_priority();
@@ -12045,8 +12184,7 @@ fn zemo_boast_exiles_extra_cards_and_casts_up_to_three_copies_free() {
     // Six cards exiled, six copies made; the window offers three casts.
     let library = s.zone_size(0, managym::state::zone::ZoneType::Library);
     for name in ["Fiend Artisan", "Messenger Hawk", "Pretending Poxbearers"] {
-        let copy = graveyard(&s, name);
-        select_card(&mut s, copy);
+        zemo_select(&mut s, name);
     }
     assert!(
         !s.action_space()
@@ -12066,15 +12204,23 @@ fn zemo_boast_exiles_extra_cards_and_casts_up_to_three_copies_free() {
 /// Casting a black spell from hand connives: Zemo draws, then discards.
 #[test]
 fn zemo_connives_when_you_cast_a_black_spell_from_your_hand() {
-    use crate::support::{game::clear_summoning_sickness, play::cast};
+    use crate::support::{game::pin_top, play::cast};
     let mut s = five_color_unfunded_setup(&["Baron Helmut Zemo", "Typhoid Rats", "Gray Ogre"]);
     let zemo = s.force_permanent_on_battlefield(0, "Baron Helmut Zemo");
-    clear_summoning_sickness(&mut s, zemo);
+    pin_top(&mut s, &["Gray Ogre"]);
     s.set_player_mana_pool(0, "B");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast(&mut s, "Typhoid Rats");
     let library = s.zone_size(0, managym::state::zone::ZoneType::Library);
     crate::support::play::resolve_until_priority(&mut s);
+    assert_eq!(
+        counter_count(
+            &s,
+            zemo,
+            managym::state::permanent::CounterKind::PlusOnePlusOne
+        ),
+        1
+    );
     assert_eq!(
         s.zone_size(0, managym::state::zone::ZoneType::Library),
         library - 1,
