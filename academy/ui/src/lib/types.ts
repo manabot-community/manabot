@@ -209,6 +209,10 @@ export interface PermanentState {
   counters?: Record<string, number>;
   /** Counter kinds its controller put on it this turn (CR 122.6). */
   counters_put_this_turn?: string[];
+  opponent_counters_put_this_turn?: string[];
+  has_dealt_damage?: boolean;
+  has_dealt_damage_this_turn?: boolean;
+  tapped_this_turn?: boolean;
   /** The permanent or player this Aura or Equipment is attached to (CR 303.4). */
   attached_to?: number;
   /** Creature types set by an effect; `name` is then the set name. */
@@ -723,6 +727,8 @@ export const PRESENTATION_KIND_NAMES = [
   'turn_started',
   'land_played',
   'drew',
+  'coin_flipped',
+  'turns_skipped',
   'mill_skipped',
   'milled',
   'discarded',
@@ -822,6 +828,8 @@ export type PresentationKind =
       object: ObjectRenderId;
       player: number;
     }
+  | { kind: 'coin_flipped'; player: number; results: boolean[] }
+  | { kind: 'turns_skipped'; player: number; count: number; scheduled: boolean }
   | { kind: 'mill_skipped'; player: number; count: number }
   | { kind: 'milled'; player: number; objects: ObjectRenderId[] }
   | {

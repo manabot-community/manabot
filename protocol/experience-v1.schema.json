@@ -3199,6 +3199,63 @@
           ]
         },
         {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "coin_flipped"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "results": {
+              "type": "array",
+              "items": {
+                "type": "boolean"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "results"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "turns_skipped"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "scheduled": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "count",
+            "scheduled"
+          ]
+        },
+        {
           "description": "An optional mill skipped because the library was too short (CR 701.17b).",
           "type": "object",
           "properties": {

@@ -1582,3 +1582,110 @@ mod batch_moves {
         }
     }
 }
+
+mod resolution_history {
+    use super::*;
+    use crate::support::play::{
+        activate, choose_entry_value, play_land, resolve_top, settle, spend_colorless,
+    };
+    use managym::{
+        experience::{PlayerId as Seat, PresentationKind as Kind},
+        state::{game_object::PlayerId, permanent::CounterKind, target::Target},
+    };
+
+    fn history(s: &Scenario) -> Vec<Kind> {
+        s.game()
+            .presentation_facts(PlayerId(0))
+            .into_iter()
+            .flat_map(|fact| fact.lines)
+            .map(|line| line.kind)
+            .collect()
+    }
+
+    #[test]
+    fn hamlet_waits_for_the_land_name_across_revisions() {
+        let mut s = five_color_setup(&["Petrified Hamlet", "Evolving Wilds"]);
+        s.game_mut().enable_presentation();
+        play_land(&mut s, "Petrified Hamlet");
+        resolve_top(&mut s);
+        let resolutions = |s: &Scenario| {
+            history(s)
+                .iter()
+                .filter(|kind| matches!(kind, Kind::AbilityResolved { .. }))
+                .count()
+        };
+        assert_eq!(resolutions(&s), 0);
+        s.game_mut().take_presentation_positions();
+        choose_entry_value(&mut s, "Evolving Wilds");
+        assert_eq!(resolutions(&s), 1);
+    }
+
+    #[test]
+    fn ral_reports_each_flip_and_distinguishes_scheduling_from_skipping() {
+        let mut s = five_color_setup(&["Ral Zarek, Guest Lecturer", "Edgar, King of Figaro"]);
+        s.force_permanent_on_battlefield(0, "Edgar, King of Figaro");
+        let ral = enter_battlefield(&mut s, "Ral Zarek, Guest Lecturer");
+        set_counters(&mut s, ral, CounterKind::Loyalty, 7);
+        s.game_mut().enable_presentation();
+        activate(&mut s, ral, 3);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        let kinds = history(&s);
+        assert_eq!(kinds.iter().filter(|k| matches!(k, Kind::CoinFlipped { player: Seat(0), results } if results == &[true])).count(), 5);
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|k| matches!(
+                    k,
+                    Kind::TurnsSkipped {
+                        player: Seat(1),
+                        scheduled: true,
+                        count: 1
+                    }
+                ))
+                .count(),
+            5
+        );
+        s.game_mut().take_presentation_positions();
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        let kinds = history(&s);
+        let skip = kinds
+            .iter()
+            .position(|k| {
+                matches!(
+                    k,
+                    Kind::TurnsSkipped {
+                        player: Seat(1),
+                        scheduled: false,
+                        count: 1
+                    }
+                )
+            })
+            .unwrap();
+        assert!(matches!(
+            kinds[skip + 1],
+            Kind::TurnStarted {
+                player: Seat(0),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn gold_saucer_reports_a_single_flip() {
+        let mut s = five_color_setup(&["The Gold Saucer"]);
+        let saucer = s.force_permanent_on_battlefield(0, "The Gold Saucer");
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().enable_presentation();
+        activate(&mut s, saucer, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            history(&s)
+                .iter()
+                .filter(|k| matches!(k, Kind::CoinFlipped { results, .. } if results.len() == 1))
+                .count(),
+            1
+        );
+    }
+}

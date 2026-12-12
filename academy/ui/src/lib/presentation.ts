@@ -211,6 +211,17 @@ function validatePresentationKind(value: unknown, seq: number): void {
       validateObjectRenderId(value.object, 'kind.object', seq);
       requireInteger(value.player, 'kind.player', seq);
       return;
+    case 'coin_flipped':
+      requireInteger(value.player, 'kind.player', seq);
+      if (!Array.isArray(value.results) || !value.results.every(result => typeof result === 'boolean')) {
+        throw new Error(`Presentation event ${seq} has invalid kind.results`);
+      }
+      return;
+    case 'turns_skipped':
+      if (typeof value.scheduled !== 'boolean') throw new Error(`Presentation event ${seq} has invalid kind.scheduled`);
+      requireInteger(value.player, 'kind.player', seq);
+      requireInteger(value.count, 'kind.count', seq);
+      return;
     case 'mill_skipped':
       requireInteger(value.player, 'kind.player', seq);
       requireInteger(value.count, 'kind.count', seq);
@@ -413,6 +424,8 @@ export function presentationSubjects(event: PresentationEvent): SubjectRef[] {
     case 'ability_resolved': return [object(kind.source), { kind: 'stack', id: kind.stack }];
     case 'counters': return [object(kind.object)];
     case 'day_night': return [];
+    case 'coin_flipped':
+    case 'turns_skipped':
     case 'mill_skipped':
     case 'turn_started':
     case 'revealed':

@@ -184,3 +184,36 @@ def test_scenario_snapshot_changes_do_not_invent_presentation(tmp_path):
         )
         == []
     )
+
+
+def test_coin_results_and_skips_coalesce_without_merging_schedule_and_execution():
+    import json
+
+    from managym.academy.presentation import PresentationProjector
+
+    flips = [True, False, True, True, False]
+    kinds = [
+        *[dict(kind="coin_flipped", player=0, results=[won]) for won in flips],
+        *[dict(kind="turns_skipped", player=1, count=1, scheduled=True)] * 3,
+        dict(kind="turns_skipped", player=1, count=1, scheduled=False),
+    ]
+    payload = json.dumps(
+        [
+            {
+                "id": i,
+                "cause": None,
+                "rule": None,
+                "position": None,
+                "lines": [{"kind": kind, "labels": {}}],
+            }
+            for i, kind in enumerate(kinds)
+        ]
+    )
+    events = PresentationProjector().project(
+        payload, from_revision=1, to_revision=2, caused_by=None
+    )
+    assert [event["kind"] for event in events] == [
+        {**kinds[0], "results": flips},
+        {**kinds[-2], "count": 3},
+        kinds[-1],
+    ]

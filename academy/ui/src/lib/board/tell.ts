@@ -347,6 +347,22 @@ export function tell(
       const card = kind.object ? obj(kind.object, 'a card') : txt('a card');
       return [txt(`${who} drew `), card, ...ruleClause(event.rule)];
     }
+    case 'coin_flipped': {
+      const who = subjectName(kind.player, players);
+      const total = kind.results.length;
+      const heads = kind.results.filter(Boolean).length;
+      return [txt(total === 1
+        ? `${who} flipped a coin: ${heads ? 'heads' : 'tails'}`
+        : `${who} flipped ${total} coins: ${heads} heads, ${total - heads} tails`)];
+    }
+    case 'turns_skipped': {
+      const who = subjectName(kind.player, players);
+      const whose = kind.player === players.youSeat ? 'your' : 'their';
+      const turns = kind.count === 1 ? 'turn' : `${kind.count} turns`;
+      return [txt(kind.scheduled
+        ? `${who} will skip ${whose} next ${turns}`
+        : `${who} skipped ${kind.count === 1 ? 'a turn' : turns}`)];
+    }
     case 'mill_skipped': {
       const who = subjectName(kind.player, players);
       const cards = kind.count === 1 ? 'a card' : `${kind.count} cards`;

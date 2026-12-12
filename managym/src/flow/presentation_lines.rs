@@ -246,6 +246,14 @@ impl Game {
             .collect()
     }
 
+    pub(super) fn turns_skipped_line(player: PlayerId, scheduled: bool) -> Vec<PresentationLine> {
+        vec![PresentationLabels::default().line(Kind::TurnsSkipped {
+            player: seat(player),
+            count: 1,
+            scheduled,
+        })]
+    }
+
     pub(super) fn mill_skipped_line(player: PlayerId, count: u32) -> Vec<PresentationLine> {
         vec![PresentationLabels::default().line(Kind::MillSkipped {
             player: seat(player),
@@ -571,7 +579,10 @@ impl Game {
             },
             Proliferated { .. } => return vec![],
             FacedDilemma { .. } => return vec![],
-            CoinFlipped { .. } => return vec![],
+            CoinFlipped { player, won } => Kind::CoinFlipped {
+                player: seat(*player),
+                results: vec![*won],
+            },
             DieRolled { .. } => return vec![],
             Connived { .. } => return vec![],
             Surveilled { player } => Kind::Looked {

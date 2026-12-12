@@ -1155,6 +1155,19 @@ class DrewPresentation(ProtocolModel):
     object: ObjectRenderId | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
+class CoinFlippedPresentation(ProtocolModel):
+    kind: Literal["coin_flipped"]
+    player: UInt8
+    results: list[bool]
+
+
+class TurnsSkippedPresentation(ProtocolModel):
+    kind: Literal["turns_skipped"]
+    player: UInt8
+    count: UInt32
+    scheduled: bool
+
+
 class MillSkippedPresentation(ProtocolModel):
     kind: Literal["mill_skipped"]
     player: UInt8
@@ -1288,6 +1301,8 @@ PresentationKind: TypeAlias = Annotated[
     | TurnStartedPresentation
     | LandPlayedPresentation
     | DrewPresentation
+    | CoinFlippedPresentation
+    | TurnsSkippedPresentation
     | MillSkippedPresentation
     | MilledPresentation
     | DiscardedPresentation

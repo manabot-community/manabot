@@ -1320,6 +1320,15 @@ pub enum PresentationKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         object: Option<ObjectRenderId>,
     },
+    CoinFlipped {
+        player: PlayerId,
+        results: Vec<bool>,
+    },
+    TurnsSkipped {
+        player: PlayerId,
+        count: u32,
+        scheduled: bool,
+    },
     /// An optional mill skipped because the library was too short (CR 701.17b).
     MillSkipped {
         player: PlayerId,

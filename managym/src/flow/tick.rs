@@ -322,8 +322,14 @@ impl Game {
                 seats.map(|player| self.skips(player, Skipped::ExtraTurn))
             },
             next_turns: owed,
+            skipped: self.presentation.as_ref().map(|_| Vec::new()),
         };
         self.state.advance_step_from(step, &mut skips);
+        if let Some(order) = skips.skipped {
+            for player in order {
+                self.presentation_turn_skipped(player, false);
+            }
+        }
         for player in seats {
             let spent = owed[player.0] - skips.next_turns[player.0];
             self.spend_turn_skips(player, spent);

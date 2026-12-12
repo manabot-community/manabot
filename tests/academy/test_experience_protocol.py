@@ -109,6 +109,8 @@ UNION_VARIANTS = {
         "TurnStartedPresentation",
         "LandPlayedPresentation",
         "DrewPresentation",
+        "CoinFlippedPresentation",
+        "TurnsSkippedPresentation",
         "MillSkippedPresentation",
         "MilledPresentation",
         "DiscardedPresentation",
