@@ -6884,12 +6884,17 @@ impl TargetRequirement {
 
     /// The most targets this requirement allows with X announced as `x`.
     pub fn max_for(&self, x: i32, kicked: bool) -> usize {
-        if let Some(max) = self.up_to_if_kicked.filter(|_| kicked) {
+        let max = if let Some(max) = self.up_to_if_kicked.filter(|_| kicked) {
             max
         } else if self.max_x {
-            usize::try_from(x).unwrap_or(0)
+            return usize::try_from(x).unwrap_or(0);
         } else {
             self.max
+        };
+        if max == Self::ANY_NUMBER {
+            usize::MAX
+        } else {
+            max
         }
     }
 

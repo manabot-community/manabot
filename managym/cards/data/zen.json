@@ -506,7 +506,7 @@
     "spell_effects": [
       {
         "effect": "TargetClause",
-        "requirement": {"spec": {"zones": ["Stack"]}, "max": 4294967295},
+        "requirement": {"spec": {"zones": ["Stack"]}, "max": 2147483647},
         "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
       }
     ],
