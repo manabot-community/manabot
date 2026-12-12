@@ -2724,7 +2724,7 @@ impl ActivatedAbilityDefinition {
         {
             return None;
         }
-        fixed_mana_output(effect).filter(|mana| mana.classes().is_empty())
+        fixed_mana_output(effect).filter(|mana| mana.total() > 0 && mana.classes().is_empty())
     }
 
     /// For a mana ability with {T}, an extra cost, limited use or side
@@ -5384,6 +5384,7 @@ fn plain_mana_tap_requires_only_a_tap_and_unrestricted_fixed_mana() {
 
     let red = plain(Effect::add_mana(Mana::parse("R")));
     for ability in [
+        plain(Effect::add_mana(Mana::default())),
         plain(Effect::mana_choice(["R", "G"].map(Mana::parse))),
         plain(Effect::add_mana(Mana::restricted_to(
             ManaRestriction::only(["Ally"], []),

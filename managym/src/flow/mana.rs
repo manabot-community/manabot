@@ -4761,7 +4761,7 @@ impl Game {
             let matched = LazyCell::new(|| self.tap_bonuses(&triggers, player, permanent, raw));
             let tap_bonuses = || if may_trigger { matched.as_slice() } else { &[] };
             let characteristics = self.finalized_view(&board, player, permanent, raw);
-            let tap = fixed_output(&characteristics);
+            let tap = fixed_output(raw, &characteristics);
             let fixed_index = tap.as_ref().and_then(|tap| tap.activation);
             let (fixed, fixed_choice) = if let Some(tap) = tap.filter(|_| *can_tap) {
                 Self::fixed_tap_payment(tap.mana, *multiplier, tap_bonuses())
@@ -7856,7 +7856,8 @@ impl Game {
         let (mut produced, ability_index) = match tap.activation {
             Some((index, output)) => (output, Some(index)),
             None => {
-                let fixed = fixed_output(&self.characteristics(permanent))
+                let fixed = self
+                    .fixed_tap(permanent)
                     .ok_or_else(|| AgentError("mana source no longer has a fixed tap".into()))?;
                 (fixed.mana, None)
             }
@@ -8840,6 +8841,13 @@ impl Game {
         }
     }
 
+    pub(super) fn fixed_tap(&self, permanent: PermanentId) -> Option<FixedTap> {
+        fixed_output(
+            &self.layer_view(permanent),
+            &self.characteristics(permanent),
+        )
+    }
+
     /// The mana `player` could produce now by tapping each untapped
     /// permanent's mana abilities once, read from the layered board.
     pub fn producible_mana(&self, player: PlayerId) -> Mana {
@@ -8852,7 +8860,7 @@ impl Game {
                 continue;
             };
             let view = self.finalized_view(&board, player, permanent_id, raw);
-            let Some(tap) = fixed_output(&view) else {
+            let Some(tap) = fixed_output(raw, &view) else {
                 continue;
             };
             if !self.permanent_can_pay_tap_cost(permanent_id)
@@ -8951,11 +8959,22 @@ fn bonus_alternatives(produced: &Mana, bonuses: &[TriggeredManaOutput]) -> Vec<M
     totals
 }
 
-pub(crate) fn fixed_output(view: &Characteristics) -> Option<FixedTap> {
-    fixed_tap(
-        &view.mana_abilities,
-        view.activated_abilities.iter().map(|a| &a.ability),
-    )
+fn fixed_output(raw: &Characteristics, finalized: &Characteristics) -> Option<FixedTap> {
+    // Finalization snapshots dynamic outputs. Only use it to rule out taxed taps.
+    let tap = fixed_tap(
+        &raw.mana_abilities,
+        raw.activated_abilities.iter().map(|a| &a.ability),
+    )?;
+    if !std::ptr::eq(raw, finalized) {
+        match tap.activation {
+            Some(index) => {
+                finalized.activated_abilities[index].plain_mana_tap()?;
+            }
+            None if finalized.mana_abilities.is_empty() => return None,
+            None => {}
+        }
+    }
+    Some(tap)
 }
 
 /// Whether untapped automatic taps produce at most `limit` total units and no

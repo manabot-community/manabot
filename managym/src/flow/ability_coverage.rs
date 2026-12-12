@@ -160,8 +160,11 @@ impl Game {
         let Some(source) = self.permanent_object(permanent) else {
             return Vec::new();
         };
-        let view = self.characteristics(permanent);
-        if let Some(index) = super::mana::fixed_output(&view).and_then(|tap| tap.activation) {
+        let Some(tap) = self.fixed_tap(permanent) else {
+            return Vec::new();
+        };
+        let view = self.layer_view(permanent);
+        if let Some(index) = tap.activation {
             return self
                 .coverage_activation(source, index, &view.activated_abilities[index])
                 .into_iter()

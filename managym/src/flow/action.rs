@@ -23,7 +23,7 @@ use crate::{
         cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
-        mana::{fixed_output, scale_mana_choices},
+        mana::scale_mana_choices,
         payment::{BeholdTypeOption, CostComponent, LifePayment, Operation, Payment, TapPayment},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
@@ -399,7 +399,7 @@ impl Game {
                     ) =>
             {
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
-                let mut output = fixed_output(&self.characteristics(*permanent))?.mana;
+                let mut output = self.fixed_tap(*permanent)?.mana;
                 output.scale(self.tap_multiplier(*player, *permanent));
                 Some(format!("Tap {name} for {}", mana_description(&output)))
             }

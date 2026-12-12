@@ -2798,12 +2798,14 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         player,
         payment: Box::new(pay),
     });
+    let model = convoke_game.payment_model(player, None);
+    let mut actions = convoke_game.mana_ability_actions_with(&model, player, true);
+    convoke_game.append_fixed_mana_actions(player, &model, &mut actions);
     assert_eq!(
-        convoke_game.mana_ability_actions(player, true),
-        vec![Action::ActivateAbility {
+        actions,
+        vec![Action::TapForMana {
             player,
             permanent: red,
-            ability_index: 0,
         }]
     );
 }

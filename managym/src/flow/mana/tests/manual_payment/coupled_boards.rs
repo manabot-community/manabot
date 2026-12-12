@@ -1090,7 +1090,7 @@ fn announced_mana_stays_in_pool_until_the_last_ability_produces() {
             .unwrap()
             .clone();
         step_action(&mut game, cast).unwrap();
-        assert!(!offer(&game, &activate(reader, 0)));
+        assert!(!offer(&game, &tap(reader)));
         if choose_output {
             step_action(&mut game, activate(land, 1)).unwrap();
             choose_mana(&mut game, "G");
@@ -1101,9 +1101,8 @@ fn announced_mana_stays_in_pool_until_the_last_ability_produces() {
         let cost = game.pending_payment(PAYER).unwrap().mana().0;
         assert_eq!(cost.cost, ManaCost::parse("2R").cost);
         assert_eq!(game.pending_receipt().unwrap().0.total(), 0);
-        assert!(offer(&game, &activate(reader, 0)));
-        step_action(&mut game, activate(reader, 0)).unwrap();
-        choose_mana(&mut game, "RR");
+        assert!(offer(&game, &tap(reader)));
+        step_action(&mut game, tap(reader)).unwrap();
         finish_payment(&mut game);
         assert_eq!(game.pooled_mana(PAYER).total(), 0);
         assert_eq!(game.state.stack_objects.len(), 1);
