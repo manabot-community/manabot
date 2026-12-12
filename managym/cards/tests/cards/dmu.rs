@@ -764,6 +764,75 @@ fn ertai_resurrected_counters_an_activated_ability_and_its_controller_draws() {
     assert_eq!(hand(&s, 0).len(), hand_before + 1);
 }
 
+/// Cast Ertai Resurrected for player 0 and run until its enter trigger offers
+/// its modes; its controller's mana is already spent.
+fn ertai_modes(s: &mut crate::support::game::Scenario) {
+    crate::support::play::cast(s, "Ertai Resurrected");
+    crate::support::play::spend_colorless(s);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+}
+
+/// Ertai's second mode destroys another creature or planeswalker, never Ertai
+/// itself, and the destroyed permanent's controller draws a card (WotC ruling
+/// 2022-09-09). An indestructible target is still legal, so its controller
+/// draws even though nothing is destroyed.
+#[test]
+fn ertai_resurrected_destroys_another_creature_and_its_controller_draws() {
+    use crate::support::{
+        inspect::{hand, offered_targets, zone_of},
+        play::{choose, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for indestructible in [false, true] {
+        let name = if indestructible {
+            "Darksteel Colossus"
+        } else {
+            "Gray Ogre"
+        };
+        let mut s = five_color_setup(&["Ertai Resurrected", "Gray Ogre", "Darksteel Colossus"]);
+        let victim = s.force_permanent_on_battlefield(1, name);
+        ertai_modes(&mut s);
+        let theirs = hand(&s, 1).len();
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(victim)));
+        let ertai = crate::support::inspect::permanent_named(&s, "Ertai Resurrected");
+        assert!(
+            !offered.contains(&Target::Permanent(ertai)),
+            "another creature or planeswalker"
+        );
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        let object = s.game().permanent_object(victim);
+        assert_eq!(
+            object.is_none() || zone_of(&s, object.unwrap()) != Some(ZoneType::Battlefield),
+            !indestructible,
+            "indestructible={indestructible}"
+        );
+        assert_eq!(hand(&s, 1).len(), theirs + 1, "its controller draws");
+    }
+}
+
+/// "Choose up to one" lets Ertai's controller choose no mode at all, and the
+/// trigger then does nothing.
+#[test]
+fn ertai_resurrected_may_choose_no_mode() {
+    use crate::support::{
+        inspect::hand,
+        play::{choose, settle},
+    };
+    let mut s = five_color_setup(&["Ertai Resurrected", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    ertai_modes(&mut s);
+    let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().permanent_object(ogre).is_some());
+    assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (mine, theirs));
+}
+
 /// Sheoldred, the Apocalypse rulings [2022-09-08]: each draw triggers
 /// separately, +2 life for you and -2 life for an opponent.
 #[test]
