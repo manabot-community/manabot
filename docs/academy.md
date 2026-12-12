@@ -767,11 +767,17 @@ explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
 effects with their provenance — deduplicating static and continuous `MinBlockers`
 rules with the same threshold — permanent status and designations such as
-`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, non-printed
-effective colours as `Colors: Blue, Red` or `Colorless` with source and
-duration when caused by a recorded continuous effect, power-up
-activations, and ability loss). For example, a creature
-enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. A recorded draw appears as
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, changes to
+effective colours, power-up activations, and ability loss). For example, a
+creature enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”.
+
+When Painter's Servant names Blue, Inspect shows `Colors: Blue, Red from Painter's Servant`
+for Raging Goblin and for Lightning Bolt in hand or on the stack. If Shimmerwilds
+Growth sets a painted Mountain to Blue, Inspect names the Growth even though the
+colour stays Blue. Recorded effects include duration, as in
+`Colorless from Color spell, until end of turn`.
+
+A recorded draw appears as
 `Drawn this turn` in inspection and in the card’s accessible name. Revealing
 a hand with Duress shows the cards’ identities while keeping draw history
 private. A card that entered either graveyard this turn shows one arrival line
@@ -782,7 +788,7 @@ arrival flags, and imported MTG Arena logs omit the line. Older recordings witho
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
 `ClassLevel` records with their provenance) and granted Firebending, and omit
-`remaining_activated_abilities` and non-printed permanent colour chips. The
+`remaining_activated_abilities`, non-printed permanent colour chips and static colour sources. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar

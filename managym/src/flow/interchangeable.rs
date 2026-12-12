@@ -2502,6 +2502,7 @@ fn same_characteristics_ignoring_own_grantor(
         mana_abilities: l_mana,
         triggered_mana_abilities: l_trig_mana,
         colors: l_colors,
+        color_origins: l_color_origins,
         static_abilities: l_statics,
         triggered_abilities: l_triggers,
         name: l_name,
@@ -2515,6 +2516,7 @@ fn same_characteristics_ignoring_own_grantor(
         mana_abilities: r_mana,
         triggered_mana_abilities: r_trig_mana,
         colors: r_colors,
+        color_origins: r_color_origins,
         static_abilities: r_statics,
         triggered_abilities: r_triggers,
         name: r_name,
@@ -2527,6 +2529,7 @@ fn same_characteristics_ignoring_own_grantor(
     l_mana == r_mana
         && l_trig_mana == r_trig_mana
         && l_colors == r_colors
+        && l_color_origins == r_color_origins
         && l_statics == r_statics
         && l_name == r_name
         && l_subtypes == r_subtypes

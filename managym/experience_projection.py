@@ -126,6 +126,17 @@ def _serialize_types(types: managym.CardTypes) -> dict[str, bool]:
     }
 
 
+def _effective_colors(
+    obj: managym.Card | managym.Permanent | managym.StackObject,
+) -> dict[str, list[str]]:
+    if (colors := obj.colors) is None:
+        return {}
+    result = {"colors": colors}
+    if sources := obj.color_sources:
+        result["color_sources"] = sources
+    return result
+
+
 def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any]:
     characteristics = card.characteristics
     assert characteristics is not None
@@ -163,14 +174,13 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["counters"] = {kind: int(n) for kind, n in card.counters.items()}
         if card.chosen_creature_type:
             details["chosen_creature_type"] = card.chosen_creature_type
-        if card.colors:
-            details["colors"] = list(card.colors)
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
     if announced_x is not None:
         details["x"] = int(announced_x)
     return {
         **details,
+        **_effective_colors(card),
         "id": int(identity),
         "registry_key": int(definition),
         "name": characteristics.name,
@@ -251,7 +261,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "counters_put_this_turn": list(permanent.counters_put_this_turn) or None,
         "attached_to": permanent.attached_to,
         "chosen": permanent.chosen,
-        "colors": permanent.colors,
+        **_effective_colors(permanent),
         "creature_types": permanent.creature_types,
         "is_granted_land": bool(permanent.is_granted_land) or None,
         "blocked": bool(permanent.blocked) or None,
@@ -786,7 +796,7 @@ def stack_entries(
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",
             "cast_with": entry.cast_with,
             "chosen_creature_type": entry.chosen_creature_type,
-            "colors": list(entry.colors) if entry.colors else None,
+            **_effective_colors(entry),
         }
         for entry in entries
     ]

@@ -4733,6 +4733,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         counters => [FactOccurrence(FactKind::Counter)],
         chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
         colors => [FactOccurrence(FactKind::EffectiveColor)],
+        color_sources => [Excluded("Inspect labels for the effective colors already encoded")],
     }));
     fields.extend(encoding!(CastPermissionData {
         player_id => [Columns(Card, card::PERMISSION, 2)],
@@ -4833,6 +4834,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         front_mana_value => [column(Permanent, permanent::MANA_VALUE)],
         back_face_up => [column(Permanent, permanent::DOUBLE_FACED_ORIENTATION)],
         colors => [Fact(FactKind::EffectiveColor)],
+        color_sources => [Excluded("Inspect labels for the effective colors already encoded")],
         keyword_counter_timestamps => [Fact(FactKind::KeywordCounterTimestamp)],
         transforms => [Fact(FactKind::Transforms)],
         id => [Identity],
@@ -4961,6 +4963,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         flashback => [column(Stack, stack::FLASHBACK)],
         chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
         colors => [FactOccurrence(FactKind::EffectiveColor)],
+        color_sources => [Excluded("Inspect labels for the effective colors already encoded")],
         spell => [Identity, Rows("SpellData below")],
     }));
     fields.extend(encoding!(SpellData {

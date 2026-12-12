@@ -1207,6 +1207,12 @@
             "null"
           ]
         },
+        "color_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "colors": {
           "description": "Effective colors when a global effect adds one (CR 613.1e).",
           "type": [
@@ -1660,6 +1666,12 @@
           "format": "uint8",
           "maximum": 255,
           "minimum": 0
+        },
+        "color_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "colors": {
           "description": "Effective colors when a layer changes the copiable colors. An empty list means colorless.",
@@ -4180,6 +4192,12 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "color_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "colors": {
           "description": "Effective colors when a global effect adds one (CR 613.1e).",
