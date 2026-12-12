@@ -1,4 +1,4 @@
-"""Big Scene (w384l12-p6) x 9-set real-17Lands geometric Jace curriculum.
+"""Big Scene (w384l12-p6) x 9-set real-17Lands geometric expansion curriculum.
 
 Exploratory four-arm Colab study combining standing `tla-v4` Scene `W384L12_P6`
 (41.4M, RMSNorm + SwiGLU, EMA export), all nine real 17Lands trophy corpora
@@ -8,26 +8,27 @@ Warmup-Stable-Decay (WSD) learning rates over 2,500 updates.
 
 Arms (seed 40902, packed on shared `colab-g4-s8` or `colab-l4-4x-s2` fallback):
 - `flat-9set`: WSD control on all nine sets from u1 (decay u1501..2500).
-- `jace-geometric-fast`: cross-set card-pool doubling 64 -> 128 -> 256 -> 512
+- `geometric-expansion-fast`: cross-set card-pool doubling 64 -> 128 -> 256 -> 512
   -> 1024 -> full every 150u (full at u750, decay u1501..2500).
-- `jace-geometric-slow`: same nested card-pool ladder every 250u (full at
+- `geometric-expansion-slow`: same nested card-pool ladder every 250u (full at
   u1250, decay u1751..2500).
 - `set-by-set-9`: uniform set-by-set expansion every 100u in E1 + release order
   (full at u800, decay u1501..2500).
 
 Held-out evaluations run locally on M4 Max MLX (`ETUDE_EVAL_WORKERS=1`) over
-disjoint playable held-out pools in all nine sets (16 deals/set on the ladder,
-32 deals/set at u2500 vs native-v4 and direct head-to-head; 32 disjoint deals
-fit inside FIN's 76 playable held-out pools).
+disjoint playable held-out pools in all nine sets (16 deals/set on the every-250u
+ladder, 32 deals/set at u2500 vs native-v4 and direct head-to-head; 32 disjoint
+deals fit inside FIN's 76 playable held-out pools).
 
-    uv run etude check experiments/big_scene_9set_jace.py
+    uv run etude check experiments/big_scene_9set_geometric_expansion.py
     doppler run -p manabot -c prd -- uv run etude launch \
-      experiments/big_scene_9set_jace.py --revision COMMIT \
+      experiments/big_scene_9set_geometric_expansion.py --revision COMMIT \
       --rent colab-g4-s8 --source r2://manabot/jobs --quote
-    ETUDE_EVAL_WORKERS=1 uv run etude eval experiments/big_scene_9set_jace.py \
-      --source r2://manabot/jobs
-    uv run etude report experiments/big_scene_9set_jace.py \
-      --source r2://manabot/jobs --open
+    ETUDE_EVAL_WORKERS=1 uv run etude eval \
+      experiments/big_scene_9set_geometric_expansion.py \
+      --experiment big_scene_9set_jace_r2 --source r2://manabot/jobs
+    uv run etude report experiments/big_scene_9set_geometric_expansion.py \
+      --experiment big_scene_9set_jace_r2 --source r2://manabot/jobs --open
 """
 
 from collections import Counter, defaultdict, deque
@@ -88,16 +89,22 @@ import managym
 
 type Arm = Literal[
     "flat-9set",
-    "jace-geometric-fast",
-    "jace-geometric-slow",
+    "geometric-expansion-fast",
+    "geometric-expansion-slow",
     "set-by-set-9",
 ]
 ARMS: tuple[Arm, ...] = (
     "flat-9set",
-    "jace-geometric-fast",
-    "jace-geometric-slow",
+    "geometric-expansion-fast",
+    "geometric-expansion-slow",
     "set-by-set-9",
 )
+# Map frozen R2 launch IDs from big_scene_9set_jace_r2 to current arm names so
+# ongoing runs and completed MLX evals stay readable without orphaning R2 jobs.
+LAUNCH_ALIASES: dict[str, Arm] = {
+    "jace-geometric-fast": "geometric-expansion-fast",
+    "jace-geometric-slow": "geometric-expansion-slow",
+}
 # E1/E3 order for the first four sets, then release order for the five additions.
 SET_EXPANSION_ORDER: tuple[Population, ...] = (
     "FDN",
@@ -114,7 +121,7 @@ SET_EXPANSION_ORDER: tuple[Population, ...] = (
 UPDATES = 2_500
 CHECKPOINT_EVERY = 250
 SEEDS = (40902,)
-LADDER_UPDATES = (750, 1250, 1750, UPDATES)
+LADDER_UPDATES = (250, 500, 750, 1000, 1250, 1500, 1750, 2000, 2250, UPDATES)
 SCORED_UPDATES = (1, *LADDER_UPDATES)
 
 WARMUP_UPDATES = 25
@@ -124,12 +131,12 @@ PROBE_EVERY = 50
 # 63 deals = 7 per set across all 9 sets (252g/cell; 504g single-cohort, 1,008g two-cohort).
 PROBE_DEALS = 63
 
-JACE_POOL_SIZES: tuple[int, ...] = (64, 128, 256, 512, 1024)
+GEOMETRIC_EXPANSION_POOL_SIZES: tuple[int, ...] = (64, 128, 256, 512, 1024)
 # Cap projected early stages to 1,024 deterministic train pools/set (~115k total
 # decks vs ~415k) so UniformDecks admission stays ~2.7 GiB RSS; the final `full`
 # stage uses all 69,178 unchanged real train pools.
-JACE_PROJECTED_POOLS_PER_SET = 1024
-JACE_SUBSAMPLE_SEED = 7330
+GEOMETRIC_EXPANSION_PROJECTED_POOLS_PER_SET = 1024
+GEOMETRIC_EXPANSION_SUBSAMPLE_SEED = 7330
 
 BASE_DEALS = range(16)
 EXTRA_DEALS = range(16, 32)
@@ -329,7 +336,7 @@ def _subsample_by_set(
     train_by_set: Mapping[Population, tuple[Pool, ...]],
     limit: int,
 ) -> dict[Population, tuple[Pool, ...]]:
-    rng = np.random.default_rng(JACE_SUBSAMPLE_SEED)
+    rng = np.random.default_rng(GEOMETRIC_EXPANSION_SUBSAMPLE_SEED)
     sampled: dict[Population, tuple[Pool, ...]] = {}
     for pop in POPULATIONS:
         pools = train_by_set[pop]
@@ -376,7 +383,7 @@ def _audit_stage(
     )
 
 
-def _build_jace_roster(
+def _build_geometric_expansion_roster(
     train_by_set: Mapping[Population, tuple[Pool, ...]],
     stage_updates: int,
 ) -> tuple[UniformDecks, DeckSchedule, dict[str, StageAudit]]:
@@ -385,20 +392,22 @@ def _build_jace_roster(
     basics = {name for name, card in cards.items() if card.basic}
     frequency = _normalized_frequency(train_by_set)
     order = _nested_order(cards, frequency)
-    if JACE_POOL_SIZES[-1] >= len(order):
+    if GEOMETRIC_EXPANSION_POOL_SIZES[-1] >= len(order):
         raise ValueError(
-            f"nested pool ladder {JACE_POOL_SIZES} exceeds {len(order)} eligible nonbasics"
+            f"nested pool ladder {GEOMETRIC_EXPANSION_POOL_SIZES} exceeds {len(order)} eligible nonbasics"
         )
 
-    sampled = _subsample_by_set(train_by_set, JACE_PROJECTED_POOLS_PER_SET)
-    stage_names = [*(f"cards-{size}" for size in JACE_POOL_SIZES), "full"]
+    sampled = _subsample_by_set(
+        train_by_set, GEOMETRIC_EXPANSION_PROJECTED_POOLS_PER_SET
+    )
+    stage_names = [*(f"cards-{size}" for size in GEOMETRIC_EXPANSION_POOL_SIZES), "full"]
     decks: list[managym.Deck] = []
     entry_ids: list[str] = []
     group_names: list[str] = []
     group_sizes: list[int] = []
     audit: dict[str, StageAudit] = {}
 
-    for size in JACE_POOL_SIZES:
+    for size in GEOMETRIC_EXPANSION_POOL_SIZES:
         stage_name = f"cards-{size}"
         nonbasics = frozenset(order[:size])
         allowed = nonbasics | basics
@@ -508,7 +517,7 @@ def _set_schedule(arm: Literal["flat-9set", "set-by-set-9"]) -> DeckSchedule:
 
 def wsd_schedule(arm: Arm) -> WsdSchedule:
     """Plateau across expansion stages, then cosine decay during final consolidation."""
-    if arm == "jace-geometric-slow":
+    if arm == "geometric-expansion-slow":
         return WsdSchedule(
             peak_lr=PEAK_LR,
             final_lr=FINAL_LR,
@@ -542,10 +551,14 @@ def build_settings(
 ) -> tuple[SelfPlay, dict[str, StageAudit]]:
     train_by_set = _load_train_pools()
     audit: dict[str, StageAudit] = {}
-    if config.arm == "jace-geometric-fast":
-        source, schedule, audit = _build_jace_roster(train_by_set, stage_updates=150)
-    elif config.arm == "jace-geometric-slow":
-        source, schedule, audit = _build_jace_roster(train_by_set, stage_updates=250)
+    if config.arm == "geometric-expansion-fast":
+        source, schedule, audit = _build_geometric_expansion_roster(
+            train_by_set, stage_updates=150
+        )
+    elif config.arm == "geometric-expansion-slow":
+        source, schedule, audit = _build_geometric_expansion_roster(
+            train_by_set, stage_updates=250
+        )
     elif config.arm == "set-by-set-9":
         source = _build_set_roster(train_by_set, SET_EXPANSION_ORDER)
         schedule = _set_schedule("set-by-set-9")
@@ -693,18 +706,31 @@ def _eval_job(
     )
 
 
+def _normalize_tournament_name(name: str) -> str:
+    stem = name.rsplit("-", 1)[0]
+    for legacy, current in LAUNCH_ALIASES.items():
+        stem = stem.replace(f"-{legacy}-", f"-{current}-")
+    return stem
+
+
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     checkpoints: dict[tuple[str, int, int], tuple[str, CheckpointRecord]] = {}
     for run in state.runs:
-        if run.launch not in ARMS or run.seed not in SEEDS:
+        arm = LAUNCH_ALIASES.get(run.launch, run.launch)
+        if arm not in ARMS or run.seed not in SEEDS:
             continue
         for checkpoint in run.checkpoints:
             update = int(checkpoint.at.get("updates", 0))
             if update in SCORED_UPDATES:
-                checkpoints[run.launch, run.seed, update] = (run.job, checkpoint)
+                checkpoints[arm, run.seed, update] = (run.job, checkpoint)
     if not checkpoints:
         return []
 
+    completed = {
+        _normalize_tournament_name(er.name)
+        for er in state.eval_runs
+        if er.state == "finished"
+    }
     line_count = Counter(line.job for line in state.lines if line.role == "policy")
     files = source_bundle_sha256(
         [
@@ -732,29 +758,33 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         )
         for (arm, seed, update), (job, checkpoint) in sorted(checkpoints.items()):
             smoke = update == 1
-            jobs.append(
-                _eval_job(
-                    f"{prefix}-native-v4-{'smoke' if smoke else '16'}-{arm}-{seed}-u{update}",
-                    population,
-                    environment,
-                    checkpoint,
-                    range(1) if smoke else BASE_DEALS,
-                    heuristic,
-                    line_count[job],
-                )
-            )
-            if update == UPDATES:
+            base_name = f"{prefix}-native-v4-{'smoke' if smoke else '16'}-{arm}-{seed}-u{update}"
+            if base_name not in completed:
                 jobs.append(
                     _eval_job(
-                        f"{prefix}-native-v4-extra-16-{arm}-{seed}-u{update}",
+                        base_name,
                         population,
                         environment,
                         checkpoint,
-                        EXTRA_DEALS,
+                        range(1) if smoke else BASE_DEALS,
                         heuristic,
                         line_count[job],
                     )
                 )
+            if update == UPDATES:
+                extra_name = f"{prefix}-native-v4-extra-16-{arm}-{seed}-u{update}"
+                if extra_name not in completed:
+                    jobs.append(
+                        _eval_job(
+                            extra_name,
+                            population,
+                            environment,
+                            checkpoint,
+                            EXTRA_DEALS,
+                            heuristic,
+                            line_count[job],
+                        )
+                    )
 
         for left, right in pairs:
             for seed in SEEDS:
@@ -762,11 +792,14 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 rival = checkpoints.get((right, seed, UPDATES))
                 if anchor is None or rival is None:
                     continue
+                h2h_name = f"{prefix}-h2h-{left}-{seed}-vs-{right}-{seed}-u{UPDATES}"
+                if h2h_name in completed:
+                    continue
                 job, checkpoint = anchor
                 rival_job, _ = rival
                 jobs.append(
                     _eval_job(
-                        f"{prefix}-h2h-{left}-{seed}-vs-{right}-{seed}-u{UPDATES}",
+                        h2h_name,
                         population,
                         environment,
                         checkpoint,
@@ -793,10 +826,10 @@ def report() -> Report:
     )
     return self_play_report(other_metrics=True).model_copy(
         update={
-            "title": "Big Scene 9-set geometric Jace curriculum with CRN probes and WSD LR",
+            "title": "Big Scene 9-set geometric expansion curriculum with CRN probes and WSD LR",
             "summary": (
                 "Exploratory single-seed u2500 Colab screen comparing flat 9-set "
-                "self-play, fast and slow cross-set geometric Jace card-pool "
+                "self-play, fast and slow cross-set geometric expansion card-pool "
                 "curricula, and uniform set-by-set expansion on Scene w384l12-p6."
             ),
             "tier": "experiment",
@@ -805,6 +838,6 @@ def report() -> Report:
             "clock": "updates",
             "score": Score(table="plays", value="score", reference=0.5, range=(0, 1)),
             "evals": curves,
-            "body": markdown_file("reports/big_scene_9set_jace.md"),
+            "body": markdown_file("reports/big_scene_9set_geometric_expansion.md"),
         }
     )
