@@ -31,3 +31,49 @@ fn adrix_and_nev_extra_tokens_carry_the_original_counters() {
         assert_eq!(counters(&s, fractal), 1);
     }
 }
+
+/// Alibou grants haste to other artifact creatures only; two artifact
+/// attackers fire one trigger whose X counts every tapped artifact, including
+/// a tapped non-attacker, for both the damage and the scry.
+#[test]
+fn alibou_counts_tapped_artifacts_for_damage_and_scry() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with_group, choose, target_opponent},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&[
+        "Alibou, Ancient Witness",
+        "Darksteel Colossus",
+        "Banner of Kinship",
+    ]);
+    let alibou = s.force_permanent_on_battlefield(0, "Alibou, Ancient Witness");
+    clear_summoning_sickness(&mut s, alibou);
+    // Hasty only through Alibou: never cleared of summoning sickness.
+    let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    let banner = s.force_permanent_on_battlefield(0, "Banner of Kinship");
+    s.game_mut().state.permanents[banner].as_mut().unwrap().tapped = true;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[alibou, colossus]);
+    let (mut targets, mut scries) = (0, 0);
+    for _ in 0..30 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                targets += 1;
+                target_opponent(&mut s);
+            }
+            ActionSpaceKind::Scry => {
+                scries += 1;
+                choose(&mut s, |a| matches!(a, Action::ScryCard { to_bottom: false, .. }));
+            }
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ if s.game().state.stack_objects.is_empty() => break,
+            _ => s.pass_priority(),
+        }
+    }
+    assert_eq!(targets, 1, "one trigger for the whole attack");
+    assert_eq!(scries, 3, "Alibou, Colossus and the tapped Banner");
+    s.assert_life(1, 17);
+}

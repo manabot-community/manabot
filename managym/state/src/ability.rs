@@ -5378,7 +5378,8 @@ pub enum Effect {
     },
     /// Scry `count` (CR 701.22), with arbitrary top and bottom ordering.
     Scry {
-        count: usize,
+        #[serde(serialize_with = "serialize_fixed_as_count")]
+        count: EffectValue,
     },
     ManifestDread,
     /// The controller privately splits their library prefix, or reveals it
@@ -7182,6 +7183,7 @@ impl Effect {
             | Self::Earthbend { count: amount, .. }
             | Self::Amass { count: amount, .. }
             | Self::Endure { count: amount, .. }
+            | Self::Scry { count: amount }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
             | Self::Repeat { count: amount, .. } => f(amount),
@@ -7260,7 +7262,6 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::ChangeSpeed { .. }
             | Self::OnNthResolutionThisTurn { .. }
-            | Self::Scry { .. }
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
             | Self::Proliferate
@@ -9034,6 +9035,13 @@ fn serialize_fixed_as_count<S: serde::Serializer>(
 }
 
 impl Effect {
+    /// Scry a fixed number of cards (CR 701.22).
+    pub fn scry(count: i32) -> Self {
+        Effect::Scry {
+            count: EffectValue::Fixed(count),
+        }
+    }
+
     /// Surveil a fixed number of cards (CR 701.25).
     pub fn surveil(count: i32) -> Self {
         Effect::Surveil {

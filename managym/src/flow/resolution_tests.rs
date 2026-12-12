@@ -4254,7 +4254,7 @@ fn library_keyword_completion_handles_empty_libraries_and_zero_counts() {
                 Entry::Spell,
                 PlayerId(0),
                 vec![if scry {
-                    Effect::Scry { count }
+                    Effect::scry(count as i32)
                 } else {
                     Effect::surveil(count as i32)
                 }],
@@ -6806,7 +6806,7 @@ fn hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unkn
         possible_worlds::{MaterializeMode, PossibleWorldSpace},
     };
     for effect in [
-        Effect::Scry { count: 3 },
+        Effect::scry(3),
         Effect::surveil(3),
         Effect::look_at_top(
             3,

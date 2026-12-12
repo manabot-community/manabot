@@ -5926,6 +5926,7 @@ impl Game {
                 None
             }
             Effect::Scry { count } => {
+                let count = &(self.effect_value(count, frame).max(0) as usize);
                 if *count > 0 {
                     frame.complete_with_event(GameEvent::Scried {
                         player: frame.controller,

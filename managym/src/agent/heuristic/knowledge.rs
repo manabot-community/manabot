@@ -626,7 +626,7 @@ impl Effects {
                 }
                 Effect::Scry { count } => {
                     self.filters_draws = true;
-                    self.cards += 0.22 * weight * *count as f32
+                    self.cards += 0.22 * weight * estimate(count)
                 }
                 Effect::Surveil { count } => {
                     self.filters_draws = true;

@@ -1392,7 +1392,7 @@ fn effect_witnesses() -> Vec<Effect> {
             n: 2,
             effect: Box::new(Effect::draw_cards(EffectValue::Fixed(1))),
         },
-        Effect::Scry { count: 1 },
+        Effect::scry(1),
         Effect::ManifestDread,
         Effect::SeparatePiles {
             look: 5,
@@ -3309,7 +3309,7 @@ fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
     let modal = TriggerRuleBody {
         intervening_if: Some(Condition::attacked_this_turn()),
         program: Program::Modes(Modes {
-            modes: vec![effects, vec![Effect::Scry { count: 1 }]],
+            modes: vec![effects, vec![Effect::scry(1)]],
             ..Default::default()
         }),
     };
