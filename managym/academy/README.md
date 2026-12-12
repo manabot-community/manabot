@@ -117,15 +117,16 @@ commands below are for working on Academy from a checkout.
 ./scripts/verify-clean-machine   # the clean-machine proof
 ```
 
-In `decision_surface_view`, visible face-up cards and permanents carry
-`definition_key` when their catalog definition has a key. `PresentationLabels`
-carries parallel optional `object_keys` and `stack_keys` maps (omitted when
-empty; every keyed ID also appears in `objects` or `stacks`) for history lines,
-and `DecisionCard` carries optional `definition_key` for looked-at and arranged
+In `decision_surface_view` and `seat_hand_view`, visible face-up cards,
+permanents and stacked spells carry `definition_key` from the engine's
+`observed_definition_key` rule when their catalog definition has a key. The same
+native rule populates `PresentationLabels` (`object_keys` and `stack_keys`,
+omitted when empty; every keyed ID also appears in `objects` or `stacks`) for
+history lines, and `DecisionCard` (`definition_key`) for looked-at and arranged
 cards in Scry, Surveil, OrderLibrary and PartitionPiles. Same-named objects —
 such as white and red Monk Tokens, or the Ajani's Pridemate card
 (`m11.ajanis_pridemate`) and token (`token.ajanis_pridemate`) — therefore
-resolve to their own faces, images and credits across the board, departed
+resolve to their own faces, images and credits across the board, hands, departed
 history entries and card-arrangement panels:
 
 ```http
@@ -139,11 +140,18 @@ GET /api/card-art/credits?keys=token.monk_1_1_w_prowess&keys=token.monk
 Faces and credits are indexed by the requested string. A definition without a
 printing still returns its face and gives HTTP 204 for art. The battlefield
 supplies triggered abilities such as Prowess in `keyword_abilities`.
-Deck lists and `revealed` history cards use `of=card`. Objects without a key —
-including older recordings, Arena Watch imports, departed renamed copies, and
-coalesced history entries whose subjects have differing keys — fall back to
-`of=object`. Face-down objects omit the key everywhere and make no art request.
-Default `serialize_observation(obs)` omits the key.
+Deck lists, `revealed` history cards and offered sideboard candidates in a
+decision tray use `of=card`, so a sideboard card sharing a name with a token
+resolves to the card printing. On the battlefield, a renamed copy keeps its
+copied definition's `definition_key` beside `copy_of` (showing the copied face
+with the copy's own art), whereas `PresentationLabels` omits the key for renamed
+copies because a label carries no `copy_of`. Objects without a key — including
+older recordings, Arena Watch imports, departed renamed copies, and coalesced
+history entries whose subjects have differing keys — fall back to `of=object`.
+Face-down permanents, face-down spells, face-down exiled cards (even with
+look-at permission), and face-up copies of face-down permanents omit
+`definition_key` everywhere; face-down permanents make no art request. Default
+`serialize_observation(obs)` omits the key.
 
 On first view, Academy caches the Scryfall image and credit under
 `ACADEMY_CARD_ART_DIR` (default `~/.cache/managym/card-art`) by printing ID.

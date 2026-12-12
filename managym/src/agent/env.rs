@@ -1001,6 +1001,25 @@ impl Env {
         Observation::try_board(game, PlayerId(viewer))
     }
 
+    /// Catalog keys indexed by the viewer-visible board row IDs.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn board_definition_keys(
+        &self,
+        viewer: usize,
+    ) -> Result<BTreeMap<u32, String>, AgentError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env._board_definition_keys called before reset".into()))?;
+        if viewer >= game.state.players.len() {
+            return Err(AgentError(format!(
+                "player index {viewer} is out of bounds"
+            )));
+        }
+        Ok(game.board_definition_keys(PlayerId(viewer)))
+    }
+
     /// Current chooser view preserving the last step's emitted events, matching
     /// what scalar `Env::reset` / `Env::step` returns to external callers.
     pub fn decision_observation(&self) -> Result<Observation, AgentError> {

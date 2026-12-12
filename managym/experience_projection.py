@@ -686,17 +686,9 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     data = serialize_observation(observation, include_details=True)
     details = json.loads(env.permanent_details_json(viewer))
     definitions = env.content_pack_manifest()["definitions"]
-    keys = {row["card_def_id"]: row["key"] for row in definitions if row["key"]}
-    for side, permanents in (
-        ("agent", observation.agent_permanents),
-        ("opponent", observation.opponent_permanents),
-    ):
-        for permanent, observed in zip(
-            data[side]["battlefield"], permanents, strict=True
-        ):
+    for side in ("agent", "opponent"):
+        for permanent in data[side]["battlefield"]:
             permanent.update(details[str(permanent["id"])])
-            if not observed.face_down and (key := keys.get(observed.registry_key)):
-                permanent["definition_key"] = key
     data["player_controls"] = json.loads(env.player_controls_json())
     data["schedule"] = json.loads(env.public_schedule_json())
     context = json.loads(env.decision_context_json(viewer))
@@ -709,27 +701,41 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     visible.update(observation.opponent.sideboard_counts or {})
     data["definition_names"] = {str(key): names[key] for key in visible if key in names}
     redact_observation(data)
+    keys = env._board_definition_keys(viewer)
     for side in ("agent", "opponent"):
-        for zone in ("hand", "graveyard", "exile", "command", "stack", "inspected"):
-            _attach_card_definition_keys(data[side].get(zone, []), keys)
+        for zone in (
+            "battlefield",
+            "hand",
+            "graveyard",
+            "exile",
+            "command",
+            "stack",
+            "inspected",
+        ):
+            _attach_definition_keys(data[side].get(zone, []), keys)
+        for spell in data[side]["stack"]:
+            # Native stack rows carry CardDefId::ANONYMOUS as signed -1.
+            spell["registry_key"] &= 0xFFFF_FFFF
     return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
 
 
-def _attach_card_definition_keys(
-    cards: list[dict[str, Any]], keys: dict[int, str]
+def _attach_definition_keys(
+    rows: list[dict[str, Any]], keys: dict[int, str]
 ) -> list[dict[str, Any]]:
-    for card in cards:
-        if not card.get("face_down") and (key := keys.get(card["registry_key"])):
-            card["definition_key"] = key
-    return cards
+    for row in rows:
+        if key := keys.get(row["id"]):
+            row["definition_key"] = key
+    return rows
 
 
 def seat_hand_view(env: managym.Env, seat: int) -> list[dict[str, Any]]:
     """`seat`'s face-up hand rows with catalog `definition_key` attached."""
-    definitions = env.content_pack_manifest()["definitions"]
-    keys = {row["card_def_id"]: row["key"] for row in definitions if row["key"]}
-    hand = serialize_observation(env.observation_for_player(seat))["agent"]["hand"]
-    return _attach_card_definition_keys(hand, keys)
+    hand = [
+        _serialize_object(card)
+        for card in env.observation_for_player(seat).agent_cards
+        if card.zone == ZoneEnum.HAND
+    ]
+    return _attach_definition_keys(hand, env._board_definition_keys(seat))
 
 
 def stack_entries(

@@ -231,7 +231,7 @@ export type InspectChoice =
 
 /** A card a shown tray or grouped panel offers that the board does not draw. */
 export interface OfferedCard {
-  definition_key?: string;
+  ref?: CardRef;
   /** The tray anchor (sideboard candidate) or group item id the panel binds. */
   id: number;
   name: string;
@@ -260,8 +260,14 @@ export interface InspectBoard {
  */
 export function offeredCards(tray: readonly TrayItem[], items: readonly DecisionCard[]): OfferedCard[] {
   return [
-    ...tray.flatMap(item => item.candidate ? [{ id: item.candidate.candidate_id, name: item.candidate.name, text: item.candidate.text_box ?? null }] : []),
-    ...items.map(card => ({ id: card.item.entity, name: card.label, text: null, definition_key: card.definition_key })),
+    ...tray.flatMap(({ candidate }) => candidate ? [{
+      id: candidate.candidate_id, name: candidate.name, text: candidate.text_box ?? null,
+      ref: { of: 'card' as const, target: candidate.name },
+    }] : []),
+    ...items.map(card => ({
+      id: card.item.entity, name: card.label, text: null,
+      ...(card.definition_key && { ref: { of: 'key' as const, target: card.definition_key } }),
+    })),
   ];
 }
 
@@ -318,7 +324,7 @@ export function inspected(selection: InspectSelection | null, board: InspectBoar
     case 'offered': {
       const card = board.offered.find(item => item.id === selection.id);
       if (!card) return null;
-      const ref = card.definition_key ? cardRef(card.name, card) : null;
+      const { ref } = card;
       return { name: card.name, text: card.text, ...(ref && { faceRef: ref, artRef: ref }) };
     }
   }
