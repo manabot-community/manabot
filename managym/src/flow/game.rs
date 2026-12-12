@@ -1389,37 +1389,25 @@ impl TrackedState {
     // Cached rules read the phase from the turn and combat facts from the
     // record. An absent record and a fresh one supply the same facts.
     pub(super) fn begin_combat(&mut self) {
+        self.note_write();
         if self.state.combat.replace(Box::default()).is_some() {
-            self.note_combat_write();
-        } else {
-            self.note_write();
-        }
-    }
-
-    pub(super) fn clear_attacking(&mut self) {
-        let mut changed = false;
-        for permanent in self.state.permanents.iter_mut().flatten() {
-            if permanent.attacking {
-                permanent.attacking = false;
-                changed = true;
-            }
-        }
-        if changed {
-            self.note_combat_write();
+            self.revisions.tapped_and_combat += 1;
         }
     }
 
     pub(super) fn finish_combat(&mut self) {
+        self.note_write();
         // Removed attackers and orphaned blockers can outlive the attack rows.
-        if self
+        let mut changed = self
             .state
             .combat
             .take()
-            .is_some_and(|combat| *combat != CombatState::default())
-        {
-            self.note_combat_write();
-        } else {
-            self.note_write();
+            .is_some_and(|combat| *combat != CombatState::default());
+        for permanent in self.state.permanents.iter_mut().flatten() {
+            changed |= std::mem::take(&mut permanent.attacking);
+        }
+        if changed {
+            self.revisions.tapped_and_combat += 1;
         }
     }
 
@@ -2272,27 +2260,20 @@ impl TrackedState {
         if from_zone == Some(ZoneType::Library) {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
         }
-        if to_zone == ZoneType::Hand || from_zone == Some(ZoneType::Hand) {
+        let touches = |zone| to_zone == zone || from_zone == Some(zone);
+        if touches(ZoneType::Hand) {
             self.revisions.hand += 1;
         }
-        let reads_delve_zones = |zone| matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
-        if reads_delve_zones(to_zone) || from_zone.is_some_and(reads_delve_zones) {
+        if touches(ZoneType::Graveyard) || touches(ZoneType::Exile) {
             self.revisions.graveyard_and_exile += 1;
         }
-        let supplies_rules = |zone| matches!(zone, ZoneType::Battlefield | ZoneType::Command);
-        if supplies_rules(to_zone) || from_zone.is_some_and(supplies_rules) {
-            self.board_features.take();
-        }
-        if to_zone == ZoneType::Battlefield || from_zone == Some(ZoneType::Battlefield) {
+        let battlefield = touches(ZoneType::Battlefield);
+        if battlefield {
             self.revisions.characteristics += 1;
-            self.revisions.triggers += 1;
-        } else if from_zone == Some(ZoneType::Graveyard)
-            && !self.graveyard_triggers_absent.get()
-            && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
-        {
-            self.revisions.triggers += 1;
-            self.board_features.take();
         }
+        let listener_left = from_zone == Some(ZoneType::Graveyard)
+            && !self.graveyard_triggers_absent.get()
+            && has_graveyard_trigger(&self.state.objects[object.slot()].abilities);
         assert!(
             self.state.zones.is_latest(object),
             "retired mint appearance"
@@ -2301,11 +2282,16 @@ impl TrackedState {
         self.state.objects[object.slot()].mint_appearance(from_zone, to_zone, entry_copy);
         // After minting: a face-down, copied, or transformed card regains its
         // printed abilities only on the new appearance.
-        if to_zone == ZoneType::Graveyard
-            && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
-        {
+        let listener_entered = to_zone == ZoneType::Graveyard
+            && has_graveyard_trigger(&self.state.objects[object.slot()].abilities);
+        if listener_entered {
             self.graveyard_triggers_absent.set(false);
+        }
+        let triggers_changed = battlefield || listener_left || listener_entered;
+        if triggers_changed {
             self.revisions.triggers += 1;
+        }
+        if triggers_changed || touches(ZoneType::Command) {
             self.board_features.take();
         }
         let arrival = self

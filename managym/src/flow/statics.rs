@@ -4190,6 +4190,18 @@ mod cache_tests {
         assert!(Arc::ptr_eq(&board, &game.layer_board()));
     }
 
+    fn expect_warm_board(game: &Game) -> impl Fn(&Game) + use<> {
+        game.possible_trigger_kinds();
+        let board = game.layer_board();
+        let index = game.trigger_index();
+        move |game| {
+            assert!(game.state.board_features.get().is_some());
+            assert!(Arc::ptr_eq(&board, &game.layer_board()));
+            assert!(Arc::ptr_eq(&index, &game.trigger_index()));
+            assert_eq!(*board, game.compute_board(None));
+        }
+    }
+
     #[test]
     fn declarations_refresh_combat_readers_and_preserve_unrelated_boards() {
         let mut game = scan_fixture();
@@ -4215,19 +4227,11 @@ mod cache_tests {
             fork.remove_permanent_from_combat(attacker);
             assert_eq!(fork.characteristics(id).pt(), (2, 2));
         }
-        game.possible_trigger_kinds();
-        let board = game.layer_board();
-        let index = game.trigger_index();
-        let check = |game: &Game| {
-            assert!(game.state.board_features.get().is_some());
-            assert!(Arc::ptr_eq(&board, &game.layer_board()));
-            assert!(Arc::ptr_eq(&index, &game.trigger_index()));
-        };
+        let check = expect_warm_board(&game);
         attack(&mut game);
         check(&game);
         game.declare_blocker(blocker, Some(attacker)).unwrap();
         check(&game);
-        game.state.clear_attacking();
         game.state.finish_combat();
         check(&game);
     }
@@ -4275,19 +4279,10 @@ mod cache_tests {
         );
         assert_eq!(game.characteristics(id).pt(), (4, 4));
 
-        game.possible_trigger_kinds();
-        let board = game.layer_board();
-        let index = game.trigger_index();
-        let assert_warm = |game: &Game| {
-            assert!(game.state.board_features.get().is_some());
-            assert!(Arc::ptr_eq(&board, &game.layer_board()));
-            assert!(Arc::ptr_eq(&index, &game.trigger_index()));
-            assert_eq!(*board, game.compute_board(None));
-        };
+        let assert_warm = expect_warm_board(&game);
         game.state.begin_combat();
         assert!(game.state.combat.is_some());
         assert_warm(&game);
-        game.state.clear_attacking();
         game.state.finish_combat();
         assert!(game.state.combat.is_none());
         assert_warm(&game);
@@ -4315,7 +4310,7 @@ mod cache_tests {
             1,
         );
         game.state.begin_combat();
-        game.state.combat.as_mut().unwrap().attacked.push(object);
+        game.state.combat_mut().unwrap().attacked.push(object);
         assert_eq!(game.characteristics(id).pt(), (3, 3));
         let mut fork = game.fork_unobserved();
         fork.state.begin_combat();
@@ -4349,15 +4344,17 @@ mod cache_tests {
         game.declare_blocker(blocker, Some(attacker)).unwrap();
         let board = game.layer_board();
         let mut fork = game.fork_unobserved();
-        fork.state.clear_attacking();
-        assert_eq!(fork.characteristics(attacker).pt(), (2, 2));
         fork.remove_permanent_from_combat(attacker);
+        assert_eq!(fork.characteristics(attacker).pt(), (2, 2));
         assert_eq!(fork.characteristics(blocker).pt(), (3, 3));
         fork.state.finish_combat();
         assert_eq!(fork.characteristics(blocker).pt(), (2, 2));
         assert!(Arc::ptr_eq(&board, &game.layer_board()));
         assert_eq!(game.characteristics(attacker).pt(), (3, 3));
         assert_eq!(game.characteristics(blocker).pt(), (3, 3));
+        game.state.finish_combat();
+        assert_eq!(game.characteristics(attacker).pt(), (2, 2));
+        assert_eq!(game.characteristics(blocker).pt(), (2, 2));
     }
 
     #[test]

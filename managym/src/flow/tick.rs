@@ -463,7 +463,6 @@ impl Game {
         self.clear_mana_pools(step);
         if step == StepKind::EndOfCombat {
             // CR 511.3 — Creatures stop being attacking as combat ends.
-            self.state.clear_attacking();
             self.finish_combat_capture();
             self.state.finish_combat();
             self.end_combat_effects();
