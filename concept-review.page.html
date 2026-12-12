@@ -1,0 +1,155 @@
+<h1>Concept &amp; Card Review — TRK Limited Closure (<code data-no-check>6ed387</code>)</h1>
+
+<p><strong>Area &amp; setup:</strong> TRK Limited card coverage, 5 shared engine mechanisms, and booster collation closure (25 <code>trk-sds</code> bonus-sheet cards across 22 set files, <code>managym/cards/src/collation/trk.json</code>, and cross-consumer rules/observation/collation gates serving offline Rust/Python CI, local self-play, and Academy).</p>
+
+<h2>Domain vs. Code Concepts</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Domain Concept (CR)</th>
+      <th>Code Owner</th>
+      <th>Alignment</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Player cast + full activation lock (CR 101.2, 602.5, 605.3a)</td>
+      <td><code>Modification::CantCastOrActivate</code></td>
+      <td><strong>Aligned in engine, unwitnessed on mana abilities.</strong> Gated in <code>mana.rs</code>, <code>play.rs</code>, <code>mana/profile.rs</code>, <code>observation.rs</code>, and <code>text_observation.py</code>, but ruling <code data-no-check>eb0d1f5e68bb</code> was marked <code>out-of-scope</code> so the mana-ability lock has zero runtime tests.</td>
+    </tr>
+    <tr>
+      <td>Player plays with hand revealed (CR 402.3)</td>
+      <td><code>Modification::HandRevealed</code> + <code>BoardFeature::Visibility</code></td>
+      <td><strong>Mismatch (cached-board visibility bypass).</strong> <code>scan_board_features</code> scans <code>self.state.effects</code>, but <code>BoardFeature::Visibility::on_board(board)</code> only inspects <code>board.player_modifications</code> (populated from <code>StaticAbility::PlayerHas</code>, never <code>self.state.effects</code>). With a warm <code>derived.board</code>, <code>refresh_visible_cards()</code> skips <code>remember_decklist()</code>.</td>
+    </tr>
+    <tr>
+      <td>Modal spell cast trigger &amp; mode selection count (CR 700.2a, 700.2d, 603.3c)</td>
+      <td><code>TriggerCondition::Casts.modal</code> + <code>EffectValue::TriggeringAmount</code></td>
+      <td><strong>Mismatch (overloaded register &amp; wrong text).</strong> <code>triggers.rs:1648</code> writes <code>spell.chosen_modes.len()</code> into <code>triggering_amount</code> for <em>every</em> <code>GameEvent::SpellCast</code> trigger — leaking <code>FactKind::TriggeringAmount</code> and <code>DamageEvent::Amount</code> onto unrelated cast triggers (Prowess, Jhoira, Stella Lee, even non-modal <code>WhenKicked::Instead</code> spells), and rendering Riku's ability text as <em>"the amount of the triggering event (damage dealt or life lost)"</em>.</td>
+    </tr>
+    <tr>
+      <td>Countered stack-ability controller LKI (CR 608.2h)</td>
+      <td><code>EffectFrame.countered_abilities</code></td>
+      <td><strong>Aligned (minor compactness trade).</strong> Preserves ability controller across <code>Effect::Counter</code> for <code>PlayerSelector::TargetController</code>; passes <code>size_of</code> ceilings. Capturing on <code>ResolutionTarget</code> would stay <code>Copy</code> without heap capability (deferred).</td>
+    </tr>
+    <tr>
+      <td>Combat evasion: Fear (CR 702.36) &amp; Landwalk (CR 702.14)</td>
+      <td><code>Keyword::Fear</code> + <code>StaticAbility::Landwalk(CardPredicate)</code></td>
+      <td><strong>Aligned.</strong> Uses Layer 4/5 effective types/colors and defending player's phased-in lands; projects to keyword facts, catalog tokens, and conformance checks (minor string-format cleanup in <code>conformance_tests.rs</code>).</td>
+    </tr>
+    <tr>
+      <td>Hand-activation reveal while on stack (CR 602.2a) &amp; single-kind counter doubling (CR 701.10)</td>
+      <td><code>play.rs:4668</code> + <code>Effect::PutCountersFrom.kind</code></td>
+      <td><strong>Aligned in rules; text-format bug on <code>kind</code>.</strong> Hand reveal generalizes Ninjutsu cleanly; <code>ability_description.rs:3740</code> prints <code>{:?}</code> (<code>"Put PlusOnePlusOne counters"</code>) instead of <code>counter_description(*kind)</code>.</td>
+    </tr>
+    <tr>
+      <td>Card definitions &amp; Limited collation closure</td>
+      <td><code>data/*.json</code>, <code>collation/trk.json</code>, <code>limited_sheets.py</code>, <code>17lands_p1p1_sample.json</code></td>
+      <td><strong>Four CI-blocking gaps:</strong> <code>arb.sen_triplets</code> missing <code>Legendary</code> + <code>Artifact</code>; <code>wwk.thada_adel_acquisitor</code> missing <code>play_lands: true</code>; <code>trk</code> not migrated out of <code>SHEETS</code> into <code>BONUS_SHEETS</code> / <code>trk-boosters.tsv</code>; <code>17lands_p1p1_sample.json</code> and <code>judge_qa.jsonl</code> missing <code>trk</code> / 2 new Q&amp;A rows.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Biggest Mismatches &amp; Recommendations</h2>
+
+<h3>1. Cached <code>LayerBoard</code> Drops Continuous <code>HandRevealed</code> Visibility</h3>
+
+<p><code>refresh_visible_cards()</code> gates <code>remember_decklist()</code> on <code>may_have_board_feature(BoardFeature::Visibility)</code>. When <code>derived.board</code> is cached, it calls <code>BoardFeature::Visibility::on_board(board)</code> — which only inspects <code>board.player_modifications</code> (populated exclusively from <code>StaticAbility::PlayerHas</code>, never from <code>self.state.effects</code> where Sen Triplets' <code>ApplyContinuous(HandRevealed)</code> lives).</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <lf-diff path="managym/src/flow/statics/board_features.rs" lines="48-65">
+      <lf-note line="56">Only checks <code>board.player_modifications</code> (static <code>PlayerHas</code>); misses continuous <code>HandRevealed</code> in <code>self.state.effects</code>.</lf-note>
+    </lf-diff>
+    <lf-file path="managym/src/flow/statics.rs" lines="930-954"></lf-file>
+  </div>
+  <div slot="after">
+    <p><strong>Proposed fix:</strong> record <code>has_hand_reveal_effect: bool</code> on <code>LayerBoard</code> inside the <code>self.state.effects</code> loop in <code>statics.rs:931</code> whenever <code>matches!(effect.modification, Modification::HandRevealed | Modification::SeesOpponentsHands)</code>, and check <code>|| board.has_hand_reveal_effect</code> in <code>BoardFeature::Visibility::on_board(board)</code>. Add a warm-cache visibility + <code>known_decklist</code> + EOT-expiry test in <code>cards::arb</code>.</p>
+  </div>
+</lf-component>
+
+<h3>2. Riku Mode Count Overloads <code>TriggeringAmount</code> on Every <code>SpellCast</code></h3>
+
+<p><code>triggers.rs:1648</code> rewrites <code>triggering_amount</code> to <code>spell.chosen_modes.len()</code> on every <code>GameEvent::SpellCast</code> trigger. That assigns a second CR concept (CR 700.2d mode picks) to the event-magnitude register, leaking <code>FactKind::TriggeringAmount</code> and <code>DamageEvent::Amount</code> onto unrelated cast triggers (Prowess, Jhoira, Stella Lee, and even non-modal <code>WhenKicked::Instead</code> spells whose <code>fixed_for</code> populates 1 entry), and misdescribing Riku's printed ability in <code>ability_description.rs:2812</code> as <em>"(damage dealt or life lost)"</em>.</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <lf-diff path="managym/src/flow/triggers.rs" lines="1645-1654">
+      <lf-note line="1648">Fires for every <code>SpellCast</code> trigger, not just modal triggers reading mode count.</lf-note>
+    </lf-diff>
+  </div>
+  <div slot="after">
+    <p><strong>Proposed fix:</strong> introduce dedicated <code>EffectValue::TriggeringSpellModes</code> (CR 700.2d) backed by <code>triggering_modes: u8</code> on <code>PendingTrigger</code> (populated only when <code>self.spell_is_modal(*object_id)</code>) and passed into <code>EffectFrame::at_announcement</code> / <code>mode_selection</code>. Leaves <code>GameEvent</code> size unchanged, eliminates <code>DamageEvent::Amount</code> leakage on Prowess/Jhoira/Stella Lee, and gives Riku exact prose (<em>"the number of times you chose a mode for that spell"</em>).</p>
+  </div>
+</lf-component>
+
+<h3>3. Card Fidelity Bugs Caught by Scryfall &amp; Oracle Audit</h3>
+
+<lf-diff path="managym/cards/data/arb.json" lines="20-29">
+  <lf-note line="25">Missing <code>"supertypes": ["Legendary"]</code> and <code>"Artifact"</code> in <code>types</code> — fails <code>tests/infra/test_check_scryfall.py</code>.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/cards/data/wwk.json" lines="542-555">
+  <lf-note line="549">Missing <code>"terms": {"play_lands": true}</code> — blocks playing exiled artifact lands (ruling <code data-no-check>c8a242cde1ba</code>).</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/agent/ability_description.rs" lines="3738-3744">
+  <lf-note line="3740">Uses Debug <code>{:?}</code> (<code>"PlusOnePlusOne"</code>) instead of <code>counter_description(*kind)</code>.</lf-note>
+</lf-diff>
+
+<h2>Ledger &amp; Cross-Consumer Gate Results</h2>
+
+<ul>
+  <li><strong>Oracle rulings ledger:</strong> <code>rulings_census.py</code> clean (4,589 cards; 9,676 tested, 4 ignored, 138 needs, 364 out-of-scope; 0 missing, 0 stale); <code>oracle_rulings</code> Rust guard passes. Ignored reproducer <code data-no-check>7c32e6</code> (<code>one::drivnod_doubles_a_simultaneous_leave_trigger_of_another_permanent</code>) verified failing for its filed bug (draws 1 instead of 2; Task <code data-no-check>7c32e6</code> open). <em>However</em>, <code>arb.jsonl</code> wrongly marks Sen Triplets' mana-ability lock ruling <code data-no-check>eb0d1f5e68bb</code> (plus <code data-no-check>991f6794539c</code> and <code data-no-check>f41bbc9e607b</code>) as <code>out-of-scope</code>.</li>
+  <li><strong>Mechanic rulings ledger:</strong> passes for all 14 existing sets; <code>trk</code> has no release-notes shard yet (see open question 2).</li>
+  <li><strong>Judge Q&amp;A census (FAIL):</strong> <code>scripts/judge_qa_census.py check</code> exits 1 with 2 missing newly qualified rows: <code>https://www.cranial-insertion.com/article/3912#q3</code> (Torbran + Shadowspear) and <code>https://www.cranial-insertion.com/article/4302#q3</code> (Sheoldred, the Apocalypse).</li>
+  <li><strong>Python handoff pytest (5 FAILED / 435 PASSED):</strong>
+    <ul>
+      <li><code>tests/infra/test_check_scryfall.py</code>: <code>arb.sen_triplets</code> type line mismatch.</li>
+      <li><code>tests/infra/test_card_coverage_audit.py</code>: <code>trk</code> still in <code>limited_sheets.SHEETS</code>, <code>"stardates"</code> missing from <code>BONUS_SHEETS</code>, <code>trk-sds.tsv</code> not retired into <code>trk-boosters.tsv</code>.</li>
+      <li><code>tests/training/test_pack_collation.py</code> (3 parametrized <code>[trk]</code> cases): <code>KeyError: 'trk'</code> — <code>validate_collation.py --refresh --set trk</code> not yet run (17Lands <code>draft_data_public.TRK.PremierDraft.csv.gz</code> is HTTP 200).</li>
+    </ul>
+  </li>
+  <li><strong>Rust handoff checks:</strong> <code>conformance_tests</code> (5), <code>printings::</code> (4), <code>catalog</code> (56), <code>oracle_rulings</code> (1), <code>mechanic_rulings</code> (2), <code>cr_citations</code> (3), <code>state_edit</code> (26), <code>format::collation</code> (9), <code>record_vocabulary</code> (4), <code>effect_execution</code> (22), <code>observability</code> (115), and <code>public_api.py check</code> all PASS. <strong>FAIL:</strong> <code>cargo fmt --all -- --check</code> has formatting diffs across new card tests.</li>
+</ul>
+
+<h2>Findings &amp; Open Questions</h2>
+
+<lf-component name="decision" id="f1" title="Fix arb.sen_triplets types (Legendary Artifact Creature) &amp; wwk.thada_adel_acquisitor play_lands: true" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (small). Fixes <code>test_check_scryfall.py</code> failure and enables playing exiled artifact lands with Thada Adel (ruling <code data-no-check>c8a242cde1ba</code>).</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Wire continuous HandRevealed into LayerBoard for BoardFeature::Visibility" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (small). Fixes warm-cache hidden-info / <code>known_decklist</code> drop under Sen Triplets and adds viewer observation + expiry witness.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Separate Riku mode count from TriggeringAmount (EffectValue::TriggeringSpellModes)" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (small-medium). Eliminates CR concept overloading, stops <code>DamageEvent::Amount</code> / <code>FactKind::TriggeringAmount</code> leakage on every cast trigger, and fixes Riku's printed ability text.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Fix PutCountersFrom.kind prose formatting (counter_description instead of Debug {:?})" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (1 line) in <code>managym/src/agent/ability_description.rs:3740</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Witness Sen Triplets mana-ability lock (eb0d1f5e68bb) &amp; missing XMage/engine edge scenarios" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (medium). Reclassify <code data-no-check>eb0d1f5e68bb</code>, <code data-no-check>991f6794539c</code>, <code data-no-check>f41bbc9e607b</code> from <code>out-of-scope</code> to <code>tested</code> using <code>allow_priority_floats()</code> / Ward payment; add missing Sen Triplets (departure persistence, owner GY, controller entry), Ertai (mode 2, 0 modes, indestructible/uncounterable still draws, triggered ability), Riku (<code>WhenKicked::Instead</code>, spell copy, countered spell preserves X), and Thada Adel (artifact land play) tests.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="Close failing CI/handoff gates: limited_sheets/coverage refresh, validate_collation --refresh --set trk, 2 Judge Q&amp;A rows, cargo fmt" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (medium). Retire <code>trk-sds</code> into <code>trk-boosters.tsv</code>, add <code>"stardates"</code> to <code>BONUS_SHEETS</code>, refresh 17Lands P1P1 collation fixture for <code>trk</code>, add Cranial Insertion <code>3912#q3</code> and <code>4302#q3</code> with witnesses, strip dead <code>let _ =</code> lines, and run <code>cargo fmt --all</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="17Lands TRK PremierDraft trophy corpus (HTTP 404) &amp; TRK mechanic_rulings / CLOSED_SETS closure" recommendation="File Task">
+  <p><strong>Scope:</strong> Separate outcome once <code>game_data_public.TRK.PremierDraft.csv.gz</code> publishes (or operator approves substituting <code>PickTwoDraft</code>). Confirmed HTTP 404 on 2026-12-12. Also confirm whether TRK release notes exist for <code>mechanic_rulings/trk.jsonl</code> when pinning <code>CLOSED_LIMITED_SETS</code> and <code>oracle_rulings_ledger::CLOSED_SETS</code>.</p>
+</lf-component>
+
+<p><strong>Notes (deferred / non-blocking):</strong></p>
+<ul>
+  <li><code>conformance_tests.rs:900</code> uses <code>format!("{predicate:?}").contains("Island")</code> instead of <code>predicate.subtype.as_deref() == Some("Island")</code>.</li>
+  <li><code>action.rs:255</code> labels opponent-hand plays identically to own-hand plays (<code>"from hand"</code> instead of <code>"from opponent's hand"</code>).</li>
+  <li><code>otj.riku_of_many_paths</code> mode 1 wraps <code>GrantPlay</code> in a redundant <code>SelectCards { from: Moved, min: 1, max: 1 }</code> (Prosper and Stella Lee apply <code>GrantPlay</code> directly to <code>Moved</code>).</li>
+  <li><code>EffectFrame.countered_abilities</code> adds a <code>Vec</code> field on <code>EffectFrame</code> whereas <code>ResolutionTarget</code> could hold <code>Option&lt;PlayerId&gt;</code> as <code>Copy</code>.</li>
+  <li><code>bng.jsonl</code> row <code data-no-check>b9a5711c49f3</code> copy-pastes <code>"Purphoros has no devotion-dependent..."</code> as its reason on Mogis.</li>
+  <li>Speculative: <code>scene/mod.rs:844</code> does not project dynamically granted <code>StaticAbility::Landwalk</code> (no card grants landwalk yet).</li>
+</ul>
