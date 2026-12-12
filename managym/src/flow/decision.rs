@@ -4367,10 +4367,14 @@ impl Game {
                 }
                 let moved = self
                     .latest_appearance(*object_id)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile));
-                if moved.is_none() {
+                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                    .map(|moved| moved.arrival.into_id());
+                let Some(moved) = moved else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("named-search card did not move".into()));
+                };
+                if suspended.frame.controller == *owner {
+                    self.grant_searched_exile_play(*owner, moved);
                 }
                 if let Some(remaining) = remaining {
                     *remaining -= 1;
@@ -6008,18 +6012,31 @@ impl Game {
         {
             return found;
         }
-        let player = self.next_player(searcher);
+        for card in found {
+            let exiled = self.move_object(card, ZoneType::Exile);
+            self.grant_searched_exile_play(searcher, exiled);
+        }
+        Vec::new()
+    }
+
+    /// The searcher's opponent may play a card the search exiled, spending
+    /// mana as though it were any color (Opposition Agent).
+    fn grant_searched_exile_play(&mut self, searcher: PlayerId, exiled: ObjectId) {
+        if !self.player_has(searcher, &crate::state::effect::Modification::SearchedCardsExiled) {
+            return;
+        }
         let terms = PlayTerms {
             play_lands: true,
             spending: Some(crate::state::mana::ManaSpending::AnyColor),
             ..PlayTerms::default()
         };
-        for card in found {
-            let exiled = self.move_object(card, ZoneType::Exile);
-            let grant = self.bind_play_grant(exiled, player, PlayDuration::WhileInZone, terms.clone());
-            self.state.cast_permissions_mut().grant(grant);
-        }
-        Vec::new()
+        let grant = self.bind_play_grant(
+            exiled,
+            self.next_player(searcher),
+            PlayDuration::WhileInZone,
+            terms,
+        );
+        self.state.cast_permissions_mut().grant(grant);
     }
 
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) {

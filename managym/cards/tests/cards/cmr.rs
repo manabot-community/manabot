@@ -613,3 +613,60 @@ fn opposition_agent_chooses_and_exiles_what_an_opponent_finds() {
         .iter()
         .any(|grant| grant.object == found && grant.player == PlayerId(1)));
 }
+
+/// Opposition Agent controls only the opponent's search of their own library:
+/// a Bribery search of the Agent controller's library stays with its caster
+/// and the creature enters the battlefield instead of being exiled.
+#[test]
+fn opposition_agent_does_not_touch_bribery_searching_its_controllers_library() {
+    use crate::support::{
+        inspect::{library_card, offered_cards},
+        play::{cast, resolve_top, select_card, spend_colorless, target_opponent},
+    };
+
+    let mut s = five_color_setup(&["Bribery", "Cloudblazer", "Opposition Agent"]);
+    s.force_permanent_on_battlefield(1, "Opposition Agent");
+    let creature = library_card(&s, 1, "Cloudblazer");
+    cast(&mut s, "Bribery");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(offered_cards(&s).contains(&creature));
+    select_card(&mut s, creature);
+    settle(&mut s);
+    let creature = now(&s, creature);
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+}
+
+/// An optional search ("you may search") is still the opponent's search, so
+/// the Agent's controller makes the pick once the opponent accepts.
+#[test]
+fn opposition_agent_picks_for_an_optional_search_and_exiles_the_find() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{cast, choose_mode, pass_until, resolve_top, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Transit Mage", "Wreck Remover", "Opposition Agent"]);
+    s.force_permanent_on_battlefield(1, "Opposition Agent");
+    cast(&mut s, "Transit Mage");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let found = offered_cards(&s)[0];
+    select_card(&mut s, found);
+    settle(&mut s);
+    let found = now(&s, found);
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Exile));
+    assert!(s
+        .game()
+        .state
+        .cast_permissions
+        .grants
+        .iter()
+        .any(|grant| grant.object == found && grant.player == PlayerId(1)));
+}
