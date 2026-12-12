@@ -292,3 +292,25 @@ fn decree_of_pain_cycling_gives_everything_minus_two() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     let _ = ogre;
 }
+
+/// Decree of Pain [2022-12-08]: indestructible creatures survive "can't be
+/// regenerated" destruction and are not counted for the draw.
+#[test]
+fn decree_of_pain_spares_indestructible_creatures_and_draws_only_for_destroyed_ones() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Decree of Pain", "Darksteel Colossus", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "6BB");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Decree of Pain");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Darksteel Colossus").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}

@@ -749,3 +749,18 @@ fn sheoldred_drains_opponent_draws_and_gains_on_yours() {
     assert_eq!(s.life(0), 24, "two draws, +2 each");
     assert_eq!(s.life(1), 20);
 }
+
+/// Sheoldred, the Apocalypse [2022-09-08]: each card an opponent draws costs
+/// that opponent 2 life, and each card you draw gains you 2.
+#[test]
+fn sheoldred_drains_an_opponent_for_each_card_they_draw() {
+    use crate::support::play::{cast_owned, choose_mode, settle};
+    let mut s = five_color_setup(&["Sheoldred, the Apocalypse", "Prosperity"]);
+    s.force_permanent_on_battlefield(0, "Sheoldred, the Apocalypse");
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Prosperity");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(s.life(1), 20 - 2 * 2, "two draws, -2 each");
+    assert_eq!(s.life(0), 20 + 2 * 2, "two draws, +2 each");
+}

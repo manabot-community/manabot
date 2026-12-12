@@ -140,7 +140,7 @@ enum Seen {
 }
 
 /// Evergreen keywords have fixed columns. Changeling, split second,
-/// daybound, nightbound, storied, shroud and decayed use keyword facts.
+/// daybound, nightbound, storied, shroud, fear and decayed use keyword facts.
 fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     Some(match keyword {
         Keyword::Changeling
@@ -153,6 +153,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Decayed
         | Keyword::Infect
         | Keyword::Suspend
+        | Keyword::Fear
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -2315,6 +2316,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Raiding Schemes",
             "ecl",
             "raiding_schemes_conspire_taps_two_sharing_a_color_and_copies_once",
+        ),
+        StaticAbility::Landwalk(_) => witnessed(
+            "StaticAbility::Landwalk",
+            Seen::Actions("a defender controlling the land type has no legal blocker option"),
+            "Thada Adel, Acquisitor",
+            "wwk",
+            "thada_adel_islandwalk_follows_the_defenders_island_subtype",
         ),
         StaticAbility::Continuous(_) => witnessed(
             "StaticAbility::Continuous",
