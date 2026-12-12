@@ -231,10 +231,9 @@ history fields (`has_dealt_damage`, `has_dealt_damage_this_turn`,
 `tapped_this_turn`, and `opponent_counters_put_this_turn`, omitted when
 false/empty). On `StackEntryView`, an ability whose exact live source card is
 publicly revealed in hand (such as a miracle trigger) sets `source_object` into
-`agent.hand` for its owner and instead sets optional `source_name` /
-`source_definition_key` (with `source_object` omitted) for the opponent so both
-seats see the card thumbnail and face without exposing a hand entity ID;
-departed sources and declined or open miracle reveals omit all three fields.
+`agent.hand` for its owner and `agent.inspected` for the opponent. The opponent's
+view keeps `opponent.hand` empty. The link ends when that card leaves hand or
+the trigger leaves the stack. Open and declined reveals create no trigger.
 The board and context come from the native decision view, with no v11
 `ContinuationFrame` rows, validated against `LegacyHeroObservation`
 (`protocol/experience-v1.schema.json`):
@@ -321,7 +320,7 @@ Watch and Replay use the same decision renderer.
 The rail's **History** lists everything that happened, in order: each move
 with what followed from it indented beneath (including coin-flip outcomes,
 scheduled and executed skipped turns, and revealed miracle triggers for both
-seats with `source` omitted for the opponent), and the rule that did it ("died ·
+seats), and the rule that did it ("died ·
 lethal damage"). Resolution lines wait while a resolving spell or ability is
 suspended on a choice before any visible consequence, and intervening-"if"
 triggers that fail on resolution (CR 603.4) emit no `"trigger resolved"` line.

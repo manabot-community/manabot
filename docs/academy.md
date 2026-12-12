@@ -842,12 +842,10 @@ The rail flows from the past into the present:
   stack (a cast trigger or cascade), a card in a graveyard, exile or the
   command zone, or a card publicly revealed in a hand to put the trigger on the
   stack (such as a miracle trigger), which stays there with its own choices. For
-  a revealed hand-source trigger, both seats see the source card's thumbnail and
-  printed face on the stack — the owner linked to that hand card, and the
-  opponent by revealed card name and face without exposing a hand slot or entity
-  ID; declined miracle reveals and open reveal prompts create no stack entry and
-  reveal nothing to the opponent. An ability whose source
-  is gone inspects as its kind and text. The recorded
+  a revealed miracle, both seats see the same card’s thumbnail and printed
+  face until the card leaves hand or the trigger leaves the stack. An open
+  or declined reveal creates no trigger and reveals nothing to the opponent.
+  An ability whose source is gone inspects as its kind and text. The recorded
   stack entries alone set the rows and their order. A stack entry an action applies to
   is outlined. A line joins every spell or
   ability on the stack to each of its targets. A spell you are casting, or an
@@ -1401,9 +1399,8 @@ the left edge, naming their rule or source instead of a player move. The lines
 indented under a line are what followed from it: damage, deaths, destruction,
 exile, token creation, power/toughness changes, control changes (and their
 cleanup return), counters, triggers reaching the stack (including revealed
-miracle triggers for both seats, without exposing a hand entity ID to the
-opponent), abilities resolving or being countered, coin flips (single flips
-such as **The Gold Saucer**, or multiple flips coalesced into one line), turns
+miracle triggers for both seats), abilities resolving or being countered, coin flips
+(single flips such as **The Gold Saucer**, or multiple flips coalesced into one line), turns
 scheduled to be skipped and skipped turns executed at turn boundaries, cards
 drawn, discarded, milled ("You milled Grizzly Bears and Forest"), revealed or
 sacrificed, a library searched, a scry or surveil, an optional mill skipped for
@@ -2509,7 +2506,7 @@ omitted when empty.)
 | Field | Meaning |
 |---|---|
 | `seq` | Position on this viewer's track. |
-| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered` (`source` optional; omitted for a viewer who may not receive a hand entity ID, such as an opponent viewing a revealed miracle trigger), `ability_resolved` (`source` optional for the same reason), `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`. State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
+| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`. State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
 | `labels` | Optional; omitted on older recordings or when no object or stack entry is cited. Viewer-safe `PresentationLabels` (`objects`, `stacks`, and optional `object_keys`, `stack_keys`, `object_face_keys`, `stack_face_keys`) naming only the objects and stack entries this event mentions, at exact incarnation. `object_keys`/`stack_keys` carry the catalog definition key for both art and printed face; `object_face_keys`/`stack_face_keys` (disjoint per ID from `*_keys`) carry the copied catalog definition key for printed-face inspection on renamed copies while art stays name-based. Face-down objects omit all keys, and every keyed ID also appears in `objects` or `stacks`. |

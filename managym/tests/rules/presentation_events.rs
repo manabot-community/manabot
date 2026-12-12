@@ -1300,7 +1300,7 @@ fn simultaneous_mill_attributes_each_trigger_to_its_own_seat() {
             .0;
         let causes: Vec<_> = lines
             .iter()
-            .filter(|(_, kind)| matches!(kind, PresentationKind::Triggered { source: Some(source), .. } if source.entity == entity))
+            .filter(|(_, kind)| matches!(kind, PresentationKind::Triggered { source, .. } if source.entity == entity))
             .map(|(fact, _)| fact.cause)
             .collect();
         assert_eq!(causes, [Some(mill.id)], "seat {seat}");
@@ -1336,10 +1336,7 @@ fn simultaneous_mill_ignores_a_card_redirected_to_exile() {
         .iter()
         .find(|fact| {
             fact.lines.iter().any(|line| match line.kind {
-                PresentationKind::Triggered {
-                    source: Some(source),
-                    ..
-                } => source.entity == source_id.0,
+                PresentationKind::Triggered { source, .. } => source.entity == source_id.0,
                 _ => false,
             })
         })
@@ -1379,7 +1376,7 @@ mod batch_moves {
     fn cause(facts: &[PresentationFact], id: PublicId) -> &PresentationFact {
         let mut triggers = facts.iter().filter(|fact| {
             fact.lines.iter().any(
-                |line| matches!(line.kind, Kind::Triggered { source: Some(source), .. } if source.entity == id.0),
+                |line| matches!(line.kind, Kind::Triggered { source, .. } if source.entity == id.0),
             )
         });
         let trigger = triggers.next().expect("listener triggered");
@@ -1605,8 +1602,7 @@ mod resolution_history {
             .collect()
     }
 
-    #[test]
-    fn miracle_keeps_the_revealed_face_across_the_cast_choice() {
+    fn stacked_miracle() -> Scenario {
         use crate::support::play::cast;
         use managym::agent::action::ActionType;
 
@@ -1614,6 +1610,7 @@ mod resolution_history {
             "Lorehold, the Historian",
             "Divination",
             "Lightning Bolt",
+            "Stifle",
             "Gray Ogre",
         ]);
         s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
@@ -1623,6 +1620,34 @@ mod resolution_history {
         spend_colorless(&mut s);
         resolve_top(&mut s);
         assert!(s.take_action_by_type(ActionType::PayCost));
+        s
+    }
+
+    #[test]
+    fn targeting_a_miracle_names_the_revealed_card_for_the_opponent() {
+        let mut s = stacked_miracle();
+        let trigger = s.game().state.stack_objects.last().unwrap().id();
+        crate::support::play::cast(&mut s, "Stifle");
+        assert!(s.choose_target(Target::StackAbility(trigger)));
+        assert!(s
+            .game()
+            .presentation_facts(PlayerId(1))
+            .iter()
+            .flat_map(|fact| &fact.lines)
+            .any(|line| {
+                matches!(line.kind, Kind::Targeted { .. })
+                    && line
+                        .labels
+                        .stack_keys
+                        .get(&trigger.0.to_string())
+                        .is_some_and(|key| key == "lea.lightning_bolt")
+            }));
+    }
+
+    #[test]
+    fn miracle_keeps_the_revealed_face_across_the_cast_choice() {
+        use managym::agent::action::ActionType;
+        let mut s = stacked_miracle();
         resolve_top(&mut s);
         assert!(!history(&s)
             .iter()
@@ -1639,8 +1664,8 @@ mod resolution_history {
             let Kind::AbilityResolved { source, stack } = line.kind else {
                 unreachable!()
             };
-            assert_eq!(source.is_some(), seat == PlayerId(0));
-            assert_eq!(line.labels.objects.is_empty(), seat == PlayerId(1));
+            let key = format!("{}:{}", source.entity, source.incarnation);
+            assert_eq!(line.labels.objects[&key], "Lightning Bolt");
             assert_eq!(
                 line.labels.stack_keys[&stack.0.to_string()],
                 "lea.lightning_bolt"

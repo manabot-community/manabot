@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from manabot.semantic.text_observation import capture_text_decision
 from manabot.sim.frames import VIEWER_FRAME_VERSION, recorded_viewer_frame
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
@@ -399,6 +400,7 @@ def test_miracle_reveal_prompt_and_decline_keep_the_draw_private() -> None:
         )
         assert not board["opponent"]["hand"]
         assert not board["opponent"].get("known_hand")
+        assert not board["agent"].get("inspected")
         assert "Lightning Bolt" not in env.presentation_facts_json(1)
 
 
@@ -413,28 +415,33 @@ def test_miracle_stack_loses_its_face_when_the_revealed_copy_leaves() -> None:
     for viewer in (0, 1):
         entries = decision_surface_view(env, viewer)["stack_objects"]
         (trigger,) = [row for row in entries if row["kind"] == "triggered_ability"]
-        assert {"source_object", "source_name", "source_definition_key"}.isdisjoint(
-            trigger
-        )
+        assert "source_object" not in trigger
+    assert not decision_surface_view(env, 1)["agent"].get("inspected")
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_PASS_PRIORITY)
+    assert "owner Opponent; zone hand" not in capture_text_decision(env).text
 
 
-def test_miracle_stack_and_history_share_the_face_but_not_the_hand_id() -> None:
+def test_miracle_stack_and_history_share_only_the_revealed_copy() -> None:
     env = _miracle_draw()
     (card,) = seat_hand_view(env, 0)
     _take_action(env, description="Reveal for miracle")
     (own,) = decision_surface_view(env, 0)["stack_objects"]
     assert own["source_object"] == card["id"]
-    assert "source_name" not in own and "source_definition_key" not in own
-    (other,) = decision_surface_view(env, 1)["stack_objects"]
-    assert other["source_name"] == card["name"] == "Lightning Bolt"
-    assert other["source_definition_key"] == card["definition_key"]
-    assert "source_object" not in other and "source_permanent" not in other
-    assert f"stack_source:{own['id']}" not in json.loads(
-        env.presentation_subjects_json()
-    )
+
+    def check_reveal(position: managym.Env) -> None:
+        board = decision_surface_view(position, 1)
+        assert own in board["stack_objects"]
+        assert board["opponent"]["hand"] == []
+        (seen,) = board["agent"]["inspected"]
+        assert seen["id"] == card["id"]
+        assert seen["definition_key"] == card["definition_key"]
+
+    check_reveal(env)
+    space = json.loads(env.possible_world_space_json(1))
+    check_reveal(env.materialize_possible_world(1, space["identity"], 0, 42))
     branch = env.clone_env()
     branch.determinize(42, perspective=1)
-    assert decision_surface_view(branch, 1)["stack_objects"] == [other]
+    check_reveal(branch)
     _resolve_top(branch)
     _take_action(branch, description="Cast Lightning Bolt", target=card["id"])
 
@@ -444,10 +451,13 @@ def test_miracle_stack_and_history_share_the_face_but_not_the_hand_id() -> None:
         env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL, target=second["id"]
     )
     env.step(0)  # Target the first player.
-    assert other in decision_surface_view(env, 1)["stack_objects"]
-    _resolve_top(env)
+    check_reveal(env)
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_PASS_PRIORITY)
+    assert "owner Opponent; zone hand" in capture_text_decision(env).text
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_PASS_PRIORITY)
     _resolve_top(env)
     _take_action(env, action_type=managym.ActionEnum.DECLINE_CHOICE)
+    assert not decision_surface_view(env, 1)["agent"].get("inspected")
     for viewer in (0, 1):
         events = PresentationProjector().project(
             env.presentation_facts_json(viewer),
@@ -463,11 +473,7 @@ def test_miracle_stack_and_history_share_the_face_but_not_the_hand_id() -> None:
         for line in lines:
             labels = line["labels"]
             assert labels["stack_keys"][str(own["id"])] == card["definition_key"]
-            if viewer == 0:
-                assert line["kind"]["source"]["entity"] == card["id"]
-            else:
-                assert "source" not in line["kind"]
-                assert not labels.get("objects") and not labels.get("object_keys")
+            assert line["kind"]["source"]["entity"] == card["id"]
 
 
 def test_a_miracle_reveal_is_not_offered_as_a_payment() -> None:

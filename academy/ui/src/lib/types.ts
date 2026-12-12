@@ -463,10 +463,8 @@ export interface StackEntryView {
   /** A spell's object id: the `id` of its card in the owner's `stack` list. Absent in older frames. */
   object_id?: number;
   source_permanent?: number;
-  /** Exact visible appearance, or a revealed face without a private hand ID. */
+  /** The board id of an ability's exact public source, including a revealed miracle in hand. */
   source_object?: number;
-  source_name?: string;
-  source_definition_key?: string;
   ability_index?: number;
   chosen_mode?: number;
   /** What the spell or ability targets, in the order chosen. */
@@ -852,14 +850,14 @@ export type PresentationKind =
     }
   | {
       kind: 'triggered';
-      source?: ObjectRenderId;
+      source: ObjectRenderId;
       controller: number;
       stack: number;
     }
   | {
       /** An activated or triggered ability began to resolve. */
       kind: 'ability_resolved';
-      source?: ObjectRenderId;
+      source: ObjectRenderId;
       stack: number;
     }
   | {

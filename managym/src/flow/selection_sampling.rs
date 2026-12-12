@@ -135,15 +135,6 @@ impl VisibleObjects<'_> {
     fn collect_pins(&self) -> Vec<ObjectId> {
         let mut pinned = self.public().to_vec();
         pinned.extend(self.game.known_captures(self.viewer));
-        // CR 702.94a binds the cast to this copy. Preserve it during sampling
-        // without granting access to the opponent's hand object ID.
-        pinned.extend(
-            self.game
-                .state
-                .stack_objects
-                .iter()
-                .filter_map(|entry| self.game.miracle_source(entry)),
-        );
         pinned.extend_from_slice(self.opponent_hand());
         for owner in [self.viewer, PlayerId(1 - self.viewer.0)] {
             pinned.extend_from_slice(self.library(owner));
@@ -929,8 +920,8 @@ impl Game {
     /// Objects outside public zones that every player sees: prospective
     /// face-up battlefield entries awaiting replacement choices, cards a
     /// pending decision has revealed to all (`Decision::publicly_revealed`)
-    /// and hand cards beheld for a spell still on the stack
-    /// (`beheld_hand_objects`). Every viewer's projection and both samplers
+    /// and hand cards revealed for a stacked spell or miracle trigger.
+    /// Every viewer's projection and both samplers
     /// read this one rule; neither sampler may exchange them.
     pub(crate) fn pending_public_objects(&self) -> Vec<ObjectId> {
         let entries = self.pending_batches().flat_map(EventBatch::public_entries);
@@ -940,7 +931,17 @@ impl Game {
             .iter()
             .flat_map(|suspended| suspended.decisions())
             .flat_map(|decision| decision.publicly_revealed().iter().copied());
-        self.live_sorted(entries.chain(revealed).chain(self.beheld_hand_objects()))
+        let miracles = self
+            .state
+            .stack_objects
+            .iter()
+            .filter_map(|entry| self.miracle_source(entry));
+        self.live_sorted(
+            entries
+                .chain(revealed)
+                .chain(self.beheld_hand_objects())
+                .chain(miracles),
+        )
     }
 
     /// Hand cards beheld to pay for a spell on the stack. A card revealed

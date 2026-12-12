@@ -83,10 +83,6 @@ std::thread_local! {
     pub(super) static PANIC_AFTER_GAME_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-#[cfg(feature = "python")]
-#[doc(hidden)]
-pub type StackSourceFaces = BTreeMap<u32, (Option<u32>, Option<String>, Option<String>)>;
-
 fn current_agent(game: &Game) -> Result<PlayerId, AgentError> {
     game.action_space()
         .ok_or_else(|| AgentError("no active action space".to_string()))?
@@ -996,51 +992,21 @@ impl Env {
             .try_decision_view(PlayerId(viewer))
     }
 
-    #[cfg(feature = "python")]
-    fn board_viewer(&self, viewer: usize, method: &str) -> Result<(&Game, PlayerId), AgentError> {
-        let game = self
-            .game
-            .as_ref()
-            .ok_or_else(|| AgentError(format!("{method} called before reset")))?;
-        if viewer >= game.state.players.len() {
-            return Err(AgentError(format!(
-                "player index {viewer} is out of bounds"
-            )));
-        }
-        Ok((game, PlayerId(viewer)))
-    }
-
     /// [`Env::decision_view`]'s board and offers in the `Observation` shape the
     /// Academy projection renders: no continuation frames or history.
     #[cfg(feature = "python")]
     #[doc(hidden)]
     pub fn decision_board(&self, viewer: usize) -> Result<Observation, AgentError> {
-        let (game, viewer) = self.board_viewer(viewer, "env.decision_surface_view")?;
-        Observation::try_board(game, viewer)
-    }
-
-    #[cfg(feature = "python")]
-    #[doc(hidden)]
-    pub fn stack_source_faces(&self, viewer: usize) -> Result<StackSourceFaces, AgentError> {
-        let (game, viewer) = self.board_viewer(viewer, "env._stack_source_faces")?;
-        let mut faces = BTreeMap::new();
-        for stacked in &game.state.stack_objects {
-            let Some(object) = game.miracle_source(stacked) else {
-                continue;
-            };
-            let card = &game.state[object];
-            let face = if game.shares_information(viewer, card.owner) {
-                (Some(card.id.0), None, None)
-            } else {
-                (
-                    None,
-                    Some(game.observed_object_name(object)),
-                    game.observed_definition_key(object).map(str::to_owned),
-                )
-            };
-            faces.insert(stacked.id().0, face);
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env.decision_surface_view called before reset".into()))?;
+        if viewer >= game.state.players.len() {
+            return Err(AgentError(format!(
+                "player index {viewer} is out of bounds"
+            )));
         }
-        Ok(faces)
+        Observation::try_board(game, PlayerId(viewer))
     }
 
     /// Catalog keys indexed by the viewer-visible board row IDs.
@@ -1050,8 +1016,16 @@ impl Env {
         &self,
         viewer: usize,
     ) -> Result<BTreeMap<u32, String>, AgentError> {
-        let (game, viewer) = self.board_viewer(viewer, "env._board_definition_keys")?;
-        Ok(game.board_definition_keys(viewer))
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env._board_definition_keys called before reset".into()))?;
+        if viewer >= game.state.players.len() {
+            return Err(AgentError(format!(
+                "player index {viewer} is out of bounds"
+            )));
+        }
+        Ok(game.board_definition_keys(PlayerId(viewer)))
     }
 
     /// Current chooser view preserving the last step's emitted events, matching

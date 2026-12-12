@@ -83,11 +83,8 @@ export interface HandItem {
 export interface StackItem {
   entry: StackEntryView;
   card: CardState | null;
-  /** An ability's source while the viewer can see that exact appearance
-   *  (on the battlefield, or a card in a graveyard, exile or the command
-   *  zone): what the row focuses, previews and pictures. It stays drawn in
-   *  its own zone with its own offers. A spell, or an ability whose source
-   *  has left, has none. */
+  /** The exact visible source the ability row previews. Its own offers
+   *  stay in its zone, including when revealed in hand. */
   source: PermanentState | CardState | null;
   /** What the entry targets, named from the projection that draws the row
    *  ("you", a player, a permanent or another entry), so a replayed stop
@@ -191,7 +188,7 @@ function askedObjects(buttons: PlacedOffer[], frame: ExperienceFrame): Set<numbe
 /** Every card this viewer can see off the battlefield, by zone, then the
  *  cards it may inspect elsewhere (a library top it may play, a controlled
  *  opponent's hand). */
-export function inspectableCards(players: PlayerState[]): CardState[] {
+export function inspectableCards(players: readonly PlayerState[]): CardState[] {
   return players.flatMap(player => [
     ...player.hand, ...player.graveyard, ...player.exile, ...(player.command ?? []), ...player.stack, ...(player.inspected ?? []),
   ]);
@@ -382,15 +379,13 @@ function spellCard(entry: StackEntryView, entries: readonly StackEntryView[], ca
 /** What an ability's source may be, by drawn id; built at most once per projection. */
 interface SourceIndex {
   permanents: ReadonlyMap<number, PermanentState>;
-  /** Visible cards in hand, a graveyard, exile or the command zone, and spells on the stack. */
   cards: ReadonlyMap<number, CardState>;
 }
 
 function sourceIndex(players: readonly PlayerState[]): SourceIndex {
   return {
     permanents: new Map(players.flatMap(player => player.battlefield.map(permanent => [permanent.id, permanent] as const))),
-    cards: new Map(players.flatMap(player => [...player.hand, ...player.graveyard, ...player.exile, ...(player.command ?? []), ...player.stack]
-      .map(card => [card.id, card] as const))),
+    cards: new Map(inspectableCards(players).map(card => [card.id, card])),
   };
 }
 
@@ -521,7 +516,7 @@ export function stackKind(item: StackItem): string {
 
 /** The name a stack row previews and pictures: its spell's card or its ability's visible source. */
 export function stackSubjectName(item: StackItem): string | null {
-  return item.card?.name ?? item.source?.name ?? item.entry.source_name ?? null;
+  return item.card?.name ?? item.source?.name ?? null;
 }
 
 // ———————————————————————————————————————— The view

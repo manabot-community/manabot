@@ -969,15 +969,10 @@ pub struct StackEntryView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_permanent: Option<u32>,
     /// The `id` the board draws for an ability's source while that exact
-    /// appearance is visible on the board, including a revealed card in hand. Omitted once
+    /// appearance is public, including a revealed miracle in hand. Omitted once
     /// it has left, for spells, and in frames recorded before it was carried.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_object: Option<u32>,
-    /// Revealed face when the viewer cannot receive a hand object ID.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_definition_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ability_index: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1366,15 +1361,13 @@ pub enum PresentationKind {
     },
     /// A triggered ability put on the stack (CR 603.3) from `source`.
     Triggered {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        source: Option<ObjectRenderId>,
+        source: ObjectRenderId,
         controller: PlayerId,
         stack: StackRenderId,
     },
     /// An activated or triggered ability began to resolve (CR 608.2).
     AbilityResolved {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        source: Option<ObjectRenderId>,
+        source: ObjectRenderId,
         stack: StackRenderId,
     },
     /// A spell or ability left the stack without resolving (CR 701.6a, 608.2b).

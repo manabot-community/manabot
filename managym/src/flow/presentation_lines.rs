@@ -358,17 +358,15 @@ impl Game {
             };
             Kind::Resolved { stack }
         } else {
-            let source = self.named_object(object, viewer, &mut labels);
-            if source.is_none() && self.miracle_source(stacked).is_none() {
+            let Some(source) = self.named_object(object, viewer, &mut labels) else {
                 return vec![];
-            }
+            };
             let stack = StackRenderId(stacked.id().0.into());
             let (name, key) = self.object_label(object);
             labels.stack(stack, name, key);
             if resolving {
                 Kind::AbilityResolved { source, stack }
             } else {
-                let Some(source) = source else { return vec![] };
                 let targets = self.target_lines(stacked.targets(), stack, &labels, viewer);
                 let mut lines = vec![labels.line(Kind::Activated {
                     source,
@@ -686,19 +684,15 @@ impl Game {
                 let Some(source_object) = source_object else {
                     return vec![];
                 };
-                let source = self.named_object(*source_object, viewer, &mut labels);
-                let stacked = self
-                    .stack_index_of(Target::StackAbility(*ability))
-                    .map(|index| &self.state.stack_objects[index]);
-                if source.is_none()
-                    && stacked.and_then(|entry| self.miracle_source(entry)) != Some(*source_object)
-                {
+                let Some(source) = self.named_object(*source_object, viewer, &mut labels) else {
                     return vec![];
                 };
                 let stack = StackRenderId(ability.0.into());
                 let (name, key) = self.object_label(*source_object);
                 labels.stack(stack, name, key);
-                let targets = stacked.map_or(&[][..], StackObject::targets);
+                let targets = self
+                    .stack_index_of(Target::StackAbility(*ability))
+                    .map_or(&[][..], |index| self.state.stack_objects[index].targets());
                 let targets = self.target_lines(targets, stack, &labels, viewer);
                 let mut lines = vec![labels.line(Kind::Triggered {
                     source,

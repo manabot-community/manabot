@@ -86,7 +86,7 @@ fn consuming_aberration_reveals_opponents_cards_until_a_land_and_grows() {
 
     let triggers: Vec<_> = facts.iter().filter(|fact| {
         fact.lines.iter().any(|line| {
-            matches!(line.kind, PresentationKind::Triggered { source: Some(source), .. } if source.entity == listener)
+            matches!(line.kind, PresentationKind::Triggered { source, .. } if source.entity == listener)
         })
     }).collect();
     let [trigger] = triggers.as_slice() else {

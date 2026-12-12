@@ -4294,15 +4294,6 @@ impl PyEnv {
         ))
     }
 
-    #[pyo3(name = "_stack_source_faces")]
-    fn stack_source_faces(&self, viewer: usize) -> PyResult<crate::agent::env::StackSourceFaces> {
-        let env = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        env.stack_source_faces(viewer).map_err(map_agent_err)
-    }
-
     #[pyo3(name = "_board_definition_keys")]
     fn board_definition_keys(&self, viewer: usize) -> PyResult<BTreeMap<u32, String>> {
         let env = self

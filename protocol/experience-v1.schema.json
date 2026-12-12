@@ -3412,14 +3412,7 @@
               "const": "triggered"
             },
             "source": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/ObjectRenderId"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/ObjectRenderId"
             },
             "stack": {
               "type": "integer",
@@ -3430,6 +3423,7 @@
           "additionalProperties": false,
           "required": [
             "kind",
+            "source",
             "controller",
             "stack"
           ]
@@ -3443,14 +3437,7 @@
               "const": "ability_resolved"
             },
             "source": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/ObjectRenderId"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/ObjectRenderId"
             },
             "stack": {
               "type": "integer",
@@ -3461,6 +3448,7 @@
           "additionalProperties": false,
           "required": [
             "kind",
+            "source",
             "stack"
           ]
         },
@@ -4370,21 +4358,8 @@
             }
           ]
         },
-        "source_definition_key": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "source_name": {
-          "description": "Revealed face when the viewer cannot receive a hand object ID.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "source_object": {
-          "description": "The `id` the board draws for an ability's source while that exact\nappearance is visible on the board, including a revealed card in hand. Omitted once\nit has left, for spells, and in frames recorded before it was carried.",
+          "description": "The `id` the board draws for an ability's source while that exact\nappearance is public, including a revealed miracle in hand. Omitted once\nit has left, for spells, and in frames recorded before it was carried.",
           "type": [
             "integer",
             "null"
