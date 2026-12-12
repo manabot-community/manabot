@@ -149,3 +149,8 @@ fn cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face() {
     let graveyard = move_card(&mut s, object, ZoneType::Graveyard);
     assert_eq!(s.game().state[graveyard].name, "Delver of Secrets");
 }
+
+#[test]
+fn cr_202_3g_each_phyrexian_symbol_counts_as_one() {
+    assert_eq!(ManaCost::parse("{1}{W/P}{W/P}").mana_value, 3);
+}
