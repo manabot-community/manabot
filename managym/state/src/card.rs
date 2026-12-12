@@ -1091,6 +1091,18 @@ pub enum DamageTransform {
     PreventNext {
         then: Vec<Effect>,
     },
+    /// "Prevent all damage that sources would deal to [recipient]. This deals
+    /// that much damage to the source, or to its controller if it isn't a
+    /// creature" (CR 615.1, 615.5): the damage is dealt inline with the
+    /// prevention, once per prevented event, by the replacement's source.
+    /// Nothing is dealt when the damage can't be prevented (CR 615.12).
+    PreventAndRetaliate,
+    /// "Prevent that damage and put a `kind` counter on this permanent"
+    /// (CR 615.1a), once per damage event. The counter survives "damage can't
+    /// be prevented" (CR 615.12), which only stops the prevention.
+    PreventAndCounterSource {
+        kind: CounterKind,
+    },
 }
 
 impl DamageTransform {
@@ -1106,6 +1118,8 @@ impl DamageTransform {
             | Self::PreventAll
             | Self::PreventAndRemoveCounters { .. }
             | Self::PreventAndAddCounters { .. }
+            | Self::PreventAndRetaliate
+            | Self::PreventAndCounterSource { .. }
             | Self::PreventNext { .. } => true,
             Self::Double
             | Self::Triple
@@ -1114,6 +1128,21 @@ impl DamageTransform {
             | Self::RedirectToAttached
             | Self::HealPriorDamage => false,
         }
+    }
+}
+
+impl DamageTransform {
+    /// A prevention whose non-prevention side effect still applies while
+    /// damage can't be prevented (CR 615.12): a shield counter comes off and
+    /// an incarnation counter goes on, though the damage is dealt anyway.
+    pub fn applies_when_unpreventable(&self) -> bool {
+        matches!(
+            self,
+            Self::PreventAndRemoveCounters {
+                kind: CounterKind::Shield,
+                ..
+            } | Self::PreventAndCounterSource { .. }
+        )
     }
 }
 
@@ -1161,20 +1190,6 @@ impl ReplacementEffect {
             Self::ModifyDamage { transform, .. } => transform.prevents(),
             _ => false,
         }
-    }
-
-    /// Whether this is a shield counter's damage prevention (CR 122.1c).
-    pub fn removes_shield_counter(&self) -> bool {
-        matches!(
-            self,
-            Self::ModifyDamage {
-                transform: DamageTransform::PreventAndRemoveCounters {
-                    kind: CounterKind::Shield,
-                    ..
-                },
-                ..
-            }
-        )
     }
 }
 

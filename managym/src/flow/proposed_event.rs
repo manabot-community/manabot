@@ -1054,6 +1054,15 @@ impl ReplacementCandidate {
                         counter_description(*kind)
                     )
                 }
+                DamageTransform::PreventAndRetaliate => {
+                    "Prevent the damage and deal that much to its source".into()
+                }
+                DamageTransform::PreventAndCounterSource { kind } => {
+                    format!(
+                        "Prevent the damage and put a {} counter on this",
+                        counter_description(*kind)
+                    )
+                }
                 DamageTransform::HealPriorDamage => "Heal the permanent first".into(),
                 DamageTransform::Add(_) => "Increase the damage".into(),
                 DamageTransform::PreventAndRemoveCounters { kind, .. } => {
@@ -1177,10 +1186,17 @@ pub(crate) struct PendingEvent {
     /// record's timestamp; the permanent regenerates as the batch commits.
     #[serde(skip_serializing_if = "Option::is_none")]
     regeneration: Option<Timestamp>,
-    /// Damage prevented by `DamageTransform::PreventAndAddCounters`: the
-    /// counters it puts on the damaged permanent as the batch commits.
+    /// Damage prevented by `DamageTransform::PreventAndAddCounters` or
+    /// `PreventAndCounterSource`: the counters it puts on the damaged
+    /// permanent (or, when the object is named, on the replacement's source)
+    /// as the batch commits.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) counter_gain: Option<(CounterKind, i32, Option<PlayerId>)>,
+    pub(crate) counter_gain: Option<(CounterKind, i32, Option<PlayerId>, Option<ObjectId>)>,
+    /// Damage the replacement's source deals in place of the prevented
+    /// damage (`DamageTransform::PreventAndRetaliate`), committed with the
+    /// batch (CR 615.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retaliate_damage: Option<Box<ProposedEvent>>,
     /// The permanent healed by this replacement, even if a later replacement
     /// redirects the damage to a different recipient.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1780,6 +1796,8 @@ fn duplicate_fold_key(
                 | HealPriorDamage
                 | PreventAndAddCounters { .. }
                 | PreventAndRemoveCounters { .. }
+                | PreventAndRetaliate
+                | PreventAndCounterSource { .. }
                 | PreventNext { .. } => None,
             }
         }
@@ -1870,6 +1888,8 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                     | HealPriorDamage
                     | PreventAndAddCounters { .. }
                     | PreventAndRemoveCounters { .. }
+                    | PreventAndRetaliate
+                    | PreventAndCounterSource { .. }
                     | PreventNext { .. },
                 ) => true,
             }
@@ -2079,6 +2099,7 @@ impl Game {
             counter_removal: None,
             regeneration: None,
             counter_gain: None,
+            retaliate_damage: None,
             heal_prior: None,
             instead: None,
             reflexive: None,
@@ -2753,23 +2774,26 @@ impl Game {
             {
                 self.regenerate(*target, shield);
             }
-            if let (
-                Some((kind, amount, by)),
-                ProposedEvent::Damage {
-                    target: ProposedDamageTarget::Object(object),
-                    ..
-                },
-            ) = (pending.counter_gain, event)
+            if let (Some((kind, amount, by, on)), ProposedEvent::Damage { target, .. }) =
+                (pending.counter_gain, event)
             {
-                if self.lookup_current_permanent(*object).is_ok() {
+                let object = on.or(match target {
+                    ProposedDamageTarget::Object(object) => Some(*object),
+                    ProposedDamageTarget::Player(_) => None,
+                });
+                if let Some(object) = object.filter(|o| self.lookup_current_permanent(*o).is_ok())
+                {
                     followups.push(ProposedEvent::CounterChange {
                         provenance: CounterProvenance::new(EventCause::Effect),
-                        target: *object,
+                        target: object,
                         kind,
                         delta: amount,
                         by,
                     });
                 }
+            }
+            if let Some(retaliation) = &pending.retaliate_damage {
+                followups.push((**retaliation).clone());
             }
             if pending.suppressed {
                 results.push(EventResult::default());
@@ -4564,9 +4588,8 @@ impl Game {
                     .declared()
                     .is_some_and(|e| e.prevents_damage())
                     || candidate
-                        .effect
-                        .declared()
-                        .is_some_and(|e| e.removes_shield_counter())
+                        .damage_transform()
+                        .is_some_and(|t| t.applies_when_unpreventable())
             });
         }
         candidates
@@ -4742,6 +4765,9 @@ impl Game {
             }
             DamageTransform::PreventAndAddCounters { .. } => {
                 return matches!(target, ProposedDamageTarget::Object(_));
+            }
+            DamageTransform::PreventAndCounterSource { .. } => {
+                return self.state.permanent_of(replacement_source).is_some();
             }
             _ => return true,
         };
@@ -5280,7 +5306,47 @@ impl Game {
                         let by = candidate
                             .effect_controller
                             .or_else(|| self.source_controller(candidate.identity.source));
-                        pending.counter_gain = Some((*kind, std::mem::take(amount), by));
+                        pending.counter_gain = Some((*kind, std::mem::take(amount), by, None));
+                    }
+                }
+                DamageTransform::PreventAndCounterSource { kind } => {
+                    if *amount > 0 {
+                        let source = candidate.identity.source;
+                        let by = candidate
+                            .effect_controller
+                            .or_else(|| self.source_controller(source));
+                        pending.counter_gain = Some((*kind, 1, by, Some(source)));
+                        if self.damage_can_be_prevented(*combat) {
+                            *amount = 0;
+                        }
+                    }
+                }
+                DamageTransform::PreventAndRetaliate => {
+                    if *amount > 0 && self.damage_can_be_prevented(*combat) {
+                        let source = candidate.identity.source;
+                        let retaliation = dealer.and_then(|dealer| {
+                            let creature = self.spell_matches_predicate(
+                                dealer,
+                                &CardPredicate::creature(),
+                                Asker::Source(source),
+                            );
+                            let target = if creature {
+                                self.lookup_current_permanent(dealer)
+                                    .ok()
+                                    .map(|_| ProposedDamageTarget::Object(dealer))
+                            } else {
+                                self.source_controller(dealer)
+                                    .map(ProposedDamageTarget::Player)
+                            };
+                            target.map(|target| ProposedEvent::Damage {
+                                source: Some(source),
+                                amount: *amount,
+                                target,
+                                combat: false,
+                            })
+                        });
+                        pending.retaliate_damage = retaliation.map(Box::new);
+                        *amount = 0;
                     }
                 }
                 DamageTransform::PreventAll => *amount = 0,
@@ -7606,9 +7672,8 @@ mod tests {
             Some(&DamageTransform::PreventAll)
         );
         assert!(shield
-            .effect
-            .declared()
-            .is_some_and(|e| e.removes_shield_counter()));
+            .damage_transform()
+            .is_some_and(|t| t.applies_when_unpreventable()));
         for (choice, remaining_shields) in [(protection, 1), (shield, 0)] {
             let mut branch = game.clone();
             let mut batch = batch.clone();

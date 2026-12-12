@@ -58,3 +58,74 @@ fn dualcaster_mage_copies_a_spell_on_the_stack() {
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     assert_eq!(s.battlefield_permanents_named(1, "Clue Token").len(), 1);
 }
+
+/// Combat damage from a creature the caster doesn't control is prevented and
+/// Comeuppance deals that much damage to that creature (CR 615.5), not to its
+/// controller.
+#[test]
+fn comeuppance_prevents_combat_damage_and_deals_it_to_the_attacking_creature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{attack_with, cast, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Comeuppance", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Comeuppance");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Preventing damage can't happen while damage can't be prevented (CR
+/// 615.12), so Comeuppance neither prevents nor retaliates.
+#[test]
+fn comeuppance_does_nothing_when_damage_cant_be_prevented() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{attack_with, cast, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            ability::DamageKind,
+            effect::{Affected, EffectDuration, Modification},
+            game_object::PlayerId,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Comeuppance", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Player(PlayerId(1))],
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
+    attack_with(&mut s, ogre);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Comeuppance");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.assert_life(0, 18);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}

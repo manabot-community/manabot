@@ -467,5 +467,43 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
     ],
     "text_box": "This creature enters with X +1/+1 counters on it.\nWhenever one or more +1/+1 counters are put on another non-Hydra creature you control, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "m21.nine_lives",
+    "scryfall_id": "e70b7a73-484e-48f1-944c-3d38866cdc20",
+    "name": "Nine Lives",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Enchantment"],
+    "keywords": ["hexproof"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "State": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "incarnation"}},
+              "op": "Ge",
+              "right": 9
+            }
+          },
+          "program": [{"effect": "Move", "what": "This", "to": "Exile"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": ["LoseGame"]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {}},
+        "recipient": {"Matching": {"players": "You"}},
+        "transform": {"PreventAndCounterSource": {"kind": "incarnation"}}
+      }
+    ],
+    "text_box": "Hexproof\nIf a source would deal damage to you, prevent that damage and put an incarnation counter on this enchantment.\nWhen there are nine or more incarnation counters on this enchantment, exile it.\nWhen this enchantment leaves the battlefield, you lose the game."
   }
 ]

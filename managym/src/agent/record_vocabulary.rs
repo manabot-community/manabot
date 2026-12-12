@@ -632,6 +632,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventAndAddCounters { kind: counter },
         RedirectToAttached,
         PreventNext { then: vec![] },
+        PreventAndRetaliate,
+        PreventAndCounterSource { kind: counter },
     );
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,

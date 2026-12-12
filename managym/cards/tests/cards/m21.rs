@@ -1010,3 +1010,69 @@ fn mangara_resolves_and_passes_priority_before_the_triggering_spell() {
         "a player may act before the triggering spell resolves"
     );
 }
+
+/// Nine Lives prevents each source's damage to its controller and puts one
+/// incarnation counter on itself per prevented source, however much that
+/// source dealt; at nine counters its state trigger exiles it and leaving the
+/// battlefield loses the game.
+#[test]
+fn nine_lives_counts_prevented_sources_not_damage_and_exiling_it_loses_the_game() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::permanent,
+        play::{attack_with_group, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Nine Lives", "Gray Ogre"]);
+    let lives = s.force_permanent_on_battlefield(0, "Nine Lives");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| {
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            ogre
+        })
+        .collect();
+    crate::support::game::set_counters(&mut s, lives, CounterKind::Incarnation, 6);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &ogres);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.assert_life(0, 20);
+    // Three sources prevented: 6 + 3 reaches nine, so the state trigger exiles it.
+    settle(&mut s);
+    assert!(s.game().state.permanents[lives].is_none());
+    assert!(s.game().is_game_over());
+}
+
+/// Under "damage can't be prevented" the damage is dealt, yet Nine Lives still
+/// gets its counter (CR 615.12).
+#[test]
+fn nine_lives_still_counts_damage_that_cant_be_prevented() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::permanent,
+        play::attack_with,
+    };
+    use managym::state::{
+        ability::DamageKind,
+        effect::{Affected, EffectDuration, Modification},
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Nine Lives", "Gray Ogre"]);
+    let lives = s.force_permanent_on_battlefield(0, "Nine Lives");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Player(PlayerId(1))],
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.assert_life(0, 18);
+    assert_eq!(permanent(&s, lives).counter_count(CounterKind::Incarnation), 1);
+}
