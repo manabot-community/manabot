@@ -1,0 +1,17 @@
+at: 03b65ca6292e120ce8f0e350549cc29eaf10d794
+first:
+  - path: managym/src/flow/identity.rs
+    why: Canonical observed_definition_key plus board_definition_keys
+  - path: managym/src/flow/presentation_lines.rs
+    why: Stack labels use the same rule
+  - path: managym/src/agent/env.rs
+  - path: managym/src/python/bindings.rs
+  - path: managym/experience_projection.py
+    why: Board rows now read Rust keys
+  - path: academy/ui/src/lib/board/inspect.ts
+    why: Sideboard card lookup
+  - path: managym/tests/rules/presentation_events.rs
+  - path: tests/academy/test_decision_surface.py
+hide:
+  - path: managym/__init__.pyi
+    why: Stub for private binding
