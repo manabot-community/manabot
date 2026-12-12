@@ -14,6 +14,7 @@ BONUS_SHEETS = {
     "sourceMaterial",
     "mysticalArchive",
     "bonusSheet",
+    "stardates",
 }
 BOOSTER_SET_TYPES = {"core", "expansion", "draft_innovation", "masters"}
 # The List is a bonus slot; Assassin's Creed was sold in Beyond Boosters.
@@ -86,7 +87,6 @@ SHEETS = (
     LimitedSheet("mom", "mul", "Multiverse Legends", True),
     LimitedSheet("stx", "sta", "Mystical Archive", True),
     LimitedSheet("woe", "wot", "Enchanting Tales", True),
-    LimitedSheet("trk", "sds", "Stardates"),
 )
 
 
