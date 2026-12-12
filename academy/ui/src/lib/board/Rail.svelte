@@ -615,8 +615,8 @@
   .entry-text { display: grid; min-width: 0; }
   .entry-name { font-family: var(--font-serif); font-weight: 600; }
   .targets { color: var(--text); overflow-wrap: anywhere; }
-  .entry-title { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
-  .tag { flex: none; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); }
+  .entry-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px; min-width: 0; }
+  .tag { max-width: 100%; overflow-wrap: anywhere; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); }
   .decision-dock { flex: none; padding: 10px 14px; border-top: 1px solid var(--border-strong); background: var(--bg-field); }
   .prompt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .decision-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; animation: decision-reveal var(--motion-fast) var(--ease); }

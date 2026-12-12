@@ -505,7 +505,7 @@ impl Game {
         };
         let label = self.observed_object_name(object);
         let before = self.pooled_mana(player);
-        if self.produce_tap(player, tap).is_some() {
+        if self.produce_tap(player, tap).ok()?.is_some() {
             return None;
         }
         let after = self.pooled_mana(player);

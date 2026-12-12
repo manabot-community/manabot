@@ -811,7 +811,7 @@ impl<'a> ReferenceCensus<'a> {
             replicate: _,
             storm: _,
             casualty,
-            conspire: _,
+            conspire,
             chosen_modes: _,
             spent,
             extra_entry_counters: _,
@@ -825,6 +825,9 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
+        for grant in conspire {
+            self.mark_object(grant.source);
+        }
         for &grantor in casualty {
             self.mark_object(grantor);
         }
@@ -1984,10 +1987,15 @@ impl<'a> ReferenceCensus<'a> {
             },
             Decision::ChoosePaymentX { .. }
             | Decision::SearchNamed { .. }
-            | Decision::DistributeCounters { .. }
             | Decision::DiscardFromRevealedHand { .. }
             | Decision::ChooseOption { .. }
             | Decision::Learn { .. } => {}
+            Decision::DistributeCounters { recipients, .. } => {
+                // Allocations only name objects in this fixed recipient list.
+                for &object in recipients {
+                    self.mark_object(object);
+                }
+            }
             Decision::Discard { selected, .. } => {
                 for &object in selected {
                     self.mark_object(object);
@@ -2502,6 +2510,7 @@ fn same_characteristics_ignoring_own_grantor(
         mana_abilities: l_mana,
         triggered_mana_abilities: l_trig_mana,
         colors: l_colors,
+        color_origins: l_color_origins,
         static_abilities: l_statics,
         triggered_abilities: l_triggers,
         name: l_name,
@@ -2515,6 +2524,7 @@ fn same_characteristics_ignoring_own_grantor(
         mana_abilities: r_mana,
         triggered_mana_abilities: r_trig_mana,
         colors: r_colors,
+        color_origins: r_color_origins,
         static_abilities: r_statics,
         triggered_abilities: r_triggers,
         name: r_name,
@@ -2527,6 +2537,7 @@ fn same_characteristics_ignoring_own_grantor(
     l_mana == r_mana
         && l_trig_mana == r_trig_mana
         && l_colors == r_colors
+        && l_color_origins == r_color_origins
         && l_statics == r_statics
         && l_name == r_name
         && l_subtypes == r_subtypes

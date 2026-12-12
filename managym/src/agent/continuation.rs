@@ -1589,6 +1589,8 @@ mod tests {
                 player,
                 kind: CounterKind::PlusOnePlusOne,
                 remaining: 1,
+                recipients: vec![],
+                allocations: vec![],
             },
             Decision::SelectObjects {
                 look: None,

@@ -454,10 +454,14 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
     probe
 }
 
-pub(super) fn place_stun_counter(board: &Board<'_>) -> Option<usize> {
+pub(super) fn place_stun_counter(board: &Board<'_>, pending: &[(i32, i32)]) -> Option<usize> {
     board.permanent_choice(|p| {
         let stun = p.counters.get("stun").copied().unwrap_or(0);
-        value::permanent(p) / (1 + stun) as f32
+        let assigned = pending
+            .iter()
+            .find_map(|&(id, count)| (p.id == id).then_some(count))
+            .unwrap_or(0);
+        value::permanent(p) / (1 + stun + assigned) as f32
     })
 }
 

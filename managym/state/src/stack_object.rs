@@ -7,6 +7,13 @@ use crate::binding::ObjectBinding;
 use crate::card::SpellProfile;
 use crate::payment::PaymentReceipt;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+pub struct ConspireGrant {
+    #[serde(serialize_with = "crate::game_object::exact")]
+    pub source: ObjectId,
+    pub key: crate::ability::GrantKey,
+}
+
 /// The target, clause and division answers of one announcement (CR 601.2c-d),
 /// held the same way while it is being announced and once it is on the stack.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
@@ -93,9 +100,9 @@ pub struct SpellOnStack {
     /// 702.153a). A source that has left no longer grants the copy.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub casualty: Vec<crate::game_object::ObjectId>,
-    /// How many instances of conspire were paid (CR 702.78a).
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub conspire: u8,
+    /// Exact sources and static abilities paid for in announcement order (CR 702.78b).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub conspire: Vec<ConspireGrant>,
     #[serde(flatten, serialize_with = "serialize_spell_modes")]
     pub chosen_modes: Vec<usize>,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to

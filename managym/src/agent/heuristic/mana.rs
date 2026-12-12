@@ -5,19 +5,28 @@ use super::{
     value,
 };
 use crate::agent::observation::PermanentData;
-use crate::state::card::{ActivatedAbilityDefinition, ActivationZone, Keyword};
+use crate::state::card::{
+    fixed_tap, ActivatedAbilityDefinition, ActivationZone, Keyword, ManaAbility,
+};
 use crate::state::mana::{Color, Mana as ManaOutput, ManaCost};
+
+fn visible_abilities(p: &PermanentData) -> (&[ManaAbility], &[ActivatedAbilityDefinition]) {
+    if p.abilities_lost {
+        return (&[], &p.remaining_activations);
+    }
+    let Some(prof) = profile(p.registry_key, 0) else {
+        return (&[], &[]);
+    };
+    (
+        &prof.printed.mana_abilities,
+        &prof.printed.activated_abilities,
+    )
+}
 
 pub(super) fn battlefield_activations(
     p: &PermanentData,
 ) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
-    let abilities = if p.abilities_lost {
-        p.remaining_activations.as_slice()
-    } else {
-        profile(p.registry_key, 0)
-            .map(|prof| prof.printed.activated_abilities.as_slice())
-            .unwrap_or_default()
-    };
+    let (_, abilities) = visible_abilities(p);
     abilities
         .iter()
         .filter(|a| a.zone == ActivationZone::Battlefield)
@@ -43,23 +52,8 @@ pub(super) fn fixed_mana_output(p: &PermanentData) -> Option<ManaOutput> {
     if !can_pay_tap_cost(p) {
         return None;
     }
-    let mana = if p.abilities_lost {
-        let mut abilities = battlefield_activations(p).filter(|a| a.is_mana_ability());
-        let ability = abilities.next()?;
-        if abilities.next().is_some() {
-            return None;
-        }
-        ability.plain_mana_tap()?.clone()
-    } else {
-        let [ability] = profile(p.registry_key, 0)?
-            .printed
-            .mana_abilities
-            .as_slice()
-        else {
-            return None;
-        };
-        ability.mana.clone()
-    };
+    let (fixed, activations) = visible_abilities(p);
+    let mana = fixed_tap(fixed, activations)?.mana;
     mana.classes().is_empty().then_some(mana)
 }
 

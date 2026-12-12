@@ -59,6 +59,7 @@ from manabot.training.state.game_errors import (
     settle,
 )
 from manabot.training.updates.search_target import (
+    AnchorTarget,
     SearchTarget,
     SearchTargetLearning,
     search_policy,
@@ -124,6 +125,9 @@ class SearchExit(BaseModel):
     search_streams: int = Field(default=64, ge=1)
     forward_rows: int = Field(default=FORWARD_ROWS, ge=1)
     hybrid_rl_steps: int = Field(default=0, ge=0)
+    # Subsample unsearched live states (uncontested + gate-skipped) into each ExIt
+    # batch with target=prior so trunk updates cannot drift on land drops.
+    unsearched_anchor_ratio: float = Field(default=1.0, ge=0)
 
     @model_validator(mode="after")
     def admit_teacher(self) -> "SearchExit":
@@ -196,6 +200,7 @@ class SearchCollection:
     phases: dict[str, float]
     card_vector_hits: int = 0
     card_vector_misses: int = 0
+    anchors: list[AnchorTarget] = field(default_factory=list)
 
 
 @dataclass
@@ -205,6 +210,7 @@ class GameTrace:
     started: float = field(default_factory=perf_counter)
     actions: list[int] = field(default_factory=list)
     pending: list[SearchTarget] = field(default_factory=list)
+    pending_anchors: list[AnchorTarget] = field(default_factory=list)
 
 
 def _action_overflow(base: SelfPlay) -> Literal["error", "first-legal"]:
@@ -287,6 +293,13 @@ class SelectedRoot:
 
 
 @dataclass(frozen=True)
+class SelectedAnchor:
+    slot: int
+    row: int
+    prior: FloatArray
+
+
+@dataclass(frozen=True)
 class SearchSelection:
     batch: SearchBatch | None  # readable live slots in order
     actions: list[int]
@@ -295,6 +308,7 @@ class SearchSelection:
     gate_skipped: int
     prefix_overflows: int
     unreadable: dict[int, SceneReadFailure]  # Scene decisions the engine refused
+    anchors: list[SelectedAnchor] = field(default_factory=list)
 
 
 def evaluate_search_batch(
@@ -430,10 +444,14 @@ def select_search_roots(
     priors = policy_probabilities(logits, counts)
     contested = 0
     candidates = []
+    collect_anchors = settings.unsearched_anchor_ratio > 0
+    anchors: list[SelectedAnchor] = []
     for row, (slot, prior) in enumerate(zip(live, priors, strict=True)):
         actions[slot] = int(rng.choice(len(prior), p=prior))
         _, retained = restrict_prior(prior, teacher.prior_floor)
         if len(retained) < 2 or prior.max() >= 0.98:
+            if collect_anchors and len(prior) >= 2:
+                anchors.append(SelectedAnchor(slot, row, prior.copy()))
             continue
         contested += 1
         if rng.random() < settings.search_probability:
@@ -469,6 +487,10 @@ def select_search_roots(
                 )
                 if gate(bucket):
                     roots.append(replace(candidate, bucket=bucket))
+                elif collect_anchors and len(candidate.prior) >= 2:
+                    anchors.append(
+                        SelectedAnchor(candidate.slot, candidate.row, candidate.prior)
+                    )
     return SearchSelection(
         batch,
         actions,
@@ -477,6 +499,7 @@ def select_search_roots(
         len(candidates) - len(roots),
         len(overflows),
         unreadable,
+        anchors,
     )
 
 
@@ -704,6 +727,7 @@ def collect_search_targets(
     size = settings.search_streams
     active = [True] * size
     targets: list[SearchTarget] = []
+    anchors: list[AnchorTarget] = []
     games = decisions = contested = searched = fallbacks = 0
     gate_skipped = root_overflows = searched_overflows = rollout_overflows = 0
     root_position_sum = 0.0
@@ -748,6 +772,7 @@ def collect_search_targets(
                             },
                         )
                         game.pending.clear()
+                        game.pending_anchors.clear()
                         active[slot] = False
                 live = [i for i, enabled in enumerate(active) if enabled]
                 if not live:
@@ -818,6 +843,34 @@ def collect_search_targets(
 
                 with profiler.track("live_step"):
                     actors = vector.current_agent_indices()
+                    if selected.anchors:
+                        batch = selected.batch
+                        assert batch is not None
+                        anchor_observations: list[BatchRow] | list[SceneRow]
+                        if isinstance(batch, SceneRows):
+                            anchor_observations = [
+                                batch.scenes[anchor.row] for anchor in selected.anchors
+                            ]
+                        else:
+                            compact = batch.gather(
+                                [(batch, anchor.row) for anchor in selected.anchors]
+                            )
+                            anchor_observations = [
+                                (compact, row) for row in range(len(selected.anchors))
+                            ]
+                        for anchor, observation in zip(
+                            selected.anchors, anchor_observations, strict=True
+                        ):
+                            game = traces[anchor.slot]
+                            game.pending_anchors.append(
+                                AnchorTarget(
+                                    prior=anchor.prior,
+                                    observation=observation,
+                                    viewer=actors[anchor.slot],
+                                    played_action=actions[anchor.slot],
+                                    decision_index=len(game.actions),
+                                )
+                            )
                     infos = step_search_games(base, vector, actions, active)
                 decisions += len(live)
                 finished = []
@@ -858,11 +911,23 @@ def collect_search_targets(
                             )
                             for target in game.pending
                         )
+                        anchors.extend(
+                            replace(
+                                anchor,
+                                outcome=0
+                                if winner < 0
+                                else 1
+                                if winner == anchor.viewer
+                                else -1,
+                            )
+                            for anchor in game.pending_anchors
+                        )
                         # Refill only streams that moved the quota. A generation
                         # with no usable labels drains its initial cohort.
                         if game.pending:
                             finished.append(slot)
                     game.pending.clear()
+                    game.pending_anchors.clear()
                     active[slot] = False
                 if (
                     finished
@@ -899,6 +964,7 @@ def collect_search_targets(
         profiler.flame_seconds(),
         card_vector_hits,
         card_vector_misses,
+        anchors,
     )
 
 
@@ -930,8 +996,16 @@ def search_exit_step(
     )
     started = perf_counter()
     targets = collection.targets
-    teacher = settings.teacher
     target_learning = settings.target_learning
+    selected_anchors: Sequence[AnchorTarget] = ()
+    if targets and collection.anchors and settings.unsearched_anchor_ratio > 0:
+        limit = round(settings.unsearched_anchor_ratio * len(targets))
+        if limit > 0:
+            if len(collection.anchors) <= limit:
+                selected_anchors = collection.anchors
+            else:
+                chosen = rng.choice(len(collection.anchors), size=limit, replace=False)
+                selected_anchors = [collection.anchors[int(i)] for i in chosen]
     metrics = {}
     if targets:
         rate, _ = learning.without_warmup().rates(
@@ -950,7 +1024,8 @@ def search_exit_step(
             targets,
             target_learning,
             rng,
-            alpha=teacher.alpha,
+            anchors=selected_anchors,
+            alpha=target_learning.target_alpha,
             learning_rate=rate,
             max_grad_norm=learning.max_grad_norm,
             minibatch_rows=minibatch_rows,
@@ -966,7 +1041,7 @@ def search_exit_step(
     active_seconds = phases["time/collection"] + phases["time/learning"]
     counts.training_seconds += active_seconds
     counts.updates += 1
-    counts.learner_transitions += len(collection.targets)
+    counts.learner_transitions += len(collection.targets) + len(selected_anchors)
     counts.games += collection.games
     counts.environment_decisions += collection.decisions
     row = (
@@ -976,6 +1051,13 @@ def search_exit_step(
         | {f"exit/{name}": value for name, value in metrics.items()}
         | {
             "exit/roots": len(collection.targets),
+            "exit/anchors": len(selected_anchors),
+            "exit/anchor_candidates": len(collection.anchors),
+            "exit/uncontested_fraction": (
+                len(collection.anchors) / collection.decisions
+                if collection.decisions
+                else 0.0
+            ),
             "exit/contested": collection.contested,
             "exit/searched": collection.searched,
             "exit/search_fallbacks": collection.fallbacks,
@@ -994,7 +1076,7 @@ def search_exit_step(
     if targets:
         quality = search_target_quality(
             collection.targets,
-            alpha=teacher.alpha,
+            alpha=target_learning.target_alpha,
             target_beta=target_learning.target_beta,
             entropy_betas=label_entropy_betas,
         )

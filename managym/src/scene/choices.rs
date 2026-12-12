@@ -548,7 +548,15 @@ impl<'game> Projection<'game> {
         payment: &Payment,
     ) -> Result<usize, SceneReadError> {
         let node = match &payment.operation {
-            Operation::Spell { object, .. } => self.announce(*object)?,
+            Operation::Spell { object, .. } => {
+                let node = self.announce(*object)?;
+                if let Some(spell) = self.game.spell_on_stack(*object) {
+                    for grant in &spell.conspire {
+                        self.object_edge(node, grant.source, answer(AnswerLabel::From));
+                    }
+                }
+                node
+            }
             Operation::Activation {
                 ability,
                 source,
@@ -1659,12 +1667,21 @@ impl<'game> Projection<'game> {
                     );
                 }
                 Decision::DistributeCounters {
-                    kind, remaining, ..
+                    kind,
+                    remaining,
+                    allocations,
+                    ..
                 } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::AddCounters);
                     self.ask_text = program(kind)?;
                     self.remaining = Some(*remaining as i32);
+                    for &(object, amount) in allocations {
+                        let card = self.card(object)?;
+                        for _ in 0..amount {
+                            self.context.push((answer(AnswerLabel::Selected), card));
+                        }
+                    }
                     return self.select_cards(actions, program(&(kind, 1))?, None);
                 }
                 Decision::ExileLinked {
@@ -2053,7 +2070,7 @@ impl<'game> Projection<'game> {
                         CastCostPrompt::Alternative(_) => AskTerm::AlternativeCosts,
                         CastCostPrompt::Additional(_)
                         | CastCostPrompt::Casualty(_)
-                        | CastCostPrompt::Conspire => AskTerm::AdditionalCosts,
+                        | CastCostPrompt::Conspire(_) => AskTerm::AdditionalCosts,
                     });
                     self.ask_text = match prompt {
                         CastCostPrompt::Alternative(cost) => program(&[cost])?,
@@ -2065,7 +2082,11 @@ impl<'game> Projection<'game> {
                                 instance.cost(),
                             )])?
                         }
-                        CastCostPrompt::Conspire => program(&Toward::Conspire)?,
+                        CastCostPrompt::Conspire(source) => {
+                            let card = self.card(source)?;
+                            self.context.push((answer(AnswerLabel::From), card));
+                            program(&Toward::Conspire)?
+                        }
                     };
                     self.offers(actions, |_, action| {
                         let pay = match action {
@@ -2096,11 +2117,11 @@ impl<'game> Projection<'game> {
                                 let next = CastChoiceStep::Casualty(index + 1);
                                 game.cast_price_after_choices(*player, *object, choice, next)
                             }
-                            CastCostPrompt::Conspire => game.effective_spell_cost(
+                            CastCostPrompt::Conspire(_) => game.effective_spell_cost(
                                 *player,
                                 *object,
                                 CastChoices {
-                                    conspire: cast.conspire + u8::from(pay),
+                                    conspire: cast.conspire + usize::from(pay),
                                     ..*cast
                                 },
                                 None,

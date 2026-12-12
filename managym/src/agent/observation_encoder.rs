@@ -2593,6 +2593,7 @@ mod tests {
         CardData {
             chosen_creature_type: None,
             colors: None,
+            color_sources: Vec::new(),
             characteristics: crate::agent::observation::CharacteristicsData {
                 name: format!("Card {id}"),
                 printed_loyalty: None,
@@ -2645,6 +2646,7 @@ mod tests {
     fn make_permanent(id: i32, mine: bool) -> PermanentData {
         PermanentData {
             colors: None,
+            color_sources: Vec::new(),
             chosen: None,
             keyword_counter_timestamps: Default::default(),
             id,
@@ -2803,6 +2805,7 @@ mod tests {
                 flashback: false,
                 chosen_creature_type: None,
                 colors: None,
+                color_sources: Vec::new(),
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
                     spell, 0,
                 )),
@@ -2831,6 +2834,7 @@ mod tests {
                 flashback: false,
                 chosen_creature_type: None,
                 colors: None,
+                color_sources: Vec::new(),
                 spell: None,
             },
         ];

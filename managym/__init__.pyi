@@ -1357,6 +1357,7 @@ class Card:
     chosen_creature_type: Optional[str]
     # Effective colors when a global effect adds one (Painter's Servant).
     colors: Optional[list[str]]
+    color_sources: list[str]
 
 class SideboardCard:
     candidate_id: int
@@ -1419,6 +1420,7 @@ class Permanent:
     is_token: bool
     # Effective colors when a layer changes the copiable colors. An empty list means colorless.
     colors: list[str] | None
+    color_sources: list[str]
     keyword_counter_timestamps: dict[str, int]
     back_face_up: bool | None
     transforms: int
@@ -1586,6 +1588,8 @@ class StackObject:
     # Effective colors when a global effect adds one (Painter's Servant).
     @property
     def colors(self) -> Optional[list[str]]: ...
+    @property
+    def color_sources(self) -> list[str]: ...
 
 class EventData:
     event_type: EventTypeEnum

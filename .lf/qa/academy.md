@@ -1,4 +1,4 @@
-# Academy QA guide
+Read when the change touches Academy play, Watch, Replay, or the browser's rules and observation views.
 
 ## Starting Academy locally
 
@@ -6,7 +6,10 @@
 - Static production bundle check:
   ```sh
   ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build
-  ACADEMY_FRONTEND_BUILD=academy/ui/build uv run --no-sync python -c 'import sys; from managym.cli import main; sys.exit(main())' academy --no-open --port <port>
+  mkdir -p .runs/qa
+  ACADEMY_FRONTEND_BUILD="$PWD/academy/ui/build" ETUDE_HOME="$PWD/.runs/qa/etude" \
+    .venv/bin/python -c 'import sys; from managym.cli import main; sys.exit(main())' \
+    academy --no-open --no-discover --port 18371 --traces-dir .runs/qa/traces
   ```
   Bare `uvicorn managym.academy.server:app` serves the API but 404s the UI.
 - Keep temporary databases, logs, and `ETUDE_HOME` under `.runs/`. Send `SIGINT` to the Python server PID (not an outer `uv` wrapper; `nohup` ignores `SIGINT`, so stop those with `SIGTERM`, and use a pty or direct child process when testing graceful shutdown).

@@ -23,7 +23,7 @@ use crate::{
         cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
-        mana::{fixed_output, scale_mana_choices},
+        mana::scale_mana_choices,
         payment::{BeholdTypeOption, CostComponent, LifePayment, Operation, Payment, TapPayment},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
@@ -399,7 +399,7 @@ impl Game {
                     ) =>
             {
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
-                let mut output = fixed_output(&self.characteristics(*permanent));
+                let mut output = self.fixed_tap(*permanent)?.mana;
                 output.scale(self.tap_multiplier(*player, *permanent));
                 Some(format!("Tap {name} for {}", mana_description(&output)))
             }
@@ -465,10 +465,9 @@ impl Game {
                         "Casualty {}: sacrifice a creature with power {} or greater",
                         instance.power, instance.power
                     )),
-                    CastCostPrompt::Conspire => Some(
-                        "Conspire: tap two creatures that share a color with this spell to copy it"
-                            .into(),
-                    ),
+                    CastCostPrompt::Conspire(source) => Some(format!(
+                        "Conspire with {} #{}", self.observed_object_name(source), self.observed_object_id(source).0
+                    )),
                     CastCostPrompt::Additional(cost) => match cost {
                         AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
@@ -532,6 +531,16 @@ impl Game {
                 ) {
                     return Some(format!("Unattach {name}"));
                 }
+                let leaving = |verb: &str, suffix: &str| {
+                    let paid = self.pending_spell_cast()
+                        .and_then(|(spell, _)| self.spell_on_stack(spell))
+                        .is_some_and(|spell| spell.conspire.iter().any(|grant| grant.source == *object_id));
+                    if paid {
+                        format!("{verb} {name} #{}{suffix} (loses paid conspire)", self.observed_object_id(*object_id).0)
+                    } else {
+                        format!("{verb} {name}{suffix}")
+                    }
+                };
                 let paying = self.paying().and_then(|(_, _, component)| match component {
                     CostComponent::ExileFromHand(_) | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
@@ -558,20 +567,20 @@ impl Game {
                     }
                     CostComponent::Tap(..) => Some(format!("Tap {name} to pay")),
                     CostComponent::Sacrifice(_, Toward::Bargain) => {
-                        Some(format!("Sacrifice {name} (bargain)"))
+                        Some(leaving("Sacrifice", " (bargain)"))
                     }
                     CostComponent::Sacrifice(_, Toward::Casualty) => {
-                        Some(format!("Sacrifice {name} (casualty)"))
+                        Some(leaving("Sacrifice", " (casualty)"))
                     }
-                    CostComponent::Sacrifice(..) => Some(format!("Sacrifice {name}")),
-                    CostComponent::ReturnToHand(..) => Some(format!("Return {name} to hand")),
+                    CostComponent::Sacrifice(..) => Some(leaving("Sacrifice", "")),
+                    CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Forage { .. } => {
                         Some(if self.state.permanent_of(*object_id).is_some() {
-                            format!("Sacrifice {name} (forage)")
+                            leaving("Sacrifice", " (forage)")
                         } else {
                             format!("Exile {name} (forage)")
                         })
@@ -687,7 +696,7 @@ impl Game {
                                 .map_or("unknown zone".to_string(), |zone| format!("{zone:?}"))
                         )),
                         Decision::DistributeCounters { kind, .. } => Some(format!(
-                            "Put a {} counter on {}",
+                            "Assign a {} counter to {}",
                             counter_description(*kind),
                             self.state[*object_id].name
                         )),
