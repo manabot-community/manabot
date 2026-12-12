@@ -542,9 +542,9 @@ impl Game {
                     .as_ref()
                     .is_some_and(|suspended| {
                         suspended.decisions().any(|decision| {
-                            matches!(decision, Decision::SelectObjects { player, from: Some(SelectionDomain::Zone(source)), .. }
+                            matches!(decision, Decision::SelectObjects { from: Some(SelectionDomain::Zone(source)), .. }
                                 if source.owner == owner && source.zone == zone
-                                    && self.shares_information(viewer, *player))
+                                    && self.can_inspect_selection(viewer, decision))
                         })
                     }))
     }

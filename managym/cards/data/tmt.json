@@ -7397,6 +7397,16 @@
         "distinct_names": true,
         "effects": [
           {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Selected"},
+              "op": "Eq",
+              "right": 0
+            },
+            "then": ["ShuffleLibrary"]
+          },
+          {
             "effect": "OpponentChoosesRevealed",
             "from": "Selected",
             "count": 2,

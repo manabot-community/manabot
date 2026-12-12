@@ -8456,6 +8456,55 @@ fn fang_druid_summoner_shuffles_only_when_it_searches_the_library() {
     }
 }
 
+/// Opposition Agent replaces the destination of a find (CR 614.1a).
+/// The graveyard fallback is available only if the library search fails.
+#[test]
+fn fang_druid_summoner_distinguishes_exiled_find_from_failure_to_find() {
+    use crate::support::{game::plant_in_graveyard, play::choose};
+    use managym::agent::action::Action;
+
+    for finds in [true, false] {
+        let mut s = five_color_setup(&["Fang-Druid Summoner", "Gray Ogre", "Opposition Agent"]);
+        let buried = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Opposition Agent");
+        enter_battlefield(&mut s, "Fang-Druid Summoner");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let offers = offered_cards(&s);
+        assert!(offers
+            .iter()
+            .all(|&card| s.game().state[card].name == "Gray Ogre"));
+        if finds {
+            let found = offers[0];
+            select_card(&mut s, found);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert_eq!(zone_of(&s, found), Some(ZoneType::Exile));
+            assert_eq!(zone_of(&s, buried), Some(ZoneType::Graveyard));
+        } else {
+            choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+            assert_eq!(s.action_space().player, Some(PlayerId(0)));
+            assert_eq!(offered_cards(&s), [buried]);
+            select_card(&mut s, buried);
+            assert_eq!(zone_of(&s, buried), Some(ZoneType::Hand));
+        }
+        assert_eq!(
+            s.game()
+                .state
+                .events
+                .iter()
+                .filter(|event| matches!(
+                    event,
+                    GameEvent::LibrarySearched {
+                        player: PlayerId(0)
+                    }
+                ))
+                .count(),
+            1
+        );
+    }
+}
+
 #[test]
 fn grim_bauble_shrinks_on_entry_and_sacrifices_to_surveil_two() {
     let mut s = auto_table(&["Grim Bauble", OGRE]);

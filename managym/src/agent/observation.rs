@@ -4055,7 +4055,10 @@ pub(crate) fn visit_visible_cards(
                 }
             }
         }
-        for decision in suspended.decisions().filter(|d| d.player() == perspective) {
+        for decision in suspended
+            .decisions()
+            .filter(|d| d.player() == perspective && game.can_inspect_selection(agent_player, d))
+        {
             let objects = match decision {
                 Decision::SearchNamed { owner, .. } => game
                     .named_search_objects(*owner)

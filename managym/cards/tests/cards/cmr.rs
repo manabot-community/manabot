@@ -591,27 +591,83 @@ fn jeskas_will_exile_mode_exiles_the_top_three_cards() {
 #[test]
 fn opposition_agent_chooses_and_exiles_what_an_opponent_finds() {
     use crate::support::{
-        inspect::{library_card, offered_cards},
-        play::{cast, pass_until, resolve_top, select_card, spend_colorless},
+        game::five_color_unfunded_setup,
+        inspect::{card_of, library_card, offered_cards},
+        play::{cast, castable, pass_until, resolve_top, select_card},
+    };
+    use managym::{
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::player::{DecklistDisclosure, ManaPayment},
     };
 
-    let mut s = five_color_setup(&["Idyllic Tutor", "Bitterblossom", "Opposition Agent"]);
-    s.force_permanent_on_battlefield(1, "Opposition Agent");
+    let mut s = five_color_unfunded_setup(&["Idyllic Tutor", "Bitterblossom", "Opposition Agent"]);
+    s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let agent = s.force_permanent_on_battlefield(1, "Opposition Agent");
+    s.set_player_mana_pool(0, "2W");
     cast(&mut s, "Idyllic Tutor");
-    spend_colorless(&mut s);
     resolve_top(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     let found = library_card(&s, 0, "Bitterblossom");
     assert!(offered_cards(&s).contains(&found));
+    let owner = PlayerId(0);
+    let chooser = PlayerId(1);
+    assert!(s.game().unseen_objects(owner, owner).contains(&found));
+    assert!(!s.game().unseen_objects(owner, chooser).contains(&found));
+    let owner_id = s.game().state.players[owner.0].id.0 as i32;
+    let visible = |s: &Scenario, viewer| {
+        let observation = Observation::for_player(s.game(), viewer);
+        observation
+            .agent_cards
+            .iter()
+            .chain(&observation.opponent_cards)
+            .any(|card| card.owner_id == owner_id && card.zone == ZoneType::Library)
+    };
+    assert!(!visible(&s, owner));
+    assert!(visible(&s, chooser));
+    let snapshot = s.snapshot();
+    let known = s.game().known_decklist(chooser).unwrap();
+    s.restore(&snapshot);
+    assert_eq!(s.game().known_decklist(chooser).unwrap(), known);
+    assert!(!s.game().unseen_objects(owner, chooser).contains(&found));
+    assert!(!s.game().decision_offer_subjects(PlayerId(1)).is_empty());
+    assert!(s.game().decision_offer_subjects(PlayerId(0)).is_empty());
     select_card(&mut s, found);
     settle(&mut s);
+    assert!(!visible(&s, chooser));
+    let unseen = library_card(&s, 0, "Bitterblossom");
+    assert!(s.game().unseen_objects(owner, chooser).contains(&unseen));
     let found = now(&s, found);
     assert_eq!(zone_of(&s, found), Some(ZoneType::Exile));
-    let grants = &s.game().state.cast_permissions.grants;
-    assert!(grants
-        .iter()
-        .any(|grant| grant.object == found && grant.player == PlayerId(1)));
+    assert_eq!(s.game().decision_controller(PlayerId(0)), PlayerId(0));
+
+    // The permission belongs to the replacement's beneficiary even after
+    // the Agent leaves. Owner of the card still has no play permission.
+    let agent_card = card_of(&s, agent);
+    s.game_mut().move_object(agent_card, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "1B");
+    assert!(!castable(&mut s, found));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "2U");
+    assert!(castable(&mut s, found));
+    cast_card(&mut s, found);
+    resolve_top(&mut s);
+    let returned = now(&s, found);
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Battlefield));
+    let permanent = permanent_of(&s, returned).unwrap();
+    assert_eq!(
+        s.game().state.permanents[permanent]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
+    let exiled_again = s.game_mut().move_object(returned, ZoneType::Exile);
+    assert_ne!(exiled_again, found);
+    s.set_player_mana_pool(1, "2U");
+    assert!(!castable(&mut s, exiled_again));
 }
 
 /// Opposition Agent controls only the opponent's search of their own library:

@@ -2,6 +2,7 @@
 // Exact rules-object identity plus player/game-over helpers.
 
 use super::statics::BoardFeature;
+#[cfg(any(test, feature = "python"))]
 use std::collections::BTreeMap;
 
 #[cfg(any(test, feature = "python"))]
@@ -10,18 +11,14 @@ use crate::{agent::observation::visit_visible_cards, state::stack_object::StackO
 use crate::{
     agent::action::ActionSpace,
     cards::content_pack::default_content_pack,
-    flow::{
-        decision::{Decision, SelectionDomain},
-        event::ObjectEventRef,
-        game::Game,
-    },
+    flow::{decision::Decision, event::ObjectEventRef, game::Game},
     state::{
         card::{CardDefId, ObjectDefinition, SpellProfile},
+        effect::Modification,
         game_object::{
             BattlefieldFacts, ObjectId, ObjectLookupError, PermanentId, PermanentLki, PlayerId,
             PublicId,
         },
-        effect::Modification,
         stack_object::SpellLki,
         zone::ZoneType,
     },
@@ -526,38 +523,32 @@ impl Game {
         })
     }
 
-    /// Whether `player` is searching their own library right now (CR 701.23).
-    fn searching_own_library(&self, player: PlayerId) -> bool {
-        self.state
-            .suspended_decision
-            .as_ref()
-            .is_some_and(|suspended| {
-                suspended.decisions().any(|decision| match decision {
-                    Decision::SearchNamed {
-                        player: searcher,
-                        owner,
-                        ..
-                    } => *searcher == player && *owner == player,
-                    Decision::SelectObjects {
-                        player: searcher,
-                        from: Some(SelectionDomain::Zone(zone)),
-                        ..
-                    } => {
-                        *searcher == player
-                            && zone.zone == ZoneType::Library
-                            && zone.owner == player
-                    }
-                    _ => false,
-                })
-            })
+    /// The opponent entitled to control an own-library search (CR 720).
+    pub(super) fn library_search_controller(&self, player: PlayerId) -> Option<PlayerId> {
+        (self.may_have_board_feature(BoardFeature::SearchControl)
+            && self.player_has(player, &Modification::ControlledWhileSearchingLibrary))
+        .then(|| self.next_player(player))
     }
 
-    /// The opponent who controls `player` while they search their library.
     fn search_controller(&self, player: PlayerId) -> Option<PlayerId> {
-        (self.may_have_board_feature(BoardFeature::SearchControl)
-            && self.player_has(player, &Modification::ControlledWhileSearchingLibrary)
-            && self.searching_own_library(player))
-        .then(|| self.next_player(player))
+        let controller = self.library_search_controller(player)?;
+        self.state
+            .suspended_decision
+            .as_ref()?
+            .decisions()
+            .any(|decision| decision.own_library_searcher() == Some(player))
+            .then_some(controller)
+    }
+
+    /// Controlling a search grants the controller its private inspection.
+    pub(crate) fn can_inspect_selection(&self, viewer: PlayerId, decision: &Decision) -> bool {
+        match decision
+            .own_library_searcher()
+            .and_then(|searcher| self.library_search_controller(searcher))
+        {
+            Some(controller) => viewer == controller,
+            None => self.shares_information(viewer, decision.player()),
+        }
     }
 
     pub(crate) fn action_space_chooser(&self, space: &ActionSpace) -> Option<PlayerId> {

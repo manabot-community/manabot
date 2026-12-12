@@ -3926,6 +3926,22 @@ impl Game {
                     predicate.min_mana_value = Some(exact);
                     predicate.max_mana_value = Some(exact);
                 }
+                let outside = *from == ObjectSelector::OutsideGame;
+                // A search of the library and outside the game (CR 400.11)
+                // pools both; outside-game cards match by printing.
+                let searches_both = matches!(
+                    from,
+                    ObjectSelector::Union(members)
+                        if members.contains(&ObjectSelector::OutsideGame)
+                            && members.contains(&ObjectSelector::Zone(ZoneType::Library))
+                );
+                let library = ObjectSelector::Zone(ZoneType::Library);
+                // CR 720.4: controlling a player gives no access to cards
+                // that player owns outside the game.
+                let controlled_search =
+                    searches_both && self.library_search_controller(frame.controller).is_some();
+                let from = if controlled_search { &library } else { from };
+                let searches_both = searches_both && !controlled_search;
                 // A selection from a zone or from milled cards chooses cards, so
                 // a transient token there is not a candidate. Other selectors
                 // name objects: "create a token, then attach this to it" selects
@@ -3937,15 +3953,6 @@ impl Game {
                         | ObjectSelector::CardsThisWay
                         | ObjectSelector::LibraryTop(_)
                         | ObjectSelector::LibraryTopOf { .. }
-                );
-                let outside = *from == ObjectSelector::OutsideGame;
-                // A search of the library and outside the game (CR 400.11)
-                // pools both; outside-game cards match by printing.
-                let searches_both = matches!(
-                    from,
-                    ObjectSelector::Union(members)
-                        if members.contains(&ObjectSelector::OutsideGame)
-                            && members.contains(&ObjectSelector::Zone(ZoneType::Library))
                 );
                 let outside_pool = if outside || searches_both {
                     self.outside_game_candidates(frame.controller, &predicate, Asker::Frame(frame))

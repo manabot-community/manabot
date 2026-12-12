@@ -1572,6 +1572,19 @@ pub(crate) enum DecisionBranch {
 }
 
 impl Decision {
+    /// The player searching their own library (CR 701.23).
+    pub(crate) fn own_library_searcher(&self) -> Option<PlayerId> {
+        match self {
+            Self::SearchNamed { player, owner, .. } if player == owner => Some(*player),
+            Self::SelectObjects {
+                player,
+                from: Some(SelectionDomain::Zone(source)),
+                ..
+            } if source.owner == *player && source.zone == ZoneType::Library => Some(*player),
+            _ => None,
+        }
+    }
+
     /// Work moved out of the resolution queue while this decision is pending.
     /// Saved decisions in a mana caller chain list their own instructions.
     pub(crate) fn instructions(&self) -> impl Iterator<Item = (DecisionBranch, &[Effect])> {
@@ -2199,8 +2212,8 @@ impl Game {
             .as_ref()
             .is_some_and(|suspended| {
                 suspended.decisions().any(|decision| {
-                    matches!(decision, Decision::SearchNamed { player, owner: searched, .. }
-                    if self.shares_information(viewer, *player) && *searched == owner)
+                    matches!(decision, Decision::SearchNamed { owner: searched, .. }
+                    if *searched == owner && self.can_inspect_selection(viewer, decision))
                 })
             })
     }
@@ -6011,17 +6024,13 @@ impl Game {
     /// (CR 614.1a); the search's later instructions find nothing.
     fn exile_searched_cards(
         &mut self,
-        frame: &EffectFrame,
-        origin: SelectionOrigin,
-        from: Option<&SelectionDomain>,
+        searcher: Option<PlayerId>,
         found: Vec<ObjectId>,
     ) -> Vec<ObjectId> {
-        let searcher = frame.controller;
-        let own_library = origin == SelectionOrigin::Library
-            && matches!(from, Some(SelectionDomain::Zone(zone))
-                if zone.zone == ZoneType::Library && zone.owner == searcher);
+        let Some(searcher) = searcher else {
+            return found;
+        };
         if found.is_empty()
-            || !own_library
             || !self.player_has(
                 searcher,
                 &crate::state::effect::Modification::SearchedCardsExiled,
@@ -6060,6 +6069,7 @@ impl Game {
     }
 
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
+        let searcher = suspended.decision.own_library_searcher();
         let Decision::SelectObjects {
             origin,
             pool,
@@ -6095,12 +6105,14 @@ impl Game {
             return;
         }
         let mut frame = suspended.frame;
-        let selected = self.exile_searched_cards(&frame, origin, from.as_ref(), selected);
+        // A replacement can remove the found cards from the resolving
+        // instructions without making the search a failure to find.
         let effects = if selected.is_empty() {
             if_declined
         } else {
             effects
         };
+        let selected = self.exile_searched_cards(searcher, selected);
         let from = from.as_ref().and_then(SelectionDomain::whole_zone).cloned();
         frame.select_scope(selected, unselected, from, effects);
         frame.selected_library_top = library_top;
