@@ -209,3 +209,16 @@ fn arbiter_reveals_on_untapping_by_a_spell_not_on_entry() {
     assert!(s.drain_events().iter().any(revealed));
     assert_eq!(library_top(&s, 0), top);
 }
+
+/// Mogis, God of Slaughter rulings [2014-02-01]: with devotion below seven it
+/// is not a creature; each opponent upkeep it deals 2 damage unless they
+/// sacrifice a creature.
+#[test]
+fn mogis_damages_the_opponent_each_upkeep_when_no_creature_is_sacrificed() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Mogis, God of Slaughter"]);
+    s.force_permanent_on_battlefield(0, "Mogis, God of Slaughter");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+}

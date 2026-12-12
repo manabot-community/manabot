@@ -206,3 +206,15 @@ fn robe_of_stars_ends_for_as_long_as_control() {
     project(&mut s, robe);
     assert_eq!(s.battlefield_permanents_named(1, "Sol Ring"), [ring]);
 }
+
+/// Prosper, Tome-Bound rulings [2021-07-23]: the end-step trigger exiles the
+/// top card of your library.
+#[test]
+fn prosper_exiles_the_top_card_at_your_end_step() {
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Prosper, Tome-Bound"]);
+    s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+}

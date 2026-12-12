@@ -277,6 +277,85 @@
     "text_box": "At the beginning of your upkeep, this creature deals 1 damage to you."
   },
   {
+    "key": "mh1.sisay_weatherlight_captain",
+    "scryfall_id": "5a293c45-1e73-4527-be2f-2dcd5c47b610",
+    "name": "Sisay, Weatherlight Captain",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "mana_cost": "{W}{U}{B}{R}{G}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {
+              "supertype": "Legendary",
+              "none_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]
+            },
+            "max_mana_value": {
+              "value": "Arithmetic",
+              "op": "Sub",
+              "left": {"value": "Property", "of": "This", "property": "Power"},
+              "right": 1
+            },
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "supertype": "Legendary"
+                  },
+                  "except": "This"
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              },
+              "toughness": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "supertype": "Legendary"
+                  },
+                  "except": "This"
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Sisay gets +1/+1 for each color among other legendary permanents you control.\n{W}{U}{B}{R}{G}: Search your library for a legendary permanent card with mana value less than Sisay's power, put that card onto the battlefield, then shuffle."
+  },
+  {
     "key": "mh1.springbloom_druid",
     "scryfall_id": "6161d2ed-7cff-4c90-9e74-1d179a6c1498",
     "name": "Springbloom Druid",

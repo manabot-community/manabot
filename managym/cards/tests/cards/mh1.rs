@@ -900,3 +900,15 @@ fn ranger_captain_sacrifice_lets_opponents_respond_before_the_lock_applies() {
         "after resolution noncreature spells are locked out"
     );
 }
+
+/// Sisay, Weatherlight Captain rulings [2019-06-14]: +1/+1 per distinct color
+/// among other legendary permanents you control; Sisay itself does not count.
+#[test]
+fn sisay_counts_distinct_colors_of_other_legendary_permanents() {
+    let mut s = five_color_setup(&["Sisay, Weatherlight Captain", "Torbran, Thane of Red Fell", "Bruvac the Grandiloquent"]);
+    let sisay = s.force_permanent_on_battlefield(0, "Sisay, Weatherlight Captain");
+    assert_eq!(s.game().characteristics(sisay).pt(), (2, 2));
+    s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    s.force_permanent_on_battlefield(0, "Bruvac the Grandiloquent");
+    assert_eq!(s.game().characteristics(sisay).pt(), (4, 4));
+}

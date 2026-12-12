@@ -529,3 +529,18 @@ fn countering_a_replicated_spell_or_its_copy_leaves_the_other_on_the_stack() {
         assert_eq!(zone_of(&branch, ring), Some(ZoneType::Graveyard));
     }
 }
+
+/// Flare of Fortitude rulings [2024-06-07]: your life total can't change
+/// until end of turn.
+#[test]
+fn flare_of_fortitude_locks_your_life_total() {
+    let mut s = five_color_setup(&["Flare of Fortitude", "Shock"]);
+    s.set_player_mana_pool(0, "2WWR");
+    cast(&mut s, "Flare of Fortitude");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(managym::state::game_object::Target::Player(managym::state::game_object::PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 20);
+}

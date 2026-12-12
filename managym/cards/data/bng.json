@@ -43,6 +43,54 @@
     "text_box": "Flying\nInspired — Whenever this creature becomes untapped, reveal the top card of your library. If it's an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it. That permanent is an enchantment in addition to its other types."
   },
   {
+    "key": "bng.mogis_god_of_slaughter",
+    "scryfall_id": "2a0417bf-b735-46d7-9985-2d991051020f",
+    "name": "Mogis, God of Slaughter",
+    "mana_cost": "{2}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["God"],
+    "power": 7,
+    "toughness": 5,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "Opponent"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}},
+                  "if_declined": [
+                    {"effect": "DealDamage", "amount": 2, "what": {"Players": "You"}}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Devotion", "who": "You", "colors": ["Black", "Red"]},
+          "op": "Lt",
+          "right": 7
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
+      }
+    ],
+    "text_box": "Indestructible\nAs long as your devotion to black and red is less than seven, Mogis isn't a creature.\nAt the beginning of each opponent's upkeep, Mogis deals 2 damage to that player unless they sacrifice a creature of their choice."
+  },
+  {
     "key": "bng.searing_blood",
     "scryfall_id": "bb43fd07-d281-447d-88bf-c53498c2cf20",
     "notes": [

@@ -14,6 +14,8 @@ mod neo;
 mod nph;
 #[path = "cards/ody.rs"]
 mod ody;
+#[path = "cards/otc.rs"]
+mod otc;
 #[path = "cards/ogw.rs"]
 mod ogw;
 #[path = "cards/one.rs"]

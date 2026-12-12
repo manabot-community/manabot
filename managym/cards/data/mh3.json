@@ -20,6 +20,45 @@
     "text_box": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell."
   },
   {
+    "key": "mh3.flare_of_fortitude",
+    "scryfall_id": "37b41b59-0296-443b-8a62-8d5c4641ef66",
+    "name": "Flare of Fortitude",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {
+            "cost": "Sacrifice",
+            "predicate": {
+              "colors_any": ["White"],
+              "none_of": [{"token": true}],
+              "card_type": "Creature"
+            }
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "LifeTotalCantChange",
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"AddKeywords": ["hexproof", "indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "You may sacrifice a nontoken white creature rather than pay this spell's mana cost.\nUntil end of turn, your life total can't change, and permanents you control gain hexproof and indestructible."
+  },
+  {
     "key": "mh3.necrodominance",
     "scryfall_id": "ffc0109c-f939-4424-820e-d6e60cacd794",
     "name": "Necrodominance",
