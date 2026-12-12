@@ -16,6 +16,7 @@ from managym.academy.recording import Recording
 from managym.academy.server import GameSession, viewer_view
 from managym.academy.trace import GameConfig, Trace, TraceEvent
 from managym.bots import BeliefSummary, BotDecision, PolicyFactor
+from managym.decision import DecisionFrame
 from managym.experience import (
     Command,
     ExperienceFrame,
@@ -531,6 +532,13 @@ def test_board_definition_key_parity_through_morph_foretell_and_resolution() -> 
 
     check_boards()
     _take_action(env, description="Foretell Sozin's Comet")
+    decision = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    morph_offer = next(
+        offer
+        for offer in decision.offers
+        if offer["label"] == "Cast Grim Haruspex face down for {3}"
+    )
+    assert morph_offer.get("public_commitment") is None
     _take_action(env, description="Cast Grim Haruspex face down for {3}")
     (morph,) = env.observation_for_player(seat).stack_objects
     for viewer, side in ((seat, "agent"), (1 - seat, "opponent")):
