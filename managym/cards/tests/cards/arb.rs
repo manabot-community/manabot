@@ -381,6 +381,7 @@ fn sen_triplets_spells_keep_their_owner_and_effects_outlast_the_source() {
 
     let mut s = five_color_setup(&["Sen Triplets", "Gray Ogre", "Lightning Bolt", "Mountain"]);
     let triplets = s.force_permanent_on_battlefield(0, "Sen Triplets");
+    let island = move_from_library(&mut s, 1, "Island", ZoneType::Hand);
     let ogre = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
     let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
     let theirs = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
@@ -403,11 +404,22 @@ fn sen_triplets_spells_keep_their_owner_and_effects_outlast_the_source() {
         PlayerId(1)
     );
 
+    s.assert_life(1, 17);
     cast_card(&mut s, ogre);
     settle(&mut s);
     let permanent = permanent_of(&s, ogre).expect("the Ogre resolved");
     let permanent = s.game().state.permanents[permanent].as_ref().unwrap();
     assert_eq!(permanent.controller, PlayerId(0));
+    crate::support::play::choose(
+        &mut s,
+        |action| matches!(action, managym::agent::action::Action::PlayLand { object, .. } if *object == island),
+    );
+    settle(&mut s);
+    let land = permanent_of(&s, island).expect("the opponent's Island entered");
+    assert_eq!(
+        s.game().state.permanents[land].as_ref().unwrap().controller,
+        PlayerId(0)
+    );
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert!(!can_cast(&s, theirs), "the lock outlasts its source too");

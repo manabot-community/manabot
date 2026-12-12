@@ -424,6 +424,12 @@ fn riku_of_many_paths_chooses_up_to_the_modes_chosen_for_the_spell() {
         2,
         "Requisition Raid's counter and Riku's own"
     );
+    assert!(s
+        .game()
+        .characteristics(riku)
+        .keywords
+        .has(managym::state::card::Keyword::Trample));
+    assert!(s.game().state.permanents[ring].is_none());
     assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
 }
 

@@ -96,10 +96,11 @@ fn mizzixs_mastery_casts_a_copy_of_the_exiled_card_and_exiles_itself() {
     use crate::support::play::{cast_card, select_card};
     use managym::state::game_object::Target;
 
-    let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt"]);
+    let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt", "Prosper, Tome-Bound"]);
     let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
     let mastery = force_new_card_in_hand(&mut s, 0, "Mizzix's Mastery");
     s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
     s.set_player_mana_pool(0, "3R");
     cast_card(&mut s, mastery);
     assert!(s.choose_target(Target::GraveyardCard(bolt)));
@@ -114,6 +115,9 @@ fn mizzixs_mastery_casts_a_copy_of_the_exiled_card_and_exiles_itself() {
     select_card(&mut s, offered[0]);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     assert_eq!(s.life(1), 17, "the copy of Lightning Bolt dealt 3");
     assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, now(&s, mastery)), Some(ZoneType::Exile));

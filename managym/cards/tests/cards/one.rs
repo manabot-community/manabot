@@ -579,3 +579,49 @@ fn drivnod_doubles_put_into_graveyard_triggers() {
     settle(&mut s);
     assert_eq!(counters_of(&s, board, CounterKind::Omen), before - 2);
 }
+
+#[test]
+fn drivnod_doubles_a_batch_of_deaths_even_when_it_dies_too() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::{flow::event::GameEvent, state::game_object::PlayerId};
+
+    for (spell, cost, survives) in [("Pyroclasm", "1R", true), ("Day of Judgment", "2WW", false)] {
+        let mut s = five_color_setup(&[
+            "Drivnod, Carnage Dominus",
+            "Great Fierce Bee",
+            "Gray Ogre",
+            spell,
+        ]);
+        let drivnod = s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+        s.force_permanent_on_battlefield(0, "Great Fierce Bee");
+        let ogres = [0, 1].map(|player| s.force_permanent_on_battlefield(player, "Gray Ogre"));
+        s.set_player_mana_pool(0, cost);
+        cast(&mut s, spell);
+        settle(&mut s);
+        for ogre in ogres {
+            assert!(s.game().state.permanents[ogre].is_none());
+        }
+        assert_eq!(s.game().state.permanents[drivnod].is_some(), survives);
+        let scries = s
+            .game()
+            .state
+            .events
+            .iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    GameEvent::Scried {
+                        player: PlayerId(0)
+                    }
+                )
+            })
+            .count();
+        assert_eq!(
+            scries, 2,
+            "one Bee trigger plus one additional trigger for {spell}"
+        );
+    }
+}
