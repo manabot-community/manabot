@@ -7215,7 +7215,8 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
         &mut own,
         |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
     );
-    assert!(counters(&own, ogre).is_empty());
+    // Reserved on the payment; counters leave only when the cost commits.
+    assert_eq!(counters(&own, ogre), vec![(CounterKind::PlusOnePlusOne, 1)]);
     owed(&own, "5 counters left to remove.");
     choose(
         &mut own,
@@ -7255,6 +7256,7 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
         );
     }
     settle(&mut own);
+    assert!(counters(&own, ogre).is_empty());
     assert!(counters(&own, muldrotha).is_empty());
     assert!(own.game().state.cast_permissions.spent_types.is_empty());
     assert_eq!(
