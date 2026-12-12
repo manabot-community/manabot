@@ -983,6 +983,7 @@ fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
     assert!(game
         .pending_receipt()
         .unwrap()
+        .0
         .paid_as(How::Tapped)
         .any(|o| o == forest_object));
 
@@ -1062,7 +1063,7 @@ fn announced_mana_stays_in_pool_until_the_last_ability_produces() {
         assert_eq!(game.pooled_mana(PAYER), Mana::parse("G"));
         let cost = game.pending_payment(PAYER).unwrap().mana().0;
         assert_eq!(cost.cost, ManaCost::parse("2R").cost);
-        assert_eq!(game.pending_receipt().unwrap().total(), 0);
+        assert_eq!(game.pending_receipt().unwrap().0.total(), 0);
         assert!(offer(&game, &activate(reader, 0)));
         step_action(&mut game, activate(reader, 0)).unwrap();
         choose_mana(&mut game, "RR");

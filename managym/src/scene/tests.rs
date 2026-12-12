@@ -3177,6 +3177,78 @@ fn effect_target(scene: &Scene, marker: Word) -> &Edge {
 }
 
 #[test]
+fn reserved_counter_removals_project_permanent_and_kind() {
+    use crate::{
+        agent::continuation::kind,
+        flow::{
+            decision::{Decision, EffectFrame, SuspendedResolution},
+            payment::{CostComponent, PaymentProgress},
+        },
+        state::predicate::CardPredicate,
+    };
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(ogre).unwrap();
+    let mut payment = PaymentProgress::new(
+        player,
+        vec![CostComponent::RemoveCounters {
+            from: ObjectSelector::each_you_control(CardPredicate::creature()),
+            kind: None,
+            remaining: 1,
+            choosing_from: None,
+        }],
+        vec![Effect::gain_life(1)],
+        Vec::new(),
+    );
+    let kinds = [CounterKind::Charge, CounterKind::Shield];
+    for kind in kinds {
+        game.change_counters(ogre, kind, 2);
+        payment
+            .receipt
+            .contribute(object, How::CounterRemoved(kind), Toward::Printed);
+    }
+    game.state.suspended_decision = Some(SuspendedResolution {
+        frame: EffectFrame::new(player, Vec::new()),
+        decision: Decision::Payment(payment),
+    });
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = admitted_scene(&game, false);
+    let target = offers(&scene).next().unwrap().target;
+    let edges: Vec<_> = answers(&scene, "counter_removed").collect();
+    assert_eq!(edges.len(), kinds.len());
+    let observation = Observation::for_player(&game, player);
+    let frame = observation
+        .continuation
+        .iter()
+        .find(|frame| frame.kind == kind::OBLIGATION)
+        .unwrap();
+    let context = game.decision_context(player).unwrap();
+    assert_eq!(context.paid.len(), kinds.len());
+    let text = game.pending_lines(player).unwrap().join("\n");
+    for ((kind, edge), paid) in kinds.into_iter().zip(edges).zip(context.paid) {
+        assert_eq!((edge.source, edge.target), (scene.ask.holder, target));
+        assert_eq!(edge.literal, program(&kind).unwrap());
+        let tokens = program(&(How::CounterRemoved(kind), Toward::Printed)).unwrap();
+        assert!(frame
+            .effect_execution
+            .windows(tokens.len())
+            .any(|window| window == tokens));
+        let phrase = format!(
+            "Gray Ogre, {} counter removed when the payment completes",
+            crate::agent::ability_description::counter_description(kind)
+        );
+        assert_eq!(paid.phrase, phrase);
+        assert_eq!(paid.object.unwrap().label, "Gray Ogre");
+        assert!(text.contains(&phrase));
+    }
+}
+
+#[test]
 fn brynhildr_scene_carries_put_lore_counter_on_source() {
     use crate::state::{
         ability::Condition,

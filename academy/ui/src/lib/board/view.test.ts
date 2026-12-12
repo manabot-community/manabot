@@ -72,8 +72,9 @@ describe('what is committed to the pending cost', () => {
   const pay = retained.map(({ frame }) => frame)
     .find(frame => frame.projection.decision_context && frame.projection.agent.battlefield.length >= 2)!;
   const [ogre, other] = pay.projection.agent.battlefield;
+  const object = { entity_id: 0, subject: { kind: 'object' as const, id: { entity: ogre.id, incarnation: 0 } }, display_id: ogre.id, label: ogre.name ?? '' };
   const paying: ExperienceFrame = { ...pay, projection: { ...pay.projection, decision_context: { ...pay.projection.decision_context!, paid: [
-    { phrase: `sacrificed ${ogre.name}`, object: { entity_id: 0, subject: { kind: 'object', id: { entity: ogre.id, incarnation: 0 } }, display_id: ogre.id, label: ogre.name ?? '' } },
+    { phrase: `sacrificed ${ogre.name}`, object },
     { phrase: 'exiled Opt to delve' },
   ] } } };
 
@@ -84,6 +85,20 @@ describe('what is committed to the pending cost', () => {
     const pile = [...view.you.creatures, ...view.you.support].find(candidate => candidate.items.some(item => item.permanent.id === ogre.id))!;
     expect(pile.items.map(item => item.permanent.id)).toEqual([ogre.id]);
     expect(permanents(view).find(item => item.permanent.id === other.id)?.paid).toBeNull();
+  });
+
+  it('joins every reserved counter on the same permanent in receipt order', () => {
+    const context = paying.projection.decision_context!;
+    const phrases = ['charge counter removed when the payment completes', 'shield counter removed when the payment completes'];
+    const frame: ExperienceFrame = {
+      ...paying,
+      projection: {
+        ...paying.projection,
+        decision_context: { ...context, paid: phrases.map(phrase => ({ phrase, object })) },
+      },
+    };
+    const item = permanents(boardView(frame, PLAYERS)).find(item => item.permanent.id === ogre.id);
+    expect(item?.paid).toBe(phrases.join('; '));
   });
 
   it('marks nothing when nothing has paid', () => {

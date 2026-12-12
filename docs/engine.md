@@ -5361,6 +5361,26 @@ and text payment views report how many remain (`sacrifices remaining` /
 ability (`sacrificed` / `returned`) until the payment completes; once returned,
 hidden cards in hand are not linked on the stack.
 
+<a id="counter-removal-costs"></a>
+
+Counter-removal costs reserve chosen counters on `PaymentReceipt` the same way
+until chosen costs commit (`CostStage::ChosenCostsMade`, or when a resolution
+payment finishes). When activating Lieutenant Commander Data with H.M.S.
+Bounty, Unlikely Timeship at eight charge counters, each picked counter is
+recorded as a reservation (`How::CounterRemoved(CounterKind)`) without
+mutating Bounty mid-payment: Bounty keeps all eight charge counters—and stays a
+creature through later counter picks and mana or convoke steps—until the
+payment commits all reserved counter removals in one event batch ahead of any
+sacrifices, returns, or exiles in the same payment. Mana abilities cannot spend
+reserved counters (including owed source-counter costs) or make that permanent
+leave, though it can still tap for mana or satisfy the same payment's tapped
+return; costs with multiple chosen counter-removal components check joint
+feasibility and hide picks that would starve a later component. While the
+payment is pending (announced or resolving), Scene links each reserved counter
+from the payment subject to its permanent with `counter_removed` carrying the
+`CounterKind` token as the edge literal, and text and observation views report
+each reserved counter with its kind.
+
 For Countersculpt, Scene shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on
 the battlefield from revealing one in hand and shows the mana still owed.
