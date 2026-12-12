@@ -33,7 +33,8 @@ use crate::{
     },
     state::{
         ability::{
-            Effect, InlineTrigger, ObjectSelector, PaymentCost, PlayerSelector, TriggerCarrier,
+            Effect, InlineTrigger, Modes, ObjectSelector, PaymentCost, PlayerSelector,
+            TriggerCarrier,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, Restriction,
@@ -151,11 +152,11 @@ struct Announced {
     modes: Vec<usize>,
 }
 
-fn valid_modes(spell: &PrintedCharacteristics, announced: &Announced) -> bool {
-    let Some(rule) = spell.spell_modes() else {
+fn valid_modes(rule: Option<&Modes>, announced: &Announced) -> bool {
+    let Some(rule) = rule else {
         return announced.modes.is_empty();
     };
-    if let Some(fixed) = spell.fixed_spell_modes(announced.kicked) {
+    if let Some(fixed) = rule.fixed_for(announced.kicked) {
         return announced.modes == fixed;
     }
     announced.modes.len() >= rule.min
@@ -1283,7 +1284,11 @@ impl Game {
             let object = match item.kind {
                 StackKind::Spell => {
                     let spell = &self.state[source];
-                    if !valid_modes(spell, announced) {
+                    let modes_match = match spell.fixed_spell_modes(announced.kicked) {
+                        Some(fixed) => announced.modes == fixed,
+                        None => valid_modes(spell.spell_modes(), announced),
+                    };
+                    if !modes_match {
                         return Err(invalid("stack spell has unmatched modes"));
                     }
                     let requirements = spell.target_requirements_for_modes(&announced.modes);
