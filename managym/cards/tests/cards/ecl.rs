@@ -7995,6 +7995,61 @@ fn tapped_count(s: &Scenario, creatures: &[PermanentId]) -> usize {
 }
 
 #[test]
+fn raiding_schemes_must_still_grant_the_paid_conspire_after_bargain() {
+    for other in ["Weaponize the Monsters", "Raiding Schemes"] {
+        let mut s = five_color_unfunded_setup(&[
+            "Archon's Glory",
+            "Savannah Lions",
+            "Raiding Schemes",
+            other,
+        ]);
+        let paid = s.force_permanent_on_battlefield(0, "Raiding Schemes");
+        let spare = s.force_permanent_on_battlefield(0, other);
+        let lions = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Savannah Lions"));
+        let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
+        s.set_player_mana_pool(0, "W");
+        cast_card(&mut s, glory);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert!(asked_to_conspire(&s));
+        let source = format!("Raiding Schemes #{}", object_public_id(&s, paid));
+        assert!(s
+            .game()
+            .decision_context(PlayerId(0))
+            .unwrap()
+            .instruction
+            .contains(&source));
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert!(s.choose_target(Target::Permanent(lions[0])));
+        let grantor = card_of(&s, paid);
+        for sacrifice in [paid, spare] {
+            let chosen = card_of(&s, sacrifice);
+            s.clone().assert_exact_restore(|line| {
+                assert!(offer_labels(line)
+                    .iter()
+                    .any(|label| label.contains(&source)));
+                select_card(line, chosen);
+                for _ in 0..2 {
+                    if line.game().pending_choice.is_none() {
+                        break;
+                    }
+                    choose(line, |a| matches!(a, Action::SelectCard { .. }));
+                }
+                assert_eq!(tapped_count(line, &lions), 2);
+                if sacrifice == paid {
+                    assert_eq!(line.game().state.stack_objects.len(), 1);
+                    settle(line);
+                    assert_eq!(line.game().characteristics(lions[0]).power, 4);
+                } else {
+                    assert_eq!(line.game().state.stack_objects.len(), 2);
+                    move_and_settle(line, grantor, ZoneType::Graveyard);
+                    assert_eq!(line.game().characteristics(lions[0]).power, 6);
+                }
+            });
+        }
+    }
+}
+
+#[test]
 fn raiding_schemes_conspire_taps_two_sharing_a_color_and_copies_once() {
     // Summoning-sick creatures can conspire: it is not a {T} cost.
     let (mut s, creatures) = conspire_a_bolt(&["Gray Ogre", "Hill Giant"], 1, 1);

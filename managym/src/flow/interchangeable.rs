@@ -811,7 +811,7 @@ impl<'a> ReferenceCensus<'a> {
             replicate: _,
             storm: _,
             casualty,
-            conspire: _,
+            conspire,
             chosen_modes: _,
             spent,
             extra_entry_counters: _,
@@ -825,6 +825,9 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
+        for grant in conspire {
+            self.mark_object(grant.source);
+        }
         for &grantor in casualty {
             self.mark_object(grantor);
         }

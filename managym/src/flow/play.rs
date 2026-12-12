@@ -57,7 +57,7 @@ use crate::{
             LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms,
         },
         predicate::CardPredicate,
-        stack_object::{ActivatedAbilityOnStack, SpellOnStack},
+        stack_object::{ActivatedAbilityOnStack, ConspireGrant, SpellOnStack},
         zone::ZoneType,
     },
 };
@@ -116,7 +116,7 @@ pub(crate) enum CastCostPrompt<'a> {
     Additional(&'a AdditionalCost),
     Casualty(CasualtyInstance),
     /// One more instance of conspire (CR 702.78a).
-    Conspire,
+    Conspire(ObjectId),
 }
 
 /// The parts of one offered cast that an unlimited permission can change.
@@ -184,7 +184,6 @@ impl SpellTargeting {
         }
         spell.x = self.cast.x;
         spell.replicate = self.cast.replicate;
-        spell.conspire = self.cast.conspire;
         spell.kicked = self.cast.kicked;
         spell.chosen_modes = self.chosen_modes;
         spell.answers = self.targets.answers;
@@ -1210,23 +1209,27 @@ impl Game {
         }
     }
 
-    /// The instances of conspire the spell has (CR 702.78b). A colorless
-    /// spell shares a color with nothing (CR 105.2c).
-    fn conspire_instances(&self, object: ObjectId, cast: CastChoices) -> u8 {
-        if !self.with_layer_board(|board| board.static_kinds.spells_have_conspire)
-            || (cast.spell(&self.state[object]).color_bits() | self.global_added_colors()) == 0
-        {
-            return 0;
+    pub(super) fn conspire_grants(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> smallvec::SmallVec<[ConspireGrant; 2]> {
+        let mut grants = smallvec::SmallVec::new();
+        if !self.with_layer_board(|board| board.static_kinds.spells_have_conspire) {
+            return grants;
         }
-        let mut instances = 0u8;
-        self.for_each_functioning_static(Some(self.caster_of(object, cast)), |source, ability| {
+        self.for_each_functioning_static(Some(player), |source, ability| {
             if let StaticAbility::SpellsHaveConspire { predicate } = ability {
                 if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
-                    instances = instances.saturating_add(1);
+                    grants.push(ConspireGrant {
+                        source: source.object,
+                        key: self.static_grant_key(source),
+                    });
                 }
             }
         });
-        instances
+        grants
     }
 
     /// Offer one more conspire payment, if the spell has an unpaid instance
@@ -1237,7 +1240,10 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> SettledChoice {
-        if cast.conspire < self.conspire_instances(object, cast) {
+        if cast.conspire < u8::MAX
+            && usize::from(cast.conspire) < self.conspire_grants(player, object, cast).len()
+            && (cast.spell(&self.state[object]).color_bits() | self.global_added_colors()) != 0
+        {
             let paid = CastChoices {
                 conspire: cast.conspire + 1,
                 ..cast
@@ -2574,7 +2580,11 @@ impl Game {
                     .copied()
                     .map(CastCostPrompt::Casualty),
             ),
-            CastChoiceStep::Conspire => describe(Some(CastCostPrompt::Conspire)),
+            CastChoiceStep::Conspire => describe(
+                self.conspire_grants(self.caster_of(object, cast), object, cast)
+                    .get(usize::from(cast.conspire))
+                    .map(|grant| CastCostPrompt::Conspire(grant.source)),
+            ),
         }
     }
 
@@ -3631,8 +3641,17 @@ impl Game {
             .paid_casualty(object, cast)
             .map(|instance| instance.source)
             .collect();
+        let conspire = if cast.conspire == 0 {
+            Vec::new()
+        } else {
+            self.conspire_grants(player, object, cast)
+                .into_iter()
+                .take(usize::from(cast.conspire))
+                .collect()
+        };
         let spell = self.announced_spell_mut(object)?;
         spell.casualty = casualty;
+        spell.conspire = conspire;
         targeting.write_choices_to(spell, sneaked);
         let next_spell_costs = self.next_spell_costs(player, object, cast);
         self.begin_payment(

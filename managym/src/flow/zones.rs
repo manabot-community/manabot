@@ -1268,7 +1268,7 @@ impl Game {
             replicate: cast.replicate,
             storm: 0,
             casualty: Vec::new(),
-            conspire: cast.conspire,
+            conspire: Vec::new(),
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,

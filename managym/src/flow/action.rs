@@ -465,10 +465,9 @@ impl Game {
                         "Casualty {}: sacrifice a creature with power {} or greater",
                         instance.power, instance.power
                     )),
-                    CastCostPrompt::Conspire => Some(
-                        "Conspire: tap two creatures that share a color with this spell to copy it"
-                            .into(),
-                    ),
+                    CastCostPrompt::Conspire(source) => Some(format!(
+                        "Conspire with {} #{}", self.observed_object_name(source), self.state[source].id.0
+                    )),
                     CastCostPrompt::Additional(cost) => match cost {
                         AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
@@ -558,7 +557,13 @@ impl Game {
                     }
                     CostComponent::Tap(..) => Some(format!("Tap {name} to pay")),
                     CostComponent::Sacrifice(_, Toward::Bargain) => {
-                        Some(format!("Sacrifice {name} (bargain)"))
+                        let paid = self.pending_spell_cast().and_then(|(spell, _)| self.spell_on_stack(spell))
+                            .is_some_and(|spell| spell.conspire.iter().any(|grant| grant.source == *object_id));
+                        if paid {
+                            Some(format!("Sacrifice {name} #{} (bargain, loses paid conspire)", self.state[*object_id].id.0))
+                        } else {
+                            Some(format!("Sacrifice {name} (bargain)"))
+                        }
                     }
                     CostComponent::Sacrifice(_, Toward::Casualty) => {
                         Some(format!("Sacrifice {name} (casualty)"))
