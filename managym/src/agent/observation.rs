@@ -628,6 +628,7 @@ pub struct StackObjectData {
     /// Effective colors when a global effect adds one (CR 613.1e).
     #[serde(default)]
     pub colors: Option<Vec<String>>,
+    #[serde(default)]
     pub color_sources: Vec<String>,
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
