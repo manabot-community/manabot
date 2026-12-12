@@ -79,14 +79,4 @@ Excluded: no changes to `PaymentModel::reserve_mana_activation` behavior for `ex
 
 ## Passes
 
-Single coherent pass:
-1. Refactor `managym/src/flow/mana.rs` and `managym/src/flow/mana/coupled.rs`:
-   - Rename `SourceReservation::sacrifice()` → `SourceReservation::holds_in_place()` and update all 5 call sites.
-   - Introduce `Game::reserve_mana_upfront` and the fork walk `Game::reserve_mana_upfronts`; fold `reserve_announced_counters` into `reserve_announced_payment` and `reserve_caller_payment_counters` into `reserve_mana_callers`; delete `reserve_caller_payment_counters`.
-   - Extend `Game::mana_abilities_closed` to cover `Decision::ManaSpend(Announced | Resolution)` and close the root model for `ManaSpend(Resolution)`.
-   - Update `CoupledSearch::reserved_model` to call `reserve_mana_upfronts`.
-2. Add the 5 coupled-board regression tests in `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs`.
-3. Verify:
-   - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml -p managym-engine --lib --test-threads 2 flow::mana::`
-   - `CARGO_BUILD_JOBS=2 cargo check --manifest-path managym/Cargo.toml -p managym --features python`
-   - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 -p managym-engine` (plus `uv run --no-sync python scripts/verify_plan.py run --base HEAD` to match CI selection).
+- Implemented in `154933533`. Five reservation witnesses in `managym/src/flow/mana/coupled/reservations.rs` and the existing manual counter-payment test pass. Eligibility reads live upfront departures through the shared reservation walk. Full engine, Python binding, and verifier checks are deferred to pre-PR validation and CI.
