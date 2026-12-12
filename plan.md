@@ -371,3 +371,6 @@ Every WotC ruling from Scryfall bulk rulings is accounted for below (exact hashe
 - Done (committed): `sen_triplets_locks_the_opponent_out_of_casting` (a_c, baseline vs locked with real lands), refresh_card_fixture (no diff), arb.tsv printings row, ruling `f0e4491b7ab0` out-of-scope.
 - Left for pass 5: five Sen Triplets rulings in `oracle_rulings/arb.jsonl` (hashes 360ebb913622, 991f6794539c, e420f5172ca9, eb0d1f5e68bb, f41bbc9e607b) need witnesses: opp mana abilities locked (mana lock lives in `flow/mana.rs payment_sources`; the action space doesn't offer mana abilities, so test via a payment that only mana could fund), no hand-card activation (e.g. cycling card), triggers and replacement effects unaffected, one land/turn unchanged. Run `scripts/rulings_census.py --set arb`.
 - Slice 2 (Riku + token.bird_1_1_u_flying) not started.
+
+## Pass 6 (Sen Triplets rulings closed)
+Slice 1 done: all 9 arb rulings classified (`rulings_census.py --set arb` clean), new witness `sen_triplets_does_not_open_hand_activations_or_extra_land_drops`. Next: Slice 2 — Riku of Many Paths (`otj`) + `token.bird_1_1_u_flying` (`mpr` #4). Deferred: action.rs label for opponent-hand plays, Python checks, full suites.
