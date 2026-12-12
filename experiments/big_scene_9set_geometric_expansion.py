@@ -35,6 +35,7 @@ from collections import Counter, defaultdict, deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
+from functools import cache
 from itertools import combinations
 import json
 from pathlib import Path
@@ -56,6 +57,7 @@ from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.report import Curve, Matches, Report, Score, Series, markdown_file
 from etude.train.tracking import track
 import numpy as np
+from pydantic import Field
 
 from manabot.eval.batch_play import play_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
@@ -79,6 +81,7 @@ from manabot.recipes.limited_pools import (
 )
 from manabot.recipes.tla_trophy_cohort import LARGE
 from manabot.sim.heuristic import HEURISTIC_VERSION
+from manabot.sim.matchup import DeckMatchup
 from manabot.training.deck_schedule import DeckSchedule, DeckStage
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import WsdSchedule
@@ -127,6 +130,109 @@ SET_EXPANSION_ORDER: tuple[Population, ...] = (
     "TMT",
     "HOB",
     "MSH",
+)
+# Common 8-set u750 in-distribution intersection (set-by-set-9 enters MSH at u801).
+INTERSECTION_UPDATE = 750
+COMMON_POPULATIONS: tuple[Population, ...] = (
+    "FDN",
+    "VOW",
+    "FRA",
+    "TLA",
+    "FIN",
+    "SPM",
+    "TMT",
+    "HOB",
+)
+THREE_ARM_INTERSECTION: tuple[Arm, ...] = (
+    "flat-9set",
+    "set-by-set-9",
+    "geometric-expansion-fast",
+)
+# Exact 79 bonus-sheet/newly-eligible cards added on main after the ab5398067400
+# training launch; excluding them reproduces the exact 2,360-card training
+# vocabulary (cards-256, cards-1024) and exact 16 held-out deals/set from R2.
+R2_POST_LAUNCH_NEWLY_ELIGIBLE: frozenset[str] = frozenset(
+    {
+        "Adeline, Resplendent Cathar",
+        "Akroma's Will",
+        "Ancient Copper Dragon",
+        "Archangel of Thune",
+        "Atraxa, Grand Unifier",
+        "Azusa, Lost but Seeking",
+        "Beast Within",
+        "Bedlam",
+        "Black Panther, Wakandan King",
+        "Bolas's Citadel",
+        "Captain America, First Avenger",
+        "Carpet of Flowers",
+        "Chaos Warp",
+        "Command Beacon",
+        "Concerted Effort",
+        "Cryptic Command",
+        "Cyberdrive Awakener",
+        "Dauthi Voidwalker",
+        "Defense of the Heart",
+        "Dig Through Time",
+        "Don't Move",
+        "Ephemerate",
+        "Escape to the Wilds",
+        "Extinction Event",
+        "Fiery Emancipation",
+        "Fight to the Death",
+        "Final Act",
+        "Final Showdown",
+        "Force of Vigor",
+        "Fury of the Horde",
+        "Gix, Yawgmoth Praetor",
+        "Godo, Bandit Warlord",
+        "Harbinger of the Seas",
+        "Horn of Greed",
+        "Inalla, Archmage Ritualist",
+        "Iron Man, Titan of Innovation",
+        "Isshin, Two Heavens as One",
+        "Jodah, the Unifier",
+        "Laboratory Maniac",
+        "Light Up the Stage",
+        "Light of Promise",
+        "Lord of Atlantis",
+        "Mangara, the Diplomat",
+        "Massacre Girl",
+        "Mechanized Production",
+        "Mizzix's Mastery",
+        "Monstrous Rage",
+        "Najeela, the Blade-Blossom",
+        "Narset's Reversal",
+        "Primal Vigor",
+        "Privileged Position",
+        "Purphoros, God of the Forge",
+        "Ragavan, Nimble Pilferer",
+        "Ranger-Captain of Eos",
+        "Ravenous Tyrannosaurus",
+        "Reconnaissance Mission",
+        "Reprieve",
+        "Return to the Ranks",
+        "Righteous Fury",
+        "Roaming Throne",
+        "Seize the Day",
+        "Show and Tell",
+        "Simulacrum Synthesizer",
+        "Steelshaper's Gift",
+        "Steely Resolve",
+        "Storm, Force of Nature",
+        "Strixhaven Stadium",
+        "Sundering Growth",
+        "Sword of Fire and Ice",
+        "Teferi, Mage of Zhalfir",
+        "Three Steps Ahead",
+        "Tymna the Weaver",
+        "Unnatural Growth",
+        "Urza, Lord High Artificer",
+        "Venser, Shaper Savant",
+        "Vial Smasher the Fierce",
+        "Winota, Joiner of Forces",
+        "Wolverine, Best There Is",
+        "Yuriko, the Tiger's Shadow",
+    }
 )
 
 UPDATES = 2_500
@@ -650,28 +756,103 @@ def training_jobs(
 # Held-out 9-set evaluation (local M4 Max MLX, ETUDE_EVAL_WORKERS=1)
 
 
+type IntersectionProjection = Literal["cards-256", "cards-1024", "r2-real"]
+
+
 class Deal(TrophyDeal):
     population: Population
+    projection: IntersectionProjection | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
-def _held_out_deal(population: Population, index: int, update: int) -> Deal:
+@cache
+def _r2_filtered_pools(
+    population: Population,
+    split: Literal["train", "held_out"],
+) -> tuple[Pool, ...]:
+    return tuple(
+        pool
+        for pool in playable_population_pools(population, split)
+        if not (
+            (pool.cards.keys() | pool.human_build.keys())
+            & R2_POST_LAUNCH_NEWLY_ELIGIBLE
+        )
+    )
+
+
+@cache
+def _intersection_projection(
+    size: Literal[256, 1024],
+) -> tuple[frozenset[str], dict[str, tuple[str, ...]]]:
+    train_by_set = {pop: _r2_filtered_pools(pop, "train") for pop in POPULATIONS}
+    all_train = [pool for pools in train_by_set.values() for pool in pools]
+    cards = draft_cards(all_train)
+    basics = {name for name, card in cards.items() if card.basic}
+    frequency = _normalized_frequency(train_by_set)
+    order = _nested_order(cards, frequency)
+    nonbasics = frozenset(order[:size])
+    allowed = nonbasics | basics
+    replacements = {
+        name: _replacement_order(name, nonbasics, cards, frequency)
+        for name in frequency.keys() - allowed
+    }
+    return allowed, replacements
+
+
+def _held_out_deal(
+    population: Population,
+    index: int,
+    update: int,
+    projection: IntersectionProjection | None = None,
+) -> Deal:
     return Deal(
         population=population,
         first=2 * index,
         second=2 * index + 1,
         seed=DEAL_SEEDS[population] + index,
         precision="float32" if update == 1 else "bf16",
+        projection=projection,
     )
 
 
 def pairing_spec(match: Match[Deal]) -> PairingSpec:
     deal = Deal.model_validate(match.config)
-    pools = playable_population_pools(deal.population, "held_out")
-    return filtered_pool_pairing(
-        deal,
-        pools,
-        corpus_input(deal.population).sha256,
-        arena=f"big-scene-9set-{deal.population.lower()}",
+    if deal.projection is None:
+        pools = playable_population_pools(deal.population, "held_out")
+        return filtered_pool_pairing(
+            deal,
+            pools,
+            corpus_input(deal.population).sha256,
+            arena=f"big-scene-9set-{deal.population.lower()}",
+        )
+    pools = _r2_filtered_pools(deal.population, "held_out")
+    if deal.projection == "r2-real":
+        return filtered_pool_pairing(
+            deal,
+            pools,
+            corpus_input(deal.population).sha256,
+            arena=f"big-scene-9set-{deal.population.lower()}",
+        )
+    size: Literal[256, 1024] = 256 if deal.projection == "cards-256" else 1024
+    allowed, replacements = _intersection_projection(size)
+    first, second = pools[deal.first], pools[deal.second]
+    matchup = DeckMatchup(
+        population_sha256=corpus_input(deal.population).sha256,
+        entries=(first.id, second.id),
+        lists=(
+            _project(first, allowed, replacements),
+            _project(second, allowed, replacements),
+        ),
+        decklists="closed",
+    )
+    return PairingSpec(
+        matchup=matchup,
+        deal=deal.seed,
+        matchup_mode="cross",
+        game_seconds=120,
+        arena=f"big-scene-9set-{deal.projection}-{deal.population.lower()}",
+        precision=deal.precision,
     )
 
 
@@ -687,9 +868,20 @@ def _eval_job(
     deals: Iterable[int],
     opponent: Code | Aligned,
     games: int,
+    *,
+    projection: IntersectionProjection | None = None,
+    tags: tuple[str, ...] | None = None,
+    inputs: tuple | None = None,
 ) -> EvalJob:
     update = int(checkpoint.at["updates"])
     deal_list = list(deals)
+    seating_tags = (
+        tags
+        if tags is not None
+        else (
+            (f"{population.lower()}-native-v4",) if isinstance(opponent, Code) else ()
+        )
+    )
     return EvalJob(
         play_batch=play_batch,
         checkpoints=(checkpoint,),
@@ -700,17 +892,15 @@ def _eval_job(
                 Seating(
                     name=f"{name} deal {i + 1}",
                     players=(CheckpointSlot(), opponent),
-                    config=_held_out_deal(population, i, update),
+                    config=_held_out_deal(population, i, update, projection=projection),
                     games=games,
-                    tags=(f"{population.lower()}-native-v4",)
-                    if isinstance(opponent, Code)
-                    else (),
+                    tags=seating_tags,
                 )
                 for i in deal_list
             ),
             rollups=CARD_ROLLUPS,
         ),
-        inputs=(corpus_input(population),),
+        inputs=inputs if inputs is not None else (corpus_input(population),),
         setup=machine_setup(" --extra artifacts --extra evaluation"),
         extras=("artifacts", "evaluation"),
         workers=1,
@@ -827,6 +1017,197 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         line_count[job],
                     )
                 )
+
+    # u750 In-Distribution Intersection (8 common sets excluding MSH):
+    # (1) 4-arm cards-256 vs native-v4 + 6 H2H;
+    # (2) 3-arm cards-1024 vs native-v4 + 3 H2H;
+    # (3) 3-arm real unprojected H2H.
+    all_corpus_inputs = tuple(corpus_input(pop) for pop in POPULATIONS)
+    three_arm_pairs = list(combinations(THREE_ARM_INTERSECTION, 2))
+    for population in COMMON_POPULATIONS:
+        prefix = population.lower()
+        pop_sha = corpus_input(population).sha256
+        proj256_env = Environment(
+            name=f"big-scene-9set-proj256-{prefix}",
+            files=files,
+            config={
+                "population": population,
+                "pools": pop_sha,
+                "heuristic_version": HEURISTIC_VERSION,
+                "card_digest": card_digest,
+                "projection": "cards-256",
+                "r2_vocab_size": 2360,
+            },
+        )
+        proj1024_env = Environment(
+            name=f"big-scene-9set-proj1024-{prefix}",
+            files=files,
+            config={
+                "population": population,
+                "pools": pop_sha,
+                "heuristic_version": HEURISTIC_VERSION,
+                "card_digest": card_digest,
+                "projection": "cards-1024",
+                "r2_vocab_size": 2360,
+            },
+        )
+        real_u750_env = Environment(
+            name=f"big-scene-9set-real-u750-{prefix}",
+            files=files,
+            config={
+                "population": population,
+                "pools": pop_sha,
+                "heuristic_version": HEURISTIC_VERSION,
+                "card_digest": card_digest,
+                "projection": "r2-real",
+                "r2_vocab_size": 2360,
+            },
+        )
+        for seed in SEEDS:
+            # (1) 4-arm cards-256 vs native-v4
+            for arm in ARMS:
+                entry = checkpoints.get((arm, seed, INTERSECTION_UPDATE))
+                if entry is None:
+                    continue
+                job, checkpoint = entry
+                name = (
+                    f"{prefix}-proj256-native-v4-16-{arm}-{seed}-u{INTERSECTION_UPDATE}"
+                )
+                if name not in completed:
+                    jobs.append(
+                        _eval_job(
+                            name,
+                            population,
+                            proj256_env,
+                            checkpoint,
+                            BASE_DEALS,
+                            heuristic,
+                            line_count[job],
+                            projection="cards-256",
+                            tags=(f"{prefix}-proj256-native-v4",),
+                            inputs=all_corpus_inputs,
+                        )
+                    )
+            # (1) 4-arm cards-256 H2H (6 pairs)
+            for left, right in pairs:
+                anchor = checkpoints.get((left, seed, INTERSECTION_UPDATE))
+                rival = checkpoints.get((right, seed, INTERSECTION_UPDATE))
+                if anchor is None or rival is None:
+                    continue
+                name = (
+                    f"{prefix}-proj256-h2h-16-{left}-{seed}-vs-{right}-{seed}"
+                    f"-u{INTERSECTION_UPDATE}"
+                )
+                if name not in completed:
+                    job, checkpoint = anchor
+                    rival_job, _ = rival
+                    jobs.append(
+                        _eval_job(
+                            name,
+                            population,
+                            proj256_env,
+                            checkpoint,
+                            BASE_DEALS,
+                            Aligned(
+                                clock="updates",
+                                job=rival_job,
+                                seed=seed,
+                                role="policy",
+                            ),
+                            line_count[job],
+                            projection="cards-256",
+                            tags=(f"{prefix}-proj256-h2h",),
+                            inputs=all_corpus_inputs,
+                        )
+                    )
+            # (2) 3-arm cards-1024 vs native-v4
+            for arm in THREE_ARM_INTERSECTION:
+                entry = checkpoints.get((arm, seed, INTERSECTION_UPDATE))
+                if entry is None:
+                    continue
+                job, checkpoint = entry
+                name = (
+                    f"{prefix}-proj1024-native-v4-16-{arm}-{seed}"
+                    f"-u{INTERSECTION_UPDATE}"
+                )
+                if name not in completed:
+                    jobs.append(
+                        _eval_job(
+                            name,
+                            population,
+                            proj1024_env,
+                            checkpoint,
+                            BASE_DEALS,
+                            heuristic,
+                            line_count[job],
+                            projection="cards-1024",
+                            tags=(f"{prefix}-proj1024-native-v4",),
+                            inputs=all_corpus_inputs,
+                        )
+                    )
+            # (2) 3-arm cards-1024 H2H (3 pairs)
+            for left, right in three_arm_pairs:
+                anchor = checkpoints.get((left, seed, INTERSECTION_UPDATE))
+                rival = checkpoints.get((right, seed, INTERSECTION_UPDATE))
+                if anchor is None or rival is None:
+                    continue
+                name = (
+                    f"{prefix}-proj1024-h2h-16-{left}-{seed}-vs-{right}-{seed}"
+                    f"-u{INTERSECTION_UPDATE}"
+                )
+                if name not in completed:
+                    job, checkpoint = anchor
+                    rival_job, _ = rival
+                    jobs.append(
+                        _eval_job(
+                            name,
+                            population,
+                            proj1024_env,
+                            checkpoint,
+                            BASE_DEALS,
+                            Aligned(
+                                clock="updates",
+                                job=rival_job,
+                                seed=seed,
+                                role="policy",
+                            ),
+                            line_count[job],
+                            projection="cards-1024",
+                            tags=(f"{prefix}-proj1024-h2h",),
+                            inputs=all_corpus_inputs,
+                        )
+                    )
+            # (3) 3-arm real unprojected H2H (3 pairs)
+            for left, right in three_arm_pairs:
+                anchor = checkpoints.get((left, seed, INTERSECTION_UPDATE))
+                rival = checkpoints.get((right, seed, INTERSECTION_UPDATE))
+                if anchor is None or rival is None:
+                    continue
+                name = (
+                    f"{prefix}-real-h2h-16-{left}-{seed}-vs-{right}-{seed}"
+                    f"-u{INTERSECTION_UPDATE}"
+                )
+                if name not in completed:
+                    job, checkpoint = anchor
+                    rival_job, _ = rival
+                    jobs.append(
+                        _eval_job(
+                            name,
+                            population,
+                            real_u750_env,
+                            checkpoint,
+                            BASE_DEALS,
+                            Aligned(
+                                clock="updates",
+                                job=rival_job,
+                                seed=seed,
+                                role="policy",
+                            ),
+                            line_count[job],
+                            projection="r2-real",
+                            tags=(f"{prefix}-real-h2h-u750",),
+                        )
+                    )
     return jobs
 
 
