@@ -490,6 +490,59 @@ fn riku_of_many_paths_counts_repeated_modes_and_never_repeats_its_own() {
     assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
 }
 
+/// A kicked "instead" spell has one effect to choose, not a mode to choose
+/// among, so it is not modal and doesn't trigger Riku (CR 700.2a).
+#[test]
+fn riku_of_many_paths_ignores_a_kicked_instead_spell() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_unfunded_setup(&["Highly Illogical", "Craw Wurm", "Riku of Many Paths"]);
+    s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    s.set_player_mana_pool(0, "4GG");
+    let wurm = cast(&mut s, "Craw Wurm");
+    spend_colorless(&mut s);
+    let illogical = force_new_card_in_hand(&mut s, 0, "Highly Illogical");
+    assert!(castable_with_pool(&mut s, "UUUU", illogical));
+    cast_card(&mut s, illogical);
+    assert!(s.choose_target(Target::StackSpell(wurm)));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "the Wurm and Highly Illogical, with no Riku trigger"
+    );
+}
+
+/// The modes chosen for the spell were fixed when Riku's trigger went on the
+/// stack, so countering the spell in response leaves Riku's count intact
+/// (CR 603.3c, 700.2d).
+#[test]
+fn riku_of_many_paths_keeps_its_count_when_the_spell_is_countered() {
+    let mut s = five_color_unfunded_setup(&[
+        "Requisition Raid",
+        "Sol Ring",
+        "Counterspell",
+        "Riku of Many Paths",
+    ]);
+    let riku = s.force_permanent_on_battlefield(0, "Riku of Many Paths");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "5WUU");
+    let raid = cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[0, 2]);
+    target(
+        &mut s,
+        &[Target::Permanent(ring), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_modes(&mut s, &[1, 2]);
+    cast(&mut s, "Counterspell");
+    assert!(s.choose_target(Target::StackSpell(raid)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, raid), Some(ZoneType::Graveyard), "countered");
+    assert_eq!(counters(&s, riku), 1, "only Riku's own counter");
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}
+
 /// WotC ruling 2024-04-12: cards exiled by Riku are played with normal costs
 /// and timing, so a land can't be played while the spell is on the stack.
 #[test]
