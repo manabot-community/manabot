@@ -158,6 +158,7 @@ fn scarlet_spider_enters_with_counters_only_when_web_slung() {
     s.force_permanent_on_battlefield(0, "Forest");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let returned = crate::support::inspect::card_of(&s, ogre);
     let spider = force_new_card_in_hand(&mut s, 0, "Scarlet Spider, Ben Reilly");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, spider), "web-slinging for {{R}}{{G}}");
@@ -165,6 +166,7 @@ fn scarlet_spider_enters_with_counters_only_when_web_slung() {
     cast_card(&mut s, spider);
     pay_rest(&mut s);
     resolve_top(&mut s);
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
     let id = permanent_named(&s, "Scarlet Spider, Ben Reilly");
     let counters = s.game().state.permanents[id]
         .as_ref()
@@ -271,6 +273,93 @@ fn amazing_spider_man_grants_web_slinging_to_colored_legendary_spells() {
         .unwrap()
         .instruction
         .starts_with("Choose whether to web-sling: pay"));
+}
+
+#[test]
+fn peter_parker_grants_web_slinging_after_transform_or_back_face_cast() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        inspect::{can_cast, card_of, permanent_of},
+        play::{activate_first, cast_card, cast_profile, settle},
+    };
+    use managym::state::{card::SpellProfile, player::ManaPayment};
+
+    let legend = "Teval, Arbiter of Virtue";
+    for (transform, graveyard) in [(true, false), (false, false), (false, true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Peter Parker",
+            "Gray Ogre",
+            "Hill Giant",
+            legend,
+            "Muldrotha, the Gravetide",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = force_tapped_creature(&mut s, "Gray Ogre");
+        let returned = card_of(&s, ogre);
+        let peter = force_new_card_in_hand(&mut s, 0, "Peter Parker");
+        if transform {
+            s.set_player_mana_pool(0, "WW");
+            cast_card(&mut s, peter);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Spider Token").len(), 1);
+            let id = permanent_of(&s, peter).unwrap();
+            s.set_player_mana_pool(0, "WWUG");
+            activate_first(&mut s, id);
+        } else {
+            s.set_player_mana_pool(0, "WWUG");
+            cast_profile(&mut s, peter, SpellProfile::BackFace);
+        }
+        settle(&mut s);
+        let spell = if graveyard {
+            s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+            plant_in_graveyard(&mut s, 0, legend)
+        } else {
+            force_new_card_in_hand(&mut s, 0, legend)
+        };
+        let ordinary = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        s.set_player_mana_pool(0, "GWU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, ordinary));
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        assert!(permanent_of(&s, spell).is_some());
+        assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
+    }
+}
+
+#[test]
+fn recasting_amazing_spider_man_after_transforming_back_creates_no_spider() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::permanent_of,
+        play::{cast_card, cast_profile, settle},
+    };
+    use managym::{
+        flow::zones::TransformCause,
+        state::{card::SpellProfile, game_object::Target, player::ManaPayment},
+    };
+    let mut s = five_color_unfunded_setup(&["Peter Parker", "Unsummon"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let peter = force_new_card_in_hand(&mut s, 0, "Peter Parker");
+    for cast in 0..2 {
+        s.set_player_mana_pool(0, "WWUG");
+        cast_profile(&mut s, peter, SpellProfile::BackFace);
+        settle(&mut s);
+        let id = permanent_of(&s, peter).unwrap();
+        assert_eq!(s.game().characteristics(id).pt(), (4, 4));
+        assert!(s.battlefield_permanents_named(0, "Spider Token").is_empty());
+        if cast == 0 {
+            s.game_mut()
+                .transform_permanent(id, TransformCause::Instruction);
+            assert_eq!(s.game().characteristics(id).pt(), (0, 1));
+            let bounce = force_new_card_in_hand(&mut s, 0, "Unsummon");
+            s.set_player_mana_pool(0, "U");
+            cast_card(&mut s, bounce);
+            assert!(s.choose_target(Target::Permanent(id)));
+            settle(&mut s);
+            assert_eq!(zone_of(&s, peter), Some(ZoneType::Hand));
+        }
+    }
 }
 
 /// CR 118.9d: web-slinging is an alternative cost, so a spell with an
@@ -1279,7 +1368,7 @@ fn mayhem_spell_is_not_castable_again_after_resolving() {
 fn sandmans_quicksand_spares_your_creatures_only_when_cast_with_mayhem() {
     use crate::support::{
         game::{clear_hand, force_lands, force_new_card_in_hand},
-        inspect::zone_of,
+        inspect::{card_of, zone_of},
         play::{cast_card, select_card, settle},
     };
     use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
@@ -1290,8 +1379,10 @@ fn sandmans_quicksand_spares_your_creatures_only_when_cast_with_mayhem() {
             "Gray Ogre",
         ]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        s.force_permanent_on_battlefield(0, "Gray Ogre");
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ours = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ours = card_of(&s, ours);
+        let theirs = card_of(&s, theirs);
         force_lands(&mut s, 0, "Swamp", 4);
         force_lands(&mut s, 0, "Mountain", 2);
         clear_hand(&mut s, 0);
@@ -1320,17 +1411,15 @@ fn sandmans_quicksand_spares_your_creatures_only_when_cast_with_mayhem() {
         };
         cast_card(&mut s, cast);
         settle(&mut s);
-        let ogres = s
-            .game()
-            .state
-            .zones
-            .latest()
-            .filter(|&o| {
-                s.game().state[o].name == "Gray Ogre"
-                    && zone_of(&s, o) == Some(ZoneType::Battlefield)
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+        assert_eq!(
+            zone_of(&s, ours),
+            Some(if mayhem {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
             })
-            .count();
-        assert_eq!(ogres, usize::from(mayhem), "mayhem: {mayhem}");
+        );
     }
 }
 
@@ -1408,7 +1497,7 @@ fn discard_for_mayhem(
 fn rocket_powered_goblin_glider_attaches_only_when_cast_from_the_graveyard() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
-        inspect::{card_of, permanent, permanent_named},
+        inspect::{card_of, keywords, permanent, permanent_named},
         play::{cast_card, resolve_top, settle},
     };
     for mayhem in [false, true] {
@@ -1430,13 +1519,16 @@ fn rocket_powered_goblin_glider_attaches_only_when_cast_from_the_graveyard() {
         resolve_top(&mut s);
         if mayhem {
             resolve_top(&mut s);
-            eprintln!(
-                "DBG {:?} {:?}",
-                s.action_space().kind,
-                s.action_space().actions
-            );
         }
         settle(&mut s);
+        assert_eq!(
+            s.game().characteristics(ogre).pt(),
+            if mayhem { (4, 2) } else { (2, 2) }
+        );
+        assert_eq!(
+            keywords(&s, ogre).has(managym::state::card::Keyword::Flying),
+            mayhem
+        );
         let glider = permanent_named(&s, "Rocket-Powered Goblin Glider");
         assert_eq!(
             permanent(&s, glider).attached_to,
@@ -2038,6 +2130,26 @@ fn silver_sable_attack_gives_a_modified_creature_lifelink() {
     settle(&mut s);
     s.assert_life(0, 23);
     s.assert_life(1, 20 - 2 - 3);
+}
+
+#[test]
+fn sp_dr_can_target_itself_on_entry() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let name = "SP//dr, Piloted by Peni";
+    let mut s = five_color_setup(&[name, "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, name);
+    resolve_top(&mut s);
+    let id = permanent_named(&s, name);
+    assert!(s.choose_target(Target::Permanent(id)));
+    settle(&mut s);
+    assert_eq!(counters(&s, id), 1);
 }
 
 /// SP//dr draws once per modified creature that connects; an unmodified
@@ -7272,12 +7384,11 @@ fn interdimensional_web_watch_mana_only_casts_spells_from_exile() {
 }
 
 /// Gwen Stacy exiles the top card for as long as you control her; with
-/// Shadow of the Goblin, playing that land from exile pings, a land from
-/// hand does not.
+/// Shadow of the Goblin, playing that land from exile pings.
 #[test]
 fn shadow_of_the_goblin_pings_for_plays_from_outside_the_hand() {
     use crate::support::{
-        game::{five_color_setup, move_to_hand, pin_library_top},
+        game::{five_color_setup, pin_library_top},
         inspect::{now, zone_of},
         play::{choose, enter_and_settle, settle},
     };
@@ -7295,19 +7406,56 @@ fn shadow_of_the_goblin_pings_for_plays_from_outside_the_hand() {
     );
     settle(&mut s);
     assert_eq!(s.life(1), life - 1, "land from exile pings");
+}
 
-    // A land played from hand does not (the land drop is spent, so use a
-    // fresh game).
-    let mut s = five_color_setup(&["Shadow of the Goblin", "Forest"]);
-    s.force_permanent_on_battlefield(0, "Shadow of the Goblin");
-    let land = move_to_hand(&mut s, "Forest");
-    let life = s.life(1);
-    choose(
-        &mut s,
-        |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
-    );
-    settle(&mut s);
-    assert_eq!(s.life(1), life, "land from hand does not ping");
+#[test]
+fn shadow_of_the_goblin_checks_the_origin_of_both_land_and_spell() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::now,
+        play::{cast, cast_card, choose, settle},
+    };
+    use managym::state::player::ManaPayment;
+    for origin in [ZoneType::Hand, ZoneType::Exile, ZoneType::Library] {
+        let mut s = five_color_setup(&[
+            "Shadow of the Goblin",
+            "Forest",
+            "Gray Ogre",
+            "Reckless Impulse",
+            "Bolas's Citadel",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Shadow of the Goblin");
+        let (land, spell) = if origin == ZoneType::Hand {
+            (
+                move_to_hand(&mut s, "Forest"),
+                move_to_hand(&mut s, "Gray Ogre"),
+            )
+        } else {
+            let top = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
+            if origin == ZoneType::Exile {
+                cast(&mut s, "Reckless Impulse");
+                settle(&mut s);
+            } else {
+                s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+            }
+            (now(&s, top[0]), now(&s, top[1]))
+        };
+        assert_eq!(zone_of(&s, land), Some(origin));
+        assert_eq!(zone_of(&s, spell), Some(origin));
+        let damage = i32::from(origin != ZoneType::Hand);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+        );
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - damage);
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - 2 * damage);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Battlefield));
+    }
 }
 
 /// Unreliable Visions draws only for a card actually discarded.
@@ -8019,21 +8167,35 @@ fn rhinos_rampage_destroys_an_artifact_only_on_excess_damage() {
         play::{cast, resolve_top, settle},
     };
     use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
-    for (victim, excess) in [("Gray Ogre", true), ("Hill Giant", false)] {
-        let mut s = five_color_setup(&["Rhino's Rampage", "Gray Ogre", "Hill Giant", "Sol Ring"]);
+    for (attacker, victim, excess) in [
+        ("Gray Ogre", "Llanowar Elves", true),
+        ("Llanowar Elves", "Gray Ogre", false),
+    ] {
+        let mut s = five_color_setup(&["Rhino's Rampage", attacker, victim, "Sol Ring"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let fighter = s.force_permanent_on_battlefield(0, attacker);
         let foe = s.force_permanent_on_battlefield(1, victim);
         let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let source = card_of(&s, fighter);
+        let target = card_of(&s, foe);
         let ring_card = card_of(&s, ring);
         cast(&mut s, "Rhino's Rampage");
-        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(fighter)));
         assert!(s.choose_target(Target::Permanent(foe)));
         resolve_top(&mut s);
         if excess {
             assert!(s.choose_target(Target::Permanent(ring)));
             settle(&mut s);
         }
+        assert_eq!(zone_of(&s, target), Some(ZoneType::Graveyard));
+        assert_eq!(
+            zone_of(&s, source),
+            Some(if excess {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            })
+        );
         let expected = if excess {
             ZoneType::Graveyard
         } else {
