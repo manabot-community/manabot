@@ -2,3 +2,4 @@
 {"id":"61587ac5-0cfe-4e5d-baa2-c9a458e40474","set":"mpr","layout":"token","name":"Saproling","type_line":"Token Creature — Saproling","mana_cost":"","colors":["G"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
 {"id":"ce45e037-5efb-4735-afee-12d7dc3127d1","set":"mpr","layout":"token","name":"Beast","type_line":"Token Creature — Beast","mana_cost":"","colors":["G"],"power":"4","toughness":"4","oracle_text":"","keywords":[]}
 {"id":"540a3b26-ca61-46c6-9e75-981cae435b2e","set":"mpr","layout":"token","name":"Elephant","type_line":"Token Creature — Elephant","mana_cost":"","colors":["G"],"power":"3","toughness":"3","oracle_text":"","keywords":[]}
+{"id":"26e0e196-36e6-4d7a-a76b-1c2a18270267","set":"mpr","layout":"token","name":"Bird","type_line":"Token Creature — Bird","mana_cost":"","colors":["U"],"power":"1","toughness":"1","oracle_text":"Flying","keywords":["Flying"]}

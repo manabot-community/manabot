@@ -194,6 +194,14 @@ fn check_face(
         ("Changeling", def.keywords.has(Keyword::Changeling)),
         ("Flying", def.keywords.has(Keyword::Flying)),
         ("Reach", def.keywords.has(Keyword::Reach)),
+        ("Fear", def.keywords.has(Keyword::Fear)),
+        (
+            "Islandwalk",
+            def.statics.iter().any(|a| {
+                matches!(a, StaticAbility::Landwalk(predicate)
+                    if format!("{predicate:?}").contains("Island"))
+            }),
+        ),
         ("Haste", def.keywords.has(Keyword::Haste)),
         ("Flash", def.keywords.has(Keyword::Flash)),
         ("Vigilance", def.keywords.has(Keyword::Vigilance)),
