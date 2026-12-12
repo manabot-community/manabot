@@ -403,3 +403,5 @@ Added Drivnod two-copies/legend-rule witness (one.rs) and Decree of Pain cycling
 
 ## Pass 23 (c81d74f1e)
 Rishkar (3), Bruvac, Decree of Pain countered-trigger witnessed + fixture rows; ledger validator (`cargo test --test rules_tests oracle_rulings`) now only fails on 22 missing rulings (Stella 6, Drivnod 5, Arcum 3, Prosper 2, Sisay 2, Torbran f542ce6fbc65, Flare 3). Two Bruvacs need Sakashima (legend-rule bypass). Next: write those witnesses (otc/one/csp/afc/mh1/eld .rs + .jsonl); Flare's three need a card or out-of-scope rows.
+
+- Pass 25 (18578aa98): closed the last 16 Oracle rulings (Drivnod, Arcum, Prosper, Sisay, Torbran, Flare); ledger test passes. Bug 7c32e6 filed for Drivnod simultaneous leave trigger (ignored reproducer in one.rs). Deferred: pytest infra/coverage, validate_collation --set trk, 17Lands PremierDraft game-data gate.
