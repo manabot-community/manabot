@@ -983,18 +983,14 @@ def report() -> Report:
             "both seeds. Land drops recovered to 99.9% and 99.5%, respectively. "
             "Keep pure-RL as the Scene training loop and keep the tested ExIt "
             "defaults. Colab capacity stopped all four forks at 2.09–2.13 active "
-            "hours, leaving the six-hour comparison open."
+            "hours. The u400 study closed without a six-hour result."
         ),
         tier="experiment",
         tags=("scene", "search", "expert-iteration", "tla"),
         sources=("small_exit",),
         revisit=(
-            "after the second Colab account is available and continuation is "
-            "authorized, check the four original queued runs and score their "
-            "six-hour checkpoints with the official local M4 Max MLX evaluation",
-            "if exit-hybrid still trails pure-rl at 6h from u400, test ExIt from "
-            "the saved mature u1402/u1446 pure-rl anchors or raise hybrid_rl_steps "
-            "to 4-8 RL steps per ExIt generation",
+            "test whether ExIt adds strength as pure RL plateaus, starting from "
+            "the mature w256l12-p6@u1500-ema checkpoint in a separate study",
             "measure exit-pure critic accuracy against outcomes with more games "
             "or explicit critic regularization before retrying pure ExIt",
         ),

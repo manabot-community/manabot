@@ -1,6 +1,6 @@
 # Fixed Scene ExIt vs. Saved Pure-RL Controls on TLA
 
-**Keep `pure-rl` as the standing Scene training loop. The six-hour comparison is still open.** At two active hours, the repaired Expert Iteration (ExIt) arms scored **44.14% [40.82, 47.46]** (`exit-hybrid`) and **24.22% [21.09, 27.54]** (`exit-pure`) head-to-head against saved `pure-rl` controls. Both training seeds trailed. Land drops recovered to **99.9%** and **99.5%**, respectively, close to the starting policy's 99.7%. Keep the three tested distillation defaults for ExIt.
+**Keep `pure-rl` as the standing Scene training loop. The u400 study ended early without a six-hour result.** At two active hours, the repaired Expert Iteration (ExIt) arms scored **44.14% [40.82, 47.46]** (`exit-hybrid`) and **24.22% [21.09, 27.54]** (`exit-pure`) head-to-head against saved `pure-rl` controls. Both training seeds trailed. Land drops recovered to **99.9%** and **99.5%**, respectively, close to the starting policy's 99.7%. Keep the three tested distillation defaults for ExIt.
 
 ## 1. What We Tried to Learn
 
@@ -13,23 +13,23 @@ The replication reused the saved anchors and controls. These three ExIt defaults
 3. **Terminal-outcome critic targets (`SearchTargetLearning.outcome_blend = 1.0`).** `exit-pure` trains its critic on completed-game outcomes `{-1, 0, +1}` across both searched and anchor rows. `exit-hybrid` updates its critic in its interleaved RL step (`value_coef=0.0` during distillation).
 
 - **Saved controls.** The `small_exit` `u400` anchors scored 46.29% [42.97, 49.61] versus `native-v4`. The saved `pure-rl` six-hour controls reached 68.55% [65.92, 71.19]. Only the repaired ExIt arms trained.
-- **Matched clocks & seeds:** Two independent training seeds (`81001`, `81002`), forked with fresh Adam (`lr=1.0e-4`, `tau=0.01259`, 5-step warmup) for **6 active hours (`21,600 s`)** on shared Colab G4 (zero RunPod), exporting hourly raw checkpoints (`1h..6h`), under a **`$10.00`** total cost cap.
-- **Paired held-out evaluation:** Closed-deck TLA trophy deals in `bf16` (4 crossed legs per deal, `$0` local M4 Max MLX): `64` deals/seed (`512` games pooled) at `1h..5h` vs. `native-v4` and `2h/4h` H2H, plus `128` deals/seed (`1,024` games pooled per pairing) at the `6h` endpoint, alongside gameplay (`behaviour`) rollups and the 16-game/seed `anchor-u400` uncontested-state retention and critic correlation audit.
+- **Planned clocks and seeds.** Two independent training seeds (`81001`, `81002`), forked with fresh Adam (`lr=1.0e-4`, `tau=0.01259`, 5-step warmup) for **6 active hours (`21,600 s`)** on shared Colab G4 (zero RunPod), exporting hourly raw checkpoints (`1h..6h`), under a **`$10.00`** total cost cap.
+- **Planned held-out evaluation.** Closed-deck TLA trophy deals in `bf16` (4 crossed legs per deal, `$0` local M4 Max MLX): `64` deals/seed (`512` games pooled) at `1h..5h` vs. `native-v4` and `2h/4h` H2H, plus `128` deals/seed (`1,024` games pooled per pairing) at the `6h` endpoint, alongside gameplay (`behaviour`) rollups and the 16-game/seed `anchor-u400` uncontested-state retention and critic correlation audit.
 - **Pre-run expectation:** Eliminating `SceneRows.turns`, `alpha=0.02` drift, unsearched forgetting, and `search_V` bootstrapping should keep land drops near `~99%`, entropy healthy, and `exit-pure`'s critic near `pure-rl`, with `exit-hybrid` our best guess to compete with `pure-rl` at equal active time.
 
 ## 2. Main Results
 
 ### 2.1 Held-Out Scores vs. `native-v4` (`0h–2h` Interim)
 
-All four Stage 3 runs reached 2.09–2.13 active hours before Colab exhausted paid compute units. Interim M4 Max MLX scoring of the saved one- and two-hour checkpoints completed all 3,584 games with replay verification and zero failures. It used `bf16` on the same held-out deals `0..63` as `small_exit`. The 14 official Etude evaluation shards are still pending. All confidence intervals use 10,000 whole-deal bootstrap replicates with four games per deal.
+All four Stage 3 runs reached 2.09–2.13 active hours before Colab exhausted paid compute units. Interim M4 Max MLX scoring of the saved one- and two-hour checkpoints completed all 3,584 games with replay verification and zero failures. It used `bf16` on the same held-out deals `0..63` as `small_exit`. The 14 official Etude evaluation shards did not run. All confidence intervals use 10,000 whole-deal bootstrap replicates with four games per deal.
 
 | Active Time | `pure-rl` (saved `small_exit`) | Old `exit-hybrid` *(1-ply bug)* | **Fixed `exit-hybrid` (`v2`, interim)** | Old `exit-pure` *(1-ply bug)* | **Fixed `exit-pure` (`v2`, interim)** |
 | --- | --- | --- | --- | --- | --- |
 | **0h** (`u400`, 512g) | **46.29%** `[42.97, 49.61]` | — | — | — | — |
 | **1h** (512g/arm) | **53.32%** `[49.61, 57.03]`<br>*(s1 54.69 / s2 51.95)* | 40.23% | **48.05%** `[44.34, 51.76]`<br>*(s1 46.48 / s2 49.61)* | 15.04% | **37.30%** `[33.40, 41.21]`<br>*(s1 36.33 / s2 38.28)* |
 | **2h** (512g/arm) | **53.91%** `[49.80, 58.01]`<br>*(s1 53.91 / s2 53.91)* | 37.70% | **48.63%** `[44.53, 52.73]`<br>*(s1 46.88 / s2 50.39)* | 17.58% | **32.62%** `[28.91, 36.33]`<br>*(s1 33.59 / s2 31.64)* |
-| **3h–5h** (`1,536g/arm` sched.) | 62.11% → 66.60% → 63.28% | 41.2%–44.7% | *0/1,536 played (paused at 2.1h)* | 10.7%–15.2% | *0/1,536 played (paused at 2.1h)* |
-| **6h** (`1,024g/arm` sched.) | **68.55%** `[65.92, 71.19]` | 43.65% | *0/1,024 played (paused at 2.1h)* | 13.67% | *0/1,024 played (paused at 2.1h)* |
+| **3h–5h** (`1,536g/arm` sched.) | 62.11% → 66.60% → 63.28% | 41.2%–44.7% | *0/1,536 played (ended at 2.1h)* | 10.7%–15.2% | *0/1,536 played (ended at 2.1h)* |
+| **6h** (`1,024g/arm` sched.) | **68.55%** `[65.92, 71.19]` | 43.65% | *0/1,024 played (ended at 2.1h)* | 13.67% | *0/1,024 played (ended at 2.1h)* |
 
 ### 2.2 Direct Head-to-Head at `2h` (128 Paired Deals, 512 Games per Pairing)
 
@@ -41,7 +41,7 @@ Both training seeds agree in sign across all three pairings:
 | `exit-pure` vs. `pure-rl` | 9.77% | **24.22%** `[21.09, 27.54]` (**+14.5 pp**) | `s81001`: **21.88%** `[17.58, 26.17]` · `s81002`: **26.56%** `[22.27, 30.86]` |
 | `exit-hybrid` vs. `exit-pure` | 80.08% | **69.92%** `[66.41, 73.24]` | `s81001`: **63.67%** `[58.59, 68.75]` · `s81002`: **76.17%** `[72.27, 80.09]` |
 
-*(At `4h` and `6h`, `0 / 512` and `0 / 1,024` H2H games per pairing have been played yet because Stage 3 paused at `~2.1h`.)*
+The four- and six-hour pairings were never played.
 
 ### 2.3 Training Throughput and Numerical Guards Through `~2.1h`
 
@@ -89,26 +89,22 @@ Evaluated on identical multi-action `anchor-u400` states (`s81001`: `2,387` deci
 ### 3.3 What the Training Logs Suggest
 
 1. **Unsearched decisions held up best in the hybrid.** Self-KL anchors make those decisions part of the policy loss. Removing uniform smoothing from the search targets and the `tau` term from anchor rows removes two pressures toward higher entropy. At two hours the hybrid still picked the anchor's top action on 99.2% of uncontested states in both seeds, with 0.962–0.973 mean probability on that action. Pure ExIt agreed 96.8–97.2% of the time, and its probability fell to 0.847–0.876 as entropy increased from hour one to hour two.
-2. **Pure ExIt's critic still drifted.** We expected terminal-outcome targets to keep correlation with the anchor critic near `pure-rl`. At two hours, `r(anchor)` was 0.664–0.715 for `exit-pure` and 0.981 for `pure-rl`. Limited outcome data is a plausible contributor. Pure ExIt saw 2,693–3,662 games per seed by the pause, versus about 90,000 for `pure-rl` by two hours. The critic supplies the search leaf value. Pure ExIt's override split-half agreement fell from 73.8% to 48.6%, and its share of uncontested decisions fell to 27–31%. As more decisions qualified for search, the first seed had only 8,352 anchor rows for 10,610 searched roots in its last generation. These trends suggest a feedback loop worth testing. The correlation measures drift from the anchor, and critic accuracy against game outcomes remains open.
-3. **The hybrid gained strength slowly.** Its point estimate versus `native-v4` rose from 46.29% at the anchor to 48.63% at two hours. It finished 18–20 RL updates and the same number of ExIt updates per seed by the pause. Pure RL finished 346–359 updates per seed by two hours. That gap in experience is a plausible reason for the hybrid's head-to-head deficit. The experiment matches active time and leaves learning per game unresolved.
+2. **Pure ExIt's critic still drifted.** We expected terminal-outcome targets to keep correlation with the anchor critic near `pure-rl`. At two hours, `r(anchor)` was 0.664–0.715 for `exit-pure` and 0.981 for `pure-rl`. Limited outcome data is a plausible contributor. Pure ExIt saw 2,693–3,662 games per seed before training stopped, versus about 90,000 for `pure-rl` by two hours. The critic supplies the search leaf value. Pure ExIt's override split-half agreement fell from 73.8% to 48.6%, and its share of uncontested decisions fell to 27–31%. As more decisions qualified for search, the first seed had only 8,352 anchor rows for 10,610 searched roots in its last generation. These trends suggest a feedback loop worth testing. The correlation measures drift from the anchor, and critic accuracy against game outcomes remains open.
+3. **The hybrid gained strength slowly.** Its point estimate versus `native-v4` rose from 46.29% at the anchor to 48.63% at two hours. It finished 18–20 RL updates and the same number of ExIt updates per seed before training stopped. Pure RL finished 346–359 updates per seed by two hours. That gap in experience is a plausible reason for the hybrid's head-to-head deficit. The experiment matches active time and leaves learning per game unresolved.
 
 ### 3.4 Strongest Confounds & Limits
 
-1. **Incomplete `6h` horizon (primary limit):** Stage 3 paused at `2.09–2.13h / 6.0h`. On `s81002`, `exit-hybrid` is already `47.27% [41.80, 52.34]` H2H vs. `pure-rl` at `2h`; whether `exit-hybrid` narrows or closes the gap over `2h → 6h` remains open until the queued runs finish.
+1. **Incomplete horizon.** The four forks ended at 2.09–2.13 active hours. We cannot tell whether the hybrid would have narrowed the gap by six hours.
 2. **Combined changes since `small_exit`.** The repaired end-of-turn horizon and three distillation changes all shipped together. The two-hour scores versus `native-v4` improved by 10.93 and 15.04 percentage points for the hybrid and pure arms, respectively. Separate contributions to strength and decision retention are unresolved.
 3. **Two training seeds.** The hybrid scored 41.02% and 47.27% head-to-head against `pure-rl`, a 6.25 percentage-point gap. The confidence intervals resample deals within this cohort. Evidence across training seeds comes from the two independent forks.
 4. **Interim local scoring & shared host packing:** `1h/2h` numbers come from scratch local M4 Max MLX `bf16` scoring (zero failed games, same `0..63` deals) rather than persisted R2 `etude eval` tournaments, and Stage 3 ran `6–7`-wide on Colab G4 vs. `6`-wide for saved `pure-rl` (`~1.01–1.05` vs. `1.08–1.09` wall/active ratio).
 
 ## 4. Recommendation & What Would Make Us Revisit
 
-Keep the three tested `search_exit` defaults on this branch. The repaired arms retained basic gameplay better through the interim checkpoints, particularly the hybrid's choices on uncontested states. Keep `pure-rl` for Scene training on current evidence. It led both arms on both seeds at two hours and gathered about 90,000 games per seed, compared with 2,693–5,487 per ExIt run by the pause.
+Keep the three tested `search_exit` defaults. The repaired arms retained basic gameplay better through the interim checkpoints, particularly the hybrid's choices on uncontested states. Keep `pure-rl` for Scene training on current evidence. It led both arms on both seeds at two hours and gathered about 90,000 games per seed, compared with 2,693–5,487 per ExIt run before training stopped.
 
-On December 12, Jack Heart directed the campaign to pause after Colab exhausted its paid compute units.
+The u400 study is closed. Pure RL was still gaining strength rapidly from this starting point. The next comparison should start from the mature `w256l12-p6@u1500-ema` checkpoint and test whether search adds value as pure RL plateaus. That question needs a separate experiment.
 
-> Do NOT rent RunPod or relaunch training right now — park cleanly at after-experiment-review with the interim status so we can resume from the saved R2 checkpoints once the second Colab account is wired up.
-
-- Revisit the training-loop decision when the original four runs reach six active hours and the official held-out games are scored. Once the second Colab account is available and continuation is authorized, check the existing run IDs. The jobs are already queued and may resume when capacity returns.
-- If `exit-hybrid` still trails at six hours, test it from the saved mature `u1402`/`u1446` pure-RL checkpoints or evaluate more RL updates per ExIt generation.
 - Revisit `exit-pure` when a critic change can be tested against outcomes with more games or explicit critic regularization.
 
 <details>
@@ -139,18 +135,9 @@ The replication used `192/1024`. It gave the highest label throughput and reprod
   - `s81001-u400-exit-hybrid@81001` (`72374487a58c444bb65b4179dfbe1d5b`): `u36` logged (`37` server updates), `7,660.2 s` (`2.13h` active), `1h` (`u19`, `3,736.3 s`) &amp; `2h` (`u33`, `7,211.6 s`) raw checkpoints + resume state saved in R2, `~3.25 CU (~$0.32)` settled, `2/12` attempts.
   - `s81002-u400-exit-pure@81002` (`3f7df50475fa4cbbacf3518663d19e6e`): `u14` logged (`15` server updates), `7,683.5 s` (`2.13h` active), `1h` (`u8`, `3,938.7 s`) &amp; `2h` (`u14`, `7,683.5 s`) raw checkpoints + resume state saved in R2, `~3.15 CU (~$0.32)` settled, `2/12` attempts.
   - `s81002-u400-exit-hybrid@81002` (`50be104f781046878e9c91d62f13dcf1`): `u40` logged (`41` server updates), `7,524.8 s` (`2.09h` active), `1h` (`u17`, `3,662.3 s`) &amp; `2h` (`u39`, `7,520.3 s`) raw checkpoints + resume state saved in R2, `~3.14 CU (~$0.31)` settled, `2/12` attempts.
-- **2026-12-12 20:32 UTC:** Colab exhausted paid compute units (`Colab account has no paid compute units remaining`), terminating `colab-g4-s8-e3b5f703af8e`. Zero active rentals (`etude machines`); all 4 Stage 3 runs remain safely queued (`~$1.59` settled across all 5 runs; `~$7.51` of `$10.00` committed including `$5.92` in-flight reservations).
+- **2026-12-12 20:32 UTC:** Colab exhausted paid compute units (`Colab account has no paid compute units remaining`), terminating `colab-g4-s8-e3b5f703af8e`. Zero active rentals (`etude machines`); all four Stage 3 runs returned to the queue (`~$1.59` settled across all 5 runs; `~$7.51` of `$10.00` committed including `$5.92` in-flight reservations).
 - **2026-12-12 20:54–21:02 UTC:** Completed local M4 Max MLX interim diagnostics (`$0.00`, zero R2 writes): 16-game/seed uncontested-state retention &amp; critic audit (`46 s`, `1.16 GiB` RSS) plus `1h`/`2h` held-out TLA scoring (`3,584` replay-verified games, `0` failures, `301 s`, `0.84 GiB` peak RSS).
 - **2026-12-12 21:25 UTC:** The hosted run list still showed all four original jobs queued for `colab-g4-s8` with no paid compute units available, each at two of 12 attempts.
-
-### Resume &amp; Official Evaluation Commands
-
-After authorized continuation, check the existing queue and verify all four runs reached six active hours. Recover the run source at `4274f58848ed` and verify the evaluation environment there before scoring. Run the official evaluation on M4 Max MLX with one worker, then build the report from the scoring revision.
-
-```sh
-ETUDE_EVAL_WORKERS=1 ETUDE_EVAL_DEVICE=mlx OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-  doppler run -p loopflow -c prd -- uv run --no-sync python -m etude eval experiments/small_exit_v2.py --source r2://manabot/jobs
-doppler run -p loopflow -c prd -- uv run --no-sync python -m etude report experiments/small_exit_v2.py --source r2://manabot/jobs --open
-```
+- **2026-12-12:** Etude confirmed cancellation of all four queued u400 runs. The remaining reservations cleared, leaving about $1.59 committed against the $10 cap.
 
 </details>

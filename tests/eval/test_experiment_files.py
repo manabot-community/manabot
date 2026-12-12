@@ -2549,7 +2549,12 @@ def test_declared_eval_callbacks_and_seatings_are_canonical(tmp_path: Path) -> N
                         assert json.loads(json.dumps(seating.config)) == seating.config
 
 
-def test_small_exit_v2_declares_fixed_exit_only_and_reuses_saved_controls() -> None:
+def test_small_exit_v2_declares_fixed_exit_only_and_reuses_saved_controls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.training.test_tla_trophy_recipe import fixture_pools
+
+    monkeypatch.setattr(small_exit_v2.tla_trophy, "playable", fixture_pools)
     file = EXPERIMENTS / "small_exit_v2.py"
     (probe,) = read_training_jobs(file, ("--stage", "probe"))
     assert probe.job.name == "throughput-probe-colab-g4"
