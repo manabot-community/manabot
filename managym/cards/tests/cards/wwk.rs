@@ -753,3 +753,45 @@ fn thada_adel_searches_the_damaged_players_library_for_an_artifact() {
     s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
     assert!(crate::support::play::castable_with_pool(&mut s, "1", ring), "may play the exiled artifact this turn");
 }
+
+/// Thada Adel's search happens even with no artifact to find, and a card
+/// that goes unplayed stays exiled when the turn ends.
+#[test]
+fn thada_adel_searches_without_an_artifact_and_unplayed_cards_stay_exiled() {
+    use crate::support::{game::pin_library_top, inspect::zone_of};
+    let searched = |s: &crate::support::game::Scenario| {
+        s.game().state.events.iter().any(|e| {
+            matches!(
+                e,
+                managym::flow::event::GameEvent::LibrarySearched { player } if *player == PlayerId(0)
+            )
+        })
+    };
+    for artifact in [false, true] {
+        let mut s = five_color_setup(&["Thada Adel, Acquisitor", "Sol Ring", "Island"]);
+        let thada = s.force_permanent_on_battlefield(0, "Thada Adel, Acquisitor");
+        crate::support::game::clear_summoning_sickness(&mut s, thada);
+        s.force_permanent_on_battlefield(1, "Island");
+        let top = pin_library_top(&mut s, 1, &[if artifact { "Sol Ring" } else { "Island" }])[0];
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        crate::support::play::attack_with(&mut s, thada);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
+        for _ in 0..6 {
+            if searched(&s) || s.action_space().actions.iter().any(|a| matches!(a, Action::SelectCard { .. })) {
+                break;
+            }
+            s.pass_priority();
+        }
+        if artifact {
+            select_card(&mut s, top);
+        }
+        settle(&mut s);
+        assert!(searched(&s), "the search happens even with no artifact");
+        if artifact {
+            s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Exile), "unplayed card stays exiled");
+        } else {
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+        }
+    }
+}
