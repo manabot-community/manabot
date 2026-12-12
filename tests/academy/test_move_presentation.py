@@ -4,10 +4,12 @@ as the public objects they became, so the table can tell and point at every move
 from pathlib import Path
 from typing import Any
 
+from test_presentation import _command
 from test_recording_narration import play_passing
 
 from managym.academy import server
 from managym.academy.server import CURATED_PACK
+from managym.enums import StepEnum
 
 CONFIG: dict[str, Any] = {
     # The person never plays a land, so their hand passes seven and they
@@ -119,3 +121,134 @@ def test_the_opponent_s_reveals_are_told_and_named_in_the_log(
     assert reveals and all(kind["player"] == 1 - human for kind in reveals)
     named = {card for kind in reveals for card in kind["cards"]}
     assert named
+
+
+def test_batch_trigger_follows_the_coalesced_mill_line(tmp_path: Path) -> None:
+    game = server.GameSession(tmp_path)
+    game.new_game(
+        {
+            **CONFIG,
+            "hero_deck": {
+                "Gray Ogre": 20,
+                "Swamp": 2,
+                "Robot Domination": 1,
+                "Undead Butler": 1,
+            },
+            "villain_deck": {"Island": 20},
+            "villain_type": "passive",
+            "mana_payment": "auto",
+            "seed": 7,
+        }
+    )
+    assert _command(game, "Keep hand", "keep")["status"] == "accepted"
+    assert game.env is not None
+    seat = game.human_seat
+    game.env.scenario_clear_hand(seat)
+    game.env.scenario_force_battlefield(seat, "Robot Domination", ready=True)
+    for _ in range(2):
+        game.env.scenario_force_battlefield(seat, "Swamp", ready=True)
+    game.env.scenario_force_card_in_hand(seat, "Undead Butler")
+    game.obs = game.env.scenario_refresh()
+    game.published_prompt = None
+    for index in range(8):
+        if int(game.obs.turn.step) == StepEnum.PRECOMBAT_MAIN_STEP:
+            break
+        assert (
+            _command(game, "Pass priority", f"main-pass-{index}")["status"]
+            == "accepted"
+        )
+    assert _command(game, "Cast Undead Butler", "cast")["status"] == "accepted"
+
+    def robot_triggers() -> list[dict[str, Any]]:
+        return [
+            event
+            for event in game.presentation_events
+            if event["kind"]["kind"] == "triggered"
+            and "Robot Domination" in event["labels"]["stacks"].values()
+        ]
+
+    play_passing(game, 10, stop_when=lambda: bool(robot_triggers()))
+
+    events = game.presentation_events
+    (mill,) = [event for event in events if event["kind"]["kind"] == "milled"]
+    assert mill["kind"]["player"] == seat
+    assert len(mill["kind"]["objects"]) == 3
+    (trigger,) = robot_triggers()
+    assert trigger["cause"] == mill["seq"]
+
+
+def test_reveal_and_put_names_the_reveal_on_its_ability(tmp_path: Path) -> None:
+    game = server.GameSession(tmp_path)
+    game.new_game(
+        {
+            **CONFIG,
+            "hero_deck": {
+                "Mountain": 20,
+                "Swamp": 1,
+                "Lightning Bolt": 1,
+                "Dark Ritual": 1,
+                "Consuming Aberration": 1,
+            },
+            "villain_deck": {"Island": 20, "Gray Ogre": 1},
+            "villain_type": "passive",
+            "mana_payment": "auto",
+            "seed": 7,
+        }
+    )
+    assert _command(game, "Keep hand", "keep")["status"] == "accepted"
+    assert game.env is not None
+    hero = game.human_seat
+    opponent = 1 - hero
+    game.env.scenario_clear_hand(hero)
+    game.env.scenario_force_card_in_hand(hero, "Lightning Bolt")
+    game.env.scenario_force_card_in_hand(hero, "Dark Ritual")
+    game.env.scenario_force_battlefield(hero, "Mountain", ready=True)
+    game.env.scenario_force_battlefield(hero, "Swamp", ready=True)
+    game.env.scenario_force_battlefield(opponent, "Gray Ogre", ready=True)
+    game.obs = game.env.scenario_refresh()
+    game.published_prompt = None
+    assert _command(game, "Cast Lightning Bolt", "cast-bolt")["status"] == "accepted"
+    assert _command(game, "Target Gray Ogre", "target-ogre")["status"] == "accepted"
+    play_passing(
+        game,
+        5,
+        stop_when=lambda: any(
+            event["kind"]["kind"] == "died" for event in game.presentation_events
+        ),
+    )
+
+    game.env.scenario_force_battlefield(hero, "Consuming Aberration", ready=True)
+    game.obs = game.env.scenario_refresh()
+    game.published_prompt = None
+    assert _command(game, "Cast Dark Ritual", "cast-ritual")["status"] == "accepted"
+    # The earlier passing Commands may already have used play_passing's IDs.
+    for index in range(8):
+        if any(
+            event["kind"]["kind"] == "revealed" for event in game.presentation_events
+        ):
+            break
+        assert (
+            _command(game, "Pass priority", f"ritual-pass-{index}")["status"]
+            == "accepted"
+        )
+
+    events = {event["seq"]: event for event in game.presentation_events}
+    assert all(event["kind"]["kind"] != "milled" for event in events.values())
+    (reveal,) = [
+        event for event in events.values() if event["kind"]["kind"] == "revealed"
+    ]
+    assert reveal["kind"] == {
+        "kind": "revealed",
+        "player": opponent,
+        "cards": ["Island"],
+    }
+    resolution = events[reveal["cause"]]
+    assert resolution["kind"]["kind"] == "ability_resolved"
+    assert resolution["labels"]["stacks"][str(resolution["kind"]["stack"])] == (
+        "Consuming Aberration"
+    )
+    projection = game.current_message()["recovery"]["frame"]["projection"]
+    assert {card["name"] for card in projection["opponent"]["graveyard"]} == {
+        "Gray Ogre",
+        "Island",
+    }
