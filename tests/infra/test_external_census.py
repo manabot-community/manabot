@@ -37,7 +37,7 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
     def pin(upstream, suites, files):
         repo = tmp_path / f"{upstream.engine}-source"
         for file, text in files.items():
-            write(repo / upstream.directory / file, text)
+            write(repo / file, text)
         git = external_census.git
         git(repo, "init", "-q")
         git(repo, "add", ".")
@@ -81,28 +81,49 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
     }
     forge_file = "game/RuleTest.java"
     xmage_file = "cards/ReverseFaceTest.java"
+    sibling = "forge-game/src/test/java/ManaCostBeingPaidTest.java"
+    xmage_dir = external_census.XMAGE.directory
+    forge_dir = external_census.FORGE.directory
     xmage = pin(
         external_census.XMAGE,
         (),
         {
-            xmage_file: "@Test public void checksBackFace() {}",
-            "cards/OtherSpellTest.java": "@Test public void checksCompanionSpell() {}",
+            f"{xmage_dir}/{xmage_file}": "@Test public void checksBackFace() {}",
+            f"{xmage_dir}/cards/OtherSpellTest.java": "@Test public void checksCompanionSpell() {}",
         },
     )
     forge = pin(
         external_census.FORGE,
         (forge_file,),
-        {forge_file: "@Test public void checksRule() {}"},
+        {
+            f"{forge_dir}/{forge_file}": "@Test public void checksRule() {}",
+            sibling: "@Test public void testPayManaViaConvoke() {}",
+        },
     )
     monkeypatch.setattr(external_census, "XMAGE", xmage)
     monkeypatch.setattr(external_census, "FORGE", forge)
     ledger = tmp_path / external_census.LEDGER
-    write(ledger, "")
+    cr = tmp_path / external_census.CR_LEDGER
+    example = {"rule": "106.7", "n": 1, "status": "needs", "needs": ["absent"]}
+    write(cr, json.dumps(example) + "\n")
+    write(
+        ledger,
+        json.dumps(
+            {
+                "engine": "forge",
+                "source_file": sibling,
+                "source_test": "testPayManaViaConvoke",
+                "status": "tested",
+            }
+        )
+        + "\n",
+    )
 
     assert not external_census.check(tmp_path)
     output = capsys.readouterr().out
     assert "catalog: 1 non-basic cards" in output
     assert "whole-file scope: 2 files, 2 tests" in output
+    assert "stale ledger rows: 0" in output
     assert "missing ledger rows: 2" in output
     assert "checksBackFace" in output
     assert "checksRule" in output
@@ -128,6 +149,27 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
     output = capsys.readouterr().out
     assert "missing ledger rows: 0" in output
     assert "stale ledger rows: 0" in output
+
+    cache = tmp_path / ".cache/external/forge"
+    git = external_census.git
+    git(cache, "sparse-checkout", "set", forge_dir, "other")
+    assert not (cache / sibling).exists()
+    assert external_census.check(tmp_path)
+    assert "other" in git(cache, "sparse-checkout", "list").splitlines()
+    assert "whole-file scope: 2 files, 2 tests" in capsys.readouterr().out
+
+    original = cr.read_text()
+    cr.write_text(json.dumps(dict(example, needs=["absent", "reverse-face"])))
+    assert not external_census.check(tmp_path)
+    output = capsys.readouterr().out
+    assert "whole-file ledger rows: 1 needs, 1 out-of-scope" in output
+    assert "missing ledger rows: 0" in output
+    assert "stale ledger rows: 1" in output
+    assert "106.7 #1: needs reverse-face, now a catalog card" in output
+    cr.write_text(original + "{")
+    with pytest.raises(ValueError, match=r"cr_examples\.jsonl:2: "):
+        external_census.check(tmp_path)
+    cr.write_text(original)
 
     rows = ledger.read_text()
     for row in [
@@ -156,5 +198,12 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
 
     with ledger.open("a") as entries:
         entries.write('{"engine":\n')
-    with pytest.raises(ValueError, match=r"external_scenarios\.jsonl:3: "):
+    with pytest.raises(ValueError, match=r"external_scenarios\.jsonl:4: "):
+        external_census.check(tmp_path)
+
+    ledger.write_text(rows)
+    write(cache / sibling, "// modified")
+    with pytest.raises(
+        ValueError, match="modified test sources; delete it to fetch again"
+    ):
         external_census.check(tmp_path)

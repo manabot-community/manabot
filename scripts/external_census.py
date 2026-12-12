@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import re
@@ -19,6 +20,7 @@ else:
 
 
 LEDGER = Path("managym/tests/fixtures/external_scenarios.jsonl")
+CR_LEDGER = LEDGER.with_name("cr_examples.jsonl")
 BASICS = {"plains", "island", "swamp", "mountain", "forest"}
 
 # Files selected for their rules interactions, independent of the test class name.
@@ -67,6 +69,11 @@ class Upstream:
     pin: str
     directory: str
     suites: tuple[str, ...]
+    extra_paths: tuple[str, ...] = ()
+
+    @property
+    def checkout_paths(self) -> tuple[str, ...]:
+        return (self.directory, *self.extra_paths)
 
 
 XMAGE = Upstream(
@@ -82,6 +89,7 @@ FORGE = Upstream(
     "068513f95dba4820cd02d9c7c96581559f364fda",
     "forge-gui-desktop/src/test/java/forge",
     FORGE_SUITES,
+    ("forge-game",),
 )
 
 
@@ -118,7 +126,7 @@ def checkout(cache: Path, upstream: Upstream) -> Path:
             staging.mkdir()
             git(staging, "init", "-q")
             git(staging, "remote", "add", "origin", upstream.url)
-            git(staging, "sparse-checkout", "set", upstream.directory)
+            git(staging, "sparse-checkout", "set", *upstream.checkout_paths)
             git(
                 staging,
                 "fetch",
@@ -139,9 +147,18 @@ def checkout(cache: Path, upstream: Upstream) -> Path:
     if git(path, "rev-parse", "HEAD") != upstream.pin:
         raise ValueError(f"{path} must be at {upstream.pin}; delete it to fetch again")
     if git(
-        path, "status", "--porcelain", "--untracked-files=no", "--", upstream.directory
+        path,
+        "status",
+        "--porcelain",
+        "--untracked-files=no",
+        "--",
+        *upstream.checkout_paths,
     ):
         raise ValueError(f"{path} has modified test sources; delete it to fetch again")
+    configured = git(path, "sparse-checkout", "list").splitlines()
+    missing = [entry for entry in upstream.checkout_paths if entry not in configured]
+    if missing:
+        git(path, "sparse-checkout", "add", *missing)
     return path
 
 
@@ -162,20 +179,42 @@ def java_tests(source: str, path: str) -> list[str]:
     return tests
 
 
+@dataclass
+class Checkout:
+    root: Path
+    methods: dict[str, set[str]] = field(default_factory=dict)
+
+    def tests(self, path: str) -> set[str]:
+        if path not in self.methods:
+            source = self.root / path
+            self.methods[path] = (
+                set(java_tests(source.read_text(encoding="utf-8"), path))
+                if source.is_file()
+                else set()
+            )
+        return self.methods[path]
+
+
 def census(
     root: Path, faces: dict[str, str]
-) -> tuple[set[SourceTest], dict[str, str], dict[str, Path]]:
+) -> tuple[set[SourceTest], dict[str, str], dict[str, Checkout]]:
     tests = set()
     subjects = {}
     checkouts = {}
     for upstream in (XMAGE, FORGE):
-        local = checkouts[upstream.engine] = checkout(
-            root / ".cache/external", upstream
+        local = checkouts[upstream.engine] = Checkout(
+            checkout(root / ".cache/external", upstream)
         )
         files = {f"{upstream.directory}/{path}" for path in upstream.suites}
         if upstream == XMAGE:
             paths = git(
-                local, "ls-tree", "-r", "--name-only", "HEAD", "--", upstream.directory
+                local.root,
+                "ls-tree",
+                "-r",
+                "--name-only",
+                "HEAD",
+                "--",
+                upstream.directory,
             )
             for path in paths.splitlines():
                 stem = Path(path).stem
@@ -185,22 +224,26 @@ def census(
                     files.add(path)
                     subjects[path] = owner
         for path in sorted(files):
-            methods = java_tests((local / path).read_text(encoding="utf-8"), path)
+            methods = local.tests(path)
             if not methods:
                 raise ValueError(f"{path}: no @Test methods in a covered file")
             tests.update((upstream.engine, path, method) for method in methods)
     return tests, subjects, checkouts
 
 
-def pinned_tests(local: Path, path: str, cache: dict[str, set[str]]) -> set[str]:
-    if path not in cache:
-        source = local / path
-        cache[path] = (
-            set(java_tests(source.read_text(encoding="utf-8"), path))
-            if source.is_file()
-            else set()
-        )
-    return cache[path]
+def ledger_rows(path: Path) -> Iterator[dict]:
+    with path.open(encoding="utf-8") as lines:
+        for number, line in enumerate(lines, 1):
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"{path}:{number}: {error}") from error
+
+
+def stale_needs(row: dict, label: str, faces: dict[str, str]) -> Iterator[str]:
+    for slug in row.get("needs", ()):
+        if name_key(slug) in faces:
+            yield f"{label}: needs {slug}, now a catalog card"
 
 
 def check(root: Path) -> bool:
@@ -209,27 +252,18 @@ def check(root: Path) -> bool:
     tests, subjects, checkouts = census(root, faces)
     rows = {}
     stale = []
-    sources: dict[str, set[str]] = {}
-    lines = (root / LEDGER).read_text(encoding="utf-8").splitlines()
-    for number, line in enumerate(lines, 1):
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError as error:
-            raise ValueError(f"{LEDGER}:{number}: {error}") from error
+    for row in ledger_rows(root / LEDGER):
         key = (row["engine"], row["source_file"], row["source_test"])
         if key in rows:
             raise ValueError(f"Duplicate ledger row: {' '.join(key)}")
         rows[key] = row["status"]
         engine, path, method = key
-        if engine in checkouts and method not in pinned_tests(
-            checkouts[engine], path, sources
-        ):
-            stale.append(f"{' '.join(key)}: no such test at the pin")
-        stale.extend(
-            f"{' '.join(key)}: needs {slug}, now a catalog card"
-            for slug in row.get("needs", ())
-            if name_key(slug) in faces
-        )
+        label = " ".join(key)
+        if engine in checkouts and method not in checkouts[engine].tests(path):
+            stale.append(f"{label}: no such test at the pin")
+        stale.extend(stale_needs(row, label, faces))
+    for row in ledger_rows(root / CR_LEDGER):
+        stale.extend(stale_needs(row, f"{row['rule']} #{row['n']}", faces))
 
     files = {(engine, path) for engine, path, _ in tests}
     counts = Counter(engine for engine, _, _ in tests)
