@@ -454,7 +454,14 @@ test("Painter's Servant paints the battlefield until it dies", async ({ page }) 
   await offer("Target Painter's Servant").click();
   const boltOnStack = stack('Lightning Bolt');
   await expect(boltOnStack.getByTestId('stack-targets')).toContainText("Painter's Servant");
-  await expect(boltOnStack.getByTestId('stack-provenance')).toHaveText("colors Blue/Red from Painter's Servant");
+  const provenance = boltOnStack.getByTestId('stack-provenance');
+  await expect(provenance).toHaveText("colors Blue/Red from Painter's Servant");
+  await expect.poll(() => provenance.evaluate(tag => {
+    const entry = tag.closest('button')!;
+    const name = entry.querySelector('.entry-name')!;
+    return name.clientWidth > 0 && tag.scrollWidth <= tag.clientWidth
+      && tag.getBoundingClientRect().right <= entry.getBoundingClientRect().right;
+  })).toBe(true);
   await boltOnStack.hover();
   await expect(inspect).toContainText("Colors: Blue, Red from Painter's Servant");
   await expect(primary).toContainText('Pass priority');
