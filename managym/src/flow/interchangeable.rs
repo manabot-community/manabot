@@ -1984,10 +1984,14 @@ impl<'a> ReferenceCensus<'a> {
             },
             Decision::ChoosePaymentX { .. }
             | Decision::SearchNamed { .. }
-            | Decision::DistributeCounters { .. }
             | Decision::DiscardFromRevealedHand { .. }
             | Decision::ChooseOption { .. }
             | Decision::Learn { .. } => {}
+            Decision::DistributeCounters { recipients, .. } => {
+                for &object in recipients {
+                    self.mark_object(object);
+                }
+            }
             Decision::Discard { selected, .. } => {
                 for &object in selected {
                     self.mark_object(object);

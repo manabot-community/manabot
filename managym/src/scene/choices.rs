@@ -1519,12 +1519,21 @@ impl<'game> Projection<'game> {
                     );
                 }
                 Decision::DistributeCounters {
-                    kind, remaining, ..
+                    kind,
+                    remaining,
+                    allocations,
+                    ..
                 } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::AddCounters);
                     self.ask_text = program(kind)?;
                     self.remaining = Some(*remaining as i32);
+                    for &(object, amount) in allocations {
+                        let card = self.card(object)?;
+                        for _ in 0..amount {
+                            self.context.push((answer(AnswerLabel::Selected), card));
+                        }
+                    }
                     return self.select_cards(actions, program(&(kind, 1))?, None);
                 }
                 Decision::ExileLinked {

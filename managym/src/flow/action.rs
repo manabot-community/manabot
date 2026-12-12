@@ -687,7 +687,7 @@ impl Game {
                                 .map_or("unknown zone".to_string(), |zone| format!("{zone:?}"))
                         )),
                         Decision::DistributeCounters { kind, .. } => Some(format!(
-                            "Put a {} counter on {}",
+                            "Assign a {} counter to {}",
                             counter_description(*kind),
                             self.state[*object_id].name
                         )),

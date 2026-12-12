@@ -2643,10 +2643,21 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             }
         }
         Decision::DistributeCounters {
-            kind, remaining, ..
-        } => out.field_with_note("counters remaining", &(kind, remaining), || {
-            counted_counters(*kind, *remaining as i64)
-        }),
+            kind,
+            remaining,
+            allocations,
+            ..
+        } => {
+            out.field_with_note("counters remaining", &(kind, remaining), || {
+                counted_counters(*kind, *remaining as i64)
+            });
+            for &(object, amount) in allocations {
+                out.object("counter recipient", object);
+                out.field_with_note("selected so far", &(kind, amount), || {
+                    format!("assigned {}", counted_counters(*kind, i64::from(amount)))
+                });
+            }
+        }
         Decision::SearchNamed {
             owner,
             name,

@@ -1290,7 +1290,7 @@ impl Game {
                 ),
                 Decision::DistributeCounters { .. } => (
                     "distribute_counters",
-                    "Place the next counter on a tapped creature an opponent controls; each placement is one choice.",
+                    "Assign the next counter. All counters are placed together after the last choice.",
                 ),
                 Decision::Retarget { object, chosen, .. } => {
                     let keep = space.actions.iter().any(|action| {
