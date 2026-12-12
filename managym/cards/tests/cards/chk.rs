@@ -683,6 +683,7 @@ fn cr_702_36b_fear_allows_only_artifact_or_black_blockers() {
         if let Some(modification) = modification {
             until_end_of_turn(&mut s, b, modification);
         }
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         attack_with(&mut s, attacker);
         s.advance_to_active_step(0, StepKind::DeclareBlockers);
         assert_eq!(
@@ -709,11 +710,13 @@ fn shizo_grants_fear_to_a_legendary_creature_only() {
     clear_summoning_sickness(&mut s, thada);
     s.force_permanent_on_battlefield(1, "Bear Cub");
     s.set_player_mana_pool(0, "B");
-    activate(&mut s, shizo, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, shizo, 0);
     assert!(!s.choose_target(Target::Permanent(ogre)), "not legendary");
     assert!(s.choose_target(Target::Permanent(thada)));
-    settle(&mut s);
+    resolve_top(&mut s);
     assert!(s.game().characteristics(thada).keywords.has(Keyword::Fear));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, thada);
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
     assert!(!block_offered(&s), "a green blocker can't block fear");
