@@ -1333,6 +1333,8 @@ class PresentationLabels(ProtocolModel):
     stacks: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     object_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     stack_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    object_face_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    stack_face_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
 
 class PresentationEvent(ProtocolModel):

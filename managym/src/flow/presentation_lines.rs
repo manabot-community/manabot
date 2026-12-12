@@ -2,6 +2,8 @@
 //! visibility they had when it happened. Only the labels used by one line leave
 //! this projection. Later positions (even in the same step) cannot add a name.
 
+use std::collections::BTreeMap;
+
 use crate::{
     cards::content_pack::default_content_pack,
     experience::{
@@ -24,25 +26,38 @@ fn seat(player: PlayerId) -> Seat {
     Seat(player.0 as u8)
 }
 
+#[derive(Clone, Copy)]
+enum LabelKey<'a> {
+    Printed(&'a str),
+    FaceOnly(&'a str),
+}
+
+fn set_key(
+    id: &str,
+    key: Option<LabelKey<'_>>,
+    printed: &mut BTreeMap<String, String>,
+    faces: &mut BTreeMap<String, String>,
+) {
+    printed.remove(id);
+    faces.remove(id);
+    match key {
+        Some(LabelKey::Printed(key)) => printed.insert(id.to_owned(), key.to_owned()),
+        Some(LabelKey::FaceOnly(key)) => faces.insert(id.to_owned(), key.to_owned()),
+        None => None,
+    };
+}
+
 impl PresentationLabels {
     fn object(&mut self, game: &Game, id: ObjectRenderId, object: ObjectId) {
         let id = format!("{}:{}", id.entity, id.incarnation);
         let (name, key) = game.object_label(object);
-        if let Some(key) = key {
-            self.object_keys.insert(id.clone(), key.to_owned());
-        } else {
-            self.object_keys.remove(&id);
-        }
+        set_key(&id, key, &mut self.object_keys, &mut self.object_face_keys);
         self.objects.insert(id, name);
     }
 
-    fn stack(&mut self, id: StackRenderId, name: String, key: Option<&str>) {
+    fn stack(&mut self, id: StackRenderId, name: String, key: Option<LabelKey<'_>>) {
         let id = id.0.to_string();
-        if let Some(key) = key {
-            self.stack_keys.insert(id.clone(), key.to_owned());
-        } else {
-            self.stack_keys.remove(&id);
-        }
+        set_key(&id, key, &mut self.stack_keys, &mut self.stack_face_keys);
         self.stacks.insert(id, name);
     }
 
@@ -56,7 +71,7 @@ impl PresentationLabels {
 }
 
 impl Game {
-    fn object_label(&self, object: ObjectId) -> (String, Option<&'static str>) {
+    fn object_label(&self, object: ObjectId) -> (String, Option<LabelKey<'static>>) {
         let name = self.observed_object_name(object);
         let key = self.observed_definition(object).and_then(|definition| {
             let is_copy = if self.state.live(object).is_some() {
@@ -66,8 +81,13 @@ impl Game {
                     .and_then(|lki| lki.copiable.as_deref())
                     .is_some_and(|values| values.copy.is_some())
             };
-            (!definition.key.is_empty() && (!is_copy || name == definition.registry_name()))
-                .then_some(definition.key)
+            if definition.key.is_empty() {
+                None
+            } else if is_copy && name != definition.registry_name() {
+                Some(LabelKey::FaceOnly(definition.key))
+            } else {
+                Some(LabelKey::Printed(definition.key))
+            }
         });
         (name, key)
     }
@@ -136,11 +156,8 @@ impl Game {
             }
         }
         let stack = StackRenderId(self.object_event_ref(object)?.entity.0.into());
-        labels.stack(
-            stack,
-            self.observed_object_name(object),
-            self.observed_definition_key(object),
-        );
+        let (name, key) = self.object_label(object);
+        labels.stack(stack, name, key);
         Some(stack)
     }
 
@@ -203,7 +220,16 @@ impl Game {
     ) -> Vec<PresentationLine> {
         let id = stack.0.to_string();
         let name = source.stacks.get(&id);
-        let key = source.stack_keys.get(&id).map(String::as_str);
+        let key = source
+            .stack_keys
+            .get(&id)
+            .map(|key| LabelKey::Printed(key))
+            .or_else(|| {
+                source
+                    .stack_face_keys
+                    .get(&id)
+                    .map(|key| LabelKey::FaceOnly(key))
+            });
         targets
             .iter()
             .filter_map(|target| {

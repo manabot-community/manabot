@@ -1212,8 +1212,15 @@ fn permanent_presentation_keys_follow_the_shown_face_through_death() {
                 };
                 assert_eq!(name, shown_name);
                 assert_eq!(
-                    line.labels.object_keys.contains_key(label_id),
-                    setup_spell == "Clone",
+                    line.labels
+                        .object_face_keys
+                        .get(label_id)
+                        .map(String::as_str),
+                    (setup_spell == chameleon).then_some("lea.gray_ogre"),
+                );
+                assert_eq!(
+                    line.labels.object_keys.get(label_id).map(String::as_str),
+                    (setup_spell == "Clone").then_some("lea.gray_ogre"),
                     "{setup_spell} for {viewer:?}: {line:?}"
                 );
                 match line.kind {

@@ -1474,6 +1474,12 @@ pub struct PresentationLabels {
     /// The catalog definitions whose art and printed face the stack labels show.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stack_keys: BTreeMap<String, String>,
+    /// Copied faces for renamed objects whose art follows the displayed name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub object_face_keys: BTreeMap<String, String>,
+    /// Copied faces for renamed stack sources whose art follows the displayed name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stack_face_keys: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

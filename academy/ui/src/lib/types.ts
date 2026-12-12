@@ -936,7 +936,7 @@ export interface PresentationEvent {
   /** The earlier event on this track this one follows from; absent for a root. */
   cause?: number;
   rule?: PresentationRule;
-  labels?: Partial<Pick<PresentationLabels, 'objects' | 'stacks' | 'object_keys' | 'stack_keys'>>;
+  labels?: Partial<Omit<PresentationLabels, 'players'>>;
 }
 
 export interface FrameUpdate {
@@ -1189,6 +1189,8 @@ export interface Trace {
 export interface PresentationLabels {
   object_keys?: Record<string, string>;
   stack_keys?: Record<string, string>;
+  object_face_keys?: Record<string, string>;
+  stack_face_keys?: Record<string, string>;
   objects: Record<string, string>;
   players: Record<string, string>;
   stacks: Record<string, string>;

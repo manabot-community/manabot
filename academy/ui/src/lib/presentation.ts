@@ -25,18 +25,24 @@ export interface PresentationSequence {
   events: PresentationEvent[];
 }
 
+const labelKeys = {
+  objects: ['object_keys', 'object_face_keys'],
+  stacks: ['stack_keys', 'stack_face_keys'],
+} as const;
+
 export function mergePresentationLabels(
   ...sources: readonly PresentationLabels[]
 ): PresentationLabels {
   const merged: PresentationLabels = { objects: {}, players: {}, stacks: {} };
   for (const source of sources) {
     for (const table of ['objects', 'stacks'] as const) {
-      const keys = table === 'objects' ? 'object_keys' : 'stack_keys';
       for (const [id, name] of Object.entries(source[table])) {
         merged[table][id] = name;
-        const key = source[keys]?.[id];
-        if (key !== undefined) (merged[keys] ??= {})[id] = key;
-        else if (merged[keys]) delete merged[keys][id];
+        for (const keys of labelKeys[table]) {
+          const key = source[keys]?.[id];
+          if (key !== undefined) (merged[keys] ??= {})[id] = key;
+          else if (merged[keys]) delete merged[keys][id];
+        }
       }
     }
     Object.assign(merged.players, source.players);
@@ -102,11 +108,17 @@ function eventCopy(event: PresentationEvent): PresentationEvent {
 function validEventLabels(labels: unknown): boolean {
   if (!isRecord(labels)) return false;
   return Object.entries(labels).every(([table, names]) => {
-    if (!['objects', 'stacks', 'object_keys', 'stack_keys'].includes(table)
-      || !isRecord(names) || Object.values(names).some(name => typeof name !== 'string')) return false;
+    if (!isRecord(names) || Object.values(names).some(name => typeof name !== 'string')) return false;
     if (table === 'objects' || table === 'stacks') return true;
-    const named = labels[table === 'object_keys' ? 'objects' : 'stacks'];
-    return Object.keys(names).every(id => isRecord(named) && Object.hasOwn(named, id));
+    for (const group of ['objects', 'stacks'] as const) {
+      const [printed, face] = labelKeys[group];
+      if (table !== printed && table !== face) continue;
+      const named = labels[group];
+      const other = labels[table === printed ? face : printed];
+      return Object.keys(names).every(id => isRecord(named) && Object.hasOwn(named, id)
+        && !(isRecord(other) && Object.hasOwn(other, id)));
+    }
+    return false;
   });
 }
 
@@ -423,9 +435,10 @@ export function presentationEventLabels(event: PresentationEvent, labels: Presen
     if (value === undefined) continue;
     retained[table][key] = value;
     if (table === 'players') continue;
-    const keys = table === 'objects' ? 'object_keys' : 'stack_keys';
-    const definition = (event.labels ?? labels)[keys]?.[key];
-    if (definition !== undefined) (retained[keys] ??= {})[key] = definition;
+    for (const keys of labelKeys[table]) {
+      const definition = (event.labels ?? labels)[keys]?.[key];
+      if (definition !== undefined) (retained[keys] ??= {})[key] = definition;
+    }
   }
   return retained;
 }

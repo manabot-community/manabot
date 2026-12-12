@@ -394,10 +394,12 @@ def test_optional_fields_may_be_absent_or_round_trip_when_present():
     frame["projection"]["turn"]["last_turn_player_id"] = 0
 
     enriched["recovery"]["presentation_tail"][0]["labels"] = {
-        "objects": {"31:0": "Lightning Bolt"},
+        "objects": {"31:0": "Lightning Bolt", "32:1": "Chameleon, Master of Disguise"},
         "object_keys": {"31:0": "lea.lightning_bolt"},
-        "stacks": {"4001": "Lightning Bolt"},
+        "object_face_keys": {"32:1": "lea.gray_ogre"},
+        "stacks": {"4001": "Lightning Bolt", "4002": "Chameleon, Master of Disguise"},
         "stack_keys": {"4001": "lea.lightning_bolt"},
+        "stack_face_keys": {"4002": "lea.gray_ogre"},
     }
     RUST_VALIDATOR.validate(enriched)
     bundle = ProtocolV1ConformanceBundle.model_validate(enriched)
