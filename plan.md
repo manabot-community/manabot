@@ -1,0 +1,1 @@
+1c0205754f — Checked all four cast boundaries against an announced fork. Bypassing each zone read independently made preflight accept the short cast (Hand UB, Graveyard CCCCUB). Restored both checks and all four focused tests passed. No production change needed.

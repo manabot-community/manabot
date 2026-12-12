@@ -1,0 +1,1 @@
+Use Recursive Recruitment for both routes. Its printed cost and flashback cost each leave exactly one generic mana for Loot at the funded boundary. Announce explicitly on the test fork to verify the power drop and fail on announcement errors without changing method visibility.
