@@ -1,0 +1,145 @@
+..............                                                           [100%]
+=============================== warnings summary ===============================
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_creature_token[True-0.25]
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_creature_token[False-None]
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:104: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_input_scales.py: 10 warnings
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/manabot/env/observation.py:236: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = config or ObservationConfig()
+
+tests/model/test_input_scales.py: 28 warnings
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/manabot/infra/config.py:186: DeprecationWarning: ObservationLimits is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    return ObservationLimits(
+
+tests/model/test_input_scales.py: 14 warnings
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/manabot/env/observation.py:238: DeprecationWarning: ObservationLayout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    self.layout = managym.ObservationLayout(
+
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_creature_token[True-0.25]
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_creature_token[True-0.25]
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_creature_token[False-None]
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_creature_token[False-None]
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:108: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(space, ModelConfig(), readings=readings)
+
+tests/model/test_input_scales.py: 850 warnings
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:62: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    yield encode_policy_batch(space, [raw])
+
+tests/model/test_input_scales.py: 856 warnings
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/manabot/env/observation.py:355: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    batch = managym.encode_observation_batch(
+
+tests/model/test_input_scales.py: 26 warnings
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/.venv/lib/python3.13/site-packages/pydantic/main.py:977: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    m = cls.__new__(cls)
+
+tests/model/test_input_scales.py: 16 warnings
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:119: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    embedding = ActorCritic(space, ModelConfig(), readings=readings).perm_embedding
+
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_whole_object_token[False-False-0.4]
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_whole_object_token[True-False-0.15]
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_whole_object_token[False-True-None]
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:146: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_whole_object_token[False-False-0.4]
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_whole_object_token[True-False-0.15]
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_whole_object_token[False-True-None]
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:147: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    batch = encode_policy_batch(space, list(_sampled_observations(games=3, stride=10)))
+
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_whole_object_token[False-False-0.4]
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_whole_object_token[True-False-0.15]
+tests/model/test_input_scales.py::test_power_and_toughness_move_a_whole_object_token[False-True-None]
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:148: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ModelConfig(world=WORLD, definition_names=definition_names)
+
+tests/model/test_input_scales.py: 30 warnings
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:161: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(space, config, readings=readings).eval()
+
+tests/model/test_input_scales.py: 34 warnings
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/manabot/policy/catalog.py:91: DeprecationWarning: record_vocabulary is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    for space, name, value, kind, token in managym.record_vocabulary():
+
+tests/model/test_input_scales.py::test_player_mana_is_scalar_and_combat_stats_keep_their_thresholds
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:189: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_input_scales.py::test_no_category_or_selector_is_a_magnitude
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:230: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_input_scales.py::test_a_two_two_and_a_three_three_are_a_flag_apart[False-True]
+tests/model/test_input_scales.py::test_a_two_two_and_a_three_three_are_a_flag_apart[True-False]
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:249: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_input_scales.py::test_a_two_two_and_a_three_three_are_a_flag_apart[False-True]
+tests/model/test_input_scales.py::test_a_two_two_and_a_three_three_are_a_flag_apart[True-False]
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:251: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space, ModelConfig(), readings=legacy_readings(space) if legacy else None
+
+tests/model/test_input_scales.py::test_a_two_two_and_a_three_three_are_a_flag_apart[False-True]
+tests/model/test_input_scales.py::test_a_two_two_and_a_three_three_are_a_flag_apart[True-False]
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:250: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(
+
+tests/model/test_input_scales.py::test_an_x_decision_offers_numbers_apart_from_modes
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:270: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_input_scales.py::test_an_x_decision_offers_numbers_apart_from_modes
+tests/model/test_input_scales.py::test_an_x_decision_offers_numbers_apart_from_modes
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/fixtures/observation_rows.py:20: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    batch = encode_policy_batch(space, [obs])
+
+tests/model/test_input_scales.py::test_an_x_decision_offers_numbers_apart_from_modes
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:297: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    native = encode_policy_batch(space, [obs])
+
+tests/model/test_input_scales.py::test_an_x_decision_offers_numbers_apart_from_modes
+tests/model/test_input_scales.py::test_an_x_decision_offers_numbers_apart_from_modes
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:298: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    model = ActorCritic(space, ModelConfig())
+
+tests/model/test_input_scales.py::test_an_x_decision_offers_numbers_apart_from_modes
+tests/model/test_input_scales.py::test_an_x_decision_offers_numbers_apart_from_modes
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:300: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    legacy = ActorCritic(space, ModelConfig(), readings=legacy_readings(space))
+
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[default]
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[default]
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[history]
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[history]
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[memory]
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[memory]
+tests/model/test_input_scales.py::test_sampled_legacy_permanents_and_relations_exceed_the_bound
+tests/model/test_input_scales.py::test_sampled_legacy_permanents_and_relations_exceed_the_bound
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:367: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(ObservationConfig(**observation))
+
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[default]
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[history]
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[memory]
+tests/model/test_input_scales.py::test_sampled_legacy_permanents_and_relations_exceed_the_bound
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/.venv/lib/python3.13/site-packages/pydantic/main.py:716: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    return cls.__pydantic_validator__.validate_python(
+
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[default]
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[history]
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[memory]
+tests/model/test_input_scales.py::test_sampled_legacy_permanents_and_relations_exceed_the_bound
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/model/test_input_scales.py:368: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(
+
+tests/model/test_input_scales.py::test_fresh_inputs_stay_within_the_bound[memory]
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/manabot/policy/catalog.py:98: DeprecationWarning: decision_memory_names is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    for name, value in managym.decision_memory_names():
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+14 passed, 1912 warnings in 41.66s

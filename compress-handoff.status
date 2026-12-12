@@ -1,0 +1,13 @@
+0 cargo test --test conformance_tests
+0 cargo test -p managym-cards --lib printings::
+0 cargo test -p managym-cards --test catalog
+0 cargo test --test rules_tests oracle_rulings
+0 cargo test --test rules_tests mechanic_rulings -- --nocapture
+0 cargo test --test rules_tests cr_citations
+0 cargo test -p managym-engine --lib state_edit
+0 uv run python scripts/build_managym_extension.py
+0 uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q
+0 uv run --no-project python scripts/rulings_census.py
+0 uv run --no-project python scripts/judge_qa_census.py check
+0 uv run --extra dev python -m pytest tests/semantic/test_text_observation.py -k label or every_observed_field -q
+0 uv run --extra dev python -m pytest tests/model/test_input_scales.py -q

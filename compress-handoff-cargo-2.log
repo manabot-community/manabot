@@ -1,0 +1,16 @@
+    Blocking waiting for file lock on build directory
+   Compiling managym-engine v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym/src)
+   Compiling managym-test-support v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym/tests/support)
+   Compiling managym v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym)
+   Compiling managym-cards v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 7m 32s
+     Running unittests src/lib.rs (target/debug/deps/managym_cards-3550c1db55d9de87)
+
+running 4 tests
+test printings::tests::printing_records_accept_union_merge_order ... ok
+test printings::tests::printing_records_reject_duplicate_definition_keys - should panic ... ok
+test printings::tests::printing_records_reject_duplicate_oracle_ids_across_sets - should panic ... ok
+test printings::tests::printing_records_cover_the_catalog_and_all_shards ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

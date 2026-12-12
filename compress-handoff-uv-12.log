@@ -1,0 +1,17 @@
+..................                                                       [100%]
+=============================== warnings summary ===============================
+tests/semantic/test_text_observation.py:1102
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/semantic/test_text_observation.py:1102: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(max_facts=256),
+
+manabot/infra/config.py:186
+manabot/infra/config.py:186
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/manabot/infra/config.py:186: DeprecationWarning: ObservationLimits is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    return ObservationLimits(
+
+tests/semantic/test_text_observation.py:1103
+  /Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/tests/semantic/test_text_observation.py:1103: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(),
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+18 passed, 170 deselected, 4 warnings in 2.35s

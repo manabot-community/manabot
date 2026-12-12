@@ -1,0 +1,64 @@
+   Compiling managym-cards v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 4.68s
+     Running tests/catalog.rs (target/debug/deps/catalog-690fc1b636297af6)
+
+running 56 tests
+test data_format::copied_faces_match_their_cards ... ok
+test data_format::engine_doc_json_snippets_parse ... ok
+test definitions::a_target_spec_is_declared_once_on_its_first_reader ... ok
+test definitions::additional_life_payments_read_only_announced_x_but_ward_reads_at_resolution ... ok
+test definitions::authored_object_clauses_use_supported_zones ... ok
+test definitions::authored_predicates_only_read_source_where_available ... ok
+test definitions::authored_programs_set_only_fields_the_engine_reads ... ok
+test definitions::authored_target_reads_have_a_placement_authority ... ok
+test definitions::conditional_replacements_wrap_only_ambient_ones ... ok
+test definitions::cost_modification_builder_preserves_serialized_defaults_and_restrictions ... ok
+test definitions::cost_reduction_and_resolution_both_bind_the_source ... ok
+test definitions::cost_reduction_can_read_its_source_but_retained_cda_cannot ... ok
+test definitions::damage_from_the_resolving_source_omits_the_source_selector ... ok
+test definitions::every_authored_cost_modification_is_priced ... ok
+test definitions::every_authored_mana_ability_pays_inline ... ok
+test data_format::data_files_are_canonical ... ok
+test definitions::every_authored_subtype_has_a_category ... ok
+test definitions::every_land_with_a_basic_land_type_has_a_mana_ability ... ok
+test definitions::every_multi_target_instruction_reads_all_its_targets ... ok
+test definitions::exile_until_and_extra_turn_programs_get_the_effect_audit ... ok
+test definitions::life_and_counter_triggers_read_no_x ... ok
+test definitions::mana_value_restricted_mana_is_pooled_before_casting ... ok
+test definitions::migrated_delayed_triggers_keep_their_v11_codes ... ok
+test definitions::modal_activations_are_sibling_rows_without_use_limits ... ok
+test definitions::modal_trigger_cannot_read_targets_from_its_caller_or_another_mode ... ok
+test definitions::object_clause_zone_audit_checks_alternatives_and_entry_copies ... ok
+test definitions::only_zone_selections_store_the_predicate_without_its_source ... ok
+test definitions::own_player_zone_selectors_must_use_the_frame_free_variants ... ok
+test definitions::rejects_a_move_under_the_default_controller ... ok
+test definitions::rejects_cost_modification_at_the_wrong_pricing_stage ... ok
+test definitions::rejects_hand_to_graveyard_move_discards ... ok
+test definitions::rejects_invalid_target_provenance ... ok
+test definitions::rejects_modes_headers_their_position_ignores ... ok
+test definitions::rejects_modification_without_a_layer_and_a_conditional_cda ... ok
+test definitions::rejects_nested_source_relation_in_sourceless_choice ... ok
+test definitions::rejects_source_relation_in_stored_loyalty_permission ... ok
+test definitions::targeted_players_in_object_slots_use_the_object_target ... ok
+test definitions::the_check_rejects_a_resolution_only_intervening_if_and_while ... ok
+test definitions::every_block_restriction_has_a_nonempty_predicate ... ok
+test definitions::untargeted_exile_linked_owner_passes_the_target_audit ... ok
+test definitions::value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_pointers ... ok
+test definitions::tla_allocation_has_every_face_and_fixed_token_in_the_catalog ... ok
+test scryfall::collations_are_well_formed ... ok
+test definitions::values_and_conditions_read_only_the_context_available_to_them ... ok
+test scryfall::every_card_key_names_its_set_and_is_unique ... ok
+test scryfall::every_printed_definition_has_a_well_formed_unique_scryfall_id ... ok
+test scryfall::every_token_key_is_a_unique_token_key ... ok
+test scryfall::every_vow_definition_is_in_the_vow_booster_pool ... ok
+test scryfall::fdn_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet ... ok
+test scryfall::fra_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet ... ok
+test scryfall::non_limited_products_and_unflagged_sets_have_no_booster_index ... ok
+test scryfall::rust_strings_matches_python_audit_corpus ... ok
+test scryfall::tla_booster_pool_combines_its_set_with_exactly_the_source_material_sheet ... ok
+test scryfall::unnamed_tokens_are_named_for_their_subtypes ... ok
+test scryfall::whole_bonus_sheets_are_indexed_under_their_host_sets ... ok
+test scryfall::every_admitted_card_is_named_in_its_definition_set_tests ... ok
+
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+

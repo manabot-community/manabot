@@ -1,0 +1,13 @@
+   Compiling managym-engine v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 4m 19s
+     Running unittests lib.rs (target/debug/deps/managym_engine-67b5f3efb8b13719)
+
+running 5 tests
+test flow::mana::coupled::reservations::closed_announced_spend_stays_closed_after_fork_pops_it ... ok
+test flow::mana::coupled::reservations::caller_counters_are_reserved_once_before_and_after_upfront ... ok
+test flow::mana::coupled::reservations::root_and_fork_close_mana_abilities_for_each_closed_caller ... ok
+test flow::mana::coupled::reservations::upfront_reservations_follow_the_board_through_commit ... ok
+test flow::mana::coupled::reservations::tapped_return_cannot_use_the_upfront_sacrifice ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1245 filtered out; finished in 0.04s
+

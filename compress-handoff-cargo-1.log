@@ -1,0 +1,22 @@
+    Blocking waiting for file lock on build directory
+   Compiling managym-state v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym/state)
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.46
+   Compiling syn v2.0.119
+   Compiling managym-engine v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym/src)
+   Compiling managym-cards v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym/cards)
+   Compiling managym-test-support v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym/tests/support)
+   Compiling managym v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller/managym)
+    Finished `test` profile [optimized + debuginfo] target(s) in 7m 14s
+     Running tests/conformance_tests.rs (target/debug/deps/conformance_tests-cc9a944f15c6044e)
+
+running 5 tests
+test naming_catalog_matches_printed_names_and_fixture_back_faces ... ok
+test not_real_cards_match_registered_fixtures ... ok
+test token_text_accepts_only_the_matching_self_reference ... ok
+test whole_printing_keywords_belong_only_to_the_face_that_prints_them ... ok
+test every_registered_printed_face_matches_scryfall_text_and_keywords ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

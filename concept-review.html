@@ -1052,111 +1052,179 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <h1>Concept review: caller reservations in mana payment</h1>
-<p><strong>Area:</strong> how <code>PaymentModel</code> learns what suspended callers already hold, on the real board and on every board the coupled mana search simulates (<code>managym/src/flow/mana.rs</code>, <code>mana/coupled.rs</code>). <strong>Setup:</strong> one engine process answering "is this payable, and how" for Academy play and search forks. <strong>Stage:</strong> plan review. No code exists on this branch yet, so everything marked <em>proposed</em> below is the plan, not a diff.</p>
+<p><strong>Area:</strong> how <code>PaymentModel</code> learns what suspended callers already hold, on the real board and on every board the coupled mana search simulates (<code>managym/src/flow/mana.rs</code>, <code>mana/coupled.rs</code>). <strong>Setup:</strong> one engine process answering "is this payable, and how" for Academy play and search forks. <strong>Stage:</strong> built review of <code>154933533</code>. <strong>Decision:</strong> advance.</p>
 
 <h2>Domain vs code concepts</h2>
 <table>
-<thead><tr><th>Domain concept</th><th>Code today</th><th>Fit</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code now</th><th>Fit</th></tr></thead>
 <tbody>
-<tr><td>A hold fixed for the whole payment: a suspended caller already chose this permanent or these counters</td><td><code>CoupledPayment.reservations</code>, filled by <code>PaymentModel::reserve</code></td><td>Matches, but two walks fill it and the fork derives the same holds again</td></tr>
-<tr><td>A hold that moves with the board: a mana activation in flight</td><td><code>reserve_source</code> from the <code>ManaUpfront</code> arm, read from each fork</td><td>Matches, except its chosen sacrifice is also saved (<code>mana.rs:4294</code>)</td></tr>
-<tr><td>CR 601.2g is over: no more mana abilities</td><td>Root: <code>reserve_announced_payment</code> and the <code>Decision::Payment</code> arm. Fork: <code>Game::mana_abilities_closed</code> plus the replayed walk</td><td>Split. Two spellings with different decision coverage</td></tr>
-<tr><td>The permanent must stay until the reserved cost commits</td><td><code>SourceReservation::sacrifice()</code>, which is true for a counter removal and an owed tap</td><td>Misnamed. <code>holds_in_place()</code> says what it sets (<code>source.owed</code>)</td></tr>
-<tr><td>This permanent is promised away</td><td><code>CoupledPayment::leaves</code>, a second reader of the saved list</td><td>Matches today. The plan as written would have changed its answer without saying so</td></tr>
+<tr><td>A hold fixed for the whole payment</td><td><code>CoupledPayment.reservations</code>, filled only by <code>PaymentModel::reserve</code> from the root walk and <code>reserve_announced_payment</code></td><td>Matches. One writer path; the fork only replays</td></tr>
+<tr><td>A hold that moves with the board</td><td><code>Game::reserve_mana_upfront</code> behind a <code>FnMut(SourceReservation)</code>; it cannot reach the saved list</td><td>Matches. The type keeps the two lifetimes apart</td></tr>
+<tr><td>CR 601.2g is over</td><td><code>Game::mana_abilities_closed</code> (fork) and the closing arms of the root walk</td><td>Same answer, two spellings. A test holds them together (finding 2)</td></tr>
+<tr><td>The permanent must stay until the cost commits</td><td><code>SourceReservation::holds_in_place()</code></td><td>Matches</td></tr>
+<tr><td>This permanent is promised away</td><td><code>CoupledPayment::leaves(id)</code> for saved holds, <code>upfront_departures(game)</code> for live ones</td><td>Right answer, joined by hand at each reader (finding 1)</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: one walk, two lifetimes, and a flag to tell them apart</h2>
-<p>The plan's root cause is right. The fork replays saved holds and then walks the same suspended callers again; booleans survived that, <code>cost.available -= amount</code> did not, and PR #1065 answered with a parallel walk.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana/coupled.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana/coupled.rs:937-954</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="937"><td class="lf-ln lf-ln-single">937</td><td>        let mut model = game.pure_payment_model(self.payment.player);</td></tr>
-<tr class="lf-code-row" data-line="938"><td class="lf-ln lf-ln-single">938</td><td>        model.cache = None;</td></tr>
-<tr class="lf-code-row" data-line="939"><td class="lf-ln lf-ln-single">939</td><td>        for &amp;reservation in &amp;self.payment.reservations {</td></tr>
-<tr class="lf-code-row" data-line="940"><td class="lf-ln lf-ln-single">940</td><td>            model.reserve_source(reservation);</td></tr>
-<tr class="lf-code-row" data-line="941"><td class="lf-ln lf-ln-single">941</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="942"><td class="lf-ln lf-ln-single">942</td><td>        game.reserve_mana_callers(self.payment.player, &amp;mut model);</td></tr>
-<tr class="lf-code-row" data-line="943"><td class="lf-ln lf-ln-single">943</td><td>        game.mark_help_taps(&amp;mut model, self.payment.help);</td></tr>
-<tr class="lf-code-row" data-line="944"><td class="lf-ln lf-ln-single">944</td><td>        let profile = game.with_layer_board(|board| board.arithmetic);</td></tr>
-<tr class="lf-code-row" data-line="945"><td class="lf-ln lf-ln-single">945</td><td>        if self.payment.game.mana_abilities_closed(self.payment.player)</td></tr>
-<tr class="lf-code-row" data-line="946"><td class="lf-ln lf-ln-single">946</td><td>            || matches!(obligations.first(), Some(Obligation::Helped(helped))</td></tr>
-<tr class="lf-code-row" data-line="947"><td class="lf-ln lf-ln-single">947</td><td>                if !helped.permissions.stage.mana_abilities_open())</td></tr>
-<tr class="lf-code-row" data-line="948"><td class="lf-ln lf-ln-single">948</td><td>        {</td></tr>
-<tr class="lf-code-row" data-line="949"><td class="lf-ln lf-ln-single">949</td><td>            model.close_mana_abilities(</td></tr>
-<tr class="lf-code-row" data-line="950"><td class="lf-ln lf-ln-single">950</td><td>                game,</td></tr>
-<tr class="lf-code-row" data-line="951"><td class="lf-ln lf-ln-single">951</td><td>                profile,</td></tr>
-<tr class="lf-code-row" data-line="952"><td class="lf-ln lf-ln-single">952</td><td>                !self.payment.tapped_return_holds(game, |_| true),</td></tr>
-<tr class="lf-code-row" data-line="953"><td class="lf-ln lf-ln-single">953</td><td>            );</td></tr>
-<tr class="lf-code-row" data-line="954"><td class="lf-ln lf-ln-single">954</td><td>        }</td></tr>
+<h2>Review targets</h2>
+<p><code>plan.md</code> carried no <code>## Review targets</code> section; the five demo scenarios stand in. Run here with <code>cargo test -p managym-engine --lib flow::mana::coupled::reservations</code> (this host has no <code>cargo nextest</code>): all five pass, and the wider <code>flow::mana::</code> filter passes.</p>
+<table>
+<thead><tr><th>Scenario</th><th>Witness</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>1. Caller counter subtracted once, before and after <code>complete_upfront</code></td><td><code>caller_counters_are_reserved_once_before_and_after_upfront</code>, both <code>Decision::Payment</code> and <code>ManaSpend(Announced)</code></td><td>Met</td></tr>
+<tr><td>2. Closed announced spend stays closed after the fork pops it</td><td><code>closed_announced_spend_stays_closed_after_fork_pops_it</code>, which also asserts <code>awaiting_return_needs_tap</code> is false</td><td>Met</td></tr>
+<tr><td>3. Upfront holds never reach <code>coupled.reservations</code></td><td><code>upfront_reservations_follow_the_board_through_commit</code></td><td>Met</td></tr>
+<tr><td>4. Tapped return cannot use the upfront's chosen sacrifice</td><td><code>tapped_return_cannot_use_the_upfront_sacrifice</code></td><td>Met. The answer did move, so readers now ask the fork</td></tr>
+<tr><td>5. Root and fork close for all four closed-stage callers</td><td><code>root_and_fork_close_mana_abilities_for_each_closed_caller</code></td><td>Met</td></tr>
+</tbody>
+</table>
+
+<h2>What the build got right</h2>
+<p>The root walk is one loop. Receipt counters are reserved for every payment-shaped caller; only the close sits behind the player-and-stage guard, as the plan asked.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana.rs:4296-4340</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -4248,70 +4265,136 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4260" data-line="4296"><td class="lf-ln lf-ln-old">4260</td><td class="lf-ln lf-ln-new">4296</td><td class="lf-sign"> </td><td>    fn reserve_mana_callers(&amp;self, player: PlayerId, model: &amp;mut PaymentModel) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4297</td><td class="lf-sign">+</td><td>        let Some(suspended) = &amp;self.state.suspended_decision else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4298</td><td class="lf-sign">+</td><td>            return;</td></tr>
+<tr class="lf-add lf-code-row" data-line="4299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4299</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="4300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4300</td><td class="lf-sign">+</td><td>        for decision in suspended.decisions().rev() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4301</td><td class="lf-sign">+</td><td>            let progress = match decision {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4302</td><td class="lf-sign">+</td><td>                Decision::ManaSpend {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4303"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4303</td><td class="lf-sign">+</td><td>                    player: spender,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4304"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4304</td><td class="lf-sign">+</td><td>                    completion,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4305</td><td class="lf-sign">+</td><td>                    ..</td></tr>
+<tr class="lf-add lf-code-row" data-line="4306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4306</td><td class="lf-sign">+</td><td>                } =&gt; match completion.as_ref() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4307</td><td class="lf-sign">+</td><td>                    SpendCompletion::Announced(payment) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4308"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4308</td><td class="lf-sign">+</td><td>                        self.reserve_announced_payment(player, *spender, payment, model);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4309"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4309</td><td class="lf-sign">+</td><td>                        continue;</td></tr>
+<tr class="lf-add lf-code-row" data-line="4310"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4310</td><td class="lf-sign">+</td><td>                    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="4311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4311</td><td class="lf-sign">+</td><td>                    SpendCompletion::Resolution(progress) =&gt; progress,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4312</td><td class="lf-sign">+</td><td>                    _ =&gt; continue,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4313</td><td class="lf-sign">+</td><td>                },</td></tr>
+<tr class="lf-add lf-code-row" data-line="4314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4314</td><td class="lf-sign">+</td><td>                Decision::Payment(progress) =&gt; progress,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4315</td><td class="lf-sign">+</td><td>                Decision::Behold(progress) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4316</td><td class="lf-sign">+</td><td>                    self.reserve_receipt_counters(&amp;progress.receipt, model);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4317</td><td class="lf-sign">+</td><td>                    continue;</td></tr>
+<tr class="lf-add lf-code-row" data-line="4318"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4318</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="4319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4319</td><td class="lf-sign">+</td><td>                Decision::ManaUpfront {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4320</td><td class="lf-sign">+</td><td>                    permanent,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4321</td><td class="lf-sign">+</td><td>                    activation,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4322"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4322</td><td class="lf-sign">+</td><td>                    sacrifice_remaining,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4323"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4323</td><td class="lf-sign">+</td><td>                    ..</td></tr>
+<tr class="lf-add lf-code-row" data-line="4324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4324</td><td class="lf-sign">+</td><td>                } =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4325</td><td class="lf-sign">+</td><td>                    self.reserve_mana_upfront(*permanent, activation, *sacrifice_remaining, |r| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4326"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4326</td><td class="lf-sign">+</td><td>                        model.reserve_source(r)</td></tr>
+<tr class="lf-add lf-code-row" data-line="4327"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4327</td><td class="lf-sign">+</td><td>                    });</td></tr>
+<tr class="lf-add lf-code-row" data-line="4328"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4328</td><td class="lf-sign">+</td><td>                    continue;</td></tr>
+<tr class="lf-add lf-code-row" data-line="4329"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4329</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="4330"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4330</td><td class="lf-sign">+</td><td>                _ =&gt; continue,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4331"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4331</td><td class="lf-sign">+</td><td>            };</td></tr>
+<tr class="lf-add lf-code-row" data-line="4332"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4332</td><td class="lf-sign">+</td><td>            self.reserve_receipt_counters(&amp;progress.receipt, model);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4333"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4333</td><td class="lf-sign">+</td><td>            if progress.player == player &amp;&amp; !progress.mana_abilities_open() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4334"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4334</td><td class="lf-sign">+</td><td>                model.close_mana_abilities(</td></tr>
+<tr class="lf-add lf-code-row" data-line="4335"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4335</td><td class="lf-sign">+</td><td>                    self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4336"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4336</td><td class="lf-sign">+</td><td>                    self.with_layer_board(|board| board.arithmetic),</td></tr>
+<tr class="lf-add lf-code-row" data-line="4337"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4337</td><td class="lf-sign">+</td><td>                    false,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4338"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4338</td><td class="lf-sign">+</td><td>                );</td></tr>
+<tr class="lf-add lf-code-row" data-line="4339"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4339</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="4340"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4340</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4296"><td class="lf-ln lf-ln-old">4296</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4297"><td class="lf-ln lf-ln-old">4297</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        for object in activation.chosen.paid_as(How::Tapped) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4298"><td class="lf-ln lf-ln-old">4298</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            if let Some(chosen) = self.state.permanent_of(object) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4299"><td class="lf-ln lf-ln-old">4299</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                // The same activation may tap and then sacrifice an object.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4300"><td class="lf-ln lf-ln-old">4300</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                // Once its choices are made, no nested ability may take it.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4301"><td class="lf-ln lf-ln-old">4301</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                model.reserve_source(if *sacrifice_remaining == 0 {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4302"><td class="lf-ln lf-ln-old">4302</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                    SourceReservation::owed(chosen, true, false)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4303"><td class="lf-ln lf-ln-old">4303</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                } else {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4304"><td class="lf-ln lf-ln-old">4304</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                    SourceReservation::tap(chosen)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4305"><td class="lf-ln lf-ln-old">4305</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                });</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4306"><td class="lf-ln lf-ln-old">4306</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4307"><td class="lf-ln lf-ln-old">4307</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4308"><td class="lf-ln lf-ln-old">4308</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4309"><td class="lf-ln lf-ln-old">4309</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    _ =&gt; {}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4310" data-line="4361"><td class="lf-ln lf-ln-old">4310</td><td class="lf-ln lf-ln-new">4361</td><td class="lf-sign"> </td><td>                }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4311" data-line="4362"><td class="lf-ln lf-ln-old">4311</td><td class="lf-ln lf-ln-new">4362</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4312" data-line="4363"><td class="lf-ln lf-ln-old">4312</td><td class="lf-ln lf-ln-new">4363</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4313" data-line="4364"><td class="lf-ln lf-ln-old">4313</td><td class="lf-ln lf-ln-new">4364</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4314" data-line="4365"><td class="lf-ln lf-ln-old">4314</td><td class="lf-ln lf-ln-new">4365</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4315" data-line="4398"><td class="lf-ln lf-ln-old">4315</td><td class="lf-ln lf-ln-new">4398</td><td class="lf-sign"> </td><td>    /// CR 702.194a: check the mana left by each completing teamwork tap set.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4316" data-line="4399"><td class="lf-ln lf-ln-old">4316</td><td class="lf-ln lf-ln-new">4399</td><td class="lf-sign"> </td><td>    /// Independent mana sources can reserve these taps in the same model;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4317" data-line="4400"><td class="lf-ln lf-ln-old">4317</td><td class="lf-ln lf-ln-new">4400</td><td class="lf-sign"> </td><td>    /// ordered or suspended payments, and payments still owing a board cost,</td></tr>
 </tbody></table></div></div>
-<p>The original plan fixed this with <code>enum CallerReservations { All, UpfrontOnly }</code> on <code>reserve_mana_callers</code>. The two values select disjoint match arms, so the enum is two functions sharing a name. The lifetimes are the concept; name the functions for them.</p>
+<p>The fork has no outer-caller arm to reach, and the helper takes a closure instead of a model, so the saved list is out of its reach by construction.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/mana/coupled.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana/coupled.rs:940-950</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -939,7 +944,7 @@ impl CoupledSearch&lt;&#39;_, &#39;_&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="939" data-line="944"><td class="lf-ln lf-ln-old">939</td><td class="lf-ln lf-ln-new">944</td><td class="lf-sign"> </td><td>        for &amp;reservation in &amp;self.payment.reservations {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="940" data-line="945"><td class="lf-ln lf-ln-old">940</td><td class="lf-ln lf-ln-new">945</td><td class="lf-sign"> </td><td>            model.reserve_source(reservation);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="941" data-line="946"><td class="lf-ln lf-ln-old">941</td><td class="lf-ln lf-ln-new">946</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="942"><td class="lf-ln lf-ln-old">942</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        game.reserve_mana_callers(self.payment.player, &amp;mut model);</td></tr>
+<tr class="lf-add lf-code-row" data-line="947"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">947</td><td class="lf-sign">+</td><td>        game.reserve_mana_upfronts(|reservation| model.reserve_source(reservation));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="943" data-line="948"><td class="lf-ln lf-ln-old">943</td><td class="lf-ln lf-ln-new">948</td><td class="lf-sign"> </td><td>        game.mark_help_taps(&amp;mut model, self.payment.help);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="944" data-line="949"><td class="lf-ln lf-ln-old">944</td><td class="lf-ln lf-ln-new">949</td><td class="lf-sign"> </td><td>        let profile = game.with_layer_board(|board| board.arithmetic);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="945" data-line="950"><td class="lf-ln lf-ln-old">945</td><td class="lf-ln lf-ln-new">950</td><td class="lf-sign"> </td><td>        if self.payment.game.mana_abilities_closed(self.payment.player)</td></tr>
+</tbody></table></div></div>
+<p>Two things went past the plan, both in the right direction:</p>
+<ul>
+<li><code>reserve_mana_upfronts</code> takes the closure directly instead of <code>&amp;mut PaymentModel</code>. That lets <code>upfront_departures</code> reuse the same walk to answer "what leaves", which also covers the upfront's own <code>source_departure</code> (absent from <code>leaves</code> on main).</li>
+<li><code>reserve_announced_payment</code> now takes both the asking <code>player</code> and the <code>payer</code>, and closes only when they match. On main the <code>ManaSpend(Announced)</code> arm shadowed <code>player</code> with the spender and closed for whoever asked. Costs are still reserved across players. This matches <code>mana_abilities_closed</code>, so root and fork agree here too.</li>
+</ul>
+
+<h2>Biggest remaining mismatch: "promised away" is assembled at each reader</h2>
+<p>Every reader that asks whether a permanent is leaving now writes both halves. Both current readers get it right, and all tapped-return checks funnel through these two functions, so nothing is wrong today. The next reader of <code>leaves</code> has to know there is a second clause.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><em>Original plan (proposed)</em></p>
-<pre><code>enum CallerReservations { All, UpfrontOnly }
-
-// root
-self.reserve_mana_callers(player, &amp;mut model, CallerReservations::All);
-// every fork
-game.reserve_mana_callers(player, &amp;mut model, CallerReservations::UpfrontOnly);</code></pre>
+<p><em>Built</em></p>
+<pre><code>let departing = upfront_departures(game);
+...
+.filter(|&amp;id| !self.leaves(id)
+    &amp;&amp; !departing.contains(&amp;id)
+    &amp;&amp; eligible(id))</code></pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><em>Plan as updated (proposed)</em></p>
-<pre><code>// root: the one walk over suspended.decisions()
-self.reserve_mana_callers(player, &amp;mut model);
-// every fork: only what moves with the board
-game.reserve_mana_upfronts(&amp;mut model);
-
-// both reach ManaUpfront through one helper that
-// cannot see coupled.reservations
-fn reserve_mana_upfront(&amp;self, permanent, activation,
-    sacrifice_remaining, reserve: impl FnMut(SourceReservation))</code></pre>
+<p><em>Proposed</em></p>
+<pre><code>// saved holds plus the fork's live upfronts
+let leaves = self.departures(game);
+...
+.filter(|&amp;id| !leaves.contains(&amp;id) &amp;&amp; eligible(id))</code></pre>
 
   </div>
 </div>
 
-<p>The root still walks once. The fork cannot reach an outer-caller arm because its function has none. One type fewer, same guarantee.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/mana/coupled.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana/coupled.rs:261-281</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -264,13 +266,14 @@ impl&lt;&#39;a&gt; CoupledPayment&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="264" data-line="266"><td class="lf-ln lf-ln-old">264</td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="265" data-line="267"><td class="lf-ln lf-ln-old">265</td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign"> </td><td>    fn tapped_return_holds(&amp;self, game: &amp;Game, eligible: impl Fn(PermanentId) -&gt; bool) -&gt; bool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="266" data-line="268"><td class="lf-ln lf-ln-old">266</td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign"> </td><td>        self.tapped_return.as_ref().is_none_or(|need| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>            let departing = upfront_departures(game);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="267" data-line="270"><td class="lf-ln lf-ln-old">267</td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign"> </td><td>            game.cost_candidates(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="268" data-line="271"><td class="lf-ln lf-ln-old">268</td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign"> </td><td>                self.player,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="269" data-line="272"><td class="lf-ln lf-ln-old">269</td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign"> </td><td>                How::Returned,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="270" data-line="273"><td class="lf-ln lf-ln-old">270</td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign"> </td><td>                &amp;need.cost.predicate,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="271" data-line="274"><td class="lf-ln lf-ln-old">271</td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign"> </td><td>                Asker::if_present(need.source),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="272" data-line="275"><td class="lf-ln lf-ln-old">272</td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign"> </td><td>            )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="273"><td class="lf-ln lf-ln-old">273</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .filter(|&amp;id| !self.leaves(id) &amp;&amp; eligible(id))</td></tr>
+<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>            .filter(|&amp;id| !self.leaves(id) &amp;&amp; !departing.contains(&amp;id) &amp;&amp; eligible(id))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="274" data-line="277"><td class="lf-ln lf-ln-old">274</td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign"> </td><td>            .take(need.cost.count)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="275" data-line="278"><td class="lf-ln lf-ln-old">275</td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign"> </td><td>            .count()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="276" data-line="279"><td class="lf-ln lf-ln-old">276</td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign"> </td><td>                == need.cost.count</td></tr>
+</tbody></table></div></div>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. The &#39;leak&#39; has a reader: CoupledPayment::leaves</span>
+    <span class="lf-decision-title">1. Fold leaves() and upfront_departures() into one question</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The plan calls saving a root upfront's <code>activation.sacrificed()</code> a leak and routes it through <code>reserve_source</code>. But the saved list is also what <code>leaves</code> reads:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana/coupled.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana/coupled.rs:259-279</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>    fn leaves(&amp;self, id: PermanentId) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>        self.reservations</td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>            .any(|r| r.permanent() == id &amp;&amp; r.leaves())</td></tr>
-<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td></td></tr>
-<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>    fn tapped_return_holds(&amp;self, game: &amp;Game, eligible: impl Fn(PermanentId) -&gt; bool) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>        self.tapped_return.as_ref().is_none_or(|need| {</td></tr>
-<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>            game.cost_candidates(</td></tr>
-<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>                self.player,</td></tr>
-<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>                How::Returned,</td></tr>
-<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>                &amp;need.cost.predicate,</td></tr>
-<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>                Asker::if_present(need.source),</td></tr>
-<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>            .filter(|&amp;id| !self.leaves(id) &amp;&amp; eligible(id))</td></tr>
-<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>            .take(need.cost.count)</td></tr>
-<tr class="lf-code-row" data-line="275"><td class="lf-ln lf-ln-single">275</td><td>            .count()</td></tr>
-<tr class="lf-code-row" data-line="276"><td class="lf-ln lf-ln-single">276</td><td>                == need.cost.count</td></tr>
-<tr class="lf-code-row" data-line="277"><td class="lf-ln lf-ln-single">277</td><td>        })</td></tr>
-<tr class="lf-code-row" data-line="278"><td class="lf-ln lf-ln-single">278</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="279"><td class="lf-ln lf-ln-single">279</td><td></td></tr>
-</tbody></table></div></div>
-<p>Today a creature a suspended mana ability has chosen to sacrifice is excluded from tapped-return candidates while it is still on the fork's battlefield. After the change it would count until <code>complete_upfront</code> removes it. <code>tapped_return_reachable</code> (<code>coupled.rs:679</code>) and <code>graveyard_source_reps</code> (<code>:156</code>) read the same list.</p>
-<p>Plan now carries demo test 4: a web-slinging payment over a suspended upfront whose chosen sacrifice is the only tapped creature stays unpayable. If the answer moves, <code>leaves</code> readers ask the fork's live upfront instead of re-saving the hold. That also covers the upfront's own <code>source_departure</code>, which is absent from <code>leaves</code> today.</p>
+<p><em>This work, deferred to ship-review. About ten lines in <code>coupled.rs</code>.</em> <code>CoupledPayment::leaves</code> has two callers and both hold a game. One method that takes the game and returns saved plus live departures removes the paired clause at <code>tapped_return_holds</code> and <code>tapped_return_reachable</code>. Below the iterate bar: behavior is correct and witnessed by scenario 4.</p>
 </div>
-  <div data-choice="f1" data-label="1. The &#39;leak&#39; has a reader: CoupledPayment::leaves">
+  <div data-choice="f1" data-label="1. Fold leaves() and upfront_departures() into one question">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1166,52 +1234,47 @@ fn reserve_mana_upfront(&amp;self, permanent, activation,
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. &#39;Closed stage&#39; was about to split between root and fork</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. The closed-stage predicate still has two spellings</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Because the fork stops walking <code>ManaSpend</code>, the plan extends <code>mana_abilities_closed</code> to <code>ManaSpend(Announced | Resolution)</code>. That function is only called from the fork.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana.rs:4245-4279</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4245"><td class="lf-ln lf-ln-single">4245</td><td>    /// Whether `player`&#39;s pending payment has left CR 601.2g for CR 601.2h,</td></tr>
-<tr class="lf-code-row" data-line="4246"><td class="lf-ln lf-ln-single">4246</td><td>    /// announced or made during resolution (CR 608.2g).</td></tr>
-<tr class="lf-code-row" data-line="4247"><td class="lf-ln lf-ln-single">4247</td><td>    pub(crate) fn mana_abilities_closed(&amp;self, player: PlayerId) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="4248"><td class="lf-ln lf-ln-single">4248</td><td>        let announced = self.paying().is_some_and(|(payer, payment, _)| {</td></tr>
-<tr class="lf-code-row" data-line="4249"><td class="lf-ln lf-ln-single">4249</td><td>            payer == player &amp;&amp; !payment.stage.mana_abilities_open()</td></tr>
-<tr class="lf-code-row" data-line="4250"><td class="lf-ln lf-ln-single">4250</td><td>        });</td></tr>
-<tr class="lf-code-row" data-line="4251"><td class="lf-ln lf-ln-single">4251</td><td>        let resolving = self.state.suspended_decision.as_ref().is_some_and(|s| {</td></tr>
-<tr class="lf-code-row" data-line="4252"><td class="lf-ln lf-ln-single">4252</td><td>            s.decisions().any(|decision| {</td></tr>
-<tr class="lf-code-row" data-line="4253"><td class="lf-ln lf-ln-single">4253</td><td>                matches!(decision, Decision::Payment(progress)</td></tr>
-<tr class="lf-code-row" data-line="4254"><td class="lf-ln lf-ln-single">4254</td><td>                    if progress.player == player &amp;&amp; !progress.mana_abilities_open())</td></tr>
-<tr class="lf-code-row" data-line="4255"><td class="lf-ln lf-ln-single">4255</td><td>            })</td></tr>
-<tr class="lf-code-row" data-line="4256"><td class="lf-ln lf-ln-single">4256</td><td>        });</td></tr>
-<tr class="lf-code-row" data-line="4257"><td class="lf-ln lf-ln-single">4257</td><td>        announced || resolving</td></tr>
-<tr class="lf-code-row" data-line="4258"><td class="lf-ln lf-ln-single">4258</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="4259"><td class="lf-ln lf-ln-single">4259</td><td></td></tr>
-<tr class="lf-code-row" data-line="4260"><td class="lf-ln lf-ln-single">4260</td><td>    fn reserve_mana_callers(&amp;self, player: PlayerId, model: &amp;mut PaymentModel) {</td></tr>
-<tr class="lf-code-row" data-line="4261"><td class="lf-ln lf-ln-single">4261</td><td>        if let Some(suspended) = &amp;self.state.suspended_decision {</td></tr>
-<tr class="lf-code-row" data-line="4262"><td class="lf-ln lf-ln-single">4262</td><td>            for decision in suspended.decisions().rev() {</td></tr>
-<tr class="lf-code-row" data-line="4263"><td class="lf-ln lf-ln-single">4263</td><td>                match decision {</td></tr>
-<tr class="lf-code-row" data-line="4264"><td class="lf-ln lf-ln-single">4264</td><td>                    Decision::ManaSpend {</td></tr>
-<tr class="lf-code-row" data-line="4265"><td class="lf-ln lf-ln-single">4265</td><td>                        player, completion, ..</td></tr>
-<tr class="lf-code-row" data-line="4266"><td class="lf-ln lf-ln-single">4266</td><td>                    } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4267"><td class="lf-ln lf-ln-single">4267</td><td>                        if let SpendCompletion::Announced(payment) = completion.as_ref() {</td></tr>
-<tr class="lf-code-row" data-line="4268"><td class="lf-ln lf-ln-single">4268</td><td>                            self.reserve_announced_payment(*player, payment, model);</td></tr>
-<tr class="lf-code-row" data-line="4269"><td class="lf-ln lf-ln-single">4269</td><td>                        }</td></tr>
-<tr class="lf-code-row" data-line="4270"><td class="lf-ln lf-ln-single">4270</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="4271"><td class="lf-ln lf-ln-single">4271</td><td>                    Decision::Payment(progress)</td></tr>
-<tr class="lf-code-row" data-line="4272"><td class="lf-ln lf-ln-single">4272</td><td>                        if progress.player == player &amp;&amp; !progress.mana_abilities_open() =&gt;</td></tr>
-<tr class="lf-code-row" data-line="4273"><td class="lf-ln lf-ln-single">4273</td><td>                    {</td></tr>
-<tr class="lf-code-row" data-line="4274"><td class="lf-ln lf-ln-single">4274</td><td>                        model.close_mana_abilities(</td></tr>
-<tr class="lf-code-row" data-line="4275"><td class="lf-ln lf-ln-single">4275</td><td>                            self,</td></tr>
-<tr class="lf-code-row" data-line="4276"><td class="lf-ln lf-ln-single">4276</td><td>                            self.with_layer_board(|board| board.arithmetic),</td></tr>
-<tr class="lf-code-row" data-line="4277"><td class="lf-ln lf-ln-single">4277</td><td>                            false,</td></tr>
-<tr class="lf-code-row" data-line="4278"><td class="lf-ln lf-ln-single">4278</td><td>                        );</td></tr>
-<tr class="lf-code-row" data-line="4279"><td class="lf-ln lf-ln-single">4279</td><td>                    }</td></tr>
+<p><em>Separate outcome, about half a day.</em> <code>mana_abilities_closed</code> lists which decisions close; the root walk and <code>reserve_announced_payment</code> list them again. Scenario 5 pins parity, which is a test doing a type's job. The root could reserve first and then close once behind <code>mana_abilities_closed(player)</code>, the same shape the fork already has.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana.rs:4264-4294</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4264"><td class="lf-ln lf-ln-single">4264</td><td>    pub(crate) fn mana_abilities_closed(&amp;self, player: PlayerId) -&gt; bool {</td></tr>
+<tr class="lf-code-row" data-line="4265"><td class="lf-ln lf-ln-single">4265</td><td>        let announced = self.paying().is_some_and(|(payer, payment, _)| {</td></tr>
+<tr class="lf-code-row" data-line="4266"><td class="lf-ln lf-ln-single">4266</td><td>            payer == player &amp;&amp; !payment.stage.mana_abilities_open()</td></tr>
+<tr class="lf-code-row" data-line="4267"><td class="lf-ln lf-ln-single">4267</td><td>        });</td></tr>
+<tr class="lf-code-row" data-line="4268"><td class="lf-ln lf-ln-single">4268</td><td>        announced</td></tr>
+<tr class="lf-code-row" data-line="4269"><td class="lf-ln lf-ln-single">4269</td><td>            || self</td></tr>
+<tr class="lf-code-row" data-line="4270"><td class="lf-ln lf-ln-single">4270</td><td>                .state</td></tr>
+<tr class="lf-code-row" data-line="4271"><td class="lf-ln lf-ln-single">4271</td><td>                .suspended_decision</td></tr>
+<tr class="lf-code-row" data-line="4272"><td class="lf-ln lf-ln-single">4272</td><td>                .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="4273"><td class="lf-ln lf-ln-single">4273</td><td>                .is_some_and(|suspended| {</td></tr>
+<tr class="lf-code-row" data-line="4274"><td class="lf-ln lf-ln-single">4274</td><td>                    suspended.decisions().any(|decision| match decision {</td></tr>
+<tr class="lf-code-row" data-line="4275"><td class="lf-ln lf-ln-single">4275</td><td>                        Decision::Payment(progress) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="4276"><td class="lf-ln lf-ln-single">4276</td><td>                            progress.player == player &amp;&amp; !progress.mana_abilities_open()</td></tr>
+<tr class="lf-code-row" data-line="4277"><td class="lf-ln lf-ln-single">4277</td><td>                        }</td></tr>
+<tr class="lf-code-row" data-line="4278"><td class="lf-ln lf-ln-single">4278</td><td>                        Decision::ManaSpend {</td></tr>
+<tr class="lf-code-row" data-line="4279"><td class="lf-ln lf-ln-single">4279</td><td>                            player: spender,</td></tr>
+<tr class="lf-code-row" data-line="4280"><td class="lf-ln lf-ln-single">4280</td><td>                            completion,</td></tr>
+<tr class="lf-code-row" data-line="4281"><td class="lf-ln lf-ln-single">4281</td><td>                            ..</td></tr>
+<tr class="lf-code-row" data-line="4282"><td class="lf-ln lf-ln-single">4282</td><td>                        } =&gt; match completion.as_ref() {</td></tr>
+<tr class="lf-code-row" data-line="4283"><td class="lf-ln lf-ln-single">4283</td><td>                            SpendCompletion::Announced(payment) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="4284"><td class="lf-ln lf-ln-single">4284</td><td>                                *spender == player &amp;&amp; !payment.stage.mana_abilities_open()</td></tr>
+<tr class="lf-code-row" data-line="4285"><td class="lf-ln lf-ln-single">4285</td><td>                            }</td></tr>
+<tr class="lf-code-row" data-line="4286"><td class="lf-ln lf-ln-single">4286</td><td>                            SpendCompletion::Resolution(progress) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="4287"><td class="lf-ln lf-ln-single">4287</td><td>                                progress.player == player &amp;&amp; !progress.mana_abilities_open()</td></tr>
+<tr class="lf-code-row" data-line="4288"><td class="lf-ln lf-ln-single">4288</td><td>                            }</td></tr>
+<tr class="lf-code-row" data-line="4289"><td class="lf-ln lf-ln-single">4289</td><td>                            _ =&gt; false,</td></tr>
+<tr class="lf-code-row" data-line="4290"><td class="lf-ln lf-ln-single">4290</td><td>                        },</td></tr>
+<tr class="lf-code-row" data-line="4291"><td class="lf-ln lf-ln-single">4291</td><td>                        _ =&gt; false,</td></tr>
+<tr class="lf-code-row" data-line="4292"><td class="lf-ln lf-ln-single">4292</td><td>                    })</td></tr>
+<tr class="lf-code-row" data-line="4293"><td class="lf-ln lf-ln-single">4293</td><td>                })</td></tr>
+<tr class="lf-code-row" data-line="4294"><td class="lf-ln lf-ln-single">4294</td><td>    }</td></tr>
 </tbody></table></div></div>
-<p>The root walk closes for <code>Announced</code> and for <code>Decision::Payment</code>, and never for <code>Resolution</code>. So the original plan would have left the fork closed and the root open for the same resolution payment one step after its waterbend tap. Plan now closes both sides in one arm shared with <code>Decision::Payment</code>, and demo test 5 checks root and fork agree for all four closed-stage callers.</p>
-<p>This is a small behavior change inside a refactor: today neither side closes for <code>ManaSpend(Resolution)</code>. Recorded as assumption 2 in <code>questions.md</code>; dropping <code>Resolution</code> from both places restores today's behavior.</p>
+<p>What keeps it out of this work: the root passes <code>awaiting_return_needs_tap</code> for an announced payment and <code>false</code> elsewhere, so one close needs one owner for "awaiting a tapped return". That is the three-way split noted in the plan review and it reaches <code>mana/help.rs</code>.</p>
 </div>
-  <div data-choice="f2" data-label="2. &#39;Closed stage&#39; was about to split between root and fork">
+  <div data-choice="f2" data-label="2. The closed-stage predicate still has two spellings">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1221,96 +1284,29 @@ fn reserve_mana_upfront(&amp;self, permanent, activation,
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Folding the counter walk must not inherit the closing guard</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. graveyard_source_reps reads the root game for live departures</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The walk being deleted reserves receipt counters for every <code>Payment</code>, <code>Behold</code> and <code>Resolution</code> caller. The arm it folds into is guarded by <code>progress.player == player &amp;&amp; !progress.mana_abilities_open()</code>, which is about closing, not counters.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana.rs:4822-4843</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4822"><td class="lf-ln lf-ln-single">4822</td><td>    fn reserve_caller_payment_counters(&amp;self, model: &amp;mut PaymentModel) {</td></tr>
-<tr class="lf-code-row" data-line="4823"><td class="lf-ln lf-ln-single">4823</td><td>        let Some(suspended) = &amp;self.state.suspended_decision else {</td></tr>
-<tr class="lf-code-row" data-line="4824"><td class="lf-ln lf-ln-single">4824</td><td>            return;</td></tr>
-<tr class="lf-code-row" data-line="4825"><td class="lf-ln lf-ln-single">4825</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="4826"><td class="lf-ln lf-ln-single">4826</td><td>        for decision in suspended.decisions() {</td></tr>
-<tr class="lf-code-row" data-line="4827"><td class="lf-ln lf-ln-single">4827</td><td>            match decision {</td></tr>
-<tr class="lf-code-row" data-line="4828"><td class="lf-ln lf-ln-single">4828</td><td>                Decision::Payment(progress) | Decision::Behold(progress) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4829"><td class="lf-ln lf-ln-single">4829</td><td>                    self.reserve_receipt_counters(&amp;progress.receipt, model);</td></tr>
-<tr class="lf-code-row" data-line="4830"><td class="lf-ln lf-ln-single">4830</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="4831"><td class="lf-ln lf-ln-single">4831</td><td>                Decision::ManaSpend { completion, .. } =&gt; match completion.as_ref() {</td></tr>
-<tr class="lf-code-row" data-line="4832"><td class="lf-ln lf-ln-single">4832</td><td>                    SpendCompletion::Announced(payment) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4833"><td class="lf-ln lf-ln-single">4833</td><td>                        self.reserve_announced_counters(payment, model)</td></tr>
-<tr class="lf-code-row" data-line="4834"><td class="lf-ln lf-ln-single">4834</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="4835"><td class="lf-ln lf-ln-single">4835</td><td>                    SpendCompletion::Resolution(progress) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4836"><td class="lf-ln lf-ln-single">4836</td><td>                        self.reserve_receipt_counters(&amp;progress.receipt, model)</td></tr>
-<tr class="lf-code-row" data-line="4837"><td class="lf-ln lf-ln-single">4837</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="4838"><td class="lf-ln lf-ln-single">4838</td><td>                    _ =&gt; {}</td></tr>
-<tr class="lf-code-row" data-line="4839"><td class="lf-ln lf-ln-single">4839</td><td>                },</td></tr>
-<tr class="lf-code-row" data-line="4840"><td class="lf-ln lf-ln-single">4840</td><td>                _ =&gt; {}</td></tr>
-<tr class="lf-code-row" data-line="4841"><td class="lf-ln lf-ln-single">4841</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="4842"><td class="lf-ln lf-ln-single">4842</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="4843"><td class="lf-ln lf-ln-single">4843</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>Plan now says so: counters unconditional, only <code>close_mana_abilities</code> behind the guard. The existing <code>coupled_audience_needs_the_counter_until_its_tap</code> test and demo test 1 are the witnesses.</p>
+<p><em>Note.</em> It calls <code>upfront_departures(self.game)</code>, the root, while the other two readers pass the fork. That matches what main did (the root upfront's sacrifice was in the saved list), and a committed upfront's permanent is gone from the fork's sources anyway. It over-excludes at worst, which only folds fewer choices.</p>
 </div>
-  <div data-choice="f3" data-label="3. Folding the counter walk must not inherit the closing guard">
+  <div data-choice="f3" data-label="3. graveyard_source_reps reads the root game for live departures">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Fork closing loses one awaiting-return input</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work, verification only.</em> Under <code>ManaSpend(Announced)</code> the fork today closes twice: once with <code>awaiting_return_needs_tap(player, payment)</code> from the replayed walk, once with <code>!tapped_return_holds(fork)</code>. The second is always <code>false</code> here because <code>payment_model</code> builds the root with <code>tapped_return: None</code> once the payment has left <code>pending_choice</code>. The first should also be <code>false</code>: <code>finish_mana_payment</code> (<code>payment.rs:3471</code>) refuses to begin the spend while a tapped return is awaited. Plan asks scenario 2's test to assert it instead of assuming it. It also removes a candidate scan per simulated board.</p>
-</div>
-  <div data-choice="f4" data-label="4. Fork closing loses one awaiting-return input">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Rename to holds_in_place()</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work, as planned.</em> The predicate is true for an owed tap, a counter removal and a departure, and its effect is <code>source.owed = true</code> plus dropping abilities that would make the source leave. <code>holds_in_place</code> fits all five call sites, including the <code>announced_model</code> filter at <code>mana.rs:4962</code>, where it reads as "this cost holds its source at all".</p>
-</div>
-  <div data-choice="f5" data-label="5. Rename to holds_in_place()">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Notes (speculative, no action)</h2>
-<ul>
-<li>The <code>ManaSpend(Announced)</code> arm reserves and closes for the decision's own player without comparing to the model's player; <code>mana_abilities_closed</code> compares. No reachable position found where another player's announced spend sits under this player's model.</li>
-<li>Three callers compute "awaiting a tapped return" three ways (<code>awaiting_return_needs_tap</code>, <code>!tapped_return_holds</code>, literal <code>false</code>). One owner would be cleaner; it touches <code>mana/help.rs</code> and is a <em>separate outcome</em> of roughly a day with its own web-slinging tests.</li>
-</ul>
 
 <h2>Open questions</h2>
-<div data-choice="q1" data-label="1. ManaSpend(Resolution) closing">
-<p>1. Close mana abilities for <code>ManaSpend(Resolution)</code> on both root and fork (plan as updated), or keep today's behavior where neither closes?</p>
-<button data-value="1a">1a. Close on both</button>
-<button data-value="1b">1b. Keep neither</button>
-</div>
-<div data-choice="q2" data-label="2. Scope flag">
-<p>2. Two named walks (<code>reserve_mana_callers</code>, <code>reserve_mana_upfronts</code>) as updated, or the single function with <code>CallerReservations</code>?</p>
-<button data-value="2a">2a. Two named walks</button>
-<button data-value="2b">2b. One function with the enum</button>
+<p>The two questions from the plan review were answered by assumption and the build followed them: <code>ManaSpend(Resolution)</code> closes on both root and fork, and there are two named walks instead of a <code>CallerReservations</code> enum. Both stay reversible and crate-internal.</p>
+<div data-choice="q1" data-label="1. leaves fold">
+<p>1. Fold <code>leaves</code> and <code>upfront_departures</code> before publishing, or leave the paired clause?</p>
+<button data-value="1a">1a. Fold before publishing</button>
+<button data-value="1b">1b. Leave as built</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"061644"},"directory":"/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller","base":"00ead76842fbdee96518bd39c1ff9fdb7064f125","head":"00ead7684","path":".lf/scratch/concept-review.html","build_id":"cd451eb26a613be5","protocol":{"revision":26,"min_revision":26}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"061644"},"directory":"/Users/jack/.lf/workspaces/manabot-02381722/061644-fold-reserve-caller","base":"00ead76842fbdee96518bd39c1ff9fdb7064f125","head":"154933533","path":".lf/scratch/concept-review.html","build_id":"4c50d28616d137ee","protocol":{"revision":26,"min_revision":26}}</script>
 <script>
 (function () {
   "use strict";

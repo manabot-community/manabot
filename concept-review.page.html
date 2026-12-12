@@ -1,91 +1,83 @@
 <h1>Concept review: caller reservations in mana payment</h1>
-<p><strong>Area:</strong> how <code>PaymentModel</code> learns what suspended callers already hold, on the real board and on every board the coupled mana search simulates (<code>managym/src/flow/mana.rs</code>, <code>mana/coupled.rs</code>). <strong>Setup:</strong> one engine process answering "is this payable, and how" for Academy play and search forks. <strong>Stage:</strong> plan review. No code exists on this branch yet, so everything marked <em>proposed</em> below is the plan, not a diff.</p>
+<p><strong>Area:</strong> how <code>PaymentModel</code> learns what suspended callers already hold, on the real board and on every board the coupled mana search simulates (<code>managym/src/flow/mana.rs</code>, <code>mana/coupled.rs</code>). <strong>Setup:</strong> one engine process answering "is this payable, and how" for Academy play and search forks. <strong>Stage:</strong> built review of <code>154933533</code>. <strong>Decision:</strong> advance.</p>
 
 <h2>Domain vs code concepts</h2>
 <table>
-<thead><tr><th>Domain concept</th><th>Code today</th><th>Fit</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code now</th><th>Fit</th></tr></thead>
 <tbody>
-<tr><td>A hold fixed for the whole payment: a suspended caller already chose this permanent or these counters</td><td><code>CoupledPayment.reservations</code>, filled by <code>PaymentModel::reserve</code></td><td>Matches, but two walks fill it and the fork derives the same holds again</td></tr>
-<tr><td>A hold that moves with the board: a mana activation in flight</td><td><code>reserve_source</code> from the <code>ManaUpfront</code> arm, read from each fork</td><td>Matches, except its chosen sacrifice is also saved (<code>mana.rs:4294</code>)</td></tr>
-<tr><td>CR 601.2g is over: no more mana abilities</td><td>Root: <code>reserve_announced_payment</code> and the <code>Decision::Payment</code> arm. Fork: <code>Game::mana_abilities_closed</code> plus the replayed walk</td><td>Split. Two spellings with different decision coverage</td></tr>
-<tr><td>The permanent must stay until the reserved cost commits</td><td><code>SourceReservation::sacrifice()</code>, which is true for a counter removal and an owed tap</td><td>Misnamed. <code>holds_in_place()</code> says what it sets (<code>source.owed</code>)</td></tr>
-<tr><td>This permanent is promised away</td><td><code>CoupledPayment::leaves</code>, a second reader of the saved list</td><td>Matches today. The plan as written would have changed its answer without saying so</td></tr>
+<tr><td>A hold fixed for the whole payment</td><td><code>CoupledPayment.reservations</code>, filled only by <code>PaymentModel::reserve</code> from the root walk and <code>reserve_announced_payment</code></td><td>Matches. One writer path; the fork only replays</td></tr>
+<tr><td>A hold that moves with the board</td><td><code>Game::reserve_mana_upfront</code> behind a <code>FnMut(SourceReservation)</code>; it cannot reach the saved list</td><td>Matches. The type keeps the two lifetimes apart</td></tr>
+<tr><td>CR 601.2g is over</td><td><code>Game::mana_abilities_closed</code> (fork) and the closing arms of the root walk</td><td>Same answer, two spellings. A test holds them together (finding 2)</td></tr>
+<tr><td>The permanent must stay until the cost commits</td><td><code>SourceReservation::holds_in_place()</code></td><td>Matches</td></tr>
+<tr><td>This permanent is promised away</td><td><code>CoupledPayment::leaves(id)</code> for saved holds, <code>upfront_departures(game)</code> for live ones</td><td>Right answer, joined by hand at each reader (finding 1)</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: one walk, two lifetimes, and a flag to tell them apart</h2>
-<p>The plan's root cause is right. The fork replays saved holds and then walks the same suspended callers again; booleans survived that, <code>cost.available -= amount</code> did not, and PR #1065 answered with a parallel walk.</p>
-<lf-file path="managym/src/flow/mana/coupled.rs" lines="937-954"></lf-file>
-<p>The original plan fixed this with <code>enum CallerReservations { All, UpfrontOnly }</code> on <code>reserve_mana_callers</code>. The two values select disjoint match arms, so the enum is two functions sharing a name. The lifetimes are the concept; name the functions for them.</p>
+<h2>Review targets</h2>
+<p><code>plan.md</code> carried no <code>## Review targets</code> section; the five demo scenarios stand in. Run here with <code>cargo test -p managym-engine --lib flow::mana::coupled::reservations</code> (this host has no <code>cargo nextest</code>): all five pass, and the wider <code>flow::mana::</code> filter passes.</p>
+<table>
+<thead><tr><th>Scenario</th><th>Witness</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>1. Caller counter subtracted once, before and after <code>complete_upfront</code></td><td><code>caller_counters_are_reserved_once_before_and_after_upfront</code>, both <code>Decision::Payment</code> and <code>ManaSpend(Announced)</code></td><td>Met</td></tr>
+<tr><td>2. Closed announced spend stays closed after the fork pops it</td><td><code>closed_announced_spend_stays_closed_after_fork_pops_it</code>, which also asserts <code>awaiting_return_needs_tap</code> is false</td><td>Met</td></tr>
+<tr><td>3. Upfront holds never reach <code>coupled.reservations</code></td><td><code>upfront_reservations_follow_the_board_through_commit</code></td><td>Met</td></tr>
+<tr><td>4. Tapped return cannot use the upfront's chosen sacrifice</td><td><code>tapped_return_cannot_use_the_upfront_sacrifice</code></td><td>Met. The answer did move, so readers now ask the fork</td></tr>
+<tr><td>5. Root and fork close for all four closed-stage callers</td><td><code>root_and_fork_close_mana_abilities_for_each_closed_caller</code></td><td>Met</td></tr>
+</tbody>
+</table>
+
+<h2>What the build got right</h2>
+<p>The root walk is one loop. Receipt counters are reserved for every payment-shaped caller; only the close sits behind the player-and-stage guard, as the plan asked.</p>
+<lf-diff path="managym/src/flow/mana.rs" lines="4296-4340"></lf-diff>
+<p>The fork has no outer-caller arm to reach, and the helper takes a closure instead of a model, so the saved list is out of its reach by construction.</p>
+<lf-diff path="managym/src/flow/mana/coupled.rs" lines="940-950"></lf-diff>
+<p>Two things went past the plan, both in the right direction:</p>
+<ul>
+<li><code>reserve_mana_upfronts</code> takes the closure directly instead of <code>&amp;mut PaymentModel</code>. That lets <code>upfront_departures</code> reuse the same walk to answer "what leaves", which also covers the upfront's own <code>source_departure</code> (absent from <code>leaves</code> on main).</li>
+<li><code>reserve_announced_payment</code> now takes both the asking <code>player</code> and the <code>payer</code>, and closes only when they match. On main the <code>ManaSpend(Announced)</code> arm shadowed <code>player</code> with the spender and closed for whoever asked. Costs are still reserved across players. This matches <code>mana_abilities_closed</code>, so root and fork agree here too.</li>
+</ul>
+
+<h2>Biggest remaining mismatch: "promised away" is assembled at each reader</h2>
+<p>Every reader that asks whether a permanent is leaving now writes both halves. Both current readers get it right, and all tapped-return checks funnel through these two functions, so nothing is wrong today. The next reader of <code>leaves</code> has to know there is a second clause.</p>
 <lf-component name="before-after">
 <div slot="before">
-<p><em>Original plan (proposed)</em></p>
-<pre><code>enum CallerReservations { All, UpfrontOnly }
-
-// root
-self.reserve_mana_callers(player, &amp;mut model, CallerReservations::All);
-// every fork
-game.reserve_mana_callers(player, &amp;mut model, CallerReservations::UpfrontOnly);</code></pre>
+<p><em>Built</em></p>
+<pre><code>let departing = upfront_departures(game);
+...
+.filter(|&amp;id| !self.leaves(id)
+    &amp;&amp; !departing.contains(&amp;id)
+    &amp;&amp; eligible(id))</code></pre>
 </div>
 <div slot="after">
-<p><em>Plan as updated (proposed)</em></p>
-<pre><code>// root: the one walk over suspended.decisions()
-self.reserve_mana_callers(player, &amp;mut model);
-// every fork: only what moves with the board
-game.reserve_mana_upfronts(&amp;mut model);
-
-// both reach ManaUpfront through one helper that
-// cannot see coupled.reservations
-fn reserve_mana_upfront(&amp;self, permanent, activation,
-    sacrifice_remaining, reserve: impl FnMut(SourceReservation))</code></pre>
+<p><em>Proposed</em></p>
+<pre><code>// saved holds plus the fork's live upfronts
+let leaves = self.departures(game);
+...
+.filter(|&amp;id| !leaves.contains(&amp;id) &amp;&amp; eligible(id))</code></pre>
 </div>
 </lf-component>
-<p>The root still walks once. The fork cannot reach an outer-caller arm because its function has none. One type fewer, same guarantee.</p>
+<lf-diff path="managym/src/flow/mana/coupled.rs" lines="261-281"></lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. The 'leak' has a reader: CoupledPayment::leaves" recommendation="Fix here">
-<p><em>This work.</em> The plan calls saving a root upfront's <code>activation.sacrificed()</code> a leak and routes it through <code>reserve_source</code>. But the saved list is also what <code>leaves</code> reads:</p>
-<lf-file path="managym/src/flow/mana/coupled.rs" lines="259-279"></lf-file>
-<p>Today a creature a suspended mana ability has chosen to sacrifice is excluded from tapped-return candidates while it is still on the fork's battlefield. After the change it would count until <code>complete_upfront</code> removes it. <code>tapped_return_reachable</code> (<code>coupled.rs:679</code>) and <code>graveyard_source_reps</code> (<code>:156</code>) read the same list.</p>
-<p>Plan now carries demo test 4: a web-slinging payment over a suspended upfront whose chosen sacrifice is the only tapped creature stays unpayable. If the answer moves, <code>leaves</code> readers ask the fork's live upfront instead of re-saving the hold. That also covers the upfront's own <code>source_departure</code>, which is absent from <code>leaves</code> today.</p>
+<lf-component name="decision" id="f1" title="1. Fold leaves() and upfront_departures() into one question" recommendation="Fix here">
+<p><em>This work, deferred to ship-review. About ten lines in <code>coupled.rs</code>.</em> <code>CoupledPayment::leaves</code> has two callers and both hold a game. One method that takes the game and returns saved plus live departures removes the paired clause at <code>tapped_return_holds</code> and <code>tapped_return_reachable</code>. Below the iterate bar: behavior is correct and witnessed by scenario 4.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. 'Closed stage' was about to split between root and fork" recommendation="Fix here">
-<p><em>This work.</em> Because the fork stops walking <code>ManaSpend</code>, the plan extends <code>mana_abilities_closed</code> to <code>ManaSpend(Announced | Resolution)</code>. That function is only called from the fork.</p>
-<lf-file path="managym/src/flow/mana.rs" lines="4245-4279"></lf-file>
-<p>The root walk closes for <code>Announced</code> and for <code>Decision::Payment</code>, and never for <code>Resolution</code>. So the original plan would have left the fork closed and the root open for the same resolution payment one step after its waterbend tap. Plan now closes both sides in one arm shared with <code>Decision::Payment</code>, and demo test 5 checks root and fork agree for all four closed-stage callers.</p>
-<p>This is a small behavior change inside a refactor: today neither side closes for <code>ManaSpend(Resolution)</code>. Recorded as assumption 2 in <code>questions.md</code>; dropping <code>Resolution</code> from both places restores today's behavior.</p>
+<lf-component name="decision" id="f2" title="2. The closed-stage predicate still has two spellings" recommendation="File Task">
+<p><em>Separate outcome, about half a day.</em> <code>mana_abilities_closed</code> lists which decisions close; the root walk and <code>reserve_announced_payment</code> list them again. Scenario 5 pins parity, which is a test doing a type's job. The root could reserve first and then close once behind <code>mana_abilities_closed(player)</code>, the same shape the fork already has.</p>
+<lf-file path="managym/src/flow/mana.rs" lines="4264-4294"></lf-file>
+<p>What keeps it out of this work: the root passes <code>awaiting_return_needs_tap</code> for an announced payment and <code>false</code> elsewhere, so one close needs one owner for "awaiting a tapped return". That is the three-way split noted in the plan review and it reaches <code>mana/help.rs</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Folding the counter walk must not inherit the closing guard" recommendation="Fix here">
-<p><em>This work.</em> The walk being deleted reserves receipt counters for every <code>Payment</code>, <code>Behold</code> and <code>Resolution</code> caller. The arm it folds into is guarded by <code>progress.player == player &amp;&amp; !progress.mana_abilities_open()</code>, which is about closing, not counters.</p>
-<lf-file path="managym/src/flow/mana.rs" lines="4822-4843"></lf-file>
-<p>Plan now says so: counters unconditional, only <code>close_mana_abilities</code> behind the guard. The existing <code>coupled_audience_needs_the_counter_until_its_tap</code> test and demo test 1 are the witnesses.</p>
+<lf-component name="decision" id="f3" title="3. graveyard_source_reps reads the root game for live departures" recommendation="Drop">
+<p><em>Note.</em> It calls <code>upfront_departures(self.game)</code>, the root, while the other two readers pass the fork. That matches what main did (the root upfront's sacrifice was in the saved list), and a committed upfront's permanent is gone from the fork's sources anyway. It over-excludes at worst, which only folds fewer choices.</p>
 </lf-component>
-
-<lf-component name="decision" id="f4" title="4. Fork closing loses one awaiting-return input" recommendation="Fix here">
-<p><em>This work, verification only.</em> Under <code>ManaSpend(Announced)</code> the fork today closes twice: once with <code>awaiting_return_needs_tap(player, payment)</code> from the replayed walk, once with <code>!tapped_return_holds(fork)</code>. The second is always <code>false</code> here because <code>payment_model</code> builds the root with <code>tapped_return: None</code> once the payment has left <code>pending_choice</code>. The first should also be <code>false</code>: <code>finish_mana_payment</code> (<code>payment.rs:3471</code>) refuses to begin the spend while a tapped return is awaited. Plan asks scenario 2's test to assert it instead of assuming it. It also removes a candidate scan per simulated board.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Rename to holds_in_place()" recommendation="Fix here">
-<p><em>This work, as planned.</em> The predicate is true for an owed tap, a counter removal and a departure, and its effect is <code>source.owed = true</code> plus dropping abilities that would make the source leave. <code>holds_in_place</code> fits all five call sites, including the <code>announced_model</code> filter at <code>mana.rs:4962</code>, where it reads as "this cost holds its source at all".</p>
-</lf-component>
-
-<h2>Notes (speculative, no action)</h2>
-<ul>
-<li>The <code>ManaSpend(Announced)</code> arm reserves and closes for the decision's own player without comparing to the model's player; <code>mana_abilities_closed</code> compares. No reachable position found where another player's announced spend sits under this player's model.</li>
-<li>Three callers compute "awaiting a tapped return" three ways (<code>awaiting_return_needs_tap</code>, <code>!tapped_return_holds</code>, literal <code>false</code>). One owner would be cleaner; it touches <code>mana/help.rs</code> and is a <em>separate outcome</em> of roughly a day with its own web-slinging tests.</li>
-</ul>
 
 <h2>Open questions</h2>
-<div data-choice="q1" data-label="1. ManaSpend(Resolution) closing">
-<p>1. Close mana abilities for <code>ManaSpend(Resolution)</code> on both root and fork (plan as updated), or keep today's behavior where neither closes?</p>
-<button data-value="1a">1a. Close on both</button>
-<button data-value="1b">1b. Keep neither</button>
-</div>
-<div data-choice="q2" data-label="2. Scope flag">
-<p>2. Two named walks (<code>reserve_mana_callers</code>, <code>reserve_mana_upfronts</code>) as updated, or the single function with <code>CallerReservations</code>?</p>
-<button data-value="2a">2a. Two named walks</button>
-<button data-value="2b">2b. One function with the enum</button>
+<p>The two questions from the plan review were answered by assumption and the build followed them: <code>ManaSpend(Resolution)</code> closes on both root and fork, and there are two named walks instead of a <code>CallerReservations</code> enum. Both stay reversible and crate-internal.</p>
+<div data-choice="q1" data-label="1. leaves fold">
+<p>1. Fold <code>leaves</code> and <code>upfront_departures</code> before publishing, or leave the paired clause?</p>
+<button data-value="1a">1a. Fold before publishing</button>
+<button data-value="1b">1b. Leave as built</button>
 </div>

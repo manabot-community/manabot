@@ -13,3 +13,7 @@ Assumptions taken without an answer; all reversible, all crate-internal.
 - Put the focused witnesses in `managym/src/flow/mana/coupled/reservations.rs`, beside the private search code, so they can inspect fork models and commit the real upfront transition without widening visibility.
 - Use the same upfront reservation walk for the fork model and for return/graveyard eligibility. The eligibility checks read held departures from the current board, including the activation's own departure cost.
 - Announced payments reserve costs across players and close mana abilities only for the payer, matching the fork's closed-stage query.
+
+## Compression
+
+Keep live upfront departures cached once per tapped-return scan. The shared predicate reads saved reservations in place so it needs no extra collection for them.

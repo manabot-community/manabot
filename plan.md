@@ -77,6 +77,19 @@ No public API, Python binding, serialized schema, wire format, observation, or d
 
 Excluded: no changes to `PaymentModel::reserve_mana_activation` behavior for `exact_payable`, no changes to `PaymentReceipt`, `CostStage`, scene projection, or Academy UI.
 
+## Review targets
+
+None open. Built review of `154933533` (2026-12-12): all five demo scenarios met by `flow::mana::coupled::reservations`; run with `cargo test` here because this host has no `cargo nextest`.
+
+## Deferred findings
+
+For `ship-review`:
+
+1. **Fold `CoupledPayment::leaves` and `upfront_departures` (this work, ~10 lines, `mana/coupled.rs`).** `tapped_return_holds` and `tapped_return_reachable` each write `!self.leaves(id) && !departing.contains(&id)`. Both `leaves` callers hold a game, so one method taking the game can return saved plus live departures. Behavior is correct today.
+2. **Closed-stage predicate has two spellings (separate outcome, ~half a day).** `mana_abilities_closed` and the closing arms of `reserve_mana_callers` / `reserve_announced_payment` list the same decisions; scenario 5 pins parity. One close behind `mana_abilities_closed(player)` needs a single owner for "awaiting a tapped return", which reaches `mana/help.rs`.
+3. **Note:** `graveyard_source_reps` reads `upfront_departures(self.game)` (root, not fork). Matches main's behavior and can only over-exclude.
+4. **Behavior notes for the PR body:** `ManaSpend(Resolution)` now closes mana abilities on root and fork; an announced payment closes only for its payer (main closed for whoever asked the model); a fork that pops `ManaSpend(Announced)` stays closed.
+
 ## Passes
 
 - Implemented in `154933533`. Five reservation witnesses in `managym/src/flow/mana/coupled/reservations.rs` and the existing manual counter-payment test pass. Eligibility reads live upfront departures through the shared reservation walk. Full engine, Python binding, and verifier checks are deferred to pre-PR validation and CI.

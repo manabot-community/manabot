@@ -1,0 +1,6 @@
+rulings snapshot: 2026-12-12T10:00:32.804+00:00
+scope: catalog (4564 cards: 2598 with 10091 rulings, 1966 with none)
+ledger rows: 9599 tested, 2 ignored, 139 needs, 351 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0

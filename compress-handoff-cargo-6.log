@@ -1,0 +1,10 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.05s
+     Running tests/rules_tests.rs (target/debug/deps/rules_tests-0a582c11ae227145)
+
+running 3 tests
+test rules::cr_citations::cr_citations_read_lists_ranges_and_wrapped_comments ... ok
+test rules::cr_citations::cr_citations_reject_a_rule_that_moved ... ok
+test rules::cr_citations::cr_citations_are_valid ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 481 filtered out; finished in 0.26s
+
