@@ -9,3 +9,4 @@
 {"card":"scg.brain_freeze","published_at":"2022-12-08","ruling_hash":"cb4eeb38b6a7","status":"tested","summary":"Countering the storm trigger leaves no copies.","test":"cards::scg::brain_freeze_with_its_storm_trigger_countered_makes_no_copy"}
 {"card":"scg.brain_freeze","published_at":"2022-12-08","ruling_hash":"dd6a93784907","status":"tested","summary":"Storm counts countered spells.","test":"cards::scg::brain_freeze_storm_counts_a_countered_spell"}
 {"card":"scg.decree_of_pain","published_at":"2022-12-08","ruling_hash":"ae3915991b1a","status":"tested","summary":"The cycling trigger resolves before the draw from the cycling ability.","test":"cards::scg::decree_of_pain_cycling_trigger_resolves_before_the_draw"}
+{"card":"scg.decree_of_pain","published_at":"2022-12-08","ruling_hash":"8cfe2ef9daa5","status":"tested","summary":"A countered cycling trigger leaves the cycling draw intact.","test":"cards::scg::decree_of_pain_draws_when_the_cycling_trigger_is_countered"}
