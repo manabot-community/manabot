@@ -167,6 +167,13 @@ fn sen_triplets_reveal_reaches_the_known_decklist_and_expires_at_cleanup() {
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::Main);
     assert!(can_cast(&s, spell));
+    let sees_ogre = |s: &crate::support::game::Scenario| {
+        managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
+            .opponent_cards
+            .iter()
+            .any(|card| card.zone == ZoneType::Hand && card.characteristics.name == "Gray Ogre")
+    };
+    assert!(sees_ogre(&s), "the viewer sees the revealed card");
     let known = s.game().known_decklist(PlayerId(0)).unwrap();
     assert!(
         known.known_main.contains_key("Gray Ogre"),
@@ -174,6 +181,13 @@ fn sen_triplets_reveal_reaches_the_known_decklist_and_expires_at_cleanup() {
     );
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!can_cast(&s, spell), "the reveal ended at cleanup");
+    assert!(!sees_ogre(&s), "the reveal ended for the viewer too");
+    let hidden_hand = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
+        .opponent_cards
+        .iter()
+        .filter(|card| card.zone == ZoneType::Hand)
+        .count();
+    assert_eq!(hidden_hand, 0, "post-cleanup opponent hand stays hidden");
 }
 
 /// The lock Sen Triplets lays on the opponent stops their own casts and
@@ -390,5 +404,7 @@ fn sen_triplets_spells_keep_their_owner_and_effects_outlast_the_source() {
     let permanent = permanent_of(&s, ogre).expect("the Ogre resolved");
     let permanent = s.game().state.permanents[permanent].as_ref().unwrap();
     assert_eq!(permanent.controller, PlayerId(0));
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert!(!can_cast(&s, theirs), "the lock outlasts its source too");
 }

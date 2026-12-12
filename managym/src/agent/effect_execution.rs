@@ -3785,6 +3785,7 @@ mod tests {
                 ability_index: 0,
                 program: false,
                 triggering_amount: 3,
+                triggering_modes: 0,
                 remembered: Vec::new(),
                 source_transforms: 0,
                 answers: Default::default(),
