@@ -7980,14 +7980,17 @@ fn conspire_a_bolt(creatures: &[&str], schemes: usize, pay: usize) -> (Scenario,
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     }
     target_opponent(&mut s);
-    // The taps are chosen as the cost is paid.
-    for _ in 0..8 {
+    choose_conspire_taps(&mut s, pay);
+    (s, creatures)
+}
+
+fn choose_conspire_taps(s: &mut Scenario, instances: usize) {
+    for _ in 0..2 * instances {
         if s.game().pending_choice.is_none() {
             break;
         }
-        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        choose(s, |a| matches!(a, Action::SelectCard { .. }));
     }
-    (s, creatures)
 }
 
 fn tapped_count(s: &Scenario, creatures: &[PermanentId]) -> usize {
@@ -8028,12 +8031,7 @@ fn raiding_schemes_must_still_grant_the_paid_conspire_after_bargain() {
                     .iter()
                     .any(|label| label.contains(&source)));
                 select_card(line, chosen);
-                for _ in 0..2 {
-                    if line.game().pending_choice.is_none() {
-                        break;
-                    }
-                    choose(line, |a| matches!(a, Action::SelectCard { .. }));
-                }
+                choose_conspire_taps(line, 1);
                 assert_eq!(tapped_count(line, &lions), 2);
                 if sacrifice == paid {
                     assert_eq!(line.game().state.stack_objects.len(), 1);
@@ -8078,12 +8076,7 @@ fn raiding_schemes_decline_first_pay_second_and_sacrifice_for_deadly_dispute() {
         let chosen = card_of(&s, sacrifice);
         s.clone().assert_exact_restore(|line| {
             select_card(line, chosen);
-            for _ in 0..2 {
-                if line.game().pending_choice.is_none() {
-                    break;
-                }
-                choose(line, |a| matches!(a, Action::SelectCard { .. }));
-            }
+            choose_conspire_taps(line, 1);
             assert_eq!(tapped_count(line, &creatures), 2);
             assert_eq!(
                 line.game().state.stack_objects.len(),

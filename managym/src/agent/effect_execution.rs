@@ -46,7 +46,7 @@ use crate::{
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
-        stack_object::{CopiableSpell, Departed, SpellLki, StackObject},
+        stack_object::{ConspireGrant, CopiableSpell, Departed, SpellLki, StackObject},
     },
 };
 
@@ -915,16 +915,23 @@ impl<'a> Projection<'a> {
         self.summary(|| division_description(visible, targets, divisions));
     }
 
-    fn conspire_grantor(&mut self, source: ObjectId) {
-        self.object("conspire grantor", source);
+    fn focus_label(visible: &VisibleObjects<'_>, object: ObjectId) -> String {
+        let name = Self::label(visible.reference(object));
+        match visible.focus_id(object) {
+            Some(id) => format!("{name} #{}", id.0),
+            None => name,
+        }
+    }
+
+    fn conspire_grantors(&mut self, grants: &[ConspireGrant]) {
         let visible = self.visible;
-        self.summary(|| {
-            let reference = visible.reference(source);
-            let id = reference
-                .object
-                .map_or_else(String::new, |id| format!(" #{id}"));
-            format!("Conspire from {}{id}.", Self::label(reference))
-        });
+        for grant in grants {
+            self.object("conspire grantor", grant.source);
+            self.summary(|| {
+                let source = Self::focus_label(visible, grant.source);
+                format!("Conspire from {source}.")
+            });
+        }
     }
 
     fn payment(&mut self, payment: &Payment) -> Result<(), AgentError> {
@@ -932,9 +939,7 @@ impl<'a> Projection<'a> {
             Operation::Spell { object, cast, .. } => {
                 let spell = self.visible.game.announced_spell(*object)?;
                 self.object_id("paid spell", *object);
-                for grant in &spell.conspire {
-                    self.conspire_grantor(grant.source);
-                }
+                self.conspire_grantors(&spell.conspire);
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
                 // viewer-safe object reference, including when it left to pay a cost.
@@ -1891,9 +1896,7 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
     match &payment.operation {
         Operation::Spell { object, .. } => {
             let spell = out.visible.game.announced_spell(*object)?;
-            for grant in &spell.conspire {
-                out.conspire_grantor(grant.source);
-            }
+            out.conspire_grantors(&spell.conspire);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
         Operation::Activation { answers, .. } => out.division(&answers.chosen, &answers.divisions),
@@ -2679,15 +2682,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             for &(object, amount) in allocations {
                 let visible = out.visible;
                 out.summary(|| {
-                    let recipient = visible.reference(object);
-                    let id = recipient
-                        .object
-                        .map(|id| format!(" #{id}"))
-                        .unwrap_or_default();
                     format!(
-                        "{} pending on {}{id}.",
+                        "{} pending on {}.",
                         counted_counters(*kind, i64::from(amount)),
-                        Projection::label(recipient)
+                        Projection::focus_label(visible, object)
                     )
                 });
                 out.object("counter recipient", object);

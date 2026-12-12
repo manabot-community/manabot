@@ -1241,8 +1241,8 @@ impl Game {
         cast: CastChoices,
         index: usize,
     ) -> SettledChoice {
-        if (cast.spell(&self.state[object]).color_bits() | self.global_added_colors()) != 0
-            && index < self.conspire_grants(player, object, cast).len()
+        if index < self.conspire_grants(player, object, cast).len()
+            && (cast.spell(&self.state[object]).color_bits() | self.global_added_colors()) != 0
         {
             let paid = CastChoices {
                 conspire: cast.conspire + 1,

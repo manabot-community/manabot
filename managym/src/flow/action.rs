@@ -466,7 +466,7 @@ impl Game {
                         instance.power, instance.power
                     )),
                     CastCostPrompt::Conspire(source) => Some(format!(
-                        "Conspire with {} #{}", self.observed_object_name(source), self.state[source].id.0
+                        "Conspire with {} #{}", self.observed_object_name(source), self.observed_object_id(source).0
                     )),
                     CastCostPrompt::Additional(cost) => match cost {
                         AdditionalCost::Bargain => {
@@ -536,7 +536,7 @@ impl Game {
                         .and_then(|(spell, _)| self.spell_on_stack(spell))
                         .is_some_and(|spell| spell.conspire.iter().any(|grant| grant.source == *object_id));
                     if paid {
-                        format!("{verb} {name} #{}{suffix} (loses paid conspire)", self.state[*object_id].id.0)
+                        format!("{verb} {name} #{}{suffix} (loses paid conspire)", self.observed_object_id(*object_id).0)
                     } else {
                         format!("{verb} {name}{suffix}")
                     }
