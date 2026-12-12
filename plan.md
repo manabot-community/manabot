@@ -443,3 +443,7 @@ Target 3 done (has_hand_reveal_effect on LayerBoard + Visibility feature; arb te
 
 ## Pass 28
 Target 4 code done (uncommitted until focused riku test passes): `EffectValue::TriggeringSpellModes`, `triggering_modes: u8` on PendingTrigger/TriggeredAbilityOnStack/EffectFrame, otj.json Riku uses it; `cargo check -p managym --tests` and `-p managym-cards --tests` clean. Pending: riku tests result, record_coverage python check, Targets 6, 7c. Host steer: no new cargo builds while MSH build runs.
+
+## Pass 28 status
+- Target 4 (Riku modes) committed fcd52721a; tests/model/test_record_coverage.py 52 passed (no record_vocabulary/observability edits needed).
+- Next: Target 6 (arb.jsonl reclassify eb0d1f5e68bb/991f6794539c/f41bbc9e607b + cards::arb witnesses; payment_sources lock at managym/src/flow/mana.rs:4625; Ertai dmu.rs; Riku otj.rs; Thada wwk.rs), then Target 7c (judge_qa rows 3912#q3, 4302#q3; rebuild ext; catalog + test_check_scryfall).
