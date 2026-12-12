@@ -1,4 +1,4 @@
-# Evaluation QA guide
+Read when the change touches evaluation games, checkpoint input budgets, or replay output.
 
 ## Local evaluation and replay smoke
 
@@ -11,6 +11,21 @@
     uv run --no-sync etude report experiments/<name>.py --source .runs/eval-track
   ```
 - Keep a study-specific `ETUDE_TRACK_DIR` whenever a smoke tournament shares a name with a full tournament.
+- To exercise a saved v11 checkpoint with a 64-row relation budget, use the
+  small pinned pilot and a single CPU worker:
+  ```sh
+  qa_dir="$PWD/.runs/eval-pilot"
+  mkdir -p "$qa_dir/replays"
+  ETUDE_HOME="$qa_dir/etude" ETUDE_OUTPUT_DIR="$qa_dir/replays" \
+    ETUDE_EVAL_WORKERS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    uv run --no-sync python -m manabot.eval.head_to_head \
+    --candidate tests/fixtures/pinned_pilot/v11/pilot.safetensors \
+    --opponent heuristic --deal-seed 17 --out "$qa_dir/head-to-head" \
+    --matchup '{"pack_key":"ur-lessons-vs-gw-allies","role_a":"ur_lessons","role_b":"gw_allies","world":"world"}' \
+    --game-seconds 20 --device cpu --workers 1
+  ```
+  The first invocation delivers four legs. Repeat the command with the same
+  output directory to read the stored deal without playing it again.
 - Mark new source files with `git add -N <path>` and stage any source deletions before evaluation fixtures fingerprint tracked files.
 
 ## Throughput and precision checks

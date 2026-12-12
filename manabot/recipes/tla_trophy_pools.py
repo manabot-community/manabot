@@ -42,7 +42,7 @@ def read_pools(path: Path, expected_sha256: str, split: PoolSplit) -> tuple[Pool
     actual_sha256 = sha256(data).hexdigest()
     if actual_sha256 != expected_sha256:
         raise ValueError(
-            f"TLA trophy corpus SHA-256 mismatch for {path}: "
+            f"Trophy corpus SHA-256 mismatch for {path}: "
             f"expected {expected_sha256}, got {actual_sha256}"
         )
     return tuple(

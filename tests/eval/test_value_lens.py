@@ -1,6 +1,8 @@
 from collections.abc import Iterator, Sequence
 from itertools import product
+import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -30,7 +32,7 @@ from manabot.eval.value_lens import (
     score_critic_on_roots,
     summarize_value_lens,
 )
-from manabot.infra.config import MatchConfig, ModelConfig
+from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.policy.inference import PolicyEvaluator, V11Policy
 import managym
 from scripts.run_value_lens import main
@@ -177,6 +179,43 @@ def _game(seed: int) -> PolicyGame:
     return PolicyGame(
         managym.GameSetup([deck.player(), deck.player()], decklists="closed"), seed
     )
+
+
+@pytest.mark.parametrize(("saved", "expected"), [(256, 1024), (2048, 2048)])
+def test_policy_game_uses_evaluation_limits(saved: int, expected: int) -> None:
+    space = ObservationSpace(ObservationConfig(max_relations=saved, max_actions=64))
+    prepare = Mock(side_effect=StopIteration)
+    with pytest.raises(StopIteration):
+        value_lens.play_policy_games(
+            space, [_game(788)], [788], prepare, Mock(), Mock(), max_steps=1
+        )
+    (selection,) = prepare.call_args.args
+    batch, _ = selection.coordinates[0]
+    assert selection.space.layout == batch.layout
+    assert batch.layout.limits.relations == expected
+    assert batch.layout.limits.actions == 64
+
+
+def test_critic_scores_root_above_saved_relation_limit(monkeypatch) -> None:
+    opening, _ = managym.Env(seed=788).reset(_game(788).setup)
+    frame = json.loads(opening.continuation_json())[0]
+    frame.update(kind=10, decision=4, mode=None, targets=[])
+    obs = managym.Observation.from_json(
+        opening.toJSON(), continuation_json=json.dumps([frame] * 257)
+    )
+    snapshot = Mock()
+    snapshot.restore.return_value = obs
+    monkeypatch.setattr(ValueLensRoot, "restore", lambda self: snapshot)
+    evaluator = Mock()
+    evaluator.policy.world_binding = None
+    evaluator.policy.value_semantic = "signed_outcome"
+    evaluator.policy.observation_space = ObservationSpace(
+        ObservationConfig(max_relations=256)
+    )
+    evaluator.forward.return_value = (None, np.array([0.5]))
+    assert score_critic_on_roots(evaluator, [_root()], streams=1).tolist() == [0.75]
+    (selection,) = evaluator.prepare.call_args.args
+    assert selection.space.layout.limits.relations == 1024
 
 
 def test_capture_replays_the_actual_stratified_decisions(
