@@ -69,7 +69,7 @@ impl ZoneEntry {
         without_continuous_control: bool,
     ) -> Permanent {
         let mut permanent = Permanent::new(id, object_id, object);
-        permanent.chosen = self.chosen.map(std::sync::Arc::new);
+        permanent.chosen = self.chosen;
         permanent.entered_face_down = self.face == EntryFace::FaceDown;
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;
@@ -1295,6 +1295,7 @@ impl Game {
             kicked: cast.kicked,
             x: cast.x,
             replicate: cast.replicate,
+            storm: 0,
             casualty: Vec::new(),
             conspire: cast.conspire,
             chosen_modes: Vec::new(),
@@ -1806,6 +1807,11 @@ impl Game {
                         )
                     });
             }
+        }
+        if entry.rebound == Some(crate::flow::proposed_event::Rebound::Exiled)
+            && self.state[object_id].is_card()
+        {
+            self.schedule_rebound(object_id);
         }
         let entered_definition = self.state[object_id].definition_id;
         // A copied or transformed source can restore a different printing.

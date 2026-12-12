@@ -526,6 +526,18 @@ macro_rules! for_each_keyword {
             /// CR 702.62a — Exiled with time counters, its owner removes one
             /// each upkeep and may cast it free once the last is gone.
             Suspend => suspend,
+            /// CR 702.88a — Cast from hand, this spell is exiled as it
+            /// resolves and its owner may cast it free at their next upkeep.
+            Rebound => rebound,
+            /// CR 702.40a — When this spell is cast, it is copied for each other
+            /// spell cast before it this turn.
+            Storm => storm,
+            /// CR 702.28b — Can be blocked only by creatures with shadow, and
+            /// can block only creatures with shadow.
+            Shadow => shadow,
+            /// CR 702.36b — Can't be blocked except by artifact creatures
+            /// and/or black creatures.
+            Fear => fear,
         }
     };
 }
@@ -647,6 +659,11 @@ impl Keywords {
     /// These keywords less those in `removed`.
     pub fn without(self, removed: Keywords) -> Keywords {
         Keywords(self.0.without(removed.0))
+    }
+
+    /// The keywords in both sets.
+    pub fn intersection(self, other: Keywords) -> Keywords {
+        self.without(self.without(other))
     }
 
     /// Keyword-set union (printed keywords plus until-EOT grants).
@@ -1030,6 +1047,8 @@ impl Restriction {
 )]
 pub enum DamageTransform {
     Double,
+    /// "It deals triple that damage instead" (CR 614.1a).
+    Triple,
     Add(Box<EffectValue>),
     Prevent(u32),
     PreventAll,
@@ -1089,6 +1108,7 @@ impl DamageTransform {
             | Self::PreventAndAddCounters { .. }
             | Self::PreventNext { .. } => true,
             Self::Double
+            | Self::Triple
             | Self::Add(_)
             | Self::RedirectToSource
             | Self::RedirectToAttached
@@ -1131,6 +1151,7 @@ impl ReplacementEffect {
         Self::GraveyardInstead {
             what: GraveyardMover::ThisPermanent,
             to: ReplacementZone::Exile,
+            counter: None,
         }
     }
 
@@ -1677,6 +1698,10 @@ pub enum ReplacementEffect {
     GraveyardInstead {
         what: GraveyardMover,
         to: ReplacementZone,
+        /// "Exile it with a [counter] on it instead" (CR 122.1): the moved
+        /// card enters its new zone with this counter.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        counter: Option<crate::permanent::CounterKind>,
     },
     /// "If it would [leave], exile it instead": replaces a departure from the
     /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).
@@ -1855,6 +1880,10 @@ pub enum ReplacementEffect {
     /// Replace a logical creation under your control, before any token enters
     /// (CR 616.1g). Entry and copy terms belong to every resulting token.
     MultiplyTokens {
+        /// Whose tokens: "under your control" (default) or any player's.
+        #[author(default = Actor::You)]
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        controlled_by: Actor,
         multiplier: i32,
     },
     /// "If one or more tokens that are creatures would be created under your
@@ -3563,6 +3592,9 @@ pub enum StaticAbility {
     /// your opponents control" (CR 115.9): hexproof from abilities only.
     AbilitiesCantTarget(SourceQuality),
     Protection(SourceQuality),
+    /// CR 702.14 — Can't be blocked while the defending player controls a
+    /// land matching the predicate (`[type]walk`).
+    Landwalk(CardPredicate),
     /// Each matching player has this rule while `condition` holds for the
     /// source's controller ("During your turn, your opponents can't cast spells").
     PlayerHas {
@@ -3790,7 +3822,9 @@ impl StaticAbility {
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
-            Self::KeepMarkedDamage | Self::Protection(_) => AbilityRating::Application,
+            Self::KeepMarkedDamage | Self::Protection(_) | Self::Landwalk(_) => {
+                AbilityRating::Application
+            }
             Self::PlayerHas { modification, .. } => match modification.as_ref() {
                 Modification::GrantStatic(ability) => ability.coverage_rating(),
                 _ => AbilityRating::Listed,

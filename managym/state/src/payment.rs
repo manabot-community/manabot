@@ -70,6 +70,8 @@ pub enum How {
     LibraryBottom,
     /// One counter removed from the permanent.
     CounterRemoved(crate::permanent::CounterKind),
+    /// An Equipment unattached from the source to pay a cost (CR 701.3d).
+    Unattached,
 }
 
 /// The part of the cost an object paid.
