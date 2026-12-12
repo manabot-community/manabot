@@ -1051,3 +1051,184 @@ fn illegal_target_fizzles_for_spells_and_abilities_are_separate_from_counterspel
         Some("Earth Kingdom Jailer")
     );
 }
+
+#[test]
+fn face_down_spell_presentation_uses_the_stack_alias() {
+    use crate::support::{
+        inspect::{top_spell, zone_of},
+        play::{cast_card, cast_profile, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        experience::{PresentationKind as Kind, StackRenderId, SubjectRef},
+        state::{
+            card::SpellProfile,
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    for countered in [false, true] {
+        let mut scenario = five_color_setup(&["Grim Haruspex", "Counterspell"]);
+        let card = force_new_card_in_hand(&mut scenario, 0, "Grim Haruspex");
+        let physical_id = scenario.game().state[card].id.0.to_string();
+        scenario.set_player_mana_pool(0, "3");
+        scenario.set_player_mana_pool(1, "UU");
+        scenario.game_mut().enable_presentation();
+
+        cast_profile(&mut scenario, card, SpellProfile::FaceDown);
+        spend_colorless(&mut scenario);
+        let spell = top_spell(&scenario);
+        let stack = StackRenderId(spell.id.0.into());
+        let stack_key = stack.0.to_string();
+        assert_ne!(stack_key, physical_id);
+        if countered {
+            let spell = spell.object;
+            let counter = force_new_card_in_hand(&mut scenario, 1, "Counterspell");
+            scenario.pass_priority();
+            cast_card(&mut scenario, counter);
+            if scenario.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget
+            {
+                assert!(scenario.choose_target(Target::StackSpell(spell)));
+            }
+            assert_eq!(
+                top_spell(&scenario).answers.chosen,
+                [Target::StackSpell(spell)]
+            );
+            resolve_top(&mut scenario);
+            assert_eq!(zone_of(&scenario, spell), Some(ZoneType::Graveyard));
+        } else {
+            settle(&mut scenario);
+        }
+
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let facts = scenario.game().presentation_facts(viewer);
+            let lines: Vec<_> = facts.iter().flat_map(|fact| &fact.lines).collect();
+            let cast = lines
+                .iter()
+                .find(|line| matches!(line.kind, Kind::Cast { stack: id, .. } if id == stack))
+                .expect("face-down cast");
+            assert_eq!(cast.labels.stacks[&stack_key], "a face-down permanent");
+            assert_eq!(
+                cast.labels.objects[&format!("{stack_key}:0")],
+                "a face-down permanent"
+            );
+            assert!(cast.labels.stack_keys.is_empty());
+            assert!(cast.labels.object_keys.is_empty());
+
+            for line in &lines {
+                assert!(!line.labels.stacks.contains_key(&physical_id));
+                assert!(line
+                    .labels
+                    .objects
+                    .keys()
+                    .all(|id| { id.split_once(':').unwrap().0 != physical_id }));
+                assert!(!line.labels.stack_keys.contains_key(&stack_key));
+            }
+            if countered {
+                let targeted = lines.iter().find(|line| {
+                    matches!(line.kind, Kind::Targeted { target: SubjectRef::Stack { id }, .. } if id == stack)
+                }).expect("Counterspell targeting the face-down spell");
+                assert_eq!(targeted.labels.stacks[&stack_key], "a face-down permanent");
+                assert!(targeted.labels.stacks.iter().any(|(id, name)| {
+                    name == "Counterspell" && targeted.labels.stack_keys.contains_key(id)
+                }));
+                assert!(!lines
+                    .iter()
+                    .any(|line| matches!(line.kind, Kind::Countered { .. })));
+            } else {
+                let resolved = lines
+                    .iter()
+                    .find(|line| matches!(line.kind, Kind::Resolved { stack: id } if id == stack))
+                    .expect("resolution uses the cast alias");
+                assert_eq!(resolved.labels.stacks[&stack_key], "a face-down permanent");
+                assert!(resolved.labels.object_keys.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn permanent_presentation_keys_follow_the_shown_face_through_death() {
+    use crate::support::play::{cast, resolve_top, settle, spend_colorless};
+    use managym::{
+        experience::PresentationKind as Kind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let chameleon = "Chameleon, Master of Disguise";
+    for (setup_spell, shown_name) in [
+        ("Manifest Dread", "a face-down permanent"),
+        (chameleon, chameleon),
+        ("Clone", "Gray Ogre"),
+    ] {
+        let mut scenario = five_color_setup(&[setup_spell, "Gray Ogre", "Lightning Bolt"]);
+        let original = if setup_spell == "Manifest Dread" {
+            pin_library_top(&mut scenario, 0, &["Gray Ogre", "Forest"]);
+            None
+        } else {
+            Some(scenario.force_permanent_on_battlefield(0, "Gray Ogre"))
+        };
+        cast(&mut scenario, setup_spell);
+        spend_colorless(&mut scenario);
+        resolve_top(&mut scenario);
+        if let Some(original) = original {
+            assert!(scenario.choose_target(Target::Permanent(original)));
+        }
+        settle(&mut scenario);
+        let permanent = scenario
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .find(|p| {
+                p.controller == PlayerId(0)
+                    && Some(p.object)
+                        != original.and_then(|id| scenario.game().permanent_object(id))
+            })
+            .expect("new permanent");
+        let victim = scenario
+            .game()
+            .state
+            .permanent_of(permanent.object)
+            .unwrap();
+        let id = permanent.id.0.to_string();
+        scenario.game_mut().enable_presentation();
+        cast(&mut scenario, "Lightning Bolt");
+        assert!(scenario.choose_target(Target::Permanent(victim)));
+        settle(&mut scenario);
+
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let facts = scenario.game().presentation_facts(viewer);
+            let mut seen = [false; 3];
+            for line in facts.iter().flat_map(|fact| &fact.lines) {
+                let Some((label_id, name)) = line
+                    .labels
+                    .objects
+                    .iter()
+                    .find(|(key, _)| key.split_once(':').unwrap().0 == id)
+                else {
+                    continue;
+                };
+                assert_eq!(name, shown_name);
+                assert_eq!(
+                    line.labels.object_keys.contains_key(label_id),
+                    setup_spell == "Clone",
+                    "{setup_spell} for {viewer:?}: {line:?}"
+                );
+                match line.kind {
+                    Kind::Targeted { .. } => {
+                        seen[0] = true;
+                        assert!(line.labels.stacks.iter().any(|(id, name)| {
+                            name == "Lightning Bolt" && line.labels.stack_keys.contains_key(id)
+                        }));
+                    }
+                    Kind::Damage { .. } => seen[1] = true,
+                    Kind::Died { .. } => seen[2] = true,
+                    _ => {}
+                }
+            }
+            assert_eq!(seen, [true; 3], "{setup_spell} for {viewer:?}");
+        }
+    }
+}

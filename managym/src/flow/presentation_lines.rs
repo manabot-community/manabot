@@ -60,10 +60,11 @@ impl Game {
         let name = self.observed_object_name(object);
         let key = self.observed_definition(object).and_then(|definition| {
             let is_copy = if self.state.live(object).is_some() {
-                self.state.effects.copy_on(object).is_some()
+                self.state[object].copy().is_some() || self.state.effects.copy_on(object).is_some()
             } else {
                 self.object_lki(object)
-                    .is_some_and(|lki| lki.definition_id != self.state.source_base(object).0)
+                    .and_then(|lki| lki.copiable.as_deref())
+                    .is_some_and(|values| values.copy.is_some())
             };
             (!definition.key.is_empty() && (!is_copy || name == definition.registry_name()))
                 .then_some(definition.key)
@@ -126,15 +127,20 @@ impl Game {
         object: ObjectId,
         labels: &mut PresentationLabels,
     ) -> Option<StackRenderId> {
-        let stack = StackRenderId(self.object_event_ref(object)?.entity.0.into());
-        let info = self.spell_info(object)?;
-        if self.observed_face_down(object) || self.is_face_down_in_exile(object) {
-            labels.stack(stack, self.observed_object_name(object), None);
-        } else {
-            let definition = default_content_pack().definition(info.definition_id)?;
-            let key = (!definition.key.is_empty()).then_some(definition.key);
-            labels.stack(stack, definition.printed.name.clone(), key);
+        if self.spell_on_stack(object).is_none() {
+            self.state.spell_lki.get(&object)?;
+            // Spell LKI has no stack alias. A departed face-down spell's
+            // fallback identity would expose the card's own public ID.
+            if self.observed_face_down(object) {
+                return None;
+            }
         }
+        let stack = StackRenderId(self.object_event_ref(object)?.entity.0.into());
+        labels.stack(
+            stack,
+            self.observed_object_name(object),
+            self.observed_definition_key(object),
+        );
         Some(stack)
     }
 
