@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from manabot.sim.frames import VIEWER_FRAME_VERSION, recorded_viewer_frame
 from manabot.verify.text_observation import priority_root
 import managym
 from managym.academy.recording import Recording
@@ -417,7 +418,19 @@ def test_board_definition_key_parity_through_morph_foretell_and_resolution() -> 
         board = decision_surface_view(env, viewer)
         (row,) = board[side]["stack"]
         assert row["id"] == morph.stack_object_id
+        assert row["registry_key"] == 0xFFFF_FFFF
+        observation = env.observation_for_player(viewer)
+        live = viewer_view(observation, viewer, winner=None)
+        assert live[side]["stack"][0]["registry_key"] == 0xFFFF_FFFF
         assert "definition_key" not in row
+    actor = env.current_agent_index()
+    assert actor is not None
+    raw = env.observation_for_player(actor)
+    frame = recorded_viewer_frame(
+        {"match_id": "morph", "viewer_frame_version": VIEWER_FRAME_VERSION}, raw, env, 1
+    )
+    side = "agent" if raw.agent.player_index == seat else "opponent"
+    assert frame["projection"][side]["stack"][0]["registry_key"] == 0xFFFF_FFFF
     check_boards(morph_on_stack=morph.stack_object_id)
     _resolve_top(env)
 
