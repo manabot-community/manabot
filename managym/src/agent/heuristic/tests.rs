@@ -1388,6 +1388,40 @@ fn heuristic_surviving_mana_respects_honest_work_summoning_sickness() {
 }
 
 #[test]
+fn heuristic_reads_every_printed_lone_plain_tap() {
+    use crate::state::card::ActivationZone;
+    let mut checked = 0;
+    for (index, card) in default_content_pack().definitions().enumerate() {
+        if !card.printed.mana_abilities.is_empty() {
+            continue;
+        }
+        let mut options = card
+            .printed
+            .activated_abilities
+            .iter()
+            .filter(|a| a.zone == ActivationZone::Battlefield && a.is_mana_ability());
+        let Some(output) = options.next().and_then(|a| a.plain_mana_tap()) else {
+            continue;
+        };
+        if options.next().is_some() {
+            continue;
+        }
+        let permanent = PermanentData {
+            registry_key: index as i32,
+            ..Default::default()
+        };
+        assert_eq!(
+            mana::fixed_mana_output(&permanent).as_ref(),
+            Some(output),
+            "{}",
+            card.printed.name
+        );
+        checked += 1;
+    }
+    assert!(checked > 0);
+}
+
+#[test]
 fn heuristic_surviving_mana_counts_a_modal_land_once_and_an_empty_land_zero() {
     use crate::state::{
         ability::PaymentCost,

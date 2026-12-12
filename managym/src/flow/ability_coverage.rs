@@ -157,17 +157,20 @@ impl AbilityCoverageSink {
 impl Game {
     /// Printed mana programs that will count when this fixed source taps.
     pub(super) fn coverage_fixed_mana(&self, permanent: PermanentId) -> Vec<CoverageKey> {
-        let Some(face) = self
-            .permanent_object(permanent)
-            .and_then(|source| self.coverage_face(source))
-        else {
+        let Some(source) = self.permanent_object(permanent) else {
+            return Vec::new();
+        };
+        let view = self.characteristics(permanent);
+        if let Some(index) = super::mana::fixed_output(&view).and_then(|tap| tap.activation) {
+            return self
+                .coverage_activation(source, index, &view.activated_abilities[index])
+                .into_iter()
+                .collect();
+        }
+        let Some(face) = self.coverage_face(source) else {
             return Vec::new();
         };
         let printed = default_content_pack().definition(face).unwrap();
-        if printed.mana_abilities.is_empty() {
-            return Vec::new();
-        }
-        let view = self.layer_view(permanent);
         printed
             .mana_abilities
             .iter()

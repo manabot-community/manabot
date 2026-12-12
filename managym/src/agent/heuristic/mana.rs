@@ -5,7 +5,7 @@ use super::{
     value,
 };
 use crate::agent::observation::PermanentData;
-use crate::state::card::{ActivatedAbilityDefinition, ActivationZone, Keyword};
+use crate::state::card::{fixed_tap, ActivatedAbilityDefinition, ActivationZone, Keyword};
 use crate::state::mana::{Color, Mana as ManaOutput, ManaCost};
 
 pub(super) fn battlefield_activations(
@@ -43,23 +43,16 @@ pub(super) fn fixed_mana_output(p: &PermanentData) -> Option<ManaOutput> {
     if !can_pay_tap_cost(p) {
         return None;
     }
-    let mana = if p.abilities_lost {
-        let mut abilities = battlefield_activations(p).filter(|a| a.is_mana_ability());
-        let ability = abilities.next()?;
-        if abilities.next().is_some() {
-            return None;
-        }
-        ability.plain_mana_tap()?.clone()
+    let (fixed, activations) = if p.abilities_lost {
+        (&[][..], p.remaining_activations.as_slice())
     } else {
-        let [ability] = profile(p.registry_key, 0)?
-            .printed
-            .mana_abilities
-            .as_slice()
-        else {
-            return None;
-        };
-        ability.mana.clone()
+        let printed = &profile(p.registry_key, 0)?.printed;
+        (
+            printed.mana_abilities.as_slice(),
+            printed.activated_abilities.as_slice(),
+        )
     };
+    let mana = fixed_tap(fixed, activations)?.mana;
     mana.classes().is_empty().then_some(mana)
 }
 

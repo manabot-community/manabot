@@ -380,6 +380,10 @@ fn plain_intrinsic_mana_is_excluded_from_utility_land_reluctance() {
     place(&mut game, "Mountain");
     place(&mut game, "Magus of the Moon");
     assert_eq!(tiers(&game), [Land, BasicLand, Creature]);
+    assert_eq!(
+        game.payment_model(player, None).sources[0].fixed,
+        Some(Mana::parse("R"))
+    );
     game.apply_continuous(
         None,
         player,
@@ -398,9 +402,11 @@ fn plain_intrinsic_mana_is_excluded_from_utility_land_reluctance() {
         let source = place(&mut game, name);
         let aura = place(&mut game, "Imprisoned in the Moon");
         assert!(game.attach_permanent_to(aura, source));
-        assert_eq!(tiers(&game), [tier, Permanent]);
+        let tunnel = place(&mut game, "Secret Tunnel");
+        assert_eq!(tiers(&game), [tier, Permanent, UtilityLand]);
         game.produce_mana(player, &ManaCost::parse("1")).unwrap();
         assert!(game.state.permanents[source].as_ref().unwrap().tapped);
+        assert!(!game.state.permanents[tunnel].as_ref().unwrap().tapped);
     }
 
     let mut game = board();

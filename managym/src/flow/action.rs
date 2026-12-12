@@ -399,7 +399,7 @@ impl Game {
                     ) =>
             {
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
-                let mut output = fixed_output(&self.characteristics(*permanent));
+                let mut output = fixed_output(&self.characteristics(*permanent))?.mana;
                 output.scale(self.tap_multiplier(*player, *permanent));
                 Some(format!("Tap {name} for {}", mana_description(&output)))
             }

@@ -375,6 +375,38 @@ pub struct ManaAbility {
     pub mana: Mana,
 }
 
+/// A fixed tap and its slot in the full activation list, if spelled as an activation.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FixedTap {
+    pub mana: Mana,
+    pub activation: Option<usize>,
+}
+
+pub fn fixed_tap<'a>(
+    fixed: &[ManaAbility],
+    activations: impl IntoIterator<Item = &'a ActivatedAbilityDefinition>,
+) -> Option<FixedTap> {
+    if !fixed.is_empty() {
+        let mut mana = Mana::default();
+        for ability in fixed {
+            mana.add(&ability.mana);
+        }
+        return Some(FixedTap {
+            mana,
+            activation: None,
+        });
+    }
+    let mut options = activations.into_iter().enumerate().filter(|(_, ability)| {
+        ability.zone == ActivationZone::Battlefield && ability.is_mana_ability()
+    });
+    let (index, ability) = options.next()?;
+    let mana = ability.plain_mana_tap()?;
+    options.next().is_none().then(|| FixedTap {
+        mana: mana.clone(),
+        activation: Some(index),
+    })
+}
+
 /// A triggered mana ability (CR 605.1b): "Whenever [who] taps a
 /// [predicate] for mana, [that player] adds [output]." It triggers when a
 /// mana ability with the permanent's own {T} in its cost resolves and
@@ -5309,6 +5341,31 @@ pub fn basic_land(name: &str, color: Color) -> PrintedCharacteristics {
 }
 
 #[cfg(test)]
+#[test]
+fn fixed_tap_preserves_the_slot_and_leaves_mana_choices_to_activations() {
+    let red = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        ..Default::default()
+    };
+    let utility = ActivatedAbilityDefinition::default();
+    assert_eq!(
+        fixed_tap(&[], [&utility, &red]).unwrap().activation,
+        Some(1)
+    );
+    assert_eq!(fixed_tap(&[], [&red, &red]), None);
+    let blue = ManaAbility {
+        mana: Mana::parse("U"),
+    };
+    assert_eq!(
+        fixed_tap(&[blue], [&red]),
+        Some(FixedTap {
+            mana: Mana::parse("U"),
+            activation: None,
+        })
+    );
+}
+
 #[test]
 fn plain_mana_tap_requires_only_a_tap_and_unrestricted_fixed_mana() {
     use crate::mana::ManaRestriction;
