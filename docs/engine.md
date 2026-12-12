@@ -2396,6 +2396,39 @@ Overture, the same opponent selector identifies both who mills and whose
 library determines the count.
 [Dispossess definition](../managym/cards/data/akh.json) · [Overture definition](../managym/cards/data/fin.json)
 
+Reserve `Effect::MillCards` for keyword mill (CR 701.17a). A "reveal until ...
+then put those cards into your graveyard" instruction (CR 701.20a) composes
+`Effect::RevealUntil` with `Effect::Move` over `{"Union": ["Selected", "Unselected"]}`,
+wrapped in `Effect::ForPlayer` when another seat reveals:
+
+```jsonc
+// Consuming Aberration: each opponent reveals cards from the top of their
+// library until they reveal a land card, then puts those cards into their
+// graveyard (reveal-and-put, not keyword mill).
+{
+  "effect": "ForPlayer",
+  "player": "EachOpponent",
+  "effects": [
+    {
+      "effect": "RevealUntil",
+      "predicate": {"card_type": "Land"},
+      "effects": [
+        {
+          "effect": "Move",
+          "what": {"Union": ["Selected", "Unselected"]},
+          "to": "Graveyard"
+        }
+      ]
+    }
+  ]
+}
+```
+
+The revealed cards move to the graveyard in one batch (all cards if no land is
+found, still subject to graveyard replacements), narrate as `revealed` with no
+`milled` line, and never enter `ProposedEvent::Mill` or `EventBinding::Milled`.
+[Consuming Aberration definition](../managym/cards/data/gtc.json)
+
 To read another player's zone or top library cards in an object slot, use
 `ObjectSelector::ZoneOf { player, zone }` or
 `ObjectSelector::LibraryTopOf { player, count }`. Both follow the same
@@ -4527,8 +4560,8 @@ public, even when an overlapping grant ends. Revealing it again after it was
 concealed renews its appearance in place (CR 401.6). Both seats retain any
 printing they learned while it was public. A card revealed while in a library
 during a resolving spell or ability (such as `Spinner of Souls`, `Reveal`,
-`RevealLibraryTop`, `RevealUntil`, face-up pile splits, opponent-chosen reveals,
-or `MillUntil`) likewise stays marked as revealed until that resolving spell or
+`RevealLibraryTop`, `RevealUntil`, face-up pile splits, or opponent-chosen
+reveals) likewise stays marked as revealed until that resolving spell or
 ability completes (CR 701.20a), including across nested payments and
 replacement shuffles, and expires as soon as resolution finishes without adding
 constraints to hidden-world sampling. While a library reveal is live,
@@ -5156,8 +5189,11 @@ mill replacements finish across the batch before the engine reads any library
 cards or expands the surviving counts into library-to-graveyard `ZoneMove`s
 (CR 616.1g), so graveyard replacements such as Dryad Militant still apply to
 the moved cards without exposing unseen library cards during the mill choice.
-`Effect::MillUntil` ("reveal until") is not keyword mill and goes straight to
-graveyard moves.
+Reveal-and-put cards such as Consuming Aberration are authored with
+`Effect::RevealUntil` plus `Effect::Move`, not keyword mill
+(`Effect::MillCards`): they never enter `ProposedEvent::Mill` or
+`EventBinding::Milled`, narrate as `revealed` with no `milled` line, and go
+straight to graveyard moves.
 
 A mode chosen during resolution carries the instructions that choosing it will
 execute. For example, when Uncharted Voyage targets an opponent’s Gray Ogre,
