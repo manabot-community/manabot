@@ -1,12 +1,18 @@
 // identity.rs
 // Exact rules-object identity plus player/game-over helpers.
 
+#[cfg(any(test, feature = "python"))]
+use std::collections::BTreeMap;
+
+#[cfg(any(test, feature = "python"))]
+use crate::{agent::observation::visit_visible_cards, state::stack_object::StackObject};
+
 use crate::{
     agent::action::ActionSpace,
     cards::content_pack::default_content_pack,
     flow::{event::ObjectEventRef, game::Game},
     state::{
-        card::{CardDefId, ObjectDefinition},
+        card::{CardDefId, ObjectDefinition, SpellProfile},
         game_object::{
             BattlefieldFacts, ObjectId, ObjectLookupError, PermanentId, PermanentLki, PlayerId,
             PublicId,
@@ -248,7 +254,10 @@ impl Game {
         }
         match self.object_lki(object) {
             Some(lki) => lki.definition_id.catalog_id(),
-            None => self.state.source_base(object).0.catalog_id(),
+            None => match self.state.spell_lki.get(&object) {
+                Some(lki) => lki.definition_id.catalog_id(),
+                None => self.state.source_base(object).0.catalog_id(),
+            },
         }
     }
 
@@ -262,19 +271,50 @@ impl Game {
         default_content_pack().definition(self.observed_source_definition(object)?)
     }
 
-    pub(super) fn observed_definition_key(&self, object: ObjectId) -> Option<String> {
+    pub(crate) fn observed_definition_key(&self, object: ObjectId) -> Option<&'static str> {
         let definition = self.observed_definition(object)?;
-        (!definition.key.is_empty()).then(|| definition.key.to_owned())
+        (!definition.key.is_empty()).then_some(definition.key)
+    }
+
+    #[cfg(any(test, feature = "python"))]
+    pub(crate) fn board_definition_keys(&self, viewer: PlayerId) -> BTreeMap<u32, String> {
+        let mut keys = BTreeMap::new();
+        let mut insert = |id: PublicId, object| {
+            if let Some(key) = self.observed_definition_key(object) {
+                keys.insert(id.0, key.to_owned());
+            }
+        };
+        for player in [viewer, self.next_player(viewer)] {
+            for id in self.iter_battlefield_including_phased_out(player) {
+                if let Some(permanent) = &self.state.permanents[id] {
+                    insert(permanent.id, permanent.object);
+                }
+            }
+        }
+        visit_visible_cards(self, &self.visible_objects(viewer), |object, _| {
+            insert(self.state[object].id, object);
+        });
+        for stacked in &self.state.stack_objects {
+            if let StackObject::Spell(spell) = stacked {
+                insert(self.observed_object_id(spell.object), spell.object);
+            }
+        }
+        keys
     }
 
     /// Whether an object is face down now, or was when it left the
-    /// battlefield (CR 708.2).
+    /// battlefield or stack (CR 708.2, 708.4).
     pub(crate) fn observed_face_down(&self, object: ObjectId) -> bool {
         if self.state.live(object).is_some() {
             self.state[object].is_face_down()
         } else {
             self.object_lki(object)
                 .is_some_and(|lki| lki.battlefield.face_down)
+                || self
+                    .state
+                    .spell_lki
+                    .get(&object)
+                    .is_some_and(|lki| lki.profile == SpellProfile::FaceDown)
         }
     }
 
@@ -527,6 +567,26 @@ mod tests {
         let players =
             ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 20)].into()));
         Game::new(Vec::from(players), 400_007, false)
+    }
+
+    #[test]
+    fn board_definition_keys_include_public_rows_and_only_the_viewers_hand() {
+        let mut game = game();
+        let seats = [PlayerId(0), PlayerId(1)];
+        let hand = seats.map(|seat| {
+            let card = game.state.zones.top(ZoneType::Library, seat).unwrap();
+            let card = game.move_object(card, ZoneType::Hand);
+            game.state[card].id.0
+        });
+        let token = game.create_token("token.spirit", seats[1]).unwrap();
+        let token_id = game.state.permanents[token].as_ref().unwrap().id.0;
+
+        for (index, seat) in seats.into_iter().enumerate() {
+            let keys = game.board_definition_keys(seat);
+            assert_eq!(keys[&token_id], "token.spirit");
+            assert!(keys.contains_key(&hand[index]));
+            assert!(!keys.contains_key(&hand[1 - index]));
+        }
     }
 
     #[test]

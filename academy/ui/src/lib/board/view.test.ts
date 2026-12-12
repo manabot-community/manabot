@@ -822,6 +822,8 @@ describe('the spell being cast', () => {
     const atLearn = inspectBoard(learn);
     expect(lessons.map(pin => inspected(pin, atLearn)?.name)).toEqual(['Accumulate Wisdom', 'Firebending Lesson']);
     expect(inspected(lessons[1], atLearn)?.text).toMatch(/^Kicker \{4\}/);
+    const ref = { of: 'card', target: 'Firebending Lesson' };
+    expect(inspected(lessons[1], atLearn)).toMatchObject({ faceRef: ref, artRef: ref });
     // The position before it, at the same revision: no prompt and no offers, so no tray.
     const before = { ...learn, offers: [], prompt: null };
     expect(before.revision).toBe(learn.revision);
