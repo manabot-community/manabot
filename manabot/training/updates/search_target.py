@@ -29,7 +29,11 @@ class SearchTargetLearning(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     target_beta: float = Field(default=0.1, gt=0)
-    outcome_blend: float = Field(default=0.5, ge=0, le=1)
+    # Keep distillation pure mirror descent (alpha=0); acting alpha stays on SearchTeacher
+    # and learner `tau` handles exploration without a compounding uniform magnet.
+    target_alpha: float = Field(default=0.0, ge=0)
+    # Anchor the critic on completed-game outcomes rather than shallow search values.
+    outcome_blend: float = Field(default=1.0, ge=0, le=1)
     value_coef: float = Field(default=0.5, ge=0)
     logit_z_loss: float = Field(default=1e-4, ge=0)
     tau: float = Field(default=0.01, ge=0)
@@ -55,6 +59,18 @@ class SearchTarget(SearchScores):
     outcome: int | None = None
 
 
+@dataclass(frozen=True)
+class AnchorTarget:
+    """Unsearched live decision anchored to its pre-update prior (self-KL)."""
+
+    prior: FloatArray  # full legal support
+    observation: BatchRow | SceneRow
+    viewer: int
+    played_action: int
+    decision_index: int  # zero-based position in the live game's action trace
+    outcome: int | None = None
+
+
 def search_policy(
     prior: FloatArray, actions: list[int], q: FloatArray, *, alpha: float, beta: float
 ) -> FloatArray:
@@ -71,7 +87,12 @@ def search_policy(
 
 
 def distillation_policy(
-    prior: FloatArray, actions: list[int], q: FloatArray, *, alpha: float, beta: float
+    prior: FloatArray,
+    actions: list[int],
+    q: FloatArray,
+    *,
+    alpha: float = 0.0,
+    beta: float,
 ) -> FloatArray:
     """Redistribute only the prior mass for which the teacher has scores."""
     policy = prior.copy()
@@ -126,7 +147,7 @@ def paired_game_gain(
 def search_target_quality(
     targets: Sequence[SearchScores],
     *,
-    alpha: float,
+    alpha: float = 0.0,
     target_beta: float,
     entropy_betas: tuple[float, ...],
 ) -> dict[str, float | int]:
@@ -224,6 +245,8 @@ def search_target_loss(
     value_target: Tensor | None,
     reference: Tensor | None,
     learning: SearchTargetLearning,
+    *,
+    tau_mask: Tensor | None = None,
 ) -> tuple[Tensor, Tensor, Tensor]:
     """Return loss, cross-entropy and MSE over the minibatch (all float32)."""
     logs, partition = rl.policy_logs_and_partition(logits.float(), valid)
@@ -231,11 +254,11 @@ def search_target_loss(
     cross_entropy = -(policy_target * logs.masked_fill(~valid, 0)).sum(-1).mean()
     loss = cross_entropy + learning.logit_z_loss * partition.square().mean()
     if reference is not None:
-        loss = (
-            loss
-            + learning.tau
-            * rl.reverse_kl(logs, rl.reference_logs(reference, valid), valid).mean()
-        )
+        kl = rl.reverse_kl(logs, rl.reference_logs(reference, valid), valid)
+        if tau_mask is not None:
+            # Self-KL anchor rows hold unsearched priors steady without a uniform pull.
+            kl = kl * tau_mask.to(dtype=kl.dtype)
+        loss = loss + learning.tau * kl.mean()
     # Leave the critic disconnected, not just multiplied by zero. Adam can
     # move parameters with zero gradients via momentum from earlier RL steps.
     if value_target is None:
@@ -289,7 +312,8 @@ def update_search_target_iteration(
     learning: SearchTargetLearning,
     rng: np.random.Generator,
     *,
-    alpha: float,
+    anchors: Sequence[AnchorTarget] = (),
+    alpha: float | None = None,
     learning_rate: float,
     max_grad_norm: float,
     minibatch_rows: int,
@@ -298,41 +322,60 @@ def update_search_target_iteration(
 ) -> dict[str, float | int]:
     """Derive detached targets once, then step Adam over shuffled minibatches."""
     agent = learner.agent
+    rows: list[SearchTarget | AnchorTarget] = [*targets, *anchors]
     capacity = (
         agent.observation_space.settings.max_actions
         if isinstance(agent, ScenePolicy)
-        else targets[0].observation[0].layout.limits.actions
+        else rows[0].observation[0].layout.limits.actions
     )
-    policy = np.zeros((len(targets), capacity), dtype=np.float32)
-    value = np.empty(len(targets), dtype=np.float32) if learning.value_coef else None
+    policy = np.zeros((len(rows), capacity), dtype=np.float32)
+    value = np.empty(len(rows), dtype=np.float32) if learning.value_coef else None
+    is_searched = np.zeros(len(rows), dtype=np.bool_)
+    is_searched[: len(targets)] = True
+    distill_alpha = learning.target_alpha if alpha is None else alpha
     beta = learning.target_beta
     for row, target in enumerate(targets):
         policy[row, : len(target.prior)] = distillation_policy(
             target.prior,
             target.actions,
             target.values.mean(axis=0),
-            alpha=alpha,
+            alpha=distill_alpha,
             beta=beta,
         )
         if value is not None:
             if target.outcome is None:
                 raise ValueError("search targets require a completed game")
-            search_value = cross_fitted_value(
-                target.prior, target.actions, target.values, alpha=alpha, beta=beta
-            )
-            value[row] = (
-                1 - learning.outcome_blend
-            ) * search_value + learning.outcome_blend * target.outcome
+            if learning.outcome_blend == 1.0:
+                value[row] = float(target.outcome)
+            else:
+                search_value = cross_fitted_value(
+                    target.prior,
+                    target.actions,
+                    target.values,
+                    alpha=distill_alpha,
+                    beta=beta,
+                )
+                value[row] = (
+                    1 - learning.outcome_blend
+                ) * search_value + learning.outcome_blend * target.outcome
+    offset = len(targets)
+    for idx, anchor in enumerate(anchors):
+        row = offset + idx
+        policy[row, : len(anchor.prior)] = anchor.prior
+        if value is not None:
+            if anchor.outcome is None:
+                raise ValueError("anchor targets require a completed game")
+            value[row] = float(anchor.outcome)
 
     totals = np.zeros(4, dtype=np.float64)
     steps = 0
-    ramp = min(warmup_steps, learning.epochs * ceil(len(targets) / minibatch_rows))
+    ramp = min(warmup_steps, learning.epochs * ceil(len(rows) / minibatch_rows))
     device = learner.device
     for _ in range(learning.epochs):
-        order = rng.permutation(len(targets))
-        for start in range(0, len(targets), minibatch_rows):
+        order = rng.permutation(len(rows))
+        for start in range(0, len(rows), minibatch_rows):
             indices = order[start : start + minibatch_rows]
-            observations = [targets[row].observation for row in indices]
+            observations = [rows[row].observation for row in indices]
             spans = _graph_spans(learner, observations)
             split = len(spans) > 1
             sums = torch.zeros(3, device=device)
@@ -346,6 +389,11 @@ def update_search_target_iteration(
                         reference_distribution(host_rows, "action_type_uniform")
                     ).to(device)
                     if learning.tau
+                    else None
+                )
+                tau_mask = (
+                    torch.from_numpy(is_searched[chunk_rows]).to(device)
+                    if anchors and reference is not None
                     else None
                 )
                 policy_target = torch.from_numpy(policy[chunk_rows]).to(device)
@@ -371,6 +419,7 @@ def update_search_target_iteration(
                     value_target,
                     reference,
                     learning,
+                    tau_mask=tau_mask,
                 )
                 # Every term is a row mean, so row shares sum to the minibatch's.
                 if split:
@@ -393,6 +442,6 @@ def update_search_target_iteration(
             )
         ),
         "optimizer_steps": steps,
-        "optimizer_exposures": len(targets) * learning.epochs,
+        "optimizer_exposures": len(rows) * learning.epochs,
         "learning_rate": rate,
     }
