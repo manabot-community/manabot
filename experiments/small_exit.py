@@ -1041,16 +1041,12 @@ def report() -> Report:
         title="Small-model Scene ExIt vs pure-RL on TLA",
         verdict="inconclusive",
         summary=(
-            "Executed the 2-seed, 6-hour Colab G4 study on compact w160l8-p4 "
-            "RMSNorm+SwiGLU Scene (17,408 replay-verified held-out games, 100% "
-            "coverage). Compact pure-RL climbed cleanly from 46.29% to 68.55% "
-            "vs native-v4. Both ExIt arms collapsed (exit-pure 6.15%, exit-hybrid "
-            "27.93% H2H vs pure-RL) due to a silent SceneRows.turns bug in PR #1013 "
-            "that returned the Turn graph-node index (~30) instead of turn_number, "
-            "truncating every Scene end-of-turn rollout to 1 ply. Even with the "
-            "bug now fixed, cross-checkpoint diagnostics also exposed unsearched-state "
-            "forgetting (land drops fell 99.7% to 90.1%/93.6%) and alpha=0.02 uniform "
-            "entropy drift in search_exit."
+            "Compact w160l8-p4 Scene pure-RL climbed from 46.3% to 68.6% vs "
+            "native-v4 in 6 active hours (2 seeds, 17,408 replay-verified games). "
+            "Both ExIt arms collapsed (exit-pure 6.2%, exit-hybrid 27.9% H2H vs "
+            "pure-RL), but a SceneRows.turns bug (now fixed) cut every end-of-turn "
+            "rollout to 1 ply, so the ExIt question stays open. Unsearched-state "
+            "forgetting and alpha=0.02 entropy drift need fixing before a replication."
         ),
         tier="experiment",
         tags=("scene", "search", "expert-iteration", "tla", "defect"),
