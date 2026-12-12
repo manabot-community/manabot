@@ -912,3 +912,56 @@ fn sisay_counts_distinct_colors_of_other_legendary_permanents() {
     s.force_permanent_on_battlefield(0, "Bruvac the Grandiloquent");
     assert_eq!(s.game().characteristics(sisay).pt(), (4, 4));
 }
+
+/// Sisay, Weatherlight Captain [2019-06-14]: a library card with {X} in its
+/// mana cost is treated as X = 0, so power 2 (bound 1) finds Mikaeus
+/// ({X}{W}) but not the two-mana Mutagen Man ({X}{G}{G}).
+#[test]
+fn sisay_treats_x_in_a_library_cards_mana_cost_as_zero() {
+    use crate::support::play::{activate, resolve_top, select_card, settle};
+    let mut s = five_color_setup(&[
+        "Sisay, Weatherlight Captain",
+        "Mikaeus, the Lunarch",
+        "Mutagen Man, Living Ooze",
+    ]);
+    let sisay = s.force_permanent_on_battlefield(0, "Sisay, Weatherlight Captain");
+    let pinned = crate::support::game::pin_top(&mut s, &["Mikaeus, the Lunarch", "Mutagen Man, Living Ooze"]);
+    let (mikaeus, ooze) = (pinned[0], pinned[1]);
+    s.set_player_mana_pool(0, "WUBRG");
+    activate(&mut s, sisay, 0);
+    resolve_top(&mut s);
+    let offered = crate::support::inspect::offered_cards(&s);
+    assert!(offered.contains(&now(&s, mikaeus)), "{offered:?}");
+    assert!(!offered.contains(&now(&s, ooze)), "Mutagen Man's mana value 2 is too high");
+    select_card(&mut s, mikaeus);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, mikaeus),
+        Some(managym::state::zone::ZoneType::Graveyard),
+        "found, then a 0/0 with no counters dies"
+    );
+}
+
+/// Sisay, Weatherlight Captain [2019-06-14]: if Sisay leaves the battlefield
+/// before its ability resolves, its last known power bounds the search.
+#[test]
+fn sisay_uses_last_known_power_when_it_leaves_in_response() {
+    use crate::support::play::{activate, resolve_top, select_card, settle};
+    let mut s = five_color_setup(&[
+        "Sisay, Weatherlight Captain",
+        "Torbran, Thane of Red Fell",
+        "Mutagen Man, Living Ooze",
+    ]);
+    let sisay = s.force_permanent_on_battlefield(0, "Sisay, Weatherlight Captain");
+    s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    assert_eq!(s.game().characteristics(sisay).pt(), (3, 3));
+    let ooze = crate::support::game::pin_top(&mut s, &["Mutagen Man, Living Ooze"])[0];
+    s.set_player_mana_pool(0, "WUBRG");
+    activate(&mut s, sisay, 0);
+    let object = s.game().state.permanents[sisay].as_ref().unwrap().object;
+    crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+    resolve_top(&mut s);
+    select_card(&mut s, ooze);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Man, Living Ooze").len(), 1);
+}

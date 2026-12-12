@@ -218,3 +218,68 @@ fn prosper_exiles_the_top_card_at_your_end_step() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
 }
+
+/// Prosper, Tome-Bound [2021-07-23]: the Pact Boon trigger fires for any card
+/// played from exile, here a land and a spell exiled by Reckless Impulse.
+#[test]
+fn prosper_makes_a_treasure_for_any_card_played_from_exile() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{now, zone_of},
+        play::{cast, cast_card, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Prosper, Tome-Bound", "Reckless Impulse", "Mountain", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
+    let cards = pin_top(&mut s, &["Mountain", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Reckless Impulse");
+    settle(&mut s);
+    for card in &cards {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    s.set_player_mana_pool(0, "2R");
+    let ogre = now(&s, cards[1]);
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    let land = now(&s, cards[0]);
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::PlayLand { object, .. } if *object == land))
+        .expect("the exiled land is playable");
+    s.step_action(index);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+}
+
+/// Prosper, Tome-Bound [2021-07-23]: a card exiled by Prosper still costs its
+/// mana cost and obeys normal timing.
+#[test]
+fn prosper_exiled_cards_keep_their_costs_and_timing() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::now,
+        play::{castable, settle},
+    };
+    let mut s = five_color_setup(&["Prosper, Tome-Bound", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
+    let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2R");
+    let o = now(&s, ogre);
+    assert!(!castable(&mut s, o), "end step is not sorcery timing");
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "");
+    let o = now(&s, ogre);
+    assert!(!castable(&mut s, o), "its mana cost still applies");
+    s.set_player_mana_pool(0, "2R");
+    let o = now(&s, ogre);
+    assert!(castable(&mut s, o));
+}

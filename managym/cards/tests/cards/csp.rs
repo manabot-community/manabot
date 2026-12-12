@@ -137,3 +137,35 @@ fn arcum_dagsson_makes_controller_sacrifice_artifact_creature() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Juggernaut").is_empty());
 }
+
+/// Arcum Dagsson [2020-08-07]: if the target is an illegal target on
+/// resolution the ability does nothing and nobody searches; a legal target is
+/// sacrificed and its controller gets the search.
+#[test]
+fn arcum_dagsson_does_nothing_when_its_target_is_gone() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    for target_leaves in [true, false] {
+        let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Sol Ring"]);
+        let arcum = s.force_permanent_on_battlefield(0, "Arcum Dagsson");
+        clear_summoning_sickness(&mut s, arcum);
+        let jug = s.force_permanent_on_battlefield(1, "Juggernaut");
+        activate(&mut s, arcum, 0);
+        assert!(s.choose_target(Target::Permanent(jug)));
+        if target_leaves {
+            let object = s.game().state.permanents[jug].as_ref().unwrap().object;
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        resolve_top(&mut s);
+        let searching = !matches!(
+            s.action_space().kind,
+            ActionSpaceKind::Priority | ActionSpaceKind::GameOver
+        );
+        assert_eq!(searching, !target_leaves, "only a legal target earns the search");
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Juggernaut").is_empty());
+    }
+}

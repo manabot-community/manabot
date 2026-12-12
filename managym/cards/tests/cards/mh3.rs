@@ -609,3 +609,31 @@ fn flare_of_fortitude_lock_forbids_paying_life() {
     assert!(!castable_with_pool(&mut s, "1", dismember));
     assert!(castable_with_pool(&mut s, "1BB", dismember));
 }
+
+/// Flare of Fortitude [2024-06-07]: damage dealt to a locked player is still
+/// dealt, so "whenever a creature deals damage to you" abilities still trigger.
+#[test]
+fn flare_of_fortitude_lock_still_triggers_damage_to_you_abilities() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::attack_with,
+    };
+    let mut s = five_color_setup(&["No Mercy", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "No Mercy");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    player_effect(
+        &mut s,
+        0,
+        Modification::LifeTotalCantChange,
+        EffectDuration::Indefinite,
+    );
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.assert_life(0, 20);
+    assert!(
+        s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+        "No Mercy still destroys the creature that dealt the damage"
+    );
+}
