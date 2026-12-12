@@ -194,6 +194,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("StaticAbility::HexproofFrom");
     out.variant("StaticAbility::AbilitiesCantTarget");
     out.variant("StaticAbility::Protection");
+    out.variant("StaticAbility::Landwalk");
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
     for card_type in crate::state::card::CardType::NONCREATURE {
@@ -471,6 +472,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         &StaticAbility::AbilitiesCantTarget(SourceQuality::Everything),
     );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
+    register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));
     // The untap question offered for "you may choose not to untap" (CR 502.3).
     register_rules(
         out,

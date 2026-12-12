@@ -2,7 +2,7 @@
 
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        clear_summoning_sickness, five_color_setup, until_end_of_turn, five_color_unfunded_setup,
         force_new_card_in_hand, move_to_hand, plant_in_graveyard, Scenario,
     },
     inspect::{assert_choice_contract, card_of, permanent, permanent_named, tapped, zone_of},
@@ -16,9 +16,11 @@ use managym::{
     flow::turn::{AdditionalCombat, StepKind},
     state::{
         ability::{Effect, PaymentCost},
-        card::{ActivatedAbilityDefinition, CardType},
+        card::{ActivatedAbilityDefinition, CardType, Keyword, Keywords},
+        effect::Modification,
+        target::Target,
         game_object::{ObjectId, PermanentId, PlayerId},
-        mana::Mana,
+        mana::{Color, Mana},
         payment::How,
         zone::ZoneType,
     },
@@ -639,4 +641,82 @@ fn godo_first_attack_untaps_samurai_and_adds_a_combat_phase() {
     assert!(!tapped(&s, godo));
     assert!(!tapped(&s, isshin));
     assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+}
+
+/// Whether the blocker declaration offers any block at all.
+fn block_offered(s: &Scenario) -> bool {
+    s.action_space().kind == ActionSpaceKind::DeclareBlocker
+        && s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }))
+}
+
+/// CR 702.36b: a creature with fear can't be blocked except by artifact
+/// creatures and/or black creatures.
+#[test]
+fn cr_702_36b_fear_allows_only_artifact_or_black_blockers() {
+    for (blocker, modification, expect_block) in [
+        ("Bear Cub", None, false),
+        ("Vampire Nighthawk", None, true),
+        (
+            "Bear Cub",
+            Some(Modification::SetColors([Color::Black].into())),
+            true,
+        ),
+        (
+            "Bear Cub",
+            Some(Modification::AddTypes(vec![CardType::Artifact])),
+            true,
+        ),
+    ] {
+        let mut s = five_color_setup(&["Gray Ogre", blocker]);
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        let b = s.force_permanent_on_battlefield(1, blocker);
+        clear_summoning_sickness(&mut s, b);
+        until_end_of_turn(
+            &mut s,
+            attacker,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Fear])),
+        );
+        if let Some(modification) = modification {
+            until_end_of_turn(&mut s, b, modification);
+        }
+        attack_with(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        assert_eq!(
+            block_offered(&s),
+            expect_block,
+            "{blocker} blocking a fear attacker"
+        );
+    }
+}
+
+/// Shizo: "{B}, {T}: Target legendary creature gains fear until end of turn";
+/// a nonlegendary creature isn't a legal target.
+#[test]
+fn shizo_grants_fear_to_a_legendary_creature_only() {
+    let mut s = five_color_setup(&[
+        "Shizo, Death's Storehouse",
+        "Gray Ogre",
+        "Thada Adel, Acquisitor",
+        "Bear Cub",
+    ]);
+    let shizo = s.force_permanent_on_battlefield(0, "Shizo, Death's Storehouse");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let thada = s.force_permanent_on_battlefield(0, "Thada Adel, Acquisitor");
+    clear_summoning_sickness(&mut s, thada);
+    s.force_permanent_on_battlefield(1, "Bear Cub");
+    s.set_player_mana_pool(0, "B");
+    activate(&mut s, shizo, 1);
+    assert!(!s.choose_target(Target::Permanent(ogre)), "not legendary");
+    assert!(s.choose_target(Target::Permanent(thada)));
+    settle(&mut s);
+    assert!(s.game().characteristics(thada).keywords.has(Keyword::Fear));
+    attack_with(&mut s, thada);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    assert!(!block_offered(&s), "a green blocker can't block fear");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!s.game().characteristics(thada).keywords.has(Keyword::Fear));
 }

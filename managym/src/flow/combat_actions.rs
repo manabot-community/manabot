@@ -16,7 +16,7 @@ use crate::{
     state::{
         card::{CreatureRule, Keyword, Restriction, StaticAbility},
         game_object::{ObjectId, PermanentId, PlayerId},
-        mana::ManaCost,
+        mana::{Color, ManaCost},
     },
 };
 
@@ -1151,6 +1151,22 @@ impl Game {
         if attacker_keywords.has(Keyword::Flying)
             && !(blocker_keywords.has(Keyword::Flying) || blocker_keywords.has(Keyword::Reach))
         {
+            return false;
+        }
+        // CR 702.36b.
+        if attacker_keywords.has(Keyword::Fear)
+            && !(blocker_view.types.is_artifact() || blocker_view.colors.contains(&Color::Black))
+        {
+            return false;
+        }
+        // CR 702.14c: the defending player is the blocker's controller.
+        let defender = self.live_permanent(blocker_id).controller;
+        if attacker_view.static_abilities.iter().any(|ability| {
+            matches!(ability, StaticAbility::Landwalk(land)
+                if self.iter_battlefield_permanents(defender).any(|id| {
+                    self.permanent_matches_predicate_on_board(id, land, Asker::SourceNotKept, board)
+                }))
+        }) {
             return false;
         }
 

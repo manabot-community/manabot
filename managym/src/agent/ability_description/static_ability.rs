@@ -57,6 +57,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 quality.wire_name()
             )
         }
+        StaticAbility::Landwalk(land) => match &land.subtype {
+            Some(subtype) => format!("{subtype}walk"),
+            None => format!(
+                "Can't be blocked as long as defending player controls {}",
+                predicate_description(land, "lands")
+            ),
+        },
         StaticAbility::Protection(quality) => {
             format!("Protection from {}", protection_quality(*quality))
         }

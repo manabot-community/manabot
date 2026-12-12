@@ -96,3 +96,48 @@ fn disa_returns_each_discarded_lhurgoyf() {
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     }
 }
+
+/// CR 602.2a, ruling 2024-06-07: the {4} ability works from hand at instant
+/// speed without using a land play, reveals the card while it is on the
+/// stack, and the land's entry trigger phases a creature out.
+#[test]
+fn talon_gates_of_madara_enters_from_hand_revealed_and_phases_a_creature_out() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{activate_card, target_opponent},
+    };
+    let mut s = five_color_setup(&["Talon Gates of Madara", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let gates = force_new_card_in_hand(&mut s, 0, "Talon Gates of Madara");
+    s.set_player_mana_pool(0, "4");
+    activate_card(&mut s, gates, 1);
+    assert!(
+        s.game().state.events.iter().any(|e| matches!(
+            e,
+            managym::flow::event::GameEvent::CardRevealed { .. }
+        )),
+        "the card is revealed as the ability goes on the stack"
+    );
+    let _ = target_opponent;
+    s.pass_priority();
+    s.pass_priority();
+    // Entry trigger: up to one target creature.
+    assert!(s.choose_target(managym::state::target::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Talon Gates of Madara").len(), 1);
+    assert!(s.game().is_phased_out(ogre), "the target phased out");
+}
+
+/// Ruling 2024-06-07: if Talon Gates left the hand before the ability
+/// resolves, the ability does nothing.
+#[test]
+fn talon_gates_of_madara_does_nothing_when_it_left_the_hand() {
+    use crate::support::{game::force_new_card_in_hand, play::activate_card};
+    let mut s = five_color_setup(&["Talon Gates of Madara"]);
+    let gates = force_new_card_in_hand(&mut s, 0, "Talon Gates of Madara");
+    s.set_player_mana_pool(0, "4");
+    activate_card(&mut s, gates, 1);
+    let gates = move_card(&mut s, gates, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, gates), Some(ZoneType::Graveyard));
+}

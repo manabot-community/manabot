@@ -518,5 +518,54 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\n{T}: Add {G} or {W}.\n{1}{G}{W}: Until end of turn, this land becomes a 3/4 green and white Elemental creature with reach. It's still a land."
+  },
+  {
+    "key": "wwk.thada_adel_acquisitor",
+    "scryfall_id": "3bfcbeab-7a1e-4dcf-99bf-98f42c2b6a6f",
+    "name": "Thada Adel, Acquisitor",
+    "mana_cost": "{1}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"select": "ZoneOf", "player": "TriggeringPlayer", "zone": "Library"},
+              "predicate": {"card_type": "Artifact"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn"},
+                {
+                  "effect": "ForPlayer",
+                  "player": "TriggeringPlayer",
+                  "effects": ["ShuffleLibrary"]
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "TriggeringPlayer",
+                  "effects": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Landwalk", "card_type": "Land", "subtype": "Island"}],
+    "text_box": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhenever Thada Adel deals combat damage to a player, search that player's library for an artifact card and exile it. Then that player shuffles. Until end of turn, you may play that card."
   }
 ]

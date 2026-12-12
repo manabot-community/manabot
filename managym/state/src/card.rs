@@ -526,6 +526,9 @@ macro_rules! for_each_keyword {
             /// CR 702.62a — Exiled with time counters, its owner removes one
             /// each upkeep and may cast it free once the last is gone.
             Suspend => suspend,
+            /// CR 702.36 — Can't be blocked except by artifact creatures
+            /// and/or black creatures.
+            Fear => fear,
         }
     };
 }
@@ -3563,6 +3566,9 @@ pub enum StaticAbility {
     /// your opponents control" (CR 115.9): hexproof from abilities only.
     AbilitiesCantTarget(SourceQuality),
     Protection(SourceQuality),
+    /// CR 702.14 — "[Land type]walk": can't be blocked as long as the
+    /// defending player controls a land matching the predicate.
+    Landwalk(CardPredicate),
     /// Each matching player has this rule while `condition` holds for the
     /// source's controller ("During your turn, your opponents can't cast spells").
     PlayerHas {

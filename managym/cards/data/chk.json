@@ -176,6 +176,37 @@
     "text_box": "Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a +1/+1 counter on it."
   },
   {
+    "key": "chk.shizo_deaths_storehouse",
+    "scryfall_id": "2de9a046-3db1-436e-b666-ba96e2e8c5db",
+    "name": "Shizo, Death's Storehouse",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "supertype": "Legendary", "card_type": "Creature"}
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["fear"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{B}"}],
+    "text_box": "{T}: Add {B}.\n{B}, {T}: Target legendary creature gains fear until end of turn. (It can't be blocked except by artifact creatures and/or black creatures.)"
+  },
+  {
     "key": "chk.time_stop",
     "scryfall_id": "f968c5e9-12a8-4542-90b4-84e0238fa375",
     "name": "Time Stop",

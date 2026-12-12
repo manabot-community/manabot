@@ -4663,9 +4663,12 @@ impl Game {
             .live(self.state.object_of(card))
             .ok_or_else(|| AgentError("missing activation source identity".into()))?;
         let source_definition_id = self.state[self.state.object_of(card)].definition_id;
-        if ability.ninjutsu {
-            // CR 702.49a: the ninja is revealed from hand as the ability is put on the stack.
-            let object = self.state.object_of(card);
+        // CR 602.2a: a card still in its hand after costs is revealed as its
+        // ability goes on the stack (ninjutsu, CR 702.49a, returns it there).
+        let object = self.state.object_of(card);
+        if ability.zone.zone() == ZoneType::Hand
+            && self.state.zones.contains(object, ZoneType::Hand, player)
+        {
             self.reveal_hand_cards(player, &[object]);
         }
         let id = self.state.id_gen_mut().next_id();

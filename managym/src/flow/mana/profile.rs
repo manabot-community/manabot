@@ -185,6 +185,7 @@ impl BoardArithmeticProfile {
             | HexproofFrom(_)
             | AbilitiesCantTarget(_)
             | Protection(_)
+            | Landwalk(_)
             | SpellsCantBeCountered(_)
             | PlayPermission(_)
             | CastSpellsAsThoughFlash { .. }
