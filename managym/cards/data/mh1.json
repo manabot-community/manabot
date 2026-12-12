@@ -1,5 +1,32 @@
 [
   {
+    "key": "mh1.ephemerate",
+    "scryfall_id": "2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa",
+    "name": "Ephemerate",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "keywords": ["rebound"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+        ]
+      }
+    ],
+    "text_box": "Exile target creature you control, then return it to the battlefield under its owner's control.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)"
+  },
+  {
     "key": "mh1.fists_of_flame",
     "scryfall_id": "4fa3c0d8-0a3e-43b0-b81e-a3d22ce6a4b2",
     "name": "Fists of Flame",
@@ -49,6 +76,32 @@
       }
     ],
     "text_box": "If it's not your turn, you may exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target noncreature spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
+  },
+  {
+    "key": "mh1.force_of_vigor",
+    "scryfall_id": "017c415b-d635-43c6-92b8-8c95d1c4ff8d",
+    "name": "Force of Vigor",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"cost": "ExileFromHand", "colors_any": ["Green"]},
+          "condition": {"Not": "YourTurn"}
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+          "max": 2
+        }
+      },
+      {"effect": "Destroy", "what": "Targets"}
+    ],
+    "text_box": "If it's not your turn, you may exile a green card from your hand rather than pay this spell's mana cost.\nDestroy up to two target artifacts and/or enchantments."
   },
   {
     "key": "mh1.goatnap",

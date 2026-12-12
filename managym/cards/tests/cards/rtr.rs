@@ -280,3 +280,163 @@ fn cyclonic_rift_overload_is_castable_with_no_legal_target() {
         [SpellProfile::Swapped(TextSwap::Overload)]
     );
 }
+
+/// Sundering Growth: destroy target artifact or enchantment, then populate
+/// (CR 701.36). Returns the scenario after the spell has been cast at `target`
+/// and resolved, with `tokens` Goblin tokens already controlled.
+fn sundering_growth_against(artifact: &str, tokens: bool) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Sundering Growth", "Dragon Fodder", "Bear Cub", artifact]);
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    let target = s.force_permanent_on_battlefield(1, artifact);
+    if tokens {
+        let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+        s.set_player_mana_pool(0, "1R");
+        cast_card(&mut s, fodder);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+    }
+    let growth = force_new_card_in_hand(&mut s, 0, "Sundering Growth");
+    s.set_player_mana_pool(0, "GW");
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    s
+}
+
+/// The populated token copies only the original's copiable values: it enters
+/// untapped, without counters, and is not enlarged by the original's
+/// non-copy effects (CR 707.2, CR 701.36a).
+#[test]
+fn sundering_growth_populate_copies_only_copiable_values_of_the_token() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Sundering Growth", "Dragon Fodder", "Sol Ring"]);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "1R");
+    crate::support::play::cast_card(&mut s, fodder);
+    settle(&mut s);
+    let originals = s.battlefield_permanents_named(0, "Goblin Token");
+    for &id in &originals {
+        let p = s.game_mut().state.permanents[id].as_mut().unwrap();
+        p.tapped = true;
+        p.change_counters(CounterKind::PlusOnePlusOne, 2);
+    }
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let growth = force_new_card_in_hand(&mut s, 0, "Sundering Growth");
+    s.set_player_mana_pool(0, "GW");
+    crate::support::play::cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let all = s.battlefield_permanents_named(0, "Goblin Token");
+    let copies: Vec<_> = all.iter().filter(|id| !originals.contains(id)).collect();
+    assert_eq!(copies.len(), 1);
+    let copy = *copies[0];
+    assert!(!s.game().state.permanents[copy].as_ref().unwrap().tapped);
+    assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.game().characteristics(copy).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(originals[0]).pt(), (3, 3));
+}
+
+/// A legal but indestructible target is not destroyed, and the spell still
+/// populates: the copy is another Goblin token, not the Bear Cub.
+#[test]
+fn sundering_growth_populates_when_the_target_survives_destruction() {
+    let s = sundering_growth_against("Nutrient Block", true);
+    assert_eq!(s.battlefield_permanents_named(1, "Nutrient Block").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 1);
+}
+
+#[test]
+fn sundering_growth_destroys_target_then_populates() {
+    let s = sundering_growth_against("Sol Ring", true);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 3);
+}
+
+/// With no creature token (a nontoken creature is not one), populate does
+/// nothing after the destruction.
+#[test]
+fn sundering_growth_without_a_creature_token_only_destroys() {
+    let s = sundering_growth_against("Sol Ring", false);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 1);
+    assert_eq!(s.game().state.permanents.iter().flatten().count(), 1);
+}
+
+/// CR 608.2b: with its only target gone, the spell fizzles without populating.
+#[test]
+fn sundering_growth_fizzles_without_populating_when_its_target_is_illegal() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_card},
+        inspect::card_of,
+        play::{cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Sundering Growth", "Dragon Fodder", "Sol Ring"]);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, fodder);
+    settle(&mut s);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let growth = force_new_card_in_hand(&mut s, 0, "Sundering Growth");
+    s.set_player_mana_pool(0, "GW");
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    let ring_card = card_of(&s, ring);
+    move_card(&mut s, ring_card, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+}
+
+/// Populating a token that is itself a copy of another creature copies that
+/// creature (CR 707.2), and the new token's "enters with" counters and enters
+/// trigger work as for any permanent that enters (CR 614.1c, CR 603.6a).
+#[test]
+fn sundering_growth_populates_a_token_copy_of_a_creature_and_it_enters_normally() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Sundering Growth",
+        "Devastating Onslaught",
+        "Dockworker Drone",
+        "Sol Ring",
+    ]);
+    let drone = s.force_permanent_on_battlefield(0, "Dockworker Drone");
+    let onslaught = force_new_card_in_hand(&mut s, 0, "Devastating Onslaught");
+    cast_card(&mut s, onslaught);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(drone)));
+    settle(&mut s);
+    let drones = s.battlefield_permanents_named(0, "Dockworker Drone");
+    assert_eq!(drones.len(), 2);
+    let token = *drones.iter().find(|&&id| id != drone).unwrap();
+    let token_counters = counters_of(&s, token, CounterKind::PlusOnePlusOne);
+    assert!(token_counters >= 1);
+
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let growth = force_new_card_in_hand(&mut s, 0, "Sundering Growth");
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let drones = s.battlefield_permanents_named(0, "Dockworker Drone");
+    assert_eq!(drones.len(), 3);
+    let populated = *drones
+        .iter()
+        .find(|&&id| id != drone && id != token)
+        .unwrap();
+    assert!(!s.game().state[crate::support::inspect::card_of(&s, populated)].is_card());
+    assert_eq!(
+        counters_of(&s, populated, CounterKind::PlusOnePlusOne),
+        token_counters
+    );
+}

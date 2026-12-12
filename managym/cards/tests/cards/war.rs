@@ -4,8 +4,8 @@ use crate::support::{
     game::{five_color_setup, until_end_of_turn},
     inspect::permanent_named,
     play::{
-        activate_first, play_and_settle, select_card, settle_targeting_opponent, spend_colorless,
-        target_opponent,
+        activate_first, play_and_settle, select_card, settle, settle_targeting_opponent,
+        spend_colorless, target_opponent,
     },
 };
 use managym::state::{
@@ -705,6 +705,226 @@ fn dovins_veto_cannot_target_a_creature_spell() {
         }
         assert_eq!(castable(&mut s, veto), ok, "{spell}");
     }
+}
+
+/// Narset's Reversal copies the spell, returns the original to its owner's
+/// hand (CR 608.2c), and only then lets its controller choose new targets.
+#[test]
+fn narsets_reversal_copies_returns_the_original_then_retargets_the_copy() {
+    use crate::support::{
+        inspect::{now, offered_targets, zone_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Lightning Bolt", "Narset's Reversal"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    cast(&mut s, "Narset's Reversal");
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    assert!(offered_targets(&s).contains(&Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (20, 17));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+}
+
+/// Massacre Girl's entry kills the 1/1, whose death starts the chain that
+/// shrinks and kills the 2/2 next; Massacre Girl herself is never shrunk.
+#[test]
+fn massacre_girl_chain_kills_staggered_creatures_but_spares_herself() {
+    let mut s = five_color_setup(&["Massacre Girl", "Llanowar Elves", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    play_and_settle(&mut s, "Massacre Girl");
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Massacre Girl").len(), 1);
+}
+
+/// Massacre Girl's entry shrink and delayed trigger affect only creatures on
+/// the battlefield when each resolves; a later arrival keeps its size.
+#[test]
+fn massacre_girl_shrinks_only_creatures_present_when_it_resolves() {
+    let mut s = five_color_setup(&["Massacre Girl", "Hill Giant"]);
+    let early = s.force_permanent_on_battlefield(1, "Hill Giant");
+    play_and_settle(&mut s, "Massacre Girl");
+    let late = s.force_permanent_on_battlefield(1, "Hill Giant");
+    assert_eq!(s.game().characteristics(early).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(late).pt(), (3, 3));
+}
+
+/// Two creatures dying at once trigger the delayed ability twice.
+#[test]
+fn massacre_girl_triggers_once_per_simultaneous_death() {
+    let mut s = five_color_setup(&["Massacre Girl", "Llanowar Elves", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let _ = elves;
+    play_and_settle(&mut s, "Massacre Girl");
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+/// Once the entry trigger is on the stack, removing Massacre Girl does not stop
+/// the delayed trigger it creates; deaths while it is still on the stack are
+/// not seen by that delayed trigger.
+#[test]
+fn massacre_girl_delayed_trigger_outlives_her_and_ignores_deaths_before_it_exists() {
+    use crate::support::{game::enters_battlefield_with_triggers, play::stack_departures};
+    use managym::state::zone::ZoneType;
+    // Girl leaves in response: the 1/1 still dies to the shrink and the delayed trigger shrinks the Giant again.
+    let mut s = five_color_setup(&["Massacre Girl", "Llanowar Elves", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let girl = enters_battlefield_with_triggers(&mut s, 0, "Massacre Girl");
+    stack_departures(&mut s);
+    let object = s.game().state.permanents[girl].as_ref().unwrap().object;
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+
+    // A creature dying while the entry trigger is on the stack triggers nothing.
+    let mut s = five_color_setup(&["Massacre Girl", "Llanowar Elves", "Hill Giant"]);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enters_battlefield_with_triggers(&mut s, 0, "Massacre Girl");
+    stack_departures(&mut s);
+    let object = s.game().state.permanents[elves].as_ref().unwrap().object;
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (2, 2));
+}
+
+/// Narset's Reversal copies any instant or sorcery, not just one with targets:
+/// the copy of Divination draws for Narset's controller and the original
+/// returns to hand.
+#[test]
+fn narsets_reversal_copies_a_spell_without_targets() {
+    use crate::support::{
+        inspect::{now, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_setup(&["Divination", "Narset's Reversal"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let divination = cast(&mut s, "Divination");
+    cast(&mut s, "Narset's Reversal");
+    assert!(s.choose_target(Target::StackSpell(now(&s, divination))));
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Hand));
+    // The copy drew two and the original came back.
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 3);
+}
+
+/// Narset's Reversal's copy of an X spell has the original's X, so a Crackle
+/// with Power cast for X=1 is copied for the same five damage.
+#[test]
+fn narsets_reversal_copy_keeps_the_original_x() {
+    use crate::support::{
+        inspect::now,
+        play::{cast, cast_owned, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Crackle with Power", "Narset's Reversal"]);
+    s.set_player_mana_pool(0, "RRRRR");
+    let crackle = cast_owned(&mut s, "Crackle with Power");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    s.set_player_mana_pool(0, "UUR");
+    cast(&mut s, "Narset's Reversal");
+    assert!(s.choose_target(Target::StackSpell(now(&s, crackle))));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(s.life(1), 15);
+}
+
+/// A copy of a modal spell keeps the original's mode: Narset's Reversal's copy
+/// of Emerald Charm's third mode asks only for that mode's targets.
+#[test]
+fn narsets_reversal_copy_of_a_modal_spell_keeps_the_mode() {
+    use crate::support::{
+        inspect::now,
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{game_object::Target, stack_object::StackObject},
+    };
+    let mut s = five_color_setup(&["Emerald Charm", "Narset's Reversal", "Serra Angel"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    s.set_player_mana_pool(0, "G");
+    let charm = cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    s.set_player_mana_pool(0, "UUR");
+    cast(&mut s, "Narset's Reversal");
+    assert!(s.choose_target(Target::StackSpell(now(&s, charm))));
+    resolve_top(&mut s);
+    s.take_action_by_type(ActionType::DeclineChoice);
+    let copies: Vec<_> = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter_map(|object| match object {
+            StackObject::Spell(spell) => Some(spell.chosen_modes.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(copies, [vec![2]]);
+}
+
+/// CR 704.5e: a copy of a spell returned to its owner's hand ceases to exist
+/// instead of staying in the hand.
+#[test]
+fn narsets_reversal_returning_a_copy_makes_it_cease_to_exist() {
+    use crate::support::{
+        inspect::{hand, now, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::agent::action::ActionType;
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        stack_object::StackObject,
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Lightning Bolt", "Fork", "Narset's Reversal"]);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(bolt));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    let StackObject::Spell(fork_copy) = s.game().state.stack_objects.last().unwrap().clone() else {
+        panic!("expected Fork's copy on the stack");
+    };
+    cast(&mut s, "Narset's Reversal");
+    let hand_before = hand(&s, 0).len();
+    assert!(s.choose_target(Target::StackSpell(now(&s, fork_copy.object))));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(hand(&s, 0).len(), hand_before);
+    assert_ne!(zone_of(&s, fork_copy.object), Some(ZoneType::Hand));
 }
 
 /// Bolas's Citadel casts the top card for life equal to its mana value, and

@@ -49,7 +49,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 27] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 29] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -58,6 +58,8 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         CounteredThisWay => CounteredThisWay, "the number of spells and abilities countered this way";
         DistinctPermanentNames(..) => DistinctPermanentNames(Box::new(CardPredicate::land())),
             "the number of differently named lands you control";
+        MostPermanentsSharingName(..) => MostPermanentsSharingName(Box::new(CardPredicate::land())),
+            "the greatest number of lands you control with the same name";
         PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false },
             "the number of lands that entered the battlefield under your control this turn";
         AttackedThisTurn(..) => AttackedThisTurn(Box::new(CardPredicate::creature())),
@@ -72,6 +74,7 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
         CountersRemovedThisWay => CountersRemovedThisWay, "the number of counters removed this way";
+        CountersMovedThisWay => CountersMovedThisWay, "the number of counters moved this way";
         CoinsHeads => CoinsHeads, "the number of coins that came up heads";
         DieResult => DieResult, "the result";
         ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";

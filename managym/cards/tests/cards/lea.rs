@@ -1687,3 +1687,79 @@ fn armageddon_destroys_every_land_on_both_sides() {
     assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
     assert!(permanent_of(&s, card_of(&s, ogre)).is_some());
 }
+
+/// Lord of Atlantis gives other Merfolk of either player +1/+1 and
+/// islandwalk (CR 702.14c): unblockable only against an Island controller.
+#[test]
+fn lord_of_atlantis_gives_other_merfolk_islandwalk_against_an_island_controller() {
+    use crate::support::cards::blocks_against;
+
+    let setup = |land: &str| {
+        let mut s =
+            five_color_setup(&["Lord of Atlantis", "Mindspring Merfolk", "Gray Ogre", land]);
+        let lord = s.force_permanent_on_battlefield(0, "Lord of Atlantis");
+        let merfolk = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, land);
+        (s, lord, merfolk, ogre)
+    };
+    let offered = |s: &mut Scenario, attacker| {
+        let mut blocks = blocks_against(s, attacker);
+        blocks.retain(|(_, offered)| !offered.is_empty());
+        blocks
+    };
+
+    let (mut s, lord, merfolk, _) = setup("Island");
+    assert_eq!(s.game().characteristics(merfolk).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(lord).pt(), (2, 2));
+    assert!(offered(&mut s, merfolk).is_empty());
+
+    let (mut s, _, merfolk, ogre) = setup("Mountain");
+    assert_eq!(offered(&mut s, merfolk), [(ogre, vec![merfolk])]);
+}
+
+/// Lord of Atlantis affects other Merfolk of either player, and a nonbasic
+/// Island still enables islandwalk (CR 702.14c, 205.3i).
+#[test]
+fn lord_of_atlantis_pumps_the_opponents_merfolk_and_islandwalk_sees_nonbasic_islands() {
+    use crate::support::cards::blocks_against;
+
+    let mut s = five_color_setup(&[
+        "Lord of Atlantis",
+        "Mindspring Merfolk",
+        "Gray Ogre",
+        "Breeding Pool",
+    ]);
+    s.force_permanent_on_battlefield(0, "Lord of Atlantis");
+    let theirs = s.force_permanent_on_battlefield(1, "Mindspring Merfolk");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+
+    let mut s = five_color_setup(&[
+        "Lord of Atlantis",
+        "Mindspring Merfolk",
+        "Gray Ogre",
+        "Breeding Pool",
+    ]);
+    s.force_permanent_on_battlefield(0, "Lord of Atlantis");
+    let merfolk = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
+    s.force_permanent_on_battlefield(1, "Breeding Pool");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut blocks = blocks_against(&mut s, merfolk);
+    blocks.retain(|(_, offered)| !offered.is_empty());
+    assert!(blocks.is_empty());
+}
+
+/// CR 702.14a: the granted islandwalk is observed as one word, "Islandwalk",
+/// on every affected Merfolk and on nothing else.
+#[test]
+fn lord_of_atlantis_islandwalk_is_observed_as_one_word() {
+    use crate::support::inspect::observed;
+    let mut s = five_color_setup(&["Lord of Atlantis", "Mindspring Merfolk", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Lord of Atlantis");
+    let merfolk = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(observed(&s, merfolk).landwalk, ["Islandwalk"]);
+    assert!(observed(&s, ogre).landwalk.is_empty());
+}

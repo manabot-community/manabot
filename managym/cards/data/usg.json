@@ -18,6 +18,21 @@
     "text_box": "Counter target artifact or enchantment spell."
   },
   {
+    "key": "usg.bedlam",
+    "scryfall_id": "a3e97dc9-8df3-4912-8564-7bdb2ac6564b",
+    "name": "Bedlam",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"card_type": "Creature"}}},
+        "kind": "CantBlock"
+      }
+    ],
+    "text_box": "Creatures can't block."
+  },
+  {
     "key": "usg.blanchwood_armor",
     "scryfall_id": "9b5f3776-74f4-4626-833b-e1b0921d3cbc",
     "name": "Blanchwood Armor",
@@ -221,6 +236,29 @@
       }
     ],
     "text_box": "Defender (This creature can't attack.)\nFlying\nPrevent all combat damage that would be dealt to and dealt by this creature."
+  },
+  {
+    "key": "usg.show_and_tell",
+    "scryfall_id": "4b851c17-55ed-4671-b471-dc7b34944432",
+    "name": "Show and Tell",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {
+          "select": "Matching",
+          "of": {"Zone": "Hand"},
+          "predicate": {"card_types_any": ["Artifact", "Creature", "Enchantment", "Land"]}
+        },
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 0,
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield", "under": "Owner"}]
+      }
+    ],
+    "text_box": "Each player may put an artifact, creature, enchantment, or land card from their hand onto the battlefield."
   },
   {
     "key": "usg.telepathy",

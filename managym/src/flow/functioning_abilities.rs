@@ -128,6 +128,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::Protection(_)
+        | StaticAbility::Landwalk(_)
         | StaticAbility::PlayerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)
         | StaticAbility::CastSpellsAsThoughFlash { .. }

@@ -2,6 +2,8 @@ use managym_test_support as support;
 #[allow(unused_imports)]
 use managym_test_support::cards::*;
 
+#[path = "cards/5dn.rs"]
+mod _5dn;
 #[path = "cards/aer.rs"]
 mod aer;
 #[path = "cards/afc.rs"]
@@ -28,6 +30,8 @@ mod avr;
 mod bbd;
 #[path = "cards/bfz.rs"]
 mod bfz;
+#[path = "cards/big.rs"]
+mod big;
 #[path = "cards/blb.rs"]
 mod blb;
 #[path = "cards/bng.rs"]

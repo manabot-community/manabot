@@ -96,3 +96,63 @@ fn disa_returns_each_discarded_lhurgoyf() {
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     }
 }
+
+#[test]
+fn cr_122_1_final_act_exiles_graveyards_and_strips_opponent_counters_only() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Final Act", "Gray Ogre", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let grave = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    for (player, kind, n) in [
+        (0, CounterKind::Poison, 2),
+        (1, CounterKind::Poison, 3),
+        (1, CounterKind::Fire, 4),
+    ] {
+        s.game_mut().state.players[player].counters.change(kind, n);
+    }
+    s.set_player_mana_pool(0, "4BB");
+    cast(&mut s, "Final Act");
+    choose_mode(&mut s, 3);
+    choose_mode(&mut s, 4);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, grave), Some(ZoneType::Exile));
+    assert!(s.game().state.players[1].counters.is_empty());
+    assert_eq!(
+        s.game().state.players[0].counters.get(CounterKind::Poison),
+        2
+    );
+    // Creatures were not a chosen mode.
+    assert_eq!(permanent_named(&s, "Llanowar Elves"), elves);
+    assert!(s.game().permanent_object(ogre).is_some());
+}
+
+/// Final Act performs chosen modes in the order written (CR 700.2): the
+/// creature destroyed by the first mode is in the graveyard the fourth exiles.
+#[test]
+fn final_act_performs_chosen_modes_in_written_order() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, settle},
+    };
+    let mut s = five_color_setup(&["Final Act", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "4BB");
+    cast(&mut s, "Final Act");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    let count = |zone| {
+        s.game()
+            .state
+            .zone_cards(zone, managym::state::game_object::PlayerId(1))
+            .count()
+    };
+    assert_eq!(count(ZoneType::Exile), 1);
+    assert_eq!(count(ZoneType::Graveyard), 0);
+}

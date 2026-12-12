@@ -14,7 +14,7 @@ use crate::{
         event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
-        statics::{Asker, BoardFeature, Characteristics},
+        statics::{Asker, BoardFeature, Characteristics, LayerBoard},
         targeting::TargetStep,
         trigger::{
             DelayedTrigger, DelayedTriggerEvent, PendingTrigger, TriggerId, TriggerPlacement,
@@ -2645,26 +2645,68 @@ impl Game {
             .unwrap_or_else(|| self.current_additional_trigger_counts(source))
     }
 
+    /// How many extra times a triggered mana ability of `permanent` triggers
+    /// (CR 603.2d, 605.1b): causes that name no event, since a triggered mana
+    /// ability's event is a permanent being tapped for mana.
+    pub(super) fn additional_mana_triggers(
+        &self,
+        board: &LayerBoard,
+        object: ObjectId,
+        controller: PlayerId,
+    ) -> usize {
+        let counts = self.recorded_additional_trigger_counts(object);
+        if !board.static_kinds.trigger_doubler {
+            return usize::from(counts.any);
+        }
+        let source = TriggerSourceSnapshot {
+            object,
+            controller,
+            definition: self.copiable_object(object).definition_id,
+            lki: None,
+            live: None,
+            discarded: false,
+            additional_triggers: None,
+        };
+        usize::from(self.with_static_trigger_counts(&source, counts).any)
+    }
+
     fn current_additional_trigger_counts(
         &self,
         source: &TriggerSourceSnapshot,
     ) -> AdditionalTriggerCounts {
-        use crate::state::card::AdditionalTriggerEvent;
+        let counts = self.recorded_additional_trigger_counts(source.object);
+        if self.layer_board().static_kinds.trigger_doubler {
+            self.with_static_trigger_counts(source, counts)
+        } else {
+            counts
+        }
+    }
+
+    fn recorded_additional_trigger_counts(&self, object: ObjectId) -> AdditionalTriggerCounts {
         let mut counts = AdditionalTriggerCounts::default();
+        if !self.state.effects.has_additional_trigger() {
+            return counts;
+        }
         // A record on the creature (CR 603.2d), not an ability it has.
         counts.any = self
             .state
             .effects
-            .on(source.object)
+            .on(object)
             .filter(|effect| {
                 effect.modification == crate::state::effect::Modification::TriggersAdditionalTime
             })
             .count()
             .try_into()
             .unwrap_or(u16::MAX);
-        if !self.layer_board().static_kinds.trigger_doubler {
-            return counts;
-        }
+        counts
+    }
+
+    fn with_static_trigger_counts(
+        &self,
+        source: &TriggerSourceSnapshot,
+        mut counts: AdditionalTriggerCounts,
+    ) -> AdditionalTriggerCounts {
+        use crate::state::card::AdditionalTriggerEvent;
         self.for_each_covering_additional_trigger(source, |_, additional| {
             let count = match &additional.on {
                 None => &mut counts.any,
@@ -3136,7 +3178,7 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
-        let (spent, cast_x, replicate, conspire) = self
+        let (spent, cast_x, replicate, conspire, storm) = self
             .spell_on_stack(object)
             .map(|spell| {
                 (
@@ -3144,6 +3186,7 @@ impl Game {
                     spell.x,
                     spell.replicate,
                     spell.conspire,
+                    spell.storm,
                 )
             })
             .unwrap_or_default();
@@ -3239,6 +3282,26 @@ impl Game {
         if replicate > 0 {
             let copies = Effect::Repeat {
                 count: i32::from(replicate).into(),
+                effect: Box::new(Effect::CopyTriggeringObject),
+            };
+            self.enqueue_inline_trigger(
+                source,
+                caster,
+                InlineTrigger::new(
+                    TriggerCarrier::Condition(TriggerCondition::YouCastThis),
+                    vec![copies],
+                ),
+                Some(Target::StackSpell(object)),
+            );
+        }
+        // CR 702.40a, b: each instance of storm triggers separately, copying
+        // the spell once per other spell cast before it this turn.
+        for _ in 0..storm {
+            let copies = Effect::Repeat {
+                count: crate::state::ability::EffectValue::SpellsCastBeforeTriggering {
+                    who: Actor::AnyPlayer,
+                    spells: Box::new(crate::state::predicate::CardPredicate::default()),
+                },
                 effect: Box::new(Effect::CopyTriggeringObject),
             };
             self.enqueue_inline_trigger(

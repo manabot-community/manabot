@@ -281,6 +281,14 @@ pub struct CardPredicate {
     /// Battlefield-only, like `in_combat`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacking_alone: bool,
+    /// "blocking" (CR 506.4, 509.1g): a creature recorded as blocking,
+    /// including one whose attacker left combat. Battlefield-only.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub blocking: bool,
+    /// "blocked" (CR 509.1h): an attacking creature that has been blocked,
+    /// even after every blocker left combat. Battlefield-only.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub token: bool,
     /// "with a [kind] counter on it": a permanent, or one as it last
@@ -469,6 +477,8 @@ impl CardPredicate {
                 counters: CounterPresence::Unconstrained,
                 in_combat: false,
                 attacking_alone: false,
+                blocking: false,
+                blocked: false,
                 token: false,
                 with_counter: None,
                 attacking: false,
@@ -846,6 +856,7 @@ impl CardPredicate {
         added_colors: u8,
     ) -> bool {
         self.matches_printing_with_source(
+            |_| false,
             spell,
             kind,
             spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
@@ -862,6 +873,7 @@ impl CardPredicate {
     /// caller has them.
     pub fn matches_printing_with_source(
         &self,
+        has_counter: impl Fn(CounterKind) -> bool,
         object: &PrintedCharacteristics,
         kind: ObjectKind,
         mana_value: u8,
@@ -878,10 +890,12 @@ impl CardPredicate {
         let color_bits = || *colors.get_or_init(|| object.color_bits() | added_colors);
         let has_color = |color: Color| color_bits() & color.bit() != 0;
         self.matches(source, |p| {
-            p.with_counter.is_none()
+            p.with_counter.is_none_or(&has_counter)
                 && p.counters != CounterPresence::Present
                 && !p.attacking
                 && !p.attacking_alone
+                && !p.blocking
+                && !p.blocked
                 && !p.attacked_this_turn
                 && !p.dealt_damage_this_turn
                 && !p.has_dealt_damage_this_turn
@@ -1062,6 +1076,29 @@ mod tests {
     }
 
     #[test]
+    fn off_battlefield_counter_matches_inside_exclusions() {
+        let predicate = CardPredicate::excluding(CardPredicate {
+            with_counter: Some(CounterKind::Void),
+            ..Default::default()
+        });
+        let matches = |held| {
+            predicate.matches_printing_with_source(
+                |kind| Some(kind) == held,
+                &PrintedCharacteristics::default(),
+                ObjectKind::Card,
+                0,
+                (0, 0),
+                None,
+                false,
+                None,
+                0,
+            )
+        };
+        assert!(matches(None));
+        assert!(!matches(Some(CounterKind::Void)));
+    }
+
+    #[test]
     fn predicate_graveyard_arrival_composes_in_alternatives_and_exclusions() {
         let predicate = CardPredicate {
             any_of: vec![
@@ -1079,6 +1116,7 @@ mod tests {
         let printing = PrintedCharacteristics::default();
         let matches = |arrival| {
             predicate.matches_printing_with_source(
+                |_| false,
                 &printing,
                 ObjectKind::Card,
                 0,

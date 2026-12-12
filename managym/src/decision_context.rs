@@ -818,6 +818,10 @@ impl Game {
                     "additional_cost",
                     "Choose an object this cost names. Nothing happens to it.",
                 ),
+                CostComponent::Unattach(_) => (
+                    "additional_cost",
+                    "Choose a permanent attached to this to unattach as a cost.",
+                ),
                 CostComponent::Blight(count) => (
                     "additional_cost",
                     if *count == 1 {
@@ -950,6 +954,10 @@ impl Game {
                 PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. },
             ) => ("mode", "Choose how to pay the hybrid mana symbol."),
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
+            Some(PendingChoice::ActivationUnattach { .. }) => (
+                "announcement",
+                "Choose the Equipment to unattach as the cost. Its mana value is the amount to divide among the targets.",
+            ),
             Some(PendingChoice::ActivationX { .. }) => (
                 "announcement",
                 "Choose the value of X. Each choice is a value the announced total cost can pay.",

@@ -1756,6 +1756,7 @@ pub(crate) fn contribution_phrase(
         How::Chosen => "chosen",
         How::Blighted => "blighted",
         How::Exerted => "exerted",
+        How::Unattached => "unattached",
         How::LibraryBottom => "put on the bottom of the library",
         How::CounterRemoved(kind) => {
             let kind = counter_description(kind);
@@ -2289,6 +2290,9 @@ fn project_frame(
     }
     if effect.counters_removed != 0 {
         out.field("counters removed this way", &effect.counters_removed);
+    }
+    if effect.counters_moved != 0 {
+        out.field("counters moved this way", &effect.counters_moved);
     }
     if effect.countered != 0 {
         out.field("countered this way", &effect.countered);

@@ -752,7 +752,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 98] = [
+pub const MODIFICATION_NAMES: [&str; 99] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -819,6 +819,7 @@ pub const MODIFICATION_NAMES: [&str; 98] = [
     Restriction::CantAttack.name(),
     "SpellCost",
     "NextSpellFree",
+    "NextSpellHasStorm",
     "Legendary",
     "CreatureRule",
     "BlockRestriction",
@@ -1028,7 +1029,7 @@ impl ContinuousEffectData {
                     modification
                 };
                 data.amount = match effect.as_ref() {
-                    ReplacementEffect::MultiplyTokens { multiplier } => Some(*multiplier),
+                    ReplacementEffect::MultiplyTokens { multiplier, .. } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {
                         count: EffectValue::Fixed(n),
                         ..
@@ -1066,6 +1067,7 @@ impl ContinuousEffectData {
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
             | Modification::NextSpellFree(_)
+            | Modification::NextSpellHasStorm(_)
             | Modification::CreatureRule(_)
             | Modification::BlockRestriction(_)
             | Modification::LifeTotalCantChange
@@ -1334,9 +1336,9 @@ impl crate::flow::game::PendingChoice {
                 Target::Player(_) | Target::StackAbility(_) => None,
             },
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
-            Self::ActivationX { source, .. } | Self::ActivationHybrid { source, .. } => {
-                game.activation_object(*source)
-            }
+            Self::ActivationX { source, .. }
+            | Self::ActivationHybrid { source, .. }
+            | Self::ActivationUnattach { source, .. } => game.activation_object(*source),
             Self::Pay { payment, .. } => match &payment.owed[0] {
                 CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..) => None,
                 CostComponent::Mana { .. } if !payment.waterbends() => None,
@@ -2253,6 +2255,16 @@ impl Observation {
                     crate::state::card::StaticAbility::Protection(quality) => {
                         Some(quality.wire_name().to_owned())
                     }
+                    _ => None,
+                })
+                .collect(),
+            landwalk: characteristics
+                .static_abilities
+                .iter()
+                .filter_map(|ability| match ability {
+                    crate::state::card::StaticAbility::Landwalk(predicate) => Some(
+                        crate::agent::ability_description::landwalk_description(predicate),
+                    ),
                     _ => None,
                 })
                 .collect(),

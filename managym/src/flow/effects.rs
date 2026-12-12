@@ -376,6 +376,7 @@ impl Game {
                     | ReplacementEffect::GraveyardInstead {
                         what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                         to: ReplacementZone::Exile,
+                        counter: None,
                     }))
             })
     }

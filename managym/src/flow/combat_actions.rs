@@ -1114,6 +1114,17 @@ impl Game {
                     attacker_id,
                     blocker_id,
                 ),
+                StaticAbility::Landwalk(quality) => self
+                    .iter_battlefield_permanents(blocker_source.controller)
+                    .any(|land| {
+                        board.view(land).types.is_land()
+                            && self.permanent_matches_predicate_on_board(
+                                land,
+                                quality,
+                                Asker::Rules,
+                                board,
+                            )
+                    }),
                 _ => blocker_source.is_warded_off_by(ability, attacker.controller),
             })
         {
@@ -1153,7 +1164,19 @@ impl Game {
         {
             return false;
         }
-
+        // CR 702.28b: shadow blocks and is blocked only across shadow.
+        if attacker_keywords.has(Keyword::Shadow) != blocker_keywords.has(Keyword::Shadow) {
+            return false;
+        }
+        // CR 702.36b.
+        if attacker_keywords.has(Keyword::Fear)
+            && !(blocker_view.types.is_artifact()
+                || blocker_view
+                    .colors
+                    .contains(&managym_state::mana::Color::Black))
+        {
+            return false;
+        }
         true
     }
 }

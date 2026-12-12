@@ -393,3 +393,127 @@ fn return_the_favor_copies_an_ability_without_paying_its_costs() {
     s.assert_life(0, 20);
     s.assert_life(1, 18);
 }
+
+/// Final Showdown: the {3}{W}{W} mode destroys every creature.
+#[test]
+fn final_showdown_destroy_mode_wipes_every_creature() {
+    let mut s = five_color_unfunded_setup(&["Final Showdown", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3WWW");
+    cast(&mut s, "Final Showdown");
+    choose_modes(&mut s, &[2]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_none());
+    assert!(s.game().state.permanents[theirs].is_none());
+}
+
+/// Three Steps Ahead: the {2} mode draws two and discards one.
+#[test]
+fn three_steps_ahead_draw_mode_loots_two() {
+    let mut s = five_color_unfunded_setup(&["Three Steps Ahead", "Forest"]);
+    s.set_player_mana_pool(0, "U2");
+    cast(&mut s, "Three Steps Ahead");
+    let before = s.zone_size(0, ZoneType::Hand);
+    choose_modes(&mut s, &[2]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2 - 1);
+}
+
+/// Three Steps Ahead rulings: with its only targets illegal (the copy mode's
+/// creature is gone) the whole spell is removed, so the untargeted draw mode
+/// does nothing either.
+#[test]
+fn three_steps_ahead_with_every_target_illegal_does_nothing_even_for_the_untargeted_mode() {
+    let mut s = five_color_unfunded_setup(&["Three Steps Ahead", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "U5R");
+    let steps = cast(&mut s, "Three Steps Ahead");
+    choose_modes(&mut s, &[1, 2]);
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    spend_colorless(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(zone_of(&s, steps), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "nothing was drawn");
+}
+
+/// Three Steps Ahead rulings: the token copies what the permanent is copying,
+/// not its tapped state, counters or other non-copy effects, and its
+/// enters-the-battlefield abilities trigger.
+#[test]
+fn three_steps_ahead_copies_what_the_target_copies_and_its_entry_trigger_fires() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Three Steps Ahead", "Clone", "Wall of Omens"]);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wall)));
+    settle(&mut s);
+    let clone = crate::support::inspect::permanent_of(&s, clone).expect("Clone entered");
+    assert_eq!(s.game().characteristics(clone).name, "Wall of Omens");
+    {
+        let p = s.game_mut().state.permanents[clone].as_mut().unwrap();
+        p.tapped = true;
+        p.change_counters(CounterKind::PlusOnePlusOne, 2);
+    }
+    s.set_player_mana_pool(0, "U3");
+    cast(&mut s, "Three Steps Ahead");
+    choose_modes(&mut s, &[1]);
+    target(&mut s, &[Target::Permanent(clone)]);
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    let walls = s.battlefield_permanents_named(0, "Wall of Omens");
+    let token = *walls
+        .iter()
+        .find(|&&id| id != wall && id != clone)
+        .expect("a token copy entered as the Wall");
+    assert!(!s.game().state.permanents[token].as_ref().unwrap().tapped);
+    assert_eq!(counters(&s, token), 0);
+    assert_eq!(s.game().characteristics(token).pt(), (0, 4));
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "the token's enters trigger drew a card"
+    );
+}
+
+/// Final Showdown rulings: the indestructible creature is chosen on
+/// resolution (the spell has no targets), and the ability it gains after
+/// "lose all abilities" is not lost.
+#[test]
+fn final_showdown_chooses_the_creature_on_resolution_and_keeps_the_later_ability() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Final Showdown", "Serra Angel", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let flier = s.force_permanent_on_battlefield(1, "Serra Angel");
+    s.set_player_mana_pool(0, "WWW");
+    cast(&mut s, "Final Showdown");
+    choose_modes(&mut s, &[0, 1]);
+    spend_colorless(&mut s);
+    spend_colorless(&mut s);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "no creature is targeted on cast"
+    );
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let ogre_card = crate::support::inspect::card_of(&s, mine);
+    crate::support::play::select_card(&mut s, ogre_card);
+    settle(&mut s);
+    assert!(keywords(&s, mine).has(Keyword::Indestructible));
+    assert!(!keywords(&s, flier).has(Keyword::Flying));
+}

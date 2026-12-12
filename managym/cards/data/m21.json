@@ -1,5 +1,21 @@
 [
   {
+    "key": "m21.fiery_emancipation",
+    "scryfall_id": "0b12e4b7-2c45-4795-94d3-901f89b8f290",
+    "name": "Fiery Emancipation",
+    "mana_cost": "{3}{R}{R}{R}",
+    "types": ["Enchantment"],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+        "transform": "Triple"
+      }
+    ],
+    "text_box": "If a source you control would deal damage to a permanent or player, it deals triple that damage to that permanent or player instead."
+  },
+  {
     "key": "m21.garruks_uprising",
     "scryfall_id": "71a4860a-8bb6-45c0-b00a-b4a42da33ab9",
     "name": "Garruk's Uprising",
@@ -104,6 +120,45 @@
       }
     ],
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{R}, Sacrifice this creature: It deals damage equal to its power to target creature or planeswalker."
+  },
+  {
+    "key": "m21.light_of_promise",
+    "scryfall_id": "d5f80411-0a95-4e0a-b7a8-af23ddf385cc",
+    "name": "Light of Promise",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "GainsLife", "who": "You"},
+                "program": [
+                  {
+                    "effect": "PutCounters",
+                    "on": "This",
+                    "kind": "plus_one_plus_one",
+                    "amount": "TriggeringAmount"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature has \"Whenever you gain life, put that many +1/+1 counters on this creature.\""
   },
   {
     "key": "m21.mangara_the_diplomat",

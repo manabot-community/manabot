@@ -1118,6 +1118,7 @@ impl TargetAudit {
                 | Effect::CopySpell { exceptions, .. } => self.copy_grants(exceptions, &path),
                 Effect::PutCounters { .. }
                 | Effect::Train
+                | Effect::ShareAbilities { .. }
                 | Effect::PutCountersFrom { .. }
                 | Effect::Sacrifice { .. }
                 | Effect::Tap { .. }
@@ -1340,6 +1341,7 @@ fn damage_from_the_resolving_source_omits_the_source_selector() {
             amount: 1.into(),
             what: ObjectSelector::you(),
             by: Some(ObjectSelector::This),
+            excess_to_controller: false,
         }],
         "/damage",
     );
@@ -1357,6 +1359,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
         amount: 1.into(),
         what: ObjectSelector::you(),
         by: Some(ObjectSelector::This),
+        excess_to_controller: false,
     };
     let reads_target = || Effect::destroy(ObjectSelector::ClauseTarget(0));
     let clause = TargetRequirement::one(managym::state::ability::TargetSpec::creature());
@@ -2765,7 +2768,7 @@ fn life_and_counter_triggers_read_no_x() {
 }
 
 const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
-    (3, &["Ruinous Waterbending"]),
+    (3, &["Massacre Girl", "Ruinous Waterbending"]),
     (
         4,
         &[
@@ -2883,6 +2886,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Captain Howler, Sea Scourge",
             "Casey Jones, Vigilante",
             "Dalkovan Encampment",
+            "Don't Move",
             "Dorothea's Retribution",
             "Dorothea, Vengeful Victim",
             "Flitterwing Nuisance",

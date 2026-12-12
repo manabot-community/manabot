@@ -341,6 +341,7 @@ impl CastChoices {
                 &prohibition.spells,
                 |source| {
                     prohibition.spells.matches_printing_with_source(
+                        |_| false,
                         face,
                         card.kind(),
                         mana_value,
@@ -3394,6 +3395,49 @@ impl Game {
         self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
     }
 
+    /// CR 602.2b, 601.2d: the Equipment unattached as the cost is chosen
+    /// before targets, so its mana value fixes the division.
+    pub(super) fn announce_activation_unattach_action(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::ActivationUnattach {
+            player: chooser,
+            options,
+            ..
+        }) = &self.pending_choice
+        else {
+            return Err(AgentError("no unattach announcement is pending".into()));
+        };
+        if *chooser != player || !options.contains(&object) {
+            return Err(AgentError("illegal unattach announcement".into()));
+        }
+        let Some(PendingChoice::ActivationUnattach {
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
+            x,
+            ..
+        }) = self.pending_choice.take()
+        else {
+            unreachable!();
+        };
+        let mut spent = PaymentReceipt::default();
+        spent.contribute(object, How::Unattached, Toward::Printed);
+        self.advance_activation_targets(ActivatedTargeting {
+            player,
+            source,
+            ability_index,
+            ability,
+            copiable_ability,
+            x,
+            targets: Default::default(),
+            spent,
+        })
+    }
+
     pub(super) fn announce_activation_hybrid_action(
         &mut self,
         player: PlayerId,
@@ -3620,7 +3664,8 @@ impl Game {
             },
             PendingChoice::ActivatedTarget(_)
             | PendingChoice::ActivationX { .. }
-            | PendingChoice::ActivationHybrid { .. } => None,
+            | PendingChoice::ActivationHybrid { .. }
+            | PendingChoice::ActivationUnattach { .. } => None,
         }
     }
 
@@ -3707,6 +3752,25 @@ impl Game {
                 1,
             );
         }
+        // CR 702.40a: storm granted by a resolved effect is latched onto the
+        // spell before it joins the turn's cast spells, so it does not count
+        // itself and a later grant can't reach it.
+        let granted_storm: Vec<Timestamp> = self
+            .player_effects(player)
+            .filter_map(|effect| match &effect.modification {
+                Modification::NextSpellHasStorm(predicate)
+                    if cast.matches_spell(self, object, predicate, Asker::Rules) =>
+                {
+                    Some(effect.timestamp)
+                }
+                _ => None,
+            })
+            .collect();
+        let printed_storm = self.spell_keywords(object, player).has(Keyword::Storm);
+        let storm = u8::from(printed_storm) + granted_storm.len() as u8;
+        if storm > 0 {
+            self.announced_spell_mut(object)?.storm = storm;
+        }
         self.state.record_cast(
             player,
             crate::flow::turn::RecordedCast {
@@ -3723,6 +3787,7 @@ impl Game {
         // the next matching cast, even when the player paid its mana cost.
         let mut spent = next_spell_costs;
         spent.extend(self.matching_free_cast_grants(player, object, cast));
+        spent.extend(granted_storm);
         if !spent.is_empty() {
             self.end_effects(|effect| {
                 effect.affects_player(player) && spent.contains(&effect.timestamp)
@@ -4267,15 +4332,7 @@ impl Game {
                 HybridAnnouncement::default(),
             );
         }
-        self.advance_activation_targets(ActivatedTargeting {
-            player,
-            source,
-            ability_index,
-            ability,
-            copiable_ability,
-            x,
-            targets: Default::default(),
-        })
+        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
     }
 
     /// Activate an ability of a card in `player`'s hand or graveyard. Only
@@ -4513,7 +4570,32 @@ impl Game {
         copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
-        if !self.activation_targets_available(player, source, ability_index, &ability, x) {
+        if Self::unattach_division(&ability) {
+            let options: Vec<_> = self
+                .activation_unattach_options(player, source, ability_index, &ability, x)
+                .collect();
+            if options.is_empty() {
+                return Err(AgentError("no legal ability targets".into()));
+            }
+            self.pending_choice = Some(PendingChoice::ActivationUnattach {
+                player,
+                source,
+                ability_index,
+                ability,
+                copiable_ability,
+                x,
+                options,
+            });
+            return Ok(());
+        }
+        if !self.activation_targets_available_paid(
+            player,
+            source,
+            ability_index,
+            &ability,
+            x,
+            PaymentReceipt::none(),
+        ) {
             return Err(AgentError("no legal ability targets".into()));
         }
         self.advance_activation_targets(ActivatedTargeting {
@@ -4524,6 +4606,7 @@ impl Game {
             copiable_ability,
             x,
             targets: Default::default(),
+            spent: PaymentReceipt::default(),
         })
     }
 
@@ -4539,7 +4622,7 @@ impl Game {
         targeting: ActivatedTargeting,
     ) -> Result<(), AgentError> {
         let answers = targeting.targets.into_compact_answers();
-        self.begin_payment(
+        self.begin_payment_pinning(
             targeting.player,
             Operation::Activation {
                 source: targeting.source,
@@ -4549,6 +4632,7 @@ impl Game {
                 answers,
                 x: targeting.x,
             },
+            targeting.spent.paid_as(How::Unattached).next(),
         )
     }
 

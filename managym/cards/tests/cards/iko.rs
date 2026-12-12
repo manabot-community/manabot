@@ -1013,6 +1013,120 @@ fn inspired_ultimatum_resolves_unless_every_target_is_illegal() {
     }
 }
 
+/// Reconnaissance Mission: cycling {2} draws a card from hand.
+#[test]
+fn reconnaissance_mission_cycles_for_two() {
+    use crate::support::{game::force_new_card_in_hand, play::choose};
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Reconnaissance Mission", "Forest"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Reconnaissance Mission");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+    );
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Extinction Event exiles every creature with the chosen mana-value parity;
+/// zero counts as even.
+#[test]
+fn extinction_event_exiles_the_chosen_parity() {
+    use crate::support::play::choose_entry_value;
+    let mut s = five_color_setup(&["Extinction Event", "Gray Ogre", "Hill Giant", "Mountain"]);
+    let odd = s.force_permanent_on_battlefield(0, "Gray Ogre"); // mana value 3
+    let even = s.force_permanent_on_battlefield(1, "Hill Giant"); // mana value 4
+    cast(&mut s, "Extinction Event");
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "odd");
+    settle(&mut s);
+    assert!(s.game().state.permanents[odd].is_none());
+    assert!(s.game().state.permanents[even].is_some());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+}
+
+/// A token that is not a copy has mana value 0, so it counts as even and
+/// Extinction Event exiles it only when "even" is chosen (CR 202.3b).
+#[test]
+fn extinction_event_treats_a_noncopy_token_as_mana_value_zero() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_entry_value, settle},
+    };
+    let mut s = five_color_setup(&["Extinction Event", "Dragon Fodder", "Gray Ogre", "Mountain"]);
+    s.set_player_mana_pool(0, "1R");
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    cast_card(&mut s, fodder);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+    let odd = s.force_permanent_on_battlefield(1, "Gray Ogre"); // mana value 3
+    let event = force_new_card_in_hand(&mut s, 0, "Extinction Event");
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, event);
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "even");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Goblin Token").is_empty());
+    assert!(s.game().state.permanents[odd].is_some());
+}
+
+/// Reconnaissance Mission triggers once per creature that deals combat damage
+/// to a player, and each resolution asks again whether to draw.
+#[test]
+fn reconnaissance_mission_triggers_per_creature_and_the_draw_is_optional_each_time() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::{attack_with_group, choose_mode},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Reconnaissance Mission", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Reconnaissance Mission");
+    let ogres = [
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+    ];
+    for ogre in ogres {
+        clear_summoning_sickness(&mut s, ogre);
+    }
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            break;
+        }
+        s.pass_priority();
+    }
+    attack_with_group(&mut s, &ogres);
+    let before = hand(&s, 0).len();
+    let mut asked = Vec::new();
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            // Draw the first time, decline the second.
+            let take = asked.is_empty();
+            asked.push(take);
+            choose_mode(&mut s, usize::from(!take));
+        } else if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else if s.life(1) < 20 && asked.len() == 2 {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(asked, [true, false], "one optional draw per creature");
+    s.assert_life(1, 16);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
 /// Winota triggers for each attacking non-Human, not for a Human attacker;
 /// the Human found among the top six enters tapped and attacking with
 /// indestructible, and the other five go to the bottom.

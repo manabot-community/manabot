@@ -452,6 +452,95 @@ fn annul_copy_can_change_to_an_artifact_but_not_to_the_original() {
     assert_eq!(zone_of(&s, dual), Some(ZoneType::Graveyard));
 }
 
+/// Bedlam: no creature may block, so the walk through the block declaration
+/// offers nothing.
+#[test]
+fn bedlam_stops_every_creature_from_blocking() {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s = five_color_setup(&["Bedlam", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Bedlam");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    let blocks = crate::walk_block_declaration(&mut s);
+    assert!(blocks.is_empty(), "{blocks:?}");
+}
+
+/// Show and Tell: each player may put a permanent card from hand onto the battlefield.
+#[test]
+fn show_and_tell_lets_each_player_put_a_card_onto_the_battlefield() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast, select_card, settle, spend_colorless};
+    let mut s = five_color_setup(&["Show and Tell", "Gray Ogre"]);
+    let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, mine);
+    select_card(&mut s, theirs);
+    settle(&mut s);
+    use managym::state::zone::ZoneType;
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, mine),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, theirs),
+        Some(ZoneType::Battlefield)
+    );
+}
+
+/// Show and Tell rulings: nothing is chosen on cast; the active player picks first,
+/// then the opponent, and both cards enter together only after both choices.
+#[test]
+fn show_and_tell_chooses_on_resolution_in_turn_order_and_enters_simultaneously() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Show and Tell", "Gray Ogre"]);
+    let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    select_card(&mut s, mine);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Hand));
+    select_card(&mut s, theirs);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Battlefield));
+}
+
+/// CR 303.4f: an Aura put onto the battlefield without being cast needs a legal
+/// object already on the battlefield; a creature entering with it does not count.
+#[test]
+fn show_and_tell_leaves_an_aura_in_hand_when_nothing_on_the_battlefield_can_be_enchanted() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Show and Tell", "Pacifism", "Gray Ogre"]);
+    let aura = force_new_card_in_hand(&mut s, 0, "Pacifism");
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, aura);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+}
+
 fn pool_total(s: &crate::support::game::Scenario, player: usize) -> u16 {
     s.game().state.players[player].mana_pool.mana().total()
 }

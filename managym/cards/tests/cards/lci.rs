@@ -384,3 +384,150 @@ fn bitter_triumph_pays_three_life_when_the_hand_has_nothing_to_discard() {
     assert_eq!(s.life(0), 17);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Roaming Throne makes another chosen-type creature's triggered abilities
+/// trigger an additional time (CR 603.2d); it does not affect other types.
+#[test]
+fn roaming_throne_doubles_triggers_of_other_creatures_of_the_chosen_type() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{cast, choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Roaming Throne", "Wall of Omens", "Gray Ogre"]);
+    cast(&mut s, "Roaming Throne");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Wall");
+    let throne = permanent_named(&s, "Roaming Throne");
+    assert!(s.game().characteristics(throne).has_subtype("Wall"));
+    let hand = s
+        .game()
+        .state
+        .zone_cards(
+            managym::state::zone::ZoneType::Hand,
+            managym::state::game_object::PlayerId(0),
+        )
+        .count();
+    enter_and_settle(&mut s, "Wall of Omens");
+    let after = s
+        .game()
+        .state
+        .zone_cards(
+            managym::state::zone::ZoneType::Hand,
+            managym::state::game_object::PlayerId(0),
+        )
+        .count();
+    // Wall of Omens entered without a hand slot and drew twice.
+    assert_eq!(after, hand + 2);
+    enter_and_settle(&mut s, "Gray Ogre");
+    let last = s
+        .game()
+        .state
+        .zone_cards(
+            managym::state::zone::ZoneType::Hand,
+            managym::state::game_object::PlayerId(0),
+        )
+        .count();
+    assert_eq!(last, after);
+}
+
+/// A triggered mana ability of another chosen-type creature triggers an
+/// additional time (CR 603.2d, 605.1b); two Thrones make it three.
+#[test]
+fn roaming_throne_doubles_a_triggered_mana_ability_of_the_chosen_type() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, cast, choose_entry_value, choose_mode, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&[
+        "Roaming Throne",
+        "Roaming Throne",
+        "Badgermole Cub",
+        "Hermitic Herbalist",
+    ]);
+    cast(&mut s, "Roaming Throne");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Badger");
+    s.force_permanent_on_battlefield(0, "Badgermole Cub");
+    s.allow_priority_floats();
+    let green = |s: &crate::support::game::Scenario| s.game().state.players[0].mana_pool.mana[4];
+    let tap_herbalist = |s: &mut crate::support::game::Scenario| {
+        let herbalist = s.force_permanent_on_battlefield(0, "Hermitic Herbalist");
+        clear_summoning_sickness(s, herbalist);
+        let before = green(s);
+        activate(s, herbalist, 0);
+        choose_mode(s, 1);
+        green(s) - before
+    };
+    // The Cub's {G} triggers once, plus once for the Throne.
+    assert_eq!(tap_herbalist(&mut s), 2, "one Throne");
+    cast(&mut s, "Roaming Throne");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Badger");
+    assert_eq!(tap_herbalist(&mut s), 3, "two Thrones stack (d485ecd70243)");
+}
+
+/// The extra trigger is not a copy: targets are chosen separately for each
+/// instance, so two Utrom Scientists triggers tap two different creatures.
+#[test]
+fn roaming_throne_chooses_targets_separately_for_each_trigger() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_entry_value, enter_until_target, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Roaming Throne", "Utrom Scientists", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Roaming Throne");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Utrom");
+    enter_until_target(&mut s, "Utrom Scientists");
+    assert!(s.choose_target(Target::Permanent(first)));
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(second)));
+    }
+    settle(&mut s);
+    assert!(tapped(&s, first));
+    assert!(tapped(&s, second));
+}
+
+/// CR 603.10a, 603.2d: a leaves-the-battlefield trigger looks back, so a
+/// Roaming Throne that dies simultaneously with another creature of the
+/// chosen type still makes its dies trigger happen an additional time.
+#[test]
+fn roaming_throne_doubles_a_dies_trigger_when_both_die_together() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_entry_value, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Roaming Throne", "Summit Sentinel", "Day of Judgment"]);
+    cast(&mut s, "Roaming Throne");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elemental");
+    s.force_permanent_on_battlefield(0, "Summit Sentinel");
+    let hand = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .zone_cards(ZoneType::Hand, PlayerId(0))
+            .count()
+    };
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Day of Judgment");
+    // Day of Judgment leaves the hand before it resolves.
+    let before = hand(&s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Summit Sentinel")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Roaming Throne")
+        .is_empty());
+    assert_eq!(hand(&s), before + 2);
+}
