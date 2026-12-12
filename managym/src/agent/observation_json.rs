@@ -224,6 +224,9 @@ impl Serialize for CardJson<'_> {
         }
         if let Some(colors) = &value.colors {
             map.serialize_entry("colors", colors)?;
+            if !value.color_sources.is_empty() {
+                map.serialize_entry("color_sources", &value.color_sources)?;
+            }
         }
         if value.discarded_this_turn {
             map.serialize_entry("discarded_this_turn", &true)?;
@@ -439,6 +442,9 @@ impl Serialize for StackObjectJson<'_> {
         }
         if let Some(colors) = &value.colors {
             map.serialize_entry("colors", colors)?;
+            if !value.color_sources.is_empty() {
+                map.serialize_entry("color_sources", &value.color_sources)?;
+            }
         }
         if value.flashback {
             map.serialize_entry("flashback", &true)?;
@@ -1019,6 +1025,8 @@ pub(super) struct WireCardData {
     pub chosen_creature_type: Option<String>,
     #[serde(default)]
     pub colors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub color_sources: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1033,6 +1041,8 @@ pub(super) struct WirePermanentData {
     /// Effective colors when a layer changes the copiable colors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub color_sources: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub keyword_counter_timestamps: BTreeMap<String, i32>,
     /// Transformations of this exact permanent; repeated flips still count.
@@ -1239,6 +1249,8 @@ pub(super) struct WireStackObjectData {
     pub chosen_creature_type: Option<String>,
     #[serde(default)]
     pub colors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub color_sources: Vec<String>,
     #[serde(default)]
     pub cast_from_graveyard: bool,
     /// A spell's card record (zone stack, with its announced X); absent for
@@ -1269,6 +1281,7 @@ impl From<WireCardData> for CardData {
             counters: w.counters,
             chosen_creature_type: w.chosen_creature_type,
             colors: w.colors,
+            color_sources: w.color_sources,
             characteristics: CharacteristicsData {
                 name: w.name,
                 text_box: w.text_box,
@@ -1298,6 +1311,7 @@ impl From<WirePermanentData> for PermanentData {
             front_mana_value: w.front_mana_value,
             back_face_up: w.back_face_up,
             colors: w.colors,
+            color_sources: w.color_sources,
             keyword_counter_timestamps: w.keyword_counter_timestamps,
             transforms: w.transforms,
             id: w.id,
@@ -1390,6 +1404,7 @@ impl PermanentData {
             counters: BTreeMap::new(),
             chosen_creature_type: None,
             colors: None,
+            color_sources: Vec::new(),
             characteristics: self.characteristics.clone(),
         })
     }
@@ -1402,6 +1417,7 @@ impl Serialize for PermanentData {
             front_mana_value: self.front_mana_value,
             back_face_up: self.back_face_up,
             colors: self.colors.clone(),
+            color_sources: self.color_sources.clone(),
             keyword_counter_timestamps: self.keyword_counter_timestamps.clone(),
             transforms: self.transforms,
             id: self.id,
@@ -1494,6 +1510,7 @@ impl From<WireStackObjectData> for StackObjectData {
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,
             colors: w.colors,
+            color_sources: w.color_sources,
             spell: w.card.map(|mut card| {
                 card.characteristics.mana_cost.x = w.x_symbols;
                 let spell = SpellData::from_legacy_card(card, w.x);
@@ -1541,6 +1558,7 @@ impl SpellData {
             counters: BTreeMap::new(),
             chosen_creature_type: None,
             colors: None,
+            color_sources: Vec::new(),
             characteristics: self.characteristics.clone(),
         }
     }

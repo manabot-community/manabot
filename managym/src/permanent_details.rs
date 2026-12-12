@@ -89,25 +89,45 @@ pub(crate) fn remaining_activations(view: &Characteristics) -> &[EffectiveActiva
 }
 
 impl Game {
+    fn origin_name(&self, origin: AbilityOrigin) -> Option<String> {
+        match origin {
+            AbilityOrigin::Permanent(id) => Some(self.characteristics(id).name.clone()),
+            AbilityOrigin::Object(id) => {
+                let name = &self.state[id].name;
+                Some(if name.is_empty() {
+                    self.unnamed_label(id).to_owned()
+                } else {
+                    name.clone()
+                })
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn color_source_names(
+        &self,
+        origins: impl IntoIterator<Item = AbilityOrigin>,
+    ) -> Vec<String> {
+        let mut names = Vec::new();
+        for name in origins
+            .into_iter()
+            .filter_map(|origin| self.origin_name(origin))
+        {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
     pub fn permanent_details(&self, viewer: PlayerId) -> BTreeMap<u32, PermanentDetails> {
         let sides = [viewer, PlayerId(1 - viewer.0)];
         let ids = sides
             .into_iter()
             .flat_map(|side| self.iter_battlefield_including_phased_out(side));
         let grant = |origin| match origin {
-            AbilityOrigin::Permanent(id) => AbilityGrantView {
-                source: Some(self.characteristics(id).name.clone()),
-                ..Default::default()
-            },
-            AbilityOrigin::Object(id) => AbilityGrantView {
-                source: Some({
-                    let name = &self.state[id].name;
-                    if name.is_empty() {
-                        self.unnamed_label(id).to_owned()
-                    } else {
-                        name.clone()
-                    }
-                }),
+            AbilityOrigin::Permanent(_) | AbilityOrigin::Object(_) => AbilityGrantView {
+                source: self.origin_name(origin),
                 ..Default::default()
             },
             AbilityOrigin::Effect(timestamp) => AbilityGrantView {

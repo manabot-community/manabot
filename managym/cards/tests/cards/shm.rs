@@ -676,6 +676,13 @@ fn painters_servant_stacks_and_survives_later_layer_ability_loss() {
         "Layer 6 loss keeps the Layer 5 color"
     );
     assert!(has(&s, ogre, Color::Green) && has(&s, ogre, Color::Red));
+    let observed = managym::agent::observation::Observation::new(s.game(), []);
+    let painted = observed
+        .opponent_permanents
+        .iter()
+        .find(|p| p.characteristics.name == "Gray Ogre")
+        .unwrap();
+    assert_eq!(painted.color_sources, ["Painter's Servant"]);
 }
 
 #[test]
@@ -688,12 +695,81 @@ fn painters_servant_color_loses_to_a_later_set_colors_effect() {
     set_painter_color(&mut s, servant, Color::Blue);
     until_end_of_turn(&mut s, ogre, Modification::SetColors([Color::Green].into()));
     s.game_mut().scenario_refresh_priority().unwrap();
+    let observed = managym::agent::observation::Observation::new(s.game(), []);
+    let painted = observed
+        .opponent_permanents
+        .iter()
+        .find(|p| p.characteristics.name == "Gray Ogre")
+        .unwrap();
+    assert!(painted.color_sources.is_empty());
     let colors = s.game().characteristics(ogre).colors.clone();
     assert!(colors.contains(&Color::Green));
     assert!(
         !colors.contains(&Color::Blue),
         "a later Layer 5 set-colors effect overwrites the earlier Servant color (CR 613.7): {colors:?}"
     );
+}
+
+#[test]
+fn painter_scoped_static_and_record_from_the_same_source_have_distinct_provenance() {
+    use crate::support::{game::until_end_of_turn, inspect::card_of};
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            card::{StaticAbility, StaticScope},
+            effect::{EffectDuration, Modification},
+            game_object::PlayerId,
+            mana::Color,
+        },
+    };
+    let mut s = five_color_setup(&["Painter's Servant", "Gray Ogre"]);
+    let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let source = card_of(&s, servant);
+    let blue = [Color::Blue];
+    s.game_mut().state[source].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        None,
+        vec![Modification::AddColors(blue.into())],
+    )];
+    let target = s.game().affected_permanent(ogre).unwrap();
+    s.game_mut().apply_continuous(
+        Some(source),
+        PlayerId(0),
+        [target],
+        Modification::AddColors(blue.into()),
+        EffectDuration::EndOfTurn,
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let observed = Observation::new(s.game(), []);
+    let find = |name: &str| {
+        observed
+            .agent_permanents
+            .iter()
+            .find(|p| p.characteristics.name == name)
+            .unwrap()
+    };
+    assert_eq!(
+        find("Painter's Servant").color_sources,
+        ["Painter's Servant"]
+    );
+    let other = find("Gray Ogre");
+    assert_eq!(other.colors.as_ref().unwrap(), &["Blue", "Red"]);
+    assert!(other.color_sources.is_empty());
+
+    // Setting the same color still supersedes the static.
+    until_end_of_turn(
+        &mut s,
+        servant,
+        Modification::SetColors([Color::Blue].into()),
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let observed = Observation::new(s.game(), []);
+    assert!(observed
+        .agent_permanents
+        .iter()
+        .all(|p| p.color_sources.is_empty()));
 }
 
 /// XMage #6487: a spell on the stack is the chosen color only while the
@@ -704,34 +780,62 @@ fn painters_servant_spell_on_the_stack_loses_its_color_when_the_servant_leaves()
     use crate::support::{
         game::force_new_card_in_hand,
         inspect::card_of,
-        play::{cast_card, target_opponent},
+        play::{cast, cast_card, choose_entry_value, resolve_top, target_opponent},
     };
-    use managym::state::{mana::Color, zone::ZoneType};
-    let mut s = five_color_setup(&["Painter's Servant", "Lightning Bolt"]);
-    let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
-    set_painter_color(&mut s, servant, Color::Blue);
-    s.game_mut().scenario_refresh_priority().unwrap();
+    use managym::{agent::observation::Observation, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Painter's Servant", "Lightning Bolt", "Raging Goblin"]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Raging Goblin");
+    s.set_player_mana_pool(0, "2");
+    cast(&mut s, "Painter's Servant");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Blue");
+    settle(&mut s);
+    let servant = s.battlefield_permanents_named(0, "Painter's Servant")[0];
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     s.set_player_mana_pool(0, "R");
+    let observed: Observation =
+        managym::agent::observation_json::parse(&Observation::new(s.game(), []).to_json()).unwrap();
+    for name in ["Mountain", "Raging Goblin", "Painter's Servant"] {
+        let permanent = observed
+            .agent_permanents
+            .iter()
+            .find(|p| p.characteristics.name == name)
+            .unwrap();
+        assert_eq!(permanent.color_sources, ["Painter's Servant"]);
+    }
+    let hand = observed
+        .agent_cards
+        .iter()
+        .find(|card| card.name == "Lightning Bolt")
+        .unwrap();
+    assert_eq!(hand.color_sources, ["Painter's Servant"]);
     cast_card(&mut s, bolt);
     target_opponent(&mut s);
 
-    let stacked = |s: &crate::support::game::Scenario| {
-        managym::agent::observation::Observation::new(s.game(), [])
-            .stack_objects
-            .iter()
-            .map(|object| object.colors.clone())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        stacked(&s),
-        vec![Some(vec!["Blue".to_string(), "Red".to_string()])]
-    );
+    let stacked: Observation =
+        managym::agent::observation_json::parse(&Observation::new(s.game(), []).to_json()).unwrap();
+    assert_eq!(stacked.stack_objects.len(), 1);
+    let spell = &stacked.stack_objects[0];
+    assert_eq!(spell.colors.as_ref().unwrap(), &["Blue", "Red"]);
+    assert_eq!(spell.color_sources, ["Painter's Servant"]);
 
     let object = card_of(&s, servant);
     s.game_mut().move_object(object, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert_eq!(stacked(&s), vec![None]);
+    let after = Observation::new(s.game(), []);
+    assert_eq!(after.stack_objects[0].colors, None);
+    assert!(after.stack_objects[0].color_sources.is_empty());
+    assert!(after
+        .agent_permanents
+        .iter()
+        .chain(&after.opponent_permanents)
+        .all(|p| p.color_sources.is_empty()));
+    assert!(after
+        .agent_cards
+        .iter()
+        .chain(&after.opponent_cards)
+        .all(|c| c.color_sources.is_empty()));
 }
 
 /// Ruling: Blossombind stops the -1/-1 counter cost, so a tapped Devoted
