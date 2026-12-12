@@ -331,3 +331,21 @@ fn lord_of_the_undead_pumps_opponents_zombies_too() {
     // Death Baron is 2/2 and pumps only its own controller's Zombies and Skeletons.
     assert_eq!(s.game().characteristics(baron).power, 3);
 }
+
+/// Hull Breach: the combined mode destroys one artifact and one enchantment.
+#[test]
+fn hull_breach_combined_mode_destroys_both() {
+    use crate::support::play::{cast, choose_mode, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Hull Breach", "Sol Ring", "Bastion of Remembrance"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let bastion = s.force_permanent_on_battlefield(1, "Bastion of Remembrance");
+    s.set_player_mana_pool(0, "RG");
+    cast(&mut s, "Hull Breach");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    assert!(s.choose_target(Target::Permanent(bastion)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Bastion of Remembrance").is_empty());
+}

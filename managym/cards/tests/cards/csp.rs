@@ -113,3 +113,27 @@ fn dark_depths_retriggers_after_a_counter_but_cannot_sacrifice_a_departed_land()
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Marit Lage").is_empty());
 }
+
+/// Arcum Dagsson: only artifact creatures are legal targets, and their
+/// controller sacrifices the target.
+#[test]
+fn arcum_dagsson_makes_controller_sacrifice_artifact_creature() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Gray Ogre", "Sol Ring"]);
+    let arcum = s.force_permanent_on_battlefield(0, "Arcum Dagsson");
+    clear_summoning_sickness(&mut s, arcum);
+    let jug = s.force_permanent_on_battlefield(1, "Juggernaut");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, arcum, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(jug)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(jug)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Juggernaut").is_empty());
+}

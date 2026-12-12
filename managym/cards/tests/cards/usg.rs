@@ -570,3 +570,18 @@ fn carpet_of_flowers_island_removed_in_response_adds_nothing_and_stays_unused() 
     s.pass_priority();
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
 }
+
+/// Phyrexian Tower: the second ability needs a creature sacrifice.
+#[test]
+fn phyrexian_tower_sacrifices_a_creature_for_two_black() {
+    use crate::support::play::{activate, settle};
+    let mut s = five_color_setup(&["Phyrexian Tower", "Gray Ogre"]);
+    let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    activate(&mut s, tower, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}

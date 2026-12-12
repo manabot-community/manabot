@@ -723,3 +723,23 @@ fn shizo_grants_fear_to_a_legendary_creature_only() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(!s.game().characteristics(thada).keywords.has(Keyword::Fear));
 }
+
+/// Minamo, School at Water's Edge: untaps only legendary permanents.
+#[test]
+fn minamo_targets_only_legendary_permanents() {
+    use crate::support::{
+        inspect::offered_targets,
+        play::activate,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Minamo, School at Water's Edge", "Torbran, Thane of Red Fell", "Gray Ogre"]);
+    let minamo = s.force_permanent_on_battlefield(0, "Minamo, School at Water's Edge");
+    let torbran = s.force_permanent_on_battlefield(1, "Torbran, Thane of Red Fell");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "U");
+    activate(&mut s, minamo, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(torbran)));
+    assert!(offered.contains(&Target::Permanent(minamo)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+}

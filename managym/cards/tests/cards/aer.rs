@@ -389,3 +389,21 @@ fn settle_until_offer(s: &mut crate::support::game::Scenario) {
         s.pass_priority();
     }
 }
+
+/// Rishkar, Peema Renegade: creatures with counters gain "{T}: Add {G}".
+#[test]
+fn rishkar_grants_mana_to_creatures_with_counters() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Rishkar, Peema Renegade", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    assert!(s.game().characteristics(ogre).activated_abilities.is_empty());
+    enter_until_target(&mut s, "Rishkar, Peema Renegade");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).activated_abilities.len(), 1);
+}

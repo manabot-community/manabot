@@ -103,6 +103,32 @@
     "text_box": "Whenever a player taps a land for mana, that player adds one mana of any type that land produced."
   },
   {
+    "key": "chk.minamo_school_at_waters_edge",
+    "scryfall_id": "7536292c-da25-41c8-ba28-1e35758a7f3d",
+    "name": "Minamo, School at Water's Edge",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "supertype": "Legendary"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Untap", "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{U}"}],
+    "text_box": "{T}: Add {U}.\n{U}, {T}: Untap target legendary permanent."
+  },
+  {
     "key": "chk.myojin_of_nights_reach",
     "scryfall_id": "13a295b0-535e-4c2d-879d-62603d1f2f1b",
     "name": "Myojin of Night's Reach",

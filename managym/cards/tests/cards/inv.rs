@@ -164,3 +164,27 @@ fn fact_or_fiction_can_make_and_choose_an_empty_pile() {
         .iter()
         .all(|&card| zone_of(&s, card) == Some(ZoneType::Graveyard)));
 }
+
+/// Empress Galina: control of a legendary permanent changes indefinitely.
+#[test]
+fn empress_galina_steals_legendary_permanent() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{offered_targets, permanent},
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Empress Galina", "Torbran, Thane of Red Fell", "Gray Ogre"]);
+    let galina = s.force_permanent_on_battlefield(0, "Empress Galina");
+    clear_summoning_sickness(&mut s, galina);
+    let torbran = s.force_permanent_on_battlefield(1, "Torbran, Thane of Red Fell");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "UU");
+    activate(&mut s, galina, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(torbran)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(torbran)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, torbran).controller, PlayerId(0));
+}

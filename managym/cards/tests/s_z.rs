@@ -40,6 +40,8 @@ mod uds;
 mod ulg;
 #[path = "cards/usg.rs"]
 mod usg;
+#[path = "cards/v11.rs"]
+mod v11;
 #[path = "cards/vis.rs"]
 mod vis;
 #[path = "cards/voc.rs"]
