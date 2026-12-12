@@ -1941,7 +1941,9 @@ impl Game {
     ) -> bool {
         let help = self.spell_help(player, object, cast, cost);
         let pool = self.pooled_mana(player);
-        let tapped_return = TappedReturn::owed(extra, Some(object));
+        let tapped_return = TappedReturn::owed(extra, Some(object), |_, toward| {
+            self.granted_beam_source(object, cast, toward)
+        });
         let graveyard = extra.iter().find_map(|component| match component {
             CostComponent::ExileFromGraveyard {
                 predicate,
@@ -2041,12 +2043,9 @@ impl Game {
         } else {
             return payable(self, discarded, None);
         };
-        let granter = (toward == Toward::BeamMeUp)
-            .then(|| self.granted_beam_source(object, cast))
-            .flatten();
-        let mut candidates = self
-            .cost_candidates(player, how, &sacrifice.predicate, asker)
-            .filter(|&id| Some(id) != granter && self.can_pay_toward(id, toward));
+        let granter = self.granted_beam_source(object, cast, toward);
+        let mut candidates =
+            self.component_candidates(player, how, sacrifice, toward, asker, granter);
         if granter.is_some() && sacrifice.count == 1 && pool.can_pay(cost) {
             // One payable return proves the cast can be offered. Payment itself
             // still enumerates every choice, including mana-producing creatures.
