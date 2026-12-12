@@ -937,6 +937,27 @@ describe('the spell being cast', () => {
     for (const hand of [[], open, []]) expect(inspected(shown, inspectBoard(stop, hand))).toMatchObject({ name: 'Hill Giant', card: { id: 42 } });
   });
 
+  it('pictures the same miracle from a hand row or a revealed face without a hand ID', () => {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    frame.projection.decision_context = undefined;
+    const name = 'Lightning Bolt';
+    const key = 'lea.lightning_bolt';
+    const card = { ...frame.projection.agent.hand[0], name, definition_key: key };
+    frame.projection.agent.hand = [card];
+    const trigger = { id: 85, kind: 'triggered_ability', controller: 0, label: 'You may cast this card' };
+    frame.projection.stack_objects = [{ ...trigger, source_object: card.id }];
+    const [own] = boardView(frame, PLAYERS).stack;
+    expect(stackSubjectName(own)).toBe(name);
+    expect(stackInspection(own)).toMatchObject({ name, card });
+    frame.projection.agent.hand = [];
+    frame.projection.stack_objects = [{ ...trigger, controller: 1, source_name: name, source_definition_key: key }];
+    const [other] = boardView(frame, PLAYERS).stack;
+    expect(other.source).toBeNull();
+    expect(stackSubjectName(other)).toBe(name);
+    const ref = { of: 'key', target: key };
+    expect(stackInspection(other)).toEqual({ name, text: null, faceRef: ref, artRef: ref });
+  });
+
   /** Reassembling Skeleton activated from the graveyard: card 16, stack entry 85. */
   function skeleton(exact: boolean): ExperienceFrame {
     const frame = structuredClone(navigation.CHOOSE_TARGET.frame);

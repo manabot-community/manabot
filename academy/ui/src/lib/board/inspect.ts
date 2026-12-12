@@ -293,6 +293,10 @@ function historyLine(history: readonly HistoryTurn[], id: string): HistoryLine |
 export function stackInspection(item: StackItem): InspectSubject {
   const object = item.card ?? item.source;
   if (object) return objectInspection(object);
+  if (item.entry.source_name) {
+    const ref = cardRef(item.entry.source_name, { definition_key: item.entry.source_definition_key });
+    return { name: item.entry.source_name, text: null, ...(ref && { faceRef: ref, artRef: ref }) };
+  }
   // A spell whose card an older recording cannot single out keeps its recorded name, never another object's text or ids.
   if (item.announcing || item.entry.kind === 'spell') return { name: item.entry.label, text: null };
   return { name: stackKind(item), text: item.entry.label, ability: true };

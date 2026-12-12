@@ -242,7 +242,8 @@ export function tell(
     const name = eventStackName(event, id, fallbackLabels);
     return name ? cardSeg(name, subjects, stackRef(event, fallbackLabels, id)) : txt(role);
   };
-  const stackOrObj = (id: ObjectRenderId, stackId: number, role: string): Segment => {
+  const stackOrObj = (id: ObjectRenderId | undefined, stackId: number, role: string): Segment => {
+    if (!id) return stack(stackId, role);
     const source = obj(id, role);
     return source.card ? source : stack(stackId, role, [id]);
   };

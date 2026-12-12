@@ -916,8 +916,13 @@ class StackEntryView(ProtocolModel):
     source_permanent: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    # An ability's source while that exact appearance is in a public zone,
-    # a spell on the stack included: the `id` the board draws for it.
+    # Board ID for this exact appearance, or just the publicly revealed face.
+    source_name: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    source_definition_key: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     source_object: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -1201,14 +1206,18 @@ class ActivatedPresentation(ProtocolModel):
 
 class TriggeredPresentation(ProtocolModel):
     kind: Literal["triggered"]
-    source: ObjectRenderId
+    source: ObjectRenderId | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     controller: UInt8
     stack: UInt64
 
 
 class AbilityResolvedPresentation(ProtocolModel):
     kind: Literal["ability_resolved"]
-    source: ObjectRenderId
+    source: ObjectRenderId | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     stack: UInt64
 
 

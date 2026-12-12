@@ -382,14 +382,14 @@ function spellCard(entry: StackEntryView, entries: readonly StackEntryView[], ca
 /** What an ability's source may be, by drawn id; built at most once per projection. */
 interface SourceIndex {
   permanents: ReadonlyMap<number, PermanentState>;
-  /** Cards in a graveyard, exile or the command zone, and spells on the stack. */
+  /** Visible cards in hand, a graveyard, exile or the command zone, and spells on the stack. */
   cards: ReadonlyMap<number, CardState>;
 }
 
 function sourceIndex(players: readonly PlayerState[]): SourceIndex {
   return {
     permanents: new Map(players.flatMap(player => player.battlefield.map(permanent => [permanent.id, permanent] as const))),
-    cards: new Map(players.flatMap(player => [...player.graveyard, ...player.exile, ...(player.command ?? []), ...player.stack]
+    cards: new Map(players.flatMap(player => [...player.hand, ...player.graveyard, ...player.exile, ...(player.command ?? []), ...player.stack]
       .map(card => [card.id, card] as const))),
   };
 }
@@ -397,7 +397,7 @@ function sourceIndex(players: readonly PlayerState[]): SourceIndex {
 /**
  * An ability's source while the viewer can see that exact appearance: a
  * permanent, a spell on the stack (a cast trigger, cascade), or a card in a
- * graveyard, exile or the command zone. New frames name it by
+ * hand, graveyard, exile or the command zone. New frames name it by
  * `source_object`, which the projection drops once the source has changed
  * zones (CR 400.7); a card keeps its id across zones, so only a permanent is
  * joined by `source_permanent`, the id no later appearance takes.
@@ -521,7 +521,7 @@ export function stackKind(item: StackItem): string {
 
 /** The name a stack row previews and pictures: its spell's card or its ability's visible source. */
 export function stackSubjectName(item: StackItem): string | null {
-  return item.card?.name ?? item.source?.name ?? null;
+  return item.card?.name ?? item.source?.name ?? item.entry.source_name ?? null;
 }
 
 // ———————————————————————————————————————— The view

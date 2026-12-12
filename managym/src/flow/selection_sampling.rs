@@ -135,6 +135,15 @@ impl VisibleObjects<'_> {
     fn collect_pins(&self) -> Vec<ObjectId> {
         let mut pinned = self.public().to_vec();
         pinned.extend(self.game.known_captures(self.viewer));
+        // CR 702.94a binds the cast to this copy. Preserve it during sampling
+        // without granting access to the opponent's hand object ID.
+        pinned.extend(
+            self.game
+                .state
+                .stack_objects
+                .iter()
+                .filter_map(|entry| self.game.miracle_source(entry)),
+        );
         pinned.extend_from_slice(self.opponent_hand());
         for owner in [self.viewer, PlayerId(1 - self.viewer.0)] {
             pinned.extend_from_slice(self.library(owner));

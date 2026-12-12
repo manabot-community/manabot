@@ -8,13 +8,18 @@ from pathlib import Path
 import pytest
 
 from manabot.sim.frames import VIEWER_FRAME_VERSION, recorded_viewer_frame
-from manabot.verify.text_observation import priority_root
+from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
+from managym.academy.presentation import PresentationProjector
 from managym.academy.recording import Recording
 from managym.academy.server import GameSession, viewer_view
 from managym.academy.trace import GameConfig, Trace, TraceEvent
 from managym.bots import BeliefSummary, BotDecision, PolicyFactor
-from managym.experience import Command, ExperienceFrame, InteractionOffer
+from managym.experience import (
+    Command,
+    ExperienceFrame,
+    InteractionOffer,
+)
 from managym.experience_projection import (
     decision_surface_view,
     label_offers_in_context,
@@ -355,6 +360,114 @@ def test_decision_surface_keys_same_named_tokens_by_definition() -> None:
     (spell,) = decision_surface_view(env, seat)["agent"]["hand"]
     assert spell["name"] == "Deadly Precision"
     assert spell["definition_key"] == "tla.deadly_precision"
+
+
+def _miracle_draw() -> managym.Env:
+    # Seed 23 draws two Bolts with Divination. Only the first gets a reveal.
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {
+        "Lightning Bolt": 50,
+        "Mountain": 4,
+        "Lorehold, the Historian": 4,
+        "Divination": 4,
+        "Island": 4,
+    }
+    setup = managym.GameSetup([managym.PlayerConfig(name, deck) for name in ("a", "b")])
+    assert reset_to_first_main(env, setup) == 0
+    env.scenario_clear_hand(0)
+    for name in ("Lorehold, the Historian", *("Island",) * 3, *("Mountain",) * 3):
+        env.scenario_force_battlefield(0, name, ready=True)
+    env.scenario_force_card_in_hand(0, "Divination")
+    env.scenario_refresh()
+    env.enable_presentation()
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL)
+    _take_action(env, action_type=managym.ActionEnum.PAY_COST)
+    _resolve_top(env)
+    return env
+
+
+def test_miracle_reveal_prompt_and_decline_keep_the_draw_private() -> None:
+    env = _miracle_draw()
+    assert decision_surface_view(env, 0)["decision_context"]["stage"] == "miracle"
+    for decline in (False, True):
+        if decline:
+            _take_action(env, description="Don't reveal")
+        board = decision_surface_view(env, 1)
+        # Divination itself remains on the stack while its first draw pauses.
+        assert [entry["label"] for entry in board["stack_objects"]] == (
+            [] if decline else ["Divination"]
+        )
+        assert not board["opponent"]["hand"]
+        assert not board["opponent"].get("known_hand")
+        assert "Lightning Bolt" not in env.presentation_facts_json(1)
+
+
+def test_miracle_stack_loses_its_face_when_the_revealed_copy_leaves() -> None:
+    env = _miracle_draw()
+    (card,) = seat_hand_view(env, 0)
+    _take_action(env, description="Reveal for miracle")
+    _take_action(
+        env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL, target=card["id"]
+    )
+    env.step(0)
+    for viewer in (0, 1):
+        entries = decision_surface_view(env, viewer)["stack_objects"]
+        (trigger,) = [row for row in entries if row["kind"] == "triggered_ability"]
+        assert {"source_object", "source_name", "source_definition_key"}.isdisjoint(
+            trigger
+        )
+
+
+def test_miracle_stack_and_history_share_the_face_but_not_the_hand_id() -> None:
+    env = _miracle_draw()
+    (card,) = seat_hand_view(env, 0)
+    _take_action(env, description="Reveal for miracle")
+    (own,) = decision_surface_view(env, 0)["stack_objects"]
+    assert own["source_object"] == card["id"]
+    assert "source_name" not in own and "source_definition_key" not in own
+    (other,) = decision_surface_view(env, 1)["stack_objects"]
+    assert other["source_name"] == card["name"] == "Lightning Bolt"
+    assert other["source_definition_key"] == card["definition_key"]
+    assert "source_object" not in other and "source_permanent" not in other
+    assert f"stack_source:{own['id']}" not in json.loads(
+        env.presentation_subjects_json()
+    )
+    branch = env.clone_env()
+    branch.determinize(42, perspective=1)
+    assert decision_surface_view(branch, 1)["stack_objects"] == [other]
+    _resolve_top(branch)
+    _take_action(branch, description="Cast Lightning Bolt", target=card["id"])
+
+    # Cast the other copy in response. The revealed appearance stays in hand.
+    (second,) = [row for row in seat_hand_view(env, 0) if row["id"] != card["id"]]
+    _take_action(
+        env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL, target=second["id"]
+    )
+    env.step(0)  # Target the first player.
+    assert other in decision_surface_view(env, 1)["stack_objects"]
+    _resolve_top(env)
+    _resolve_top(env)
+    _take_action(env, action_type=managym.ActionEnum.DECLINE_CHOICE)
+    for viewer in (0, 1):
+        events = PresentationProjector().project(
+            env.presentation_facts_json(viewer),
+            from_revision=0,
+            to_revision=1,
+            caused_by=None,
+        )
+        lines = [event for event in events if event["kind"].get("stack") == own["id"]]
+        assert [line["kind"]["kind"] for line in lines] == [
+            "triggered",
+            "ability_resolved",
+        ]
+        for line in lines:
+            labels = line["labels"]
+            assert labels["stack_keys"][str(own["id"])] == card["definition_key"]
+            if viewer == 0:
+                assert line["kind"]["source"]["entity"] == card["id"]
+            else:
+                assert "source" not in line["kind"]
+                assert not labels.get("objects") and not labels.get("object_keys")
 
 
 def test_a_miracle_reveal_is_not_offered_as_a_payment() -> None:

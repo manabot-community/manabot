@@ -757,10 +757,11 @@ def seat_hand_view(env: managym.Env, seat: int) -> list[dict[str, Any]]:
 def stack_entries(
     env: managym.Env, observation: managym.Observation, names: dict[int, str]
 ) -> list[dict[str, Any]]:
-    """Public stack rows with the native IDs used in decision references."""
+    """Stack rows with the source identity visible to this viewer."""
     entries = observation.stack_objects
     if not entries:
         return []
+    faces = env._stack_source_faces(observation.agent.player_index)
     subjects = json.loads(env.presentation_subjects_json())
     # Players and visible objects share the observation's public ID space.
     by_id: dict[int, dict[str, Any]] = {}
@@ -769,11 +770,17 @@ def stack_entries(
             by_id[subject["id"]["entity"]] = subject
         elif subject["kind"] == "player":
             by_id[subject["id"]] = subject
-    return [
-        {
+    rows = []
+    for entry in entries:
+        stack_id = int(entry.stack_object_id)
+        if stack_id in faces:
+            source, name, key = faces[stack_id]
+        else:
+            source, name, key = stack_source(entry, subjects), None, None
+        row = {
             "combat_damage_to_players": list(entry.combat_damage_to_players),
             "ability_resolutions": entry.ability_resolutions,
-            "id": int(entry.stack_object_id),
+            "id": stack_id,
             "kind": {0: "spell", 1: "activated_ability", 2: "triggered_ability"}[
                 int(entry.kind)
             ],
@@ -789,7 +796,9 @@ def stack_entries(
                 entry.object_id if entry.characteristics is not None else None
             ),
             "source_permanent": entry.source_permanent_id,
-            "source_object": stack_source(entry, subjects),
+            "source_object": source,
+            "source_name": name,
+            "source_definition_key": key,
             "ability_index": entry.ability_index,
             "chosen_mode": entry.chosen_mode,
             "targets": stack_target_subjects(entry, by_id),
@@ -803,8 +812,8 @@ def stack_entries(
             "chosen_creature_type": entry.chosen_creature_type,
             **_effective_colors(entry),
         }
-        for entry in entries
-    ]
+        rows.append(row)
+    return rows
 
 
 def label_offers_in_context(

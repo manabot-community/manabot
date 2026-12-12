@@ -245,12 +245,12 @@ function validatePresentationKind(value: unknown, seq: number): void {
       return;
     case 'activated':
     case 'triggered':
-      validateObjectRenderId(value.source, 'kind.source', seq);
+      if (value.kind === 'activated' || value.source !== undefined) validateObjectRenderId(value.source, 'kind.source', seq);
       requireInteger(value.controller, 'kind.controller', seq);
       requireInteger(value.stack, 'kind.stack', seq);
       return;
     case 'ability_resolved':
-      validateObjectRenderId(value.source, 'kind.source', seq);
+      if (value.source !== undefined) validateObjectRenderId(value.source, 'kind.source', seq);
       requireInteger(value.stack, 'kind.stack', seq);
       return;
     case 'passed':
@@ -420,8 +420,8 @@ export function presentationSubjects(event: PresentationEvent): SubjectRef[] {
     case 'discarded':
     case 'sacrificed':
     case 'token_created': return [...kind.objects.map(object), { kind: 'player', id: kind.player }];
-    case 'activated': case 'triggered': return [object(kind.source), { kind: 'player', id: kind.controller }, { kind: 'stack', id: kind.stack }];
-    case 'ability_resolved': return [object(kind.source), { kind: 'stack', id: kind.stack }];
+    case 'activated': case 'triggered': return [...(kind.source ? [object(kind.source)] : []), { kind: 'player', id: kind.controller }, { kind: 'stack', id: kind.stack }];
+    case 'ability_resolved': return [...(kind.source ? [object(kind.source)] : []), { kind: 'stack', id: kind.stack }];
     case 'counters': return [object(kind.object)];
     case 'day_night': return [];
     case 'coin_flipped':

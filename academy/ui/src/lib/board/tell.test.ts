@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { validatePresentationEvents } from '$lib/presentation';
 import type { PresentationEvent, PresentationLabels, PresentationRule } from '$lib/types';
 import { segmentsFromText, segmentText, tell, tellRule, type TellPlayers } from './tell';
 
@@ -113,6 +114,17 @@ describe('tell', () => {
 
     const sentenceSegments = tell(cast, EMPTY, PLAYERS, { form: 'sentence', targets });
     expect(segmentText(sentenceSegments)).toBe('Heuristic cast Lightning Strike, targeting Earth Kingdom Jailer');
+  });
+
+  it('inspects miracle History from stack labels alone', () => {
+    const labels = { stacks: { '90': 'Lightning Bolt' }, stack_keys: { '90': 'lea.lightning_bolt' } };
+    const trigger = event(1, { kind: 'triggered', controller: 1, stack: 90 }, { labels });
+    const resolved = event(2, { kind: 'ability_resolved', stack: 90 }, { labels });
+    validatePresentationEvents([trigger, resolved]);
+    const segments = tell(trigger, EMPTY, PLAYERS);
+    expect(segmentText(segments)).toBe('Trigger · Lightning Bolt');
+    expect(segments[1].ref).toEqual({ of: 'key', target: 'lea.lightning_bolt' });
+    expect(segmentText(tell(resolved, EMPTY, PLAYERS, { trigger: true }))).toBe("Lightning Bolt's trigger resolved");
   });
 
   it('words triggers, resolutions, activations, counters, draws and rules in plain words', () => {
