@@ -225,14 +225,16 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, SceneReadEr
             let options = branches
                 .iter()
                 .map(|branch| {
-                    let mut parts = branch
+                    let parts = branch
                         .iter()
                         .map(resolution_cost)
                         .collect::<Result<Vec<_>, _>>()?;
-                    Ok(if parts.len() == 1 {
-                        parts.pop().expect("single branch part")
-                    } else {
-                        PaymentCost::All(parts)
+                    let mut iter = parts.into_iter();
+                    Ok(match (iter.next(), iter.next()) {
+                        (Some(single), None) => single,
+                        (first, second) => PaymentCost::All(
+                            first.into_iter().chain(second).chain(iter).collect(),
+                        ),
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;

@@ -72,7 +72,6 @@ from manabot.infra.provenance import source_bundle_sha256
 from manabot.pools import Pool
 from manabot.recipes import limited_pools, tla_trophy
 from manabot.recipes.limited_pools import (
-    POPULATIONS,
     Population,
     corpus_input,
     deck,
@@ -105,6 +104,18 @@ LAUNCH_ALIASES: dict[str, Arm] = {
     "jace-geometric-fast": "geometric-expansion-fast",
     "jace-geometric-slow": "geometric-expansion-slow",
 }
+# Frozen nine-set cohort (limited_pools.POPULATIONS grows as new sets land).
+POPULATIONS: tuple[Population, ...] = (
+    "FDN",
+    "VOW",
+    "FRA",
+    "TLA",
+    "FIN",
+    "TMT",
+    "MSH",
+    "HOB",
+    "SPM",
+)
 # E1/E3 order for the first four sets, then release order for the five additions.
 SET_EXPANSION_ORDER: tuple[Population, ...] = (
     "FDN",
