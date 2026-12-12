@@ -1029,7 +1029,6 @@ effect_variants! {
     SetLifeTotal,
     RevealTopCrossLoseLife,
     MillCards,
-    MillUntil,
     SelectObjects as SelectCards,
     TargetClause,
     SelectTargetRequirement,
@@ -1234,13 +1233,6 @@ fn effect_witnesses() -> Vec<Effect> {
             if_declined: vec![Effect::discard()],
         },
         Effect::mill(2),
-        Effect::MillUntil {
-            player: PlayerSelector::EachOpponent,
-            predicate: Box::new(CardPredicate {
-                card_type: Some(CardType::Land),
-                ..Default::default()
-            }),
-        },
         Effect::SelectObjects {
             may: false,
             distinct_names: false,

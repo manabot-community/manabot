@@ -3795,7 +3795,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 format!("{} mills {cards}", player_description(triggering, player))
             }
         },
-        MillUntil { player, predicate } => format!("{} reveals cards from the top of their library until they reveal {}, then puts those cards into their graveyard", player_description(triggering, player), predicate_description(predicate, "card")),
         SelectObjects { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::ZoneOf { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::DiscardCards { what: ObjectSelector::Selected }] && predicate.is_default() => {
             let cards = match max {
                 EffectValue::Fixed(1) => "a card".to_string(),

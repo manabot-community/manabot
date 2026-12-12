@@ -36,20 +36,22 @@ fn guildgates_enter_tapped_and_supply_either_color() {
 /// zone. Each spell its controller casts has each opponent reveal until a
 /// land and put every revealed card into their graveyard at once.
 #[test]
-fn consuming_aberration_mills_opponents_until_a_land_and_grows() {
+fn consuming_aberration_reveals_opponents_cards_until_a_land_and_grows() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, pin_top, plant_in_graveyard},
         inspect::zone_of,
-        play::{cast_card, settle},
+        play::{cast_card, resolve_top},
     };
     use managym::{
         experience::{PlayerId as Seat, PresentationKind},
         flow::turn::StepKind,
         state::{game_object::PlayerId, zone::ZoneType},
     };
-    let mut s = five_color_setup(&["Consuming Aberration", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Consuming Aberration", "Gray Ogre", "Robot Domination"]);
+    let domination = s.force_permanent_on_battlefield(0, "Robot Domination");
+    let listener = s.game().state.permanents[domination].as_ref().unwrap().id.0;
     s.advance_to_active_step(1, StepKind::Main);
-    s.set_player_mana_pool(1, "3R");
+    s.set_player_mana_pool(1, "2R");
     let aberration = s.force_permanent_on_battlefield(1, "Consuming Aberration");
     plant_in_graveyard(&mut s, 0, "Gray Ogre");
     plant_in_graveyard(&mut s, 1, "Gray Ogre");
@@ -59,28 +61,63 @@ fn consuming_aberration_mills_opponents_until_a_land_and_grows() {
     let spell = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     s.game_mut().enable_presentation();
     cast_card(&mut s, spell);
-    settle(&mut s);
+    resolve_top(&mut s);
     for object in &revealed[..3] {
         assert_eq!(zone_of(&s, *object), Some(ZoneType::Graveyard));
     }
     assert_eq!(zone_of(&s, revealed[3]), Some(ZoneType::Library));
     let facts = s.game().presentation_facts(PlayerId(1));
-    let milled: Vec<_> = facts
-        .iter()
-        .flat_map(|fact| &fact.lines)
+    let lines = facts.iter().flat_map(|fact| &fact.lines);
+    assert!(!lines
+        .clone()
+        .any(|line| matches!(line.kind, PresentationKind::Milled { .. })));
+    let shown: Vec<_> = lines
         .filter_map(|line| match &line.kind {
-            PresentationKind::Milled { player, objects } => {
+            PresentationKind::Revealed { player, cards } => {
                 assert_eq!(*player, Seat(0));
-                let [object] = objects.as_slice() else {
-                    panic!("expected a fact for one card");
-                };
-                let key = format!("{}:{}", object.entity, object.incarnation);
-                Some(line.labels.objects[&key].as_str())
+                Some(cards)
             }
             _ => None,
         })
+        .flatten()
+        .map(String::as_str)
         .collect();
-    assert_eq!(milled, ["Gray Ogre", "Gray Ogre", "Plains"]);
+    assert_eq!(shown, ["Gray Ogre", "Gray Ogre", "Plains"]);
+
+    let triggers: Vec<_> = facts.iter().filter(|fact| {
+        fact.lines.iter().any(|line| {
+            matches!(line.kind, PresentationKind::Triggered { source, .. } if source.entity == listener)
+        })
+    }).collect();
+    let [trigger] = triggers.as_slice() else {
+        panic!("expected one trigger for the graveyard batch");
+    };
+    let cause = facts
+        .iter()
+        .find(|fact| Some(fact.id) == trigger.cause)
+        .unwrap();
+    assert!(cause.lines.is_empty(), "the move is untold");
+    assert!(facts.iter().any(|fact| Some(fact.id) == cause.cause
+        && fact
+            .lines
+            .iter()
+            .any(|line| matches!(line.kind, PresentationKind::AbilityResolved { .. }))));
+    let arrived = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0));
+    assert_eq!(
+        arrived
+            .iter()
+            .skip(graveyard)
+            .map(|object| object.slot())
+            .collect::<Vec<_>>(),
+        revealed[..3]
+            .iter()
+            .map(|object| object.slot())
+            .collect::<Vec<_>>(),
+    );
     let graveyard = graveyard + 3;
     assert_eq!(
         s.game().state.zones.size(ZoneType::Graveyard, PlayerId(0)),
@@ -98,7 +135,7 @@ fn consuming_aberration_mills_opponents_until_a_land_and_grows() {
 }
 
 #[test]
-fn consuming_aberration_mill_keeps_known_cards_below_the_revealed_prefix() {
+fn consuming_aberration_keeps_known_cards_below_the_revealed_prefix() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, pin_top},
         play::{cast_card, settle},
@@ -518,7 +555,7 @@ fn gruul_guildgate_is_not_a_basic_land_type() {
 }
 
 #[test]
-fn consuming_aberration_mills_even_when_its_spell_is_countered() {
+fn consuming_aberration_reveals_even_when_its_spell_is_countered() {
     use crate::support::{
         game::{force_new_card_in_hand, pin_top, plant_in_graveyard, response_priority_setup},
         inspect::zone_of,

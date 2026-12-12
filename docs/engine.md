@@ -2398,7 +2398,7 @@ library determines the count.
 
 Reserve `Effect::MillCards` for keyword mill (CR 701.17a). A "reveal until ...
 then put those cards into your graveyard" instruction (CR 701.20a) composes
-`Effect::RevealUntil` with `Effect::Move` over `{"Union": ["Selected", "Unselected"]}`,
+`Effect::RevealUntil` with `Effect::Move` over `{"Union": ["Unselected", "Selected"]}`,
 wrapped in `Effect::ForPlayer` when another seat reveals:
 
 ```jsonc
@@ -2415,7 +2415,7 @@ wrapped in `Effect::ForPlayer` when another seat reveals:
       "effects": [
         {
           "effect": "Move",
-          "what": {"Union": ["Selected", "Unselected"]},
+          "what": {"Union": ["Unselected", "Selected"]},
           "to": "Graveyard"
         }
       ]
@@ -2424,8 +2424,9 @@ wrapped in `Effect::ForPlayer` when another seat reveals:
 }
 ```
 
-The revealed cards move to the graveyard in one batch (all cards if no land is
-found, still subject to graveyard replacements), narrate as `revealed` with no
+The union places the nonland prefix before the stopping land, preserving reveal
+order. The revealed cards move to the graveyard in one batch (all cards if no land
+is found, still subject to graveyard replacements), narrate as `revealed` with no
 `milled` line, and never enter `ProposedEvent::Mill` or `EventBinding::Milled`.
 [Consuming Aberration definition](../managym/cards/data/gtc.json)
 

@@ -1136,7 +1136,6 @@ impl TargetAudit {
                 | Effect::RevealTopCrossLoseLife { .. }
                 | Effect::DrainLife { .. }
                 | Effect::MillCards { .. }
-                | Effect::MillUntil { .. }
                 | Effect::SelectTargetRequirement { .. }
                 | Effect::Discard { .. }
                 | Effect::DiscardCards { .. }
