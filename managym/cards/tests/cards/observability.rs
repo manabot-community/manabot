@@ -1170,6 +1170,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::PutCountersFrom {
             from: ObjectSelector::Triggering,
             on: ObjectSelector::This,
+            kind: None,
         },
         Effect::MoveCounters {
             from: ObjectSelector::This,

@@ -4502,6 +4502,10 @@ pub enum Effect {
     PutCountersFrom {
         from: ObjectSelector,
         on: ObjectSelector,
+        /// Only counters of this kind ("double the number of +1/+1
+        /// counters"); unset puts every kind.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
     },
     /// The players `who` names sacrifice each permanent `what` names that
     /// they control (CR 701.21a), as one event; a `Chosen` selector asks
@@ -7462,7 +7466,7 @@ impl Effect {
                 CastFrom::Objects(selector) | CastFrom::CopiesOf(selector) => f(selector),
                 _ => None,
             },
-            Effect::PutCountersFrom { from, on }
+            Effect::PutCountersFrom { from, on, .. }
             | Effect::MoveCounters { from, to: on, .. }
             | Effect::Fight {
                 first: from,
@@ -8155,6 +8159,7 @@ impl Effect {
         Effect::PutCountersFrom {
             from: on.clone(),
             on,
+            kind: None,
         }
     }
 

@@ -516,3 +516,34 @@ fn riku_of_many_paths_exiled_land_follows_normal_timing() {
     settle(&mut s);
     assert!(can_play_land(&s, top), "empty stack in a main phase");
 }
+
+/// Bristly Bill, Spine Sower rulings [2024-04-12]: the doubling puts as many
+/// +1/+1 counters as each creature has and leaves other kinds alone; the
+/// landfall trigger puts one on a target creature.
+#[test]
+fn bristly_bill_doubles_only_plus_one_counters_and_landfall_adds_one() {
+    use crate::support::{
+        game::set_counters,
+        inspect::counters_of,
+        play::play_land,
+    };
+    use managym::state::permanent::CounterKind::{PlusOnePlusOne, Stun};
+
+    let mut s = five_color_setup(&["Bristly Bill, Spine Sower", "Bear Cub", "Forest"]);
+    let bill = s.force_permanent_on_battlefield(0, "Bristly Bill, Spine Sower");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    set_counters(&mut s, cub, PlusOnePlusOne, 3);
+    set_counters(&mut s, cub, Stun, 2);
+
+    play_land(&mut s, "Forest");
+    assert!(s.choose_target(Target::Permanent(bill)));
+    settle(&mut s);
+    assert_eq!(counters(&s, bill), 1);
+
+    s.set_player_mana_pool(0, "3GG");
+    activate(&mut s, bill, 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, cub), 6);
+    assert_eq!(counters_of(&s, cub, Stun), 2, "other kinds are not doubled");
+    assert_eq!(counters(&s, bill), 2);
+}

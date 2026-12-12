@@ -2992,7 +2992,7 @@ impl Game {
                 }
                 None
             }
-            Effect::PutCountersFrom { from, on } => {
+            Effect::PutCountersFrom { from, on, kind: only } => {
                 // "Double the counters on each X" (`from == on`) reads every
                 // permanent's own counters; otherwise one source feeds all.
                 let shared = (from != on).then(|| self.selected_counters(from, frame));
@@ -3001,6 +3001,9 @@ impl Game {
                     let permanent = self.live_permanent(id);
                     let counters = shared.as_ref().unwrap_or(&permanent.counters);
                     for (kind, delta) in counters.iter() {
+                        if only.is_some_and(|only| only != kind) {
+                            continue;
+                        }
                         events.push(ProposedEvent::CounterChange {
                             provenance: crate::flow::proposed_event::CounterProvenance::new(
                                 crate::flow::proposed_event::EventCause::Effect,
