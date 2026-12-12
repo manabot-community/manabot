@@ -27,10 +27,10 @@ use crate::{
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, CardType, DamageRecipient,
             DamageSource, DamageTransform, EffectiveActivation, Keyword, ManaAbility,
-            ReplacementEffect, SacrificeCost, StaticAbility, StaticScope,
+            ReplacementEffect, SacrificeCost, SpellProfile, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
-        game_object::{PermanentId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost},
         permanent::{CounterKind, ValueChoice},
         player::{ManaFloats, ManaPayment, PlayerConfig},
@@ -89,11 +89,7 @@ fn step_action(game: &mut Game, action: Action) -> Result<bool, AgentError> {
     game.step(action_index(game, action))
 }
 
-fn only_card_in_main(
-    game: &mut Game,
-    player: PlayerId,
-    name: &str,
-) -> crate::state::game_object::ObjectId {
+fn only_card_in_main(game: &mut Game, player: PlayerId, name: &str) -> ObjectId {
     game.scenario_clear_hand(player);
     game.scenario_force_card_in_hand(player, name).unwrap();
     let spell = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
@@ -109,15 +105,17 @@ fn only_card_in_main(
     spell
 }
 
-fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
-    let spell = only_card_in_main(game, player, name);
-    let cast = game
-        .action_space()
+fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
+    game.action_space()
         .unwrap()
         .actions
         .iter()
         .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
-        .unwrap_or_else(|| panic!("missing cast for {name}"));
+}
+
+fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
+    let spell = only_card_in_main(game, player, name);
+    let cast = cast_offer(game, spell).unwrap_or_else(|| panic!("missing cast for {name}"));
     game.step(cast).unwrap();
 }
 
@@ -1725,6 +1723,71 @@ fn ray_fillet_can_pay_with_the_mana_from_mona_lisas_reserved_counter() {
     ));
 }
 
+fn assert_cast_affordability(
+    game: &mut Game,
+    spell: ObjectId,
+    creature: PermanentId,
+    floating: &str,
+    funded: bool,
+) {
+    let player = game.state[spell].owner;
+    let zone = game.state.zones.zone_of(spell).unwrap();
+    *game.state.mana_pool_mut(player) = Mana::parse(floating).into();
+    let pool = game.state.players[player.0].mana_pool.clone();
+    let cast = game
+        .selected_priority_cast(player, spell, SpellProfile::Front, None)
+        .unwrap();
+
+    // Always announce on the fork, even if preflight sees no zone dependency.
+    // Losing one power ties the creature with Loot, reducing its output to one.
+    let mut announced = game.fork_unobserved();
+    let (stack_spell, choices) = announced
+        .announce_spell_on_stack(player, spell, cast)
+        .unwrap();
+    assert_eq!(announced.characteristics(creature).power, 2);
+    let expected = announced.payable_spell_cost(player, stack_spell, choices, None);
+    assert_eq!(expected.is_some(), funded, "{zone:?} with {floating}");
+    assert_eq!(
+        game.payable_spell_cost(player, spell, cast, None),
+        expected,
+        "{zone:?} with {floating}"
+    );
+
+    game.scenario_refresh_priority().unwrap();
+    assert_eq!(cast_offer(game, spell).is_some(), funded);
+    assert_eq!(game.state.zones.zone_of(spell), Some(zone));
+    assert_eq!(game.state.players[player.0].mana_pool, pool);
+    assert_eq!(game.characteristics(creature).power, 3);
+}
+
+#[test]
+fn cast_offer_checks_mana_after_the_spell_leaves_the_hand() {
+    let player = PlayerId(0);
+    let recruitment = "Recursive Recruitment";
+    let mut game = payment_game(
+        347,
+        [
+            ("Forest", 34),
+            ("Maro", 2),
+            ("Loot, the Nexus", 2),
+            (recruitment, 2),
+        ],
+    );
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, player, recruitment);
+    for _ in 0..2 {
+        game.scenario_force_card_in_hand(player, "Forest").unwrap();
+    }
+    let maro = game
+        .scenario_force_battlefield(player, "Maro", true)
+        .unwrap();
+    game.scenario_force_battlefield(player, "Loot, the Nexus", true)
+        .unwrap();
+
+    assert_cast_affordability(&mut game, spell, maro, "UB", false);
+    assert_cast_affordability(&mut game, spell, maro, "CUB", true);
+}
+
 #[test]
 fn flashback_offer_checks_mana_after_the_spell_leaves_the_graveyard() {
     let player = PlayerId(0);
@@ -1761,25 +1824,11 @@ fn flashback_offer_checks_mana_after_the_spell_leaves_the_graveyard() {
     let loot = game
         .scenario_force_battlefield(player, "Loot, the Nexus", true)
         .unwrap();
-    let cast_index = |game: &Game| {
-        game.action_space().unwrap().actions.iter().position(
-            |action| matches!(action, Action::CastSpell { object, .. } if *object == spell),
-        )
-    };
 
-    // Tarmogoyf's power drops from three to two when the only sorcery leaves.
-    // It then ties Loot, so Loot produces one mana instead of two.
-    assert_eq!(game.characteristics(goyf).power, 3);
-    *game.state.mana_pool_mut(player) = Mana::parse("CCCCUB").into();
-    game.scenario_refresh_priority().unwrap();
-    assert_eq!(cast_index(game), None);
-    assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Graveyard));
-    assert_eq!(game.characteristics(goyf).power, 3);
-
+    assert_cast_affordability(game, spell, goyf, "CCCCUB", false);
     game.mana_floats[player.0] = ManaFloats::All;
-    *game.state.mana_pool_mut(player) = Mana::parse("CCCCCUB").into();
-    game.scenario_refresh_priority().unwrap();
-    let cast = cast_index(game).expect("one more mana funds flashback") as u32;
+    assert_cast_affordability(game, spell, goyf, "CCCCCUB", true);
+    let cast = cast_offer(game, spell).unwrap() as u32;
     let frame = env.semantic_decision_frame().unwrap();
     let command = crate::decision::Command {
         command_id: "flashback-recruitment".into(),

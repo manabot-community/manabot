@@ -1,6 +1,8 @@
 //! Constructed boards where one payment step changes the next step's rules.
 
-use super::{counter_replacement_mana_setup, only_card_in_main, payment_game, step_action};
+use super::{
+    cast_offer, counter_replacement_mana_setup, only_card_in_main, payment_game, step_action,
+};
 use crate::state::ability::DamageKind;
 use crate::state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use crate::state::cost_modification::{CostModification, CostSubject};
@@ -111,14 +113,6 @@ fn finish_payment(game: &mut Game) {
     }
     assert!(game.state.suspended_decision.is_none());
     assert!(game.pending_choice.is_none());
-}
-
-fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
-    game.action_space()
-        .unwrap()
-        .actions
-        .iter()
-        .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
 }
 
 #[test]
