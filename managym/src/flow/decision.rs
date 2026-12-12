@@ -5989,6 +5989,39 @@ impl Game {
         groups
     }
 
+    /// A found card goes to exile for the searcher's opponent to play instead
+    /// (CR 614.1a); the search's later instructions find nothing.
+    fn exile_searched_cards(
+        &mut self,
+        frame: &EffectFrame,
+        origin: SelectionOrigin,
+        from: Option<&SelectionDomain>,
+        found: Vec<ObjectId>,
+    ) -> Vec<ObjectId> {
+        let searcher = frame.controller;
+        let own_library = origin == SelectionOrigin::Library
+            && matches!(from, Some(SelectionDomain::Zone(zone))
+                if zone.zone == ZoneType::Library && zone.owner == searcher);
+        if found.is_empty()
+            || !own_library
+            || !self.player_has(searcher, &crate::state::effect::Modification::SearchedCardsExiled)
+        {
+            return found;
+        }
+        let player = self.next_player(searcher);
+        let terms = PlayTerms {
+            play_lands: true,
+            spending: Some(crate::state::mana::ManaSpending::AnyColor),
+            ..PlayTerms::default()
+        };
+        for card in found {
+            let exiled = self.move_object(card, ZoneType::Exile);
+            let grant = self.bind_play_grant(exiled, player, PlayDuration::WhileInZone, terms.clone());
+            self.state.cast_permissions_mut().grant(grant);
+        }
+        Vec::new()
+    }
+
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
         let Decision::SelectObjects {
             origin,
@@ -6024,12 +6057,13 @@ impl Game {
             self.continue_resolution(frame, next);
             return;
         }
+        let mut frame = suspended.frame;
+        let selected = self.exile_searched_cards(&frame, origin, from.as_ref(), selected);
         let effects = if selected.is_empty() {
             if_declined
         } else {
             effects
         };
-        let mut frame = suspended.frame;
         let from = from.as_ref().and_then(SelectionDomain::whole_zone).cloned();
         frame.select_scope(selected, unselected, from, effects);
         frame.selected_library_top = library_top;

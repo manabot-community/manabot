@@ -5005,6 +5005,12 @@ fn modification_sentence(
         Modification::SeesOpponentsHands => {
             format!("{subject} sees their opponents' hands{until}")
         }
+        Modification::ControlledWhileSearchingLibrary => {
+            format!("{subject} is controlled by the source's controller while searching their library{until}")
+        }
+        Modification::SearchedCardsExiled => format!(
+            "While {subject} is searching their library, they exile each card they find{until}"
+        ),
         Modification::PayLifeForMana(color) => format!(
             "{subject} may pay 2 life for each {} mana in a cost they pay{until}",
             format!("{color:?}").to_lowercase()

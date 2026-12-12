@@ -10,13 +10,18 @@ use crate::{agent::observation::visit_visible_cards, state::stack_object::StackO
 use crate::{
     agent::action::ActionSpace,
     cards::content_pack::default_content_pack,
-    flow::{event::ObjectEventRef, game::Game},
+    flow::{
+        decision::{Decision, SelectionDomain},
+        event::ObjectEventRef,
+        game::Game,
+    },
     state::{
         card::{CardDefId, ObjectDefinition, SpellProfile},
         game_object::{
             BattlefieldFacts, ObjectId, ObjectLookupError, PermanentId, PermanentLki, PlayerId,
             PublicId,
         },
+        effect::Modification,
         stack_object::SpellLki,
         zone::ZoneType,
     },
@@ -510,13 +515,48 @@ impl Game {
 
     /// Who chooses for `player`. Actions and costs still belong to `player`.
     pub fn decision_controller(&self, player: PlayerId) -> PlayerId {
+        self.search_controller(player).unwrap_or_else(|| {
+            self.state
+                .turn
+                .player_controls
+                .iter()
+                .rev()
+                .find(|control| control.player == player && control.active)
+                .map_or(player, |control| control.controller)
+        })
+    }
+
+    /// Whether `player` is searching their own library right now (CR 701.23).
+    fn searching_own_library(&self, player: PlayerId) -> bool {
         self.state
-            .turn
-            .player_controls
-            .iter()
-            .rev()
-            .find(|control| control.player == player && control.active)
-            .map_or(player, |control| control.controller)
+            .suspended_decision
+            .as_ref()
+            .is_some_and(|suspended| {
+                suspended.decisions().any(|decision| match decision {
+                    Decision::SearchNamed {
+                        player: searcher,
+                        owner,
+                        ..
+                    } => *searcher == player && *owner == player,
+                    Decision::SelectObjects {
+                        player: searcher,
+                        from: Some(SelectionDomain::Zone(zone)),
+                        ..
+                    } => {
+                        *searcher == player
+                            && zone.zone == ZoneType::Library
+                            && zone.owner == player
+                    }
+                    _ => false,
+                })
+            })
+    }
+
+    /// The opponent who controls `player` while they search their library.
+    fn search_controller(&self, player: PlayerId) -> Option<PlayerId> {
+        (self.player_has(player, &Modification::ControlledWhileSearchingLibrary)
+            && self.searching_own_library(player))
+        .then(|| self.next_player(player))
     }
 
     pub(crate) fn action_space_chooser(&self, space: &ActionSpace) -> Option<PlayerId> {

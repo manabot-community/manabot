@@ -585,3 +585,31 @@ fn jeskas_will_exile_mode_exiles_the_top_three_cards() {
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
     assert_eq!(s.zone_size(0, ZoneType::Exile), 3);
 }
+
+/// Opposition Agent (CR 701.23, 614.1a): its controller chooses what the
+/// searching opponent finds; the card is exiled and playable by the controller.
+#[test]
+fn opposition_agent_chooses_and_exiles_what_an_opponent_finds() {
+    use crate::support::{
+        inspect::{library_card, offered_cards},
+        play::{cast, pass_until, resolve_top, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Idyllic Tutor", "Bitterblossom", "Opposition Agent"]);
+    s.force_permanent_on_battlefield(1, "Opposition Agent");
+    cast(&mut s, "Idyllic Tutor");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let found = library_card(&s, 0, "Bitterblossom");
+    assert!(offered_cards(&s).contains(&found));
+    select_card(&mut s, found);
+    settle(&mut s);
+    let found = now(&s, found);
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Exile));
+    let grants = &s.game().state.cast_permissions.grants;
+    assert!(grants
+        .iter()
+        .any(|grant| grant.object == found && grant.player == PlayerId(1)));
+}

@@ -214,5 +214,21 @@
       }
     ],
     "text_box": "Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)\nVolcanic Torrent deals X damage to each creature and planeswalker your opponents control, where X is the number of spells you've cast this turn."
+  },
+  {
+    "key": "cmr.opposition_agent",
+    "scryfall_id": "086f97e9-8b62-44f3-b467-149c2ac5ca78",
+    "name": "Opposition Agent",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "statics": [
+      {"static": "PlayerHas", "who": "Opponent", "modification": "ControlledWhileSearchingLibrary"},
+      {"static": "PlayerHas", "who": "Opponent", "modification": "SearchedCardsExiled"}
+    ],
+    "text_box": "Flash\nYou control your opponents while they're searching their libraries.\nWhile an opponent is searching their library, they exile each card they find. You may play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast them."
   }
 ]
