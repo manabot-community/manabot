@@ -281,6 +281,16 @@ from colorless for a face-down permanent). Observation JSON and Experience v1 om
 `colors` for unchanged permanents and preserve `[]` for a permanent made
 colorless. Older captures without `colors` read as `None`.
 
+When a board-wide or scoped static causes those colors, Experience and Academy
+views add `color_sources` beside `colors` on permanents, cards outside the
+battlefield and stack objects: with Painter's Servant naming Blue, a Raging
+Goblin reports `colors: ["Blue", "Red"]` and `color_sources: ["Painter's
+Servant"]`, as do a Lightning Bolt in hand and on the stack. Names are
+deduplicated in application order, and the field is omitted when empty. A later
+effect that sets the colors replaces the static's entry, a recorded continuous
+effect is named from `effects` rather than here, and a source that has left the
+battlefield is not named. Older captures read as `[]`.
+
 #### Empty combat steps
 
 When no creature was declared as an attacker or put onto the battlefield

@@ -769,9 +769,14 @@ effects with their provenance — deduplicating static and continuous `MinBlocke
 rules with the same threshold — permanent status and designations such as
 `Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, non-printed
 effective colours as `Colors: Blue, Red` or `Colorless` with source and
-duration when caused by a recorded continuous effect, power-up
+duration when caused by a recorded continuous effect, or with the source when a
+board-wide static causes them, power-up
 activations, and ability loss). For example, a creature
-enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. A recorded draw appears as
+enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. With Painter's
+Servant naming Blue, a Raging Goblin reads `Colors: Blue, Red from Painter's
+Servant`, as does a Lightning Bolt in hand or on the stack; a Layer 5 spell
+reads `from Color spell, until end of turn`. If a later effect sets the colors,
+only that effect is named. A recorded draw appears as
 `Drawn this turn` in inspection and in the card’s accessible name. Revealing
 a hand with Duress shows the cards’ identities while keeping draw history
 private. A card that entered either graveyard this turn shows one arrival line
@@ -782,7 +787,7 @@ arrival flags, and imported MTG Arena logs omit the line. Older recordings witho
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
 `ClassLevel` records with their provenance) and granted Firebending, and omit
-`remaining_activated_abilities` and non-printed permanent colour chips. The
+`remaining_activated_abilities`, non-printed permanent colour chips and static colour sources. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar
