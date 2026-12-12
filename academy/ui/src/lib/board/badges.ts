@@ -187,13 +187,15 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   }
   if (p.colors != null) {
     const colors = p.colors;
-    const sources = new Set(effects.filter(e => colorModifications.has(e.modification)).map(effectLabel));
+    const sources = new Set(p.color_sources);
+    for (const effect of effects) {
+      if (colorModifications.has(effect.modification)) sources.add(effectLabel(effect));
+    }
     badges.push({
       kind: 'status',
       label: colors.join('/') || 'Colorless',
       shortLabel: colors.length > 1 ? colors.map(color => colorCodes.get(color) ?? color).join('/') : undefined,
-      detail: colors.length ? `Colors: ${colors.join(', ')}` : 'Colorless',
-      source: [...sources].join(' · ') || undefined,
+      detail: colorReading(colors, [...sources]),
     });
   }
   if (p.power_up_activations) badges.push({ kind: 'status', label: p.power_up_activations === 1 ? 'Powered up' : `Powered up ×${p.power_up_activations}` });
@@ -226,6 +228,13 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   ];
   for (const label of states) if (label) badges.push({ label, kind: 'state', inspectOnly: true });
   return badges;
+}
+
+export function colorReading(colors: string[], sources: string[] = [], surface: 'inspect' | 'stack' = 'inspect'): string {
+  const label = surface === 'stack'
+    ? `colors ${colors.join('/')}`
+    : colors.length ? `Colors: ${colors.join(', ')}` : 'Colorless';
+  return sources.length ? `${label} from ${sources.join(' · ')}` : label;
 }
 
 export function badgeReading(badge: Badge): string {

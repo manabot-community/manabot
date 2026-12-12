@@ -80,7 +80,7 @@ describe('effective battlefield state', () => {
     ] }));
     expect(counter.kind).toBe('counter');
     expect(badge.label).toBe('Blue/Red');
-    expect(badgeReading(badge)).toBe('Colors: Blue, Red · Color spell, until end of turn');
+    expect(badgeReading(badge)).toBe('Colors: Blue, Red from Color spell, until end of turn');
     expect(fitBadges([badge], [3], text => text.length).rows[0][0].label).toBe('U/R');
   });
 
