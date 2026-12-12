@@ -1556,6 +1556,7 @@ impl<'a> ReferenceCensus<'a> {
             active_requirement: _,
             context,
             attached,
+            entered_attached_to,
             triggering_player: _,
             grantor,
             ability_key,
@@ -1633,6 +1634,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         self.mark_opt_target(*context);
         self.mark_opt_object(*attached);
+        self.mark_opt_object(*entered_attached_to);
         self.mark_opt_object(*grantor);
         self.mark_opt_grant_key(*acquired);
         self.walk_frame_completion(completion);

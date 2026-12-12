@@ -504,6 +504,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub attached: Option<ObjectId>,
+    /// The host an Aura entered attached to, for its own enters trigger.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub entered_attached_to: Option<ObjectId>,
     /// The trigger's player ("they": the caster of the triggering spell).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub triggering_player: Option<PlayerId>,
@@ -653,6 +657,7 @@ impl EffectFrame {
             active_requirement: 0,
             context: None,
             attached: None,
+            entered_attached_to: None,
             triggering_player: None,
             grantor: None,
             ability_key: None,
@@ -689,6 +694,7 @@ impl EffectFrame {
             active_requirement: self.active_requirement,
             context: self.context,
             attached: self.attached,
+            entered_attached_to: self.entered_attached_to,
             triggering_player: self.triggering_player,
             grantor: self.grantor,
             ability_key: self.ability_key,

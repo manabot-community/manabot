@@ -34,11 +34,12 @@ use crate::{
     state::{
         ability::{
             effect_target_requirements, Ability, Actor, Aggregate, AttachHost, BoundController,
-            CastFrom, CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent,
-            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer,
-            HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
-            PlayerSelector, PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec,
-            TargetsTogether, TriggerCondition, TriggerRule, TurnStep, ValueNeeds,
+            CastFrom, CastManaValue, CastWindow, CompareOp, Condition, ContextRead, CopyTargets,
+            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop,
+            ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
+            ObjectSelector, PlayerSelector, PropertyValue, TargetClauseRef, TargetRequirement,
+            TargetSpec, TargetsTogether, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
+            ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -1892,6 +1893,23 @@ impl Game {
             .map(|lki| lki.controller)
             .unwrap_or(triggered.controller);
         let rule = stacked_trigger_rule(&triggered);
+        let entered_attached_to = match rule.event {
+            TriggerCarrier::Condition(TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+                ..
+            }) => triggered
+                .source_lki
+                .as_ref()
+                .and_then(|lki| lki.attached_to)
+                .and_then(AttachmentTarget::object)
+                .filter(|_| {
+                    rule.reads_for_modes(
+                        ContextRead::SourceAttachment,
+                        Some(&triggered.chosen_modes),
+                    )
+                }),
+            _ => None,
+        };
         let project_program = stacked_trigger_needs_program(&triggered, rule);
         let effects = rule.program.selected(&triggered.chosen_modes).into_owned();
         let intervening_if = rule.intervening_if.cloned();
@@ -1920,6 +1938,7 @@ impl Game {
             },
             copiable_ability,
             remembered: triggered.remembered,
+            entered_attached_to,
             source_identity: triggered.source_identity,
             follows_departure: triggered.follows_departure,
             inherited_from: triggered.inherited_from,
@@ -2233,6 +2252,13 @@ impl Game {
     fn frame_attached_object(&self, frame: &EffectFrame) -> Option<ObjectId> {
         self.attachment_of(frame.source_ref()?)
             .unwrap_or(frame.attached)
+            // An Aura's own enters ability can use its departed host's last
+            // known characteristics (CR 608.2h, Pain for All).
+            .or_else(|| {
+                frame
+                    .entered_attached_to
+                    .filter(|host| self.object_lki(*host).is_some())
+            })
     }
 
     /// What `source` is attached to, or was as it left the battlefield

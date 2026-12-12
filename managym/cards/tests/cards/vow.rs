@@ -7058,10 +7058,10 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
     assert!(!s.game().characteristics(ogre).has_subtype("Spirit"));
 }
 
-/// CR 608.2h, 707.2: Ghastly Mimicry's trigger still copies its host after
-/// that creature has left.
+/// When the host leaves first, the Aura goes to its next zone without an
+/// enchanted creature for the upkeep trigger to copy (CR 704.5m, 608.2h).
 #[test]
-fn mirrorhall_mimicry_copies_a_departed_host() {
+fn mirrorhall_mimicry_has_no_host_when_the_creature_leaves_first() {
     let mut s = five_color_setup(&["Mirrorhall Mimic", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let mimic = plant_in_graveyard(&mut s, 0, "Mirrorhall Mimic");
@@ -7078,9 +7078,11 @@ fn mirrorhall_mimicry_copies_a_departed_host() {
     move_card(&mut s, card, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     settle(&mut s);
-    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
-    assert_eq!(ogres.len(), 1);
-    assert!(s.game().characteristics(ogres[0]).has_subtype("Spirit"));
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, mimic),
+        Some(ZoneType::Exile)
+    );
 }
 
 #[test]
