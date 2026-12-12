@@ -4,6 +4,8 @@ Does starting with fewer cards or sets lead to a stronger nine-set Limited polic
 
 At update 750, training on all nine sets from the start scored **60.76% against native-v4**. Set-by-set expansion scored **60.07%** and fast geometric expansion scored **58.68%**. Both paired-deal intervals include a tie. Slow geometric expansion scored **50.69%**, trailing flat training by **10.07 percentage points** (95% paired-deal interval −14.24 to −5.90). At update 1000, the two arms with checkpoints scored 65.80% (flat) and 63.37% (set by set).
 
+Scoring all four `u750` checkpoints on their exact 8-set in-distribution intersections (excluding `MSH`, 128 deals = 512 games/cell) separates card-pool coverage from deck-distribution shift. On `cards-256`, both geometric arms beat `flat-9set` and `set-by-set-9` by **10–15 percentage points** in direct head-to-head (`60.35–64.65%`), with `geometric-expansion-fast` retaining its `cards-256` play 300 updates after leaving that stage (`48.63%` vs slow), while both real-deck arms dropped below their own real-deck scores on the heavily replaced (`38.4%`) projected decks. On `cards-1024` (`11.1%` replaced), `geometric-expansion-fast` tied `flat-9set` (`50.78%` H2H) and beat `set-by-set-9` (`53.52%`, 95% CI `50.59–56.45`), recovering `+17.2 pp` on `TLA`. On real unprojected decks across the 8 common sets, `flat-9set` and `set-by-set-9` played to a dead heat (`49.80%` H2H) and `geometric-expansion-fast` trailed both by `1.4–2.3 pp` despite zero updates on the full pool.
+
 The restricted decks produced roughly 250 decisions per self-play game, versus 177 in flat training. Early geometric stages admitted as few as three nonbasics each from TLA and FIN, where the fast arm later had its biggest deficits. The slow arm scored 72.6% on its new-cohort progress probe while scoring 50.69% on the full held-out pool at the same checkpoint. These observations motivate testing faster expansion and a broader probe before using probe scores to advance stages automatically.
 
 ## Experiment design
@@ -67,6 +69,99 @@ Two contrasts jump out when separating updates from exposure and active time:
 | `u1000` `set-by-set-9` (9/9) | 59.4% | 62.5% | 70.3% | 57.8% | 60.9% | 71.9% | 56.2% | 65.6% | 65.6% | **63.4%** |
 
 At `u750`, `geometric-expansion-fast` scored higher than `flat-9set` on `TMT` (`+7.8 pp`), `VOW` (`+6.2 pp`), `FRA` (`+4.7 pp`), and `FDN` (`+3.1 pp`). Its largest deficits were on `TLA` (`-15.6 pp`, `45.3%` vs `60.9%`) and `FIN` (`-10.9 pp`, `51.6%` vs `62.5%`). Each set estimate uses 16 deals.
+
+## u750 In-Distribution Intersection
+
+At `u750` (the latest checkpoint shared by all four arms), `set-by-set-9` had not yet seen `MSH` (entering at `u801`), `geometric-expansion-fast` had trained only up to `cards-1024`, and `geometric-expansion-slow` had trained only up to `cards-256`. To separate in-distribution playing strength from out-of-distribution card exposure, all four `u750` checkpoints were scored on their exact 8-set intersections (`{FDN, VOW, FRA, TLA, FIN, SPM, TMT, HOB}`, excluding `MSH`) across 16 disjoint held-out deals per set (`128` deals = `512` crossed games/cell, M4 Max MLX `bf16`, `ETUDE_EVAL_WORKERS=1`, `$0.00` rental). Projections use the exact `ab5398067400` 2,360-card training vocabulary (`order[:256]` and `order[:1024]` via `_project()`), keeping 100% deal-pair alignment with the existing real-deck `u750` evaluations across all 8 sets. All 95% confidence intervals resample the 128 whole deals (10,000 bootstrap draws).
+
+### 1. Four-arm intersection on `cards-256` (256 nonbasics + basics)
+
+Held-out maindeck replacement share on `cards-256` is **38.4%** (`28.1%` on `HOB` to `45.4%` on `FRA`/`FIN`; `31.1–37.3%` duplicate nonbasics).
+
+**vs `native-v4` (`512` games/arm; `64` games/set):**
+
+| Arm (`u750`) | 8-set pooled (95% CI) | Paired vs `flat-9set` (95% CI) | FDN | VOW | FRA | TLA | FIN | SPM | TMT | HOB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `geometric-expansion-fast` | **69.73%** [66.02, 73.44] | **+11.72 pp** [+7.62, +16.02] | 68.8% | 67.2% | 70.3% | 62.5% | 64.1% | 75.0% | 79.7% | 70.3% |
+| `geometric-expansion-slow` | **69.14%** [65.43, 72.85] | **+11.13 pp** [+7.23, +15.04] | 71.9% | 59.4% | 75.0% | 50.0% | 65.6% | 73.4% | 84.4% | 73.4% |
+| `set-by-set-9` | **59.18%** [55.47, 63.09] | +1.17 pp [−2.93, +5.27] | 65.6% | 50.0% | 75.0% | 54.7% | 53.1% | 53.1% | 65.6% | 56.2% |
+| `flat-9set` | **58.01%** [54.49, 61.72] | — | 65.6% | 54.7% | 59.4% | 46.9% | 54.7% | 54.7% | 64.1% | 64.1% |
+
+**Direct pairwise head-to-head on `cards-256` (row win rate vs column, 8-set pooled, `512` games/pair):**
+
+| Row vs Col (`cards-256`) | `flat-9set` | `set-by-set-9` | `geo-fast` | `geo-slow` |
+| --- | ---: | ---: | ---: | ---: |
+| `flat-9set` | — | 50.59% [46.88, 54.30] | **39.65%** [36.33, 42.77] | **35.74%** [32.23, 39.26] |
+| `set-by-set-9` | 49.41% [45.70, 53.12] | — | **36.52%** [32.81, 40.23] | **35.35%** [31.84, 38.67] |
+| `geometric-expansion-fast` | **60.35%** [57.23, 63.67] | **63.48%** [59.77, 67.19] | — | 48.63% [45.70, 51.76] |
+| `geometric-expansion-slow` | **64.26%** [60.74, 67.77] | **64.65%** [61.33, 68.16] | 51.37% [48.24, 54.30] | — |
+
+Per-set `cards-256` H2H (first arm's win rate, `64` games/set):
+
+| Pair (`cards-256`) | 8-set mean (95% CI) | FDN | VOW | FRA | TLA | FIN | SPM | TMT | HOB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `flat-9set` vs `set-by-set-9` | 50.59% [46.88, 54.30] | 51.6% | 46.9% | 42.2% | 54.7% | 56.2% | 51.6% | 46.9% | 54.7% |
+| `geo-fast` vs `flat-9set` | **60.35%** [57.23, 63.67] | 59.4% | 67.2% | 64.1% | 59.4% | 56.2% | 59.4% | 62.5% | 54.7% |
+| `geo-slow` vs `flat-9set` | **64.26%** [60.74, 67.77] | 64.1% | 73.4% | 75.0% | 53.1% | 51.6% | 60.9% | 73.4% | 62.5% |
+| `geo-fast` vs `set-by-set-9` | **63.48%** [59.77, 67.19] | 59.4% | 70.3% | 62.5% | 71.9% | 62.5% | 56.2% | 62.5% | 62.5% |
+| `geo-slow` vs `set-by-set-9` | **64.65%** [61.33, 68.16] | 71.9% | 68.8% | 62.5% | 62.5% | 60.9% | 64.1% | 64.1% | 62.5% |
+| `geo-fast` vs `geo-slow` | 48.63% [45.70, 51.76] | 46.9% | 43.8% | 54.7% | 51.6% | 50.0% | 45.3% | 46.9% | 50.0% |
+
+### 2. Three-arm intersection on `cards-1024` (1,024 nonbasics + basics)
+
+Held-out maindeck replacement share on `cards-1024` drops to **11.1%** (`7.6%` on `SPM` to `14.7%` on `TLA`; `17.5–27.5%` duplicate nonbasics).
+
+**vs `native-v4` (`512` games/arm; `64` games/set):**
+
+| Arm (`u750`) | 8-set pooled (95% CI) | Paired vs `flat-9set` (95% CI) | FDN | VOW | FRA | TLA | FIN | SPM | TMT | HOB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `flat-9set` | **60.74%** [57.42, 64.06] | — | 51.6% | 60.9% | 60.9% | 64.1% | 67.2% | 60.9% | 65.6% | 54.7% |
+| `geometric-expansion-fast` | **59.18%** [55.27, 62.90] | −1.56 pp [−5.86, +2.73] | 53.1% | 48.4% | 62.5% | 62.5% | 54.7% | 65.6% | 67.2% | 59.4% |
+| `set-by-set-9` | **57.42%** [53.71, 61.13] | −3.32 pp [−7.23, +0.59] | 51.6% | 50.0% | 60.9% | 56.2% | 60.9% | 59.4% | 65.6% | 54.7% |
+
+**Direct pairwise head-to-head on `cards-1024` (row win rate vs column, 8-set pooled, `512` games/pair):**
+
+| Row vs Col (`cards-1024`) | `flat-9set` | `set-by-set-9` | `geo-fast` |
+| --- | ---: | ---: | ---: |
+| `flat-9set` | — | 51.37% [48.24, 54.49] | 49.22% [45.90, 52.54] |
+| `set-by-set-9` | 48.63% [45.51, 51.76] | — | **46.48%** [43.55, 49.41] |
+| `geometric-expansion-fast` | 50.78% [47.46, 54.10] | **53.52%** [50.59, 56.45] | — |
+
+Per-set `cards-1024` H2H (first arm's win rate, `64` games/set):
+
+| Pair (`cards-1024`) | 8-set mean (95% CI) | FDN | VOW | FRA | TLA | FIN | SPM | TMT | HOB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `flat-9set` vs `set-by-set-9` | 51.37% [48.24, 54.49] | 50.0% | 57.8% | 42.2% | 48.4% | 51.6% | 53.1% | 53.1% | 54.7% |
+| `geo-fast` vs `flat-9set` | 50.78% [47.46, 54.10] | 51.6% | 51.6% | 53.1% | 46.9% | 50.0% | 50.0% | 53.1% | 50.0% |
+| `geo-fast` vs `set-by-set-9` | **53.52%** [50.59, 56.45] | 50.0% | 56.2% | 54.7% | 54.7% | 48.4% | 54.7% | 53.1% | 56.2% |
+
+### 3. Real unprojected held-out decks on the 8 common sets (excluding `MSH`)
+
+Pooling the existing real-deck `u750` vs `native-v4` evaluations over the same 8 common sets (`512` games/arm): `set-by-set-9` scored **61.72%** `[57.62, 65.82]` (`+0.59 pp` `[−3.52, +4.69]` vs `flat-9set`), `flat-9set` scored **61.13%** `[57.03, 65.23]`, `geometric-expansion-fast` scored **58.79%** `[54.69, 62.89]` (`−2.34 pp` `[−6.84, +1.95]`), and `geometric-expansion-slow` (out-of-distribution above `cards-256`) scored **50.98%** `[46.48, 55.27]` (`−10.16 pp` `[−14.65, −5.66]`).
+
+**Direct pairwise head-to-head on real unprojected 8-set decks (row win rate vs column, `512` games/pair):**
+
+| Row vs Col (`real`, 8 sets) | `flat-9set` | `set-by-set-9` | `geo-fast` |
+| --- | ---: | ---: | ---: |
+| `flat-9set` | — | 49.80% [46.68, 52.93] | 52.34% [48.83, 55.86] |
+| `set-by-set-9` | 50.20% [47.07, 53.32] | — | 51.37% [48.24, 54.30] |
+| `geometric-expansion-fast` | 47.66% [44.14, 51.17] | 48.63% [45.70, 51.76] | — |
+
+Per-set real-deck H2H (first arm's win rate, `64` games/set):
+
+| Pair (`real`, 8 sets) | 8-set mean (95% CI) | FDN | VOW | FRA | TLA | FIN | SPM | TMT | HOB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `flat-9set` vs `set-by-set-9` | 49.80% [46.68, 52.93] | 50.0% | 50.0% | 46.9% | 51.6% | 46.9% | 50.0% | 50.0% | 53.1% |
+| `flat-9set` vs `geo-fast` | 52.34% [48.83, 55.86] | 43.8% | 48.4% | 53.1% | 56.2% | 56.2% | 51.6% | 48.4% | 60.9% |
+| `set-by-set-9` vs `geo-fast` | 51.37% [48.24, 54.30] | 56.2% | 48.4% | 59.4% | 54.7% | 54.7% | 45.3% | 42.2% | 50.0% |
+
+### What the `u750` intersection reveals
+
+Three structural findings stand out across the three regimes:
+
+1. **Both geometric arms specialized strongly to projected `cards-256` decks, and `geometric-expansion-fast` did not forget that skill.** On `cards-256`, both geometric arms beat `flat-9set` and `set-by-set-9` in every single set (`60.35–64.65%` H2H, `+11.1–11.7 pp` vs `native-v4`), and `geometric-expansion-fast` essentially tied `geometric-expansion-slow` (`48.63%` `[45.70, 51.76]`) despite leaving `cards-256` 300 updates earlier. However, `flat-9set` and `set-by-set-9` scored *lower* on `cards-256` (`58.01%`, `59.18%`) than on real decks (`61.13%`, `61.72%`), games stretched by ~2.5 turns (`22.48–23.62` vs `20.98–21.29` on real decks), and combat confidence flipped (`geo-fast`/`geo-slow` attacked `50.2–50.9%` with `12.0–14.6%` chump blocks vs `45.5–46.6%` attack and `18.0–18.1%` chump blocks for the real-deck arms). Much of the `cards-256` gap therefore reflects deck-composition shift from 38.4% cross-set projection replacements plus concentrated exposure to those 256 cards, not pure general strength.
+2. **At `cards-1024`, where games match real play (`21.0–21.4` turns, 11.1% replaced), `geometric-expansion-fast` matches `flat-9set` and beats `set-by-set-9` in H2H.** The +10–14 pp `cards-256` edge over `flat-9set` disappears (`50.78%` `[47.46, 54.10]` H2H; `−1.56 pp` vs `native-v4`), while `geometric-expansion-fast` beats `set-by-set-9` **53.52%** `[50.59, 56.45]` (winning 6 of 8 sets, tying `FDN`, losing only `FIN` `48.4%`). Crucially, `geometric-expansion-fast`'s `TLA` score vs `native-v4` jumped `+17.2 pp` from `real` (`45.3%`) to `cards-1024` (`62.5%`, nearly matching `flat-9set`'s `64.1%`), confirming that its real-deck `TLA` deficit came from the unseen tail 24% of `TLA` maindeck copies rather than weak play on cards it had trained on.
+3. **On real 8-set decks, `flat-9set` and `set-by-set-9` are dead even and `geometric-expansion-fast` is already within 2.3 pp before entering `full`.** `flat-9set` vs `set-by-set-9` finished `49.80%` `[46.68, 52.93]` (`255–257` across `512` games). `geometric-expansion-fast` trailed `flat-9set` (`47.66%` `[44.14, 51.17]`) and `set-by-set-9` (`48.63%` `[45.70, 51.76]`) by only 1.4–2.3 pp despite having zero updates on the remaining 1,336 nonbasics. Whether `geometric-expansion-fast` turns its `cards-1024` parity into a real-deck lead after full-pool consolidation (`u751–u2500`) remains the key question once Colab resumes.
 
 ## Beyond win rate: how gameplay and self-play changed
 
@@ -148,7 +243,7 @@ The observe-only CRN probes logged `58,464` games with zero invalid games.
 
 ### Run provenance and cost (`big_scene_9set_jace_r2`, commit `ab5398067400`)
 
-Combined launcher cost across active runs (`~$8.68`) plus superseded pre-fix runs (`~$2.71`) is **`~$11.39`** against the `$24.00` declared cap (`$22.50` / `$5.60` per run on `big_scene_9set_jace_r2`; `$0.00` rental for all 126 M4 Max MLX evals).
+Combined launcher cost across active runs (`~$8.68`) plus superseded pre-fix runs (`~$2.71`) is **`~$11.39`** against the `$24.00` declared cap (`$22.50` / `$5.60` per run on `big_scene_9set_jace_r2`; `$0.00` rental for all 278 M4 Max MLX evals).
 
 | Arm | Frozen R2 run (`big_scene_9set_jace_r2`) | Logged / saved / reached | Stored checkpoints | Peak RSS / VRAM | State | Launcher cost |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -159,7 +254,7 @@ Combined launcher cost across active runs (`~$8.68`) plus superseded pre-fix run
 
 \*When Colab terminated `colab-g4-s8-e3b5f703af8e` at 0 CU, `set-by-set-9@40902`'s metric manifest had registered trailing block `2-00001010-00001037-19c862748219.blk` before its R2 upload completed (blocks through `u1009` and the `u1026` state save are intact).
 
-**Evaluation receipts:** `126/126` tournaments finished, `2,016/2,016` deals complete (`4/4` valid crossed legs per deal, `8,064/8,064` valid games, `0` failed, `0` truncated), single uniform target (`backend="mlx"`, `device="mps"`, `precision="bf16"`, compiled MLX Scene policy on local M4 Max, `ETUDE_EVAL_WORKERS=1`).
+**Evaluation receipts:** `278/278` tournaments finished (`126` ladder vs `native-v4` + `152` `u750` in-distribution intersection: `80` `cards-256`, `48` `cards-1024`, `24` `real` H2H), `4,448/4,448` deals complete (`4/4` valid crossed legs per deal, `17,792/17,792` valid games, `0` failed, `0` truncated), single uniform target (`backend="mlx"`, `device="mps"`, `precision="bf16"`, compiled MLX Scene policy on local M4 Max, `ETUDE_EVAL_WORKERS=1`, `$0.00` rental).
 
 ### Projected geometric-expansion deck audit (`out/deck-pool-audit.json`)
 
@@ -181,3 +276,4 @@ Projected stages (`cards-64`..`cards-1024`) subsample 1,024 deterministic train 
 - **2026-12-12 (5 Scene projection fixes across 9-set mechanics):** After copying the five corpora, `flat-9set` failed at `u1` (`570a39058a64`) on `MSH` `Ward—GetCounters` (`scene/choices.rs`) and `SPM` `Effect::ChooseValue(CardName)` (`scene/replacements.rs`). Cancelled the three sibling runs (`u0`–`u16`, `~$2.71` total on superseded `big_scene_9set_jace`: `cbed8053`, `dde25fb3`, `f1080ea5`, `86a6fcd9`), fixed those two bugs plus three more found via a local 9-set Scene sweep (`FIN` `Proliferated`, `FRA` `ExileLinked`, `HOB` `AnyOf` mana purpose — 0 errors across 2,304 games / 457,693 decisions) at commit `ab5398067400`.
 - **2026-12-12 (clean `big_scene_9set_jace_r2` launch, L4 fallback, `u502` hang, and G4 packing):** Launched all four arms fresh from `u0` at `ab5398067400`. While G4 returned 503, `flat-9set@40902` trained on `colab-l4-4x-s2` fallback (`u0 -> u502` where attempt 2 hit the `FIN` `CoupledSearch` hang / `exit 137`, resumed cleanly from `u500`; extended to `max_hours=23.8` after hitting 11.9h at `u1058`). All three curriculum arms trained together on 11.9h G4 `colab-g4-s8-e3b5f703af8e`.
 - **2026-12-12 (Colab CU exhaustion, MLX evals, and vocabulary rename):** At `~20:31 UTC`, Colab paid compute units reached `0`, ending both active rentals cleanly with 0 active rentals and all four runs auto-queued with R2 state saves (`u815`–`u1138`). Completed all 126 local M4 Max MLX held-out evals (`2,016` deals, `0` failed). Renamed curriculum vocabulary from `jace` to `geometric expansion` while preserving frozen `big_scene_9set_jace_r2` launch IDs via `LAUNCH_ALIASES` and `Report.labels`.
+- **2026-12-12 (`u750` in-distribution intersection MLX evals):** While training remained paused on Colab (`0` active rentals), added and ran all `152` local M4 Max MLX `u750` intersection tournaments (`2,432` deals, `9,728` valid games, `0` failed, `$0.00` rental, commit `a0ce6d2105`) across the 8 common sets excluding `MSH`. Excluded the 79 post-`ab5398067400` newly-eligible bonus-sheet cards added on `main` (`R2_POST_LAUNCH_NEWLY_ELIGIBLE`) so projected `cards-256`/`cards-1024` vocabularies and all 128 held-out deals match the frozen `ab5398067400` R2 training and real-deck eval pools bit-for-bit.
