@@ -319,9 +319,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {
                   "effect": "SelectCards",
                   "from": {"Zone": "Library"},
@@ -9538,22 +9537,23 @@
               "player": {"Target": {"players": "Opponent"}},
               "effects": [
                 {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [
-                    {
-                      "effect": "ForPlayer",
-                      "player": "EachOpponent",
-                      "effects": [{"effect": "DrawCards", "count": 1}]
-                    }
-                  ],
-                  "if_declined": [
-                    {"effect": "LoseLife", "player": "You", "amount": 4},
-                    {
-                      "effect": "ForPlayer",
-                      "player": "EachOpponent",
-                      "effects": [{"effect": "Surveil", "count": 1}]
-                    }
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "EachOpponent",
+                        "effects": [{"effect": "DrawCards", "count": 1}]
+                      }
+                    ],
+                    [
+                      {"effect": "LoseLife", "player": "You", "amount": 4},
+                      {
+                        "effect": "ForPlayer",
+                        "player": "EachOpponent",
+                        "effects": [{"effect": "Surveil", "count": 1}]
+                      }
+                    ]
                   ]
                 }
               ]
@@ -9565,11 +9565,7 @@
         "Triggered": {
           "condition": {"when": "Performs", "who": "You", "any_of": ["FaceDilemma"]},
           "program": [
-            {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "Move", "what": "This", "to": "Hand"}]
-            }
+            {"effect": "May", "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]}
           ]
         }
       }
@@ -11539,9 +11535,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {
                   "effect": "SelectCards",
                   "from": {"Zone": "Library"},

@@ -2294,8 +2294,8 @@ fn andromedan_automatons_fetches_any_number_of_its_namesakes() {
         resolve_top(&mut s);
         let before = library(&s, 0);
         choose(&mut s, |a| match a {
-            Action::PayCost { .. } => pay,
-            Action::Decline { .. } => !pay,
+            Action::ChooseMode { mode: 0, .. } => pay,
+            Action::ChooseMode { mode: 1, .. } => !pay,
             _ => false,
         });
         // "Any number" is a limit an agent's observation can hold.
@@ -2747,7 +2747,7 @@ fn unexplored_territory_and_warp_core_find_basic_lands() {
     let ship = s.force_permanent_on_battlefield(0, "Class-F Shuttlecraft");
     let core = enter_now(&mut s, "Warp Core");
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     let found = offered_cards(&s)[0];
     select_card(&mut s, found);
     settle(&mut s);
@@ -8472,17 +8472,14 @@ fn tell_me_what_you_see(accepts: bool) -> Scenario {
     for _ in 0..20 {
         if s.action_space().kind == ActionSpaceKind::ChooseTarget {
             assert!(s.choose_target(Target::Player(PlayerId(1))));
-        } else if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+        } else if s.action_space().kind == ActionSpaceKind::Modal {
             break;
         } else {
             s.step_action(0);
         }
     }
-    if accepts {
-        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    } else {
-        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    }
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    crate::support::play::choose_mode(&mut s, usize::from(!accepts));
     settle(&mut s);
     s
 }
@@ -8492,6 +8489,7 @@ fn tell_me_what_you_see_declined_costs_four_life_and_surveils() {
     let s = tell_me_what_you_see(false);
     s.assert_life(1, 16);
     s.assert_life(0, 20);
+    assert!(s.game().state.turn.history[0].surveilled);
 }
 
 #[test]

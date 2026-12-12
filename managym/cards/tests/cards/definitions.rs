@@ -9,8 +9,8 @@ use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, Condition, ContextRead,
         DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
-        ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector, Program, TargetRelation,
-        TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
+        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
+        TargetRelation, TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope, ManaAbility,
@@ -1034,12 +1034,19 @@ impl TargetAudit {
                     children("otherwise", otherwise);
                 }
                 Effect::OptionalPayment {
+                    cost,
                     if_paid,
                     if_declined,
-                    ..
                 } => {
                     children("if_paid", if_paid);
                     children("if_declined", if_declined);
+                    if matches!(cost.as_ref(), PaymentCost::Mana(mana) if *mana == ManaCost::default())
+                    {
+                        self.reject(
+                            &path,
+                            "a free optional effect must use May or a two-branch ChooseOne",
+                        );
+                    }
                 }
                 Effect::SelectObjects {
                     effects,

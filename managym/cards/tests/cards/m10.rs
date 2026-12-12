@@ -4,7 +4,7 @@ use crate::support::game::{
 };
 use crate::support::inspect::counters_of;
 use crate::support::play::{cast_card, pass_until, settle, tap_for_mana};
-use managym::agent::action::{ActionSpaceKind, ActionType};
+use managym::agent::action::ActionSpaceKind;
 use managym::flow::turn::StepKind;
 use managym::state::effect::Modification;
 use managym::state::game_object::{PlayerId, Target};
@@ -98,15 +98,11 @@ fn mold_adder_may_grow_when_an_opponent_casts_a_blue_or_black_spell() {
     s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
     let consider = force_new_card_in_hand(&mut s, 1, "Consider");
     cast_card(&mut s, consider);
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     let pending = s.game().clone();
     for accept in [false, true] {
         *s.game_mut() = pending.clone();
-        assert!(s.take_action_by_type(if accept {
-            ActionType::PayCost
-        } else {
-            ActionType::DeclineChoice
-        }));
+        crate::support::play::choose_mode(&mut s, usize::from(!accept));
         settle(&mut s);
         assert_eq!(
             counters_of(&s, adder, CounterKind::PlusOnePlusOne),
@@ -120,15 +116,15 @@ fn mold_adder_may_grow_when_an_opponent_casts_a_blue_or_black_spell() {
     countered.set_player_mana_pool(0, "UU");
     crate::counter_pending_spell(&mut countered, keeper, 0);
     assert_eq!(countered.game().state.stack_objects.len(), 1);
-    pass_until(&mut countered, ActionSpaceKind::PayOrNot);
-    assert!(countered.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut countered, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut countered, 0);
     settle(&mut countered);
     assert_eq!(
         counters_of(&countered, adder, CounterKind::PlusOnePlusOne),
         2
     );
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, adder, CounterKind::PlusOnePlusOne), 2);
     let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");

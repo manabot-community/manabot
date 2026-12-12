@@ -252,9 +252,8 @@
             "player": "TargetController",
             "effects": [
               {
-                "effect": "OptionalPayment",
-                "cost": {"Mana": "{0}"},
-                "if_paid": [
+                "effect": "May",
+                "effects": [
                   {
                     "effect": "SelectCards",
                     "from": {"Zone": "Library"},
@@ -271,9 +270,8 @@
             ]
           },
           {
-            "effect": "OptionalPayment",
-            "cost": {"Mana": "{0}"},
-            "if_paid": [
+            "effect": "May",
+            "effects": [
               {
                 "effect": "SelectCards",
                 "from": {"Zone": "Library"},
