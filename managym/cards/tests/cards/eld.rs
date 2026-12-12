@@ -1271,3 +1271,25 @@ fn torbran_adds_two_to_red_damage_against_opponents_only() {
     settle(&mut s);
     assert_eq!(s.life(0), 18, "no bonus to yourself");
 }
+
+/// Torbran, Thane of Red Fell [2019-10-04]: divided damage is divided first and
+/// then each amount gets +2.
+#[test]
+fn torbran_adds_two_to_each_amount_after_arc_trail_divides_damage() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Arc Trail", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Arc Trail");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty(), "2 + 2 kills the 3/3");
+    assert_eq!(s.life(1), 17, "1 + 2");
+}

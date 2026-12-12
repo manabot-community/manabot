@@ -9849,6 +9849,26 @@ fn mana_tablet_mills_a_playable_card_and_restricts_its_double_red() {
     assert!(!can_cast(&s, ogre));
 }
 
+/// Tablet of Discovery [2026-03-20]: when an opponent's Bruvac doubles the
+/// mill, every milled card may be played this turn.
+#[test]
+fn mana_tablet_lets_you_play_each_card_milled_by_a_doubled_mill() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::{can_play_land, now},
+        play::enter_and_settle,
+    };
+    let mut s = mana_setup(&["Tablet of Discovery", "Bruvac the Grandiloquent"], &[]);
+    s.force_permanent_on_battlefield(1, "Bruvac the Grandiloquent");
+    let top = pin_library_top(&mut s, 0, &["Mountain", "Mountain"]);
+    enter_and_settle(&mut s, "Tablet of Discovery");
+    for id in top {
+        let milled = now(&s, id);
+        assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
+        assert!(can_play_land(&s, milled));
+    }
+}
+
 #[test]
 fn mana_resonating_lute_doubles_lands_for_instants_and_sorceries_only() {
     use crate::support::{game::move_to_hand, inspect::can_cast};

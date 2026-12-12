@@ -933,3 +933,18 @@ fn jhoira_draws_once_per_historic_spell() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Jhoira, Weatherlight Captain [2020-08-07]: a spell that is historic in two
+/// ways (legendary and artifact) still draws exactly one card.
+#[test]
+fn jhoira_draws_once_for_a_legendary_artifact_spell() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Jhoira, Weatherlight Captain", "Traxos, Scourge of Kroog"]);
+    s.force_permanent_on_battlefield(0, "Jhoira, Weatherlight Captain");
+    s.set_player_mana_pool(0, "4");
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1, "drawn once, not twice");
+}
