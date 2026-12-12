@@ -53,7 +53,7 @@ from etude.eval.records import (
 )
 from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
-from etude.report import Curve, Matches, Report, Score, markdown_file
+from etude.report import Curve, Matches, Report, Score, Series, markdown_file
 from etude.train.tracking import track
 import numpy as np
 
@@ -400,7 +400,10 @@ def _build_geometric_expansion_roster(
     sampled = _subsample_by_set(
         train_by_set, GEOMETRIC_EXPANSION_PROJECTED_POOLS_PER_SET
     )
-    stage_names = [*(f"cards-{size}" for size in GEOMETRIC_EXPANSION_POOL_SIZES), "full"]
+    stage_names = [
+        *(f"cards-{size}" for size in GEOMETRIC_EXPANSION_POOL_SIZES),
+        "full",
+    ]
     decks: list[managym.Deck] = []
     entry_ids: list[str] = []
     group_names: list[str] = []
@@ -817,27 +820,89 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def report() -> Report:
-    curves = tuple(
-        Curve(
+    per_set_curves = {
+        population: Curve(
             title=f"{population} held-out score against native-v4",
             matches=Matches(tag=f"{population.lower()}-native-v4"),
         )
         for population in POPULATIONS
+    }
+    lead_curve = per_set_curves["TLA"].model_copy(
+        update={
+            "caption": (
+                "Held-out TLA win rate vs native-v4 (16 disjoint paired deals = 64 games "
+                "per checkpoint, M4 Max MLX bf16; single-environment diagnostic slice). "
+                "TLA exposes both curriculum mechanisms at a glance: set-by-set-9 jumps to "
+                "match flat-9set right after TLA enters at u301 (59.4% vs 60.9% at u750), "
+                "while geometric-expansion-fast (45.3%) and slow (29.7%) lag because "
+                "unstratified global card frequency starved TLA 4:1 relative to small sets."
+            ),
+        }
+    )
+    crn_probe_panels = (
+        Series(
+            title="CRN progress probe vs native-v4 (in-stage old vs new cohort)",
+            keys=(
+                "progress_probe/old/heuristic/score",
+                "progress_probe/new/heuristic/score",
+            ),
+            caption=(
+                "Observe-only 50u CRN probe (63 deals = 252 games/cell) on active stage pools: "
+                "geometric-expansion-slow reaches 72.6% on cards-256 while trailing flat-9set "
+                "by 10.1 pp on full held-out pools, showing in-stage mastery outpacing generalization."
+            ),
+        ),
+        Series(
+            title="CRN progress probe vs stage-start weights (old vs new cohort)",
+            keys=(
+                "progress_probe/old/stage_start/score",
+                "progress_probe/new/stage_start/score",
+            ),
+            caption=(
+                "Old-cohort retention stays >= 48.8% across every transition (zero catastrophic "
+                "forgetting), while new-cohort win rate separates active learning from saturation "
+                "(cards-128 plateaus at ~65% after +150u on geometric-expansion-slow)."
+            ),
+        ),
     )
     return self_play_report(other_metrics=True).model_copy(
         update={
             "title": "Big Scene 9-set geometric expansion curriculum with CRN probes and WSD LR",
             "summary": (
-                "Exploratory single-seed u2500 Colab screen comparing flat 9-set "
-                "self-play, fast and slow cross-set geometric expansion card-pool "
-                "curricula, and uniform set-by-set expansion on Scene w384l12-p6."
+                "Exploratory single-seed u2500 Colab screen paused pre-consolidation at "
+                "u845–u1143 (0 Colab CU). Across 126 completed MLX held-out tournaments "
+                "(2,016 deals, 0 failed), geometric-expansion-fast tied flat-9set at u500 "
+                "(51.2%) on 512 cards and trailed by 2.1 pp at u750 before full-pool entry, "
+                "set-by-set-9 trailed by 0.7 pp at u750 and 2.4 pp at u1000, and "
+                "geometric-expansion-slow lagged by 10.1 pp on cards-256 while saturating "
+                "its CRN probe by +150u. Exposed a 4:1 small-set ranking bias starving TLA/FIN, "
+                "+42% longer projected self-play games, and 24.8 GiB peak reserved VRAM at full 9-set."
             ),
             "tier": "experiment",
-            "tags": ("training", "curriculum", "scene", "multi-set", "wsd"),
+            "verdict": "open",
+            "tags": (
+                "training",
+                "curriculum",
+                "scene",
+                "multi-set",
+                "wsd",
+                "crn-probe",
+            ),
+            "revisit": (
+                "Complete u1250–u2500 WSD consolidation and u2500 head-to-head once Colab CU resumes",
+                "Stratify geometric-expansion card slots per set to remove the 4:1 small-set bias against TLA and FIN",
+                "Test closed-loop CRN-gated expansion at 100u probe cadence with node-bounded CoupledSearch and 9-set VRAM headroom",
+            ),
+            "labels": dict(LAUNCH_ALIASES),
             "baseline": "flat-9set",
             "clock": "updates",
             "score": Score(table="plays", value="score", reference=0.5, range=(0, 1)),
-            "evals": curves,
-            "body": markdown_file("reports/big_scene_9set_geometric_expansion.md"),
+            "lead": lead_curve,
+            "evals": tuple(per_set_curves.values()),
+            "body": markdown_file(
+                "reports/big_scene_9set_geometric_expansion.md",
+                include_heading=False,
+                slots={"crn_probes": crn_probe_panels},
+            ),
         }
     )
