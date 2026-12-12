@@ -277,6 +277,7 @@ impl CastChoices {
                 ..self
             },
             AdditionalCost::Kicker(_)
+            | AdditionalCost::Entwine(_)
             | AdditionalCost::Optional(_)
             | AdditionalCost::Bargain
             | AdditionalCost::Gift(_) => Self {
@@ -2503,6 +2504,7 @@ impl Game {
         match cost {
             AdditionalCost::FlashSurcharge(_) => !cast.flash_surcharge && !cast.resolving,
             AdditionalCost::Kicker(_)
+            | AdditionalCost::Entwine(_)
             | AdditionalCost::Optional(_)
             | AdditionalCost::Bargain
             | AdditionalCost::Gift(_) => !cast.kicked,

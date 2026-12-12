@@ -4056,6 +4056,11 @@ pub enum AdditionalCost {
     /// kickers serialize as the bare mana cost.
     #[serde(serialize_with = "serialize_mana_bare")]
     Kicker(PaymentCost),
+    /// Entwine (CR 702.42): an optional mana cost that chooses every mode of
+    /// a modal spell. Paying it marks the cast like any optional additional
+    /// cost; the spell's `Modes.when_kicked: ChooseAll` makes the choice.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Entwine(PaymentCost),
     /// "As an additional cost to cast this spell, you may [cost]" that is not
     /// kicker (e.g. "you may blight 1", "you may waterbend {4}", teamwork's
     /// `PaymentCost::teamwork`): chosen like kicker, which marks the spell
@@ -4916,7 +4921,7 @@ impl AdditionalCost {
             }) => Some(5),
             Self::Bargain => Some(6),
             Self::Gift(_) => Some(7),
-            Self::Kicker(_) | Self::Optional(_) => Some(8),
+            Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Pay(_) | Self::Replicate(_) => None,
         }
     }
@@ -4932,6 +4937,7 @@ impl AdditionalCost {
         match self {
             Self::Pay(cost)
             | Self::Kicker(cost)
+            | Self::Entwine(cost)
             | Self::Optional(cost)
             | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
@@ -4944,7 +4950,7 @@ impl AdditionalCost {
     /// never an alternative cost.
     pub fn marks_kicked(&self) -> bool {
         match self {
-            Self::Kicker(_) | Self::Optional(_) | Self::Bargain | Self::Gift(_) => true,
+            Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) | Self::Bargain | Self::Gift(_) => true,
             Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => false,
         }
     }
@@ -4955,6 +4961,7 @@ impl AdditionalCost {
     pub fn kicked_words(&self) -> Option<(&'static str, &'static str)> {
         Some(match self {
             Self::Kicker(_) => ("kicked", "kicker"),
+            Self::Entwine(_) => ("entwined", "entwine"),
             Self::Optional(PaymentCost::TapPower {
                 toward: Toward::Teamwork,
                 ..
@@ -5026,7 +5033,8 @@ impl PrintedCharacteristics {
     /// a mana kicker, or the generic mana of an optional waterbend.
     pub fn optional_cost(&self) -> Option<Cow<'_, ManaCost>> {
         self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(PaymentCost::Mana(kicker)) => Some(Cow::Borrowed(kicker)),
+            AdditionalCost::Kicker(PaymentCost::Mana(kicker))
+            | AdditionalCost::Entwine(PaymentCost::Mana(kicker)) => Some(Cow::Borrowed(kicker)),
             AdditionalCost::Optional(PaymentCost::Waterbend { generic, x: 0 }) => {
                 Some(Cow::Owned(ManaCost::default().with_generic(*generic)))
             }
@@ -5046,7 +5054,9 @@ impl PrintedCharacteristics {
     /// otherwise), "you may blight 1", an optional waterbend, or teamwork.
     pub fn optional_payment(&self) -> Option<&PaymentCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(cost) | AdditionalCost::Optional(cost) => Some(cost),
+            AdditionalCost::Kicker(cost)
+            | AdditionalCost::Entwine(cost)
+            | AdditionalCost::Optional(cost) => Some(cost),
             _ => None,
         })
     }

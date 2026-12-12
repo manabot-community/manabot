@@ -352,3 +352,61 @@ fn sword_of_fire_and_ice_draws_nothing_when_its_target_became_illegal() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before, "no card drawn");
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
 }
+
+/// Savage Beating (CR 702.42): castable only in your own combat; entwine pays
+/// {1}{R} more and does both bullets, otherwise exactly one bullet is chosen.
+mod savage_beating {
+    use super::*;
+    use crate::support::{
+        game::{force_new_card_in_hand, Scenario},
+        inspect::{keywords, permanent},
+        play::{attack_with, cast_card, castable, choose, choose_mode},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+
+    fn in_combat() -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_setup(&["Savage Beating", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        (s, ogre)
+    }
+
+    #[test]
+    fn it_cannot_be_cast_outside_combat() {
+        let mut s = five_color_setup(&["Savage Beating"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Savage Beating");
+        s.set_player_mana_pool(0, "3RR1R");
+        assert!(!castable(&mut s, card), "main phase");
+    }
+
+    #[test]
+    fn declining_entwine_chooses_one_bullet() {
+        let (mut s, ogre) = in_combat();
+        let card = force_new_card_in_hand(&mut s, 0, "Savage Beating");
+        s.set_player_mana_pool(0, "3RR");
+        assert!(castable(&mut s, card));
+        cast_card(&mut s, card);
+        // Entwine is not offered while its {1}{R} is unaffordable.
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
+        assert!(permanent(&s, ogre).tapped, "no untap");
+        assert!(s.game().state.turn.additional_combats.is_empty());
+    }
+
+    #[test]
+    fn entwining_does_both_bullets() {
+        let (mut s, ogre) = in_combat();
+        let card = force_new_card_in_hand(&mut s, 0, "Savage Beating");
+        s.set_player_mana_pool(0, "3RR1R");
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
+        assert!(!permanent(&s, ogre).tapped, "untapped");
+        assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    }
+}

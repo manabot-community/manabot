@@ -132,6 +132,52 @@
     "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nIndestructible (Damage and effects that say \"destroy\" don't destroy this creature.)\nIf Darksteel Colossus would be put into a graveyard from anywhere, reveal Darksteel Colossus and shuffle it into its owner's library instead."
   },
   {
+    "key": "dst.savage_beating",
+    "scryfall_id": "c3739d37-7865-46bf-abbc-7a5678709508",
+    "name": "Savage Beating",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Entwine": {"Mana": "{1}{R}"}}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["double_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            },
+            {"effect": "AdditionalCombatPhase"}
+          ]
+        ],
+        "when_kicked": "ChooseAll"
+      }
+    },
+    "statics": [{"CastOnlyIf": "YourTurn"}, {"CastOnlyIf": "DuringCombat"}],
+    "text_box": "Cast this spell only during combat on your turn.\nChoose one —\n• Creatures you control gain double strike until end of turn.\n• Untap all creatures you control. After this phase, there is an additional combat phase.\nEntwine {1}{R} (Choose both if you pay the entwine cost.)"
+  },
+  {
     "key": "dst.sword_of_fire_and_ice",
     "scryfall_id": "8eb613ee-8b8b-4a34-886c-6592b27672b3",
     "name": "Sword of Fire and Ice",
