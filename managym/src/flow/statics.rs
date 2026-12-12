@@ -3979,6 +3979,117 @@ mod cache_tests {
     }
 
     #[test]
+    fn empty_combat_reuses_the_board_until_the_phase_changes() {
+        use crate::flow::turn::PhaseKind;
+
+        let mut game = scan_fixture();
+        game.state.turn.current_phase = PhaseKind::PrecombatMain as usize;
+        game.state.turn.current_step = 0;
+        let id = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        grant_pt_static(
+            &mut game,
+            id,
+            StaticScope::This,
+            Some(Condition::DuringCombat),
+            2,
+        );
+        assert_eq!(game.characteristics(id).pt(), (2, 2));
+        game.state.advance_step_from(0, &mut Default::default());
+        assert_eq!(
+            game.state.turn.current_step_kind(),
+            StepKind::BeginningOfCombat
+        );
+        assert_eq!(game.characteristics(id).pt(), (4, 4));
+
+        game.possible_trigger_kinds();
+        let board = game.layer_board();
+        let index = game.trigger_index();
+        let assert_warm = |game: &Game| {
+            assert!(game.state.board_features.get().is_some());
+            assert!(Arc::ptr_eq(&board, &game.layer_board()));
+            assert!(Arc::ptr_eq(&index, &game.trigger_index()));
+            assert_eq!(*board, game.compute_board(None));
+        };
+        game.state.begin_combat();
+        assert!(game.state.combat.is_some());
+        assert_warm(&game);
+        game.state.clear_attacking();
+        game.state.finish_combat();
+        assert!(game.state.combat.is_none());
+        assert_warm(&game);
+        let end = crate::flow::turn::PHASE_STEPS[PhaseKind::Combat as usize].len() - 1;
+        game.state.advance_step_from(end, &mut Default::default());
+        assert_eq!(
+            game.state.turn.current_step_kind(),
+            StepKind::PostcombatMain
+        );
+        assert_eq!(game.characteristics(id).pt(), (2, 2));
+    }
+
+    #[test]
+    fn ending_or_replacing_combat_forgets_attack_history_without_live_attackers() {
+        let mut game = scan_fixture();
+        let id = game
+            .create_token("token.soldier", game.active_player())
+            .unwrap();
+        let object = game.permanent_object(id).unwrap();
+        grant_pt_static(
+            &mut game,
+            id,
+            StaticScope::This,
+            Some(Condition::AttackedThisCombat(CardPredicate::default())),
+            1,
+        );
+        game.state.begin_combat();
+        game.state.combat.as_mut().unwrap().attacked.push(object);
+        assert_eq!(game.characteristics(id).pt(), (3, 3));
+        let mut fork = game.fork_unobserved();
+        fork.state.begin_combat();
+        assert_eq!(fork.characteristics(id).pt(), (2, 2));
+        game.state.finish_combat();
+        assert_eq!(game.characteristics(id).pt(), (2, 2));
+    }
+
+    #[test]
+    fn combat_teardown_updates_attackers_and_orphaned_blockers_in_the_fork() {
+        let mut game = scan_fixture();
+        let attacker = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        let blocker = game.create_token("token.soldier", PlayerId(1)).unwrap();
+        grant_pt_static(
+            &mut game,
+            attacker,
+            StaticScope::all(CardPredicate {
+                in_combat: true,
+                ..Default::default()
+            }),
+            None,
+            1,
+        );
+        game.state.begin_combat();
+        game.state.permanents[attacker].as_mut().unwrap().attacking = true;
+        let combat = game.state.combat.as_mut().unwrap();
+        combat
+            .attack_targets
+            .push((attacker, Some(AttackTarget::Player(PlayerId(1)))));
+        combat.assign_blocker(blocker, attacker);
+        let board = game.layer_board();
+        let mut fork = game.fork_unobserved();
+        fork.state.clear_attacking();
+        assert_eq!(fork.characteristics(attacker).pt(), (2, 2));
+        fork.state
+            .combat
+            .as_mut()
+            .unwrap()
+            .remove_from_combat(attacker);
+        assert_eq!(fork.characteristics(blocker).pt(), (3, 3));
+        fork.state.finish_combat();
+        assert_eq!(fork.characteristics(blocker).pt(), (2, 2));
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        assert_eq!(game.characteristics(attacker).pt(), (3, 3));
+        assert_eq!(game.characteristics(blocker).pt(), (3, 3));
+    }
+
+    #[test]
     fn empty_attack_declaration_leaves_the_layer_board_cold() {
         use crate::flow::combat::AttackTarget;
 

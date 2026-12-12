@@ -1372,6 +1372,43 @@ impl TrackedState {
         &mut self.state.suspended_decision
     }
 
+    // Cached rules read the phase from the turn and combat facts from the
+    // record. An absent record and a fresh one supply the same facts.
+    pub(super) fn begin_combat(&mut self) {
+        if self.state.combat.replace(Box::default()).is_some() {
+            self.invalidate_all();
+        } else {
+            self.note_write();
+        }
+    }
+
+    pub(super) fn clear_attacking(&mut self) {
+        let mut changed = false;
+        for permanent in self.state.permanents.iter_mut().flatten() {
+            if permanent.attacking {
+                permanent.attacking = false;
+                changed = true;
+            }
+        }
+        if changed {
+            self.invalidate_all();
+        }
+    }
+
+    pub(super) fn finish_combat(&mut self) {
+        // Removed attackers and orphaned blockers can outlive the attack rows.
+        if self
+            .state
+            .combat
+            .take()
+            .is_some_and(|combat| *combat != CombatState::default())
+        {
+            self.invalidate_all();
+        } else {
+            self.note_write();
+        }
+    }
+
     /// The next creature to answer a declaration (CR 508.1a, 509.1a). Only
     /// declaration offers read the queue, never a layer, static or trigger
     /// source, so it does not count as a write; a creature joins combat
