@@ -452,3 +452,11 @@ Target 4 code done (uncommitted until focused riku test passes): `EffectValue::T
 - Target 6: three Sen Triplets rulings are `tested` (mana lock via `can_pay_mana_cost`, tapped Tranquil Cove, Howling Mine trigger), plus an owner/outlasting-source test. Ertai: destroy mode, self-exclusion, indestructible target, zero modes. Riku: kicked-instead spell, countered modal spell. Thada: exiled artifact land (Power Depot). Not witnessed: Ertai countering an uncounterable spell (needs opponent-cast priority juggling) and copied modal spells under Riku.
 - Target 7c: judge_qa rows 3912#q3 (eld Torbran+Shadowspear) and 4302#q3 (dmu Sheoldred pair); census check clean. Dead `let _ =` bindings removed. Fixed the python-feature build (`external_position.rs` missing `triggering_modes`). Extension rebuilt; catalog (after format-write), `test_check_scryfall`, `test_record_coverage` pass.
 - Left: re-check `game_data_public.TRK.PremierDraft.csv.gz` (HTTP 404 at last check) for the trophy corpus and `CLOSED_LIMITED_SETS`; final handoff checks (printings/rulings refresh, `tests/infra/test_card_coverage_audit.py`, `tests/training/test_pack_collation.py -k trk`).
+
+## Pass 30
+- game_data_public.TRK.PremierDraft.csv.gz still 404 (checked on 17landscapes host). CLOSED_LIMITED_SETS keeps trk deferred (closing requires trophy corpus; `coverage report --set trk` then reports missing_trophy_corpus).
+- `tests/training/test_pack_collation.py::test_sets_lists_only_the_sets_that_open` now expects COMPLETE + trk. Coverage audit + pack collation: 106 pass.
+- validate_collation --table --set trk (for PR body):
+  | trk | opened | common 8.688 | unc 3.963 | rare 1.131 | mythic 0.219 | R/M 1.349 | mythic_rate 0.162 | basic 0.504 | land 1.500 | bonus 0.040 | 5c commons 1.000 |
+  | trk | 17Lands | 8.693 | 3.972 | 1.120 | 0.215 | 1.335 | 0.161 | 0.501 | 1.500 | 0.037 | 1.000 |
+  | z | -0.7 | -1.2 | +1.8 | +0.7 | +2.5 | +0.3 | +0.4 | 0 | +1.1 | 0 |
