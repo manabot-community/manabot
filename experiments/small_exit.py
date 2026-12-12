@@ -901,7 +901,7 @@ def _shard_eval(
 ) -> EvalJob:
     return EvalJob(
         play_batch=tla_trophy_deals.play_batch,
-        workers=2,
+        workers=1,
         tournament=Benchmark(
             name=name,
             environment=environment,
@@ -910,7 +910,6 @@ def _shard_eval(
         ),
         inputs=(pools,),
         environment=(
-            Variable(name="MANABOT_EVAL_DEVICE", value="cuda"),
             Variable(name="MANABOT_TORCH_COMPILE", value="0"),
             Variable(name="MANABOT_EVAL_SHARD", value=name),
             Variable(name="OMP_NUM_THREADS", value="1"),
