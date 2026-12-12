@@ -267,20 +267,10 @@ fn tapped_return_cannot_use_the_upfront_sacrifice() {
         .chosen
         .contribute(sacrifice, How::Sacrificed, Toward::Printed);
     suspend(&mut game, upfront(source, activation, None));
-    let predicate = CardPredicate {
-        tapped: true,
-        ..CardPredicate::card_type(CardType::Creature)
-    };
-    let need = TappedReturn {
-        source: None,
-        cost: Box::new(SacrificeCost {
-            count: 1,
-            predicate,
-            another: false,
-            attached_to_source: false,
-        }),
-    };
-    let root = model(&game, Some(need));
+    let mut payment = announced(&game, source, CostStage::ManaAbilities);
+    payment.owed.push(tapped_return_cost(1, false));
+    assert!(game.awaiting_return_needs_tap(PLAYER, &payment));
+    let root = model(&game, game.announced_tapped_return(&payment));
     let coupled = root.coupled.as_deref().unwrap();
     let mut fork = game.fork_unobserved();
     assert!(!coupled.tapped_return_holds(&fork, |_| true));
@@ -293,6 +283,88 @@ fn tapped_return_cannot_use_the_upfront_sacrifice() {
         vec![],
         SourcePolicy::All,
     ));
+}
+
+fn tapped_return_cost(count: usize, another: bool) -> CostComponent {
+    CostComponent::ReturnToHand(
+        SacrificeCost {
+            count,
+            predicate: CardPredicate {
+                tapped: true,
+                ..CardPredicate::card_type(CardType::Creature)
+            },
+            another,
+            attached_to_source: false,
+        },
+        Toward::Printed,
+    )
+}
+
+fn assert_tapped_return_availability(game: &mut Game, payment: &Payment, holds: bool) {
+    assert_eq!(game.awaiting_return_needs_tap(PLAYER, payment), !holds);
+    game.pending_choice = Some(PendingChoice::Pay {
+        player: PLAYER,
+        payment: Box::new(payment.clone()),
+    });
+    let root = model(game, game.announced_tapped_return(payment));
+    let coupled = root.coupled.as_deref().unwrap();
+    assert_eq!(coupled.tapped_return_holds(game, |_| true), holds);
+}
+
+#[test]
+fn tapped_return_requires_the_full_count() {
+    let (mut game, source, creature) = board();
+    let second = game
+        .scenario_force_battlefield(PLAYER, "Llanowar Elves", true)
+        .unwrap();
+    game.tap_permanent(creature, true);
+    let mut payment = announced(&game, source, CostStage::ManaAbilities);
+    payment.owed.push(tapped_return_cost(2, false));
+    assert_tapped_return_availability(&mut game, &payment, false);
+    game.tap_permanent(second, true);
+    assert_tapped_return_availability(&mut game, &payment, true);
+}
+
+#[test]
+fn tapped_return_excludes_its_source_when_it_requires_another_creature() {
+    let (mut game, _, creature) = board();
+    let second = game
+        .scenario_force_battlefield(PLAYER, "Llanowar Elves", true)
+        .unwrap();
+    let object = game.permanent_object(creature).unwrap();
+    game.state[object].activated_abilities = vec![counter_ability()];
+    game.tap_permanent(creature, true);
+    let mut payment = announced(&game, creature, CostStage::ManaAbilities);
+    payment.owed.push(tapped_return_cost(1, true));
+    assert_tapped_return_availability(&mut game, &payment, false);
+    game.tap_permanent(second, true);
+    assert_tapped_return_availability(&mut game, &payment, true);
+}
+
+#[test]
+fn tapped_return_excludes_pending_payment_departures() {
+    let (mut game, source, creature) = board();
+    let object = game.permanent_object(creature).unwrap();
+    game.state[object].activated_abilities = vec![counter_ability()];
+    game.tap_permanent(creature, true);
+
+    let mut payment = announced(&game, creature, CostStage::ManaAbilities);
+    payment.owed.push(tapped_return_cost(1, false));
+    assert_tapped_return_availability(&mut game, &payment, true);
+    payment.owed.push(CostComponent::Source(How::Sacrificed));
+    assert_tapped_return_availability(&mut game, &payment, false);
+
+    let mut payment = announced(&game, source, CostStage::ManaAbilities);
+    payment.owed.push(tapped_return_cost(1, false));
+    payment.owed.push(CostComponent::ExileGrantor(object));
+    assert_tapped_return_availability(&mut game, &payment, false);
+
+    payment.owed.pop();
+    for how in [How::Sacrificed, How::Returned, How::Exiled] {
+        payment.receipt = PaymentReceipt::default();
+        payment.receipt.contribute(object, how, Toward::Printed);
+        assert_tapped_return_availability(&mut game, &payment, false);
+    }
 }
 
 #[test]
@@ -327,17 +399,16 @@ fn root_and_fork_close_mana_abilities_only_for_the_closed_caller_owner() {
                 _ => unreachable!(),
             }
             let closed = player == PLAYER;
+            let root = model(&game, None);
+            let coupled = root.coupled.as_deref().unwrap();
             assert_eq!(
-                game.mana_abilities_closed(PLAYER),
-                closed,
+                coupled.mana_abilities_closed, closed,
                 "{caller}, {player:?}"
             );
             let expected = (!closed).then_some(2);
-            let root = model(&game, None);
             assert_eq!(available(&root, source), expected, "{caller}, {player:?}");
             let fork = game.fork_unobserved();
-            let (fork_model, _) =
-                search(root.coupled.as_deref().unwrap()).reserved_model(&fork, &[]);
+            let (fork_model, _) = search(coupled).reserved_model(&fork, &[]);
             assert_eq!(
                 available(&fork_model, source),
                 expected,
@@ -358,18 +429,7 @@ fn closed_announced_callers_prune_fixed_creature_taps_while_awaiting_a_tapped_re
             .scenario_force_battlefield(PLAYER, "Llanowar Elves", true)
             .unwrap();
         let mut payment = announced(&game, source, CostStage::Costs);
-        payment.owed.push(CostComponent::ReturnToHand(
-            SacrificeCost {
-                count: 1,
-                predicate: CardPredicate {
-                    tapped: true,
-                    ..CardPredicate::card_type(CardType::Creature)
-                },
-                another: false,
-                attached_to_source: false,
-            },
-            Toward::Printed,
-        ));
+        payment.owed.push(tapped_return_cost(1, false));
         if pending {
             game.pending_choice = Some(PendingChoice::Pay {
                 player: PLAYER,

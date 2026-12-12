@@ -372,6 +372,9 @@ pub struct EffectFrame {
     pub resolutions_this_turn: u32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub triggering_amount: i32,
+    /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub triggering_modes: u8,
     /// Kicker choice of the resolving spell or the spell that became the trigger source.
     pub kicked: bool,
     /// The resolving spell's or ability's announced X; 0 without one.
@@ -400,6 +403,10 @@ pub struct EffectFrame {
     /// Spells and abilities the scope's latest `Counter` actually countered.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub countered: i32,
+    /// Controllers of the abilities the scope's `Counter` removed from the
+    /// stack, so "its controller" still finds them (CR 608.2h).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub countered_abilities: Vec<(PublicId, PlayerId)>,
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
@@ -621,6 +628,7 @@ impl EffectFrame {
             resolving_controller: None,
             resolutions_this_turn: 0,
             triggering_amount: 0,
+            triggering_modes: 0,
             kicked: false,
             x: 0,
             spent: Default::default(),
@@ -630,6 +638,7 @@ impl EffectFrame {
             counters_removed: 0,
             counters_moved: 0,
             countered: 0,
+            countered_abilities: Vec::new(),
             applied_replacements: None,
             chosen_value: None,
             accepting: [false; 2],
@@ -687,6 +696,7 @@ impl EffectFrame {
             follows_departure: self.follows_departure,
             resolutions_this_turn: self.resolutions_this_turn,
             triggering_amount: self.triggering_amount,
+            triggering_modes: self.triggering_modes,
             kicked: self.kicked,
             x: self.x,
             spent: self.spent.clone(),

@@ -28,6 +28,42 @@
     "text_box": "{T}: Search your library for a legendary card, reveal that card, put it into your hand, then shuffle."
   },
   {
+    "key": "inv.empress_galina",
+    "scryfall_id": "6851dbc7-f072-41e7-a899-897445d99425",
+    "name": "Empress Galina",
+    "mana_cost": "{3}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Noble"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{U}{U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "supertype": "Legendary"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "GainControl",
+                "player": "You",
+                "what": "Target",
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{U}{U}, {T}: Gain control of target legendary permanent. (This effect lasts indefinitely.)"
+  },
+  {
     "key": "inv.fact_or_fiction",
     "scryfall_id": "7fd4d018-dcf3-4439-8445-02d66e44f7d3",
     "name": "Fact or Fiction",

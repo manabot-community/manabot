@@ -693,3 +693,64 @@ fn settle_until_offer(s: &mut crate::support::game::Scenario) {
         s.pass_priority();
     }
 }
+
+/// Rishkar, Peema Renegade: creatures with counters gain "{T}: Add {G}".
+#[test]
+fn rishkar_grants_mana_to_creatures_with_counters() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Rishkar, Peema Renegade", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .activated_abilities
+        .is_empty());
+    enter_until_target(&mut s, "Rishkar, Peema Renegade");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).activated_abilities.len(), 1);
+}
+
+/// Rishkar, Peema Renegade [2017-02-09]: Rishkar can target itself, a creature
+/// can't be chosen twice, and any kind of counter grants the mana ability.
+#[test]
+fn rishkar_can_target_itself_not_twice_and_any_counter_grants_mana() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::offered_targets,
+        play::{enter_until_target, settle},
+    };
+    let mut s = five_color_setup(&["Rishkar, Peema Renegade", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, ogre);
+    set_counters(&mut s, giant, CounterKind::Loyalty, 1);
+    enter_until_target(&mut s, "Rishkar, Peema Renegade");
+    let rishkar = s.battlefield_permanents_named(0, "Rishkar, Peema Renegade")[0];
+    let offered = offered_targets(&s);
+    assert!(
+        offered.contains(&Target::Permanent(rishkar)),
+        "Rishkar can target itself"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(
+        !offered_targets(&s).contains(&Target::Permanent(ogre)),
+        "the same creature can't be targeted twice"
+    );
+    assert!(s.choose_target(Target::Permanent(rishkar)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(giant).activated_abilities.len(),
+        1,
+        "a non-+1/+1 counter suffices"
+    );
+    assert_eq!(
+        s.game().characteristics(rishkar).activated_abilities.len(),
+        1
+    );
+}

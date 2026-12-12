@@ -114,6 +114,65 @@ fn dark_depths_retriggers_after_a_counter_but_cannot_sacrifice_a_departed_land()
     assert!(s.battlefield_permanents_named(0, "Marit Lage").is_empty());
 }
 
+/// Arcum Dagsson: only artifact creatures are legal targets, and their
+/// controller sacrifices the target.
+#[test]
+fn arcum_dagsson_makes_controller_sacrifice_artifact_creature() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Gray Ogre", "Sol Ring"]);
+    let arcum = s.force_permanent_on_battlefield(0, "Arcum Dagsson");
+    clear_summoning_sickness(&mut s, arcum);
+    let jug = s.force_permanent_on_battlefield(1, "Juggernaut");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, arcum, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(jug)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(jug)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Juggernaut").is_empty());
+}
+
+/// Arcum Dagsson [2020-08-07]: if the target is an illegal target on
+/// resolution the ability does nothing and nobody searches; a legal target is
+/// sacrificed and its controller gets the search.
+#[test]
+fn arcum_dagsson_does_nothing_when_its_target_is_gone() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    for target_leaves in [true, false] {
+        let mut s = five_color_setup(&["Arcum Dagsson", "Juggernaut", "Sol Ring"]);
+        let arcum = s.force_permanent_on_battlefield(0, "Arcum Dagsson");
+        clear_summoning_sickness(&mut s, arcum);
+        let jug = s.force_permanent_on_battlefield(1, "Juggernaut");
+        activate(&mut s, arcum, 0);
+        assert!(s.choose_target(Target::Permanent(jug)));
+        if target_leaves {
+            let object = s.game().state.permanents[jug].as_ref().unwrap().object;
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        resolve_top(&mut s);
+        let searching = !matches!(
+            s.action_space().kind,
+            ActionSpaceKind::Priority | ActionSpaceKind::GameOver
+        );
+        assert_eq!(
+            searching, !target_leaves,
+            "only a legal target earns the search"
+        );
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Juggernaut").is_empty());
+    }
+}
+
 /// Fury of the Horde pitches two red cards (CR 118.9) and adds an additional
 /// combat followed by a main phase after this main phase (CR 500.8).
 #[test]

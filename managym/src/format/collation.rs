@@ -537,7 +537,7 @@ mod tests {
             BoosterCollation::sets(),
             [
                 "dft", "ecl", "eoe", "fdn", "fin", "fra", "hob", "msh", "sos", "tdm", "tla", "tmt",
-                "vow"
+                "trk", "vow"
             ]
         );
     }

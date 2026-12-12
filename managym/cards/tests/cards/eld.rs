@@ -1249,6 +1249,116 @@ fn deafening_silence_counts_a_countered_spell() {
     assert!(!can_cast(&s, second));
 }
 
+/// Torbran, Thane of Red Fell rulings [2019-10-04]: red sources you control
+/// deal 2 more damage to opponents and their permanents, not to you or yours.
+#[test]
+fn torbran_adds_two_to_red_damage_against_opponents_only() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Lightning Bolt", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 15, "3 + 2");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 18, "no bonus to yourself");
+}
+
+/// Torbran, Thane of Red Fell [2019-10-04]: divided damage is divided first and
+/// then each amount gets +2.
+#[test]
+fn torbran_adds_two_to_each_amount_after_arc_trail_divides_damage() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Arc Trail", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Arc Trail");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert!(
+        s.battlefield_permanents_named(1, "Hill Giant").is_empty(),
+        "2 + 2 kills the 3/3"
+    );
+    assert_eq!(s.life(1), 17, "1 + 2");
+}
+
+/// Torbran, Thane of Red Fell [2019-10-04]: if all of the damage is
+/// prevented, Torbran's added damage no longer applies.
+#[test]
+fn torbran_adds_nothing_when_all_the_damage_is_prevented() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+    for darkness in [false, true] {
+        let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Gray Ogre", "Darkness"]);
+        s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        if darkness {
+            s.set_player_mana_pool(0, "B");
+            cast(&mut s, "Darkness");
+            settle(&mut s);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(
+            s.life(1),
+            if darkness { 20 } else { 16 },
+            "2 + 2 unless prevented"
+        );
+    }
+}
+
+/// Cranial Insertion 3912#q3: lethal damage is assigned without Torbran's
+/// bonus (CR 510.1c), so a 3-power trampling Torbran puts 2 on a 2/2 blocker
+/// and 1 on the player, and each of those hits is 2 higher (CR 614.1);
+/// lifelink gains all 7.
+#[test]
+fn torbran_with_shadowspear_tramples_over_a_blocker_for_seven() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Shadowspear", "Bear Cub"]);
+    let torbran = s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    clear_summoning_sickness(&mut s, torbran);
+    let spear = s.force_permanent_on_battlefield(0, "Shadowspear");
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let cub_card = s.game().permanent_object(cub).unwrap();
+    s.set_player_mana_pool(0, "8");
+    activate(&mut s, spear, 1);
+    assert!(s.choose_target(Target::Permanent(torbran)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, torbran);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 17);
+    s.assert_life(0, 27);
+}
+
 /// Escape to the Wilds exiles the top five cards, lets you play them through
 /// your next turn, and allows an extra land this turn.
 #[test]
