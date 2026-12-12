@@ -392,18 +392,19 @@ fn devoted_druid_untaps_by_taking_a_minus_one_counter() {
     use crate::support::{
         game::ready,
         inspect::{counters_of, tapped},
-        play::{activate, settle},
+        play::{activate, choose, settle},
     };
     use managym::state::permanent::CounterKind;
 
     let mut s = five_color_setup(&["Devoted Druid"]);
     let druid = s.force_permanent_on_battlefield(0, "Devoted Druid");
     ready(&mut s, "Devoted Druid");
-    s.game_mut().state.permanents[druid]
-        .as_mut()
-        .unwrap()
-        .tapped = true;
-    s.game_mut().scenario_refresh_priority().unwrap();
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |action| matches!(action, managym::agent::action::Action::TapForMana { permanent, .. } if *permanent == druid),
+    );
+    assert!(tapped(&s, druid));
     activate(&mut s, druid, 0);
     settle(&mut s);
     assert!(!tapped(&s, druid));

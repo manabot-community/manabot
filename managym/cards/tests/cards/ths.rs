@@ -441,10 +441,18 @@ fn purphoros_is_a_creature_only_at_five_devotion_to_red() {
 
 #[test]
 fn purphoros_deals_two_to_each_opponent_for_each_other_creature_entering() {
-    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Wall of Stone"]);
-    s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
-    cast(&mut s, "Wall of Stone");
+    let mut s = five_color_setup(&[
+        "Purphoros, God of the Forge",
+        "Gray Ogre",
+        "Eclipsed Boggart",
+    ]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    // Three B/R symbols plus Purphoros give four devotion before the Ogre.
+    s.force_permanent_on_battlefield(0, "Eclipsed Boggart");
+    assert!(!purphoros_is_creature(&s, god));
+    cast(&mut s, "Gray Ogre");
     settle(&mut s);
+    assert!(purphoros_is_creature(&s, god));
     assert_eq!(s.life(1), 18);
     assert_eq!(s.life(0), 20);
 }
