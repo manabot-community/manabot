@@ -390,3 +390,7 @@ Slice 4 (done, committed): PutCountersFrom.kind + Bristly Bill + mixed-counter/l
 - Fixed observability.rs build break (Keyword::Fear -> keyword facts; StaticAbility::Landwalk witnessed by Thada Adel test).
 - New witnesses: scg decree_of_pain_spares_indestructible..., dmu sheoldred_drains_an_opponent_for_each_card_they_draw (via Prosperity; Sign in Blood is not deck-entry).
 - Next: write witnesses + rows for the 42 (batch by card), zero-ruling list, stale rows; then pytest infra/coverage + validate_collation --set trk; Mogis entering-God ignore witness (024b90).
+
+## Progress (pass 19)
+- Added witnesses: bng mogis_devotion_counts_a_hybrid_symbol_once, dom jhoira_draws_once_for_a_legendary_artifact_spell, eld torbran_adds_two_to_each_amount_after_arc_trail_divides_damage, sos mana_tablet_lets_you_play_each_card_milled_by_a_doubled_mill (all pass). Ledger rows for them + Mogis a8dc, 2 out-of-scope (flare commander, bruvac errata note), 2 stale sos rows retested, 5 zero-ruling cards listed (`v11.none.txt` new). Zero-ruling and stale-row gaps closed.
+- Remaining missing rulings: rishkar 3, prosper 2, arcum 3, sheoldred 1, torbran 2 (85dd same-source, f542 order), bruvac 2 (49f8 two Bruvacs, d6ad non-mill), sisay 2, flare 6, drivnod 7, stella 6, decree 2. Not yet run: pytest infra/coverage, validate_collation --set trk.
