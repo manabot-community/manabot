@@ -577,11 +577,11 @@ impl Game {
     /// Synthetic batches identify a move by one of its two appearances (CR 400.7).
     pub(super) fn presentation_moved_cause(
         &self,
-        cards: impl IntoIterator<Item = ObjectId>,
+        cards: &[ObjectId],
         end: MoveEnd,
     ) -> Option<FactId> {
         let sink = self.presentation.as_deref()?;
-        first_told(cards.into_iter().filter_map(|card| {
+        first_told(cards.iter().filter_map(|&card| {
             sink.facts.iter().rev().find_map(|fact| {
                 let Some(Note::Event(
                     event @ GameEvent::CardMoved {

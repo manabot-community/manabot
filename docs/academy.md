@@ -2492,18 +2492,14 @@ noted. During stack resolution the sink holds the resolution as its active
 cause and carries it across stabilization until state-based actions finish, so
 state-based actions following a resolution or combat damage inherit that cause
 beside their `rule`; triggers carry the triggering event (or nothing for
-upkeep/delayed triggers). Batch triggers — simultaneous, death, discard, exile,
-and graveyard-departure triggers — follow the same rule: each takes the first
-matching event or card move with a presentation line, resolving a
-battlefield-to-graveyard move to its death fact (`sacrificed` before
-`destroyed` or `died`, so a finished Saga attributes to `sacrificed`). For
-example, Robot Domination appears under its controller's coalesced `milled`
-line, Great Fierce Bee under the `destroyed`, `died`, or `sacrificed` line,
-Marauding Mako under `discarded`, and Ketramose, the New Dawn or Fang, Fearless
-l'Cie under `exiled`. When every matching fact is untold for a viewer (such as
-a card returning from a graveyard to hand, which has no line of its own), the
-projector follows the first matching fact to its nearest visible cause (such as
-the resolving spell or ability).
+upkeep/delayed triggers). Simultaneous, death, discard, exile, and graveyard
+departure triggers follow the first matching fact with a line for either
+viewer. For example, Robot Domination appears under its controller's coalesced
+`milled` line. A death uses `sacrificed` in preference to `destroyed` or `died`
+because a finished Saga also appears in the death batch. If no match has a
+line, the first matching fact becomes the cause. Each viewer's projector
+follows untold causes to the nearest visible ancestor, so a return from a
+graveyard to hand can lead back to the resolving spell.
 
 One non-destructive native read per viewer returns a step's facts with the
 per-event `labels` that viewer may read; a hidden-zone move names no card to
