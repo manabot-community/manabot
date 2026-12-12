@@ -6177,7 +6177,7 @@ mod tests {
                 game.latest_appearance(bolt).unwrap(),
                 opponent,
                 Default::default(),
-                Default::default(),
+                &Default::default(),
             )
             .unwrap()
             .id();
@@ -8128,7 +8128,7 @@ mod tests {
                     clauses: vec![0],
                     ..Default::default()
                 },
-                Default::default(),
+                &Default::default(),
             )
             .unwrap()
             .into_id();

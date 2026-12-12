@@ -3339,7 +3339,7 @@ impl Game {
             profile: spell.profile,
             ..Default::default()
         };
-        let current = self.conspire_grants(caster, object, cast);
+        let current = self.conspire_grants(caster, object, &cast);
         spell
             .announced_costs
             .conspire_grants()
@@ -3360,7 +3360,7 @@ impl Game {
             profile: paid.profile,
             ..Default::default()
         };
-        let current = self.casualty_instances(caster, spell, cast);
+        let current = self.casualty_instances(caster, spell, &cast);
         paid.announced_costs
             .casualty_grants()
             .filter(|grant| current.iter().any(|instance| instance.grant == *grant))

@@ -1227,7 +1227,7 @@ impl Game {
         appearance: LatestAppearance,
         controller: PlayerId,
         answers: TargetAnswers,
-        cast: CastChoices,
+        cast: &CastChoices,
     ) -> Option<LatestAppearance> {
         let prior = appearance.id();
         let cast_from = self.cast_origin_zone(prior, cast);
@@ -1267,7 +1267,7 @@ impl Game {
             x: cast.x,
             replicate: cast.replicate,
             storm: 0,
-            announced_costs: Default::default(),
+            announced_costs: cast.announced_costs.clone(),
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,

@@ -433,7 +433,7 @@ impl Game {
                 }
                 Some(PendingChoice::CastCostChoice {
                     object, cast, step, ..
-                }) => self.describe_cast_cost(*object, *cast, *step, |prompt| match prompt? {
+                }) => self.describe_cast_cost(*object, cast, *step, |prompt| match prompt? {
                     CastCostPrompt::Alternative(cost) => Some(match cost {
                         cost @ AlternativeCost::Pay { .. } if cost.exile_from_hand().is_some() => {
                             match cost.life() {
@@ -743,7 +743,7 @@ impl Game {
                 if matches!(
                     &self.pending_choice,
                     Some(PendingChoice::CastCostChoice { object, cast, step, .. })
-                        if self.describe_cast_cost(*object, *cast, *step, |prompt| {
+                        if self.describe_cast_cost(*object, cast, *step, |prompt| {
                             matches!(prompt, Some(CastCostPrompt::Alternative(cost))
                                 if cost.exile_from_hand().is_some())
                         })
@@ -1185,8 +1185,9 @@ impl Game {
                         ))
                     ));
                 }
-                if let Some(PendingChoice::AdditionalCost { object, cast, .. }) =
-                    self.pending_choice
+                if let Some(PendingChoice::AdditionalCost {
+                    object, ref cast, ..
+                }) = self.pending_choice
                 {
                     return self
                         .spell_cost_branches(object, cast)
@@ -1198,7 +1199,7 @@ impl Game {
                         player,
                         object,
                         cast,
-                    }) => self.hybrid_options(*player, *object, *cast),
+                    }) => self.hybrid_options(*player, *object, cast),
                     Some(PendingChoice::ActivationHybrid {
                         ability, hybrid, ..
                     }) => Self::activation_hybrid_options(ability, *hybrid),
@@ -1282,7 +1283,7 @@ impl Game {
                 if let Action::CastSpell { object, .. } = action {
                     let spell = cast.spell(&self.state[object]);
                     spell_spends = mana_value > 0
-                        || self.cast_needs_x_announcement(object, cast)
+                        || self.cast_needs_x_announcement(object, &cast)
                         || spell
                             .additional_costs
                             .iter()
@@ -1696,7 +1697,7 @@ impl Game {
                 let spell = cast.spell(&self.state[object]);
                 let types = &spell.types;
                 if types.is_land() {
-                    if self.can_play_land(player, object, cast) {
+                    if self.can_play_land(player, object, &cast) {
                         offer(
                             Action::PlayLand {
                                 profile,
@@ -1711,10 +1712,10 @@ impl Game {
                 } else if types.is_castable()
                     && !locked
                     && (self.can_cast_sorceries(player)
-                        || self.has_instant_timing(player, object, cast))
+                        || self.has_instant_timing(player, object, &cast))
                 {
                     if let Some(value) =
-                        self.castable_mana_value(player, object, cast, &rules.cast_prohibitions)
+                        self.castable_mana_value(player, object, &cast, &rules.cast_prohibitions)
                     {
                         offer(
                             Action::CastSpell {
@@ -1739,7 +1740,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Option<u8> {
         if self.cast_source_prohibited(player, object) {
@@ -1752,7 +1753,7 @@ impl Game {
                     self.free_cast_branch_cost(
                         player,
                         object,
-                        cast.without_mana_cost()?,
+                        &cast.clone().without_mana_cost()?,
                         prohibitions,
                     )
                 })
@@ -1768,8 +1769,8 @@ impl Game {
                 if self.restricted_spend_mana_value(player) == 0 {
                     return None;
                 }
-                self.nonzero_x_cost(player, object, cast, |cast| {
-                    self.payable_cast_cost(player, object, cast)
+                self.nonzero_x_cost(player, object, cast.clone(), |cast| {
+                    self.payable_cast_cost(player, object, &cast)
                 })
             })
             .map(|cost| cost.mana_value)
@@ -1791,7 +1792,7 @@ impl Game {
                 chosen_modes,
             } => {
                 let super::modes::ModeSelection::Choose(actions) =
-                    self.spell_mode_selection(*player, *object, *cast, chosen_modes)
+                    self.spell_mode_selection(*player, *object, cast, chosen_modes)
                 else {
                     return None;
                 };
@@ -1808,7 +1809,7 @@ impl Game {
                 cast,
             } => Some(x_action_space(
                 *player,
-                self.legal_x_values(*player, *object, *cast, super::play::XAnnouncements::Menu)
+                self.legal_x_values(*player, *object, cast, super::play::XAnnouncements::Menu)
                     .map(i32::from),
                 vec![self.state[object].id],
             )),
@@ -1837,7 +1838,7 @@ impl Game {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
                 actions: self
-                    .payable_hybrid_options(*player, *object, *cast)
+                    .payable_hybrid_options(*player, *object, cast)
                     .into_iter()
                     .enumerate()
                     .filter_map(|(mode, payable)| {
@@ -1917,7 +1918,7 @@ impl Game {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
                 actions: self
-                    .spell_cost_options(*player, *object, *cast)
+                    .spell_cost_options(*player, *object, cast)
                     .into_iter()
                     .map(|mode| Action::ChooseMode {
                         player: *player,
@@ -1934,7 +1935,7 @@ impl Game {
                 player: Some(*player),
                 kind: ActionSpaceKind::PayOrNot,
                 actions: self
-                    .harmonize_options(*player, *object, *cast)
+                    .harmonize_options(*player, *object, cast)
                     .into_iter()
                     .map(|tap| match tap.creature() {
                         Some(object) => Action::SelectCard {

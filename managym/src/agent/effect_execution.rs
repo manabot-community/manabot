@@ -964,7 +964,8 @@ impl<'a> Projection<'a> {
                         route: None,
                         harmonize,
                         x: spell.x,
-                        ..*cast
+                        announced_costs: cast.announced_costs.without_grants(),
+                        ..cast.clone()
                     },
                 );
                 if let Some(crate::flow::cast_permission::PlayRoute::Static {

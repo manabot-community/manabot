@@ -3992,29 +3992,34 @@ fn conspire_replays_ninth_grant_during_bargain() {
 }
 
 #[test]
-fn casualty_requires_the_announced_static_on_the_same_source() {
+fn casualty_replays_ninth_grant_and_requires_the_announced_static() {
     use crate::agent::decision_surface::PublicCommitment;
     use crate::state::stack_object::AnnouncedCost;
 
     const SOURCE: &str = "Silverquill, the Disputant";
+    const SAKASHIMA: &str = "Sakashima of a Thousand Faces";
     let (mut env, caster) = replayable_announcement(&[
-        ("Lightning Bolt", 34),
-        (SOURCE, 1),
+        ("Lightning Bolt", 25),
+        (SAKASHIMA, 1),
+        (SOURCE, 9),
         ("Gray Ogre", 2),
         ("Mountain", 3),
     ]);
-    env.edit_game_state(
-        [SOURCE, "Gray Ogre", "Mountain"]
-            .map(|name| ready_permanent(caster, name))
-            .to_vec(),
-    )
-    .unwrap();
+    // Sakashima keeps all nine legendary grantors on the battlefield.
+    let mut board = vec![ready_permanent(caster, SAKASHIMA)];
+    board.extend(vec![ready_permanent(caster, SOURCE); 9]);
+    board.push(ready_permanent(caster, "Gray Ogre"));
+    board.push(ready_permanent(caster, "Mountain"));
+    env.edit_game_state(board).unwrap();
     execute_offer(&mut env, |offer| {
         offer.public_commitment
             == Some(PublicCommitment::Cast {
                 card: "Lightning Bolt".into(),
             })
     });
+    for _ in 0..8 {
+        execute_offer(&mut env, |offer| offer.verb == DecisionVerb::Decline);
+    }
     let mut prompt = env.fork().unwrap();
     let game = prompt.fixture_game_mut();
     crate::scene::tests::check_grant_source(game, SOURCE);

@@ -1121,7 +1121,7 @@ impl Game {
                 program.x = i32::from(cast.x);
                 program.mode = Some(cast.hybrid.unwrap_or_default().count());
                 program.mana = self
-                    .spell_cost_after_hybrid_choices(*player, *object, *cast)
+                    .spell_cost_after_hybrid_choices(*player, *object, cast)
                     .map(|(cost, _)| AnnouncedMana { cost, payer: None });
             }
             PendingChoice::AdditionalCost { object, cast, .. }

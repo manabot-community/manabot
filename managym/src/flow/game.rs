@@ -490,7 +490,7 @@ pub enum ActivationSource {
 /// What a caster announces while casting a spell (CR 601.2b) that changes
 /// its total cost or resolution. Serialized flat; `x` and `alternative` are omitted
 /// when unset so ordinary casts keep their shape.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct CastChoices {
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub leave_stack: crate::state::permission::LeaveStack,
@@ -523,13 +523,8 @@ pub struct CastChoices {
     /// the same boundary as X.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub replicate: u8,
-    /// Which casualty instances are paid (CR 702.153a), one bit each in the
-    /// order `Game::casualty_instances` lists them.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub casualty: u8,
-    /// How many instances of conspire are paid (CR 702.78a).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub conspire: usize,
+    #[serde(skip_serializing_if = "crate::state::stack_object::AnnouncedCosts::is_empty")]
+    pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// The creature a harmonize cast taps (CR 702.180b).
     #[serde(skip_serializing_if = "HarmonizeTap::is_unchosen")]
     pub harmonize: HarmonizeTap,

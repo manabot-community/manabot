@@ -372,8 +372,7 @@ impl ExecutionNote for CastChoices {
             alternative,
             x,
             replicate,
-            casualty,
-            conspire,
+            announced_costs,
             harmonize,
             additional_cost,
             priced_modes,
@@ -424,8 +423,8 @@ impl ExecutionNote for CastChoices {
         for (count, name) in [
             (usize::from(*x), "X ="),
             (usize::from(*replicate), "replicated"),
-            (casualty.count_ones() as usize, "casualty"),
-            (*conspire, "conspired"),
+            (announced_costs.casualty_grants().count(), "casualty"),
+            (announced_costs.conspire_grants().count(), "conspired"),
         ] {
             if count > 0 {
                 facts.push(format!("{name} {count}"));

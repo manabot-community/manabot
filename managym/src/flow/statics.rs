@@ -2734,7 +2734,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: crate::flow::game::CastChoices,
+        cast: &crate::flow::game::CastChoices,
     ) -> bool {
         let granted_flash = self
             .cast_play_permission(object, cast)
@@ -2746,7 +2746,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: crate::flow::game::CastChoices,
+        cast: &crate::flow::game::CastChoices,
         granted_flash: bool,
     ) -> bool {
         let spell = cast.spell(&self.state[object]);

@@ -2055,7 +2055,9 @@ impl Game {
                 source: ActivationSource::Permanent(id),
                 ..
             } if cost.another => Some(id),
-            Operation::Spell { object, cast, .. } => self.granted_beam_source(object, cast, toward),
+            Operation::Spell {
+                object, ref cast, ..
+            } => self.granted_beam_source(object, cast, toward),
             _ => None,
         }
     }
@@ -2079,7 +2081,7 @@ impl Game {
     pub(super) fn granted_beam_source(
         &self,
         spell: ObjectId,
-        cast: super::game::CastChoices,
+        cast: &super::game::CastChoices,
         toward: Toward,
     ) -> Option<PermanentId> {
         if toward != Toward::BeamMeUp {
@@ -2630,7 +2632,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
         targets: &[Target],
     ) -> Vec<CostComponent> {
         let mut owed = Vec::new();
@@ -2669,7 +2671,7 @@ impl Game {
         match operation {
             Operation::Spell { object, cast, .. } => {
                 let spell = self.announced_spell(*object)?;
-                Ok(self.spell_cost_components(player, *object, *cast, &spell.answers.chosen))
+                Ok(self.spell_cost_components(player, *object, cast, &spell.answers.chosen))
             }
             Operation::Activation {
                 source,

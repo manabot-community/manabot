@@ -4511,7 +4511,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: crate::flow::game::CastChoices,
+        cast: &crate::flow::game::CastChoices,
         creatures: &[(PermanentId, i64)],
     ) -> Vec<TapUse> {
         // An assisting tap, another chosen cost, or a board that reads taps
@@ -8550,7 +8550,7 @@ impl Game {
                 paying = None;
                 continue;
             }
-            let cast = Default::default();
+            let cast = &Default::default();
             let Some(cost) = self.unpriced_spell_cost(object_id, cast) else {
                 continue;
             };
@@ -8566,7 +8566,7 @@ impl Game {
             if followup.mana_value == 0 {
                 continue;
             }
-            let timing = self.has_instant_timing(player, object_id, Default::default());
+            let timing = self.has_instant_timing(player, object_id, cast);
             match probe.followups.iter().position(|known| *known == followup) {
                 Some(index) => instant[index] |= timing,
                 None => {

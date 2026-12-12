@@ -142,7 +142,7 @@ impl TargetAnnouncement {
 enum TargetProducer<'a> {
     Spell {
         object: ObjectId,
-        cast: CastChoices,
+        cast: &'a CastChoices,
     },
     Activation {
         source: ActivationSource,
@@ -166,7 +166,7 @@ struct TargetContext<'a> {
 }
 
 impl<'a> TargetContext<'a> {
-    fn spell(controller: PlayerId, object: ObjectId, cast: CastChoices) -> Self {
+    fn spell(controller: PlayerId, object: ObjectId, cast: &'a CastChoices) -> Self {
         Self {
             controller,
             identity: Some(AbilitySource::new(object, None)),
@@ -520,7 +520,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
         requirements: &[TargetClauseRef<'_>],
     ) -> bool {
         let context = TargetContext::spell(player, object, cast);
@@ -769,7 +769,7 @@ impl Game {
         targeting: &SpellTargeting,
         legal: &[Target],
     ) -> Option<ActionSpace> {
-        let context = TargetContext::spell(targeting.player, targeting.object, targeting.cast);
+        let context = TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
         let spell = targeting.cast.spell(&self.state[targeting.object]);
         let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
         let clause = *requirements.get(targeting.targets.clause)?;
@@ -810,7 +810,7 @@ impl Game {
         &mut self,
         mut targeting: SpellTargeting,
     ) -> Result<(), AgentError> {
-        let context = TargetContext::spell(targeting.player, targeting.object, targeting.cast);
+        let context = TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
         let step = {
             let spell = targeting.cast.spell(&self.state[targeting.object]);
             let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
@@ -898,7 +898,7 @@ impl Game {
             }) => {
                 let step = {
                     let context =
-                        TargetContext::spell(targeting.player, targeting.object, targeting.cast);
+                        TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
                     let spell = targeting.cast.spell(&self.state[targeting.object]);
                     let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
                     self.select_clause_target(

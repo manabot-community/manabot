@@ -1813,7 +1813,7 @@ impl Decision {
 }
 
 /// Front-face resolution casts use the published card-selection action.
-fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: CastChoices) -> Action {
+fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: &CastChoices) -> Action {
     if cast.profile.is_front() {
         Action::SelectCard { player, object }
     } else {
@@ -3540,7 +3540,7 @@ impl Game {
                     .collect();
                 let actions = candidates
                     .into_iter()
-                    .map(|(object, cast)| resolution_cast_action(*player, object, cast))
+                    .map(|(object, cast)| resolution_cast_action(*player, object, &cast))
                     .chain(lands.into_iter().map(|(object, profile)| Action::PlayLand {
                         player: *player,
                         object,
@@ -5112,7 +5112,7 @@ impl Game {
                 let Some((object_id, cast)) = self
                     .resolution_cast_candidates(player, offer)
                     .into_iter()
-                    .find(|&(object, cast)| {
+                    .find(|&(object, ref cast)| {
                         resolution_cast_action(player, object, cast) == *action
                     })
                 else {
@@ -5774,7 +5774,7 @@ impl Game {
                     && cast.matches_spell(self, object, &offer.predicate, Asker::SourceNotKept);
                 if eligible
                     && self
-                        .castable_mana_value(player, object, cast, prohibitions)
+                        .castable_mana_value(player, object, &cast, prohibitions)
                         .is_some()
                 {
                     candidates.push((object, cast));

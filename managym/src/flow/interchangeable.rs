@@ -726,8 +726,7 @@ impl<'a> ReferenceCensus<'a> {
             alternative: _,
             x: _,
             replicate: _,
-            casualty: _,
-            conspire: _,
+            announced_costs,
             harmonize,
             additional_cost: _,
             priced_modes: _,
@@ -739,6 +738,9 @@ impl<'a> ReferenceCensus<'a> {
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);
+        }
+        for grant in announced_costs.grants() {
+            self.mark_object(grant.source);
         }
         self.mark_opt_object(harmonize.creature());
     }
