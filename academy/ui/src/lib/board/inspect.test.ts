@@ -94,14 +94,14 @@ it('lists every term of a grant, playing only with a play grant', () => {
       { player_id: 1, cost: '{2}{R}', foretold: true, after_turn: 3 },
       { player_id: 1, cost: '{3}', own_turn_only: true, flash: true, any_mana: true, prepared: true },
       { player_id: 1, play_lands: true, source_permanent_id: 12 },
-      { player_id: 1 },
+      { player_id: 1, any_color: true },
     ],
   }, () => 'source', player)).toEqual([
     'Alice may play this for {1}{R}, face down, seen only while it may be played, only if you control a Wizard.',
     'Alice may cast this for {2}{R}, only after turn 3, foretold, face down.',
     'Alice may cast this for {3}, during their own turn only, as though it had flash, spending mana of any type, as a prepared copy kept while linked to its source.',
     'Alice may play this while they control source.',
-    'Alice may cast this.',
+    'Alice may cast this spending mana as though it were mana of any color.',
   ]);
 });
 

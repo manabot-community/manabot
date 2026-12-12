@@ -1372,6 +1372,8 @@ class _Renderer:
             terms.append("as though it had flash")
         if permission.any_mana:
             terms.append("spending mana of any type")
+        if permission.any_color:
+            terms.append("spending mana as though it were mana of any color")
         if permission.waterbend:
             terms.append("generic may be paid by waterbending")
         if permission.prepared:

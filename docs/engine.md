@@ -3182,6 +3182,9 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   A paid Warp cast schedules exile for the exact permanent it becomes. If that
   trigger exiles the permanent, the card's owner can cast that exile appearance
   on a later turn. The exile permission does not itself set an alternative cost.
+- **Mana spending (CR 609.4b).** `AnyColor` relaxes colored symbols and
+  still requires colorless mana for `{C}`. `AnyType` also relaxes `{C}`.
+  Observations expose these grant terms as `any_color` and `any_mana`.
 - **Overlapping permissions.** For one face, unlimited statics that grant the
   same cost, timing, mana spending and stack departure share an offer. The
   first qualifying static supplies the route. Omnipresence and Omniscience

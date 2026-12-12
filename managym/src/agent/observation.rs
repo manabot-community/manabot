@@ -302,6 +302,9 @@ pub struct CastPermissionData {
     pub flash: bool,
     #[serde(default)]
     pub any_mana: bool,
+    /// CR 609.4: mana may be spent as though it were mana of any color.
+    #[serde(default)]
+    pub any_color: bool,
     /// The cost's generic may be paid by waterbending.
     #[serde(default)]
     pub waterbend: bool,

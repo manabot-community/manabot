@@ -1281,6 +1281,7 @@ class CastPermission:
     source_permanent_id: Optional[int]
     flash: bool
     any_mana: bool
+    any_color: bool
     waterbend: bool
     foretold: bool
     flashback: bool

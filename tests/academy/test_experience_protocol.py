@@ -47,6 +47,7 @@ STRUCT_MODELS = (
     "InteractionOffer",
     "LegacyCardTypesView",
     "LegacyCardView",
+    "LegacyCastPermissionView",
     "LegacyHeroObservation",
     "PlayerControlView",
     "AbilityGrantView",

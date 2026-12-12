@@ -484,6 +484,7 @@ impl Projection<'_> {
         program(&PlayGrantTerms::of(
             &terms,
             self.game.state.players[self.viewer.0].id.0 as i32,
+            true,
         ))
     }
 

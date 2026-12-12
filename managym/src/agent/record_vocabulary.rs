@@ -1003,6 +1003,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &PlayGrantExtension {
+            any_color: true,
             prepared: true,
             face_down: true,
             condition: Some(&condition_text("permanent", &Condition::YourTurn)),

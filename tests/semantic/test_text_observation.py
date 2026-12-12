@@ -1937,6 +1937,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "source_permanent_id": "while they control / permission follows controller of <source>",
         "flash": "as though it had flash",
         "any_mana": "spending mana of any type",
+        "any_color": "spending mana as though it were mana of any color",
         "waterbend": "generic may be paid by waterbending",
         "foretold": "foretold, face down",
         "follows_source_controller": "permission follows the controller of <source>",
@@ -5508,7 +5509,7 @@ def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
 def test_opposition_agent_search_and_exile_permission_reach_scene_and_text() -> None:
     from manabot.verify.scene_modes import choose
     from managym._managym import _scene
-    from tests.fixtures.scene_nodes import answer, definition_names, resolve
+    from tests.fixtures.scene_nodes import answer, definition_names, resolve, word
 
     env = priority_root(
         ("Idyllic Tutor",),
@@ -5533,9 +5534,24 @@ def test_opposition_agent_search_and_exile_permission_reach_scene_and_text() -> 
     assert any(edge.offered == pick for edge in search.edges)
     capture = capture_text_decision(env)
     assert "may be played from exile by Opponent" in capture.text
+    assert "spending mana as though it were mana of any color" in capture.text
+    assert render_decision(capture.capture_json).text == capture.text
     scene = _scene(env)
     [grant] = [edge for edge in scene.edges if answer(edge, "grantee")]
     assert (
         definition_names(env)[scene.nodes[grant.source].definition] == "Bitterblossom"
     )
     assert grant.target != scene.ask.holder
+    board = serialize_observation(env.observation_for_player(searcher))
+    [exiled] = [
+        card
+        for seat in ("agent", "opponent")
+        for card in board[seat]["exile"]
+        if card["name"] == "Bitterblossom"
+    ]
+    assert exiled["cast_permission"]["any_color"]
+    assert "any_mana" not in exiled["cast_permission"]
+    assert any(
+        word("field", "any_color") in program
+        for program in scene.nodes[grant.source].programs
+    )

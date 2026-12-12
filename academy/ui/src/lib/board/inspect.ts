@@ -138,6 +138,7 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     if (grant.after_turn != null) rest.push(`only after turn ${grant.after_turn}`);
     if (grant.flash) rest.push('as though it had flash');
     if (grant.any_mana) rest.push('spending mana of any type');
+    if (grant.any_color) rest.push('spending mana as though it were mana of any color');
     if (grant.waterbend) rest.push('paying generic mana by waterbending');
     if (grant.pay_life) rest.push('paying life equal to its mana value instead of its mana cost');
     if (grant.put_lore_counter_on_source) rest.push('a lore counter was put on its source this turn');
