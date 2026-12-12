@@ -583,7 +583,7 @@ fn flare_of_fortitude_lock_ignores_set_life_total() {
                 &mut s,
                 0,
                 Modification::LifeTotalCantChange,
-                EffectDuration::EndOfTurn,
+                EffectDuration::Indefinite,
             );
         }
         s.advance_to_active_step(0, StepKind::Cleanup);
