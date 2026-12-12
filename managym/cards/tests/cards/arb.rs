@@ -171,3 +171,43 @@ fn sen_triplets_locks_the_opponent_out_of_casting() {
         assert_eq!(can_cast(&s, theirs), !locked, "instant, locked={locked}");
     }
 }
+
+/// Sen Triplets lets its controller cast and play from the opponent's hand,
+/// but not activate abilities of those cards (Night Market's cycling), and it
+/// leaves the one-land-per-turn limit alone.
+#[test]
+fn sen_triplets_does_not_open_hand_activations_or_extra_land_drops() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{can_activate_card, can_play_land},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::game_object::PlayerId,
+    };
+
+    let mut s = five_color_setup(&["Sen Triplets", "Night Market", "Dryad Arbor", "Mountain"]);
+    s.force_permanent_on_battlefield(0, "Sen Triplets");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let market = move_from_library(&mut s, 1, "Night Market", ZoneType::Hand);
+    let theirs = move_from_library(&mut s, 1, "Dryad Arbor", ZoneType::Hand);
+    crate::support::game::force_new_card_in_hand(&mut s, 0, "Dryad Arbor");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    while s.action_space().kind != ActionSpaceKind::Priority
+        || s.action_space().player != Some(PlayerId(0))
+    {
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            continue;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!can_activate_card(&s, market), "opponent hand cards keep their abilities closed");
+    assert!(can_play_land(&s, theirs));
+    crate::support::play::play_land(&mut s, "Dryad Arbor");
+    assert!(!can_play_land(&s, theirs), "one land drop per turn");
+}
