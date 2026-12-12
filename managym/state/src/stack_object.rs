@@ -262,6 +262,9 @@ pub struct TriggeredAbilityOnStack {
     pub follows_departure: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub triggering_amount: i32,
+    /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub triggering_modes: u8,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remembered: Vec<ObjectBinding>,

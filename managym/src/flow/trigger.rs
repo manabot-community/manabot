@@ -63,6 +63,8 @@ pub struct PendingTrigger {
     /// Whether this occurrence can find its source's departure arrival (CR 400.7e, f).
     pub follows_departure: bool,
     pub triggering_amount: i32,
+    /// Modes chosen for the spell that fired a cast trigger (CR 700.2d); 0 unless it is modal.
+    pub triggering_modes: u8,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     pub remembered: Vec<ObjectBinding>,
     /// `None` for a player's inherent ability (CR 702.179d), which has no source object.
@@ -291,6 +293,7 @@ impl PendingTrigger {
             player: None,
             attacker: None,
             triggering_amount: 0,
+            triggering_modes: 0,
             kicked: false,
             x: 0,
             spent: Default::default(),
@@ -367,6 +370,9 @@ impl serde::Serialize for PendingTrigger {
         }
         if self.triggering_amount != 0 {
             map.serialize_entry("triggering_amount", &self.triggering_amount)?;
+        }
+        if self.triggering_modes != 0 {
+            map.serialize_entry("triggering_modes", &self.triggering_modes)?;
         }
         if self.x != 0 {
             map.serialize_entry("x", &self.x)?;

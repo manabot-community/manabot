@@ -2811,6 +2811,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::TriggeringAmount => {
             "the amount of the triggering event (damage dealt or life lost)".into()
         }
+        EffectValue::TriggeringSpellModes => "the number of modes chosen for the spell".into(),
         EffectValue::LifeLostThisWay => "the life lost this way".into(),
         EffectValue::ManaSpentToCast { color: None } => {
             "the amount of mana spent to cast it".into()

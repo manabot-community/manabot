@@ -372,6 +372,9 @@ pub struct EffectFrame {
     pub resolutions_this_turn: u32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub triggering_amount: i32,
+    /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub triggering_modes: u8,
     /// Kicker choice of the resolving spell or the spell that became the trigger source.
     pub kicked: bool,
     /// The resolving spell's or ability's announced X; 0 without one.
@@ -618,6 +621,7 @@ impl EffectFrame {
             resolving_controller: None,
             resolutions_this_turn: 0,
             triggering_amount: 0,
+            triggering_modes: 0,
             kicked: false,
             x: 0,
             spent: Default::default(),
@@ -683,6 +687,7 @@ impl EffectFrame {
             follows_departure: self.follows_departure,
             resolutions_this_turn: self.resolutions_this_turn,
             triggering_amount: self.triggering_amount,
+            triggering_modes: self.triggering_modes,
             kicked: self.kicked,
             x: self.x,
             spent: self.spent.clone(),

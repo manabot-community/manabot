@@ -856,6 +856,7 @@ impl Game {
             &trigger.chosen_modes,
             trigger.x,
             trigger.triggering_amount,
+            trigger.triggering_modes,
             |index| {
                 !source.is_some_and(|permanent| permanent.has_chosen_mode(index))
                     && self.trigger_mode_targets_available(
@@ -960,6 +961,7 @@ impl Game {
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
             triggering_amount: trigger.triggering_amount,
+            triggering_modes: trigger.triggering_modes,
             program: trigger.program,
             remembered: trigger.remembered,
             source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
@@ -1643,13 +1645,13 @@ impl Game {
             ability,
         } in fired
         {
-            // "That many" of a cast trigger is the modes chosen for the spell
-            // (CR 700.2d), fixed as it is cast so a counter can't change it.
-            let amount = match event {
-                GameEvent::SpellCast { object_id, .. } => self
+            // A modal spell's chosen modes (CR 700.2d) are fixed as it is cast,
+            // so a counter can't change them.
+            let modes = match event {
+                GameEvent::SpellCast { object_id, .. } if self.spell_is_modal(*object_id) => self
                     .spell_on_stack(*object_id)
-                    .map_or(amount, |spell| spell.chosen_modes.len() as i32),
-                _ => amount,
+                    .map_or(0, |spell| spell.chosen_modes.len() as u8),
+                _ => 0,
             };
             let source_object = source.object;
             let attacker = match event {
@@ -1673,6 +1675,7 @@ impl Game {
             let mut trigger = PendingTrigger {
                 follows_departure,
                 triggering_amount: amount,
+                triggering_modes: modes,
                 source_lki: source_lki.as_ref().and_then(|(_, lki)| lki.clone()),
                 context,
                 remembered,

@@ -208,7 +208,7 @@
                 ],
                 [{"effect": "CreateToken", "token": "token.bird_1_1_u_flying", "count": 1}]
               ],
-              "up_to": "TriggeringAmount"
+              "up_to": "TriggeringSpellModes"
             }
           }
         }

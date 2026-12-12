@@ -588,6 +588,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         source_face: None,
         program: false,
         triggering_amount: 0,
+        triggering_modes: 0,
         remembered: Vec::new(),
         source_transforms: 0,
         id: PublicId(11),

@@ -3047,6 +3047,9 @@ pub enum EffectValue {
     ExcessDamage,
     /// Amount from the event that triggered this ability (damage dealt or life lost).
     TriggeringAmount,
+    /// Modes chosen for the modal spell that fired this cast trigger (CR 700.2d);
+    /// 0 for any other trigger.
+    TriggeringSpellModes,
     /// Total life actually lost to this scope's latest LoseLife instruction.
     LifeLostThisWay,
     /// Cards actually drawn by the latest draw instruction in this scope.
@@ -8931,7 +8934,9 @@ impl EffectValue {
                 read == ContextRead::SourceCastPayment
             }
             Self::SpellsCastBeforeTriggering { .. } => read == ContextRead::TriggeringObject,
-            Self::TriggeringAmount => read == ContextRead::TriggeringEventValue,
+            Self::TriggeringAmount | Self::TriggeringSpellModes => {
+                read == ContextRead::TriggeringEventValue
+            }
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
             | Self::Devotion { who, .. } => who.reads(read),
@@ -8977,7 +8982,9 @@ impl EffectValue {
             Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME
                 .union(Needs::TRIGGERING)
                 .union(Needs::predicate(spells)),
-            Self::TriggeringAmount => Needs::FRAME.union(Needs::TRIGGERING),
+            Self::TriggeringAmount | Self::TriggeringSpellModes => {
+                Needs::FRAME.union(Needs::TRIGGERING)
+            }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::X
             | Self::ChosenNumber
