@@ -10,9 +10,9 @@ from typing import Literal
 
 import numpy as np
 
-from manabot.env.observation import step_buffers
+from manabot.env.observation import shared_space, step_buffers
 from manabot.eval.agents import checked_logits, sample_action
-from manabot.policy.game_input import PolicyRows, PolicySpace, game_input
+from manabot.policy.game_input import PolicyRows, PolicySpace
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 from manabot.scene.rows import SceneSpace
@@ -70,9 +70,7 @@ def play_policy_games(
         vector = managym.VectorEnv(n)
         space.register(vector, buffers)
     else:
-        resolved = game_input(space, seat_mana=True).v11
-        assert resolved is not None
-        space = resolved
+        space = shared_space(space, seat_mana=True)
         vector = managym.VectorEnv(
             n,
             decision_memory=space.config.max_decision_records > 0,

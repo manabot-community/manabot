@@ -313,7 +313,7 @@ def policy_input_mismatch(
 def shared_space(
     first: ObservationSpace, *others: ObservationSpace, seat_mana: bool
 ) -> ObservationSpace:
-    """One encoder every seat's policy admits: `first` widened to each seat's row budgets.
+    """Resolve the fixed evaluation layout across all seats.
 
     Object strides and the decision contract must already agree
     (`policy_input_mismatch`); only row budgets differ, and a policy reads rows
@@ -321,6 +321,8 @@ def shared_space(
     travel in its `MatchConfig` rather than the shared encoder.
     """
     limits = first.layout.limits.as_dict()
+    # Older checkpoints reserved too few relations for crowded games.
+    limits["relations"] = max(limits["relations"], managym.ObservationLimits().relations)
     for other in others:
         if mismatch := policy_input_mismatch(other, first, seat_mana=seat_mana):
             raise ValueError(f"players have different observation layouts ({mismatch})")

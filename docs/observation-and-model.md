@@ -910,18 +910,17 @@ scalar evaluation games and `manabot sim`, checkpoints must also agree on policy
 raises a `ValueError` naming the incompatible field. Fact, relation, effect,
 event and positive decision-memory row budgets may differ.
 
-A self-play run supplies the row budgets (an explicit lower `max_relations` is
-kept, and `Env` given a bare `ObservationSpace` encodes at that space's limits).
-Its checkpoint and teacher must match the run's `mana_payment` and `mana_floats`.
-A vector deal or scalar evaluation game takes the larger budget for each limit
-across its two seats, widens `relations` to at least the runtime default
-(`1024`), and applies mana settings per seat: a seat loaded from a checkpoint
-that recorded `max_relations=64` or `256` runs at `1024` relations (while a seat
-that recorded `2048` keeps `2048`), and `max_actions` stays as recorded.
-`manabot sim` follows the same row-budget rule (including the `1024`-relation
-floor) and requires both checkpoints to agree on mana settings.
-`ObservationConfig.from_checkpoint` keeps returning the limits recorded in the
-checkpoint so resume, fork, and stored-row readers see the producer's layout.
+A self-play run supplies the row budgets. Its checkpoint and teacher must match
+the run's `mana_payment` and `mana_floats`. A bare `ObservationSpace` passed to
+`Env` keeps its explicit limits, including a lower `max_relations`.
+
+Vector deals, scalar evaluation games and `manabot sim` take the largest row
+budget across seats, with a runtime minimum of 1024 for relations. For example,
+two seats with 64 and 256 relations play at 1024. Pair either with a 2048 seat
+and both play at 2048. Evaluation applies mana settings per seat, while
+`manabot sim` requires them to match. Resume, fork and stored-row readers
+still see the checkpoint's recorded limits.
+
 Checkpoint-guided search keeps its registered policy configuration for search
 decisions. Arena registrations bind the exact resolved shapes. Create a new
 registration when the evaluation layout changes (including when a narrower

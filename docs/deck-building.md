@@ -401,12 +401,9 @@ snapshot and validating Arena distributions against 17Lands live in
 
 ## Limited pool corpora
 
-The Torch-free `manabot.recipes.limited_pools` registry exposes fourteen frozen
-17Lands trophy pool corpora (`FDN`, `VOW`, `FRA`, `TLA`, `FIN`, `DFT`, `TMT`,
-`MSH`, `HOB`, `SPM`, `EOE`, `TDM`, `SOS`, and `ECL`), each with a fixed
-train/held-out split. `FIN`, `DFT`, `TMT`, `HOB`, `EOE`, `TDM`, `SOS`, and
-`ECL` hold out 100 drafts; the other six (`FDN`, `VOW`, `FRA`, `TLA`, `MSH`,
-and `SPM`) hold out a tenth. Restore a corpus from the repository root:
+The Torch-free `manabot.recipes.limited_pools` registry lists frozen 17Lands
+trophy pool corpora, each with a fixed train/held-out split. Restore a corpus
+from the repository root:
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch \
@@ -472,7 +469,7 @@ build remain available outside its main deck. Two drafts with identical lists
 remain two pools.
 
 Every corpus retains **all** trophy drafts, including drafts containing
-unauthored bonus-sheet cards (such as unauthored `MAR` cards in `SPM`).
+unauthored bonus-sheet cards such as `MAR` cards in `SPM`.
 `read_population_pools(pop, split)` returns the whole split in digest-verified
 corpus order with stable positions. `playable_population_pools(pop, split)`
 filters to pools with no `unsupported_pool_cards(pool)`; its positions shift
@@ -486,11 +483,11 @@ Each split ranks all drafts in the corpus by SHA256 of
 first `held_out_count`: 100 for `FIN`, `DFT`, `TMT`, `HOB`, `EOE`, `TDM`,
 `SOS`, `ECL`, and the earlier 1,000-draft TLA pilot at
 `experiments/data/mtg282/pools-v2/corpus.json`, and `len(trophies) // 10` for
-the other six (`FDN`, `VOW`, `FRA`, `TLA`, `MSH`, and `SPM`). Consumers load
-that saved split rather than re-splitting at runtime. Training draws from
-`"train"` pools; to evaluate a builder, play its deck against the human build of
-the **same held-out pool** with a fixed reference pilot, and evaluate pilot
-changes separately on fixed trophy lists.
+all other populations. Consumers load the saved split at runtime.
+
+Training draws from `"train"` pools. To evaluate a builder, play its deck
+against the human build of the **same held-out pool** with a fixed reference
+pilot. Evaluate pilot changes separately on fixed trophy lists.
 
 To play human builds in self-play, name each deck by its pool:
 
