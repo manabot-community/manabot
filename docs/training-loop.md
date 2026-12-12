@@ -671,19 +671,28 @@ the collector runs just the initial cohort.
 counters track truncated root and rollout action offers, and the base recipe's
 `GameErrorPolicy` handles game failures.
 
-### Loss, cross-fitting and hybrid interleaving
+### Loss, cross-fitting, unsearched anchors, and hybrid interleaving
 
 Before each generation's Adam steps, `update_search_target_iteration` derives
-the policy target at `target_beta` from the stored scores. It redistributes the
-searched actions' prior mass and preserves the other legal actions' probabilities.
-The policy loss combines masked cross-entropy, a log-partition penalty, and an
-optional reverse KL toward the action-type-uniform distribution.
+the policy target at `target_beta` and `target_alpha` (default `0.0`, pure
+mirror descent without the acting policy's uniform magnet) from the stored
+scores. It redistributes the searched actions' prior mass and preserves the
+other legal actions' probabilities. The policy loss combines masked
+cross-entropy, a log-partition penalty, and an optional reverse KL toward the
+action-type-uniform distribution (`tau`) on searched rows.
 
-For the critic, each half of the sampled worlds selects a policy and the other
-half scores it. This prevents the noise that favors an action from also raising
-its estimated value. The scalar critic fits a blend of that cross-fitted value
-and the terminal outcome, weighted by `outcome_blend`. The outcome reflects
-the search-mixed acting policy.
+Uncontested (`prior.max() >= 0.98` or fewer than two retained offers) and
+gate-skipped multi-action live decisions skip search rollouts but are
+subsampled from completed games into each ExIt batch up to
+`round(unsearched_anchor_ratio * len(targets))` (default `1.0`) as
+`AnchorTarget` rows with `policy_target = prior` and zero `tau` pull, keeping
+unsearched decisions such as land drops from drifting.
+
+For the critic, `outcome_blend` defaults to `1.0` (terminal completed-game
+outcomes on both searched and anchor rows) so shallow search estimates do not
+self-bootstrap critic drift; setting `outcome_blend < 1.0` blends in the
+split-half cross-fitted search value on searched rows. The outcome reflects the
+search-mixed acting policy.
 
 Label quality is evaluated by `held_out_q_gain` over disjoint `fit` and `judge`
 world blocks (`(search_policy(fit) - p_raw) @ judge.mean(0)`). Both policies

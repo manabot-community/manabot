@@ -48,6 +48,7 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.state.training_setup import admitted_setup
 from manabot.training.updates.search_target import (
+    AnchorTarget,
     SearchScores,
     SearchTargetLearning,
     cross_fitted_value,
@@ -1079,3 +1080,306 @@ def test_stop_during_search_keeps_previous_completed_save(
         )
         assert run.at("training_seconds") > saved.record.at["training_seconds"]
     load_policy(path)
+
+
+def test_distillation_defaults_to_pure_mirror_descent_without_entropy_drift() -> None:
+    defaults = SearchTargetLearning()
+    assert defaults.target_alpha == 0.0
+    assert defaults.outcome_blend == 1.0
+
+    prior = np.array([0.97, 0.01, 0.01, 0.01])
+    actions = [0, 1, 2, 3]
+    flat = distillation_policy(prior, actions, np.zeros(4), beta=0.1)
+    np.testing.assert_allclose(flat, prior, atol=1e-12)
+
+    q = np.array([0.01, 0.0, 0.0, 0.0])
+    pure = prior.copy()
+    softened = prior.copy()
+    for _ in range(100):
+        pure = distillation_policy(pure, actions, q, beta=0.1)
+        softened = distillation_policy(softened, actions, q, alpha=0.02, beta=0.1)
+    assert pure[0] > 0.99
+    assert softened[0] < 0.40
+
+
+def test_outcome_blend_one_trains_critic_purely_on_terminal_outcomes() -> None:
+    ex = with_scene(settings())
+    base = ex.self_play
+    with device_settings(base):
+        learner, _ = create(base, seed=17)
+        collection = exit_loop.collect_search_targets(
+            ex, learner, np.random.default_rng(79101), seed=4, check=lambda: None
+        )
+        targets = collection.targets
+        assert targets
+        shifted = [
+            exit_loop.replace(target, values=target.values + 0.5) for target in targets
+        ]
+        initial = deepcopy(learner.agent.state_dict())
+
+        def run_once(rows, blend: float):
+            learner.agent.load_state_dict(initial)
+            learner.optimizer.state.clear()
+            metrics = update_search_target_iteration(
+                learner,
+                rows,
+                SearchTargetLearning(epochs=1, outcome_blend=blend),
+                np.random.default_rng(5),
+                learning_rate=5e-5,
+                max_grad_norm=0.267,
+                minibatch_rows=4,
+                layout=None,
+            )
+            critic_grads = {
+                name: param.grad.clone()
+                for name, param in learner.agent.named_parameters()
+                if param.grad is not None and name.startswith("value")
+            }
+            return metrics, critic_grads
+
+        m_orig, g_orig = run_once(targets, 1.0)
+        m_shift, g_shift = run_once(shifted, 1.0)
+        assert m_orig["value_mse"] == pytest.approx(m_shift["value_mse"], rel=1e-6)
+        assert m_orig["loss"] == pytest.approx(m_shift["loss"], rel=1e-6)
+        torch.testing.assert_close(g_orig, g_shift, rtol=1e-6, atol=1e-7)
+
+        m_blend_orig, _ = run_once(targets, 0.5)
+        m_blend_shift, _ = run_once(shifted, 0.5)
+        assert abs(m_blend_orig["value_mse"] - m_blend_shift["value_mse"]) > 1e-3
+
+
+def test_unsearched_anchors_capture_high_confidence_and_gate_skipped_without_tau_drift() -> (
+    None
+):
+    prior = np.array([0.995, 0.005], dtype=np.float32)
+    logits = torch.tensor(np.log(prior)[None, :], requires_grad=True)
+    valid = torch.ones((1, 2), dtype=torch.bool)
+    policy_target = torch.from_numpy(prior[None, :])
+    reference = torch.full((1, 2), 0.5, dtype=torch.float32)
+    learning = SearchTargetLearning(logit_z_loss=0.0, tau=0.5)
+
+    # Anchor row (`tau_mask=False`) has zero policy gradient at logits == log(prior).
+    loss, _, _ = search_target_loss(
+        logits,
+        torch.zeros(1),
+        valid,
+        policy_target,
+        None,
+        reference,
+        learning,
+        tau_mask=torch.tensor([False]),
+    )
+    loss.backward()
+    assert logits.grad is not None
+    torch.testing.assert_close(
+        logits.grad, torch.zeros_like(logits.grad), atol=1e-6, rtol=0
+    )
+
+    # Searched row (`tau_mask=True`) still receives the tau pull toward uniform.
+    logits.grad.zero_()
+    loss_searched, _, _ = search_target_loss(
+        logits,
+        torch.zeros(1),
+        valid,
+        policy_target,
+        None,
+        reference,
+        learning,
+        tau_mask=torch.tensor([True]),
+    )
+    loss_searched.backward()
+    assert logits.grad[0, 0] > 0.01 and logits.grad[0, 1] < -0.01
+
+    # Selection captures uncontested (>=0.98) and gate-skipped multi-action states,
+    # excludes 1-action forced states, and respects unsearched_anchor_ratio=0.
+    teacher = exit_loop.SearchTeacher(
+        worlds=2, depth=2, turn_horizon=1, gate="no_mana_payment"
+    )
+    ex = settings().model_copy(update={"teacher": teacher})
+    base = ex.self_play
+    deck = {"Mountain": 16, "Forest": 16, "Gray Ogre": 16}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(name, deck) for name in ("a", "b")], decklists="closed"
+    )
+    engine = managym.Env(seed=42)
+    engine.reset(setup)
+    opening = engine.snapshot()
+    engine.step(0)
+    engine.step(0)
+    viewer = engine.current_agent_index()
+    assert viewer is not None
+    engine.scenario_clear_hand(viewer)
+    engine.scenario_force_card_in_hand(viewer, "Gray Ogre")
+    for land in ("Mountain", "Mountain", "Forest", "Forest"):
+        engine.scenario_force_battlefield(viewer, land)
+    ready = engine.scenario_refresh()
+    cast = next(
+        i
+        for i, action in enumerate(ready.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    )
+    engine.step(cast)
+    payment = engine.snapshot()
+
+    space = ObservationSpace(base.v11_observation)
+    vector = managym.VectorEnv(2, threads=1)
+    vector.set_observation_layout(
+        {
+            "rewards": np.zeros(2),
+            "terminated": np.zeros(2, dtype=np.uint8),
+            "truncated": np.zeros(2, dtype=np.uint8),
+        },
+        space.layout,
+        base.v11_observation.action_overflow,
+    )
+    vector.reset_all_into_buffers(setup)
+    vector.load_slots_into_buffers(
+        [
+            managym.SlotLoad.snapshot(0, payment),
+            managym.SlotLoad.snapshot(1, opening),
+        ]
+    )
+
+    def sharp_slot1(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+        out = np.zeros((batch.batch_size, batch.layout.limits.actions))
+        # Slot 1 gets >=0.99 prior on action 0; slot 0 stays uniform (gate-skipped mana).
+        out[1, 0] = 6.0
+        return out, np.zeros(batch.batch_size)
+
+    selected = exit_loop.select_search_roots(
+        ex,
+        vector,
+        [True, True],
+        space,
+        sharp_slot1,
+        np.random.default_rng(7),
+        Profiler(),
+    )
+    assert selected.roots == []
+    assert {anchor.slot for anchor in selected.anchors} == {0, 1}
+    assert selected.gate_skipped == 1
+
+    disabled = exit_loop.select_search_roots(
+        ex.model_copy(update={"unsearched_anchor_ratio": 0.0}),
+        vector,
+        [True, True],
+        space,
+        sharp_slot1,
+        np.random.default_rng(7),
+        Profiler(),
+    )
+    assert disabled.anchors == []
+
+
+def test_scene_anchors_match_chunk_accumulation_and_subsample_in_step(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ex = with_scene(settings()).model_copy(
+        update={
+            "teacher": exit_loop.SearchTeacher(
+                rollouts=4, depth=2, alpha=0.02, beta=0.05
+            ),
+            "target_learning": SearchTargetLearning(
+                epochs=1, target_alpha=0.0, outcome_blend=1.0, tau=0.02
+            ),
+            "unsearched_anchor_ratio": 0.5,
+        }
+    )
+    base = ex.self_play
+    with device_settings(base):
+        learner, _ = create(base, seed=17)
+        assert isinstance(learner.agent, ScenePolicy)
+        collection = exit_loop.collect_search_targets(
+            ex, learner, np.random.default_rng(79101), seed=4, check=lambda: None
+        )
+        targets = collection.targets
+        assert targets
+        # Build explicit Scene AnchorTargets so chunk accumulation tests mixed batches.
+        anchors = [
+            AnchorTarget(
+                prior=target.prior,
+                observation=target.observation,
+                viewer=target.viewer,
+                played_action=target.played_action,
+                decision_index=target.decision_index,
+                outcome=target.outcome,
+            )
+            for target in targets[:3]
+        ]
+        initial = deepcopy(learner.agent.state_dict())
+
+        def run_mixed(exec_nodes: int):
+            learner.agent.load_state_dict(initial)
+            learner.optimizer.state.clear()
+            learner.execution_nodes = exec_nodes
+            metrics = update_search_target_iteration(
+                learner,
+                targets,
+                ex.target_learning,
+                np.random.default_rng(9),
+                anchors=anchors,
+                learning_rate=5e-5,
+                max_grad_norm=0.267,
+                minibatch_rows=4,
+                layout=None,
+            )
+            grads = {
+                name: param.grad.clone()
+                for name, param in learner.agent.named_parameters()
+                if param.grad is not None
+            }
+            return metrics, grads
+
+        whole, whole_grads = run_mixed(32_768)
+        split, split_grads = run_mixed(1)
+        assert whole["optimizer_exposures"] == len(targets) + len(anchors)
+        for name in ("loss", "policy_ce", "value_mse"):
+            assert split[name] == pytest.approx(whole[name], rel=1e-5)
+        torch.testing.assert_close(split_grads, whole_grads, rtol=1e-3, atol=1e-5)
+
+        # Verify search_exit_step passes target_alpha=0.0 (not teacher.alpha=0.02)
+        # and caps anchors at round(unsearched_anchor_ratio * len(targets)).
+        seen_alpha: list[float] = []
+        orig_quality = exit_loop.search_target_quality
+
+        def spy_quality(*args, **kwargs):
+            seen_alpha.append(kwargs["alpha"])
+            return orig_quality(*args, **kwargs)
+
+        orig_collect = exit_loop.collect_search_targets
+
+        def with_many_anchors(*args, **kwargs):
+            col = orig_collect(*args, **kwargs)
+            extra = [
+                AnchorTarget(
+                    prior=t.prior,
+                    observation=t.observation,
+                    viewer=t.viewer,
+                    played_action=t.played_action,
+                    decision_index=t.decision_index,
+                    outcome=t.outcome,
+                )
+                for t in col.targets
+            ] * 2
+            return exit_loop.replace(col, anchors=extra)
+
+        monkeypatch.setattr(exit_loop, "search_target_quality", spy_quality)
+        monkeypatch.setattr(exit_loop, "collect_search_targets", with_many_anchors)
+        learner.agent.load_state_dict(initial)
+        learner.optimizer.state.clear()
+        learner.execution_nodes = 32_768
+        counts = Counts()
+        row, _ = exit_loop.search_exit_step(
+            ex,
+            learner,
+            None,
+            counts,
+            np.random.default_rng(11),
+            seed=4,
+            check=lambda: None,
+            game_errors=GameErrorState(),
+        )
+        assert seen_alpha == [0.0]
+        assert row["exit/anchors"] == round(0.5 * row["exit/roots"])
+        assert row["exit/anchor_candidates"] == 2 * row["exit/roots"]
+        assert counts.learner_transitions == row["exit/roots"] + row["exit/anchors"]

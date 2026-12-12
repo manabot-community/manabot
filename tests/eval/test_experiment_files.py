@@ -61,6 +61,7 @@ from experiments import (
     opponent_memory,
     seat_comparison,
     small_exit,
+    small_exit_v2,
     tla_aligned_bf16,
     tla_compile,
     tla_fdn_epoch_bracket,
@@ -263,6 +264,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     ),
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
     (small_exit, (), {"anchor-u400": 2}),
+    (small_exit_v2, (), {"throughput-probe-colab-g4": 1}),
 ]
 
 
@@ -327,6 +329,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "search_world_sampling",
         "seat_comparison",
         "small_exit",
+        "small_exit_v2",
         "state_reinjection",
         "tla_aligned_bf16",
         "tla_compile",
@@ -2412,3 +2415,85 @@ def test_declared_eval_callbacks_and_seatings_are_canonical(tmp_path: Path) -> N
                         )
                     else:
                         assert json.loads(json.dumps(seating.config)) == seating.config
+
+
+def test_small_exit_v2_declares_fixed_exit_only_and_reuses_saved_controls() -> None:
+    file = EXPERIMENTS / "small_exit_v2.py"
+    (probe,) = read_training_jobs(file, ("--stage", "probe"))
+    assert probe.job.name == "throughput-probe-colab-g4"
+    assert probe.seed == small_exit_v2.PROBE_SEED
+    assert probe.job.max_hours == small_exit_v2.COLAB_LEASE_HOURS
+    assert probe.job.max_usd == small_exit_v2.PROBE_MAX_USD
+
+    train_jobs = read_training_jobs(file, ("--stage", "train"))
+    assert {req.job.name for req in train_jobs} == {
+        f"s{seed}-u400-{arm}"
+        for seed in small_exit_v2.SEEDS
+        for arm in ("exit-pure", "exit-hybrid")
+    }
+    assert all(
+        "pure-rl" not in req.job.name and "anchor" not in req.job.name
+        for req in train_jobs
+    )
+    for req in train_jobs:
+        assert req.job.max_hours == small_exit_v2.COLAB_LEASE_HOURS
+        assert req.job.max_attempts == small_exit_v2.COLAB_MAX_ATTEMPTS
+        cfg = small_exit_v2.Config.model_validate_json(req.job.config)
+        assert cfg.target_alpha == 0.0
+        assert cfg.outcome_blend == 1.0
+        assert cfg.unsearched_anchor_ratio == 1.0
+
+    # Simulate ended ExIt runs across 1h..6h and verify eval_jobs seats saved pure-rl
+    # controls with empty `at={}` so Etude keeps them unplaced.
+    runs = []
+    for seed in small_exit_v2.SEEDS:
+        for arm in small_exit_v2.ARMS:
+            job_name = f"s{seed}-u400-{arm}"
+            run_name = f"{job_name}@{seed}"
+            runs.append(
+                TrainingRunSummary(
+                    name=run_name,
+                    line=run_name,
+                    experiment="small_exit_v2",
+                    launch=job_name,
+                    job=job_name,
+                    seed=seed,
+                    state="finished",
+                    checkpoints=Checkpoints(
+                        CheckpointRecord(
+                            run=run_name,
+                            line=run_name,
+                            experiment="small_exit_v2",
+                            ordinal=hour,
+                            file=f"out/policies/{hour * 10:08d}-raw.safetensors",
+                            artifact=ArtifactRef(
+                                uri=f"r2://manabot/jobs/small_exit_v2/{run_name}/{hour}.safetensors",
+                                sha256="2" * 64,
+                                size_bytes=123,
+                            ),
+                            at={
+                                "updates": float(hour * 10),
+                                "training_seconds": float(
+                                    hour * small_exit_v2.HOUR + 5
+                                ),
+                            },
+                        )
+                        for hour in range(1, small_exit_v2.ACTIVE_HOURS + 1)
+                    ),
+                )
+            )
+    state = ExperimentState(experiment="small_exit_v2", runs=tuple(runs))
+    evals = small_exit_v2.eval_jobs(state)
+    # Per seed: 1h..5h (5 shards) + 6h native + 6h h2h (2 shards) = 7 shards x 2 seeds = 14.
+    assert len(evals) == 14
+    pure_rl_refs = [
+        player.checkpoint
+        for job in evals
+        for seat in job.tournament.seatings
+        for player in seat.players
+        if isinstance(player, CheckpointPlayer) and player.name == "pure-rl"
+    ]
+    assert pure_rl_refs
+    assert all(
+        ref.policy.experiment == "small_exit" and ref.at == {} for ref in pure_rl_refs
+    )
