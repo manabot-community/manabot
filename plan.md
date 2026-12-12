@@ -362,3 +362,7 @@ Every WotC ruling from Scryfall bulk rulings is accounted for below (exact hashe
 
 ## Pass 6 (Sen Triplets rulings closed)
 Slice 1 done: all 9 arb rulings classified (`rulings_census.py --set arb` clean), new witness `sen_triplets_does_not_open_hand_activations_or_extra_land_drops`. Next: Slice 2 — Riku of Many Paths (`otj`) + `token.bird_1_1_u_flying` (`mpr` #4). Deferred: action.rs label for opponent-hand plays, Python checks, full suites.
+
+## Progress: Slice 3 (Fear/Landwalk/hand-reveal; Shizo, Thada Adel, Talon Gates) — DONE
+Committed (last: "Ledger Shizo, Thada Adel and Talon Gates rulings"). chk:: (20), wwk::thada (3), m3c (5), catalog (56) and conformance text/keyword check pass; Fear/Islandwalk conformance checks added; extension rebuilt; printings and Scryfall fixtures refreshed; rulings census 0 missing for chk/wwk/m3c.
+Findings: `Keywords` pydantic/pyi fields are macro-generated, so `fear` reaches text_observation with no edit (Landwalk renders via rules text). Python pytest not installed in `.venv` (`--no-sync`); run Python checks via `uv run python -m pytest` at the final handoff. Targeted-ability JSON needs `min`/`max` on the `TargetClause` requirement or the clause is skipped. Next: Slice 4 (Bristly Bill `PutCountersFrom.kind`), 5a/5b (18 composing cards), 6 (trk.json, handoff, 17Lands recheck); deferred: action.rs label for plays from opponent hand, Ertai edge tests.
