@@ -414,3 +414,31 @@ fn drivnod_doubles_creature_death_triggers() {
     assert_eq!(s.life(1), 18, "Bastion of Remembrance drains twice");
     assert_eq!(s.life(0), 22);
 }
+
+/// 2023-02-04: with two Drivnods, a creature dying triggers abilities three
+/// times, not four; the legend-rule death of one Drivnod is such a death.
+#[test]
+fn drivnod_two_copies_trigger_three_times_including_legend_rule_death() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Bastion of Remembrance"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    let mut saw_legend_rule = false;
+    for _ in 0..10 {
+        match s.action_space().kind {
+            ActionSpaceKind::LegendRule => {
+                saw_legend_rule = true;
+                s.step_action(0);
+            }
+            _ if saw_legend_rule => break,
+            _ => s.pass_priority(),
+        }
+    }
+    assert!(saw_legend_rule);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17, "Bastion triggers three times, not four");
+    assert_eq!(s.life(0), 23);
+}

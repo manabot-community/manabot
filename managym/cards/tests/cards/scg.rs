@@ -293,6 +293,28 @@ fn decree_of_pain_cycling_gives_everything_minus_two() {
     let _ = ogre;
 }
 
+/// Decree of Pain [2022-12-08]: the cycling trigger goes on the stack above the
+/// cycling ability, so it resolves before you draw.
+#[test]
+fn decree_of_pain_cycling_trigger_resolves_before_the_draw() {
+    use managym::state::zone::ZoneType;
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{activate_card, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Decree of Pain", "Gray Ogre", "Giant Growth"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let decree = move_to_hand(&mut s, "Decree of Pain");
+    s.set_player_mana_pool(0, "3BB");
+    activate_card(&mut s, decree, 0);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "no draw yet");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "then the cycling draw");
+}
+
 /// Decree of Pain [2022-12-08]: indestructible creatures survive "can't be
 /// regenerated" destruction and are not counted for the draw.
 #[test]
