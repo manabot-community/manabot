@@ -1530,7 +1530,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
     let source = layer_fixture(&mut s, "Gray Ogre", definition);
     let before = s.game().characteristics(ogre);
     assert_eq!(before.pt(), (2, 2));
-    crate::support::play::activate(&mut s, source, 0);
+    crate::support::play::tap_for_mana(&mut s, source);
     crate::support::play::settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
     assert_eq!(before.pt(), (2, 2));
