@@ -72,8 +72,9 @@ describe('what is committed to the pending cost', () => {
   const pay = retained.map(({ frame }) => frame)
     .find(frame => frame.projection.decision_context && frame.projection.agent.battlefield.length >= 2)!;
   const [ogre, other] = pay.projection.agent.battlefield;
+  const object = { entity_id: 0, subject: { kind: 'object' as const, id: { entity: ogre.id, incarnation: 0 } }, display_id: ogre.id, label: ogre.name ?? '' };
   const paying: ExperienceFrame = { ...pay, projection: { ...pay.projection, decision_context: { ...pay.projection.decision_context!, paid: [
-    { phrase: `sacrificed ${ogre.name}`, object: { entity_id: 0, subject: { kind: 'object', id: { entity: ogre.id, incarnation: 0 } }, display_id: ogre.id, label: ogre.name ?? '' } },
+    { phrase: `sacrificed ${ogre.name}`, object },
     { phrase: 'exiled Opt to delve' },
   ] } } };
 
@@ -88,7 +89,6 @@ describe('what is committed to the pending cost', () => {
 
   it('joins every reserved counter on the same permanent in receipt order', () => {
     const context = paying.projection.decision_context!;
-    const object = context.paid[0].object;
     const phrases = ['charge counter removed when the payment completes', 'shield counter removed when the payment completes'];
     const frame: ExperienceFrame = {
       ...paying,
