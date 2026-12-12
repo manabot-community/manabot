@@ -1,5 +1,44 @@
 [
   {
+    "key": "c15.arachnogenesis",
+    "scryfall_id": "7967cb69-1868-45c0-92d1-39dabe30f2a2",
+    "name": "Arachnogenesis",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CreateToken",
+        "token": "token.spider_1_2_g_reach",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {"zones": ["Battlefield"], "attacking_you": true, "card_type": "Creature"}
+          }
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "EachPlayer"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {
+              "Matching": {
+                "predicate": {"none_of": [{"subtype": "Spider"}], "card_type": "Creature"}
+              }
+            },
+            "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+            "kind": "Combat",
+            "transform": "PreventAll"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Create X 1/2 green Spider creature tokens with reach, where X is the number of creatures attacking you. Prevent all combat damage that would be dealt this turn by non-Spider creatures."
+  },
+  {
     "key": "c15.command_beacon",
     "scryfall_id": "166fa02f-e456-48ca-8ac3-d217afceff4d",
     "notes": [

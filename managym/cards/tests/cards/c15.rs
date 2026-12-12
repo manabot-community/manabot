@@ -261,3 +261,51 @@ fn mizzixs_mastery_copies_may_be_cast_in_either_order() {
         "Lightning Bolt and Shock both resolved"
     );
 }
+
+/// Arachnogenesis counts only creatures attacking you, not ones attacking
+/// your planeswalker (CR 508.1b), and prevents combat damage from non-Spider
+/// creatures on both sides.
+#[test]
+fn arachnogenesis_counts_attackers_of_you_and_prevents_non_spider_combat_damage() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, put_onto_battlefield,
+            set_counters,
+        },
+        inspect::counters_of,
+        play::{cast_owned, choose, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+    use managym::state::{game_object::AttackTarget, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Arachnogenesis", "Vivien Reid", "Gray Ogre"]);
+    let vivien = put_onto_battlefield(&mut s, 0, "Vivien Reid");
+    set_counters(&mut s, vivien, CounterKind::Loyalty, 5);
+    let vivien_object = s.game().permanent_object(vivien).unwrap();
+    let ogre_at_you = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_at_vivien = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre_at_you);
+    clear_summoning_sickness(&mut s, ogre_at_vivien);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        choose(&mut s, |a| match a {
+            Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. } => {
+                *permanent == ogre_at_vivien && *obj == vivien_object
+            }
+            Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Player(_)), .. } => {
+                *permanent == ogre_at_you
+            }
+            _ => false,
+        });
+    }
+    // The attacker passes priority first; the defender then casts.
+    s.pass_priority();
+    s.set_player_mana_pool(0, "CCG");
+    cast_owned(&mut s, "Arachnogenesis");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Spider Token").len(), 1);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.assert_life(0, 20);
+    assert_eq!(counters_of(&s, vivien, CounterKind::Loyalty), 5);
+}

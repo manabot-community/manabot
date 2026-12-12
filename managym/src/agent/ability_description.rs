@@ -1624,6 +1624,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         token,
         with_counter,
         attacking,
+        attacking_you,
         tapped,
         entered_this_turn,
         from_battlefield_this_turn,
@@ -1878,7 +1879,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if *warped {
         terms.insert(0, "warped".into());
     }
-    if *attacking {
+    if *attacking_you {
+        terms.insert(0, "attacking you".into());
+    } else if *attacking {
         terms.insert(0, "attacking".into());
     }
     if *attacking_alone {
