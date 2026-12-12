@@ -111,6 +111,19 @@ class LearnerDecisionSchedule(Strict):
         return 1 + progress * (self.reference_steps - 1)
 
 
+DecayKind = Literal["linear", "cosine"]
+
+
+def _decay_factor(kind: DecayKind, elapsed: int, length: int) -> float:
+    """Fraction remaining since decay began, exactly zero after the horizon."""
+    if elapsed >= length:
+        return 0.0
+    progress = elapsed / length
+    if kind == "cosine":
+        return 0.5 * (1 + math.cos(math.pi * progress))
+    return 1 - progress
+
+
 class Kickstart(Strict):
     """Decaying teacher distillation toward a frozen published checkpoint.
 
@@ -124,7 +137,7 @@ class Kickstart(Strict):
 
     policy_weight: float = Field(default=0.0, ge=0)
     value_weight: float = Field(default=0.0, ge=0)
-    schedule: Literal["linear", "cosine"] = "linear"
+    schedule: DecayKind = "linear"
     fade_transitions: int | None = Field(default=None, ge=1, strict=True)
     # compatibility: remove in 0.4.0 (decision-indexed-schedules)
     fade_updates: int | None = Field(default=None, ge=1, strict=True)
@@ -143,15 +156,9 @@ class Kickstart(Strict):
             raise ValueError("kickstart iteration must be positive")
         if self.fade_transitions is not None:
             completed = completed_transitions(learner_transitions)
-            progress = min(1.0, completed / self.fade_transitions)
-        else:
-            assert self.fade_updates is not None
-            progress = min(1.0, (iteration - 1) / self.fade_updates)
-        if progress >= 1.0:
-            return 0.0
-        if self.schedule == "cosine":
-            return 0.5 * (1.0 + math.cos(math.pi * progress))
-        return 1.0 - progress
+            return _decay_factor(self.schedule, completed, self.fade_transitions)
+        assert self.fade_updates is not None
+        return _decay_factor(self.schedule, iteration - 1, self.fade_updates)
 
     def weights(
         self, iteration: int, *, learner_transitions: int | None = None
@@ -171,7 +178,7 @@ class WsdSchedule(Strict):
 
     peak_lr: float = Field(gt=0, allow_inf_nan=False)
     final_lr: float = Field(ge=0, allow_inf_nan=False)
-    decay_kind: Literal["cosine", "linear"] = "cosine"
+    decay_kind: DecayKind = "cosine"
     decay_start_transitions: int | None = Field(default=None, ge=0, strict=True)
     decay_transitions: int | None = Field(default=None, ge=1, strict=True)
     # compatibility: remove in 0.4.0 (decision-indexed-schedules)
@@ -211,14 +218,7 @@ class WsdSchedule(Strict):
             return self.peak_lr
         if elapsed <= 0:
             return self.peak_lr
-        if elapsed >= length:
-            return self.final_lr
-        progress = elapsed / length
-        remaining = (
-            0.5 * (1 + math.cos(math.pi * progress))
-            if self.decay_kind == "cosine"
-            else 1 - progress
-        )
+        remaining = _decay_factor(self.decay_kind, elapsed, length)
         return self.final_lr + (self.peak_lr - self.final_lr) * remaining
 
 
@@ -326,12 +326,10 @@ class DampedPolicyLearning(Strict):
             raise ValueError("Damped policy iteration must be positive")
         if self.decision_schedule is not None:
             position = self.decision_schedule.at(learner_transitions)
+        elif self.iteration_schedule is not None:
+            position = self.iteration_schedule.at(iteration)
         else:
-            position = (
-                self.iteration_schedule.at(iteration)
-                if self.iteration_schedule is not None
-                else iteration
-            )
+            position = iteration
         if self.wsd_schedule is not None:
             rate = self.wsd_schedule.at(
                 iteration, learner_transitions=learner_transitions

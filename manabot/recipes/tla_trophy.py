@@ -25,7 +25,7 @@ from manabot.infra.config import (
     validate_training_head_width,
     validate_training_model,
 )
-from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
+from manabot.recipes.builders import SelfPlayRecipe
 from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.scene.config import SceneConfig
@@ -34,6 +34,7 @@ from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     BatchClosure,
     DampedPolicyLearning,
+    DecayKind,
     IterationSchedule,
     Kickstart,
     LearnerDecisionSchedule,
@@ -86,7 +87,7 @@ def kickstart(
     fade_transitions: int | None = None,
     policy_weight: float = 0.2,
     value_weight: float = 0.0,
-    schedule: Literal["linear", "cosine"] = "linear",
+    schedule: DecayKind = "linear",
 ) -> Kickstart:
     """Fade teacher supervision over `fade_transitions` completed learner decisions."""
     return Kickstart(
@@ -149,6 +150,17 @@ def settings(
     """The standing run; `scene=None` is the recorded v11 recipe."""
     if schedule_steps is not None and schedule_transitions is not None:
         raise ValueError("choose schedule_transitions or schedule_steps")
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    if scene is None and schedule_steps is None and schedule_transitions is None:
+        schedule_steps = LARGE.updates
+    decision_schedule = iteration_schedule = None
+    if schedule_steps is not None:
+        iteration_schedule = IterationSchedule(steps=schedule_steps)
+    else:
+        if schedule_transitions is None:
+            schedule_transitions = DEFAULT_SCHEDULE_TRANSITIONS
+        decision_schedule = LearnerDecisionSchedule(transitions=schedule_transitions)
+
     if deck_source is None:
         pools = playable("train")
         deck_source = UniformDecks(
@@ -183,23 +195,9 @@ def settings(
         )
         checkpoint_weights = "raw"
         batch_closure = "complete-games"
-        if schedule_transitions is None and schedule_steps is None:
-            schedule_steps = LARGE.updates
     else:
         validate_training_head_width(scene.width, scene.heads)
         decisions = DecisionSettings(max_actions=64, action_overflow="first-legal")
-    decision_schedule = iteration_schedule = None
-    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
-    if schedule_steps is not None:
-        iteration_schedule = IterationSchedule(
-            steps=schedule_steps, reference_steps=REFERENCE_UPDATES
-        )
-    else:
-        if schedule_transitions is None:
-            schedule_transitions = DEFAULT_SCHEDULE_TRANSITIONS
-        decision_schedule = LearnerDecisionSchedule(
-            transitions=schedule_transitions, reference_steps=REFERENCE_UPDATES
-        )
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         decision_schedule=decision_schedule,

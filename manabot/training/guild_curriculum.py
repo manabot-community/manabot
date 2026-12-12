@@ -3,6 +3,7 @@
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import product
 from typing import Literal
 import warnings
 
@@ -153,36 +154,32 @@ def build_2x2_curriculum(
         depth = _DEPTHS[guild_stage if guild_ramp else -1]
         return {(population, depth): fraction / len(active) for population in active}
 
+    def joint_target(stage: int, alpha: float) -> dict[GroupKey, float]:
+        # Blending the joint endpoints directly would correlate the two ramps.
+        ramp = ((stage - 1, 1 - alpha), (stage, alpha))
+        weights: Counter[GroupKey] = Counter()
+        for (set_stage, set_share), (guild_stage, guild_share) in product(
+            ramp, repeat=2
+        ):
+            weights.update(target(set_stage, guild_stage, set_share * guild_share))
+        return dict(weights)
+
+    steps = min(_KNOTS, window)
+    knots = [i * window // steps for i in range(1, steps)]
     entries: list[tuple[str, int | None, int, dict[GroupKey, float]]] = []
     first_stage = 0 if set_ramp or guild_ramp else 3
     for stage in range(first_stage, 4):
         name = "joint" if stage == 3 else f"s{stage + 1}"
         length = None if stage == 3 else edges[stage + 1] - edges[stage]
         blend = window if stage > first_stage or updates is not None else 0
-        if stage and set_ramp and guild_ramp and window:
-            # Interpolate between products of the two independent ramps. Use
-            # actual knot positions when the window divides unevenly.
-            steps = min(_KNOTS, window)
+        if stage and arm == "expand-piecewise":
             previous = 0
-            for step in range(1, steps):
-                elapsed = step * window // steps
-                alpha = elapsed / window
-                ramp = ((stage - 1, 1 - alpha), (stage, alpha))
-                blended: Counter[GroupKey] = Counter()
-                for set_stage, set_weight in ramp:
-                    for guild_stage, guild_weight in ramp:
-                        blended.update(
-                            target(set_stage, guild_stage, set_weight * guild_weight)
-                        )
+            for step, elapsed in enumerate(knots, start=1):
                 span = elapsed - previous
-                entries.append(
-                    (
-                        f"{name}-blend-{step}",
-                        span,
-                        span if transitions is not None else 0,
-                        dict(blended),
-                    )
-                )
+                # Use actual positions when the intervals divide unevenly.
+                weights = joint_target(stage, elapsed / window)
+                ramp = span if transitions is not None else 0
+                entries.append((f"{name}-blend-{step}", span, ramp, weights))
                 previous = elapsed
             if length is not None:
                 length -= previous

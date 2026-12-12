@@ -441,13 +441,22 @@ Each probed update writes these scalar keys:
 
 Cohorts are `old` and `new` when `DeckSchedule` is active (omitting whichever
 cohort is empty in the current stage) and `all` when no `DeckSchedule` is set.
-Opponents are `stage_start` (for decision-indexed `DeckSchedule`, the earliest
-`out/policies/NNNNNNNN-{raw,ema}.safetensors` milestone with
-`update <= counts.updates` whose recorded `learner_transitions >= stage_start_transitions`;
-for update-indexed schedules or unscheduled runs, the earliest milestone with
-`stage_start_update - 1 <= update <= counts.updates`; written at stage start
-without `run.checkpoint`, or at the current update if enabled mid-stage) and
-`heuristic` (Rust `heuristic:{max_actions}`; each table row carries its `heuristic_version`).
+
+The probe scores two opponents. The Rust `heuristic` uses `max_actions` and
+each row records its `heuristic_version`. The `stage_start` opponent uses the
+earliest available milestone in `out/policies/` for the configured
+`checkpoint_weights`. The loop picks the stage **before** collection and
+ignores milestones beyond the current update.
+
+- For decision schedules, the milestone must record
+  `learner_transitions >= stage_start_transitions`. A batch that crosses a
+  boundary supplies the baseline for the next stage.
+- For legacy schedules, the milestone must be at or after
+  `stage_start_update - 1`. Unscheduled runs start at milestone 0.
+
+If no eligible milestone exists, the loop saves the current weights without
+calling `run.checkpoint`. When enabled mid-stage, legacy probes take that
+snapshot on the first probed update.
 
 Each `(stage, cohort)` draws `progress_probe_deals` (default 64) deterministic
 paired deals stratified round-robin across the cohort's deck groups, drawing

@@ -13,7 +13,12 @@ from typing import Annotated, Literal
 import warnings
 
 import numpy as np
-from pydantic import Field, model_validator
+from pydantic import (
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from manabot.infra.identity import StrictModel
 from manabot.training.learning import UPDATE_SCHEDULE_REMOVAL, completed_transitions
@@ -22,24 +27,27 @@ from manabot.training.learning import UPDATE_SCHEDULE_REMOVAL, completed_transit
 class DeckStage(StrictModel):
     name: str = Field(min_length=1)
     weights: tuple[Annotated[float, Field(ge=0, allow_inf_nan=False)], ...]
-    transitions: Annotated[int, Field(ge=1, strict=True)] | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    blend_transitions: Annotated[int, Field(ge=0, strict=True)] | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    transitions: int | None = Field(default=None, ge=1, strict=True)
+    blend_transitions: int | None = Field(default=None, ge=0, strict=True)
     # compatibility: remove in 0.4.0 (decision-indexed-schedules)
-    updates: Annotated[int, Field(ge=1, strict=True)] | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    blend_updates: Annotated[int, Field(ge=0, strict=True)] | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    updates: int | None = Field(default=None, ge=1, strict=True)
+    blend_updates: int | None = Field(default=None, ge=0, strict=True)
+
+    @model_serializer(mode="wrap")
+    def serialize_stage(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        # Field presence selects the clock, including updates=null in historical saves.
+        data = handler(self)
+        return {
+            key: value
+            for key, value in data.items()
+            if value is not None or (key == "updates" and self.clock == "updates")
+        }
 
     @model_validator(mode="before")
     @classmethod
     def legacy_stage(cls, data: object) -> object:
-        # An explicit updates=None is the open-ended stage in historical saves.
         if isinstance(data, Mapping) and ("updates" in data or "blend_updates" in data):
             if "transitions" in data or "blend_transitions" in data:
                 raise ValueError("cannot mix deck stage clocks")
@@ -54,20 +62,19 @@ class DeckStage(StrictModel):
 
     @property
     def length(self) -> int | None:
-        return self.transitions if self.clock == "learner_transitions" else self.updates
+        return self.transitions or self.updates
+
+    @property
+    def blend(self) -> int:
+        return self.blend_transitions or self.blend_updates or 0
 
     @model_validator(mode="after")
     def valid_stage(self) -> DeckStage:
         total = sum(self.weights)
         if not isfinite(total) or total <= 0:
             raise ValueError("stage weights must have a finite positive sum")
-        if (
-            self.transitions is not None
-            and (self.blend_transitions or 0) > self.transitions
-        ):
-            raise ValueError("blend_transitions cannot exceed the stage length")
-        if self.updates is not None and (self.blend_updates or 0) > self.updates:
-            raise ValueError("blend_updates cannot exceed the stage length")
+        if self.length is not None and self.blend > self.length:
+            raise ValueError("blend cannot exceed the stage length")
         return self
 
 
@@ -202,11 +209,10 @@ def active_group_weights(
     index, elapsed = _stage_at(schedule, update, learner_transitions)
     stage = schedule.stages[index]
     target = _normalized(stage.weights)
-    blend = stage.blend_transitions or 0
+    blend = stage.blend
     if stage.blend_updates is not None:
         # Historical blends take their first step on the stage's first update.
         elapsed += 1
-        blend = stage.blend_updates
     if index == 0 or elapsed >= blend:
         return target
     previous = _normalized(schedule.stages[index - 1].weights)

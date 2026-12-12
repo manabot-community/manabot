@@ -180,21 +180,17 @@ def _roots(saved: RestoredState) -> list[StreamRootState]:
 def test_settled_slots_deal_next_stage_before_saving(
     tmp_path: Path, settings: SelfPlay, schedule: DeckSchedule, clock: str
 ) -> None:
-    abrupt = DeckSchedule(
-        groups=schedule.groups,
-        stages=(
+    if clock == "learner_transitions":
+        stages = (
+            DeckStage(name="elves", weights=(0, 1), transitions=5),
+            DeckStage(name="ogres", weights=(1, 0)),
+        )
+    else:
+        stages = (
             DeckStage(name="elves", weights=(0, 1), updates=1, blend_updates=0),
             DeckStage(name="ogres", weights=(1, 0), updates=None, blend_updates=0),
-        ),
-    )
-    if clock == "learner_transitions":
-        abrupt = DeckSchedule(
-            groups=schedule.groups,
-            stages=(
-                DeckStage(name="elves", weights=(0, 1), transitions=5),
-                DeckStage(name="ogres", weights=(1, 0)),
-            ),
         )
+    abrupt = DeckSchedule(groups=schedule.groups, stages=stages)
     complete = settings.model_copy(
         update={"batch_closure": "complete-games", "deck_schedule": abrupt}
     )
@@ -459,27 +455,14 @@ def test_invalid_decision_stage(fields) -> None:
 def test_legacy_open_stage_and_mixed_clocks(decisions: DeckSchedule) -> None:
     with pytest.warns(DeprecationWarning, match="0.4.0"):
         tail = DeckStage(name="ogres", weights=(1, 0), updates=None)
-    assert tail.blend_updates == 10
+    assert tail.model_dump(mode="json") == {
+        "name": "ogres",
+        "weights": [1, 0],
+        "updates": None,
+        "blend_updates": 10,
+    }
     with pytest.raises(ValueError, match="mix deck stage clocks"):
         DeckSchedule(groups=decisions.groups, stages=(decisions.stages[0], tail))
-
-
-def test_resume_accepts_explicit_null_in_legacy_schedule(settings: SelfPlay) -> None:
-    assert settings.deck_source is not None
-    setup = AdmittedSetup(
-        decks=settings.deck_source.match_config(),
-        behavior=settings.behavior,
-        collection=collection_settings(settings),
-        policy_input={"readings": {}, "buffers": {}},
-        pretrained=None,
-        teacher=None,
-    )
-    saved = collection_settings(settings)
-    saved["deck_schedule"]["stages"][-1]["updates"] = None
-    with pytest.warns(DeprecationWarning, match="0.4.0"):
-        resume_setup(
-            setup | {"collection": saved}, setup, ObservationSpace(settings.observation)
-        )
 
 
 def test_decision_blend_and_probe_resume_with_the_same_baseline(

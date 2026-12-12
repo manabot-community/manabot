@@ -709,22 +709,9 @@ sample the curve less often.
 from manabot.training.learning import (
     DampedPolicyLearning,
     LearnerDecisionSchedule,
-    Learning,
     WsdSchedule,
 )
 
-# Damped policy on learner decisions: the reference curves over 160M collected rows.
-damped = DampedPolicyLearning(
-    gradient="damped_policy",
-    decision_schedule=LearnerDecisionSchedule(transitions=160_000_000),
-)
-# Linear LR warmup for a weight-only warm start (0 at 0 transitions, full rate at 1M).
-warmed = DampedPolicyLearning(
-    gradient="damped_policy",
-    decision_schedule=LearnerDecisionSchedule(transitions=160_000_000),
-    warmup_transitions=1_000_000,
-)
-# Warmup-Stable-Decay (WSD): 1M warmup, plateau through 40M, cosine decay over 10M.
 wsd = DampedPolicyLearning(
     gradient="damped_policy",
     decision_schedule=LearnerDecisionSchedule(transitions=160_000_000),
@@ -745,47 +732,34 @@ for completed in (0, 500_000, 40_000_000, 45_000_000, 50_000_000):
 # 40,000,000  lr=1.00e-04  tau=0.00478
 # 45,000,000  lr=5.50e-05  tau=0.00462
 # 50,000,000  lr=1.00e-05  tau=0.00447
-
-# PPO control: progress is update / 64.
-ppo = Learning(horizon=64)
 ```
 
-To advance the learning rate and τ by one reference iteration per batch of B learner decisions, set `transitions = B × (reference_steps − 1)`.
+The example warms up for 1M decisions, holds the peak through 40M and
+decays to `1e-5` over the next 10M. τ follows the 160M-decision curve
+throughout. To advance by one reference step per batch of B decisions,
+set `transitions = B × (reference_steps − 1)`.
 
-With `warmup_transitions=W`, an update starting with `c < W` completed learner
-decisions scales the scheduled learning rate (either the clamped power-law rate
-or `wsd_schedule.at(...)`) by `c / W`. Update 1 (`c = 0`) fills Adam's moments
-at zero learning rate, and updates from `c >= W` onward use the full scheduled
-rate. The default of zero skips warmup. τ follows its usual schedule, and a
-resumed run keeps its cumulative `learner_transitions`.
+- **Warmup** multiplies the scheduled learning rate by
+  `min(1, learner_transitions / warmup_transitions)`. Adam starts filling
+  its moments at zero learning rate. The default of zero skips warmup.
+- **Warmup-Stable-Decay** replaces the [power-law learning rate](learning.md#4-update).
+  Set both decay fields for cosine (default) or linear decay, with
+  `decay_start_transitions >= warmup_transitions`. Omit both for an
+  indefinite plateau. To start decay later, [fork a learner milestone](#reuse-a-published-policy)
+  with zero warmup and `decay_start_transitions=0`. Resume preserves the
+  original schedule and cumulative count.
 
-`WsdSchedule` (`manabot.training.learning.WsdSchedule`) replaces only the
-learning rate with a `peak_lr` plateau and an optional `"cosine"` (default) or
-`"linear"` decay to `final_lr` ([step sizes](learning.md#4-update)). Set
-`decay_start_transitions` and `decay_transitions` together, with
-`decay_start_transitions >= warmup_transitions`, or omit all decay fields for a
-plateau that never ends. The four `learning_rate_*` power-law fields are then
-unused, and τ keeps its schedule. Resume refuses changed learning settings, so
-move an open-ended plateau into decay by
-[forking from a learner milestone](#reuse-a-published-policy) with a new
-`WsdSchedule` (for example, `warmup_transitions=0` and
-`decay_start_transitions=0`).
-
-Update-indexed schedules (`IterationSchedule` / `iteration_schedule`,
-`warmup_updates > 0`, `Kickstart.fade_updates`, and
-`WsdSchedule.decay_start_update` / `decay_updates`) remain functional with a
-`DeprecationWarning` through `0.3.x` and are removed in `0.4.0`. Cross-clock
-combinations (such as `warmup_transitions > 0` with `decay_start_update`, or
-setting both `decision_schedule` and `iteration_schedule`) are rejected, and
-calling `rates()` without `learner_transitions` when any decision-indexed
-schedule is active raises `ValueError`.
-
-| Learning record | What its rates read | Past the horizon |
+| Learning record | Clock | Past the horizon |
 | --- | --- | --- |
-| `DampedPolicyLearning` with `decision_schedule` | Learner decisions completed before the update, as a fraction of `transitions`, so rates are invariant to batch size and `batch_closure` | The rates stay at their final values |
-| `DampedPolicyLearning` with `wsd_schedule` | Completed `learner_transitions` (or deprecated one-based update clock) for the learning rate; τ as above | The rate stays at `final_lr`, or `peak_lr` without decay |
-| `DampedPolicyLearning` (no schedule) | Raw one-based update count (`elemental_self_play()`); deprecated `iteration_schedule` rescales updates onto `steps` through `0.3.x` ([step sizes](learning.md#4-update)) | Unscheduled rates keep decaying; `iteration_schedule` stays at its last value |
-| `Learning` (PPO) | `update / horizon`, the fraction of the declared horizon completed | The rates stay at their final values |
+| `DampedPolicyLearning` with `decision_schedule` | Completed learner decisions divided by `transitions` | Holds the final rates |
+| `DampedPolicyLearning` without a schedule, including `elemental_self_play()` | One-based update | Power laws continue |
+| `Learning` (PPO) | Completed updates divided by `horizon` | Holds the final rates |
+
+Pass a nonnegative `learner_transitions` to `rates()` for decision-based
+curves, warmup or decay. Warmup and decay must use the same clock.
+`iteration_schedule` and `decision_schedule` are mutually exclusive.
+The update-based fields `iteration_schedule`, `warmup_updates`, `fade_updates`,
+`decay_start_update` and `decay_updates` warn in `0.3.x` and go away in `0.4.0`.
 
 `Learning.horizon` is required for self-play: `SelfPlay` refuses a PPO record
 without one, naming the field, because there is no target-independent default.
@@ -861,20 +835,15 @@ pairs both seats within a group. Use 0 for independent seat draws.
 
 Each stage gives one nonnegative finite weight per group with a finite positive
 sum. Only the last stage has `transitions=None` and continues indefinitely.
-The first stage uses its normalized target immediately. Each later stage
-interpolates linearly between normalized targets over its first
-`blend_transitions` completed decisions (`alpha = elapsed / blend_transitions`,
-continuous at stage entry and reaching the exact target at `elapsed ==
-blend_transitions`; `None` or `0` switches immediately, and `blend_transitions`
-cannot exceed the stage length).
+The first stage uses its normalized target immediately. Later stages blend
+from the previous target to the new one with weight
+`min(1, elapsed / blend_transitions)`. Omit the blend or use zero for an
+immediate switch. A blend must fit within its stage.
 
-`schedule.clock` reports `"learner_transitions"` (or `"updates"` for deprecated
-update-indexed stages). Mixing clocks within a stage or across stages is
-rejected, and `active_stage`, `active_group_weights`, `stage_cohorts`, and
-`classify_cohort_rows` raise `ValueError` when called without the coordinate
-`schedule.clock` requires. Deprecated `DeckStage.updates` / `blend_updates`
-(default 10 when update-indexed) remain functional with a `DeprecationWarning`
-through `0.3.x` and are removed in `0.4.0`.
+All stages share one clock. Pass `learner_transitions` to schedule lookups
+when `schedule.clock == "learner_transitions"`. Legacy stages use a one-based
+`update` and default to a ten-update blend. Their `updates` and `blend_updates`
+fields warn in `0.3.x` and go away in `0.4.0`. A missing clock raises `ValueError`.
 
 The update row records the zero-based `deck_schedule/stage` and target
 `deck_schedule/weight/<group>`. Realized exposure follows the decks actually in
@@ -1173,10 +1142,10 @@ arm, including the control.
 ```python
 # Inside train_arm, using the parent's damped-policy settings as the base
 lr, tau = base.learning.rates(401, learner_transitions=parent_transitions)
-learning = base.learning.model_copy(update={
+learning = base.learning.without_warmup().model_copy(update={
     "learning_rate_min": lr,
     "learning_rate_max": lr,
-    "warmup_transitions": 0,
+    "wsd_schedule": None,
     "tau_scale": tau,
     "tau_power": 0.0,
     "filter_scope": config.filter_scope,
@@ -1812,7 +1781,7 @@ its rows replace the earlier attempt's, so the record reads as one run.
 
 | Kept across a resume | Started again |
 | --- | --- |
-| Raw weights, EMA, Adam moments and per-parameter step counts, the completed update count and the other cumulative counts, the schedules that follow the update count, every published checkpoint, committed stream roots and action prefixes, host/minibatch RNGs, and — within the same sampling domain (`torch:cpu`, `torch:cuda`, `torch:mps`) — collector and Torch sampling RNGs | Any uncommitted work after the last save; across sampling domains (Torch across CUDA/MPS/CPU), sampling RNG reseeds deterministically from `(run.seed, counts.updates)` and logs `run/sampling_reseeded=1` on the first resumed update |
+| Raw weights, EMA, Adam moments and per-parameter step counts, the completed update count and the other cumulative counts, the schedules that follow those counts, every published checkpoint, committed stream roots and action prefixes, host/minibatch RNGs, and — within the same sampling domain (`torch:cpu`, `torch:cuda`, `torch:mps`) — collector and Torch sampling RNGs | Any uncommitted work after the last save; across sampling domains (Torch across CUDA/MPS/CPU), sampling RNG reseeds deterministically from `(run.seed, counts.updates)` and logs `run/sampling_reseeded=1` on the first resumed update |
 
 Work after the last save repeats, and Etude charges its hours and dollars to
 the run. Etude writes a save five minutes after the last one and always on the

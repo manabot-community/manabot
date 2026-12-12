@@ -99,6 +99,7 @@ from manabot.training.corpus import (
 )
 from manabot.training.deck_schedule import (
     DeckSchedule,
+    StageCohorts,
     active_group_weights,
     active_stage,
     classify_cohort_rows,
@@ -1023,26 +1024,32 @@ def probe_weights(
     return "raw", learner.agent
 
 
-def save_probe_baseline(
+@dataclass
+class ProbeBaseline:
+    """Keep the stage's initial milestone and load its policy on the first probe."""
+
+    cohorts: StageCohorts
+    update: int | None = None
+    policy: ActorCritic | ScenePolicy | None = None
+
+
+def probe_milestone(
     settings: SelfPlay,
     run: RunLocation,
     learner: Learner[ActorCritic | ScenePolicy],
     ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
-) -> Path:
-    """Write the weights the probe scores as an unregistered policy milestone."""
+    cohorts: StageCohorts,
+) -> int:
+    """Reuse an earlier milestone on resume, otherwise snapshot the current weights."""
     weights, model = probe_weights(settings, learner, ema)
+    found = baseline_update(run.out, weights, cohorts, counts.updates)
+    if found is not None:
+        return found
     path = run.out / policy_path(counts.updates, weights)
     path.parent.mkdir(parents=True, exist_ok=True)
-    return write_policy(model, settings, counts, path, weights, seed=run.seed)
-
-
-@dataclass(frozen=True)
-class ProbeBaseline:
-    """A stage's baseline policy, held so its compiled forward is reused."""
-
-    update: int
-    policy: ActorCritic | ScenePolicy
+    write_policy(model, settings, counts, path, weights, seed=run.seed)
+    return counts.updates
 
 
 def probe_progress(
@@ -1051,49 +1058,32 @@ def probe_progress(
     learner: Learner[ActorCritic | ScenePolicy],
     ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
-    held: ProbeBaseline | None,
-    *,
-    learner_transitions: int,
-    milestone: int | None,
-) -> tuple[MetricRow, list[dict[str, str | int | float]], ProbeBaseline]:
-    """Play the current weights against the stage's first and the native heuristic.
-
-    Returns the update row's scalars, the probe table's rows and the baseline to
-    pass to the next probe. Training's generators, weights and `training_seconds`
-    are left as they were.
-    """
+    baseline: ProbeBaseline,
+) -> tuple[MetricRow, list[dict[str, str | int | float]]]:
+    """Score against the stage baseline and native heuristic, preserving training RNG."""
     started = perf_counter()
     weights, candidate = probe_weights(settings, learner, ema)
-    stage = probe_stage(
-        settings.deck_schedule, counts.updates, learner_transitions=learner_transitions
-    )
-    found = milestone
-    if stage.stage_start_update is not None:
-        found = baseline_update(
-            run.out, weights, stage.stage_start_update, counts.updates
+    if baseline.update is None:
+        # Legacy probes enabled mid-stage fall back to the first probed update.
+        baseline.update = probe_milestone(
+            settings, run, learner, ema, counts, baseline.cohorts
         )
-    if found is None:
-        # Enabled mid-stage: this probe's weights become the stage baseline.
-        save_probe_baseline(settings, run, learner, ema, counts)
-        found = counts.updates
     with runtime.preserve_rng(settings.device):
-        if held is None or held.update != found:
-            policy, _ = load_policy(run.out / policy_path(found, weights))
-            held = ProbeBaseline(found, policy.to(settings.device).eval())
+        if baseline.policy is None:
+            policy, _ = load_policy(run.out / policy_path(baseline.update, weights))
+            baseline.policy = policy.to(settings.device).eval()
         table = run_progress_probe(
             candidate,
-            held.policy,
+            baseline.policy,
             CollectionSession(
                 device=settings.device,
                 seed=run.seed,
                 precision=settings.precision,
                 layout=collection_layout(settings),
             ),
-            schedule=settings.deck_schedule,
+            cohorts=baseline.cohorts,
             source=settings.deck_source,
             match=settings.match,
-            update=counts.updates,
-            learner_transitions=learner_transitions,
             deals=settings.run_settings.progress_probe_deals,
             slots=settings.streams,
             workers=settings.workers,
@@ -1102,7 +1092,10 @@ def probe_progress(
     runtime.synchronize(settings.device)
     # Keep the probe out of the next update's peak.
     runtime.reset_peak_memory(settings.device)
-    position = {"stage": stage.stage, "stage_start_update": found + 1}
+    position = {
+        "stage": baseline.cohorts.stage,
+        "stage_start_update": baseline.update + 1,
+    }
     row: MetricRow = {f"progress_probe/{key}": value for key, value in position.items()}
     for cell in table:
         prefix = f"progress_probe/{cell['cohort']}/{cell['opponent']}"
@@ -1113,7 +1106,7 @@ def probe_progress(
         }
     row["time/progress_probe"] = perf_counter() - started
     versions = {"heuristic_version": HEURISTIC_VERSION}
-    return row, [cell | position | versions for cell in table], held
+    return row, [cell | position | versions for cell in table]
 
 
 # ---------------------------------------------------------------------------
@@ -1983,33 +1976,20 @@ def run_training(
             )
             probe_every = settings.run_settings.progress_probe_every
             probe_baseline: ProbeBaseline | None = None
-            probe_start: int | None = None
-            milestone: int | None = None
             for update in run.steps("updates", to=updates, **save_options):
-                step_transitions = counts.learner_transitions
                 if probe_every:
-                    stage = probe_stage(
+                    cohorts = probe_stage(
                         settings.deck_schedule,
                         update,
-                        learner_transitions=step_transitions,
+                        learner_transitions=counts.learner_transitions,
                     )
-                    if stage.stage_start_transitions != probe_start:
-                        # A batch may overshoot the boundary. On resume an earlier
-                        # milestone in this stage may already be the baseline.
-                        probe_start = stage.stage_start_transitions
-                        weights, _ = probe_weights(settings, learner, ema)
-                        milestone = baseline_update(
-                            run.out,
-                            weights,
-                            None,
-                            counts.updates,
-                            stage_start_transitions=probe_start,
-                        )
-                        if milestone is None:
-                            save_probe_baseline(settings, run, learner, ema, counts)
-                            milestone = counts.updates
-                    elif stage.stage_start_update == update:
-                        save_probe_baseline(settings, run, learner, ema, counts)
+                    if probe_baseline is None or probe_baseline.cohorts != cohorts:
+                        probe_baseline = ProbeBaseline(cohorts)
+                        # Decision batches can overshoot the stage boundary.
+                        if cohorts.stage_start_update in (None, update):
+                            probe_baseline.update = probe_milestone(
+                                settings, run, learner, ema, counts, cohorts
+                            )
                 search_update = search_exit is not None and (
                     (update - 1) % (1 + search_exit.hybrid_rl_steps) == 0
                 )
@@ -2062,17 +2042,10 @@ def run_training(
                     row["run/recipe"] = recipe
                 probe_table: list[dict[str, str | int | float]] = []
                 if probe_every and not search_update and update % probe_every == 0:
-                    assert collector is not None
+                    assert collector is not None and probe_baseline is not None
                     with collector.operation("progress_probe"):
-                        scalars, probe_table, probe_baseline = probe_progress(
-                            settings,
-                            run,
-                            learner,
-                            ema,
-                            counts,
-                            probe_baseline,
-                            learner_transitions=step_transitions,
-                            milestone=milestone,
+                        scalars, probe_table = probe_progress(
+                            settings, run, learner, ema, counts, probe_baseline
                         )
                     row |= scalars
                 row["coordinates/wall_seconds"] = 3600 * run.at(RUNNING_HOURS)

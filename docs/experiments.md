@@ -438,30 +438,21 @@ training conditions, including machine class and process packing. For example,
 the default solo `LARGE` candidate and the retained two-slot control yield a
 diagnostic reading.
 
-All three presets share
-`LearnerDecisionSchedule(transitions=160_000_000, reference_steps=10_000)`
-(`DEFAULT_SCHEDULE_TRANSITIONS`), so `SMALL` and `MEDIUM` follow the exact
-per-decision rate trajectory of `LARGE`. Under `exact-quota` (`16,384`
-decisions per update at 256 streams), `MEDIUM` (`u800`, 13.1M decisions, 8.2%
-of the curve) stays on the `1e-4` LR clamp throughout (ending at `tau ≈ 0.0134`;
-LR leaves the clamp near 36.9M decisions, ~`u2250`), `LARGE` (`u4000`, 65.5M
-decisions, 41.0% of the curve) ends near `lr ≈ 5.31e-5` and `tau ≈ 0.00825`,
-and reaching the terminal rates (`lr=1.99e-5`, `tau=0.00631` at 160M decisions)
-takes about 9,766 updates. Pass `schedule_transitions=` to
-`tla_trophy.settings(...)` to change the decision horizon (deprecated
-`schedule_steps=` remains through `0.3.x` for `IterationSchedule` and is
-removed in `0.4.0`), and use keyword-only
-`tla_trophy.kickstart(fade_transitions=...)` for decision-indexed kickstart
-fading.
+All three presets follow the same 160M-decision curve. At 16,384 decisions
+per update, `MEDIUM` ends at 8.2% with the learning rate still at `1e-4`.
+`LARGE` ends at 41% with the rate near `5.31e-5`. Update 9,766 crosses the
+horizon and the next update uses the terminal rate of `1.99e-5`.
+[Preset counts and rates](../manabot/recipes/tla_trophy.md#notes-on-tla-v4)
+
+Override the horizon with `tla_trophy.settings(..., schedule_transitions=...)`.
+Set the teacher fade separately with `tla_trophy.kickstart(fade_transitions=...)`.
 
 For a shorter screen that does not need to train from scratch, fork with warm
 Adam state from a mature champion's `out/policies/NNNNNNNN-learner.safetensors`
 milestone via `SelfPlay.pretrained`, paired with a matched control arm forked
-from the same milestone. A fork restarts both its update count and completed
-`learner_transitions` — and therefore its LR and `tau` schedule — at zero; hold
-the parent's rates from
+from the same milestone. A fork resets the update and decision counts to
+zero. To compare late-stage behavior, hold every arm at the parent's next rates from
 `base.learning.rates(fork_update + 1, learner_transitions=parent_transitions)`
-on every arm when testing late-stage behavior
 ([reuse a published policy](training.md#reuse-a-published-policy)).
 
 A `SMALL` bench omits `eval_jobs` and uses `tla_trophy.report()`.
