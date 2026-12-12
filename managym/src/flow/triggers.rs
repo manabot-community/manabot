@@ -14,7 +14,7 @@ use crate::{
         event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
-        presentation::FactId,
+        presentation::{FactId, MoveEnd},
         statics::{Asker, BoardFeature, Characteristics, LayerBoard},
         targeting::TargetStep,
         trigger::{
@@ -1997,7 +1997,9 @@ impl Game {
                         *greatest = self.greatest_power_before_deaths(death.controller, deaths);
                     }
                     if *greatest == Some(creature.power) {
-                        emit(condition, TriggerMember::Cards(vec![death.arrival]), None);
+                        let cause =
+                            self.presentation_moved_cause([death.arrival], MoveEnd::Arrived);
+                        emit(condition, TriggerMember::Cards(vec![death.arrival]), cause);
                     }
                 }
             }
@@ -2023,7 +2025,9 @@ impl Game {
                     .map(|death| death.arrival)
                     .collect();
                 if !matching.is_empty() {
-                    emit(condition, TriggerMember::Cards(matching), None);
+                    let cause =
+                        self.presentation_moved_cause(matching.iter().copied(), MoveEnd::Arrived);
+                    emit(condition, TriggerMember::Cards(matching), cause);
                 }
             }
             (
@@ -2052,7 +2056,9 @@ impl Game {
                     })
                     .collect();
                 if !matching.is_empty() {
-                    emit(condition, TriggerMember::Cards(matching), None);
+                    let cause =
+                        self.presentation_moved_cause(matching.iter().copied(), MoveEnd::Arrived);
+                    emit(condition, TriggerMember::Cards(matching), cause);
                 }
             }
             (
@@ -2076,13 +2082,18 @@ impl Game {
                 match per {
                     Per::Object => {
                         for card in matching {
-                            emit(condition, TriggerMember::Cards(vec![card]), None);
+                            let cause = self.presentation_moved_cause([card], MoveEnd::Departed);
+                            emit(condition, TriggerMember::Cards(vec![card]), cause);
                         }
                     }
                     Per::Batch => {
                         let matching: Vec<_> = matching.collect();
                         if !matching.is_empty() {
-                            emit(condition, TriggerMember::Cards(matching), None);
+                            let cause = self.presentation_moved_cause(
+                                matching.iter().copied(),
+                                MoveEnd::Departed,
+                            );
+                            emit(condition, TriggerMember::Cards(matching), cause);
                         }
                     }
                 }
@@ -2094,7 +2105,9 @@ impl Game {
                     .map(|&(card, _)| card)
                     .collect();
                 if !matching.is_empty() {
-                    emit(condition, TriggerMember::Cards(matching), None);
+                    let cause =
+                        self.presentation_moved_cause(matching.iter().copied(), MoveEnd::Departed);
+                    emit(condition, TriggerMember::Cards(matching), cause);
                 }
             }
             (
