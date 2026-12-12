@@ -144,6 +144,7 @@ impl<'a> CoupledPayment<'a> {
         include_simple_taps: bool,
     ) -> Option<Representatives> {
         let graveyard = self.graveyard.as_ref()?;
+        let departing = upfront_departures(self.game);
         self.game
             .interchangeable_permanent_reps(sources.iter().map(|source| {
                 let candidate = source
@@ -152,6 +153,7 @@ impl<'a> CoupledPayment<'a> {
                     .any(|a| include_simple_taps || !a.automatic)
                     && Some(source.object) != graveyard.source
                     && Some(source.object) != graveyard.excluded
+                    && !departing.contains(&source.permanent)
                     && !self
                         .reservations
                         .iter()
@@ -256,21 +258,27 @@ impl<'a> CoupledPayment<'a> {
             || any_activation_mutates(sources, profile, self.help)
     }
 
-    fn leaves(&self, id: PermanentId) -> bool {
-        self.reservations
-            .iter()
-            .any(|r| r.permanent() == id && r.leaves())
+    fn leaves(&self, game: &Game) -> impl Fn(PermanentId) -> bool + '_ {
+        let upfront = upfront_departures(game);
+        move |id| {
+            upfront.contains(&id)
+                || self
+                    .reservations
+                    .iter()
+                    .any(|r| r.permanent() == id && r.leaves())
+        }
     }
 
     fn tapped_return_holds(&self, game: &Game, eligible: impl Fn(PermanentId) -> bool) -> bool {
         self.tapped_return.as_ref().is_none_or(|need| {
+            let leaves = self.leaves(game);
             game.cost_candidates(
                 self.player,
                 How::Returned,
                 &need.cost.predicate,
                 Asker::if_present(need.source),
             )
-            .filter(|&id| !self.leaves(id) && eligible(id))
+            .filter(|&id| !leaves(id) && eligible(id))
             .take(need.cost.count)
             .count()
                 == need.cost.count
@@ -675,8 +683,9 @@ impl CoupledSearch<'_, '_> {
         {
             return true;
         }
+        let leaves = self.payment.leaves(game);
         let returnable_after_tap = |id| {
-            !self.payment.leaves(id)
+            !leaves(id)
                 && game.permanent_is_battlefield_creature(id)
                 && !game.live_permanent(id).tapped
         };
@@ -939,7 +948,7 @@ impl CoupledSearch<'_, '_> {
         for &reservation in &self.payment.reservations {
             model.reserve_source(reservation);
         }
-        game.reserve_mana_callers(self.payment.player, &mut model);
+        game.reserve_mana_upfronts(|reservation| model.reserve_source(reservation));
         game.mark_help_taps(&mut model, self.payment.help);
         let profile = game.with_layer_board(|board| board.arithmetic);
         if self.payment.game.mana_abilities_closed(self.payment.player)
@@ -1583,6 +1592,17 @@ fn preferred_mana_output(
     })
 }
 
+/// Permanents that will leave once the fork's in-flight costs commit.
+fn upfront_departures(game: &Game) -> SmallVec<[PermanentId; 2]> {
+    let mut departing = SmallVec::new();
+    game.reserve_mana_upfronts(|reservation| {
+        if reservation.leaves() {
+            departing.push(reservation.permanent());
+        }
+    });
+    departing
+}
+
 fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> {
     let Decision::ManaUpfront {
         player,
@@ -1656,3 +1676,6 @@ mod memo_tests {
         assert!(key(&unused) == key(&unused.clone()));
     }
 }
+
+#[cfg(test)]
+mod reservations;
