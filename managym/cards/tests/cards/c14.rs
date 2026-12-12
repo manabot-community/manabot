@@ -129,3 +129,38 @@ fn comeuppance_does_nothing_when_damage_cant_be_prevented() {
     s.assert_life(0, 18);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn comeuppance_deals_noncombat_damage_with_its_own_source() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, cast_card, resolve_top, spend_colorless},
+    };
+    use managym::{
+        flow::event::{DamageTarget, GameEvent},
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Comeuppance", "Lightning Bolt"]);
+    let spell = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast(&mut s, "Comeuppance");
+    let comeuppance = crate::support::inspect::top_spell(&s).object;
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 17);
+    let events = s.drain_events();
+    assert!(events.iter().any(|event| matches!(event,
+        GameEvent::DamageDealt {
+            source: Some(source),
+            target: DamageTarget::Player(PlayerId(1)),
+            amount: 3,
+            combat: false,
+        } if *source == comeuppance
+    )));
+}

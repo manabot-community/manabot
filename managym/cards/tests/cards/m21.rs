@@ -1033,12 +1033,15 @@ fn nine_lives_counts_prevented_sources_not_damage_and_exiling_it_loses_the_game(
             ogre
         })
         .collect();
-    crate::support::game::set_counters(&mut s, lives, CounterKind::Incarnation, 6);
+    crate::support::game::set_counters(&mut s, lives, CounterKind::Incarnation, 7);
     s.advance_to_active_step(1, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &ogres);
-    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.advance_to_active_step(1, StepKind::CombatDamage);
     s.assert_life(0, 20);
-    // Three sources prevented: 6 + 3 reaches nine, so the state trigger exiles it.
+    assert_eq!(
+        permanent(&s, lives).counter_count(CounterKind::Incarnation),
+        10
+    );
     settle(&mut s);
     assert!(s.game().state.permanents[lives].is_none());
     assert!(s.game().is_game_over());
@@ -1074,5 +1077,64 @@ fn nine_lives_still_counts_damage_that_cant_be_prevented() {
     attack_with(&mut s, ogre);
     s.advance_to_active_step(1, StepKind::EndOfCombat);
     s.assert_life(0, 18);
-    assert_eq!(permanent(&s, lives).counter_count(CounterKind::Incarnation), 1);
+    assert_eq!(
+        permanent(&s, lives).counter_count(CounterKind::Incarnation),
+        1
+    );
+}
+
+#[test]
+fn nine_lives_state_trigger_waits_rearms_and_survives_removal() {
+    use crate::support::{
+        game::{force_new_card_in_hand, set_counters},
+        play::{cast_card, choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::state::{permanent::CounterKind, stack_object::StackObject};
+
+    let mut s = five_color_setup(&["Nine Lives", "Consign to Memory", "Lightning Bolt"]);
+    let lives = s.force_permanent_on_battlefield(0, "Nine Lives");
+    let object = card_of(&s, lives);
+    set_counters(&mut s, lives, CounterKind::Incarnation, 8);
+    let damage = |s: &mut crate::support::game::Scenario| {
+        let bolt = force_new_card_in_hand(s, 1, "Lightning Bolt");
+        s.pass_priority();
+        cast_card(s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        spend_colorless(s);
+        resolve_top(s);
+    };
+    damage(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert!(matches!(
+        stack.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    let first = stack[0].id();
+
+    damage(&mut s);
+    assert_eq!(
+        permanent(&s, lives).counter_count(CounterKind::Incarnation),
+        10
+    );
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 1);
+    assert_eq!(stack[0].id(), first);
+
+    let consign = force_new_card_in_hand(&mut s, 1, "Consign to Memory");
+    s.pass_priority();
+    cast_card(&mut s, consign);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::StackAbility(first)));
+    resolve_top(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert!(matches!(
+        stack.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    assert_ne!(stack[0].id(), first);
+
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(s.game().is_game_over());
 }

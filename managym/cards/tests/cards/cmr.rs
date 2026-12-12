@@ -726,3 +726,113 @@ fn opposition_agent_picks_for_an_optional_search_and_exiles_the_find() {
         .iter()
         .any(|grant| grant.object == found && grant.player == PlayerId(1)));
 }
+
+fn opposition_agent_grim_tutor(s: &mut Scenario, name: &str) -> ObjectId {
+    use crate::support::{
+        inspect::library_card,
+        play::{cast, resolve_top, select_card},
+    };
+
+    s.force_permanent_on_battlefield(1, "Opposition Agent");
+    s.set_player_mana_pool(0, "1BB");
+    cast(s, "Grim Tutor");
+    spend_colorless(s);
+    resolve_top(s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::Decline { .. })));
+    let found = library_card(s, 0, name);
+    select_card(s, found);
+    settle(s);
+    assert_eq!(zone_of(s, found), Some(ZoneType::Exile));
+    now(s, found)
+}
+
+#[test]
+fn opposition_agent_grants_a_land_play_subject_to_turn_and_remaining_plays() {
+    use crate::support::{game::five_color_unfunded_setup, play::play_land_as};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&["Grim Tutor", "Opposition Agent"]);
+    let land = opposition_agent_grim_tutor(&mut s, "Island");
+    let can_play = |s: &Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::PlayLand { object, .. } if *object == land))
+    };
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(!can_play(&s));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(can_play(&s));
+    let mut spent = s.clone();
+    play_land_as(&mut spent, 1, "Swamp");
+    assert!(!can_play(&spent));
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == land),
+    );
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn opposition_agent_preserves_mandatory_and_alternative_cast_costs() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    use managym::state::player::ManaPayment;
+
+    let setup = || {
+        five_color_unfunded_setup(&[
+            "Grim Tutor",
+            "Opposition Agent",
+            "Culling the Weak",
+            "Force of Will",
+            "Counterspell",
+            "Gray Ogre",
+        ])
+    };
+    let mut s = setup();
+    let culling = opposition_agent_grim_tutor(&mut s, "Culling the Weak");
+    let agent = s.battlefield_permanents_named(1, "Opposition Agent")[0];
+    let agent_card = crate::support::inspect::card_of(&s, agent);
+    s.game_mut().move_object(agent_card, ZoneType::Graveyard);
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    s.pass_priority();
+    s.set_player_mana_pool(1, "U");
+    assert!(!castable(&mut s, culling));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, culling));
+    cast_card(&mut s, culling);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+
+    let mut s = setup();
+    let force = opposition_agent_grim_tutor(&mut s, "Force of Will");
+    clear_hand(&mut s, 1);
+    let blue = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "2R");
+    let ogre = crate::support::play::cast(&mut s, "Gray Ogre");
+    s.pass_priority();
+    assert!(castable(&mut s, force));
+    cast_card(&mut s, force);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::PayCost { .. }))
+    {
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    }
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    assert_eq!(zone_of(&s, blue), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
