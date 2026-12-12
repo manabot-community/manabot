@@ -2948,6 +2948,35 @@ fn increment_rules_thresholds_swap_buff_countered_and_noncreature() {
 }
 
 #[test]
+fn ambitious_augmenter_increments_before_dying_and_shares_the_counter_with_added_tokens() {
+    use crate::support::{inspect::counters, play::cast_owned};
+
+    for quina in [false, true] {
+        let mut s = response_priority_setup(&[
+            "Ambitious Augmenter",
+            "Hero's Downfall",
+            "Quina, Qu Gourmet",
+        ]);
+        let aug = s.force_permanent_on_battlefield(0, "Ambitious Augmenter");
+        if quina {
+            s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
+        }
+        cast_owned(&mut s, "Hero's Downfall");
+        choose_targets_if_asked(&mut s, aug);
+        settle(&mut s);
+
+        let fractals = s.battlefield_permanents_named(0, "Fractal Token");
+        assert_eq!(fractals.len(), 1);
+        assert_eq!(counters(&s, fractals[0]), 1);
+        let frogs = s.battlefield_permanents_named(0, "Frog Token");
+        assert_eq!(frogs.len(), usize::from(quina));
+        for frog in frogs {
+            assert_eq!(counters(&s, frog), 1);
+        }
+    }
+}
+
+#[test]
 fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier() {
     use crate::support::{
         inspect::{counters, offered_targets},
@@ -2960,8 +2989,12 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
         predicate::CardPredicate,
     };
 
-    let mut base =
-        response_priority_setup(&["Ambitious Augmenter", "Hero's Downfall", "Gray Ogre"]);
+    let mut base = response_priority_setup(&[
+        "Ambitious Augmenter",
+        "Hero's Downfall",
+        "Gray Ogre",
+        "Cauldron of Essence",
+    ]);
     let aug = base.force_permanent_on_battlefield(0, "Ambitious Augmenter");
     let aug_obj = card_of(&base, aug);
     let kill = |s: &mut Scenario, target: PermanentId| {
@@ -2978,7 +3011,10 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
 
     // 1) Dies with 0 counters: intervening-if prevents trigger (no Fractal token).
     let mut no_counters = base.clone();
+    no_counters.force_permanent_on_battlefield(0, "Cauldron of Essence");
     kill(&mut no_counters, aug);
+    no_counters.assert_life(0, 21);
+    assert_eq!(zone_of(&no_counters, aug_obj), Some(ZoneType::Graveyard));
     assert!(no_counters
         .battlefield_permanents_named(0, "Fractal Token")
         .is_empty());
@@ -3976,16 +4012,11 @@ fn infusion_moseo_vein_s_new_dean_scenarios() {
     };
     use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
 
-    // XMage MoseoVeinsNewDeanTest:
-    // 1) ETB creates 1/1 B/G Pest with attack-gain-1-life trigger.
-    // 2) test_NoTrigger (ruling #2): intervening-if does NOT trigger at end step if no life gained.
-    // 3) test_Gain5_NoValidTarget: triggers with up-to-1 target, resolves cleanly with 0 targets.
-    // 4) test_Gain5_ValidTarget + ruling #1 ({X} card has MV=0 in graveyard): returns eligible creature
-    //    (MV <= life gained) and excludes higher-MV creatures.
     let mut s = five_color_setup(&[
         "Moseo, Vein's New Dean",
         "Runeclaw Bear",
         "Serra Angel",
+        "Dryad Arbor",
         "Wildwood Scourge",
     ]);
 
@@ -4014,14 +4045,14 @@ fn infusion_moseo_vein_s_new_dean_scenarios() {
             ..Default::default()
         });
 
-    // test_NoTrigger: advance to end step without gaining life -> nothing triggers, graveyard unchanged.
-    s.advance_to_active_step(0, StepKind::End);
-    assert!(s.game().state.stack_objects.is_empty());
-    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    // Even a zero-mana-value creature cannot make Infusion trigger without life gain.
+    let mut no_gain = s.clone();
+    let arbor = move_from_library(&mut no_gain, 0, "Dryad Arbor", ZoneType::Graveyard);
+    no_gain.advance_to_active_step(0, StepKind::End);
+    assert!(no_gain.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&no_gain, arbor), Some(ZoneType::Graveyard));
 
-    // Next turn of player 0: gain 1 life -> only Wildwood Scourge (MV 1, since X=0) is legal!
-    s.advance_to_active_step(1, StepKind::Main);
-    s.advance_to_active_step(0, StepKind::Main);
+    // Gain 1 life -> only Wildwood Scourge (MV 1, since X=0) is legal.
     activate(&mut s, moseo, 0);
     settle(&mut s);
     s.assert_life(0, 21);
@@ -4063,7 +4094,7 @@ fn infusion_moseo_vein_s_new_dean_scenarios() {
     activate(&mut s, moseo, 0);
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::End);
-    // Trigger fires with 0 legal targets -> resolves cleanly (up to one) without returning Angel.
+    assert!(!s.choose_target(Target::GraveyardCard(angel_card)));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Serra Angel").len(), 0);
 }
