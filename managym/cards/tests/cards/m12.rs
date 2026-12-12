@@ -735,3 +735,132 @@ fn warstorm_surge_targets_as_a_red_enchantment_but_deals_damage_as_a_creature() 
         s.assert_life(0, if protected { 20 } else { 22 });
     }
 }
+
+/// Hunter's Insight watches only the chosen creature: it draws that many
+/// cards when it deals combat damage to a player, or to a planeswalker, and
+/// never for another creature's damage.
+#[test]
+fn hunters_insight_draws_only_for_the_chosen_creatures_combat_damage() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, move_card, put_onto_battlefield,
+            set_counters,
+        },
+        play::{attack_with_group, cast_owned, choose, settle},
+    };
+    use managym::agent::{
+        action::{Action, ActionSpaceKind},
+        observation::Observation,
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    use managym::state::{
+        game_object::{AttackTarget, PlayerId, Target},
+        permanent::CounterKind,
+    };
+
+    for (creature, at_planeswalker, flicker, expected) in [
+        ("Gray Ogre", false, false, 2),
+        ("Gray Ogre", true, false, 2),
+        ("Fencing Ace", false, false, 2),
+        ("Gray Ogre", false, true, 0),
+    ] {
+        let mut s =
+            five_color_unfunded_setup(&["Hunter's Insight", creature, "Hill Giant", "Vivien Reid"]);
+        let mut chosen = s.force_permanent_on_battlefield(0, creature);
+        let other = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, chosen);
+        clear_summoning_sickness(&mut s, other);
+        let vivien = at_planeswalker.then(|| {
+            let vivien = put_onto_battlefield(&mut s, 1, "Vivien Reid");
+            set_counters(&mut s, vivien, CounterKind::Loyalty, 2);
+            vivien
+        });
+        s.set_player_mana_pool(0, "CCG");
+        cast_owned(&mut s, "Hunter's Insight");
+        assert!(s.choose_target(Target::Permanent(chosen)));
+        settle(&mut s);
+        let object = s.game().permanent_object(chosen).unwrap();
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let observation = Observation::for_player(s.game(), viewer);
+            let waiting = observation
+                .continuation
+                .iter()
+                .find(|frame| frame.delayed_frequency.is_some())
+                .expect("public waiting trigger");
+            assert_eq!(waiting.remembered.len(), 1);
+            assert!(waiting
+                .program_description
+                .as_deref()
+                .is_some_and(|text| text.contains("combat damage to a player or planeswalker")));
+        }
+        if flicker {
+            let exiled = move_card(&mut s, object, ZoneType::Exile);
+            let returned = move_card(&mut s, exiled, ZoneType::Battlefield);
+            assert_ne!(object, returned);
+            chosen = permanent_of(&s, returned).unwrap();
+            clear_summoning_sickness(&mut s, chosen);
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        match vivien {
+            None => attack_with_group(&mut s, &[chosen, other]),
+            Some(vivien) => {
+                let vivien = s.game().permanent_object(vivien).unwrap();
+                while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+                    choose(&mut s, |a| {
+                        matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. }
+                            if (*permanent == chosen || *permanent == other) && *obj == vivien)
+                    });
+                }
+            }
+        }
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + expected,
+            "{creature}, planeswalker: {at_planeswalker}, flicker: {flicker}"
+        );
+    }
+}
+
+#[test]
+fn hunters_insight_ignores_noncombat_damage_and_damage_to_blockers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::{attack_with, target_opponent},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Hunter's Insight",
+        "Firebrand Archer",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let archer = s.force_permanent_on_battlefield(0, "Firebrand Archer");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, archer);
+    s.set_player_mana_pool(0, "CCG");
+    cast_owned(&mut s, "Hunter's Insight");
+    assert!(s.choose_target(Target::Permanent(archer)));
+    settle(&mut s);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "R");
+    cast_owned(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 15);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, archer);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert!(s.game().permanent_object(ogre).is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}

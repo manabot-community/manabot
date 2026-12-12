@@ -269,15 +269,14 @@ fn mizzixs_mastery_copies_may_be_cast_in_either_order() {
 fn arachnogenesis_counts_attackers_of_you_and_prevents_non_spider_combat_damage() {
     use crate::support::{
         game::{
-            clear_summoning_sickness, five_color_unfunded_setup, put_onto_battlefield,
-            set_counters,
+            clear_summoning_sickness, five_color_unfunded_setup, put_onto_battlefield, set_counters,
         },
-        inspect::counters_of,
+        inspect::{counters_of, keywords},
         play::{cast_owned, choose, settle},
     };
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::flow::turn::StepKind;
-    use managym::state::{game_object::AttackTarget, permanent::CounterKind};
+    use managym::state::{card::Keyword, game_object::AttackTarget, permanent::CounterKind};
 
     let mut s = five_color_unfunded_setup(&["Arachnogenesis", "Vivien Reid", "Gray Ogre"]);
     let vivien = put_onto_battlefield(&mut s, 0, "Vivien Reid");
@@ -290,12 +289,16 @@ fn arachnogenesis_counts_attackers_of_you_and_prevents_non_spider_combat_damage(
     s.advance_to_active_step(1, StepKind::DeclareAttackers);
     while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
         choose(&mut s, |a| match a {
-            Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. } => {
-                *permanent == ogre_at_vivien && *obj == vivien_object
-            }
-            Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Player(_)), .. } => {
-                *permanent == ogre_at_you
-            }
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(AttackTarget::Permanent(obj)),
+                ..
+            } => *permanent == ogre_at_vivien && *obj == vivien_object,
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(AttackTarget::Player(_)),
+                ..
+            } => *permanent == ogre_at_you,
             _ => false,
         });
     }
@@ -304,8 +307,27 @@ fn arachnogenesis_counts_attackers_of_you_and_prevents_non_spider_combat_damage(
     s.set_player_mana_pool(0, "CCG");
     cast_owned(&mut s, "Arachnogenesis");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Spider Token").len(), 1);
+    let spiders = s.battlefield_permanents_named(0, "Spider Token");
+    assert_eq!(spiders.len(), 1);
+    let spider = spiders[0];
+    assert!(keywords(&s, spider).has(Keyword::Reach));
+    s.advance_to_active_step(1, StepKind::DeclareBlockers);
+    choose(&mut s, |action| {
+        matches!(action, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. }
+            if *blocker == spider && *attacker == ogre_at_you)
+    });
     s.advance_to_active_step(1, StepKind::EndOfCombat);
+    assert_eq!(
+        s.game().state.permanents[ogre_at_you]
+            .as_ref()
+            .unwrap()
+            .damage,
+        1
+    );
+    assert_eq!(
+        s.game().state.permanents[spider].as_ref().unwrap().damage,
+        0
+    );
     s.assert_life(0, 20);
     assert_eq!(counters_of(&s, vivien, CounterKind::Loyalty), 5);
 }

@@ -327,7 +327,7 @@ fn bound_x(condition: &TriggerCondition) -> Option<&'static str> {
 
 /// `attached` names the object an attached source watches ("enchanted
 /// creature" for an Aura, "equipped creature" for Equipment).
-fn condition_description(condition: &TriggerCondition, attached: &str) -> String {
+pub(super) fn condition_description(condition: &TriggerCondition, attached: &str) -> String {
     match condition {
         TriggerCondition::AnyOf(alternatives) => alternatives
             .iter()
@@ -818,6 +818,11 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             };
             let to = match to {
                 DamageRecipientFilter::Player(who) => actor_noun(*who).to_string(),
+                DamageRecipientFilter::PlayerOrPlaneswalker(who) => match who {
+                    Actor::You => "you or a planeswalker you control".to_string(),
+                    Actor::Opponent => "an opponent or a planeswalker an opponent controls".to_string(),
+                    Actor::AnyPlayer => "a player or planeswalker".to_string(),
+                },
                 DamageRecipientFilter::This => "this permanent".to_string(),
                 DamageRecipientFilter::Any => "a player or permanent".to_string(),
                 DamageRecipientFilter::EnchantedPlayer => "enchanted player".to_string(),

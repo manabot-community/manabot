@@ -1701,11 +1701,12 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   The ability description and learning tokens use the same template for
   each event.
 - Delayed triggers (`Effect::CreateDelayedTrigger`) reuse `TriggerCondition`
-  through `DelayedEvent::Whenever` for step, cast, death, and mana-tap events,
-  keeping `"Dies"` only for exact-object death watchers on the captured
-  permanent (such as Searing Blood). For example, Cityscape Leveler's unearth
-  ([`managym/cards/data/bro.json`](../managym/cards/data/bro.json)) watches
-  the next end step and exiles the captured object:
+  through `DelayedEvent::Whenever` for step, cast, death, mana-tap, and damage
+  events. A damage condition with `source: Remembered` matches the exact
+  captured appearance, including a source that left after dealing damage.
+  Use `"Dies"` for exact-object death watchers such as Searing Blood.
+  Cityscape Leveler's unearth watches the next end step and exiles the captured
+  object. [Cityscape Leveler definition](../managym/cards/data/bro.json)
 
   ```json
   {
@@ -2385,8 +2386,8 @@ another player:
 ```
 
 Single-player verbs (`RevealHandDiscardChosen`, `ExileLinked`,
-`NameAndExileFromTargetPlayer`, `SearchAndExileNamed`, `ShuffleIntoLibrary`,
-`GainControl`, and `ExchangeLifeTotals`) act only when the selector resolves to
+`NameAndExileFromTargetPlayer`, `SearchAndExileNamed`, `GainControl`, and
+`ExchangeLifeTotals`) act only when the selector resolves to
 one player; an empty or multi-player selection does nothing. Multi-player verbs
 act in APNAP order: `EachPlayerChooses` takes `PlayerSelector::EachPlayer` for
 every player (omitted in serialized tokens) and rotates the controller first
@@ -2395,6 +2396,14 @@ self-mill (`"You"` is the default). For
 Overture, the same opponent selector identifies both who mills and whose
 library determines the count.
 [Dispossess definition](../managym/cards/data/akh.json) · [Overture definition](../managym/cards/data/fin.json)
+
+For multiple players, `ShuffleIntoLibrary` evaluates the object selector from
+each selected player's perspective, moves the cards in one batch, then shuffles
+each selected library in APNAP order. A selected player still shuffles when no
+cards were moved into their library. The next instruction can use
+`ObjectSelector::Matching` with `owned_by` to count each player's share of
+`Moved`, as Winds of Change does.
+[Winds of Change definition](../managym/cards/data/leg.json)
 
 Use `Effect::MillCards` for keyword mill (CR 701.17a). Consuming Aberration
 uses `ForPlayer` to run `RevealUntil` for each opponent (CR 701.20a). Its

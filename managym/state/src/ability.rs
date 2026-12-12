@@ -2086,6 +2086,9 @@ pub enum DamageRecipientFilter {
     Permanent(Box<TriggerSubject>),
     /// The player the source Aura enchants (CR 303.4, 702.5d).
     EnchantedPlayer,
+    /// "a player or planeswalker" (CR 120.2): a player `Actor` names, or a
+    /// planeswalker that player controls.
+    PlayerOrPlaneswalker(Actor),
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,

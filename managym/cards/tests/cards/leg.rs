@@ -278,10 +278,13 @@ fn winds_of_change_redraws_each_players_own_hand_size() {
         inspect::hand,
         play::{cast, settle},
     };
-    use managym::state::zone::ZoneType;
+    use managym::{flow::event::GameEvent, state::zone::ZoneType};
 
     for (spare, emptied) in [(3, false), (0, true)] {
         let mut s = five_color_setup(&["Winds of Change", "Gray Ogre"]);
+        for _ in 0..2 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
         for _ in 0..spare {
             force_new_card_in_hand(&mut s, 1, "Gray Ogre");
         }
@@ -297,8 +300,25 @@ fn winds_of_change_redraws_each_players_own_hand_size() {
             })
         };
         let before = sizes(&s);
+        s.drain_events();
         settle(&mut s);
         let after = sizes(&s);
+        let events = s.drain_events();
+        let before_draw = events
+            .iter()
+            .take_while(|event| !matches!(event, GameEvent::CardDrawn { .. }))
+            .filter(|event| {
+                matches!(
+                    event,
+                    GameEvent::CardMoved {
+                        from: Some(ZoneType::Hand),
+                        to: ZoneType::Library,
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert_eq!(before_draw, before[0][0] + before[1][0]);
         // Hands and libraries are unchanged in size; only Winds itself reached a graveyard.
         assert_eq!(after[0][0], before[0][0]);
         assert_eq!(after[0][1], before[0][1]);

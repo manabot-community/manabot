@@ -10800,6 +10800,7 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
         of: Box::new(ObjectSelector::Attached),
         predicate: Box::new(CardPredicate::creature()),
         in_zone: None,
+        owned_by: Actor::AnyPlayer,
     }
     .property(ObjectProperty::Power, Aggregate::Sum)
     .non_negative();
@@ -10903,6 +10904,7 @@ fn effect_value_comparison_depends_on_earlier_type_changes() {
         of: Box::new(ObjectSelector::each_you_control(CardPredicate::default())),
         predicate: Box::new(CardPredicate::card_type(CardType::Artifact)),
         in_zone: None,
+        owned_by: Actor::AnyPlayer,
     }
     .count()
     .non_negative();

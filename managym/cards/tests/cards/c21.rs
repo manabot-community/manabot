@@ -54,7 +54,10 @@ fn alibou_counts_tapped_artifacts_for_damage_and_scry() {
     // Hasty only through Alibou: never cleared of summoning sickness.
     let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
     let banner = s.force_permanent_on_battlefield(0, "Banner of Kinship");
-    s.game_mut().state.permanents[banner].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[banner]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[alibou, colossus]);
     let (mut targets, mut scries) = (0, 0);
@@ -66,7 +69,15 @@ fn alibou_counts_tapped_artifacts_for_damage_and_scry() {
             }
             ActionSpaceKind::Scry => {
                 scries += 1;
-                choose(&mut s, |a| matches!(a, Action::ScryCard { to_bottom: false, .. }));
+                choose(&mut s, |a| {
+                    matches!(
+                        a,
+                        Action::ScryCard {
+                            to_bottom: false,
+                            ..
+                        }
+                    )
+                });
             }
             ActionSpaceKind::OrderTriggers => s.step_action(0),
             _ if s.game().state.stack_objects.is_empty() => break,
@@ -76,4 +87,83 @@ fn alibou_counts_tapped_artifacts_for_damage_and_scry() {
     assert_eq!(targets, 1, "one trigger for the whole attack");
     assert_eq!(scries, 3, "Alibou, Colossus and the tapped Banner");
     s.assert_life(1, 17);
+}
+
+#[test]
+fn alibou_checks_target_legality_and_counts_tapped_artifacts_on_resolution() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        play::attack_with,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    for remove_target in [false, true] {
+        let mut s = five_color_setup(&["Alibou, Ancient Witness", "Gray Ogre"]);
+        let alibou = s.force_permanent_on_battlefield(0, "Alibou, Ancient Witness");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, alibou);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, alibou);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+
+        let removed = if remove_target { ogre } else { alibou };
+        let object = s.game().permanent_object(removed).unwrap();
+        move_card(&mut s, object, ZoneType::Graveyard);
+
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        // A scry choice here would show that the trigger used a stale count
+        // or resolved with an illegal target.
+        s.pass_priority();
+        s.pass_priority();
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_ne!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::Scry
+        );
+        if !remove_target {
+            assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 0);
+        }
+    }
+}
+
+#[test]
+fn alibou_losing_haste_cannot_undo_a_declared_attack() {
+    use crate::support::{
+        game::move_card,
+        inspect::keywords,
+        play::{attack_with, offers_attack},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, zone::ZoneType},
+    };
+
+    for already_attacking in [false, true] {
+        let mut s = five_color_setup(&["Alibou, Ancient Witness", "Darksteel Colossus"]);
+        let alibou = s.force_permanent_on_battlefield(0, "Alibou, Ancient Witness");
+        let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+        let object = s.game().permanent_object(alibou).unwrap();
+        assert!(keywords(&s, colossus).has(Keyword::Haste));
+        assert!(!keywords(&s, alibou).has(Keyword::Haste));
+        if already_attacking {
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, colossus);
+        }
+        move_card(&mut s, object, ZoneType::Graveyard);
+        assert!(!keywords(&s, colossus).has(Keyword::Haste));
+
+        if already_attacking {
+            assert!(
+                s.game().state.permanents[colossus]
+                    .as_ref()
+                    .unwrap()
+                    .attacking
+            );
+        } else {
+            assert!(!offers_attack(&mut s, colossus));
+        }
+    }
 }
