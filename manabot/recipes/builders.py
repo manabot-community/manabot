@@ -10,7 +10,12 @@ from manabot.infra.config import (
 )
 from manabot.infra.run_settings import RunSettings
 from manabot.training.decks import UniformDecks
-from manabot.training.learning import DampedPolicyLearning, IterationSchedule, Learning
+from manabot.training.learning import (
+    DampedPolicyLearning,
+    IterationSchedule,
+    LearnerDecisionSchedule,
+    Learning,
+)
 from manabot.training.loops.self_play import SelfPlay
 from manabot.training.state.game_errors import GameErrorPolicy
 import managym
@@ -18,13 +23,24 @@ import managym
 # Semantic pack of the selected Allies/Lessons matchup that current recipes train on.
 PACK = "ur-lessons-vs-gw-allies"
 
-# The damped rule's curves are written for this many updates (`IterationSchedule`).
+# Length of the reference curve for the damped rule.
 REFERENCE_UPDATES = 10_000
 
+# Sampled self-play estimates decisions from the complete-games quota floor.
+SAMPLED_STREAMS = 256
+SAMPLED_TRANSITIONS = 64
 
-def move_learning(schedule: IterationSchedule | None = None) -> DampedPolicyLearning:
+
+def move_learning(
+    schedule: LearnerDecisionSchedule | IterationSchedule | None = None,
+) -> DampedPolicyLearning:
     """Ataraxos move learning; a schedule pins its curves to a reference horizon."""
-    return DampedPolicyLearning(gradient="damped_policy", iteration_schedule=schedule)
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    if isinstance(schedule, IterationSchedule):
+        return DampedPolicyLearning(
+            gradient="damped_policy", iteration_schedule=schedule
+        )
+    return DampedPolicyLearning(gradient="damped_policy", decision_schedule=schedule)
 
 
 def fitted_horizon(wall_seconds: float, seconds_per_update: float) -> int:
@@ -75,18 +91,19 @@ def sampled_self_play(
     The launch owns the time allowance and update target. These settings retain
     the horizon calculated before launch, including on a target-only continuation.
     """
+    updates = fitted_horizon(wall_seconds, seconds_per_update)
     return SelfPlay(
         world=world,
         deck_source=deck_source,
         match=match,
         observation=observation,
         model=validate_training_model(agent),
-        streams=256,
-        transitions=64,
+        streams=SAMPLED_STREAMS,
+        transitions=SAMPLED_TRANSITIONS,
         matchup_curriculum="elemental-uniform" if elemental_uniform else "fixed",
         learning=move_learning(
-            IterationSchedule(
-                steps=fitted_horizon(wall_seconds, seconds_per_update),
+            LearnerDecisionSchedule(
+                transitions=updates * SAMPLED_STREAMS * SAMPLED_TRANSITIONS,
                 reference_steps=REFERENCE_UPDATES,
             )
         ),
