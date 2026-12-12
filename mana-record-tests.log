@@ -1,0 +1,28 @@
+   Compiling managym-cards v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 20.16s
+     Running tests/s_z.rs (target/debug/deps/s_z-6e9599798440fd7d)
+
+running 7 tests
+test trk::lwaxana_asks_at_untap_and_staying_tapped_keeps_the_doubling_across_turns ... ok
+test trk::lwaxana_asks_nothing_when_she_is_untapped_or_cannot_untap ... ok
+test trk::lwaxana_chooses_whether_to_untap_after_phasing_in ... ok
+test trk::lwaxana_choosing_to_untap_untaps_her_and_ends_the_doubling ... ok
+test trk::lwaxana_doubles_the_targets_triggers_while_she_stays_tapped ... ok
+test trk::lwaxana_doubles_a_triggered_mana_ability_while_tapped ... FAILED
+test trk::lwaxana_is_asked_on_her_controllers_untap_step_only ... ok
+
+failures:
+
+---- trk::lwaxana_doubles_a_triggered_mana_ability_while_tapped stdout ----
+
+thread 'trk::lwaxana_doubles_a_triggered_mana_ability_while_tapped' (59863483) panicked at tests/support/play.rs:469:28:
+missing action for ObjectId { slot: 20, generation: 0 }: ActionSpace { player: Some(PlayerId(0)), kind: Priority, actions: [PassPriority { player: PlayerId(0) }, TapForMana { player: PlayerId(0), permanent: PermanentId(3) }], focus: [] }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    trk::lwaxana_doubles_a_triggered_mana_ability_while_tapped
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 1508 filtered out; finished in 0.22s
+
+error: test failed, to rerun pass `-p managym-cards --test s_z`

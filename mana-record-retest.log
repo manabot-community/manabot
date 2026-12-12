@@ -1,0 +1,9 @@
+   Compiling managym-cards v0.3.3 (/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 19.11s
+     Running tests/s_z.rs (target/debug/deps/s_z-6e9599798440fd7d)
+
+running 1 test
+test trk::lwaxana_doubles_a_triggered_mana_ability_while_tapped ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1514 filtered out; finished in 0.04s
+
