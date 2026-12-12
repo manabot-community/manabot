@@ -46,6 +46,7 @@ export interface CardState {
   chosen_creature_type?: string | null;
   /** Effective colors when a global effect adds one (Painter's Servant). */
   colors?: string[] | null;
+  color_sources?: string[];
   /** Public continuous effects on it off the battlefield, such as a suspended creature's haste. */
   effects?: ContinuousEffect[];
 }
@@ -159,6 +160,7 @@ export interface RestrictionView {
 export interface PermanentState {
   /** Effective colors when a layer changes the copiable colors. An empty list means colorless. */
   colors?: string[] | null;
+  color_sources?: string[];
   definition_key?: string;
   printed_loyalty?: number | null;
   loyalty_activated_this_turn?: boolean;
@@ -478,6 +480,7 @@ export interface StackEntryView {
   chosen_creature_type?: string | null;
   /** Effective colors when a global effect adds one (Painter's Servant). */
   colors?: string[] | null;
+  color_sources?: string[];
 }
 
 export interface PlayerControlView {
