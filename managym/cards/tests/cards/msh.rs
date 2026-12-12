@@ -11313,46 +11313,120 @@ fn absorbing_man_cannot_target_an_aura() {
     assert!(!offered.contains(&Target::Permanent(aura)));
 }
 
-/// Taskmaster copies a creature card in a graveyard, keeping its P/T but
-/// replacing its types with the legendary Human Mercenary Villain creature
-/// exception, until his controller's next turn.
+const TASKMASTER: &str = "Taskmaster, Mercenary Mimic";
+
 #[test]
-fn taskmaster_copies_a_graveyard_creature_card_with_replaced_types() {
-    let mut s = five_color_setup(&["Taskmaster, Mercenary Mimic", "Gray Ogre"]);
-    let taskmaster = s.force_permanent_on_battlefield(0, "Taskmaster, Mercenary Mimic");
-    let ogre = crate::support::game::plant_in_graveyard(&mut s, 1, "Gray Ogre");
-    advance_to_own_first_main(&mut s);
-    assert!(s.choose_target(Target::GraveyardCard(ogre)));
-    resolve_top(&mut s);
-    let seen = observed(&s, taskmaster);
-    assert_eq!(seen.characteristics.name, "Taskmaster, Mercenary Mimic");
-    assert!(seen.characteristics.is_legendary);
-    assert!(seen.characteristics.card_types.is_creature);
-    assert_eq!(
-        (seen.characteristics.power, seen.characteristics.toughness),
-        (2, 2)
-    );
-    s.advance_to_active_step(1, StepKind::Main);
-    s.advance_to_active_step(0, StepKind::Upkeep);
-    assert_eq!(observed(&s, taskmaster).characteristics.power, 3);
+fn taskmaster_copies_nighthawk_from_either_zone_until_next_turn() {
+    use crate::support::inspect::{keywords, zone_of};
+    use managym::state::{card::Keyword, zone::ZoneType};
+
+    for graveyard in [false, true] {
+        let mut s = five_color_setup(&[TASKMASTER, "Vampire Nighthawk"]);
+        let mimic = s.force_permanent_on_battlefield(0, TASKMASTER);
+        let target = if graveyard {
+            Target::GraveyardCard(crate::support::game::plant_in_graveyard(
+                &mut s,
+                1,
+                "Vampire Nighthawk",
+            ))
+        } else {
+            Target::Permanent(s.force_permanent_on_battlefield(1, "Vampire Nighthawk"))
+        };
+        advance_to_own_first_main(&mut s);
+        assert!(s.choose_target(target));
+        resolve_top(&mut s);
+        if let Target::GraveyardCard(card) = target {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+        let c = observed(&s, mimic).characteristics;
+        assert_eq!(c.name, TASKMASTER);
+        assert!(c.is_legendary && c.card_types.is_creature);
+        assert_eq!((c.power, c.toughness), (2, 3));
+        assert!(keywords(&s, mimic).has(Keyword::Lifelink));
+        let c = s.game().characteristics(mimic);
+        assert_eq!(c.subtypes.len(), 3);
+        for subtype in ["Human", "Mercenary", "Villain"] {
+            assert!(c.subtypes.iter().any(|t| t == subtype));
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(pt(&s, mimic), (2, 3));
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert_eq!(pt(&s, mimic), (3, 5));
+        assert!(!keywords(&s, mimic).has(Keyword::Lifelink));
+    }
 }
 
-/// A double-faced creature card in a graveyard has only its front face's
-/// characteristics, so Taskmaster copies Bruce Banner's 1/1 (CR 712.6a).
+#[test]
+fn taskmaster_can_decline_a_legal_copy() {
+    let mut s = five_color_setup(&[TASKMASTER, "Gray Ogre"]);
+    let mimic = s.force_permanent_on_battlefield(0, TASKMASTER);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    advance_to_own_first_main(&mut s);
+    assert!(crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(ogre)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(pt(&s, mimic), (3, 5));
+}
+
+#[test]
+fn taskmaster_blinked_in_response_does_not_copy_from_either_zone() {
+    use crate::support::{inspect::permanent_named, play::cast};
+    for graveyard in [false, true] {
+        let mut s = five_color_setup(&[TASKMASTER, "Gray Ogre", "Ephemerate"]);
+        let mimic = s.force_permanent_on_battlefield(0, TASKMASTER);
+        let original = s.game().permanent_object(mimic).unwrap();
+        let target = if graveyard {
+            Target::GraveyardCard(crate::support::game::plant_in_graveyard(
+                &mut s,
+                1,
+                "Gray Ogre",
+            ))
+        } else {
+            Target::Permanent(s.force_permanent_on_battlefield(1, "Gray Ogre"))
+        };
+        s.force_permanent_on_battlefield(0, "Plains");
+        advance_to_own_first_main(&mut s);
+        assert!(s.choose_target(target));
+        cast(&mut s, "Ephemerate");
+        assert!(s.choose_target(Target::Permanent(mimic)));
+        settle(&mut s);
+        let returned = permanent_named(&s, TASKMASTER);
+        assert_ne!(s.game().permanent_object(returned).unwrap(), original);
+        assert_eq!(pt(&s, returned), (3, 5));
+    }
+}
+
+#[test]
+fn taskmaster_replaces_artifact_and_creature_subtypes() {
+    let mut s = five_color_setup(&[TASKMASTER, "Ice Cream Kitty"]);
+    let mimic = s.force_permanent_on_battlefield(0, TASKMASTER);
+    let kitty = crate::support::game::plant_in_graveyard(&mut s, 1, "Ice Cream Kitty");
+    advance_to_own_first_main(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(kitty)));
+    resolve_top(&mut s);
+    let c = observed(&s, mimic).characteristics;
+    assert_eq!((c.power, c.toughness), (1, 3));
+    assert!(c.card_types.is_creature && !c.card_types.is_artifact);
+    let c = s.game().characteristics(mimic);
+    assert!(c.subtypes.iter().any(|t| t == "Villain"));
+    assert!(!c
+        .subtypes
+        .iter()
+        .any(|t| matches!(t.as_str(), "Food" | "Cat" | "Mutant")));
+}
+
 #[test]
 fn taskmaster_copies_the_front_face_of_a_graveyard_double_faced_card() {
-    let mut s = five_color_setup(&["Taskmaster, Mercenary Mimic", "Bruce Banner"]);
-    let taskmaster = s.force_permanent_on_battlefield(0, "Taskmaster, Mercenary Mimic");
-    let bruce = crate::support::game::plant_in_graveyard(&mut s, 1, "Bruce Banner");
-    advance_to_own_first_main(&mut s);
-    assert!(s.choose_target(Target::GraveyardCard(bruce)));
-    resolve_top(&mut s);
-    let seen = observed(&s, taskmaster);
-    assert_eq!(seen.characteristics.name, "Taskmaster, Mercenary Mimic");
-    assert_eq!(
-        (seen.characteristics.power, seen.characteristics.toughness),
-        (1, 1)
-    );
+    for name in ["Bruce Banner", "Delver of Secrets"] {
+        let mut s = five_color_setup(&[TASKMASTER, name]);
+        let mimic = s.force_permanent_on_battlefield(0, TASKMASTER);
+        let card = crate::support::game::plant_in_graveyard(&mut s, 1, name);
+        advance_to_own_first_main(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        resolve_top(&mut s);
+        assert_eq!(observed(&s, mimic).characteristics.name, TASKMASTER);
+        assert_eq!(pt(&s, mimic), (1, 1));
+    }
 }
 
 /// Secret Invasion exiles another creature and turns the enchanted creature

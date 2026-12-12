@@ -8115,6 +8115,137 @@ fn kira_does_nothing_without_an_attacking_creature_or_on_the_opponents_turn() {
 }
 
 #[test]
+fn kira_buffs_both_a_flash_creature_and_its_spell_copy() {
+    let mut s = five_color_setup(&[
+        "Kira Nerys, Firebrand",
+        "Fire Lord Azula",
+        "Dawn's Light Archer",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kira Nerys, Firebrand");
+    let azula = ready_creature(&mut s, "Fire Lord Azula");
+    declare(&mut s, &at_opponent(&[azula]));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2G");
+    play_out(&mut s, "Dawn's Light Archer", None, &[]);
+    let archers = s.battlefield_permanents_named(0, "Dawn's Light Archer");
+    assert_eq!(archers.len(), 2);
+    for id in archers {
+        assert!(tapped(&s, id));
+        assert_eq!(size(&s, id), (5, 3));
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20 - 4 - 5 - 5);
+}
+
+#[test]
+fn kira_buffs_both_creatures_selected_from_the_library() {
+    let mut s = five_color_setup(&[
+        "Kira Nerys, Firebrand",
+        "Gray Ogre",
+        "High Fae Trickster",
+        "Michelangelo's Technique",
+        "Runeclaw Bear",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kira Nerys, Firebrand");
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    let ogre = ready_creature(&mut s, "Gray Ogre");
+    declare(&mut s, &at_opponent(&[ogre]));
+    let top = pin_library_top(&mut s, 0, &["Runeclaw Bear", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "4G");
+    cast(&mut s, "Michelangelo's Technique");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    for &id in &top {
+        select_card(&mut s, id);
+    }
+    settle(&mut s);
+    for card in top {
+        let id = permanent_of(&s, card).unwrap();
+        assert!(tapped(&s, id));
+        assert_eq!(size(&s, id), (3, 3));
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20 - 2 - 3 - 3);
+}
+
+#[test]
+fn kira_buffs_each_soldier_entering_during_an_attack() {
+    let mut s = five_color_setup(&["Kira Nerys, Firebrand", "Gray Ogre", "Fire Nation Attacks"]);
+    s.force_permanent_on_battlefield(0, "Kira Nerys, Firebrand");
+    let ogre = ready_creature(&mut s, "Gray Ogre");
+    declare(&mut s, &at_opponent(&[ogre]));
+    s.set_player_mana_pool(0, "4R");
+    play_out(&mut s, "Fire Nation Attacks", None, &[]);
+    let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
+    assert_eq!(soldiers.len(), 2);
+    for soldier in soldiers {
+        assert!(tapped(&s, soldier));
+        assert!(permanent(&s, soldier).attacking);
+        assert_eq!(size(&s, soldier), (3, 3));
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20 - 2 - 3 - 3);
+}
+
+#[test]
+fn kira_buffs_a_token_copy_of_the_attacker() {
+    let mut s = five_color_setup(&[
+        "Kira Nerys, Firebrand",
+        "Gray Ogre",
+        "High Fae Trickster",
+        "Self-Reflection",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kira Nerys, Firebrand");
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    let ogre = ready_creature(&mut s, "Gray Ogre");
+    declare(&mut s, &at_opponent(&[ogre]));
+    s.set_player_mana_pool(0, "4UU");
+    play_out(&mut s, "Self-Reflection", None, &[Target::Permanent(ogre)]);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 2);
+    for id in ogres {
+        assert!(tapped(&s, id));
+        assert_eq!(size(&s, id), if id == ogre { (2, 2) } else { (3, 3) });
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20 - 2 - 3);
+}
+
+#[test]
+fn kira_buffs_each_already_attacking_mobilize_token_once() {
+    let mut s = five_color_setup(&["Kira Nerys, Firebrand", "Voice of Victory"]);
+    s.force_permanent_on_battlefield(0, "Kira Nerys, Firebrand");
+    let voice = ready_creature(&mut s, "Voice of Victory");
+    declare(&mut s, &at_opponent(&[voice]));
+    settle(&mut s);
+    let warriors = s.battlefield_permanents_named(0, "Warrior Token");
+    assert_eq!(warriors.len(), 2);
+    for id in warriors {
+        assert!(tapped(&s, id));
+        assert_eq!(size(&s, id), (2, 2));
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20 - 1 - 2 - 2);
+}
+
+#[test]
+fn kira_excludes_early_entries_and_opposing_creatures_during_an_attack() {
+    use crate::support::game::move_from_library;
+    let mut s = five_color_setup(&["Kira Nerys, Firebrand", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Kira Nerys, Firebrand");
+    let ogre = ready_creature(&mut s, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    let early = enter_now(&mut s, "Hill Giant");
+    declare(&mut s, &at_opponent(&[ogre]));
+    let opposing = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Battlefield);
+    for id in [early, permanent_of(&s, opposing).unwrap()] {
+        assert!(!tapped(&s, id));
+        assert!(!permanent(&s, id).attacking);
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 18);
+}
+
+#[test]
 fn kira_does_not_apply_to_the_creature_she_is() {
     let mut s = five_color_setup(&["Kira Nerys, Firebrand", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -9204,7 +9335,7 @@ fn live_long_and_prosper_doubles_life_and_draws_for_the_hand() {
         ],
     );
     s.game_mut().scenario_set_life(PlayerId(0), 11);
-    for _ in 0..3 {
+    for _ in 0..5 {
         force_new_card_in_hand(&mut s, 0, "Forest");
     }
     let hand_after_cast = hand(&s, 0).len();
@@ -9214,6 +9345,49 @@ fn live_long_and_prosper_doubles_life_and_draws_for_the_hand() {
     assert_eq!(s.life(0), 22);
     assert_eq!(hand(&s, 0).len(), hand_after_cast * 2);
     assert_eq!(s.game().maximum_hand_size(PlayerId(0)), None);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(hand(&s, 0).len(), 10);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.game().maximum_hand_size(PlayerId(0)), Some(7));
+}
+
+#[test]
+fn live_long_and_prosper_doubles_life_as_one_replaceable_gain() {
+    for (source, life) in [
+        ("Ajani's Pridemate", 40),
+        ("The Wind Crystal", 60),
+        ("Giant Cindermaw", 20),
+    ] {
+        let mut s = five_color_setup(&["Live Long and Prosper", source]);
+        let permanent =
+            s.force_permanent_on_battlefield(usize::from(source == "Giant Cindermaw"), source);
+        for _ in 0..2 {
+            force_new_card_in_hand(&mut s, 0, "Forest");
+        }
+        play_out(&mut s, "Live Long and Prosper", None, &[]);
+        assert_eq!(s.life(0), life, "{source}");
+        assert_eq!(hand(&s, 0).len(), 4);
+        if source == "Ajani's Pridemate" {
+            assert_eq!(counters_of(&s, permanent, CounterKind::PlusOnePlusOne), 1);
+        }
+    }
+}
+
+#[test]
+fn live_long_and_prosper_resolves_through_cancel() {
+    let mut s = five_color_setup(&["Live Long and Prosper", "Cancel"]);
+    let cancel = force_new_card_in_hand(&mut s, 1, "Cancel");
+    let spell = cast(&mut s, "Live Long and Prosper");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, cancel);
+    let spell = now(&s, spell);
+    aim(&mut s, &[Target::StackSpell(spell)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 40);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, cancel), Some(ZoneType::Graveyard));
 }
 
 const SALT_VAMPIRE: &str = "Salt Vampire";
