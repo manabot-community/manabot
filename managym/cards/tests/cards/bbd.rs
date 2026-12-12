@@ -3,19 +3,16 @@
 use crate::support::{
     game::{clear_summoning_sickness, combat_priority_setup},
     inspect::tapped,
-    play::{activate_first, attack_with, choose, pass_until, settle},
+    play::{activate_first, attack_with, choose_mode, pass_until, settle},
 };
-use managym::{
-    agent::action::{Action, ActionSpaceKind},
-    flow::turn::StepKind,
-};
+use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
 
 const NAJEELA: &str = "Najeela, the Blade-Blossom";
 
 /// Pass priority until Najeela's "you may" is offered, then take it.
 fn accept_trigger(s: &mut crate::support::game::Scenario) {
-    pass_until(s, ActionSpaceKind::PayOrNot);
-    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    pass_until(s, ActionSpaceKind::Modal);
+    choose_mode(s, 0);
 }
 
 /// A Warrior attacking, its controller's or not, offers Najeela's controller
@@ -27,6 +24,14 @@ fn najeela_makes_a_tapped_and_attacking_warrior_when_a_warrior_attacks() {
     clear_summoning_sickness(&mut s, najeela);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, najeela);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    let mut declined = s.clone();
+    choose_mode(&mut declined, 1);
+    settle(&mut declined);
+    assert!(declined
+        .battlefield_permanents_named(0, "Warrior Token")
+        .is_empty());
+
     accept_trigger(&mut s);
     settle(&mut s);
     let tokens = s.battlefield_permanents_named(0, "Warrior Token");

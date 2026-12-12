@@ -4596,12 +4596,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::RemoveTypes(types) => {
                     if types.iter().any(|t| self.view(id).types.types.contains(t)) {
                         let view = self.view_mut(id);
+                        let had_creature_subtypes = view.types.has_creature_subtypes();
                         for t in types {
                             view.types.types.remove(t);
                         }
-                        let lost_creature = types.contains(&CardType::Creature)
-                            && !view.types.types.contains(&CardType::Kindred);
-                        if lost_creature {
+                        if had_creature_subtypes && !view.types.has_creature_subtypes() {
                             view.creature_types_set |= view.creature_types.is_all()
                                 || view.subtypes.iter().any(|s| is_creature_type(s));
                             view.details_mut().creature_types = CreatureTypes::default();

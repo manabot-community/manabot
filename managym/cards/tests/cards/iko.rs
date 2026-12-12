@@ -1055,6 +1055,56 @@ fn winota_puts_a_human_from_the_top_six_onto_the_battlefield_attacking() {
 }
 
 #[test]
+fn winota_bottoms_all_six_cards_when_none_is_human() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{library, library_top},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&[
+        "Winota, Joiner of Forces",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Tymna the Weaver",
+    ]);
+    s.force_permanent_on_battlefield(0, "Winota, Joiner of Forces");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let pinned = pin_top(
+        &mut s,
+        &[
+            "Gray Ogre",
+            "Craw Wurm",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Tymna the Weaver",
+        ],
+    );
+    attack_with(&mut s, ogre);
+    for _ in 0..4 {
+        assert!(offered_cards(&s).is_empty());
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(offered_cards(&s).is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Tymna the Weaver")
+        .is_empty());
+    assert_eq!(library_top(&s, 0), now(&s, pinned[6]));
+    let library = library(&s, 0);
+    for card in &pinned[..6] {
+        assert!(library[..6].contains(&now(&s, *card)));
+    }
+}
+
+#[test]
 fn winota_ignores_a_human_attacker() {
     use crate::support::play::attack_with;
     use managym::flow::turn::StepKind;
