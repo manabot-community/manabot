@@ -14,7 +14,7 @@ use crate::{
         event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
-        presentation::FactId,
+        presentation::{FactId, MoveEnd},
         statics::{Asker, BoardFeature, Characteristics, LayerBoard},
         targeting::TargetStep,
         trigger::{
@@ -1775,6 +1775,12 @@ impl Game {
         let matches_predicate = |id, predicate: &crate::state::predicate::CardPredicate| {
             self.permanent_matches_predicate(id, predicate, Asker::Source(source_object))
         };
+        let mut emit_moves = |cards: Vec<ObjectId>, end| {
+            if !cards.is_empty() {
+                let cause = self.presentation_moved_cause(&cards, end);
+                emit(condition, TriggerMember::Cards(cards), cause);
+            }
+        };
         match (condition, event) {
             (TriggerCondition::AnyOf(alternatives), _) => {
                 for alternative in alternatives {
@@ -2008,7 +2014,7 @@ impl Game {
                         *greatest = self.greatest_power_before_deaths(death.controller, deaths);
                     }
                     if *greatest == Some(creature.power) {
-                        emit(condition, TriggerMember::Cards(vec![death.arrival]), None);
+                        emit_moves(vec![death.arrival], MoveEnd::Arrived);
                     }
                 }
             }
@@ -2033,9 +2039,7 @@ impl Game {
                     })
                     .map(|death| death.arrival)
                     .collect();
-                if !matching.is_empty() {
-                    emit(condition, TriggerMember::Cards(matching), None);
-                }
+                emit_moves(matching, MoveEnd::Arrived);
             }
             (
                 TriggerCondition::Discards {
@@ -2062,9 +2066,7 @@ impl Game {
                         )
                     })
                     .collect();
-                if !matching.is_empty() {
-                    emit(condition, TriggerMember::Cards(matching), None);
-                }
+                emit_moves(matching, MoveEnd::Arrived);
             }
             (
                 TriggerCondition::LeavesGraveyard {
@@ -2087,15 +2089,10 @@ impl Game {
                 match per {
                     Per::Object => {
                         for card in matching {
-                            emit(condition, TriggerMember::Cards(vec![card]), None);
+                            emit_moves(vec![card], MoveEnd::Departed);
                         }
                     }
-                    Per::Batch => {
-                        let matching: Vec<_> = matching.collect();
-                        if !matching.is_empty() {
-                            emit(condition, TriggerMember::Cards(matching), None);
-                        }
-                    }
+                    Per::Batch => emit_moves(matching.collect(), MoveEnd::Departed),
                 }
             }
             (TriggerCondition::PutIntoExile { from }, GameEvent::CardsExiled { cards }) => {
@@ -2104,9 +2101,7 @@ impl Game {
                     .filter(|(_, zone)| from.contains(*zone))
                     .map(|&(card, _)| card)
                     .collect();
-                if !matching.is_empty() {
-                    emit(condition, TriggerMember::Cards(matching), None);
-                }
+                emit_moves(matching, MoveEnd::Departed);
             }
             (
                 TriggerCondition::DealsCombatDamage {
