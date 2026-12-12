@@ -773,7 +773,7 @@ impl CoupledSearch<'_, '_> {
                 game.begin_mana_activation(player, permanent, ability);
             }
             PaymentCandidate::Produce((permanent, ManaActivationKind::FixedTap)) => {
-                game.produce_fixed_tap(player, permanent);
+                game.produce_fixed_tap(player, permanent).ok()?;
             }
             PaymentCandidate::Chosen(permanent) => {
                 game.apply_mana_cost_choice(permanent);

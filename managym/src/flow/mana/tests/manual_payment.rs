@@ -1729,10 +1729,9 @@ fn counter_removal_and_source_cost_leave_a_creature_available_for_tapped_return(
     step_action(&mut game, select.clone()).unwrap();
     step_action(
         &mut game,
-        Action::ActivateAbility {
+        Action::TapForMana {
             player,
             permanent: id,
-            ability_index: 1,
         },
     )
     .unwrap();

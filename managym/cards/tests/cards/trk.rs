@@ -1,6 +1,6 @@
 //! Tests for cards filed in `data/trk.json`.
 
-use crate::support::cards::lifelink_combat;
+use crate::support::cards::{lifelink_combat, offers_tap_for_mana};
 use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_setup, five_color_unfunded_setup,
@@ -16,8 +16,8 @@ use crate::support::{
         activate, activate_card, attack_with, attack_with_group, cast, cast_card, cast_clone_as,
         castable, choose, choose_entry_value, choose_mode, enter_and_settle, enter_until_target,
         move_and_settle, offers_ability, pass_until, play_land, resolve_top, select_card,
-        selection_command, settle, spend_colorless, tapped_dual_land_pays_either_color,
-        target_opponent,
+        selection_command, settle, spend_colorless, tap_for_mana,
+        tapped_dual_land_pays_either_color, target_opponent,
     },
 };
 use managym::{
@@ -10624,10 +10624,13 @@ fn rok_tahk_makes_murf_and_gives_creatures_a_double_green_mana_ability() {
     clear_summoning_sickness(&mut s, ogre);
     s.set_player_mana_pool(0, "");
     s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
-    activate(&mut s, ogre, 0);
-    settle(&mut s);
+    assert!(offers_tap_for_mana(&mut s, ogre));
+    tap_for_mana(&mut s, ogre);
     assert!(tapped(&s, ogre));
-    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 2);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("GG")
+    );
 }
 
 /// Sunburst counts colors, not mana: colorless adds no counter, a repeated
