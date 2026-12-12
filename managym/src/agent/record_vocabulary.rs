@@ -195,7 +195,6 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("StaticAbility::Landwalk");
     out.variant("StaticAbility::AbilitiesCantTarget");
     out.variant("StaticAbility::Protection");
-    out.variant("StaticAbility::Landwalk");
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
     for card_type in crate::state::card::CardType::NONCREATURE {
