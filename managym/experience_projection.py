@@ -730,7 +730,11 @@ def _attach_definition_keys(
 
 def seat_hand_view(env: managym.Env, seat: int) -> list[dict[str, Any]]:
     """`seat`'s face-up hand rows with catalog `definition_key` attached."""
-    hand = serialize_observation(env.observation_for_player(seat))["agent"]["hand"]
+    hand = [
+        _serialize_object(card)
+        for card in env.observation_for_player(seat).agent_cards
+        if card.zone == ZoneEnum.HAND
+    ]
     return _attach_definition_keys(hand, env._board_definition_keys(seat))
 
 

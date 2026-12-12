@@ -390,9 +390,10 @@ def test_board_definition_key_parity_through_morph_foretell_and_resolution() -> 
                 + observation.opponent_permanents
             }
             keys = env._board_definition_keys(viewer)
-            assert {
-                row["id"]: row["definition_key"] for row in seat_hand_view(env, viewer)
-            } == {row["id"]: row["definition_key"] for row in board["agent"]["hand"]}
+            assert seat_hand_view(env, viewer) == [
+                {**row, "definition_key": manifest[row["registry_key"]]}
+                for row in serialize_observation(observation)["agent"]["hand"]
+            ]
             assert board["opponent"]["hand"] == []
             for side in ("agent", "opponent"):
                 for zone in ("battlefield", "hand", "graveyard", "exile", "stack"):
