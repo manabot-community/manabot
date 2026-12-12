@@ -935,6 +935,7 @@ fn tannuk_granted_warp_tracks_double_faced_casts_and_exact_returns() {
     use managym::{flow::cast_permission::PlayRoute, state::permission::PlayKeyword};
 
     for (front, transform, normal_mana) in [
+        ("Hill Giant", false, "3R"),
         ("Clive, Ifrit's Dominant", false, "4RR"),
         ("Clive, Ifrit's Dominant", true, "4RR"),
         ("Afflicted Deserter", false, "3R"),
