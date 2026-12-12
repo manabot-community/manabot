@@ -514,6 +514,9 @@ class LegacyCardView(ProtocolModel):
     colors: list[str] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    color_sources: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     effects: list["ContinuousEffectView"] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -594,6 +597,9 @@ class LegacyPermanentView(ProtocolModel):
     # Effective colors when a layer changes the copiable colors. An empty list means colorless.
     colors: list[str] | None = Field(
         default=None, exclude_if=lambda value: value is None
+    )
+    color_sources: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
     )
     definition_key: str | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -933,6 +939,9 @@ class StackEntryView(ProtocolModel):
     # Effective colors when a global effect adds one (CR 613.1e).
     colors: list[str] | None = Field(
         default=None, exclude_if=lambda value: value is None
+    )
+    color_sources: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
     )
 
 

@@ -1923,6 +1923,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "dealt_combat_damage": "has dealt combat damage since entering",
         "transforms": "transformed N times",
         "colors": "colors",
+        "color_sources": "colors … from …",
         "keyword_counter_timestamps": "keyword counter timestamps",
     },
     managym.CastPermission: {
@@ -1956,6 +1957,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     },
     managym.Card: {
         "colors": "colors",
+        "color_sources": "colors … from …",
         "characteristics": "name, P/T, types, keywords, cost, ward, kicker and Rules",
         "id": "the card's alias",
         "registry_key": "[definition]",
@@ -1974,6 +1976,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     },
     managym.StackObject: {
         "colors": "colors",
+        "color_sources": "colors … from …",
         "cast_from_graveyard": "cast from graveyard",
         "cast_with": "cast with <keyword>",
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
@@ -2447,7 +2450,7 @@ def test_layered_colors_keyword_counters_and_rules_payload_text() -> None:
         "colors": ["Blue", "Black"],
         "keyword_counter_timestamps": {"flying": 77},
     }
-    mountain["colors"] = []
+    mountain |= {"colors": [], "color_sources": ["Noggle the Mind"]}
     ogre["effects"] = [
         {
             "program": [[3, 1]],
@@ -2460,7 +2463,7 @@ def test_layered_colors_keyword_counters_and_rules_payload_text() -> None:
     state.pop("shared_effects")
     text = render_decision(_redigest(payload)).text
     assert "; colors Blue, Black;" in text
-    assert "; colors colorless" in text
+    assert "; colors colorless from Noggle the Mind" in text
     assert "keyword counter timestamps {'flying': 77}" in text
     assert "It is blue and black." in text
 

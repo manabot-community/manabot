@@ -1094,6 +1094,13 @@ describe('handFan', () => {
 
 describe('stack provenance', () => {
   const spell = { id: 1, kind: 'spell', controller: 0, label: 'Soul Tether' };
+  it('attributes painted spells and keeps older stack rows readable', () => {
+    const painted = { ...spell, colors: ['Blue', 'Red'] };
+    expect(stackProvenance(painted)).toEqual(['colors Blue/Red']);
+    expect(stackProvenance({ ...painted, color_sources: ["Painter's Servant"] }))
+      .toEqual(["colors Blue/Red from Painter's Servant"]);
+  });
+
   it('names a prepare spell even when it spent no mana, and names flashback separately', () => {
     expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepare spell']);
     expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
