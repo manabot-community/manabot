@@ -381,6 +381,34 @@ fn deflecting_palm_turns_a_burn_spell_back_on_its_controller() {
 }
 
 #[test]
+fn deflecting_palm_prevents_damage_to_you_but_not_your_blocker() {
+    use crate::support::{
+        inspect::permanent,
+        play::{choose, pass_until},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+
+    for blocked in [false, true] {
+        let mut s = five_color_setup(&[PALM, "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        palm_the_attacker(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareBlocker { blocker, attacker, .. }
+            if *blocker == giant && *attacker == blocked.then_some(ogre))
+        });
+        s.advance_until(
+            |s| s.current_step() == StepKind::EndOfCombat,
+            "combat never ended".into(),
+        );
+        assert_eq!(permanent(&s, giant).damage, if blocked { 2 } else { 0 });
+        s.assert_life(0, 20);
+        s.assert_life(1, if blocked { 20 } else { 18 });
+    }
+}
+
+#[test]
 fn deflecting_palm_stops_only_the_next_damage_from_a_double_striker() {
     let mut s = crate::support::game::five_color_setup(&[PALM, "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
