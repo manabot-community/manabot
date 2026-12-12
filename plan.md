@@ -397,3 +397,6 @@ Slice 4 (done, committed): PutCountersFrom.kind + Bristly Bill + mixed-counter/l
 
 ## Progress (pass 20)
 Missing rulings 36 -> 33 (rows for Sheoldred ad32, Bruvac d6ad, Torbran 85dd mapped to existing witnesses). Finding: two Bruvacs cannot coexist past SBA (legend rule), so Bruvac 49f8 needs a rules::-suite witness (engine unit `mill_modifiers_fold_equal_copies_and_keep_distinct_orders` proves x4) — ledger only accepts `cards::`/`rules::` tests. Remaining: Rishkar 3, Prosper 2, Arcum 3, Torbran f542 (replacement order), Bruvac 49f8, Sisay 2, Flare 6, Drivnod 7, Stella 6, Decree 2. Next: new witnesses for Drivnod, Stella Lee, Flare, Decree, Arcum, Rishkar, Prosper, Sisay; then pytest + validate_collation --set trk.
+
+### Progress (pass 21)
+Added Drivnod two-copies/legend-rule witness (one.rs) and Decree of Pain cycling-trigger-before-draw witness (scg.rs); 3 ledger rows. Missing rulings 33 -> 30. Remaining: Rishkar 3, Prosper 2, Arcum 3, Torbran f542ce6fbc65, Bruvac 49f874c77a32 (needs rules:: witness or out-of-scope), Sisay 2, Flare of Fortitude 6, Drivnod 5, Stella Lee 6, Decree 8cfe2ef9daa5. Deferred: pytest infra/coverage, validate_collation --set trk, 17Lands game-data gate.
