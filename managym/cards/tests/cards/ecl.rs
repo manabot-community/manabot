@@ -5618,6 +5618,28 @@ fn moonshadow_loses_one_counter_per_batch_of_permanent_cards() {
     assert!(s.game().state.pending_triggers.is_empty());
 }
 
+#[test]
+fn moonshadow_counts_death_mill_and_discard_as_three_batches() {
+    let mut s = five_color_setup(&["Moonshadow", "Gray Ogre", "Scarblade Scout"]);
+    let shadow = enter_and_settle(&mut s, "Moonshadow");
+    let shadow = s.game().state.permanent_of(shadow).unwrap();
+    let counters = |s: &Scenario| counters_of(s, shadow, CounterKind::MinusOneMinusOne);
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+    assert_eq!(counters(&s), 5);
+
+    let milled = pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Scarblade Scout");
+    assert_eq!(counters(&s), 4);
+
+    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    move_and_settle(&mut s, discarded, ZoneType::Graveyard);
+    assert_eq!(counters(&s), 3);
+    for card in [ogre, milled[0], milled[1], discarded] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
+
 /// The card is drawn only if a creature entered under your control this turn,
 /// and not at all when the target is gone (ruling: illegal target).
 #[test]

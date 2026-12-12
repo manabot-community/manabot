@@ -7182,6 +7182,8 @@ fn kraven_the_hunter_triggers_for_greatest_power_and_ties() {
     bolt(&mut s, giant);
     settle(&mut s);
     assert_eq!(counters(&s, kraven), 1);
+    let stats = s.game().characteristics(kraven);
+    assert_eq!((stats.power, stats.toughness), (5, 4));
     // The last Ogre is now the greatest of its controller's creatures.
     let last = s.battlefield_permanents_named(1, "Gray Ogre")[0];
     bolt(&mut s, last);
