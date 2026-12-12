@@ -1348,9 +1348,17 @@ def step(
         pairs, decisions_by_group = take_deck_exposure(collector)
         groups = [quote(group, safe="") for group in schedule.groups]
         starts = [0] * len(groups)
+        same_group_games = 0
+        cross_group_games = 0
         for (first, second), count in pairs.items():
             starts[first] += count
             starts[second] += count
+            if first == second:
+                same_group_games += count
+            else:
+                cross_group_games += count
+        row["deck_schedule/same_group_games"] = same_group_games
+        row["deck_schedule/cross_group_games"] = cross_group_games
         group_weights = active_group_weights(
             schedule, counts.updates, learner_transitions=step_transitions
         )
@@ -1360,9 +1368,6 @@ def step(
             row[f"deck_schedule/weight/{group}"] = weight
             row[f"deck_schedule/started/{group}"] = starts[index]
             row[f"deck_schedule/decisions/{group}"] = decisions_by_group[index]
-        for first, a in enumerate(groups):
-            for second, b in enumerate(groups):
-                row[f"deck_schedule/pairs/{a}/{b}"] = pairs[first, second]
     # The next window includes work between updates, including checkpoints.
     runtime.reset_peak_memory(device)
     return row
