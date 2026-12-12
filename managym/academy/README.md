@@ -120,10 +120,13 @@ commands below are for working on Academy from a checkout.
 In `decision_surface_view` and `seat_hand_view`, visible face-up cards,
 permanents and stacked spells carry `definition_key` from the engine's
 `observed_definition_key` rule when their catalog definition has a key. The same
-native rule populates `PresentationLabels` (`object_keys` and `stack_keys`,
-omitted when empty; every keyed ID also appears in `objects` or `stacks`) for
-history lines, and `DecisionCard` (`definition_key`) for looked-at and arranged
-cards in Scry, Surveil, OrderLibrary and PartitionPiles. Same-named objects —
+native rule populates `PresentationLabels` (`object_keys` and `stack_keys` for
+art and printed face, plus `object_face_keys` and `stack_face_keys` for
+printed-face-only inspection on renamed copies; each omitted when empty,
+disjoint per ID across `*_keys` and `*_face_keys`, and every keyed ID also
+appears in `objects` or `stacks`) for history lines, and `DecisionCard`
+(`definition_key`) for looked-at and arranged cards in Scry, Surveil,
+OrderLibrary and PartitionPiles. Same-named objects —
 such as white and red Monk Tokens, or the Ajani's Pridemate card
 (`m11.ajanis_pridemate`) and token (`token.ajanis_pridemate`) — therefore
 resolve to their own faces, images and credits across the board, hands, departed
@@ -142,12 +145,14 @@ printing still returns its face and gives HTTP 204 for art. The battlefield
 supplies triggered abilities such as Prowess in `keyword_abilities`.
 Deck lists, `revealed` history cards and offered sideboard candidates in a
 decision tray use `of=card`, so a sideboard card sharing a name with a token
-resolves to the card printing. On the battlefield, a renamed copy keeps its
-copied definition's `definition_key` beside `copy_of` (showing the copied face
-with the copy's own art), whereas `PresentationLabels` omits the key for renamed
-copies because a label carries no `copy_of`. Objects without a key — including
-older recordings, Arena Watch imports, departed renamed copies, and coalesced
-history entries whose subjects have differing keys — fall back to `of=object`.
+resolves to the card printing. On the battlefield, a renamed copy keeps its copied definition's
+`definition_key` beside `copy_of` (showing the copied face with the copy's own
+art); in `PresentationLabels`, renamed copies omit `object_keys`/`stack_keys`
+and instead emit `object_face_keys`/`stack_face_keys` so History inspection
+keeps showing the copied printed face (`of=key`) alongside the copy's own name
+art (`of=object`), even after departure. Objects without a key — including
+older recordings, Arena Watch imports, and coalesced history entries whose
+subjects have differing keys — fall back to `of=object`.
 Face-down permanents, face-down spells, face-down exiled cards (even with
 look-at permission), and face-up copies of face-down permanents omit
 `definition_key` everywhere; face-down permanents make no art request. Default
@@ -218,6 +223,18 @@ world identities, tensor inputs and frozen evidence are unchanged.
 
 `decision_surface_view(env, viewer)` projects Academy's viewer-safe board,
 `decision_context`, stack entries, schedule, and effective battlefield details.
+`_serialize_object` normalizes anonymous/hidden `registry_key` values to
+unsigned `u32` (`0xFFFF_FFFF`) once at the source so `decision_surface_view`,
+`viewer_view`, and `recorded_viewer_frame` never emit `-1` on hidden stack or
+card rows. `LegacyPermanentView` also carries additive optional permanent
+history fields (`has_dealt_damage`, `has_dealt_damage_this_turn`,
+`tapped_this_turn`, and `opponent_counters_put_this_turn`, omitted when
+false/empty). On `StackEntryView`, an ability whose exact live source card is
+publicly revealed in hand (such as a miracle trigger) sets `source_object` into
+`agent.hand` for its owner and instead sets optional `source_name` /
+`source_definition_key` (with `source_object` omitted) for the opponent so both
+seats see the card thumbnail and face without exposing a hand entity ID;
+departed sources and declined or open miracle reveals omit all three fields.
 The board and context come from the native decision view, with no v11
 `ContinuationFrame` rows, validated against `LegacyHeroObservation`
 (`protocol/experience-v1.schema.json`):
@@ -302,8 +319,13 @@ Replay labels recorded actions and automated passes separately. Live Play,
 Watch and Replay use the same decision renderer.
 
 The rail's **History** lists everything that happened, in order: each move
-with what followed from it indented beneath, and the rule that did it ("died ·
-lethal damage"). Select a line, or step with ← and →, to see the board as it
+with what followed from it indented beneath (including coin-flip outcomes,
+scheduled and executed skipped turns, and revealed miracle triggers for both
+seats with `source` omitted for the opponent), and the rule that did it ("died ·
+lethal damage"). Resolution lines wait while a resolving spell or ability is
+suspended on a choice before any visible consequence, and intervening-"if"
+triggers that fail on resolution (CR 603.4) emit no `"trigger resolved"` line.
+Select a line, or step with ← and →, to see the board as it
 was after it; Esc or Space returns to now without acting while the rail's
 pending choice stays live. After a move (yours or the opponent's) the board walks its unread board stops
 one kept board at a time (lines noted inside one whole-state boundary,

@@ -820,7 +820,20 @@ a permanent has `abilities_lost` set (CR 613.1f),
 effective activated abilities (`["{T}: Add {R}"]` on a nonbasic land under
 Magus of the Moon), omitted from JSON when empty and deserializing to `[]` on
 historical captures; Scene projects each surviving activation as an ability program beside
-`AbilitiesLost`, and frozen v11 policy inputs exclude the field. The model
+`AbilitiesLost`, and frozen v11 policy inputs exclude the field. Four additive
+permanent history fields follow the same boundary — projected into
+`Observation`, `Experience` (`LegacyPermanentView`), `Scene`, `text_observation`,
+and Academy Inspect, omitted from JSON when false/empty, deserializing cleanly
+to `false` / `[]` on historical captures, and excluded from frozen v11 policy
+inputs: `Permanent.has_dealt_damage` (whether the permanent has dealt damage,
+recorded when a card in the match reads `HistoryReads::SOURCE_DAMAGE` — e.g.,
+Karakyk Guardian keeps `has_dealt_damage = True` even under temporary ability
+loss), `Permanent.has_dealt_damage_this_turn` (active damage dealt this turn,
+distinct from passive `dealt_damage_this_turn`), `Permanent.tapped_this_turn`,
+and `Permanent.opponent_counters_put_this_turn` (counter kinds placed on the
+permanent this turn by a player other than its controller, such as `["stun"]`
+for Stalwart Successor, complementing controller-only
+`Permanent.counters_put_this_turn`). The model
 appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
