@@ -12,7 +12,12 @@ fn board() -> (Game, PermanentId, PermanentId) {
             .map(|name| {
                 PlayerConfig::new(
                     name,
-                    [("Forest".into(), 39), ("Gray Ogre".into(), 1)].into(),
+                    [
+                        ("Forest".into(), 38),
+                        ("Gray Ogre".into(), 1),
+                        ("Llanowar Elves".into(), 1),
+                    ]
+                    .into(),
                 )
             })
             .to_vec(),
@@ -112,9 +117,9 @@ fn progress() -> PaymentProgress {
     )
 }
 
-fn spending(completion: SpendCompletion) -> Decision {
+fn spending(player: PlayerId, completion: SpendCompletion) -> Decision {
     Decision::ManaSpend {
-        player: PLAYER,
+        player,
         cost: ManaCost::parse("G"),
         spent: PaymentReceipt::default(),
         completion: Box::new(completion),
@@ -159,7 +164,7 @@ fn caller_counters_are_reserved_once_before_and_after_upfront() {
             payment
                 .owed
                 .push(CostComponent::RemoveSourceCounters(COUNTER, 1));
-            spending(SpendCompletion::Announced(payment))
+            spending(PLAYER, SpendCompletion::Announced(payment))
         } else {
             let mut progress = progress();
             progress
@@ -204,7 +209,10 @@ fn closed_announced_spend_stays_closed_after_fork_pops_it() {
     let (mut game, source, _) = board();
     let payment = announced(&game, source, CostStage::Costs);
     assert!(!game.awaiting_return_needs_tap(PLAYER, &payment));
-    suspend(&mut game, spending(SpendCompletion::Announced(payment)));
+    suspend(
+        &mut game,
+        spending(PLAYER, SpendCompletion::Announced(payment)),
+    );
     let root = model(&game, None);
     let coupled = root.coupled.as_deref().unwrap();
     let search = search(coupled);
@@ -288,32 +296,106 @@ fn tapped_return_cannot_use_the_upfront_sacrifice() {
 }
 
 #[test]
-fn root_and_fork_close_mana_abilities_for_each_closed_caller() {
+fn root_and_fork_close_mana_abilities_only_for_the_closed_caller_owner() {
     for caller in ["pending", "announced", "payment", "resolution"] {
-        let (mut game, source, creature) = board();
-        let payment = announced(&game, source, CostStage::Costs);
-        let mut progress = progress();
-        progress.receipt.contribute(
-            game.permanent_object(creature).unwrap(),
-            How::Tapped,
-            Toward::Waterbend,
-        );
-        match caller {
-            "pending" => {
-                game.pending_choice = Some(PendingChoice::Pay {
-                    player: PLAYER,
-                    payment: Box::new(payment),
-                })
+        for player in [PLAYER, PlayerId(1)] {
+            let (mut game, source, creature) = board();
+            let payment = announced(&game, source, CostStage::Costs);
+            let mut progress = progress();
+            progress.player = player;
+            progress.receipt.contribute(
+                game.permanent_object(creature).unwrap(),
+                How::Tapped,
+                Toward::Waterbend,
+            );
+            match caller {
+                "pending" => {
+                    game.pending_choice = Some(PendingChoice::Pay {
+                        player,
+                        payment: Box::new(payment),
+                    })
+                }
+                "announced" => suspend(
+                    &mut game,
+                    spending(player, SpendCompletion::Announced(payment)),
+                ),
+                "payment" => suspend(&mut game, Decision::Payment(progress)),
+                "resolution" => suspend(
+                    &mut game,
+                    spending(player, SpendCompletion::Resolution(progress)),
+                ),
+                _ => unreachable!(),
             }
-            "announced" => suspend(&mut game, spending(SpendCompletion::Announced(payment))),
-            "payment" => suspend(&mut game, Decision::Payment(progress)),
-            "resolution" => suspend(&mut game, spending(SpendCompletion::Resolution(progress))),
-            _ => unreachable!(),
+            let closed = player == PLAYER;
+            assert_eq!(
+                game.mana_abilities_closed(PLAYER),
+                closed,
+                "{caller}, {player:?}"
+            );
+            let expected = (!closed).then_some(2);
+            let root = model(&game, None);
+            assert_eq!(available(&root, source), expected, "{caller}, {player:?}");
+            let fork = game.fork_unobserved();
+            let (fork_model, _) =
+                search(root.coupled.as_deref().unwrap()).reserved_model(&fork, &[]);
+            assert_eq!(
+                available(&fork_model, source),
+                expected,
+                "{caller}, {player:?}"
+            );
         }
-        assert!(game.mana_abilities_closed(PLAYER), "{caller}");
-        let root = model(&game, None);
-        assert_eq!(available(&root, source), None, "{caller}");
-        let (fork_model, _) = search(root.coupled.as_deref().unwrap()).reserved_model(&game, &[]);
-        assert_eq!(available(&fork_model, source), None, "{caller}");
+    }
+}
+
+#[test]
+fn closed_announced_callers_prune_fixed_creature_taps_while_awaiting_a_tapped_return() {
+    for pending in [true, false] {
+        let (mut game, source, return_candidate) = board();
+        let land = game
+            .scenario_force_battlefield(PLAYER, "Forest", true)
+            .unwrap();
+        let creature = game
+            .scenario_force_battlefield(PLAYER, "Llanowar Elves", true)
+            .unwrap();
+        let mut payment = announced(&game, source, CostStage::Costs);
+        payment.owed.push(CostComponent::ReturnToHand(
+            SacrificeCost {
+                count: 1,
+                predicate: CardPredicate {
+                    tapped: true,
+                    ..CardPredicate::card_type(CardType::Creature)
+                },
+                another: false,
+                attached_to_source: false,
+            },
+            Toward::Printed,
+        ));
+        if pending {
+            game.pending_choice = Some(PendingChoice::Pay {
+                player: PLAYER,
+                payment: Box::new(payment),
+            });
+        } else {
+            suspend(
+                &mut game,
+                spending(PLAYER, SpendCompletion::Announced(payment)),
+            );
+        }
+        for return_available in [false, true] {
+            if return_available {
+                game.tap_permanent(return_candidate, true);
+            }
+            let root = model(&game, None);
+            let has_fixed = |id| {
+                root.sources
+                    .iter()
+                    .any(|source| source.permanent == id && source.fixed.is_some())
+            };
+            assert!(
+                has_fixed(land),
+                "pending={pending}, return_available={return_available}"
+            );
+            assert_eq!(has_fixed(creature), return_available, "pending={pending}");
+        }
     }
 }
