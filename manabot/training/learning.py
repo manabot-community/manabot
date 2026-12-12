@@ -2,8 +2,10 @@
 
 import math
 from typing import Literal
+import warnings
 
 from pydantic import Field, model_validator
+from typing_extensions import deprecated
 
 from manabot.infra.config import ModelConfig, cuda_bf16_model_supported
 from manabot.infra.schema import Strict
@@ -11,6 +13,15 @@ from manabot.policy.credit_clock import Clock
 from manabot.scene.config import SceneConfig
 
 BatchClosure = Literal["exact-quota", "complete-games"]
+
+
+def _completed_transitions(completed: int | None) -> int:
+    if completed is None or completed < 0:
+        raise ValueError(
+            "decision schedule requires completed transitions "
+            "(nonnegative learner_transitions)"
+        )
+    return completed
 
 
 class Schedule(Strict):
@@ -55,6 +66,14 @@ class Learning(Strict):
     ema_warmup: bool = False
 
 
+# compatibility: remove in 0.4.0 (decision-indexed-schedules)
+UPDATE_SCHEDULE_REMOVAL = (
+    "deprecated: update-indexed training schedules are removed in 0.4.0; "
+    "use decision-indexed schedules"
+)
+
+
+@deprecated(UPDATE_SCHEDULE_REMOVAL, stacklevel=1)
 class IterationSchedule(Strict):
     """Map a declared run horizon onto a reference iteration schedule.
 
@@ -87,10 +106,9 @@ class LearnerDecisionSchedule(Strict):
     transitions: int = Field(ge=1, strict=True)
     reference_steps: int = Field(default=10_000, ge=2, strict=True)
 
-    def at(self, completed: int) -> float:
-        if completed < 0:
-            raise ValueError("completed learner transitions must be nonnegative")
-        return 1 + min(1.0, completed / self.transitions) * (self.reference_steps - 1)
+    def at(self, completed: int | None) -> float:
+        progress = min(1.0, _completed_transitions(completed) / self.transitions)
+        return 1 + progress * (self.reference_steps - 1)
 
 
 class Kickstart(Strict):
@@ -107,13 +125,16 @@ class Kickstart(Strict):
     policy_weight: float = Field(default=0.0, ge=0)
     value_weight: float = Field(default=0.0, ge=0)
     schedule: Literal["linear", "cosine"] = "linear"
-    fade_updates: int | None = Field(default=None, ge=1, strict=True)
     fade_transitions: int | None = Field(default=None, ge=1, strict=True)
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    fade_updates: int | None = Field(default=None, ge=1, strict=True)
 
     @model_validator(mode="after")
     def valid_fade_horizon(self) -> "Kickstart":
         if (self.fade_updates is None) == (self.fade_transitions is None):
             raise ValueError("choose exactly one of fade_updates or fade_transitions")
+        if self.fade_updates is not None:
+            warnings.warn(UPDATE_SCHEDULE_REMOVAL, DeprecationWarning, stacklevel=3)
         return self
 
     def scale(self, iteration: int, *, learner_transitions: int | None = None) -> float:
@@ -121,11 +142,8 @@ class Kickstart(Strict):
         if iteration < 1:
             raise ValueError("kickstart iteration must be positive")
         if self.fade_transitions is not None:
-            if learner_transitions is None or learner_transitions < 0:
-                raise ValueError(
-                    "kickstart fade_transitions requires nonnegative learner_transitions"
-                )
-            progress = min(1.0, learner_transitions / self.fade_transitions)
+            completed = _completed_transitions(learner_transitions)
+            progress = min(1.0, completed / self.fade_transitions)
         else:
             assert self.fade_updates is not None
             progress = min(1.0, (iteration - 1) / self.fade_updates)
@@ -146,31 +164,56 @@ class Kickstart(Strict):
 class WsdSchedule(Strict):
     """Warmup-Stable-Decay learning rate after warmup: a plateau, then decay.
 
-    Warmup stays `DampedPolicyLearning.warmup_updates`. Updates are one-based
-    and absolute; without a decay start the plateau never ends.
+    Decay starts after the declared number of completed learner decisions.
+    Omit both decay fields for an indefinite plateau. DampedPolicyLearning
+    applies warmup separately.
     """
 
     peak_lr: float = Field(gt=0, allow_inf_nan=False)
     final_lr: float = Field(ge=0, allow_inf_nan=False)
+    decay_kind: Literal["cosine", "linear"] = "cosine"
+    decay_start_transitions: int | None = Field(default=None, ge=0, strict=True)
+    decay_transitions: int | None = Field(default=None, ge=1, strict=True)
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
     decay_start_update: int | None = Field(default=None, ge=1, strict=True)
     decay_updates: int | None = Field(default=None, ge=1, strict=True)
-    decay_kind: Literal["cosine", "linear"] = "cosine"
 
     @model_validator(mode="after")
     def valid_decay(self) -> "WsdSchedule":
         if self.final_lr > self.peak_lr:
             raise ValueError("final_lr exceeds peak_lr")
+        if (self.decay_start_transitions is None) != (self.decay_transitions is None):
+            raise ValueError(
+                "set decay_start_transitions and decay_transitions together"
+            )
         if (self.decay_start_update is None) != (self.decay_updates is None):
             raise ValueError("set decay_start_update and decay_updates together")
+        if self.decay_updates is not None:
+            if self.decay_transitions is not None:
+                raise ValueError("choose one decay clock")
+            warnings.warn(UPDATE_SCHEDULE_REMOVAL, DeprecationWarning, stacklevel=3)
         return self
 
-    def at(self, iteration: int) -> float:
-        start, length = self.decay_start_update, self.decay_updates
-        if start is None or length is None or iteration < start:
+    def at(self, iteration: int, *, learner_transitions: int | None = None) -> float:
+        if self.decay_start_transitions is not None:
+            assert self.decay_transitions is not None
+            elapsed = (
+                _completed_transitions(learner_transitions)
+                - self.decay_start_transitions
+            )
+            length = self.decay_transitions
+        elif self.decay_start_update is not None:
+            assert self.decay_updates is not None
+            # The first legacy decay update already takes one step off the peak.
+            elapsed = iteration - self.decay_start_update + 1
+            length = self.decay_updates
+        else:
             return self.peak_lr
-        progress = (iteration - start + 1) / length
-        if progress >= 1:
+        if elapsed <= 0:
+            return self.peak_lr
+        if elapsed >= length:
             return self.final_lr
+        progress = elapsed / length
         remaining = (
             0.5 * (1 + math.cos(math.pi * progress))
             if self.decay_kind == "cosine"
@@ -182,8 +225,7 @@ class WsdSchedule(Strict):
 class DampedPolicyLearning(Strict):
     """Unnormalized clipped policy update with reverse-KL regularization.
 
-    Iteration schedules, default one epoch and no advantage normalization belong to
-    this method, rather than inheriting the PPO control's elapsed-time recipe.
+    The rule defaults to one epoch and unnormalized advantages.
     Setting `epochs > 1` repeats passes over the admitted rollout under the same
     collection-policy KL and clipping guards.
     """
@@ -215,7 +257,7 @@ class DampedPolicyLearning(Strict):
     learning_rate_power: float = Field(default=1.1, ge=0)
     learning_rate_min: float = Field(default=5e-6, gt=0)
     learning_rate_max: float = Field(default=1e-4, gt=0)
-    warmup_updates: int = Field(default=0, ge=0, strict=True)
+    warmup_transitions: int = Field(default=0, ge=0, strict=True)
     # Replaces the learning rate only: the four `learning_rate_*` power-law
     # fields are then unused, and tau keeps its schedule.
     wsd_schedule: WsdSchedule | None = None
@@ -228,8 +270,10 @@ class DampedPolicyLearning(Strict):
     epochs: int = Field(default=1, ge=1)
     ema: float | None = Field(default=0.99, ge=0, lt=1)
     ema_warmup: bool = True
-    iteration_schedule: IterationSchedule | None = None
     decision_schedule: LearnerDecisionSchedule | None = None
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    iteration_schedule: IterationSchedule | None = None
+    warmup_updates: int = Field(default=0, ge=0, strict=True)
 
     @model_validator(mode="after")
     def valid_selection_trace(self) -> "DampedPolicyLearning":
@@ -243,14 +287,30 @@ class DampedPolicyLearning(Strict):
             raise ValueError("learning rate minimum exceeds maximum")
         if self.iteration_schedule is not None and self.decision_schedule is not None:
             raise ValueError("choose an iteration or learner-decision schedule")
+        if self.warmup_transitions and self.warmup_updates:
+            raise ValueError("choose warmup_transitions or warmup_updates")
         wsd = self.wsd_schedule
-        if (
-            wsd is not None
-            and wsd.decay_start_update is not None
-            and wsd.decay_start_update <= self.warmup_updates
-        ):
-            raise ValueError("decay_start_update must follow warmup_updates")
+        if wsd is not None and wsd.decay_start_transitions is not None:
+            if self.warmup_updates:
+                raise ValueError(
+                    "decision-indexed decay requires decision-indexed warmup"
+                )
+            if wsd.decay_start_transitions < self.warmup_transitions:
+                raise ValueError(
+                    "decay_start_transitions must be at least warmup_transitions"
+                )
+        if wsd is not None and wsd.decay_start_update is not None:
+            if self.warmup_transitions:
+                raise ValueError("update-indexed decay requires update-indexed warmup")
+            if wsd.decay_start_update <= self.warmup_updates:
+                raise ValueError("decay_start_update must follow warmup_updates")
+        if self.iteration_schedule is not None or self.warmup_updates:
+            warnings.warn(UPDATE_SCHEDULE_REMOVAL, DeprecationWarning, stacklevel=3)
         return self
+
+    def without_warmup(self) -> "DampedPolicyLearning":
+        """ExIt warms the shared Adam inside its first generation."""
+        return self.model_copy(update={"warmup_transitions": 0, "warmup_updates": 0})
 
     def rates(
         self, iteration: int, *, learner_transitions: int | None = None
@@ -259,16 +319,12 @@ class DampedPolicyLearning(Strict):
 
         `iteration` is the one-based collection/update iteration. A decision
         schedule reads `learner_transitions`, the decisions learned before it.
-        Warmup scales the clamped power law, or `wsd_schedule`, using the
-        absolute update number.
+        With neither schedule, the power laws use the raw one-based update.
+        Warmup scales only the learning rate, after clamping or WSD lookup.
         """
         if iteration < 1:
             raise ValueError("Damped policy iteration must be positive")
         if self.decision_schedule is not None:
-            if learner_transitions is None:
-                raise ValueError(
-                    "learner-decision schedule requires completed transitions"
-                )
             position = self.decision_schedule.at(learner_transitions)
         else:
             position = (
@@ -277,11 +333,17 @@ class DampedPolicyLearning(Strict):
                 else iteration
             )
         if self.wsd_schedule is not None:
-            rate = self.wsd_schedule.at(iteration)
+            rate = self.wsd_schedule.at(
+                iteration, learner_transitions=learner_transitions
+            )
         else:
             rate = self.learning_rate_scale / position**self.learning_rate_power
             rate = min(self.learning_rate_max, max(self.learning_rate_min, rate))
-        if iteration <= self.warmup_updates:
+        if self.warmup_transitions:
+            completed = _completed_transitions(learner_transitions)
+            if completed < self.warmup_transitions:
+                rate *= completed / self.warmup_transitions
+        elif iteration <= self.warmup_updates:
             rate *= (iteration - 1) / self.warmup_updates
         return rate, self.tau_scale / position**self.tau_power
 

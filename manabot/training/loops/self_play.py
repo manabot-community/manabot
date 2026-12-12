@@ -1743,7 +1743,7 @@ def run_training(
         assert isinstance(learning, DampedPolicyLearning)
         # The first ExIt generation has already warmed the shared Adam.
         rl_settings = settings.model_copy(
-            update={"learning": learning.model_copy(update={"warmup_updates": 0})}
+            update={"learning": learning.without_warmup()}
         )
     declaration = RunRecord.read(run.files.root)
     address = declaration.id if declaration is not None else None

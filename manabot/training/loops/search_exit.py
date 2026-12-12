@@ -9,6 +9,7 @@ from contextlib import closing, nullcontext
 from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import islice
+from math import ceil
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
@@ -870,9 +871,15 @@ def search_exit_step(
     target_learning = settings.target_learning
     metrics = {}
     if targets:
-        rate, _ = learning.model_copy(update={"warmup_updates": 0}).rates(
+        rate, _ = learning.without_warmup().rates(
             counts.updates + 1, learner_transitions=counts.learner_transitions
         )
+        minibatch_rows = learning.minibatch_rows or learner.minibatch_rows
+        warmup_steps = 0
+        if counts.optimizer_updates == 0:
+            warmup_steps = ceil(learning.warmup_transitions / minibatch_rows)
+            # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+            warmup_steps = warmup_steps or learning.warmup_updates
         if settings.hybrid_rl_steps:
             target_learning = target_learning.model_copy(update={"value_coef": 0.0})
         metrics = update_search_target_iteration(
@@ -883,11 +890,9 @@ def search_exit_step(
             alpha=teacher.alpha,
             learning_rate=rate,
             max_grad_norm=learning.max_grad_norm,
-            minibatch_rows=learning.minibatch_rows or learner.minibatch_rows,
+            minibatch_rows=minibatch_rows,
             layout=collection_layout(base),
-            warmup_steps=learning.warmup_updates
-            if counts.optimizer_updates == 0
-            else 0,
+            warmup_steps=warmup_steps,
         )
         if ema is not None:
             update_ema(ema, learner.agent, ema_decay(learning, counts.ema_updates()))
