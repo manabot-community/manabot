@@ -1570,7 +1570,8 @@ a strict JSON serialization of `managym-state`'s types:
     and `costs`. Single-branch optional "you may" instructions use
     `Effect::May { effects }`, and multi-branch resolution-time choices use
     `Effect::ChooseOne { options }` (neither carries `Modes` header fields; a
-    two-option `Effect::ChooseOne` with an empty branch is rejected).
+    two-option `Effect::ChooseOne` with an empty branch and an
+    `Effect::OptionalPayment` with a `{0}` mana cost are rejected).
   - `Effect::Move.under` accepts `"Owner"` (`EntersUnder::Owner`) or
     `{"Player": <PlayerSelector>}` (`EntersUnder::Player`) and rejects
     `EntersUnder::Player(You)` (omit `"under"` for the resolving controller).
@@ -1855,10 +1856,13 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
   Single-branch optional "you may" instructions use `Effect::May { effects }`,
   while multi-branch resolution-time pick-one choices (CR 608.2d, such as
-  Vision Quest choosing library or graveyard, or a three-way "you may tap or
-  untap" choice) and choice-of-output mana abilities (CR 605.3b) use
-  `Effect::ChooseOne { options }` instead of `Program::Modes`. A two-option
-  `Effect::ChooseOne` with an empty branch is rejected by `--test catalog`.
+  Vision Quest choosing library or graveyard, a three-way "you may tap or
+  untap" choice, or a free "you may X; if you don't, Y" choice such as
+  Combustion Man) and choice-of-output mana abilities (CR 605.3b) use
+  `Effect::ChooseOne { options }` instead of `Program::Modes`. `--test catalog`
+  rejects both a two-option `Effect::ChooseOne` with an empty branch and an
+  `Effect::OptionalPayment` with a `{0}` mana cost (`Effect::OptionalPayment`
+  is for nonzero costs only).
   For example, Crawling Infestation's upkeep trigger and a dual-color mana
   ability are authored as:
 
@@ -5278,8 +5282,11 @@ the Rats appear as one offer. A payment that exiles a card from hand points to
 each eligible payment card for the chooser.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
-with a `PaymentCost` (mana, waterbend taps against a generic obligation, or
-life) and `if_paid` / `if_declined` effect lists. `PaymentProgress` owns the payer, the
+with a nonzero `PaymentCost` (mana, waterbend taps against a generic
+obligation, or life) and `if_paid` / `if_declined` effect lists. Free "you
+may" instructions are not optional payments (`--test catalog` rejects a `{0}`
+mana cost): use `Effect::May` for a single optional branch or a two-branch
+`Effect::ChooseOne` when declining runs its own effects. `PaymentProgress` owns the payer, the
 `CostComponent` still owed and a `PaymentReceipt` of what has paid, the same
 two records a cast or activation keeps: `CostComponent::resolving` is the one
 place the definition's cost becomes what is owed, and a waterbend tap or a
@@ -5353,6 +5360,26 @@ and text payment views report how many remain (`sacrifices remaining` /
 `returns remaining`) and link each reserved permanent to the announced spell or
 ability (`sacrificed` / `returned`) until the payment completes; once returned,
 hidden cards in hand are not linked on the stack.
+
+<a id="counter-removal-costs"></a>
+
+Counter-removal costs reserve chosen counters on `PaymentReceipt` the same way
+until chosen costs commit (`CostStage::ChosenCostsMade`, or when a resolution
+payment finishes). When activating Lieutenant Commander Data with H.M.S.
+Bounty, Unlikely Timeship at eight charge counters, each picked counter is
+recorded as a reservation (`How::CounterRemoved(CounterKind)`) without
+mutating Bounty mid-payment: Bounty keeps all eight charge counters—and stays a
+creature through later counter picks and mana or convoke steps—until the
+payment commits all reserved counter removals in one event batch ahead of any
+sacrifices, returns, or exiles in the same payment. Mana abilities cannot spend
+reserved counters (including owed source-counter costs) or make that permanent
+leave, though it can still tap for mana or satisfy the same payment's tapped
+return; costs with multiple chosen counter-removal components check joint
+feasibility and hide picks that would starve a later component. While the
+payment is pending (announced or resolving), Scene links each reserved counter
+from the payment subject to its permanent with `counter_removed` carrying the
+`CounterKind` token as the edge literal, and text and observation views report
+each reserved counter with its kind.
 
 For Countersculpt, Scene shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on

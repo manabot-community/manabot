@@ -181,18 +181,19 @@ def test_drill_offers_the_reflexive_trigger_only_on_the_tap_branch(
     actor = env.decision_observation().agent.player_index
     names = definition_names(env)
     scene = observe(env)
-    assert ask_text(scene)[0] == word("variant", "Effect::MayPay")
+    assert ask_text(scene)[0] == word("variant", "Effect::ChooseOne")
     assert printing(names, scene, source_permanent(scene)) == drill
-    pay, decline = offer_edges(scene)
-    assert literal_parts(pay)[0].word == word("variant", "Action::PayCost")
-    assert literal_parts(decline)[0].word == word("variant", "Action::Decline")
+    tap, decline = offer_edges(scene)
+    (tap_program,) = literal_parts(tap)
+    (decline_program,) = literal_parts(decline)
+    assert tap_program.word is decline_program.word is None
     for effect in ("Effect::Tap", "Effect::WhenYouDo", "Effect::Destroy"):
-        assert word("variant", effect) in literal_parts(pay)[0].text
-        assert word("variant", effect) not in literal_parts(decline)[0].text
+        assert word("variant", effect) in tap_program.text
+        assert word("variant", effect) not in decline_program.text
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (2,) and logits[0] != logits[1] and value.isfinite()
-    for offer, tapped in [(decline, False), (pay, True)]:
+    for offer, tapped in [(decline, False), (tap, True)]:
         branch = env.clone_env()
         branch.step(position.actions[offer.offered])
         if tapped:

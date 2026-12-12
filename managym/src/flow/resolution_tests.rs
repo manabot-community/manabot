@@ -5697,7 +5697,6 @@ fn partly_paid_counter_removal_cost_cannot_be_declined() {
                 kind: Some(CounterKind::Charge),
                 remaining: 2,
                 choosing_from: None,
-                eligible: Vec::new(),
             }],
             vec![Effect::gain_life(3)],
             vec![],
@@ -5724,13 +5723,13 @@ fn partly_paid_counter_removal_cost_cannot_be_declined() {
             .as_ref()
             .unwrap()
             .counter_count(CounterKind::Charge),
-        7
+        8
     );
     assert!(
         !declines(&game),
-        "one counter is gone; the payer is committed"
+        "one counter is reserved; the payer is committed"
     );
-    assert!(!game.characteristics(bounty).is_creature());
+    assert!(game.characteristics(bounty).is_creature());
     checked_command(
         &mut game,
         Action::SelectCard {
@@ -5739,59 +5738,104 @@ fn partly_paid_counter_removal_cost_cannot_be_declined() {
         },
     );
     assert_eq!(game.state.players[player.0].life, 23);
+    assert_eq!(
+        game.live_permanent(bounty)
+            .counter_count(CounterKind::Charge),
+        6
+    );
+    assert!(!game.characteristics(bounty).is_creature());
 }
 
 #[test]
-fn counter_removal_pins_eligible_objects_outside_the_current_object_choice() {
+fn counter_removal_preserves_a_later_component_and_offers_counter_kinds() {
     use crate::flow::decision::{Decision, EffectFrame, SuspendedResolution};
     use crate::flow::payment::{CostComponent, PaymentProgress};
+
     let player = PlayerId(0);
     let (mut game, _, _) = fixture(player);
-    let [first, second, other] = std::array::from_fn(|_| {
-        let ogre = game
-            .scenario_force_battlefield(player, "Gray Ogre", true)
-            .unwrap();
-        game.state
-            .change_counters(ogre, CounterKind::PlusOnePlusOne, 1);
-        game.permanent_object(ogre).unwrap()
+    let [source, other] = [0, 1].map(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
     });
-    assert!(game
-        .interchangeable_object_reps(&[second, other], player)
-        .is_some());
-
-    for (is_current, choosing_from) in [(true, None), (true, Some(first)), (false, None)] {
-        let mut owed = Vec::new();
-        if !is_current {
-            owed.push(CostComponent::Discard);
-        }
-        owed.push(CostComponent::RemoveCounters {
+    let source_object = game.live_permanent(source).object;
+    let other_object = game.live_permanent(other).object;
+    let parts = [
+        CostComponent::RemoveCounters {
             from: ObjectSelector::each_you_control(CardPredicate::creature()),
             kind: None,
-            remaining: 2,
-            choosing_from,
-            eligible: vec![first, second],
-        });
-        game.state.suspended_decision = Some(SuspendedResolution {
-            frame: EffectFrame::new(player, Vec::new()),
-            decision: Decision::Payment(PaymentProgress::new(player, owed, vec![], vec![])),
-        });
-        if is_current && choosing_from.is_none() {
-            let space = game.suspended_decision_action_space().unwrap();
-            let (folded, _) = game.fold_action_space(space);
-            assert_eq!(
-                folded
-                    .actions
-                    .iter()
-                    .filter(|action| matches!(action, Action::SelectCard { .. }))
-                    .count(),
-                1
-            );
-        } else {
-            assert!(game
-                .interchangeable_object_reps(&[second, other], player)
-                .is_none());
-        }
-    }
+            remaining: 1,
+            choosing_from: None,
+        },
+        CostComponent::RemoveCounters {
+            from: ObjectSelector::This,
+            kind: Some(CounterKind::Charge),
+            remaining: 1,
+            choosing_from: None,
+        },
+    ];
+    game.state.change_counters(source, CounterKind::Charge, 1);
+    assert!(!game.nonmana_parts_payable(player, source_object, &parts, None));
+    game.state.change_counters(other, CounterKind::Quest, 1);
+    game.state.change_counters(other, CounterKind::Stun, 1);
+    assert!(game.nonmana_parts_payable(player, source_object, &parts, None));
+
+    let mut frame = EffectFrame::new(player, Vec::new());
+    frame.bind_source(Some(source_object), Some(source_object));
+    game.state.suspended_decision = Some(SuspendedResolution {
+        frame,
+        decision: Decision::Payment(PaymentProgress::new(player, parts.into(), vec![], vec![])),
+    });
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let select = |object| Action::SelectCard { player, object };
+    assert!(game
+        .action_space()
+        .unwrap()
+        .actions
+        .contains(&select(other_object)));
+    assert!(!game
+        .action_space()
+        .unwrap()
+        .actions
+        .contains(&select(source_object)));
+    checked_command(&mut game, select(other_object));
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [
+            Action::ChooseMode {
+                player,
+                mode: CounterKind::Stun as usize
+            },
+            Action::ChooseMode {
+                player,
+                mode: CounterKind::Quest as usize
+            },
+        ]
+    );
+    checked_command(
+        &mut game,
+        Action::ChooseMode {
+            player,
+            mode: CounterKind::Quest as usize,
+        },
+    );
+    assert_eq!(
+        game.live_permanent(other).counter_count(CounterKind::Quest),
+        1
+    );
+    checked_command(&mut game, select(source_object));
+    assert_eq!(
+        game.live_permanent(other).counter_count(CounterKind::Quest),
+        0
+    );
+    assert_eq!(
+        game.live_permanent(other).counter_count(CounterKind::Stun),
+        1
+    );
+    assert_eq!(
+        game.live_permanent(source)
+            .counter_count(CounterKind::Charge),
+        0
+    );
 }
 
 #[test]
@@ -9973,7 +10017,7 @@ fn paid_exile_uses_exiled_card_or_battlefield_lki_for_all_reads() {
                 .unwrap()
                 .change_counters(CounterKind::PlusOnePlusOne, 2);
         }
-        assert!(game.pay_cost_object(player, &mut cost, &mut spent, paid, vec![paid]));
+        assert!(game.pay_cost_object(player, &mut cost, &mut spent, paid));
         assert_eq!(spent.paid_as(How::Exiled).next(), Some(paid));
         let exiled = game.state.zones.successor(paid).unwrap();
         frame.spent = spent;

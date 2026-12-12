@@ -10250,6 +10250,8 @@ fn undead_butler_mills_then_trades_itself_for_a_creature_card() {
     assert_eq!(zone_of(&s, butler_card), Some(ZoneType::Graveyard));
     assert_eq!(stack_len(&s), 1, "the dies trigger has no target yet");
     let mut declined = s.clone();
+    pass_until(&mut declined, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut declined, 1);
     settle(&mut declined);
     assert_eq!(
         zone_of(&declined, now(&declined, butler_card)),
@@ -10272,7 +10274,7 @@ fn undead_butler_mills_then_trades_itself_for_a_creature_card() {
                     .action_space()
                     .actions
                     .iter()
-                    .position(|a| !matches!(a, Action::Decline { .. }))
+                    .position(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
                     .unwrap();
                 s.step_action(pay);
             }
@@ -13010,7 +13012,7 @@ fn stensia_uprising_deals_seven_at_exactly_thirteen_permanents() {
                         .action_space()
                         .actions
                         .iter()
-                        .position(|a| !matches!(a, Action::Decline { .. }))
+                        .position(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
                         .unwrap();
                     s.step_action(accept);
                 }

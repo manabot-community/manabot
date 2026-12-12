@@ -3439,6 +3439,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Exerted => "Exert",
         How::Unattached => "Unattach",
         How::LibraryBottom => "Put on the bottom of your library",
+        How::CounterRemoved(_) => "Remove a counter from",
     }
 }
 

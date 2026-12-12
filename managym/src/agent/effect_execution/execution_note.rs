@@ -495,6 +495,7 @@ fn how_words(how: How) -> &'static str {
         How::Exerted => "exert",
         How::Unattached => "unattach",
         How::LibraryBottom => "put on the bottom of your library",
+        How::CounterRemoved(_) => "remove a counter from",
     }
 }
 

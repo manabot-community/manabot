@@ -99,9 +99,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1}]
+              "effect": "May",
+              "effects": [{"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1}]
             }
           ]
         }
@@ -143,9 +142,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1}]
+              "effect": "May",
+              "effects": [{"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1}]
             }
           ]
         }
@@ -161,9 +159,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 2},
                 {"effect": "GainLife", "amount": 2}
               ]
@@ -196,11 +193,7 @@
             }
           },
           "program": [
-            {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "Move", "what": "This", "to": "Battlefield"}]
-            }
+            {"effect": "May", "effects": [{"effect": "Move", "what": "This", "to": "Battlefield"}]}
           ]
         }
       }
@@ -653,9 +646,8 @@
               },
               "effects": [
                 {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+                  "effect": "May",
+                  "effects": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
                 }
               ]
             }

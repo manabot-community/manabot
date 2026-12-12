@@ -402,7 +402,7 @@ fn power_depot_restricts_mana_and_moves_its_counters_as_a_land() {
     select_card(&mut s, card);
     assert!(s.choose_target(Target::Permanent(ravager)));
     resolve_top(&mut s);
-    crate::support::play::pay_rest(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
     settle(&mut s);
     // One it had, three from the Depot, one for the sacrifice.
     assert_eq!(counters_of(&s, ravager, CounterKind::PlusOnePlusOne), 5);
@@ -444,7 +444,7 @@ fn power_depot_killed_by_minus_counters_passes_on_its_plus_counters() {
     assert!(s.game().state.permanents[depot].is_none());
     assert!(s.choose_target(Target::Permanent(ravager)));
     resolve_top(&mut s);
-    crate::support::play::pay_rest(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, ravager, CounterKind::PlusOnePlusOne), 3);
 }
@@ -455,12 +455,9 @@ fn modular_counters_may_be_left_behind() {
     use crate::support::{
         game::{five_color_setup, set_counters},
         inspect::counters_of,
-        play::{bolt, choose, resolve_top},
+        play::{bolt, choose_mode, resolve_top},
     };
-    use managym::{
-        agent::action::Action,
-        state::{permanent::CounterKind, target::Target},
-    };
+    use managym::state::{permanent::CounterKind, target::Target};
 
     let mut s = five_color_setup(&["Arcbound Ravager", "Lightning Bolt"]);
     let dying = s.force_permanent_on_battlefield(0, "Arcbound Ravager");
@@ -470,7 +467,7 @@ fn modular_counters_may_be_left_behind() {
     bolt(&mut s, dying);
     assert!(s.choose_target(Target::Permanent(other)));
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 1);
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(counters_of(&s, other, CounterKind::PlusOnePlusOne), 1);
 }
@@ -503,7 +500,7 @@ fn modular_moves_each_deaths_counters_to_an_animated_nexus() {
     use crate::support::{
         game::{animate, five_color_setup, move_card, set_counters},
         inspect::{card_of, counters_of, permanent_named},
-        play::{activate, bolt, choose, pay_rest, resolve_top, settle},
+        play::{activate, bolt, choose, choose_mode, resolve_top, settle},
     };
     use managym::{
         agent::action::Action,
@@ -524,7 +521,7 @@ fn modular_moves_each_deaths_counters_to_an_animated_nexus() {
         bolt(&mut s, depot);
         assert!(s.choose_target(Target::Permanent(nexus)));
         resolve_top(&mut s);
-        pay_rest(&mut s);
+        choose_mode(&mut s, 0);
         settle(&mut s);
         assert_eq!(counters_of(&s, nexus, CounterKind::PlusOnePlusOne), total);
         if counters == 2 {

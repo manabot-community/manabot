@@ -624,6 +624,67 @@ fn whir_of_invention_improvising_an_equipment_taps_neither_its_creature_nor_its_
     assert_eq!(s.game().state[spell].mana_value_with_x(1), 4);
 }
 
+/// A mana ability used mid-cast taps the artifact before improvise can use it.
+#[test]
+fn whir_of_invention_mana_ability_taps_artifact_before_improvise() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{stack_spell_card, tapped},
+        play::{cast_card, choose},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Whir of Invention",
+        "Sol Ring",
+        "Colossus Hammer",
+        "Glider Staff",
+    ]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let whir = force_new_card_in_hand(&mut s, 0, "Whir of Invention");
+    s.set_player_mana_pool(0, "UUU");
+
+    let mut ring_only = s.clone();
+    cast_card(&mut ring_only, whir);
+    assert_eq!(ring_only.action_space().kind, ActionSpaceKind::Modal);
+    let max_x = ring_only
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .max();
+    assert_eq!(max_x, Some(2));
+
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let staff = s.force_permanent_on_battlefield(0, "Glider Staff");
+    cast_card(&mut s, whir);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    let ring_can_improvise = |s: &crate::support::game::Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ring))
+    };
+    assert!(ring_can_improvise(&s));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == ring),
+    );
+    assert!(tapped(&s, ring));
+    assert!(!ring_can_improvise(&s));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == hammer),
+    );
+    assert!(tapped(&s, hammer));
+    assert!(!tapped(&s, staff));
+    let spell = stack_spell_card(&s, "Whir of Invention");
+    assert_eq!(s.game().state[spell].mana_value_with_x(3), 6);
+}
+
 fn settle_until_offer(s: &mut crate::support::game::Scenario) {
     for _ in 0..4 {
         if !crate::support::inspect::offered_cards(s).is_empty() {

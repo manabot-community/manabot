@@ -107,13 +107,13 @@ fn beastmaster_ascension_collects_quest_counters_and_pumps_at_seven() {
         if s.action_space()
             .actions
             .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
         {
             break;
         }
         s.pass_priority();
     }
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, ascension, CounterKind::Quest), 1);
     assert_eq!(s.game().characteristics(ogre).power, 2);
@@ -151,9 +151,9 @@ fn beastmaster_ascension_triggers_once_for_each_attacker() {
         if s.action_space()
             .actions
             .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
         {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
             paid += 1;
         } else if s.game().state.stack_objects.is_empty() && paid > 0 {
             break;
@@ -197,9 +197,9 @@ fn valakut_deals_three_when_a_sixth_mountain_enters() {
             } else if space
                 .actions
                 .iter()
-                .any(|a| matches!(a, Action::PayCost { .. }))
+                .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
             {
-                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
             } else if s.game().state.stack_objects.is_empty()
                 && s.game().state.pending_triggers.is_empty()
             {
@@ -222,8 +222,10 @@ fn valakut_chooses_its_target_before_asking_to_deal_damage() {
     use managym::agent::action::{Action, ActionSpaceKind};
 
     let (mut s, _, _) = valakut_trigger_waiting();
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |action| {
+        matches!(action, Action::ChooseMode { mode: 1, .. })
+    });
     settle_valakut(&mut s);
     s.assert_life(1, 20);
 }
@@ -246,9 +248,9 @@ fn settle_valakut(s: &mut crate::support::game::Scenario) {
         } else if space
             .actions
             .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
         {
-            choose(s, |a| matches!(a, Action::PayCost { .. }));
+            choose(s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
         } else if space.kind == ActionSpaceKind::OrderTriggers {
             s.step_action(0);
         } else if s.game().state.stack_objects.is_empty()
@@ -414,10 +416,9 @@ fn valakut_triggers_for_each_of_six_mountains_entering_together() {
     }
 }
 
-/// Drive the stack to rest, accepting each "you may" (an optional payment of
-/// no mana) when `accept`, declining it otherwise.
+/// Drive the stack to rest, answering each optional trigger with `accept`.
 fn settle_choosing(s: &mut crate::support::game::Scenario, accept: bool) {
-    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::agent::action::ActionSpaceKind;
     for _ in 0..40 {
         let space = s.action_space();
         if space.kind == ActionSpaceKind::Priority
@@ -426,18 +427,9 @@ fn settle_choosing(s: &mut crate::support::game::Scenario, accept: bool) {
         {
             return;
         }
-        let pay = space
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::PayCost { .. }));
-        let decline = space
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::Decline { .. }));
-        match (pay, decline) {
-            (Some(index), _) if accept => s.step_action(index),
-            (_, Some(index)) => s.step_action(index),
-            _ if space.kind == ActionSpaceKind::OrderTriggers => s.step_action(0),
+        match space.kind {
+            ActionSpaceKind::Modal => crate::support::play::choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
             _ => s.pass_priority(),
         }
     }
@@ -1146,26 +1138,8 @@ fn landfall(accept: bool) -> (crate::support::game::Scenario, ObjectId) {
     let mut s = five_color_setup(&[BLOODGHAST, "Forest"]);
     let ghast = plant_in_graveyard(&mut s, 0, BLOODGHAST);
     play_land(&mut s, "Forest");
-    answer(&mut s, accept);
+    settle_choosing(&mut s, accept);
     (s, ghast)
-}
-
-fn answer(s: &mut crate::support::game::Scenario, accept: bool) {
-    for _ in 0..12 {
-        match s.action_space().kind {
-            ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
-            ActionSpaceKind::Priority => s.pass_priority(),
-            _ => {
-                let index = s
-                    .action_space()
-                    .actions
-                    .iter()
-                    .position(|a| matches!(a, Action::Decline { .. }) != accept)
-                    .expect("an answer");
-                s.step_action(index);
-            }
-        }
-    }
 }
 
 /// WotC: the card must already be in the graveyard when the land enters.
@@ -1206,7 +1180,7 @@ fn bloodghast_sees_lands_enter_not_permanents_becoming_lands() {
     assert!(s.game().state.stack_objects.is_empty());
     put_onto_battlefield(&mut s, 0, "Forest");
     s.pass_priority();
-    answer(&mut s, true);
+    settle_choosing(&mut s, true);
     assert_ne!(
         s.game().state.zones.zone_of(ghast),
         Some(ZoneType::Graveyard)

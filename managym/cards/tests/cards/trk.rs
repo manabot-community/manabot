@@ -15,8 +15,9 @@ use crate::support::{
     play::{
         activate, activate_card, attack_with, attack_with_group, cast, cast_card, cast_clone_as,
         castable, choose, choose_entry_value, choose_mode, enter_and_settle, enter_until_target,
-        move_and_settle, offers_ability, pass_until, play_land, resolve_top, select_card, settle,
-        spend_colorless, tapped_dual_land_pays_either_color, target_opponent,
+        move_and_settle, offers_ability, pass_until, play_land, resolve_top, select_card,
+        selection_command, settle, spend_colorless, tapped_dual_land_pays_either_color,
+        target_opponent,
     },
 };
 use managym::{
@@ -2294,8 +2295,8 @@ fn andromedan_automatons_fetches_any_number_of_its_namesakes() {
         resolve_top(&mut s);
         let before = library(&s, 0);
         choose(&mut s, |a| match a {
-            Action::PayCost { .. } => pay,
-            Action::Decline { .. } => !pay,
+            Action::ChooseMode { mode: 0, .. } => pay,
+            Action::ChooseMode { mode: 1, .. } => !pay,
             _ => false,
         });
         // "Any number" is a limit an agent's observation can hold.
@@ -2747,7 +2748,7 @@ fn unexplored_territory_and_warp_core_find_basic_lands() {
     let ship = s.force_permanent_on_battlefield(0, "Class-F Shuttlecraft");
     let core = enter_now(&mut s, "Warp Core");
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     let found = offered_cards(&s)[0];
     select_card(&mut s, found);
     settle(&mut s);
@@ -8498,17 +8499,14 @@ fn tell_me_what_you_see(accepts: bool) -> Scenario {
     for _ in 0..20 {
         if s.action_space().kind == ActionSpaceKind::ChooseTarget {
             assert!(s.choose_target(Target::Player(PlayerId(1))));
-        } else if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+        } else if s.action_space().kind == ActionSpaceKind::Modal {
             break;
         } else {
             s.step_action(0);
         }
     }
-    if accepts {
-        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    } else {
-        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    }
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    crate::support::play::choose_mode(&mut s, usize::from(!accepts));
     settle(&mut s);
     s
 }
@@ -8518,6 +8516,7 @@ fn tell_me_what_you_see_declined_costs_four_life_and_surveils() {
     let s = tell_me_what_you_see(false);
     s.assert_life(1, 16);
     s.assert_life(0, 20);
+    assert!(s.game().state.turn.history[0].surveilled);
 }
 
 #[test]
@@ -9983,7 +9982,7 @@ fn lieutenant_commander_data_trades_three_counters_among_creatures_for_a_card() 
 }
 
 #[test]
-fn lieutenant_commander_data_removes_counters_after_bounty_stops_being_a_creature() {
+fn lieutenant_commander_data_reserves_counters_while_bounty_is_a_creature() {
     const BOUNTY: &str = "H.M.S. Bounty, Unlikely Timeship";
     for mixed in [false, true] {
         let mut s = five_color_setup(&["Lieutenant Commander Data", BOUNTY, "Gray Ogre"]);
@@ -10010,12 +10009,17 @@ fn lieutenant_commander_data_removes_counters_after_bounty_stops_being_a_creatur
             select_card(&mut s, bounty_object);
         }
 
-        assert!(!s.game().characteristics(bounty).is_creature());
-        select_card(&mut s, bounty_object);
+        assert!(s.game().characteristics(bounty).is_creature());
+        let select = selection_command(&s, bounty_object);
+        s.assert_exact_restore(|s| {
+            s.game_mut().execute_semantic_command(&select).unwrap();
+        });
         if mixed {
             choose_mode(&mut s, CounterKind::PlusOnePlusOne as usize);
         }
+        assert_eq!(counters_of(&s, bounty, CounterKind::Charge), 8);
         spend_colorless(&mut s);
+        assert!(!s.game().characteristics(bounty).is_creature());
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), before + 1);
         assert_eq!(

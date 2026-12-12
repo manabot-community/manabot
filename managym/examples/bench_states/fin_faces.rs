@@ -368,9 +368,11 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             points.push(("resolution".into(), env));
         }
         "clive-red-devotion" => {
-            env = advance_to(follow(root, &[("cast", 0)]), ActionSpaceKind::PayOrNot);
+            env = advance_to(follow(root, &[("cast", 0)]), ActionSpaceKind::Modal);
             points.push(("discard-and-draw".into(), env.fork().unwrap()));
-            choose(&mut env, |a| matches!(a, Action::PayCost { .. }));
+            choose(&mut env, |a| {
+                matches!(a, Action::ChooseMode { mode: 0, .. })
+            });
             assert_eq!(zone_count(&mut env, ZoneType::Hand), size + 2);
         }
         "firion-equipment-copies" => {

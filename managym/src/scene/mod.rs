@@ -960,7 +960,7 @@ impl Projection<'_> {
     ) -> Result<(), SceneReadError> {
         match item {
             StackObject::Spell(s) => {
-                self.cost_objects(node, &s.spent);
+                self.cost_objects(node, &s.spent)?;
                 if let Some(defender) = s
                     .sneak_defender
                     .and_then(|d| self.game.attack_target_subject(d))
@@ -977,7 +977,7 @@ impl Projection<'_> {
             }
             StackObject::ActivatedAbility(a) => {
                 self.object_edge(node, a.source_object, (EdgeKind::Source, None));
-                self.cost_objects(node, &a.paid);
+                self.cost_objects(node, &a.paid)?;
                 if let Some(defender) = a
                     .paid
                     .returned_attack_target()
@@ -1054,7 +1054,11 @@ impl Projection<'_> {
         }
     }
 
-    fn cost_objects(&mut self, subject: usize, receipt: &PaymentReceipt) {
+    fn cost_objects(
+        &mut self,
+        subject: usize,
+        receipt: &PaymentReceipt,
+    ) -> Result<(), SceneReadError> {
         for paid in receipt.contributions() {
             let role = match (paid.how, paid.toward) {
                 (
@@ -1070,6 +1074,7 @@ impl Projection<'_> {
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),
                 (How::Blighted, _) => answer(AnswerLabel::Blighted),
                 (How::Chosen, _) => answer(AnswerLabel::Chosen),
+                (How::CounterRemoved(_), _) => answer(AnswerLabel::CounterRemoved),
                 (How::Unattached, _) => answer(AnswerLabel::Selected),
                 _ => continue,
             };
@@ -1085,8 +1090,14 @@ impl Projection<'_> {
                     .unwrap_or(paid.object),
                 _ => paid.object,
             };
-            self.object_edge(subject, object, role);
+            if let Some(&target) = self.cards.get(&object) {
+                let edge = self.edge(subject, target, role);
+                if let How::CounterRemoved(kind) = paid.how {
+                    edge.literal = program(&kind)?;
+                }
+            }
         }
+        Ok(())
     }
 
     fn card(&self, object: ObjectId) -> Result<usize, SceneReadError> {

@@ -4923,10 +4923,10 @@ fn sandworm_destroys_a_land_and_its_controller_may_fetch_a_tapped_basic() {
         spend_colorless(&mut s);
         crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Permanent(mountain)));
-        crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
         if search {
-            assert!(s.take_action_by_type(ActionType::PayCost));
+            crate::support::play::choose_mode(&mut s, 0);
             assert_eq!(s.action_space().player, Some(PlayerId(1)), "their library");
             let basic = offered_cards(&s)
                 .into_iter()
@@ -4934,7 +4934,7 @@ fn sandworm_destroys_a_land_and_its_controller_may_fetch_a_tapped_basic() {
                 .unwrap();
             select_card(&mut s, basic);
         } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Mountain").is_empty());
@@ -6849,10 +6849,7 @@ fn cast_clive(s: &mut Scenario, accept: bool) {
     spend_colorless(s);
     resolve_top(s);
     resolve_top(s);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-    if accept {
-        choose(s, |a| matches!(a, Action::PayCost { .. }));
-    }
+    crate::support::play::choose_mode(s, usize::from(!accept));
     settle(s);
 }
 
@@ -8201,8 +8198,8 @@ fn jecht_may_transform_after_combat_damage_into_braskas_final_aeon() {
     let card = card_of(&s, jecht);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[jecht]);
-    crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     let aeon = permanent_of(&s, card).expect("returned transformed");
     assert_eq!(name_of(&s, aeon), "Braska's Final Aeon");
 
@@ -8270,8 +8267,8 @@ fn braskas_final_aeon_sacrifices_two_creatures_simultaneously() {
     let card = card_of(&s, jecht);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[jecht]);
-    crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     let aeon = permanent_of(&s, card).expect("returned transformed");
     let sephiroth = s.force_permanent_on_battlefield(1, "Sephiroth, Fabled SOLDIER");
@@ -8807,9 +8804,9 @@ fn vincent_may_transform_when_attacking_and_galian_beast_returns_tapped() {
         attack_with(&mut s, vincent);
         resolve_top(&mut s);
         if transform {
-            command(&mut s, |a| !matches!(a, Action::Decline { .. }));
+            command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
         } else {
-            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+            command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         settle(&mut s);
         assert_eq!(
@@ -9184,7 +9181,7 @@ fn emet_selch_loots_on_entering_and_may_transform_with_fourteen_cards() {
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Upkeep);
     resolve_top(&mut s);
-    command(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(name_of(&s, emet), "Hades, Sorcerer of Eld");
 }
@@ -9429,7 +9426,7 @@ fn serah_becomes_a_crystal_that_pumps_legends_with_two_other_legends() {
     s.force_permanent_on_battlefield(0, "Exdeath, Void Warlock");
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     resolve_top(&mut s);
-    command(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(name_of(&s, serah), "Crystallized Serah");
     assert_eq!(power_of(&s, vincent), 4);
@@ -13601,7 +13598,7 @@ fn an_illegal_target_cancels_the_whole_fin_spell_or_ability() {
     assert!(s.choose_target(Target::Permanent(mountain)));
     move_card(&mut s, mountain_card, ZoneType::Hand);
     settle(&mut s);
-    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
     assert!(s.game().state.stack_objects.is_empty());
 }
 
@@ -13635,7 +13632,7 @@ fn sandworm_lets_the_controller_search_even_when_the_land_survives() {
     spend_colorless(&mut s);
     crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(mountain)));
-    crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert!(s.game().state.permanents[mountain].is_some(), "survived");
 }

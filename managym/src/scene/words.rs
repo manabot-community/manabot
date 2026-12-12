@@ -61,6 +61,7 @@ scene_words!(AnswerLabel {
     Tapped => field("tapped"),
     Target => field("target"),
     Watched => field("watched"),
+    CounterRemoved => field("counter_removed"),
 });
 
 scene_words!(AskTerm {

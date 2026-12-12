@@ -2016,16 +2016,17 @@
                   "player": "TargetController",
                   "effects": [
                     {
-                      "effect": "OptionalPayment",
-                      "cost": {"Mana": "{0}"},
-                      "if_paid": [
-                        {
-                          "effect": "DealDamage",
-                          "amount": {"value": "Property", "of": "This", "property": "Power"},
-                          "what": {"Players": "You"}
-                        }
-                      ],
-                      "if_declined": [{"effect": "Destroy", "what": "Target"}]
+                      "effect": "ChooseOne",
+                      "options": [
+                        [
+                          {
+                            "effect": "DealDamage",
+                            "amount": {"value": "Property", "of": "This", "property": "Power"},
+                            "what": {"Players": "You"}
+                          }
+                        ],
+                        [{"effect": "Destroy", "what": "Target"}]
+                      ]
                     }
                   ]
                 }
@@ -3777,13 +3778,7 @@
                 "op": "Ge",
                 "right": 4
               },
-              "then": [
-                {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": ["CopyTriggeringObject"]
-                }
-              ]
+              "then": [{"effect": "May", "effects": ["CopyTriggeringObject"]}]
             }
           ]
         }
@@ -5253,9 +5248,8 @@
                   "condition": "AllTargetsLegal",
                   "then": [
                     {
-                      "effect": "OptionalPayment",
-                      "cost": {"Mana": "{0}"},
-                      "if_paid": [
+                      "effect": "May",
+                      "effects": [
                         {
                           "effect": "GainControl",
                           "player": {"TargetClause": 0},
@@ -7326,9 +7320,8 @@
         "player": "TargetController",
         "effects": [
           {
-            "effect": "OptionalPayment",
-            "cost": {"Mana": "{0}"},
-            "if_paid": [
+            "effect": "May",
+            "effects": [
               {
                 "effect": "SelectCards",
                 "from": {"Zone": "Library"},
@@ -7981,9 +7974,8 @@
           "condition": {"when": "Dies", "subject": "This"},
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {"effect": "Move", "what": "This", "to": "Exile"},
                 {
                   "effect": "If",
@@ -9175,9 +9167,8 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {"effect": "Tap", "what": "This"},
                 {
                   "effect": "WhenYouDo",

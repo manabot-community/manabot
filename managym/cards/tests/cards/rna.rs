@@ -330,8 +330,8 @@ fn gate_colossus_affinity_evasion_and_graveyard_gate_trigger() {
     let colossus = plant_in_graveyard(&mut s, 0, "Gate Colossus");
     crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Azorius Guildgate");
     s.game_mut().scenario_refresh_priority().unwrap();
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(zone_of(&s, colossus), Some(ZoneType::Library));
     assert_eq!(library_top(&s, 0), now(&s, colossus));

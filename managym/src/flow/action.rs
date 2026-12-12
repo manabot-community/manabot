@@ -615,6 +615,7 @@ impl Game {
                         Some(CostComponent::ReturnToHand(..)) => {
                             Some(format!("Return {name} to hand"))
                         }
+                        Some(CostComponent::RemoveCounters { kind: None, .. }) => Some(format!("Choose a counter on {name}")),
                         Some(CostComponent::RemoveCounters {
                             kind: Some(kind), ..
                         }) => Some(format!(
@@ -814,6 +815,25 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
+        if let Some(suspended) = self.state.suspended_decision.as_ref() {
+            if let Decision::Payment(payment) | Decision::Behold(payment) = &suspended.decision {
+                if let Some(CostComponent::RemoveCounters {
+                    choosing_from: Some(object),
+                    ..
+                }) = payment.current()
+                {
+                    let kind = self
+                        .resolution_counter_choices(payment, &suspended.frame, *object)
+                        .into_iter()
+                        .find(|kind| *kind as usize == mode)?;
+                    return Some(format!(
+                        "Remove a {} counter from {}",
+                        counter_description(kind),
+                        self.observed_object_name(*object)
+                    ));
+                }
+            }
+        }
         let current = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::ManaUpfront { activation, .. }) => Some(&activation.mana_cost),
             Some(Decision::Payment(payment)) => match payment.current() {
@@ -1119,22 +1139,22 @@ impl Game {
             Some(_) => None,
             None => {
                 if let Some((
-                    _,
-                    _,
+                    player,
+                    payment,
                     CostComponent::RemoveCounters {
-                        kind,
                         choosing_from: Some(object),
                         ..
                     },
                 )) = self.paying()
                 {
                     let kind = self
-                        .removable_kinds(*object, *kind)
+                        .announced_counter_choices(player, payment, *object)
+                        .into_iter()
                         .find(|kind| *kind as usize == mode)?;
                     return Some(format!(
                         "Remove a {} counter from {}",
                         counter_description(kind),
-                        self.state[*object].name
+                        self.observed_object_name(*object)
                     ));
                 }
                 if let Some((_, _, CostComponent::TapPays { tapped, options })) = self.paying() {
@@ -2084,12 +2104,12 @@ impl Game {
             // Each mode is a kind of counter on the creature chosen
             // (its `CounterKind` index), so the creature is the focus.
             CostComponent::RemoveCounters {
-                kind,
                 choosing_from: Some(object),
                 ..
             } => (
                 ActionSpaceKind::Modal,
-                self.removable_kinds(*object, *kind)
+                self.announced_counter_choices(player, payment, *object)
+                    .into_iter()
                     .map(|kind| Action::ChooseMode {
                         player,
                         mode: kind as usize,
