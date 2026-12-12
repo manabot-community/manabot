@@ -359,6 +359,8 @@ pub struct LegacyCardView {
     /// Effective colors when a global effect adds one (CR 613.1e).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub color_sources: Vec<String>,
     /// Public continuous effects on the card off the battlefield (CR 611.2c), such as
     /// the haste a suspended creature will have.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -566,6 +568,8 @@ pub struct LegacyPermanentView {
     /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub color_sources: Vec<String>,
     /// Exhaust abilities this object has used (CR 702.177a).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: u32,
@@ -983,6 +987,8 @@ pub struct StackEntryView {
     /// Effective colors when a global effect adds one (CR 613.1e).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub color_sources: Vec<String>,
     /// The defender a sneaked creature spell will enter attacking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<SubjectRef>,

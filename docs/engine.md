@@ -281,6 +281,12 @@ from colorless for a face-down permanent). Observation JSON and Experience v1 om
 `colors` for unchanged permanents and preserve `[]` for a permanent made
 colorless. Older captures without `colors` read as `None`.
 
+On permanents, cards outside the battlefield and stack objects, `color_sources`
+names the static abilities’ sources in application order, without duplicates.
+Setting colors replaces earlier sources even when the colors stay the same.
+Recorded effects carry their own provenance in `effects`. Views omit empty
+`color_sources` and readers default missing lists to `[]`.
+
 #### Empty combat steps
 
 When no creature was declared as an attacker or put onto the battlefield

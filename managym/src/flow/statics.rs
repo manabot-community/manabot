@@ -129,6 +129,8 @@ pub struct CharacteristicDetails {
     pub mana_abilities: Vec<crate::state::card::ManaAbility>,
     pub triggered_mana_abilities: Vec<crate::state::card::TriggeredManaAbility>,
     pub colors: crate::state::mana::Colors,
+    /// Static sources still contributing to layer 5, in application order.
+    pub color_origins: Vec<AbilityOrigin>,
     pub static_abilities: Vec<StaticAbility>,
     pub triggered_abilities: Vec<crate::state::ability::EffectiveTrigger>,
     /// Set by a characteristic-setting Aura, or printed (CR 201.2).
@@ -339,6 +341,7 @@ impl Characteristics {
             mana_abilities,
             triggered_mana_abilities,
             colors: _,
+            color_origins: _,
             static_abilities,
             triggered_abilities,
             name: _,
@@ -652,6 +655,7 @@ pub(super) struct LayerBoard {
     pub(super) removes_abilities: bool,
     /// See [`EvaluatedBoard::global_added_colors`](super::layers::EvaluatedBoard).
     pub(super) global_added_colors: u8,
+    global_color_sources: Vec<(AbilityOrigin, u8)>,
     has_layer_effects: bool,
     pub(super) has_layers_before_power: bool,
     pub(super) static_kinds: StaticKinds,
@@ -1240,6 +1244,7 @@ impl Game {
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
                 global_added_colors: evaluated.global_added_colors,
+                global_color_sources: evaluated.global_color_sources,
                 has_layers_before_power: evaluated.has_layers_before_power,
                 has_layer_effects: evaluated.has_layer_effects,
                 static_kinds,
@@ -1386,6 +1391,17 @@ impl Game {
             return 0;
         }
         self.with_layer_board(|board| board.global_added_colors)
+    }
+
+    pub(crate) fn global_color_sources(&self, id: ObjectId) -> Vec<String> {
+        let printed = self.state[id].color_bits();
+        self.color_source_names(
+            None,
+            self.layer_board()
+                .global_color_sources
+                .iter()
+                .filter_map(|&(origin, added)| (added & !printed != 0).then_some(origin)),
+        )
     }
 
     /// Effective colors of a card or spell, or zero when its printing suffices.

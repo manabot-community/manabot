@@ -1765,9 +1765,17 @@ impl PyCard {
     fn colors(&self) -> Option<Vec<String>> {
         self.data.colors.clone()
     }
+    #[getter]
+    fn color_sources(&self) -> Vec<String> {
+        self.data.color_sources.clone()
+    }
     #[setter]
     fn set_colors(&mut self, value: Option<Vec<String>>) {
         self.data.colors = value;
+    }
+    #[setter]
+    fn set_color_sources(&mut self, value: Vec<String>) {
+        self.data.color_sources = value;
     }
     /// Counters on the card off the battlefield, by kind name.
     #[getter]
@@ -1905,9 +1913,17 @@ impl PyPermanent {
     fn colors(&self) -> Option<Vec<String>> {
         self.data.colors.clone()
     }
+    #[getter]
+    fn color_sources(&self) -> Vec<String> {
+        self.data.color_sources.clone()
+    }
     #[setter]
     fn set_colors(&mut self, value: Option<Vec<String>>) {
         self.data.colors = value;
+    }
+    #[setter]
+    fn set_color_sources(&mut self, value: Vec<String>) {
+        self.data.color_sources = value;
     }
     #[getter]
     fn keyword_counter_timestamps(&self) -> BTreeMap<String, i32> {
@@ -2813,6 +2829,10 @@ impl PyStackObject {
     #[getter]
     fn colors(&self) -> Option<Vec<String>> {
         self.data.colors.clone()
+    }
+    #[getter]
+    fn color_sources(&self) -> Vec<String> {
+        self.data.color_sources.clone()
     }
     #[getter]
     fn announced_x(&self) -> Option<i32> {

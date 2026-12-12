@@ -450,6 +450,7 @@ pub struct CardData {
     /// Effective colors when a global effect adds one (Painter's Servant,
     /// CR 613.1e); the printed colors stand otherwise.
     pub colors: Option<Vec<String>>,
+    pub color_sources: Vec<String>,
 }
 
 /// A visible outside-game copy, owned by the viewer or revealed for a choice.
@@ -627,6 +628,8 @@ pub struct StackObjectData {
     /// Effective colors when a global effect adds one (CR 613.1e).
     #[serde(default)]
     pub colors: Option<Vec<String>>,
+    #[serde(default)]
+    pub color_sources: Vec<String>,
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
     pub spell: Option<SpellData>,
@@ -2098,6 +2101,7 @@ impl Observation {
             .iter()
             .map(|activation| public_activation(&activation.ability))
             .collect();
+        let changed_colors = Color::bits(&characteristics.colors) != object.color_bits();
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
@@ -2109,7 +2113,15 @@ impl Observation {
             front_mana_value: (object.front_face_mana_cost_applies()
                 || game.state.zones.melded_card(permanent.object).is_some())
             .then(|| game.object_mana_value(permanent.object)),
-            colors: (Color::bits(&characteristics.colors) != object.color_bits()).then(|| {
+            color_sources: if changed_colors {
+                game.color_source_names(
+                    Some(&characteristics.name),
+                    characteristics.color_origins.iter().copied(),
+                )
+            } else {
+                Vec::new()
+            },
+            colors: changed_colors.then(|| {
                 characteristics
                     .colors
                     .iter()
@@ -2390,14 +2402,16 @@ impl Observation {
         }
     }
 
-    fn color_names(bits: u8) -> Option<Vec<String>> {
-        (bits != 0).then(|| {
-            Color::COLORS
-                .into_iter()
-                .filter(|color| bits & color.bit() != 0)
-                .map(|color| format!("{color:?}"))
-                .collect()
-        })
+    fn off_board_colors(game: &Game, id: ObjectId, bits: u8) -> (Option<Vec<String>>, Vec<String>) {
+        if bits == 0 {
+            return (None, Vec::new());
+        }
+        let colors = Color::COLORS
+            .into_iter()
+            .filter(|color| bits & color.bit() != 0)
+            .map(|color| format!("{color:?}"))
+            .collect();
+        (Some(colors), game.global_color_sources(id))
     }
 
     fn card_data(
@@ -2407,6 +2421,7 @@ impl Observation {
         card: VisibleCard,
         drawn_this_turn: bool,
     ) -> CardData {
+        let (colors, color_sources) = Self::off_board_colors(game, id, card.color_override);
         let mut characteristics = Self::printed_characteristics_data(game, id, card.is_lesson);
         (characteristics.power, characteristics.toughness) = card.power_toughness;
         if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
@@ -2428,7 +2443,8 @@ impl Observation {
             drawn_this_turn,
             counters: card.counters,
             chosen_creature_type: card.chosen_creature_type,
-            colors: Self::color_names(card.color_override),
+            colors,
+            color_sources,
         }
     }
 
@@ -2485,6 +2501,13 @@ impl Observation {
                     })
             }
             _ => false,
+        };
+        let (colors, color_sources) = match stack_object {
+            StackObject::Spell(spell) => {
+                let bits = game.color_override_bits(spell.object, game.global_added_colors());
+                Self::off_board_colors(game, spell.object, bits)
+            }
+            _ => (None, Vec::new()),
         };
         StackObjectData {
             paid_amount,
@@ -2652,12 +2675,8 @@ impl Observation {
                 StackObject::Spell(spell) => spell.spent.creature_type().map(str::to_owned),
                 _ => None,
             },
-            colors: match stack_object {
-                StackObject::Spell(spell) => Self::color_names(
-                    game.color_override_bits(spell.object, game.global_added_colors()),
-                ),
-                _ => None,
-            },
+            colors,
+            color_sources,
             spell: match stack_object {
                 StackObject::Spell(spell) => Some(Self::spell_data(game, spell, viewer)),
                 _ => None,
