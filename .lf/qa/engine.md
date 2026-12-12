@@ -1,4 +1,4 @@
-Read when the change touches engine rules, action offers, observations, or replay.
+Read when the change touches engine rules, action offers, payments, observations, or replay.
 
 ## Debug validation and native builds
 
@@ -15,11 +15,13 @@ Read when the change touches engine rules, action offers, observations, or repla
   anything else is a play change to explain, including twins that stop folding.
   `touch` a `git archive` base tree before building it: archive mtimes make Cargo
   reuse newer artifacts, and both wheels run the same engine.
-- Use seeded decks and play the legal offers through `Env.step(index)` to
-  reach the interaction. Read full offer text with
-  `capture_text_decision(env).actions[i].description`.
-- To interrupt a live choice, save `env.snapshot().to_replay_json()` under
-  ignored `.runs/` and reopen it with `GameSnapshot.from_replay_json(raw).restore()`.
+- To set up a controlled live board, place permanents with `Env.edit_game_state`.
+  From a fresh deal, reset `managym.Env(seed=…)` with a `GameSetup` and play legal
+  offers until the interaction appears. Use `submit_response` with two external
+  seats and `Env.step(index)` to advance a built-in heuristic opponent. Read full
+  offer text with `capture_text_decision(env).actions[i].description`.
+- To resume a live choice, save `env.snapshot().to_replay_json()` under ignored
+  `.runs/` and reopen it with `GameSnapshot.from_replay_json(raw).restore()`.
   Record `env.state_digest()` before and after the next choice on both envs.
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render

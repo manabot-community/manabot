@@ -3,7 +3,7 @@
 //! Tests that exercise one mechanic or contract across many cards follow at the
 //! end.
 
-use crate::support::cards::cant_block_sources;
+use crate::support::cards::{cant_block_sources, offers_tap_for_mana};
 use crate::support::game::move_card;
 use crate::support::inspect::{
     current_object, now, object_public_id, offer_labels, permanent_of, tap_pays_choice,
@@ -28,7 +28,7 @@ use crate::support::{
         cast_and_resolve, cast_card, cast_only, cast_owned, castable, choose, choose_mode,
         enter_and_settle, offers_ability, pass_until, pay_rest, play_and_settle, play_land,
         resolve_everything, resolve_top, resolve_until_priority, select_card, settle,
-        settle_targeting_opponent, spend_colorless, spend_named, target_opponent,
+        settle_targeting_opponent, spend_colorless, spend_named, tap_for_mana, target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
@@ -8463,17 +8463,10 @@ fn honest_work_turns_the_creature_into_a_humble_merchant() {
         "no stun counter remains to replace the untap"
     );
     s.set_player_mana_pool(1, "1");
-    assert!(
-        offers_ability(&mut s, drake, 0),
-        "the merchant's mana ability"
-    );
-    assert!(
-        !offers_ability(&mut s, drake, 1),
-        "the Boomerang's grant is lost"
-    );
+    assert!(offers_tap_for_mana(&mut s, drake));
+    assert!(!can_activate(&s, drake), "the Boomerang's grant is lost");
     s.set_player_mana_pool(1, "");
-    activate(&mut s, drake, 0);
-    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    tap_for_mana(&mut s, drake);
     assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("C"));
     assert!(tapped(&s, drake));
 }
@@ -8483,20 +8476,19 @@ fn honest_work_replaces_a_printed_mana_ability_until_it_leaves() {
     let mut s = five_color_unfunded_setup(&["Honest Work", "Llanowar Elves"]);
     let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
     clear_summoning_sickness(&mut s, elves);
-    let green = |s: &mut Scenario| s.game().producible_mana(PlayerId(1));
-    assert_eq!(green(&mut s), Mana::parse("G"));
+    assert_eq!(s.game().producible_mana(PlayerId(1)), Mana::parse("G"));
 
     let aura = enchant(&mut s, "Honest Work", "U", elves);
     s.game_mut().state.permanents[elves]
         .as_mut()
         .unwrap()
         .tapped = false;
-    assert_eq!(green(&mut s), Mana::default(), "no fixed {{G}} remains");
+    assert_eq!(s.game().producible_mana(PlayerId(1)), Mana::parse("C"));
     assert!(!s.game().characteristics(elves).has_subtype("Elf"));
 
     let aura = card_of(&s, aura);
     move_card(&mut s, aura, ZoneType::Graveyard);
-    assert_eq!(green(&mut s), Mana::parse("G"));
+    assert_eq!(s.game().producible_mana(PlayerId(1)), Mana::parse("G"));
     assert_eq!(s.game().characteristics(elves).name, "Llanowar Elves");
     assert!(s.game().characteristics(elves).has_subtype("Elf"));
 }
@@ -8516,9 +8508,9 @@ fn honest_work_takes_haste_from_a_summoning_sick_merchant() {
     s.advance_to_active_step(1, StepKind::Main);
 
     set_sick(&mut s, goblin, true);
-    assert!(!offers_ability(&mut s, goblin, 0), "no haste remains");
+    assert!(!offers_tap_for_mana(&mut s, goblin), "no haste remains");
     set_sick(&mut s, goblin, false);
-    assert!(offers_ability(&mut s, goblin, 0));
+    assert!(offers_tap_for_mana(&mut s, goblin));
 }
 
 /// CR 613.7: Honest Work's characteristics apply at the Aura's timestamp, so
@@ -21765,7 +21757,7 @@ fn earthbending_lesson_keeps_basic_forest_type_mana_and_no_color() {
     assert!(view.keywords.has(Keyword::Haste));
     s.set_player_mana_pool(0, "");
     s.allow_priority_floats();
-    crate::support::play::tap_for_mana(&mut s, forest);
+    tap_for_mana(&mut s, forest);
     assert_eq!(pool(&s), &Mana::parse("G"));
 }
 
@@ -21847,7 +21839,6 @@ fn glider_staff_airbent_river_spirit_still_requires_waterbend() {
 // Release notes: tla/waterbend #4 (CR 601.2g, 701.67a)
 #[test]
 fn beneath_a_waterbend_payment_mana_sources_cannot_also_contribute_a_tap() {
-    use crate::support::play::tap_for_mana;
     let mut s =
         five_color_unfunded_setup(&["Benevolent River Spirit", "Bender's Waterskin", "Gray Ogre"]);
     let skin = s.force_permanent_on_battlefield(0, "Bender's Waterskin");

@@ -3910,7 +3910,7 @@ mod lands_speed_and_pricing {
         s.game_mut().state.permanents[land].as_mut().unwrap().tapped = false;
         s.allow_priority_floats();
         s.game_mut().scenario_refresh_priority().unwrap();
-        crate::support::play::activate(&mut s, land, 0);
+        crate::support::play::tap_for_mana(&mut s, land);
         settle(&mut s);
         let pool = &s.game().state.players[0].mana_pool;
         assert_eq!(pool.total(), 1);
