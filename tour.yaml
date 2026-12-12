@@ -1,0 +1,15 @@
+at: efcd19a5b67f9acde8a86556d27a465583d74f04
+first:
+  - path: experiments/reports/small_exit.md
+    why: outcome and findings
+  - path: experiments/small_exit.py
+    why: experiment definition
+  - path: manabot/training/loops/search_exit.py
+    why: ExIt loop changes
+  - path: managym/search.py
+    why: world sampling and rollout reuse
+  - path: managym/src/
+    why: Rust vector env support
+hide:
+  - path: experiments/ledger.tsv
+    why: one ledger row
