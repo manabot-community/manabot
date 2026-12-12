@@ -6501,6 +6501,7 @@ impl Game {
         let departed = Departed::Spell(CopiableSpell {
             values,
             spell: SpellOnStack {
+                announced_costs: spell.announced_costs.without_grants(),
                 spent: spell.spent.without_mana(),
                 extra_entry_counters: None,
                 ..spell

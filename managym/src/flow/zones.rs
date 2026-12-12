@@ -1267,8 +1267,7 @@ impl Game {
             x: cast.x,
             replicate: cast.replicate,
             storm: 0,
-            casualty: Vec::new(),
-            conspire: Vec::new(),
+            announced_costs: Default::default(),
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,
@@ -2367,6 +2366,7 @@ impl Game {
             Departed::Spell(CopiableSpell {
                 values: game.copiable_values(object),
                 spell: SpellOnStack {
+                    announced_costs: spell.announced_costs.without_grants(),
                     spent: spell.spent.without_mana(),
                     extra_entry_counters: None,
                     ..spell

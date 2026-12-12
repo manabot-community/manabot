@@ -57,7 +57,7 @@ use crate::{
             LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms,
         },
         predicate::CardPredicate,
-        stack_object::{ActivatedAbilityOnStack, ConspireGrant, SpellOnStack},
+        stack_object::{ActivatedAbilityOnStack, AnnouncedCost, CostGrant, SpellOnStack},
         zone::ZoneType,
     },
 };
@@ -90,8 +90,7 @@ enum SettledChoice {
 /// One instance of casualty on a spell being cast (CR 702.153a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CasualtyInstance {
-    /// The object whose static grants it.
-    pub source: ObjectId,
+    pub grant: CostGrant,
     pub power: u8,
 }
 
@@ -1214,7 +1213,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> smallvec::SmallVec<[ConspireGrant; 2]> {
+    ) -> smallvec::SmallVec<[CostGrant; 2]> {
         let mut grants = smallvec::SmallVec::new();
         if !self.with_layer_board(|board| board.static_kinds.spells_have_conspire) {
             return grants;
@@ -1222,7 +1221,7 @@ impl Game {
         self.for_each_functioning_static(Some(player), |source, ability| {
             if let StaticAbility::SpellsHaveConspire { predicate } = ability {
                 if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
-                    grants.push(ConspireGrant {
+                    grants.push(CostGrant {
                         source: source.object,
                         key: self.static_grant_key(source),
                     });
@@ -2408,7 +2407,10 @@ impl Game {
                     && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
                 {
                     instances.push(CasualtyInstance {
-                        source: source.object,
+                        grant: CostGrant {
+                            source: source.object,
+                            key: self.static_grant_key(source),
+                        },
                         power: *power,
                     });
                 }
@@ -2886,7 +2888,19 @@ impl Game {
                 self.begin_cast_cost_choice(player, object, answered, CastChoiceStep::Casualty(0))
             }
             CastChoiceStep::Casualty(index) => {
-                let answered = if pay { cast.pay_casualty(index) } else { cast };
+                let answered = if pay {
+                    let instance = self
+                        .casualty_instances(player, object, cast)
+                        .get(index)
+                        .copied()
+                        .ok_or_else(|| AgentError("missing casualty grant".into()))?;
+                    self.announced_spell_mut(object)?
+                        .announced_costs
+                        .record(AnnouncedCost::Casualty(instance.grant));
+                    cast.pay_casualty(index)
+                } else {
+                    cast
+                };
                 self.pending_choice = None;
                 let next = CastChoiceStep::Casualty(index + 1);
                 self.begin_cast_cost_choice(player, object, answered, next)
@@ -2900,8 +2914,8 @@ impl Game {
                         .copied()
                         .ok_or_else(|| AgentError("missing conspire grant".into()))?;
                     let spell = self.announced_spell_mut(object)?;
-                    spell.conspire.push(grant);
-                    answered.conspire = spell.conspire.len();
+                    spell.announced_costs.record(AnnouncedCost::Conspire(grant));
+                    answered.conspire = spell.announced_costs.conspire_grants().count();
                 }
                 self.pending_choice = None;
                 self.begin_cast_cost_choice(
@@ -3648,12 +3662,7 @@ impl Game {
             ..
         } = targeting;
         let sneaked = self.cast_sneaks(object, cast);
-        let casualty = self
-            .paid_casualty(object, cast)
-            .map(|instance| instance.source)
-            .collect();
         let spell = self.announced_spell_mut(object)?;
-        spell.casualty = casualty;
         targeting.write_choices_to(spell, sneaked);
         let next_spell_costs = self.next_spell_costs(player, object, cast);
         self.begin_payment(

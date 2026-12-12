@@ -5090,13 +5090,11 @@ pub(crate) fn check_pending_stun_counters(branch: &Game, player: PlayerId, same:
     );
 }
 
-pub(crate) fn check_conspire_source(game: &Game) {
+pub(crate) fn check_grant_source(game: &Game, name: &str) {
     let scene = admitted_scene(game, false);
-    let schemes = default_content_pack()
-        .definition_id("Raiding Schemes")
-        .unwrap();
+    let grantor = default_content_pack().definition_id(name).unwrap();
     let sources = answers(&scene, "from")
-        .filter(|edge| scene.nodes[edge.target].definition == Some(schemes.0))
+        .filter(|edge| scene.nodes[edge.target].definition == Some(grantor.0))
         .count();
     assert_eq!(sources, 1);
 }

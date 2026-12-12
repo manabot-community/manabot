@@ -3331,7 +3331,7 @@ impl Game {
     fn paid_conspire_grants(&self, object: ObjectId, caster: PlayerId) -> Vec<GrantKey> {
         let Some(spell) = self
             .spell_on_stack(object)
-            .filter(|s| !s.conspire.is_empty())
+            .filter(|s| s.announced_costs.conspire_grants().next().is_some())
         else {
             return Vec::new();
         };
@@ -3341,8 +3341,8 @@ impl Game {
         };
         let current = self.conspire_grants(caster, object, cast);
         spell
-            .conspire
-            .iter()
+            .announced_costs
+            .conspire_grants()
             .filter(|grant| current.contains(grant))
             .map(|grant| grant.key)
             .collect()
@@ -3352,20 +3352,20 @@ impl Game {
     fn paid_casualty_grants(&self, spell: ObjectId, caster: PlayerId) -> Vec<GrantKey> {
         let Some(paid) = self
             .spell_on_stack(spell)
-            .map(|spell| &spell.casualty)
-            .filter(|paid| !paid.is_empty())
+            .filter(|s| s.announced_costs.casualty_grants().next().is_some())
         else {
             return Vec::new();
         };
-        let mut grants = Vec::new();
-        self.for_each_functioning_static(Some(caster), |source, ability| {
-            if matches!(ability, StaticAbility::SpellsHaveCasualty { .. })
-                && paid.contains(&source.object)
-            {
-                grants.push(self.static_grant_key(source));
-            }
-        });
-        grants
+        let cast = super::game::CastChoices {
+            profile: paid.profile,
+            ..Default::default()
+        };
+        let current = self.casualty_instances(caster, spell, cast);
+        paid.announced_costs
+            .casualty_grants()
+            .filter(|grant| current.iter().any(|instance| instance.grant == *grant))
+            .map(|grant| grant.key)
+            .collect()
     }
 
     pub(super) fn static_grant_key(&self, source: StaticSource) -> GrantKey {

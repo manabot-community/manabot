@@ -46,7 +46,9 @@ use crate::{
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
-        stack_object::{ConspireGrant, CopiableSpell, Departed, SpellLki, StackObject},
+        stack_object::{
+            AnnouncedCost, AnnouncedCosts, CopiableSpell, Departed, SpellLki, StackObject,
+        },
     },
 };
 
@@ -324,6 +326,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "still to connive",
     "cast with",
     "conspire grantor",
+    "casualty grantor",
 ];
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -923,13 +926,17 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn conspire_grantors(&mut self, grants: &[ConspireGrant]) {
+    fn cost_grantors(&mut self, costs: &AnnouncedCosts) {
         let visible = self.visible;
-        for grant in grants {
-            self.object("conspire grantor", grant.source);
+        for cost in costs.entries() {
+            let (label, name, grant) = match cost {
+                AnnouncedCost::Casualty(grant) => ("casualty grantor", "Casualty", grant),
+                AnnouncedCost::Conspire(grant) => ("conspire grantor", "Conspire", grant),
+            };
+            self.object(label, grant.source);
             self.summary(|| {
                 let source = Self::focus_label(visible, grant.source);
-                format!("Conspire from {source}.")
+                format!("{name} from {source}.")
             });
         }
     }
@@ -939,7 +946,7 @@ impl<'a> Projection<'a> {
             Operation::Spell { object, cast, .. } => {
                 let spell = self.visible.game.announced_spell(*object)?;
                 self.object_id("paid spell", *object);
-                self.conspire_grantors(&spell.conspire);
+                self.cost_grantors(&spell.announced_costs);
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
                 // viewer-safe object reference, including when it left to pay a cost.
@@ -1896,7 +1903,7 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
     match &payment.operation {
         Operation::Spell { object, .. } => {
             let spell = out.visible.game.announced_spell(*object)?;
-            out.conspire_grantors(&spell.conspire);
+            out.cost_grantors(&spell.announced_costs);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
         Operation::Activation { answers, .. } => out.division(&answers.chosen, &answers.divisions),

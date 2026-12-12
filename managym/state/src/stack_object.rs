@@ -8,10 +8,63 @@ use crate::card::SpellProfile;
 use crate::payment::PaymentReceipt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
-pub struct ConspireGrant {
+pub struct CostGrant {
     #[serde(serialize_with = "crate::game_object::exact")]
     pub source: ObjectId,
     pub key: crate::ability::GrantKey,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+pub enum AnnouncedCost {
+    Casualty(CostGrant),
+    Conspire(CostGrant),
+}
+
+/// Choices made during announcement, in order. Ordinary spells allocate nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+pub struct AnnouncedCosts(Option<std::sync::Arc<Vec<AnnouncedCost>>>);
+
+impl AnnouncedCosts {
+    pub const NONE: Self = Self(None);
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
+    pub fn entries(&self) -> &[AnnouncedCost] {
+        self.0.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    pub fn record(&mut self, cost: AnnouncedCost) {
+        if !self.entries().contains(&cost) {
+            std::sync::Arc::make_mut(self.0.get_or_insert_with(Default::default)).push(cost);
+        }
+    }
+
+    pub fn casualty_grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
+        self.entries().iter().filter_map(|cost| match cost {
+            AnnouncedCost::Casualty(grant) => Some(*grant),
+            _ => None,
+        })
+    }
+
+    pub fn conspire_grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
+        self.entries().iter().filter_map(|cost| match cost {
+            AnnouncedCost::Conspire(grant) => Some(*grant),
+            _ => None,
+        })
+    }
+
+    pub fn grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
+        self.entries().iter().map(|cost| match cost {
+            AnnouncedCost::Casualty(grant) | AnnouncedCost::Conspire(grant) => *grant,
+        })
+    }
+
+    /// A copy was never cast, so it cannot trigger either granting ability.
+    pub fn without_grants(&self) -> Self {
+        Self::NONE
+    }
 }
 
 /// The target, clause and division answers of one announcement (CR 601.2c-d),
@@ -96,13 +149,8 @@ pub struct SpellOnStack {
     /// its own keyword plus each granted by a resolved effect.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub storm: u8,
-    /// The sources of each casualty instance paid as this was cast (CR
-    /// 702.153a). A source that has left no longer grants the copy.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub casualty: Vec<crate::game_object::ObjectId>,
-    /// Exact sources and static abilities paid for in announcement order (CR 702.78b).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub conspire: Vec<ConspireGrant>,
+    #[serde(skip_serializing_if = "AnnouncedCosts::is_empty")]
+    pub announced_costs: AnnouncedCosts,
     #[serde(flatten, serialize_with = "serialize_spell_modes")]
     pub chosen_modes: Vec<usize>,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to

@@ -418,7 +418,7 @@ impl<'game> Projection<'game> {
             Operation::Spell { object, .. } => {
                 let node = self.announce(*object)?;
                 if let Some(spell) = self.game.spell_on_stack(*object) {
-                    for grant in &spell.conspire {
+                    for grant in spell.announced_costs.grants() {
                         self.object_edge(node, grant.source, answer(AnswerLabel::From));
                     }
                 }
@@ -1938,6 +1938,8 @@ impl<'game> Projection<'game> {
                             program(&cast.spell(card).additional_costs)?
                         }
                         CastCostPrompt::Casualty(instance) => {
+                            let card = self.card(instance.grant.source)?;
+                            self.context.push((answer(AnswerLabel::From), card));
                             program(&[crate::state::ability::PaymentCost::Sacrifice(
                                 instance.cost(),
                             )])?

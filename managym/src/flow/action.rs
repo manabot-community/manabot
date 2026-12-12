@@ -462,8 +462,8 @@ impl Game {
                         AlternativeCost::Cleave(_) | AlternativeCost::Overload(_) => return None,
                     }),
                     CastCostPrompt::Casualty(instance) => Some(format!(
-                        "Casualty {}: sacrifice a creature with power {} or greater",
-                        instance.power, instance.power
+                        "Casualty {}: sacrifice a creature with power {} or greater (from {} #{})",
+                        instance.power, instance.power, self.observed_object_name(instance.grant.source), self.observed_object_id(instance.grant.source).0
                     )),
                     CastCostPrompt::Conspire(source) => Some(format!(
                         "Conspire with {} #{}", self.observed_object_name(source), self.observed_object_id(source).0
@@ -532,11 +532,20 @@ impl Game {
                     return Some(format!("Unattach {name}"));
                 }
                 let leaving = |verb: &str, suffix: &str| {
-                    let paid = self.pending_spell_cast()
+                    let lost = self.pending_spell_cast()
                         .and_then(|(spell, _)| self.spell_on_stack(spell))
-                        .is_some_and(|spell| spell.conspire.iter().any(|grant| grant.source == *object_id));
-                    if paid {
-                        format!("{verb} {name} #{}{suffix} (loses paid conspire)", self.observed_object_id(*object_id).0)
+                        .and_then(|spell| {
+                            let costs = &spell.announced_costs;
+                            match (costs.casualty_grants().any(|g| g.source == *object_id),
+                                   costs.conspire_grants().any(|g| g.source == *object_id)) {
+                                (true, true) => Some("casualty and conspire"),
+                                (true, false) => Some("casualty"),
+                                (false, true) => Some("conspire"),
+                                _ => None,
+                            }
+                        });
+                    if let Some(lost) = lost {
+                        format!("{verb} {name} #{}{suffix} (loses paid {lost})", self.observed_object_id(*object_id).0)
                     } else {
                         format!("{verb} {name}{suffix}")
                     }

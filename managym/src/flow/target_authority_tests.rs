@@ -3953,14 +3953,14 @@ fn conspire_replays_ninth_grant_during_bargain() {
     }
     let mut prompt = env.fork().unwrap();
     let game = prompt.fixture_game_mut();
-    crate::scene::tests::check_conspire_source(game);
+    crate::scene::tests::check_grant_source(game, "Raiding Schemes");
     let instruction = game.decision_context(PlayerId(caster)).unwrap().instruction;
     execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PayCost);
     execute_offer(&mut env, |offer| offer.verb == DecisionVerb::ChooseTarget);
     let mut restored = cold_restore(&env);
     let mut branch = restored.fork().unwrap();
     let game = branch.fixture_game_mut();
-    crate::scene::tests::check_conspire_source(game);
+    crate::scene::tests::check_grant_source(game, "Raiding Schemes");
     let pending = game.decision_context(PlayerId(caster)).unwrap().pending;
     let frame = env.semantic_decision_frame().unwrap();
     let paid: Vec<_> = frame
@@ -3989,4 +3989,77 @@ fn conspire_replays_ninth_grant_during_bargain() {
         env.state_digest().unwrap(),
         restored.state_digest().unwrap()
     );
+}
+
+#[test]
+fn casualty_requires_the_announced_static_on_the_same_source() {
+    use crate::agent::decision_surface::PublicCommitment;
+    use crate::state::stack_object::AnnouncedCost;
+
+    const SOURCE: &str = "Silverquill, the Disputant";
+    let (mut env, caster) = replayable_announcement(&[
+        ("Lightning Bolt", 34),
+        (SOURCE, 1),
+        ("Gray Ogre", 2),
+        ("Mountain", 3),
+    ]);
+    env.edit_game_state(
+        [SOURCE, "Gray Ogre", "Mountain"]
+            .map(|name| ready_permanent(caster, name))
+            .to_vec(),
+    )
+    .unwrap();
+    execute_offer(&mut env, |offer| {
+        offer.public_commitment
+            == Some(PublicCommitment::Cast {
+                card: "Lightning Bolt".into(),
+            })
+    });
+    let mut prompt = env.fork().unwrap();
+    let game = prompt.fixture_game_mut();
+    crate::scene::tests::check_grant_source(game, SOURCE);
+    let instruction = game.decision_context(PlayerId(caster)).unwrap().instruction;
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PayCost);
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::ChooseTarget);
+    let frame = env.semantic_decision_frame().unwrap();
+    let warning = frame
+        .offers
+        .iter()
+        .find(|offer| offer.label.contains("loses paid casualty"))
+        .unwrap();
+    let source = warning
+        .label
+        .strip_prefix("Sacrifice ")
+        .unwrap()
+        .split(" (")
+        .next()
+        .unwrap();
+    assert!(source.starts_with(&format!("{SOURCE} #")));
+    assert!(instruction.contains(source));
+
+    let mut restored = cold_restore(&env);
+    let game = restored.fixture_game_mut();
+    crate::scene::tests::check_grant_source(game, SOURCE);
+    let (object, _) = game.pending_spell_cast().unwrap();
+    let mut grant = game
+        .spell_on_stack(object)
+        .unwrap()
+        .announced_costs
+        .casualty_grants()
+        .next()
+        .unwrap();
+    assert_eq!(
+        game.paid_casualty_grants(object, PlayerId(caster)),
+        [grant.key]
+    );
+
+    // The same object can have another static at a different slot.
+    grant.key =
+        crate::state::ability::GrantKey::new(grant.key.grantor(), grant.key.timestamp, Some(1));
+    let spell = game.announced_spell_mut(object).unwrap();
+    spell.announced_costs = Default::default();
+    spell.announced_costs.record(AnnouncedCost::Casualty(grant));
+    assert!(game
+        .paid_casualty_grants(object, PlayerId(caster))
+        .is_empty());
 }
