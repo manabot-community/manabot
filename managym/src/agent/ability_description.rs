@@ -327,6 +327,12 @@ fn bound_x(condition: &TriggerCondition) -> Option<&'static str> {
 
 /// `attached` names the object an attached source watches ("enchanted
 /// creature" for an Aura, "equipped creature" for Equipment).
+fn event_player_condition_text(condition: Option<&Condition>) -> String {
+    condition.map_or_else(String::new, |condition| {
+        format!(" (if the acting player meets “{}”)", condition_text("card", condition))
+    })
+}
+
 pub(super) fn condition_description(condition: &TriggerCondition, attached: &str) -> String {
     match condition {
         TriggerCondition::AnyOf(alternatives) => alternatives
@@ -669,7 +675,11 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             }
         }
         TriggerCondition::LosesLife { who } => format!("Whenever {} life", actor_does(*who, "lose", "loses")),
-        TriggerCondition::GainsLife { who, nth } => format!("Whenever {} life{}", actor_does(*who,"gain","gains"), nth.map_or_else(String::new, |n| format!(" for the {} time each turn",ordinal(n)))),
+        TriggerCondition::GainsLife { who, nth, player_condition } => {
+            let ordinal = nth.map_or_else(String::new, |n| format!(" for the {} time each turn", ordinal(n)));
+            let restriction = event_player_condition_text(player_condition.as_deref());
+            format!("Whenever {} life{ordinal}{restriction}", actor_does(*who, "gain", "gains"))
+        }
         TriggerCondition::ActivatesLoyaltyAbility {
             who,
             min_counters_removed,
@@ -690,15 +700,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::Draws { who, nth: None } => {
-            format!("Whenever {} a card", actor_does(*who, "draw", "draws"))
+        TriggerCondition::Draws { who, nth, player_condition } => {
+            let draws = actor_does(*who, "draw", "draws");
+            let restriction = event_player_condition_text(player_condition.as_deref());
+            match nth {
+                None => format!("Whenever {draws} a card{restriction}"),
+                Some(n) => format!(
+                    "Whenever {draws} {} {} card each turn{restriction}",
+                    actor_possessive(*who),
+                    ordinal(*n)
+                ),
+            }
         }
-        TriggerCondition::Draws { who, nth: Some(n) } => format!(
-            "Whenever {} {} {} card each turn",
-            actor_does(*who, "draw", "draws"),
-            actor_possessive(*who),
-            ordinal(*n)
-        ),
         TriggerCondition::BeginningOf {
             step,
             whose,
@@ -6048,6 +6061,7 @@ mod tests {
                 TriggerCondition::Draws {
                     who: Actor::You,
                     nth: Some(2),
+                    player_condition: None,
                 },
                 "Whenever you draw your second card each turn",
             ),

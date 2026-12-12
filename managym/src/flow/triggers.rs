@@ -4528,7 +4528,7 @@ impl Game {
                     })
             }
             (
-                TriggerCondition::GainsLife { who, nth },
+                TriggerCondition::GainsLife { who, nth, player_condition },
                 GameEvent::LifeChanged {
                     player,
                     gain_ordinal,
@@ -4538,6 +4538,9 @@ impl Game {
                 *gain_ordinal > 0
                     && who.includes(source_controller, *player)
                     && nth.is_none_or(|n| n == *gain_ordinal)
+                    && player_condition.as_ref().is_none_or(|condition| {
+                        self.check_source_condition(condition, *player, source_object)
+                    })
             }
             (
                 TriggerCondition::DealsDamage {
@@ -4609,13 +4612,16 @@ impl Game {
                 },
             ) => new < old && who.includes(source_controller, *player),
             (
-                TriggerCondition::Draws { who, nth },
+                TriggerCondition::Draws { who, nth, player_condition },
                 GameEvent::CardDrawn {
                     player,
                     nth_this_turn,
                 },
             ) => {
                 who.includes(source_controller, *player) && nth.is_none_or(|n| n == *nth_this_turn)
+                    && player_condition.as_ref().is_none_or(|condition| {
+                        self.check_source_condition(condition, *player, source_object)
+                    })
             }
             (
                 TriggerCondition::ActivatesLoyaltyAbility {

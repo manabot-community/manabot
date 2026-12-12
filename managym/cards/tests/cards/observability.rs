@@ -1866,6 +1866,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::GainsLife {
             who: Actor::You,
             nth: Some(1),
+            player_condition: None,
         },
         TriggerCondition::LosesLife {
             who: Actor::Opponent,
@@ -1891,6 +1892,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::Draws {
             who: Actor::AnyPlayer,
             nth: None,
+            player_condition: None,
         },
         TriggerCondition::ActivatesLoyaltyAbility {
             who: Actor::You,
@@ -2066,6 +2068,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             condition: Box::new(TriggerCondition::Draws {
                 who: Actor::You,
                 nth: Some(2),
+                player_condition: None,
             }),
         },
         TriggerCondition::YourAttackingCreatureTriggers,
@@ -3150,7 +3153,11 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
     let mut conditions = Vec::new();
     let mut expected = Vec::new();
     for who in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
-        conditions.push(TriggerCondition::Draws { who, nth: None });
+        conditions.push(TriggerCondition::Draws {
+            who,
+            nth: None,
+            player_condition: None,
+        });
         expected.push(format!("Actor::{who:?}"));
     }
     for step in steps {
@@ -8137,6 +8144,17 @@ fn player_control_card_costs_and_trigger_threshold_reach_learning_tokens() {
         name_value("TriggerCondition::NthCounter")
     )));
     assert!(cube.contains(&(TokenKind::Variant, name_value("Effect::WhenYouDo"))));
+}
+
+#[test]
+fn wedding_ring_event_player_conditions_reach_learning_tokens() {
+    let ring = tokens_of(&card_definition("Wedding Ring"));
+    let restriction = (TokenKind::Field, name_value("player_condition"));
+    assert_eq!(ring.iter().filter(|token| **token == restriction).count(), 2);
+    for name in ["Condition::YourTurn", "Condition::ControlsDistinctNamesAtLeast"] {
+        let token = (TokenKind::Variant, name_value(name));
+        assert_eq!(ring.iter().filter(|entry| **entry == token).count(), 2, "{name}");
+    }
 }
 
 #[test]

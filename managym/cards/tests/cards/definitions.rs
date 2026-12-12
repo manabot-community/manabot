@@ -133,7 +133,7 @@ fn walk_values(
                     ) => Needs::SOURCE,
                     (
                         _,
-                        "active_if" | "holds" | "CostModification" | "cost_modifications"
+                        "active_if" | "holds" | "player_condition" | "CostModification" | "cost_modifications"
                         | "TypeGrant" | "SetsLandType",
                     ) => Needs::SOURCE,
                     ("CostModification", "change")
@@ -176,6 +176,7 @@ fn walk_values(
                     | "intervening_if"
                     | "active_if"
                     | "holds"
+                    | "player_condition"
                     | "State"
                     | "unless"
                     | "Condition"

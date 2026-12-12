@@ -531,6 +531,7 @@ fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
             condition: TriggerCondition::Draws {
                 who: Actor::You,
                 nth: None,
+                player_condition: None,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(10)].into(),

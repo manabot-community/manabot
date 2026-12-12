@@ -14448,6 +14448,7 @@ fn self_destruct_deals_simultaneous_power_damage_and_respects_partial_legality()
             condition: TriggerCondition::GainsLife {
                 who: managym::state::ability::Actor::You,
                 nth: None,
+                player_condition: None,
             },
             intervening_if: None,
             program: vec![Effect::draw_cards(1.into())].into(),

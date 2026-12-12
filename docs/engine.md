@@ -2454,6 +2454,10 @@ maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames
 
 ### Conditions
 
+The optional `player_condition` on `Draws` and `GainsLife` is checked
+when the event happens. Within it, “you” refers to the player who drew the
+card or gained the life. The ability still belongs to its source controller.
+
 | Condition | Rules meaning |
 | --- | --- |
 | `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Set `"attachment": "This"` when the source itself is the attachment. |

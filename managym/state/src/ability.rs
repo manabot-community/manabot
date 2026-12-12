@@ -55,6 +55,7 @@ impl Ability {
             condition: TriggerCondition::Draws {
                 who: Actor::You,
                 nth: Some(2),
+                player_condition: None,
             },
             intervening_if: None,
             program: effects.into(),
@@ -75,6 +76,7 @@ impl Ability {
             condition: TriggerCondition::GainsLife {
                 who: Actor::You,
                 nth: None,
+                player_condition: None,
             },
             intervening_if: None,
             program: vec![effect].into(),
@@ -855,10 +857,18 @@ pub enum TriggerCondition {
     Draws {
         who: Actor,
         nth: Option<u32>,
+        /// Event-time restriction on the player who performed the action (CR 603.2).
+        /// "You" within this condition refers to that player.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        player_condition: Option<Box<Condition>>,
     },
     GainsLife {
         who: Actor,
         nth: Option<u32>,
+        /// Event-time restriction on the player who performed the action (CR 603.2).
+        /// "You" within this condition refers to that player.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        player_condition: Option<Box<Condition>>,
     },
     /// "Whenever [who] activates a loyalty ability" (CR 606); with
     /// `min_counters_removed`, only an activation whose cost removed at
