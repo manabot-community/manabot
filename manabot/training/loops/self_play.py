@@ -291,6 +291,9 @@ class SelfPlay(BaseModel):
     learner_transitions: int | None = Field(default=None, ge=1)
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
+    checkpoint_every_seconds: float | None = Field(
+        default=None, gt=0, allow_inf_nan=False
+    )
     checkpoint_weights: Literal["ema", "raw"] = "ema"
     # Keep Adam state so a run can fork after the rolling save advances.
     checkpoint_learner: bool = True
@@ -1750,7 +1753,9 @@ def run_training(
     ):
         raise ValueError("max_training_seconds must be positive and finite")
     search_digest = (
-        canonical_sha256(search_exit.model_dump(mode="json", exclude={"self_play"}))
+        canonical_sha256(
+            search_exit.model_dump(mode="json", exclude={"self_play", "forward_rows"})
+        )
         if search_exit is not None
         else None
     )
@@ -1976,7 +1981,9 @@ def run_training(
             )
             probe_every = settings.run_settings.progress_probe_every
             probe_baseline: ProbeBaseline | None = None
+            interval = settings.checkpoint_every_seconds
             for update in run.steps("updates", to=updates, **save_options):
+                previous_seconds = counts.training_seconds
                 if probe_every:
                     cohorts = probe_stage(
                         settings.deck_schedule,
@@ -2066,7 +2073,11 @@ def run_training(
                         ),
                     )
                 run.save()
-                if is_checkpoint(settings, update):
+                if is_checkpoint(settings, update) or (
+                    interval is not None
+                    and counts.training_seconds // interval
+                    > previous_seconds // interval
+                ):
                     publish_milestone()
                 if (
                     max_training_seconds is not None
