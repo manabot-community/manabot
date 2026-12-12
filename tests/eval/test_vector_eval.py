@@ -324,7 +324,9 @@ def test_local_update_pools_waiting_paired_legs(
         save_scene_checkpoint(path, DecisionSettings(mana_payment="auto"))
         ref = _checkpoint_ref(path, 83)
     else:
-        space = ObservationSpace(ObservationConfig(mana_payment="auto"))
+        space = ObservationSpace(
+            ObservationConfig(mana_payment="auto", max_relations=256)
+        )
         ref = _fixture_checkpoint(tmp_path, 83, space, signed_values=True)
     pilot = checkpoint_player(ref)
     searcher = pilot.model_copy(
@@ -352,9 +354,14 @@ def test_local_update_pools_waiting_paired_legs(
     def count_roots(
         roots: Sequence[Root],
         evaluate: Evaluate,
-        layout: managym.ObservationLayout,
+        layout: managym.ObservationLayout | SceneSpace,
         **settings: Any,
     ) -> list[RolloutValues]:
+        if policy_input == "scene":
+            assert isinstance(layout, SceneSpace)
+        else:
+            assert isinstance(layout, managym.ObservationLayout)
+            assert layout.limits.relations == 1024
         calls.append(len(roots))
         forwards: list[int] = []
 
@@ -534,7 +541,10 @@ def test_quick_search_matches_academy_on_cpu(
             return search.sample_search_target(target, seed=seed)
 
         monkeypatch.setattr(search_seat, "sample_search_target", sample)
-        [action] = search_seat.search_actions([root], [request], record_forward=None)
+        game = vector_runner.game_input(resident.inputs.space, seat_mana=False)
+        [action] = search_seat.search_actions(
+            [root], [request], game, record_forward=None
+        )
         [target] = arena_targets
         # Different batching layouts can round the shared float32 critic differently.
         np.testing.assert_allclose(target, academy.probabilities, rtol=0, atol=1e-7)

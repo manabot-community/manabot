@@ -12,7 +12,7 @@ import numpy as np
 
 from manabot.env.observation import step_buffers
 from manabot.eval.agents import checked_logits, sample_action
-from manabot.policy.game_input import PolicyRows, PolicySpace
+from manabot.policy.game_input import PolicyRows, PolicySpace, game_input
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 from manabot.scene.rows import SceneSpace
@@ -65,20 +65,20 @@ def play_policy_games(
 ) -> list[GameOutcome]:
     """Return outcomes in slot order after visiting every playable decision wave."""
     n = len(games)
-    is_scene = isinstance(space, SceneSpace)
-    if is_scene:
+    buffers = step_buffers(n)
+    if isinstance(space, SceneSpace):
         vector = managym.VectorEnv(n)
+        space.register(vector, buffers)
     else:
+        resolved = game_input(space, seat_mana=True).v11
+        assert resolved is not None
+        space = resolved
         vector = managym.VectorEnv(
             n,
             decision_memory=space.config.max_decision_records > 0,
             decision_memory_include_own=space.config.decision_memory_include_own,
             decision_events=space.config.policy_history_version == 1,
         )
-    buffers = step_buffers(n)
-    if is_scene:
-        space.register(vector, buffers)
-    else:
         vector.set_observation_layout(
             buffers, space.layout, action_overflow=space.config.action_overflow
         )
@@ -136,7 +136,7 @@ def play_policy_games(
             break
         actors = np.asarray(vector.current_agent_indices())[slots]
         rows: PolicyRows
-        if is_scene:
+        if isinstance(space, SceneSpace):
             live = np.zeros(n, dtype=bool)
             live[slots] = True
             rows, read_failures = space.read_slots(
