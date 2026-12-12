@@ -15,6 +15,7 @@ Torch-free: the caller supplies the policies and a collection session.
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
+import json
 from math import sqrt
 from pathlib import Path
 from statistics import fmean, stdev
@@ -27,10 +28,11 @@ from manabot.env.observation import ObservationSpace, step_buffers
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.profiler import Profiler
+from manabot.policy.checkpoint import read_safetensor_metadata
 from manabot.policy.game_input import decision_settings
 from manabot.policy.spans import ObservationSelection
 from manabot.scene.rows import SceneRows, SceneSpace
-from manabot.training.deck_schedule import DeckSchedule, stage_cohorts
+from manabot.training.deck_schedule import DeckSchedule, StageCohorts, stage_cohorts
 from manabot.training.decks import UniformDecks
 from manabot.training.state.policy_sources import policy_path
 import managym
@@ -67,16 +69,30 @@ class ProbeCohort:
     groups: tuple[tuple[int, ...], ...]
 
 
-def probe_stage(schedule: DeckSchedule | None, update: int) -> tuple[int, int]:
-    """The update's zero-based stage and that stage's first update."""
+def probe_stage(
+    schedule: DeckSchedule | None,
+    update: int | None = None,
+    *,
+    learner_transitions: int | None = None,
+) -> StageCohorts:
+    """Unscheduled runs probe one stage from the initial policy."""
     if schedule is None:
-        return 0, 1
-    cohorts = stage_cohorts(schedule, update)
-    return cohorts.stage, cohorts.stage_start_update
+        return StageCohorts(
+            stage=0,
+            stage_start_transitions=None,
+            stage_start_update=1,
+            old_groups=(),
+            new_groups=(),
+        )
+    return stage_cohorts(schedule, update, learner_transitions=learner_transitions)
 
 
 def probe_cohorts(
-    schedule: DeckSchedule | None, source: UniformDecks | None, update: int
+    schedule: DeckSchedule | None,
+    source: UniformDecks | None,
+    update: int | None = None,
+    *,
+    learner_transitions: int | None = None,
 ) -> tuple[ProbeCohort, ...]:
     """The nonempty `old` and `new` cohorts, or `all` without a schedule."""
     if schedule is None:
@@ -84,7 +100,7 @@ def probe_cohorts(
         return (ProbeCohort("all", (entries,)),)
     assert source is not None
     ends = np.cumsum(source.group_sizes).tolist()
-    stage = stage_cohorts(schedule, update)
+    stage = stage_cohorts(schedule, update, learner_transitions=learner_transitions)
     return tuple(
         ProbeCohort(
             name,
@@ -98,9 +114,28 @@ def probe_cohorts(
 
 
 def baseline_update(
-    out: Path, weights: Literal["raw", "ema"], stage_start_update: int, updates: int
+    out: Path,
+    weights: Literal["raw", "ema"],
+    stage_start_update: int | None,
+    updates: int,
+    *,
+    stage_start_transitions: int | None = None,
 ) -> int | None:
     """The earliest saved policy of the stage, counting the weights it started from."""
+    if stage_start_transitions is not None:
+        milestones = (
+            (int(prefix), path)
+            for path in (out / "policies").glob(f"*-{weights}.safetensors")
+            if (prefix := path.name.partition("-")[0]).isdecimal()
+            and int(prefix) <= updates
+        )
+        for update, path in sorted(milestones):
+            counts = json.loads(read_safetensor_metadata(path)["bc"])["counts"]
+            if counts["learner_transitions"] >= stage_start_transitions:
+                return update
+        return None
+    if stage_start_update is None:
+        raise ValueError("a stage start is required")
     return next(
         (
             update
@@ -373,13 +408,14 @@ def run_progress_probe(
     source: UniformDecks | None,
     match: MatchConfig | None,
     update: int,
+    learner_transitions: int | None = None,
     deals: int,
     slots: int,
     workers: int,
     execution_rows: int | None,
 ) -> list[dict[str, str | int | float]]:
     """One row per (cohort, opponent) for the weights after `update`."""
-    stage, _ = probe_stage(schedule, update)
+    stage = probe_stage(schedule, update, learner_transitions=learner_transitions).stage
     space = candidate.observation_space
     assert isinstance(space, (ObservationSpace, SceneSpace))
     rows: list[dict[str, str | int | float]] = []
@@ -394,7 +430,9 @@ def run_progress_probe(
                     ).log_probabilities
                 )
             )
-        for cohort in probe_cohorts(schedule, source, update):
+        for cohort in probe_cohorts(
+            schedule, source, update, learner_transitions=learner_transitions
+        ):
             legs = probe_legs(source, match, cohort, stage=stage, deals=deals)
             for name, opponent in (("stage_start", forwards[1]), ("heuristic", None)):
                 scores = play_probe_legs(

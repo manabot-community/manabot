@@ -25,6 +25,7 @@ from manabot.policy.readings import Readings, legacy_readings
 from manabot.scene.checkpoint import training_input
 from manabot.scene.input import program_vocabulary
 from manabot.scene.rows import SceneSpace
+from manabot.training.deck_schedule import DeckSchedule
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import BatchClosure
 from manabot.training.rollout.matchups import Curriculum
@@ -199,7 +200,12 @@ def resume_setup(
     saved_collection = saved.get("collection", {}) if saved is not None else {}
     # Missing historical settings use recipe defaults, but no old run had a schedule.
     for name, value in ({"deck_schedule": None} | saved_collection).items():
-        if value != current.get("collection", {}).get(name):
+        expected = current.get("collection", {}).get(name)
+        # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+        if name == "deck_schedule" and value is not None and expected is not None:
+            value = DeckSchedule.model_validate(value)
+            expected = DeckSchedule.model_validate(expected)
+        if value != expected:
             raise ValueError(
                 f"resumed collection setting {name} differs from the saved run"
             )

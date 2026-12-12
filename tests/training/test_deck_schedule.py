@@ -3,9 +3,11 @@
 from collections.abc import Iterator
 import json
 from pathlib import Path
+import warnings
 
 from etude.train.read import read
 from etude.train.state import RestoredState
+import numpy as np
 from pydantic import ValidationError
 import pytest
 import torch
@@ -18,9 +20,15 @@ from manabot.training.deck_schedule import (
     DeckStage,
     active_group_weights,
     active_stage,
+    classify_cohort_rows,
+    stage_cohorts,
 )
 from manabot.training.decks import UniformDecks
-from manabot.training.learning import DampedPolicyLearning, IterationSchedule
+from manabot.training.learning import (
+    DampedPolicyLearning,
+    IterationSchedule,
+    LearnerDecisionSchedule,
+)
 from manabot.training.loops.self_play import Counts, SelfPlay
 from manabot.training.rollout.collection import StreamRootState
 from manabot.training.state.continuation import HostContinuation, read_host
@@ -168,8 +176,9 @@ def _roots(saved: RestoredState) -> list[StreamRootState]:
     return HostContinuation.model_validate_json(read_host(saved.path)).collector.streams
 
 
+@pytest.mark.parametrize("clock", ["updates", "learner_transitions"])
 def test_settled_slots_deal_next_stage_before_saving(
-    tmp_path: Path, settings: SelfPlay, schedule: DeckSchedule
+    tmp_path: Path, settings: SelfPlay, schedule: DeckSchedule, clock: str
 ) -> None:
     abrupt = DeckSchedule(
         groups=schedule.groups,
@@ -178,6 +187,14 @@ def test_settled_slots_deal_next_stage_before_saving(
             DeckStage(name="ogres", weights=(1, 0), updates=None, blend_updates=0),
         ),
     )
+    if clock == "learner_transitions":
+        abrupt = DeckSchedule(
+            groups=schedule.groups,
+            stages=(
+                DeckStage(name="elves", weights=(0, 1), transitions=5),
+                DeckStage(name="ogres", weights=(1, 0)),
+            ),
+        )
     complete = settings.model_copy(
         update={"batch_closure": "complete-games", "deck_schedule": abrupt}
     )
@@ -366,3 +383,168 @@ def test_unbound_legacy_save_cannot_opt_into_a_schedule(settings: SelfPlay) -> N
     )
     with pytest.raises(ValueError, match="collection setting deck_schedule differs"):
         resume_setup(None, setup, ObservationSpace(settings.observation))
+
+
+@pytest.fixture
+def decisions() -> DeckSchedule:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        return DeckSchedule(
+            groups=("ogres", "elves"),
+            stages=(
+                DeckStage(name="elves", weights=(0, 4), transitions=5),
+                DeckStage(name="ogres", weights=(9, 0), blend_transitions=10),
+            ),
+        )
+
+
+def test_completed_decisions_blend_from_the_exact_stage_boundary(
+    decisions: DeckSchedule,
+) -> None:
+    assert decisions.clock == "learner_transitions"
+    assert DeckSchedule.model_validate_json(decisions.model_dump_json()) == decisions
+    for completed, index, ogres in [
+        (4, 0, 0),
+        (5, 1, 0),
+        (7, 1, 0.2),
+        (15, 1, 1),
+        (100, 1, 1),
+    ]:
+        for update in (None, 1, 400):
+            assert (
+                active_stage(decisions, update, learner_transitions=completed) == index
+            )
+            assert active_group_weights(
+                decisions, update, learner_transitions=completed
+            ) == pytest.approx((ogres, 1 - ogres))
+    stage = stage_cohorts(decisions, learner_transitions=7)
+    assert (stage.stage_start_transitions, stage.stage_start_update) == (5, None)
+    assert (stage.old_groups, stage.new_groups) == ((1,), (0,))
+
+
+def test_lookups_require_the_selected_clock(
+    schedule: DeckSchedule, decisions: DeckSchedule
+) -> None:
+    for lookup in (
+        active_stage,
+        active_group_weights,
+        stage_cohorts,
+        classify_cohort_rows,
+    ):
+        args = {"deck_groups": np.array([1])} if lookup is classify_cohort_rows else {}
+        with pytest.raises(ValueError, match="update must be positive"):
+            lookup(schedule, learner_transitions=1, **args)
+        for completed in (None, -1):
+            with pytest.raises(ValueError, match="learner_transitions"):
+                lookup(decisions, 1, learner_transitions=completed, **args)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"transitions": 0},
+        {"transitions": 1.5},
+        {"blend_transitions": -1},
+        {"transitions": 2, "blend_transitions": 3},
+        {"transitions": None, "updates": None},
+        {"transitions": 3, "blend_updates": 0},
+        {"updates": 30, "blend_transitions": 0},
+    ],
+)
+def test_invalid_decision_stage(fields) -> None:
+    with pytest.raises(ValidationError):
+        DeckStage(name="elves", weights=(1,), **fields)
+
+
+def test_legacy_open_stage_and_mixed_clocks(decisions: DeckSchedule) -> None:
+    with pytest.warns(DeprecationWarning, match="0.4.0"):
+        tail = DeckStage(name="ogres", weights=(1, 0), updates=None)
+    assert tail.blend_updates == 10
+    with pytest.raises(ValueError, match="mix deck stage clocks"):
+        DeckSchedule(groups=decisions.groups, stages=(decisions.stages[0], tail))
+
+
+def test_resume_accepts_explicit_null_in_legacy_schedule(settings: SelfPlay) -> None:
+    assert settings.deck_source is not None
+    setup = AdmittedSetup(
+        decks=settings.deck_source.match_config(),
+        behavior=settings.behavior,
+        collection=collection_settings(settings),
+        policy_input={"readings": {}, "buffers": {}},
+        pretrained=None,
+        teacher=None,
+    )
+    saved = collection_settings(settings)
+    saved["deck_schedule"]["stages"][-1]["updates"] = None
+    with pytest.warns(DeprecationWarning, match="0.4.0"):
+        resume_setup(
+            setup | {"collection": saved}, setup, ObservationSpace(settings.observation)
+        )
+
+
+def test_decision_blend_and_probe_resume_with_the_same_baseline(
+    tmp_path: Path,
+    settings: SelfPlay,
+    decisions: DeckSchedule,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The learner header includes a digest of Counts, including elapsed wall time.
+    monkeypatch.setattr(
+        "manabot.training.loops.self_play.time_since",
+        lambda before, now: {"time/collection": 1.0, "time/learning": 1.0},
+    )
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        decision_schedule=LearnerDecisionSchedule(transitions=16),
+        filter_scope="actor",
+    )
+    settings = settings.model_copy(
+        update={
+            "deck_schedule": decisions,
+            "learning": learning,
+            "run_settings": settings.run_settings.model_copy(
+                update={"progress_probe_every": 1, "progress_probe_deals": 1}
+            ),
+        }
+    )
+    whole, split = tmp_path / "whole", tmp_path / "split"
+    train(whole, settings, updates=4)
+    stop_after(split, settings, 3)
+    train(split, settings, updates=4, resume=True)
+    expected, actual = latest(whole), latest(split)
+    assert expected.record.extra == actual.record.extra
+    for file in ("continuation.json", "sampling.safetensors", "learner.safetensors"):
+        assert (actual.path / file).read_bytes() == (expected.path / file).read_bytes()
+
+    # Each update collects four decisions. Update 2 crosses the boundary at
+    # five, so the first policy of stage 1 is the one saved after update 2.
+    rates = [learning.rates(u, learner_transitions=(u - 1) * 4) for u in range(1, 5)]
+    runs = [read(path / "track", "test", "portable") for path in (whole, split)]
+    for data in runs:
+        for name, values in {
+            "deck_schedule/stage": [0, 0, 1, 1],
+            "deck_schedule/weight/ogres": [0, 0, 0.3, 0.7],
+            "progress_probe/stage": [0, 0, 1, 1],
+            "progress_probe/stage_start_update": [1, 1, 3, 3],
+            "learning_rate": [rate for rate, _ in rates],
+            "tau": [tau for _, tau in rates],
+        }.items():
+            assert list(data.points(name, "updates").y) == pytest.approx(values), name
+        assert list(data.points("cohort/old/rows", "updates").x) == [3, 4]
+    tables = [
+        [table.rows for table in data.read_table("progress_probe", "updates")]
+        for data in runs
+    ]
+    assert tables[0] == tables[1]
+
+    # Twice the batch reaches the same mix and rates one update sooner.
+    wide = tmp_path / "wide"
+    train(wide, settings.model_copy(update={"transitions": 4}), updates=2)
+    data = read(wide / "track", "test", "portable")
+    for name in (
+        "deck_schedule/stage",
+        "deck_schedule/weight/ogres",
+        "learning_rate",
+        "tau",
+    ):
+        assert data.points(name, "updates").y[1] == runs[0].points(name, "updates").y[2]

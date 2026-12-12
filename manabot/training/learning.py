@@ -15,7 +15,7 @@ from manabot.scene.config import SceneConfig
 BatchClosure = Literal["exact-quota", "complete-games"]
 
 
-def _completed_transitions(completed: int | None) -> int:
+def completed_transitions(completed: int | None) -> int:
     if completed is None or completed < 0:
         raise ValueError(
             "decision schedule requires completed transitions "
@@ -107,7 +107,7 @@ class LearnerDecisionSchedule(Strict):
     reference_steps: int = Field(default=10_000, ge=2, strict=True)
 
     def at(self, completed: int | None) -> float:
-        progress = min(1.0, _completed_transitions(completed) / self.transitions)
+        progress = min(1.0, completed_transitions(completed) / self.transitions)
         return 1 + progress * (self.reference_steps - 1)
 
 
@@ -142,7 +142,7 @@ class Kickstart(Strict):
         if iteration < 1:
             raise ValueError("kickstart iteration must be positive")
         if self.fade_transitions is not None:
-            completed = _completed_transitions(learner_transitions)
+            completed = completed_transitions(learner_transitions)
             progress = min(1.0, completed / self.fade_transitions)
         else:
             assert self.fade_updates is not None
@@ -198,7 +198,7 @@ class WsdSchedule(Strict):
         if self.decay_start_transitions is not None:
             assert self.decay_transitions is not None
             elapsed = (
-                _completed_transitions(learner_transitions)
+                completed_transitions(learner_transitions)
                 - self.decay_start_transitions
             )
             length = self.decay_transitions
@@ -340,7 +340,7 @@ class DampedPolicyLearning(Strict):
             rate = self.learning_rate_scale / position**self.learning_rate_power
             rate = min(self.learning_rate_max, max(self.learning_rate_min, rate))
         if self.warmup_transitions:
-            completed = _completed_transitions(learner_transitions)
+            completed = completed_transitions(learner_transitions)
             if completed < self.warmup_transitions:
                 rate *= completed / self.warmup_transitions
         elif iteration <= self.warmup_updates:

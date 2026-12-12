@@ -4,11 +4,13 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
+import warnings
 
 import numpy as np
 
 from manabot.belief.deck_stats import COLOR_DIM, MACRO_SCALES, MACRO_START
 from manabot.training.deck_schedule import DeckSchedule, DeckStage
+from manabot.training.learning import UPDATE_SCHEDULE_REMOVAL
 
 type Arm = Literal["flat-all", "expand-set", "expand-archetype", "expand-piecewise"]
 ARMS: tuple[Arm, ...] = (
@@ -23,7 +25,7 @@ _GUILDS = {
     for guild in ("UW", "BU", "BR", "GR", "GW", "WB", "UR", "BG", "RW", "GU")
 }
 _DEPTHS = (1, 3, 6, 10)
-_BLEND = 10
+_KNOTS = 10
 
 
 def guild_labels(profiles: np.ndarray) -> tuple[str, ...]:
@@ -106,8 +108,31 @@ class GuildCurriculum:
 
 
 def build_2x2_curriculum(
-    arm: Arm, profiles_by_set: Mapping[str, np.ndarray], updates: int
+    arm: Arm,
+    profiles_by_set: Mapping[str, np.ndarray],
+    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
+    updates: int | None = None,
+    *,
+    transitions: int | None = None,
+    blend_transitions: int | None = None,
 ) -> GuildCurriculum:
+    """Expand over the first half of the horizon, then train on the joint mix."""
+    if (transitions is None) == (updates is None):
+        raise ValueError("choose exactly one of transitions or updates")
+    if updates is not None:
+        if blend_transitions is not None:
+            raise ValueError("blend_transitions requires transitions")
+        warnings.warn(UPDATE_SCHEDULE_REMOVAL, DeprecationWarning, stacklevel=2)
+        horizon = max(updates, 400)
+        window = 10
+    else:
+        if type(transitions) is not int or transitions < 6:
+            raise ValueError("transitions must be an integer of at least 6")
+        horizon = transitions
+        window = horizon // 60 if blend_transitions is None else blend_transitions
+        if type(window) is not int or not 0 <= window <= horizon // 6:
+            raise ValueError("blend_transitions must fit within each stage")
+    edges = [i * horizon // 6 for i in range(4)]
     populations = tuple(profiles_by_set)
     if len(populations) != 4:
         raise ValueError("the 2x2 curriculum requires four sets in expansion order")
@@ -129,17 +154,19 @@ def build_2x2_curriculum(
         return {(population, depth): fraction / len(active) for population in active}
 
     entries: list[tuple[str, int | None, int, dict[GroupKey, float]]] = []
-    edges = [i * max(updates, 400) // 6 for i in range(4)]
     first_stage = 0 if set_ramp or guild_ramp else 3
     for stage in range(first_stage, 4):
         name = "joint" if stage == 3 else f"s{stage + 1}"
         length = None if stage == 3 else edges[stage + 1] - edges[stage]
-        blend = _BLEND
-        if stage and set_ramp and guild_ramp:
-            # A linear blend of joint targets would correlate the axes. Encode
-            # their marginal product explicitly until both reach the new target.
-            for step in range(1, _BLEND):
-                alpha = step / _BLEND
+        blend = window if stage > first_stage or updates is not None else 0
+        if stage and set_ramp and guild_ramp and window:
+            # Interpolate between products of the two independent ramps. Use
+            # actual knot positions when the window divides unevenly.
+            steps = min(_KNOTS, window)
+            previous = 0
+            for step in range(1, steps):
+                elapsed = step * window // steps
+                alpha = elapsed / window
                 ramp = ((stage - 1, 1 - alpha), (stage, alpha))
                 blended: Counter[GroupKey] = Counter()
                 for set_stage, set_weight in ramp:
@@ -147,10 +174,19 @@ def build_2x2_curriculum(
                         blended.update(
                             target(set_stage, guild_stage, set_weight * guild_weight)
                         )
-                entries.append((f"{name}-blend-{step}", 1, 0, dict(blended)))
+                span = elapsed - previous
+                entries.append(
+                    (
+                        f"{name}-blend-{step}",
+                        span,
+                        span if transitions is not None else 0,
+                        dict(blended),
+                    )
+                )
+                previous = elapsed
             if length is not None:
-                length -= _BLEND - 1
-            blend = 0
+                length -= previous
+            blend = window - previous if transitions is not None else 0
         entries.append((name, length, blend, target(stage, stage)))
 
     keys = tuple(dict.fromkeys(key for *_, weights in entries for key in weights))
@@ -168,15 +204,21 @@ def build_2x2_curriculum(
     for group in groups:
         if not group.members:
             raise ValueError(f"empty curriculum group {group.name}")
-    stages = tuple(
-        DeckStage(
-            name=name,
-            weights=tuple(weights.get(key, 0.0) for key in keys),
-            updates=length,
-            blend_updates=blend,
-        )
-        for name, length, blend, weights in entries
-    )
+    stages = []
+    for name, length, blend, weights in entries:
+        target_weights = tuple(weights.get(key, 0.0) for key in keys)
+        if transitions is not None:
+            stage_config = DeckStage(
+                name=name,
+                weights=target_weights,
+                transitions=length,
+                blend_transitions=blend,
+            )
+        else:
+            stage_config = DeckStage(
+                name=name, weights=target_weights, updates=length, blend_updates=blend
+            )
+        stages.append(stage_config)
     return GuildCurriculum(
         guild_order=order,
         cell_counts={
@@ -184,6 +226,6 @@ def build_2x2_curriculum(
         },
         groups=groups,
         schedule=DeckSchedule(
-            groups=tuple(group.name for group in groups), stages=stages
+            groups=tuple(group.name for group in groups), stages=tuple(stages)
         ),
     )

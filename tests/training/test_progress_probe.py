@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import ExitStack
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,7 +13,7 @@ import torch
 
 from manabot.backends.torch.collection import CollectionSession
 from manabot.infra.profiler import Profiler
-from manabot.policy.checkpoint import read_safetensors
+from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training import progress_probe
 from manabot.training.deck_schedule import DeckSchedule, DeckStage, stage_cohorts
@@ -223,3 +224,24 @@ def test_a_stage_loads_its_baseline_once(
         updates=4,
     )
     assert loaded == ["00000000-ema.safetensors", "00000002-ema.safetensors"]
+
+
+def test_decision_baseline_reads_only_eligible_milestone_headers(
+    tmp_path: Path,
+) -> None:
+    policies = tmp_path / "policies"
+    policies.mkdir()
+    for update, completed in [(0, 0), (2, 42), (5, 108), (8, 200)]:
+        write_safetensors(
+            policies / f"{update:08d}-ema.safetensors",
+            {},
+            {"bc": json.dumps({"counts": {"learner_transitions": completed}})},
+        )
+    (policies / "00000001-raw.safetensors").touch()
+    (policies / "00000009-ema.safetensors").touch()
+    assert baseline_update(tmp_path, "ema", None, 8, stage_start_transitions=0) == 0
+    assert baseline_update(tmp_path, "ema", None, 8, stage_start_transitions=42) == 2
+    assert baseline_update(tmp_path, "ema", None, 8, stage_start_transitions=43) == 5
+    assert (
+        baseline_update(tmp_path, "ema", None, 8, stage_start_transitions=201) is None
+    )

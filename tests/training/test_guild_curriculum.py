@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 
@@ -67,15 +69,20 @@ def test_guild_order_follows_nearest_active_guild_not_the_start() -> None:
     assert order_guilds(profiles, labels) == ("UW", "BU", "BR", "GW")
 
 
-def test_all_arms_are_factorial_at_every_update_and_share_the_tail() -> None:
+@pytest.fixture
+def profiles() -> dict[str, np.ndarray]:
     pairs = ("UW", "BU", "BR", "GR", "GW", "WB", "UR", "BG", "RW", "GU")
-    profiles = {
+    return {
         name: np.array([_guild(guild) for guild in pairs] + [_guild("UW")] * extra)
         for extra, name in enumerate(("FDN", "VOW", "FRA", "TLA"), start=1)
     }
-    flat, sets, guilds, both = (
-        build_2x2_curriculum(arm, profiles, updates=600) for arm in ARMS
-    )
+
+
+def test_all_arms_are_factorial_at_every_update_and_share_the_tail(profiles) -> None:
+    with pytest.warns(DeprecationWarning, match="0.4.0"):
+        flat, sets, guilds, both = (
+            build_2x2_curriculum(arm, profiles, updates=600) for arm in ARMS
+        )
     assert [len(plan.groups) for plan in (flat, sets, guilds, both)] == [4, 4, 16, 13]
     assert flat.guild_order[0] == "UW"
     assert {plan.guild_order for plan in (flat, sets, guilds, both)} == {
@@ -131,4 +138,61 @@ def test_guild_curriculum_rejects_an_empty_stage_cell() -> None:
     profiles = {name: np.array([_guild("UW")] * 3) for name in ("FDN", "VOW", "FRA")}
     profiles["TLA"] = np.array([_guild("BR")])
     with pytest.raises(ValueError, match="empty curriculum group TLA-k1"):
-        build_2x2_curriculum("expand-archetype", profiles, updates=600)
+        build_2x2_curriculum("expand-archetype", profiles, transitions=600)
+
+
+@pytest.mark.parametrize("window", [None, 0, 3, 17, 200])
+def test_decision_arms_match_at_each_blend_knot(profiles, window) -> None:
+    horizon = 1205
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        flat, sets, guilds, both = [
+            build_2x2_curriculum(
+                arm, profiles, transitions=horizon, blend_transitions=window
+            )
+            for arm in ARMS
+        ]
+
+    def weights(plan, completed):
+        values = active_group_weights(plan.schedule, learner_transitions=completed)
+        return {
+            (g.population, g.depth): w
+            for g, w in zip(plan.groups, values, strict=True)
+            if w > 0
+        }
+
+    blend = horizon // 60 if window is None else window
+    steps = min(10, blend)
+    knots = [i * blend // steps for i in range(steps)] + [blend]
+    for stage in (1, 2, 3):
+        edge = stage * horizon // 6
+        for offset in knots:
+            completed = edge + offset
+            expected = {
+                (population, depth): share * 4 * guild_share
+                for (population, _), share in weights(sets, completed).items()
+                for (name, depth), guild_share in weights(guilds, completed).items()
+                if name == population
+            }
+            assert weights(both, completed) == pytest.approx(expected)
+    assert weights(both, horizon // 2 + blend) == weights(flat, 0)
+    if window is None:
+        # Two decisions per interval. The first interpolated point is halfway
+        # from zero to VOW-k3's 0.005 share at the first knot.
+        assert weights(both, 201)[("VOW", 3)] == pytest.approx(0.0025)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {},
+        {"updates": 600, "transitions": 600},
+        {"updates": 600, "blend_transitions": 0},
+        {"transitions": 5},
+        {"transitions": 6, "blend_transitions": -1},
+        {"transitions": 17, "blend_transitions": 3},
+    ],
+)
+def test_curriculum_requires_one_horizon_and_a_blend_that_fits(profiles, args) -> None:
+    with pytest.raises(ValueError):
+        build_2x2_curriculum("expand-piecewise", profiles, **args)
