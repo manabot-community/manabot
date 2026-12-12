@@ -128,3 +128,60 @@ fn cr_205_3d_702_73a_noncreature_with_changeling_has_no_creature_types() {
     assert!(!view.has_all_creature_types());
     assert!(view.creature_types.is_empty());
 }
+
+#[test]
+fn cr_205_3d_removing_a_type_removes_its_subtypes() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Dryad Arbor", "Colossus Hammer"]);
+    let arbor = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    assert!(s.game().characteristics(arbor).has_subtype("Forest"));
+    assert!(s.game().characteristics(hammer).has_subtype("Equipment"));
+
+    until_end_of_turn(
+        &mut s,
+        arbor,
+        Modification::RemoveTypes(vec![CardType::Land]),
+    );
+    until_end_of_turn(
+        &mut s,
+        hammer,
+        Modification::RemoveTypes(vec![CardType::Artifact]),
+    );
+
+    let view = s.game().characteristics(arbor);
+    assert!(view.is_creature() && view.has_subtype("Dryad"));
+    assert!(!view.is_land() && !view.has_subtype("Forest"));
+    let view = s.game().characteristics(hammer);
+    assert!(!view.types.is_artifact() && !view.has_subtype("Equipment"));
+}
+
+#[test]
+fn cr_205_3d_removing_kindred_clears_creature_types_before_animation() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Firdoch Core"]);
+    let core = s.force_permanent_on_battlefield(0, "Firdoch Core");
+    assert!(s.game().characteristics(core).creature_types.is_all());
+    let remove_kindred = Modification::RemoveTypes(vec![CardType::Kindred]);
+
+    let mut creature = s.clone();
+    until_end_of_turn(&mut creature, core, Modification::BecomeCreature);
+    until_end_of_turn(&mut creature, core, remove_kindred.clone());
+    assert!(creature
+        .game()
+        .characteristics(core)
+        .creature_types
+        .is_all());
+
+    until_end_of_turn(&mut s, core, remove_kindred);
+    assert!(s.game().characteristics(core).creature_types.is_empty());
+    until_end_of_turn(&mut s, core, Modification::BecomeCreature);
+    let view = s.game().characteristics(core);
+    assert!(view.is_creature());
+    assert!(view.creature_types.is_empty());
+    assert!(!view.has_subtype("Shapeshifter"));
+}

@@ -6436,8 +6436,8 @@ fn mister_negative_exchanges_life_and_draws_for_the_life_lost() {
         crate::support::play::pay_rest(&mut s);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
-        pass_until(&mut s, ActionSpaceKind::PayOrNot);
-        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
         settle(&mut s);
         assert_eq!(s.life(0), theirs, "{mine} v {theirs}");
         assert_eq!(s.life(1), mine, "{mine} v {theirs}");
@@ -6468,8 +6468,8 @@ fn mister_negative_cannot_exchange_while_a_player_cannot_gain_life() {
         crate::support::play::pay_rest(&mut s);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
-        pass_until(&mut s, ActionSpaceKind::PayOrNot);
-        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
         settle(&mut s);
         assert_eq!(s.life(0), mine, "{mine} v {theirs}");
         assert_eq!(s.life(1), theirs, "{mine} v {theirs}");
@@ -7751,7 +7751,11 @@ fn sun_spider_has_flying_during_its_controllers_turn() {
 /// whichever side controls the Crowd, and that player adds {C} per counter.
 #[test]
 fn cheering_crowd_asks_the_active_player_and_pays_that_player() {
-    use crate::support::{game::five_color_setup, inspect::counters_of, play::resolve_everything};
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{choose_mode, resolve_everything},
+    };
     use managym::flow::turn::StepKind;
     use managym::state::permanent::CounterKind;
     let mut s = five_color_setup(&["Cheering Crowd"]);
@@ -7761,7 +7765,7 @@ fn cheering_crowd_asks_the_active_player_and_pays_that_player() {
     s.pass_priority();
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
-    s.step_action(0);
+    choose_mode(&mut s, 0);
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, crowd, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(s.game().state.players[1].mana_pool.total(), 1);

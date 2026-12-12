@@ -95,11 +95,7 @@ fn taurean_mauler_is_revealed_as_an_ally_and_can_grow_on_an_opposing_cast() {
         inspect::{counters, zone_of},
         play::{cast_card, pass_until, select_card, settle},
     };
-    use managym::{
-        agent::action::{ActionSpaceKind, ActionType},
-        flow::turn::StepKind,
-        state::zone::ZoneType,
-    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
     let mut s = five_color_setup(&[
         "Taurean Mauler",
         "Master Piandao",
@@ -125,15 +121,16 @@ fn taurean_mauler_is_revealed_as_an_ally_and_can_grow_on_an_opposing_cast() {
     let mut countered = s.clone();
     countered.set_player_mana_pool(0, "UU");
     crate::counter_pending_spell(&mut countered, ring, 0);
-    pass_until(&mut countered, ActionSpaceKind::PayOrNot);
-    assert!(countered.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut countered, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut countered, 0);
     settle(&mut countered);
     assert_eq!(counters(&countered, mauler), 1);
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     let mut decline = s.clone();
+    crate::support::play::choose_mode(&mut decline, 1);
     settle(&mut decline);
     assert_eq!(counters(&decline, mauler), 0);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    crate::support::play::choose_mode(&mut s, 0);
     assert_eq!(counters(&s, mauler), 1);
     assert_eq!(zone_of(&s, ring), Some(ZoneType::Stack));
     settle(&mut s);

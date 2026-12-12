@@ -624,6 +624,34 @@ fn jodah_casts_a_lesser_legendary_card_free_and_pumps_legends() {
     assert_eq!(s.game().characteristics(jodah).power, 8);
 }
 
+#[test]
+fn jodah_skips_a_legendary_land() {
+    use crate::support::game::{force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{library, now, offered_cards};
+    use crate::support::play::{cast_card, choose};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&[
+        "Jodah, the Unifier",
+        "Venser, Shaper Savant",
+        "Inventors' Fair",
+        "Tymna the Weaver",
+    ]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    s.advance_to_active_step(0, StepKind::Main);
+    let pinned = pin_top(&mut s, &["Inventors' Fair", "Tymna the Weaver"]);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, venser);
+    s.advance_until(
+        |s| !offered_cards(s).is_empty(),
+        "Jodah should offer Tymna".into(),
+    );
+    assert_eq!(offered_cards(&s), vec![now(&s, pinned[1])]);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(library(&s, 0)[0], now(&s, pinned[0]));
+}
+
 /// Jodah's exile-until finds a legendary card of lesser mana value; declining
 /// the free cast leaves that card in exile (ruling 2022-09-09).
 #[test]

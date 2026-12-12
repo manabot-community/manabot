@@ -8103,9 +8103,8 @@
         "effects": [
           {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": "X"},
           {
-            "effect": "OptionalPayment",
-            "cost": {"Mana": "{0}"},
-            "if_paid": [
+            "effect": "May",
+            "effects": [
               {
                 "effect": "ApplyContinuous",
                 "affected": {

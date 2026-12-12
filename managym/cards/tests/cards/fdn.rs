@@ -3344,7 +3344,7 @@ fn graveyard_of(s: &mut crate::support::game::Scenario, player: usize, count: us
 #[test]
 fn kiora_loots_and_offers_the_scion_at_threshold() {
     use crate::support::{game::clear_summoning_sickness, play::pass_until};
-    use managym::agent::action::{ActionSpaceKind, ActionType};
+    use managym::agent::action::ActionSpaceKind;
     for cards in [6, 7] {
         let mut s = five_color_setup(&["Kiora, the Rising Tide"]);
         let kiora = enter_and_settle(&mut s, "Kiora, the Rising Tide");
@@ -3364,8 +3364,8 @@ fn kiora_loots_and_offers_the_scion_at_threshold() {
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         attack_with(&mut s, kiora);
         if cards == 7 {
-            pass_until(&mut s, ActionSpaceKind::PayOrNot);
-            assert!(s.take_action_by_type(ActionType::PayCost));
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            crate::support::play::choose_mode(&mut s, 0);
         }
         settle(&mut s);
         let scions = s.battlefield_permanents_named(0, "Scion of the Deep");
@@ -10745,7 +10745,7 @@ fn cackling_prowler_only_triggers_at_end_step_if_a_creature_died() {
 #[test]
 fn kiora_rechecks_threshold_before_creating_the_scion() {
     use crate::support::{game::clear_summoning_sickness, play::pass_until};
-    use managym::agent::action::{ActionSpaceKind, ActionType};
+    use managym::agent::action::ActionSpaceKind;
 
     for (cards, exiled) in [(6, false), (7, false), (7, true)] {
         let mut s = five_color_setup(&["Kiora, the Rising Tide"]);
@@ -10764,8 +10764,8 @@ fn kiora_rechecks_threshold_before_creating_the_scion() {
             move_card(&mut s, card, ZoneType::Exile);
         }
         if cards == 7 && !exiled {
-            pass_until(&mut s, ActionSpaceKind::PayOrNot);
-            assert!(s.take_action_by_type(ActionType::PayCost));
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            crate::support::play::choose_mode(&mut s, 0);
         }
         settle(&mut s);
         assert_eq!(
