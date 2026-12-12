@@ -57,8 +57,9 @@ use crate::{
             PlayerSelector,
         },
         card::{
-            mana_output_choices, ActivatedAbilityDefinition, ActivationZone, EffectiveActivation,
-            ReplacementEffect, SacrificeCost, TapCost, TriggeredManaOutput,
+            fixed_tap, mana_output_choices, ActivatedAbilityDefinition, ActivationZone,
+            EffectiveActivation, FixedTap, ReplacementEffect, SacrificeCost, TapCost,
+            TriggeredManaOutput,
         },
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::{
@@ -4760,13 +4761,18 @@ impl Game {
             let matched = LazyCell::new(|| self.tap_bonuses(&triggers, player, permanent, raw));
             let tap_bonuses = || if may_trigger { matched.as_slice() } else { &[] };
             let characteristics = self.finalized_view(&board, player, permanent, raw);
-            let (fixed, fixed_choice) = if !characteristics.mana_abilities.is_empty() && *can_tap {
-                Self::fixed_tap_payment(&characteristics, *multiplier, tap_bonuses())
+            let tap = fixed_output(raw, &characteristics);
+            let fixed_index = tap.as_ref().and_then(|tap| tap.activation);
+            let (fixed, fixed_choice) = if let Some(tap) = tap.filter(|_| *can_tap) {
+                Self::fixed_tap_payment(tap.mana, *multiplier, tap_bonuses())
             } else {
                 (None, None)
             };
             mana_source.fixed = fixed;
             for (index, ability) in characteristics.activated_abilities.iter().enumerate() {
+                if Some(index) == fixed_index {
+                    continue;
+                }
                 let Some((output, suffix)) = ability.mana_parts() else {
                     continue;
                 };
@@ -6285,7 +6291,7 @@ impl Game {
         player: PlayerId,
         permanent: PermanentId,
     ) -> Result<(), AgentError> {
-        self.produce_fixed_tap(player, permanent);
+        self.produce_fixed_tap(player, permanent)?;
         self.resume_after_mana_production(player)
     }
 
@@ -6324,7 +6330,11 @@ impl Game {
     }
 
     /// Produce mana and retain any triggered choice before advancing its caller.
-    fn produce_fixed_tap(&mut self, player: PlayerId, permanent: PermanentId) {
+    fn produce_fixed_tap(
+        &mut self,
+        player: PlayerId,
+        permanent: PermanentId,
+    ) -> Result<(), AgentError> {
         self.begin_announcement(Announcement::Mana);
         let before = (self.pending_choice.is_none()
             && self.state.suspended_decision.is_none()
@@ -6338,7 +6348,7 @@ impl Game {
             let produced = self.state.players[player.0].mana_pool.total() - before;
             self.mana_capture(player).unwrap().float(produced);
         }
-        if let Some(mut choice) = choice {
+        if let Some(mut choice) = choice? {
             let (frame, caller) = self.take_mana_caller(player);
             let Decision::ManaChoice { resume, .. } = choice.as_mut() else {
                 unreachable!("mana production suspends only for a bonus choice");
@@ -6349,6 +6359,7 @@ impl Game {
                 decision: *choice,
             });
         }
+        Ok(())
     }
 
     pub(crate) fn can_pay_with_mana_abilities(
@@ -7827,20 +7838,29 @@ impl Game {
         player: PlayerId,
         tap: AutomaticTap,
     ) -> Result<(), AgentError> {
-        if self.produce_tap(player, tap).is_some() {
+        if self.produce_tap(player, tap)?.is_some() {
             return Err(automatic_bonus_choice());
         }
         Ok(())
     }
 
     /// Produce the source's own mana, then resolve its bonuses on the tapped board.
-    fn produce_tap(&mut self, player: PlayerId, tap: AutomaticTap) -> Option<Box<Decision>> {
+    fn produce_tap(
+        &mut self,
+        player: PlayerId,
+        tap: AutomaticTap,
+    ) -> Result<Option<Box<Decision>>, AgentError> {
         let permanent = tap.permanent;
         // Read fixed abilities on the untapped board. A chosen mode already
         // carries the replacement-adjusted output from the payment witness.
         let (mut produced, ability_index) = match tap.activation {
             Some((index, output)) => (output, Some(index)),
-            None => (fixed_output(&self.characteristics(permanent)), None),
+            None => {
+                let fixed = self
+                    .fixed_tap(permanent)
+                    .ok_or_else(|| AgentError("mana source no longer has a fixed tap".into()))?;
+                (fixed.mana, None)
+            }
         };
         let source = self
             .permanent_object(permanent)
@@ -7874,17 +7894,16 @@ impl Game {
             .mana_pool_mut(player)
             .add(&produced, Some(origin));
         let bonuses = self.production_bonuses(player, &tapped);
-        self.resolve_mana_bonuses(player, source, &produced, bonuses, None)
+        Ok(self.resolve_mana_bonuses(player, source, &produced, bonuses, None))
     }
 
     /// A tap's deterministic output or, if a bonus opens a choice, the
     /// activation the search must include in a witness.
     fn fixed_tap_payment(
-        view: &Characteristics,
+        mut output: Mana,
         multiplier: u8,
         bonuses: &[TriggeredManaOutput],
     ) -> (Option<Mana>, Option<ManaActivation>) {
-        let mut output = fixed_output(view);
         output.scale(multiplier);
         if bonuses.is_empty() {
             return (Some(output), None);
@@ -8822,6 +8841,13 @@ impl Game {
         }
     }
 
+    pub(super) fn fixed_tap(&self, permanent: PermanentId) -> Option<FixedTap> {
+        fixed_output(
+            &self.layer_view(permanent),
+            &self.characteristics(permanent),
+        )
+    }
+
     /// The mana `player` could produce now by tapping each untapped
     /// permanent's mana abilities once, read from the layered board.
     pub fn producible_mana(&self, player: PlayerId) -> Mana {
@@ -8834,8 +8860,10 @@ impl Game {
                 continue;
             };
             let view = self.finalized_view(&board, player, permanent_id, raw);
-            if view.mana_abilities.is_empty()
-                || !self.permanent_can_pay_tap_cost(permanent_id)
+            let Some(tap) = fixed_output(raw, &view) else {
+                continue;
+            };
+            if !self.permanent_can_pay_tap_cost(permanent_id)
                 || self.activations_prohibited(permanent_id)
             {
                 continue;
@@ -8843,7 +8871,7 @@ impl Game {
             let multiplier =
                 self.matching_tap_multiplier(permanent_id, &board, multipliers.iter().copied());
             let bonuses = self.tap_bonuses(&triggers, player, permanent_id, raw);
-            if let (Some(mana), _) = Self::fixed_tap_payment(&view, multiplier, &bonuses) {
+            if let (Some(mana), _) = Self::fixed_tap_payment(tap.mana, multiplier, &bonuses) {
                 total.add(&mana);
             }
         }
@@ -8931,13 +8959,22 @@ fn bonus_alternatives(produced: &Mana, bonuses: &[TriggeredManaOutput]) -> Vec<M
     totals
 }
 
-/// The mana a fixed source adds when tapped: every fixed production at once.
-pub(crate) fn fixed_output(view: &Characteristics) -> Mana {
-    let mut output = Mana::default();
-    for ability in &view.mana_abilities {
-        output.add(&ability.mana);
+fn fixed_output(raw: &Characteristics, finalized: &Characteristics) -> Option<FixedTap> {
+    // Finalization snapshots dynamic outputs. Only use it to rule out taxed taps.
+    let tap = fixed_tap(
+        &raw.mana_abilities,
+        raw.activated_abilities.iter().map(|a| &a.ability),
+    )?;
+    if !std::ptr::eq(raw, finalized) {
+        match tap.activation {
+            Some(index) => {
+                finalized.activated_abilities[index].plain_mana_tap()?;
+            }
+            None if finalized.mana_abilities.is_empty() => return None,
+            None => {}
+        }
     }
-    output
+    Some(tap)
 }
 
 /// Whether untapped automatic taps produce at most `limit` total units and no
