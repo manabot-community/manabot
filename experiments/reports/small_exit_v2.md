@@ -1,6 +1,6 @@
 # Fixed Scene ExIt vs. Saved Pure-RL Controls on TLA
 
-> **Status: Pre-run design (pending Stage 2 probe and Stage 3 replication).** This experiment fixes the three structural ExIt distillation pathologies diagnosed in [`small_exit`](small_exit.md) (`target_alpha=0.0`, 1:1 unsearched-state self-KL anchoring with zero `tau` pull, and terminal-outcome critic anchoring `outcome_blend=1.0`, on top of the already-landed `SceneRows.turns` end-of-turn fix) and tests `exit-hybrid` and `exit-pure` directly against the already-saved `u400` anchors and `0h..6h` `pure-rl` controls (`68.55% [65.92, 71.19]` vs. `native-v4`) at equal active time.
+> **Status: Not run yet.** The code fixes and this design landed, but no training, probe, or evaluation has happened: hosted Etude Server (`server.etude.gg`) refused or timed out every request from about 16:00 to 16:58 UTC on 2026-12-12, so the Stage 2 probe was never launched and nothing was spent. There are no results below; the question stays open. This experiment fixes the three structural ExIt distillation pathologies diagnosed in [`small_exit`](small_exit.md) (`target_alpha=0.0`, 1:1 unsearched-state self-KL anchoring with zero `tau` pull, and terminal-outcome critic anchoring `outcome_blend=1.0`, on top of the already-landed `SceneRows.turns` end-of-turn fix) and will test `exit-hybrid` and `exit-pure` against the already-saved `u400` anchors and `0h..6h` `pure-rl` controls (`68.55% [65.92, 71.19]` vs. `native-v4`) at equal active time.
 
 ## 1. Question & Experimental Design
 
@@ -38,23 +38,35 @@
 
 ## 2. Stage 2 Post-Fix Throughput Probe
 
-*Pending execution.*
+*Not run (Etude Server outage, see status).* Local fixture smokes passed for the probe and both Stage 3 arms; they exercise the code path only and say nothing about label quality or throughput.
 
 ## 3. Main Results (`1h–6h` vs. `native-v4` & Direct H2H vs. Saved `pure-rl`)
 
-*Pending execution.*
+*Not run.*
 
 ## 4. Gameplay, Land-Drop Retention & Entropy Health
 
-*Pending execution.*
+*Not run.*
 
 ## 5. Recommendation & Revisit Triggers
 
-*Pending execution.*
+No verdict: there is no data. The best guess is unchanged from the design: with the three fixes, `exit-hybrid` is the arm most likely to match `pure-rl` at equal active time, and `pure-rl` stays the default ExIt-free recipe until the replication says otherwise. The fixes are unit-tested defaults in `manabot/training/` (`target_alpha=0.0`, `unsearched_anchor_ratio=1.0`, `outcome_blend=1.0`), but none has yet been shown to change full-game strength.
+
+**Resume when `server.etude.gg` answers** (`doppler run -p manabot -c prd -- uv run etude status small_exit_v2`):
+
+```bash
+doppler run -p manabot -c prd -- uv run etude limit set small_exit_v2 --max-usd 10.00
+doppler run -p manabot -c prd -- uv run etude launch experiments/small_exit_v2.py \
+  --revision <this branch's HEAD> --stage probe --rent colab-g4-s8
+```
+
+Inspect `probe_summary.json`, then launch `--stage train --rent colab-g4-s8` and score locally on the M4 Max (MLX, `ETUDE_EVAL_WORKERS=1`). Check the Colab CU balance first: 44.55 CU with one G4 already rented at the last successful status read, and Stage 3 needs four 6-hour runs.
 
 <details>
 <summary>Operational Log &amp; Run Provenance</summary>
 
 - **2026-12-12:** Pre-run design committed alongside the three ExIt fixes (`target_alpha=0.0`, 1:1 unsearched self-KL anchoring with zero `tau` pull, `outcome_blend=1.0`) and unit tests in `tests/training/test_search_exit.py`.
+- **2026-12-12:** Offline validation and local fixture smokes passed (probe 10.5 s, `s81001-u400-exit-pure` 7.6 s, `s81001-u400-exit-hybrid` 8.0 s). The saved `small_exit` anchors and hourly `pure-rl` checkpoints were confirmed readable in `r2://manabot/jobs/small_exit`.
+- **2026-12-12 16:00–16:58 UTC:** `server.etude.gg` returned `HTTP 503` / `server_request_refused` / `server_request_timeout` (also stalling deliveries for unrelated `big_scene_9set_jace_r2` runs). The `$10.00` limit and the probe launch never succeeded; no `small_exit_v2` runs exist and `$0.00` was spent.
 
 </details>

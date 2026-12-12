@@ -970,17 +970,17 @@ def report() -> Report:
         title="Fixed Scene ExIt vs saved pure-RL controls on TLA",
         verdict="inconclusive",
         summary=(
-            "Pre-run design: replicates compact w160l8-p4 Scene ExIt (exit-pure "
-            "and exit-hybrid) against the already-saved small_exit u400 anchors "
-            "and 0h..6h pure-RL controls (68.55% vs native-v4) after fixing "
-            "SceneRows.turns, setting distillation alpha=0, adding 1:1 unsearched "
-            "self-KL anchors, and setting critic outcome_blend=1.0."
+            "Not run yet: the three ExIt distillation fixes (alpha=0, 1:1 "
+            "unsearched self-KL anchors, outcome_blend=1.0) landed as tested "
+            "defaults, but an Etude Server outage blocked the Stage 2 probe, so "
+            "no training or scoring against the saved small_exit u400 anchors "
+            "and pure-RL controls has happened."
         ),
         tier="experiment",
         tags=("scene", "search", "expert-iteration", "tla"),
         revisit=(
-            "update after post-fix Stage 2 probe, Stage 3 6h fixed ExIt runs, "
-            "and local M4 Max MLX held-out scoring complete",
+            "launch the Stage 2 probe once server.etude.gg answers; update after "
+            "Stage 3 6h fixed ExIt runs and local M4 Max MLX scoring complete",
         ),
         body=markdown_file("reports/small_exit_v2.md"),
         clock="training_seconds",
