@@ -44,7 +44,7 @@
 {"rule":"202.3b","n":2,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3b_clone_of_ravager_has_no_mana_cost","summary":"Clone copying the Huntmaster's back face has mana value zero."}
 {"rule":"202.3b","n":3,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face","summary":"A transformed Delver loses its front-face mana value when it copies Ravager."}
 {"rule":"202.3f","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3f_each_two_color_hybrid_symbol_counts_as_one","summary":"A regular hybrid symbol contributes one to mana value."}
-{"rule":"202.3f","n":2,"status":"needs","needs":["monocolored-hybrid-mana"],"summary":"A monocolored hybrid symbol with a numeric half contributes two."}
+{"rule":"202.3f","n":2,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3f_each_monocolored_hybrid_symbol_counts_as_two","summary":"A monocolored hybrid symbol with a numeric half contributes two."}
 {"rule":"202.3g","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3g_each_phyrexian_symbol_counts_as_one","summary":"Phyrexian symbols each contribute one to mana value."}
 {"rule":"205.1b","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes","summary":"An animation that preserves land type also preserves a land's existing artifact type."}
 {"rule":"205.1b","n":2,"status":"tested","test":"rules::cr_613_continuous_effects::cr_205_1b_artifact_animation_preserves_enchantment_type","summary":"Turning artifacts into artifact creatures preserves an affected enchantment's enchantment type."}
@@ -149,7 +149,7 @@
 {"rule":"701.23b","n":1,"status":"tested","test":"cards::uds::cr_701_23b_splinter_requires_the_public_match","summary":"Splinter must find matching cards in public zones and can miss copies in hidden zones."}
 {"rule":"701.23c","n":1,"status":"tested","test":"cards::tmp::cr_701_23c_lobotomy_searches_an_empty_hands_owner_without_a_name","summary":"With no hand card to choose, Lobotomy cannot search for a matching name."}
 {"rule":"701.23f","n":1,"status":"needs","needs":["search-replacement"],"summary":"Aven Mindcensor limits what an opponent can see during Veteran Explorer's search."}
-{"rule":"701.24c","n":1,"status":"needs","needs":["counter-replacement"],"summary":"Guile's owner still shuffles after Guile is exiled in response to its trigger."}
+{"rule":"701.24c","n":1,"status":"needs","needs":["guile"],"summary":"Guile's owner still shuffles after Guile is exiled in response to its trigger."}
 {"rule":"701.24c","n":2,"status":"tested","test":"cards::ody::cr_701_24c_recoup_exiles_zenith_and_still_shuffles","summary":"A flashbacked Black Sun's Zenith is exiled, and its library still shuffles."}
 {"rule":"701.24d","n":1,"status":"tested","test":"cards::dis::cr_701_24d_loaming_shaman_shuffles_without_card_targets","summary":"Loaming Shaman shuffles even when the caster chose zero cards."}
 {"rule":"701.24g","n":1,"status":"tested","test":"cards::mir::cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus","summary":"A shuffle replacement happens before the simultaneous move placing Gravebane Zombie on top."}

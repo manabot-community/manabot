@@ -31,6 +31,11 @@ fn cr_202_3f_each_two_color_hybrid_symbol_counts_as_one() {
 }
 
 #[test]
+fn cr_202_3f_each_monocolored_hybrid_symbol_counts_as_two() {
+    assert_eq!(ManaCost::parse("{2/B}{2/B}{2/B}").mana_value, 6);
+}
+
+#[test]
 fn cr_202_3b_clone_of_ravager_has_no_mana_cost() {
     use crate::support::{
         game::five_color_setup,
