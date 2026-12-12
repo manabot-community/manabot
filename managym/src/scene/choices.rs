@@ -1981,7 +1981,7 @@ impl<'game> Projection<'game> {
                                 *player,
                                 *object,
                                 CastChoices {
-                                    conspire: cast.conspire + u8::from(pay),
+                                    conspire: cast.conspire + usize::from(pay),
                                     ..*cast
                                 },
                                 None,

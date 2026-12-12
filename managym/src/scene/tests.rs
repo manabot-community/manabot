@@ -5089,3 +5089,14 @@ pub(crate) fn check_pending_stun_counters(branch: &Game, player: PlayerId, same:
         "{pending:?}"
     );
 }
+
+pub(crate) fn check_conspire_source(game: &Game) {
+    let scene = admitted_scene(game, false);
+    let schemes = default_content_pack()
+        .definition_id("Raiding Schemes")
+        .unwrap();
+    let sources = answers(&scene, "from")
+        .filter(|edge| scene.nodes[edge.target].definition == Some(schemes.0))
+        .count();
+    assert_eq!(sources, 1);
+}

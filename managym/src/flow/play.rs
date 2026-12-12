@@ -1192,7 +1192,7 @@ impl Game {
     /// paid instances of conspire (CR 702.78a).
     fn conspire_taps(
         spell: &PrintedCharacteristics,
-        instances: u8,
+        instances: usize,
         added_colors: u8,
     ) -> crate::state::card::TapCost {
         let colors = spell.color_bits() | added_colors;
@@ -1204,7 +1204,7 @@ impl Game {
                     .collect(),
                 ..CardPredicate::creature()
             },
-            count: 2 * usize::from(instances),
+            count: 2 * instances,
             another: false,
         }
     }
@@ -1239,10 +1239,10 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
+        index: usize,
     ) -> SettledChoice {
-        if cast.conspire < u8::MAX
-            && usize::from(cast.conspire) < self.conspire_grants(player, object, cast).len()
-            && (cast.spell(&self.state[object]).color_bits() | self.global_added_colors()) != 0
+        if (cast.spell(&self.state[object]).color_bits() | self.global_added_colors()) != 0
+            && index < self.conspire_grants(player, object, cast).len()
         {
             let paid = CastChoices {
                 conspire: cast.conspire + 1,
@@ -1251,7 +1251,7 @@ impl Game {
             if self.payable_cast_branch(player, object, paid).is_some() {
                 return SettledChoice::Ask {
                     cast,
-                    step: CastChoiceStep::Conspire,
+                    step: CastChoiceStep::Conspire(index),
                 };
             }
         }
@@ -2345,7 +2345,9 @@ impl Game {
             CastChoiceStep::Casualty(start) => {
                 return self.settle_casualty(player, object, cast, start)
             }
-            CastChoiceStep::Conspire => return self.settle_conspire(player, object, cast),
+            CastChoiceStep::Conspire(index) => {
+                return self.settle_conspire(player, object, cast, index)
+            }
         };
         let cast = match self.tail_cast_cost(player, object, cast) {
             None => cast,
@@ -2384,7 +2386,7 @@ impl Game {
                 cast,
                 step: CastChoiceStep::Casualty(index),
             },
-            None => self.settle_conspire(player, object, cast),
+            None => self.settle_conspire(player, object, cast, 0),
         }
     }
 
@@ -2580,9 +2582,9 @@ impl Game {
                     .copied()
                     .map(CastCostPrompt::Casualty),
             ),
-            CastChoiceStep::Conspire => describe(
+            CastChoiceStep::Conspire(index) => describe(
                 self.conspire_grants(self.caster_of(object, cast), object, cast)
-                    .get(usize::from(cast.conspire))
+                    .get(index)
                     .map(|grant| CastCostPrompt::Conspire(grant.source)),
             ),
         }
@@ -2889,16 +2891,25 @@ impl Game {
                 let next = CastChoiceStep::Casualty(index + 1);
                 self.begin_cast_cost_choice(player, object, answered, next)
             }
-            CastChoiceStep::Conspire => {
-                self.pending_choice = None;
-                if !pay {
-                    return self.begin_mode_selection(player, object, cast);
+            CastChoiceStep::Conspire(index) => {
+                let mut answered = cast;
+                if pay {
+                    let grant = self
+                        .conspire_grants(player, object, cast)
+                        .get(index)
+                        .copied()
+                        .ok_or_else(|| AgentError("missing conspire grant".into()))?;
+                    let spell = self.announced_spell_mut(object)?;
+                    spell.conspire.push(grant);
+                    answered.conspire = spell.conspire.len();
                 }
-                let paid = CastChoices {
-                    conspire: cast.conspire + 1,
-                    ..cast
-                };
-                self.begin_cast_cost_choice(player, object, paid, CastChoiceStep::Conspire)
+                self.pending_choice = None;
+                self.begin_cast_cost_choice(
+                    player,
+                    object,
+                    answered,
+                    CastChoiceStep::Conspire(index + 1),
+                )
             }
         }
     }
@@ -3641,17 +3652,8 @@ impl Game {
             .paid_casualty(object, cast)
             .map(|instance| instance.source)
             .collect();
-        let conspire = if cast.conspire == 0 {
-            Vec::new()
-        } else {
-            self.conspire_grants(player, object, cast)
-                .into_iter()
-                .take(usize::from(cast.conspire))
-                .collect()
-        };
         let spell = self.announced_spell_mut(object)?;
         spell.casualty = casualty;
-        spell.conspire = conspire;
         targeting.write_choices_to(spell, sneaked);
         let next_spell_costs = self.next_spell_costs(player, object, cast);
         self.begin_payment(

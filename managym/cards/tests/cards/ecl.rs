@@ -7949,7 +7949,7 @@ fn asked_to_conspire(s: &Scenario) -> bool {
         matches!(
             choice,
             PendingChoice::CastCostChoice {
-                step: CastChoiceStep::Conspire,
+                step: CastChoiceStep::Conspire(_),
                 ..
             }
         )
@@ -8046,6 +8046,50 @@ fn raiding_schemes_must_still_grant_the_paid_conspire_after_bargain() {
                 }
             });
         }
+    }
+}
+
+#[test]
+fn raiding_schemes_decline_first_pay_second_and_sacrifice_for_deadly_dispute() {
+    let mut s = five_color_unfunded_setup(&["Deadly Dispute", "Raiding Schemes", "Typhoid Rats"]);
+    let [first, second] = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Raiding Schemes"));
+    for source in [first, second] {
+        until_end_of_turn(
+            &mut s,
+            source,
+            Modification::AddTypes(vec![managym::state::card::CardType::Artifact]),
+        );
+    }
+    let creatures = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Typhoid Rats"));
+    let spell = force_new_card_in_hand(&mut s, 0, "Deadly Dispute");
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let source = format!("Raiding Schemes #{}", object_public_id(&s, second));
+    assert!(s
+        .game()
+        .decision_context(PlayerId(0))
+        .unwrap()
+        .instruction
+        .contains(&source));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(offer_labels(&s).contains(&format!("Sacrifice {source} (loses paid conspire)")));
+    for sacrifice in [first, second] {
+        let chosen = card_of(&s, sacrifice);
+        s.clone().assert_exact_restore(|line| {
+            select_card(line, chosen);
+            for _ in 0..2 {
+                if line.game().pending_choice.is_none() {
+                    break;
+                }
+                choose(line, |a| matches!(a, Action::SelectCard { .. }));
+            }
+            assert_eq!(tapped_count(line, &creatures), 2);
+            assert_eq!(
+                line.game().state.stack_objects.len(),
+                if sacrifice == second { 1 } else { 2 }
+            );
+        });
     }
 }
 

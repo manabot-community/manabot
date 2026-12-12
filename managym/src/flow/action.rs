@@ -531,6 +531,16 @@ impl Game {
                 ) {
                     return Some(format!("Unattach {name}"));
                 }
+                let leaving = |verb: &str, suffix: &str| {
+                    let paid = self.pending_spell_cast()
+                        .and_then(|(spell, _)| self.spell_on_stack(spell))
+                        .is_some_and(|spell| spell.conspire.iter().any(|grant| grant.source == *object_id));
+                    if paid {
+                        format!("{verb} {name} #{}{suffix} (loses paid conspire)", self.state[*object_id].id.0)
+                    } else {
+                        format!("{verb} {name}{suffix}")
+                    }
+                };
                 let paying = self.paying().and_then(|(_, _, component)| match component {
                     CostComponent::ExileFromHand(_) | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
@@ -557,26 +567,20 @@ impl Game {
                     }
                     CostComponent::Tap(..) => Some(format!("Tap {name} to pay")),
                     CostComponent::Sacrifice(_, Toward::Bargain) => {
-                        let paid = self.pending_spell_cast().and_then(|(spell, _)| self.spell_on_stack(spell))
-                            .is_some_and(|spell| spell.conspire.iter().any(|grant| grant.source == *object_id));
-                        if paid {
-                            Some(format!("Sacrifice {name} #{} (bargain, loses paid conspire)", self.state[*object_id].id.0))
-                        } else {
-                            Some(format!("Sacrifice {name} (bargain)"))
-                        }
+                        Some(leaving("Sacrifice", " (bargain)"))
                     }
                     CostComponent::Sacrifice(_, Toward::Casualty) => {
-                        Some(format!("Sacrifice {name} (casualty)"))
+                        Some(leaving("Sacrifice", " (casualty)"))
                     }
-                    CostComponent::Sacrifice(..) => Some(format!("Sacrifice {name}")),
-                    CostComponent::ReturnToHand(..) => Some(format!("Return {name} to hand")),
+                    CostComponent::Sacrifice(..) => Some(leaving("Sacrifice", "")),
+                    CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Forage { .. } => {
                         Some(if self.state.permanent_of(*object_id).is_some() {
-                            format!("Sacrifice {name} (forage)")
+                            leaving("Sacrifice", " (forage)")
                         } else {
                             format!("Exile {name} (forage)")
                         })
