@@ -2750,3 +2750,32 @@ fn second_confiscate_wins_until_it_leaves() {
     move_card(&mut s, later, ZoneType::Graveyard);
     assert_eq!(permanent(&s, ceratops).controller, PlayerId(0));
 }
+
+#[test]
+fn cr_609_2_animation_affects_lands_in_play_and_tax_applies_during_casting() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, target_opponent},
+    };
+    use managym::state::{card::CardType, mana::ManaCost, player::ManaPayment};
+
+    let mut s =
+        five_color_unfunded_setup(&["Gray Ogre", "Thalia, Guardian of Thraben", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+    let land = s.force_permanent_on_battlefield(1, "Mountain");
+    let buried = move_from_library(&mut s, 0, "Mountain", ZoneType::Graveyard);
+    animate_as_one_one(&mut s, CardType::Land, "Animate Lands");
+    assert!(s.game().characteristics(land).is_creature());
+    assert!(!s.game().state[buried]
+        .types
+        .types
+        .contains(&CardType::Creature));
+
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    assert_eq!(s.game().state[bolt].mana_cost, Some(ManaCost::parse("{R}")));
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+}
