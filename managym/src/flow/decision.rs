@@ -4091,6 +4091,7 @@ impl Game {
                 return Err(AgentError("not an available selection candidate".into()));
             }
         }
+        let searcher = suspended.decision.own_library_searcher();
         match (&mut suspended.decision, action) {
             (Decision::EnterAttacking { defenders, .. }, Action::ChooseTarget { target, .. })
                 if let Some(defender) = defenders
@@ -4400,8 +4401,8 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("named-search card did not move".into()));
                 };
-                if suspended.frame.controller == *owner {
-                    self.grant_searched_exile_play(*owner, moved);
+                if let Some(searcher) = searcher {
+                    self.grant_searched_exile_play(searcher, moved);
                 }
                 if let Some(remaining) = remaining {
                     *remaining -= 1;

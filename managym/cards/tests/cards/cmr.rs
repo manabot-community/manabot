@@ -592,13 +592,16 @@ fn jeskas_will_exile_mode_exiles_the_top_three_cards() {
 fn opposition_agent_chooses_and_exiles_what_an_opponent_finds() {
     use crate::support::{
         game::five_color_unfunded_setup,
-        inspect::{card_of, library_card, offered_cards},
+        inspect::{library_card, offered_cards},
         play::{cast, castable, pass_until, resolve_top, select_card},
     };
     use managym::{
         agent::observation::Observation,
         flow::turn::StepKind,
-        state::player::{DecklistDisclosure, ManaPayment},
+        state::{
+            effect::{Affected, EffectDuration, Modification},
+            player::{DecklistDisclosure, ManaPayment},
+        },
     };
 
     let mut s = five_color_unfunded_setup(&["Idyllic Tutor", "Bitterblossom", "Opposition Agent"]);
@@ -643,10 +646,22 @@ fn opposition_agent_chooses_and_exiles_what_an_opponent_finds() {
     assert_eq!(zone_of(&s, found), Some(ZoneType::Exile));
     assert_eq!(s.game().decision_controller(PlayerId(0)), PlayerId(0));
 
-    // The permission belongs to the replacement's beneficiary even after
-    // the Agent leaves. Owner of the card still has no play permission.
-    let agent_card = card_of(&s, agent);
-    s.game_mut().move_object(agent_card, ZoneType::Graveyard);
+    // The Agent's new controller does not inherit the permission it granted.
+    let agent_object = s.game().permanent_object(agent).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        owner,
+        [Affected::Object(agent_object)],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(
+        s.game().state.permanents[agent]
+            .as_ref()
+            .unwrap()
+            .controller,
+        owner
+    );
     s.set_player_mana_pool(0, "1B");
     assert!(!castable(&mut s, found));
     s.advance_to_active_step(1, StepKind::Main);
@@ -725,6 +740,52 @@ fn opposition_agent_picks_for_an_optional_search_and_exiles_the_find() {
         .grants
         .iter()
         .any(|grant| grant.object == found && grant.player == PlayerId(1)));
+}
+
+#[test]
+fn opposition_agent_controls_named_searches_of_the_searchers_own_library() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{library_card, offered_cards},
+        play::{cast, castable, resolve_top, select_card},
+    };
+    use managym::flow::{decision::Decision, turn::StepKind};
+
+    let caster = PlayerId(0);
+    let agent_controller = PlayerId(1);
+    for owner in [caster, agent_controller] {
+        let own_library = owner == caster;
+        let mut s = five_color_setup(&["Lobotomy", "Gray Ogre", "Hill Giant", "Opposition Agent"]);
+        s.force_permanent_on_battlefield(agent_controller.0, "Opposition Agent");
+        let hand_match = move_from_library(&mut s, owner.0, "Gray Ogre", ZoneType::Hand);
+        move_from_library(&mut s, owner.0, "Hill Giant", ZoneType::Hand);
+        let library_match = library_card(&s, owner.0, "Gray Ogre");
+        s.set_player_mana_pool(caster.0, "2UB");
+        cast(&mut s, "Lobotomy");
+        assert!(s.choose_target(Target::Player(owner)));
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(caster));
+        select_card(&mut s, hand_match);
+
+        let pending = s.game().state.suspended_decision.as_ref().unwrap();
+        assert!(matches!(pending.decision, Decision::SearchNamed { .. }));
+        let chooser = if own_library {
+            agent_controller
+        } else {
+            caster
+        };
+        assert_eq!(s.action_space().player, Some(chooser));
+        assert!(offered_cards(&s).contains(&library_match));
+        select_card(&mut s, library_match);
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        settle(&mut s);
+        let exiled = now(&s, library_match);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+
+        s.advance_to_active_step(agent_controller.0, StepKind::Main);
+        s.set_player_mana_pool(agent_controller.0, "3U");
+        assert_eq!(castable(&mut s, exiled), own_library);
+    }
 }
 
 fn opposition_agent_grim_tutor(s: &mut Scenario, name: &str) -> ObjectId {

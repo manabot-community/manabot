@@ -5503,3 +5503,39 @@ def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
     submit_response(env, asked, pick.reference)
     shielded = _advance_quietly(env, lambda d: "Effect 1:" in d.text)
     assert "The next time Mountain would deal damage to that player" in shielded.text
+
+
+def test_opposition_agent_search_and_exile_permission_reach_scene_and_text() -> None:
+    from manabot.verify.scene_modes import choose
+    from managym._managym import _scene
+    from tests.fixtures.scene_nodes import answer, definition_names, resolve
+
+    env = priority_root(
+        ("Idyllic Tutor",),
+        ("Plains",) * 3,
+        opponent=("Opposition Agent", "Bitterblossom"),
+    )
+    searcher = env.current_agent_index()
+    choose(env, "(Idyllic Tutor)")
+    resolve(env)
+    assert env.current_agent_index() == 1 - searcher
+    capture = capture_text_decision(env)
+    assert (
+        "You control your opponents while they're searching their libraries."
+        in capture.text
+    )
+    assert (
+        "While an opponent is searching their library, they exile each card"
+        in capture.text
+    )
+    search = _scene(env)
+    pick = choose(env, "Select Bitterblossom")
+    assert any(edge.offered == pick for edge in search.edges)
+    capture = capture_text_decision(env)
+    assert "may be played from exile by Opponent" in capture.text
+    scene = _scene(env)
+    [grant] = [edge for edge in scene.edges if answer(edge, "grantee")]
+    assert (
+        definition_names(env)[scene.nodes[grant.source].definition] == "Bitterblossom"
+    )
+    assert grant.target != scene.ask.holder
