@@ -93,17 +93,22 @@ Both-viewer parity covers face-up zones, Morph and Foretell key omission, seat h
 
 ## Review targets
 
-Set by the plan-stage concept review (2026-12-12). Each is a checkable behavior.
+All three targets from the plan-stage review hold at `077e22e66` (built review, 2026-12-12); none remain.
 
-1. **One stack id per face-down spell.** `Cast`, `Targeted`, `Resolved`, `Countered` for a spell cast face down cite one `StackRenderId`, never the card's own `PublicId`; or the departed lines stay absent and a test pins that. No `SpellLki` field without a person's decision.
-2. **Board keys match board rows.** The parity test in Pass 2 passes for both viewers.
-3. **No inline key rule in `named_spell`**, or a comment naming the spell profile that needs it.
+- One stack id per face-down spell: `face_down_spell_presentation_uses_the_stack_alias` passes for both viewers; `Countered` stays absent and pinned; no `SpellLki` field.
+- Board keys match board rows: `test_board_definition_key_parity_through_morph_foretell_and_resolution` passes for both viewers.
+- `named_spell` uses `observed_object_name` + `observed_definition_key`.
+
+Rerun in the review: `cargo test -p managym --test rules_tests presentation_events` (`cargo nextest` is not installed on this host), the five Python files and two UI files from the acceptance checks. Not rerun: the `board_definition_keys` unit test in the engine crate and `cargo check --features python`.
 
 ## Deferred findings
 
+- **Anonymous `registry_key` is normalized at the consumer.** A face-down spell's stack row leaves `_serialize_object` with `registry_key: -1`; `decision_surface_view` masks it to `4294967295` before `LegacyHeroObservation` validation (on `main` that validation fails, so casting a morph face down breaks the board). `manabot/sim/frames.py` and `managym/academy/server.py`'s viewer serializer still get `-1`. Moving the mask into `_serialize_object` changes default `serialize_observation` output. Separate outcome, small; say in the PR body that this branch fixes the crash.
+- A countered face-down spell has no `Countered` line. Showing it needs the stack entry id in `SpellLki`, which moves the state hash; a person decides (`.lf/scratch/questions.md` #4). Separate outcome.
 - History drops the key for a renamed copy while the board keeps it. Closing that needs `PresentationLabels` to carry the copied name (or the UI to learn definition names), which changes `protocol/experience-v1.schema.json`. Separate outcome.
-- Sideboard candidates already carry `registry_key`; `{ of: 'card', target: name }` is exact enough because a candidate is always a card. A keyed lookup would need the candidate row to carry `definition_key`. Note only.
-- A face-down permanent's controller sees the printing in `registry_key` but gets no `definition_key`, so their own morph shows no art on inspection. Unchanged by this work. Note only.
+- The parity test checks battlefield, hand, graveyard, exile, and stack; `command`, `inspected`, and phased-out permanents are attached but unchecked. A miss fails soft to the name. Note only.
+- Sideboard candidates already carry `registry_key`; `{ of: 'card', target: name }` is exact enough because a candidate is always a card. Note only.
+- The caster's own face-down spell row has `registry_key -1` and an empty name, and their face-down permanent gets no `definition_key`, so neither shows art on inspection (CR 708.5 lets the controller look). Unchanged by this work. Note only.
 
 ## Docs
 

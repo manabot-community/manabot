@@ -3,206 +3,213 @@
 <p>
   Area: the catalog <code>definition_key</code> Academy attaches to every card it draws — board rows,
   history lines, arrange panels, sideboard tray — for one local Academy server playing or replaying a
-  game for one or two seated viewers. This is a <strong>plan review</strong>: the branch has no code
-  yet, so the excerpts below are today's code and the proposals are marked as proposed.
+  game for one or two seated viewers. This is a <strong>built review</strong> of
+  <code>27b5e40cf</code> and <code>077e22e66</code> against <code>origin/main</code>.
+</p>
+
+<p>
+  <strong>Decision: advance.</strong> All three review targets hold. Nothing new blocks the outcome.
+  Five items wait for <code>ship-review</code>; one of them is a real crash on <code>main</code> that
+  this branch fixes one layer later than its producer.
 </p>
 
 <h2>Domain vs code concepts</h2>
 
 <p>
   The domain has one question: <em>which catalog definition does this object show to everyone?</em>
-  A face-down object shows none (CR 708.2, 708.4). A copy shows what it copies. The code answers it
-  in four places today.
+  A face-down object shows none (CR 708.2, 708.4). A copy shows what it copies.
 </p>
 
 <table>
   <thead>
-    <tr><th>Where</th><th>Rule it applies</th><th>After the plan</th></tr>
+    <tr><th>Where</th><th>Rule it applies now</th><th>Match</th></tr>
   </thead>
   <tbody>
     <tr>
       <td><code>Game::observed_definition_key</code> (<code>identity.rs</code>)</td>
-      <td>Face down or face down in exile gives none; otherwise the shown definition's key.</td>
-      <td>The one rule. Board rows join it.</td>
+      <td>Face down, live or departed from battlefield or stack, gives none. Otherwise the shown definition's key.</td>
+      <td>The one rule.</td>
     </tr>
     <tr>
-      <td><code>decision_surface_view</code>, <code>seat_hand_view</code> (Python)</td>
-      <td>Manifest join by <code>registry_key</code>, skipping rows flagged <code>face_down</code>. Stack rows never carry that flag.</td>
-      <td>Deleted.</td>
-    </tr>
-    <tr>
-      <td><code>object_label</code> (<code>presentation_lines.rs</code>)</td>
-      <td><code>observed_definition</code>, then drops the key for a renamed copy.</td>
-      <td>Stays. The original plan called the result "one producer"; it is one rule plus this filter.</td>
+      <td><code>Game::board_definition_keys</code> → <code>decision_surface_view</code>, <code>seat_hand_view</code></td>
+      <td>Calls the rule for each permanent, viewer-visible card, and stacked spell. Python joins by row id.</td>
+      <td>Matches. The manifest join by <code>registry_key</code> is gone.</td>
     </tr>
     <tr>
       <td><code>named_spell</code> (<code>presentation_lines.rs</code>)</td>
-      <td>Reads <code>spell_info(object).definition_id</code> and checks <code>key.is_empty()</code> inline.</td>
-      <td>Not mentioned in the original plan. Now a target.</td>
+      <td><code>observed_object_name</code> + <code>observed_definition_key</code>.</td>
+      <td>Matches. The inline <code>spell_info(...).definition_id</code> read is gone.</td>
+    </tr>
+    <tr>
+      <td><code>group_cards</code> (<code>decision_group/library.rs</code>)</td>
+      <td><code>observed_definition_key</code>.</td>
+      <td>Matches, unchanged.</td>
+    </tr>
+    <tr>
+      <td><code>object_label</code> (<code>presentation_lines.rs</code>)</td>
+      <td>The rule, then drops the key for a renamed copy.</td>
+      <td>One rule plus one filter, by design: a label has no <code>copy_of</code>. Deferred finding 3.</td>
+    </tr>
+    <tr>
+      <td>Board row <code>registry_key</code> (<code>Observation</code>)</td>
+      <td>Its own hidden-definition rule: <code>-1</code> for a face-down spell or hidden source.</td>
+      <td>A second, numeric answer to the same question. It stays because policy input reads it. Deferred finding 1 is where the two rub.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Review targets</h2>
+
+<table>
+  <thead><tr><th>Target</th><th>State</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>1. One stack id per face-down spell</td>
+      <td>Met</td>
+      <td>
+        <code>face_down_spell_presentation_uses_the_stack_alias</code> passes for both viewers:
+        <code>Cast</code>, <code>Targeted</code>, <code>Resolved</code> cite <code>spell.id</code>;
+        no line carries the card's own id; <code>Countered</code> is absent and pinned. No
+        <code>SpellLki</code> field was added.
+      </td>
+    </tr>
+    <tr>
+      <td>2. Board keys match board rows</td>
+      <td>Met</td>
+      <td>
+        <code>test_board_definition_key_parity_through_morph_foretell_and_resolution</code> passes
+        for both viewers across cast, resolve, target, death, and determinization.
+      </td>
+    </tr>
+    <tr>
+      <td>3. No inline key rule in <code>named_spell</code></td>
+      <td>Met</td>
+      <td>See the diff below.</td>
     </tr>
   </tbody>
 </table>
 
 <p>
-  Moving the board onto the Rust rule is the right direction. Three things in the plan needed
-  correcting, and one of them would have published a hidden card's identity.
+  Rerun in this pass: the Rust <code>presentation_events</code> tests through <code>cargo test</code>
+  (<code>cargo nextest</code> is not installed on this host), the five Python files in the plan, and
+  the two UI test files. Not rerun: the <code>board_definition_keys</code> unit test in the engine
+  crate and <code>cargo check --features python</code>; Pass 1 reports both passing.
 </p>
 
-<h2>Biggest mismatch: a face-down spell has two identities</h2>
-
-<p>
-  The plan fixes the <em>name</em> of a face-down spell after it leaves the stack by teaching
-  <code>observed_face_down</code> and <code>observed_source_definition</code> to read
-  <code>spell_lki</code>. It does not fix the <em>id</em>. While the spell is on the stack,
-  <code>observed_identity</code> answers with the stack entry's alias. Once it has left, it falls to
-  the last branch and answers with the card's own id.
-</p>
-
-<lf-file path="managym/src/flow/identity.rs" lines="194-221"></lf-file>
-
-<p>
-  <code>named_spell</code> uses that entity as the stack id of every spell line:
-</p>
-
-<lf-file path="managym/src/flow/presentation_lines.rs" lines="123-139"></lf-file>
-
-<p>
-  <code>SpellCountered</code> is emitted after the move to the graveyard, and
-  <code>SpellResolved</code> after the permanent enters, so both lines are built for a departed stack
-  appearance. I established this by reading the code; I did not run it.
-</p>
+<h2>The closed mismatch</h2>
 
 <lf-component name="before-after">
   <div slot="before">
-    <p><strong>Today</strong></p>
+    <p><strong><code>main</code></strong></p>
     <p>
-      Morph cast face down: <code>Cast</code> cites stack id = <code>spell.id</code>.
-      <code>Resolved</code> / <code>Countered</code>: the spell's LKI definition is anonymous, the
-      content-pack lookup returns nothing, and the line is dropped.
+      Python looks the key up by <code>registry_key</code> and skips rows flagged
+      <code>face_down</code>. Stack rows have no such flag. A face-down spell's stack row carries
+      <code>registry_key: -1</code>, the board model types it <code>UInt32</code>, and
+      <code>decision_surface_view</code> fails validation: casting a morph face down breaks the
+      Academy board.
     </p>
-    <p>History is missing a line. Nothing hidden is published.</p>
+    <p>
+      <code>named_spell</code> reads the definition from <code>spell_info</code> and checks the key
+      inline.
+    </p>
   </div>
   <div slot="after">
-    <p><strong>Original plan, as written</strong></p>
+    <p><strong>This branch</strong></p>
     <p>
-      <code>Resolved</code> / <code>Countered</code> now appear, named "a face-down permanent" — under
-      stack id = the card's own <code>PublicId</code>. That is a different id from <code>Cast</code>,
-      and it is the id the card's hand row had and its graveyard row will have.
+      Rust answers per row id from <code>observed_definition_key</code>. A face-down spell has no
+      entry, so its row gets no key, for the caster too. Stack history uses the same call.
     </p>
     <p>
-      For a morph that resolves and stays face down, a viewer who saw that hand card (a reveal, a
-      bounce) learns which card it is. The planned tests check names and keys only, so they would
-      pass.
+      The board validates because the stack row's <code>-1</code> is masked to
+      <code>4294967295</code> (<code>CardDefId::ANONYMOUS</code>) before validation.
     </p>
   </div>
 </lf-component>
 
-<p><strong>Recommendation, applied to <code>plan.md</code>:</strong></p>
-<ul>
-  <li>
-    Required behavior: <code>Cast</code>, <code>Targeted</code>, <code>Resolved</code>,
-    <code>Countered</code> for one face-down spell cite one stack id, never the card's own id. Every
-    face-down spell test asserts both.
-  </li>
-  <li>
-    Try existing state first. If nothing retains the stack alias after departure, keep today's dropped
-    line, pin it with a test, and stop there.
-  </li>
-  <li>
-    Adding the stack id to <code>SpellLki</code> would solve it properly but moves the state hash.
-    That is a declared break for a person (question 1 below).
-  </li>
-</ul>
+<lf-diff path="managym/src/flow/presentation_lines.rs" lines="125-145">
+  <lf-note line="130">
+    A departed face-down spell returns no stack id, so its <code>Countered</code> line is dropped.
+    <code>observed_identity</code> would otherwise fall through to the card's own
+    <code>PublicId</code>.
+  </lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/identity.rs" lines="279-304"></lf-diff>
+
+<h2>Biggest remaining mismatch: the anonymous sentinel is fixed at the consumer</h2>
+
+<p>
+  I probed the raw row after casting Grim Haruspex face down. Both viewers get
+  <code>(id 88, registry_key -1, name '')</code> from <code>serialize_observation</code>. The branch
+  repairs it in <code>decision_surface_view</code>:
+</p>
+
+<lf-diff path="managym/experience_projection.py" lines="704-720"></lf-diff>
+
+<p>
+  The value is produced in <code>_serialize_object</code> (<code>"registry_key": int(definition)</code>),
+  which also feeds <code>manabot/sim/frames.py</code> and <code>managym/academy/server.py</code>'s
+  viewer serializer. Those still get <code>-1</code>. Neither validates against the board model today,
+  so nothing breaks. Moving the mask to the producer changes default
+  <code>serialize_observation</code> output, which the plan fences off, so it is not this pass's
+  call.
+</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Departed face-down spell lines cite the card's own id" recommendation="Fix here">
+<lf-component name="decision" id="f1" title="1. Anonymous registry_key is normalized in decision_surface_view, not where the row is built" recommendation="File Task">
   <p>
-    <em>This work.</em> Described above. Review target 1 in <code>plan.md</code>. Cost: one identity
-    assertion per face-down spell test, plus either a small <code>observed_identity</code> change or
-    a pinned absence.
+    <em>Separate outcome, small.</em> Either <code>_serialize_object</code> emits the unsigned
+    sentinel for every caller, or the stack row drops <code>registry_key</code> when the source is
+    hidden. Both change <code>serialize_observation</code> output and any recorded frame that holds a
+    hidden stack source. Cost: one line plus a check of recorded fixtures.
   </p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. The key map re-walks the board with nothing holding the two together" recommendation="Fix here">
+<lf-component name="decision" id="f2" title="2. A countered face-down spell leaves no Countered line" recommendation="File Task">
   <p>
-    <em>This work.</em> <code>board_definition_keys(viewer)</code> enumerates permanents, visible
-    cards, and stack spells separately from <code>Observation::project_full_board</code>, and Python
-    joins the two by row id. A row the board shows and the map misses loses its key silently and the
-    UI falls back to the name — the same-named-card bug PR #1053 fixed. The plan now adds a parity
-    test: over a played game, for both viewers, every face-up row carries the key the old manifest
-    join gave and no face-down row carries one. That test also settles what the Python join does
-    today for a face-down spell's stack row, which has no <code>face_down</code> flag to skip on:
-  </p>
-  <lf-file path="managym/experience_projection.py" lines="718-724"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. named_spell keeps its own key rule" recommendation="Fix here">
-  <p>
-    <em>This work.</em> Once <code>observed_source_definition</code> reads <code>spell_lki</code>,
-    <code>named_spell</code> can take name and key from <code>observed_object_name</code> and
-    <code>observed_definition_key</code>. If a spell profile (Adventure, Omen, back face) makes the
-    two disagree, it keeps the inline read with a comment naming the profile. Review target 3.
+    <em>Separate outcome; irreversible choice.</em> History shows the cast and the Counterspell
+    targeting it, then nothing. Showing the line needs the stack entry id after departure, and only
+    <code>SpellLki</code> can hold it. That moves the state hash, so a person decides
+    (<code>questions.md</code> #4). The test pins today's absence.
   </p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. History drops a renamed copy's key; the board keeps it" recommendation="File Task">
+<lf-component name="decision" id="f3" title="3. History drops the key for a renamed copy; the board keeps it" recommendation="File Task">
   <p>
-    <em>Separate outcome.</em> The board row has <code>copy_of</code>, so the UI shows the copied face
-    under the copy's own name and art. A history label has only a name and a key, so
-    <code>object_label</code> drops the key and inspection falls back to the copy's own printed face.
-  </p>
-  <lf-file path="managym/src/flow/presentation_lines.rs" lines="59-72"></lf-file>
-  <p>
-    Closing it means <code>PresentationLabels</code> carries the copied name, which changes
-    <code>protocol/experience-v1.schema.json</code> and recordings. The plan's renamed-copy tests pin
-    the current split, and the plan text now says so plainly. Cost: a schema field, the Python model,
-    and one UI branch.
+    <em>Separate outcome.</em> Chameleon copying Gray Ogre shows Gray Ogre's face on the board (the
+    row has <code>copy_of</code>) and no thumbnail in history. Closing it means
+    <code>PresentationLabels</code> carries the copied name, which changes
+    <code>protocol/experience-v1.schema.json</code>.
   </p>
 </lf-component>
 
-<h3>Notes</h3>
-<ul>
-  <li>
-    <strong>Sideboard lookup by name.</strong> Candidates already carry <code>registry_key</code>, so a
-    key would be exact. <code>{ of: 'card', target: name }</code> is enough because a candidate is
-    always a card, and the Task brief named this shape. Left as planned.
-  </li>
-  <li>
-    <strong>Your own morph shows no art.</strong> A face-down permanent's controller gets the printing
-    in <code>registry_key</code> but no <code>definition_key</code>. Unchanged by this work.
-  </li>
-  <li>
-    <strong>Private <code>_board_definition_keys</code>.</strong> Matches <code>_decision_board</code>
-    and keeps the published <code>Env</code> surface patch-clean. Agreed.
-  </li>
-</ul>
+<lf-component name="decision" id="f4" title="4. The parity test skips command, inspected, and phased-out rows" recommendation="Drop">
+  <p>
+    <em>Note.</em> <code>board_definition_keys</code> walks the board a second time, and the parity
+    test is what holds it to <code>Observation</code>. It checks battlefield, hand, graveyard, exile,
+    and stack. A miss elsewhere fails soft: the UI falls back to the name.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. The caster cannot see their own face-down spell or morph" recommendation="Drop">
+  <p>
+    <em>Note, unchanged by this work.</em> The caster's stack row has <code>registry_key -1</code> and
+    an empty name; their face-down permanent has the printing in <code>registry_key</code> but no
+    <code>definition_key</code>. CR 708.5 lets the controller look. Making the key viewer-relative
+    would split "what everyone sees" from "what you may look at" and wants its own design.
+  </p>
+</lf-component>
 
 <h2>Open questions</h2>
 
-<div data-choice="q1" data-label="1. Stack id for a departed face-down spell">
-  <p>
-    If no existing state retains a face-down spell's stack alias after it leaves the stack, should
-    <code>SpellLki</code> gain it? This moves the state hash and needs
-    <code>scripts/pinned_pilot.py record</code>.
-  </p>
-  <button data-value="a">1a. No — keep the departed line dropped (plan default)</button>
-  <button data-value="b">1b. Yes — add the field and record the break</button>
-</div>
-
-<div data-choice="q2" data-label="2. Label for a face-down spell">
-  <p>
-    A face-down spell on the stack is labelled "a face-down permanent" (<code>FACE_DOWN_NAME</code>);
-    CR 708.4 calls it a face-down spell. Recordings store label strings. The new tests will assert
-    whichever string is chosen.
-  </p>
-  <button data-value="a">2a. Keep "a face-down permanent" (plan default)</button>
-  <button data-value="b">2b. Rename to "a face-down spell" while on the stack</button>
-</div>
-
-<h2>Review targets</h2>
-<p>
-  <code>plan.md</code> had none before this pass. It now carries three, all unmet because no code
-  exists: one stack id per face-down spell, board keys matching board rows, and no inline key rule in
-  <code>named_spell</code>.
-</p>
+<ol>
+  <li>
+    Add the stack entry id to <code>SpellLki</code> so a departed face-down spell keeps its
+    <code>Countered</code> line? It moves the state hash. (Finding 2.)
+  </li>
+  <li>
+    Rename <code>FACE_DOWN_NAME</code> for spells ("a face-down spell", CR 708.4)? Recordings store
+    label strings. (<code>questions.md</code> #5; the tests assert the current string.)
+  </li>
+</ol>
