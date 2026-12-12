@@ -4,6 +4,7 @@
 
 - With Brad Boimler, Eager Ensign’s replacement effect active, assigning all three of Crashing Wave’s stun counters to one creature puts four counters on it. Splitting the assignment two and one puts three counters on the first creature and two on the second. Crashing Wave places the counters together after the last choice.
 - If you tap two creatures to pay for Conspire and sacrifice the Raiding Schemes that granted it to pay for Archon’s Glory’s bargain cost, there is no copy trigger. Sacrificing a different enchantment leaves the paid grant in effect and triggers the copy. Once the trigger is on the stack, it stays there if Raiding Schemes leaves the battlefield.
+- Casualty grants (such as Silverquill, the Disputant) now bind each paid instance to its exact granting permanent with no eight-grant cap: if you sacrifice the grantor to pay another cost (such as Bargain) before casting finishes, no Casualty copy trigger fires even if another unpaid Casualty grantor remains on the battlefield. Prompts and pending spell payments name the Casualty grantor and warn when sacrificing or returning it forfeits the paid grant, matching Conspire.
 
 # v0.3.3
 
