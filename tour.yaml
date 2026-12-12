@@ -1,10 +1,51 @@
 at: 8fa5d12f0f09d20b3b54adb102c116307c4bc632
 first:
+  - path: scripts/cards/coverage.py
+    why: Adds msh to closed Limited sets
+  - path: managym/src/format/collation.rs
+    why: Includes msh in openable booster sets
+  - path: manabot/recipes/limited_pools.py
+    why: Drops msh uncollated MAR bonus fallback
+  - path: protocol/experience-v1.schema.json
+    why: Additive landwalk field on PermanentView
+  - path: tests/public_api.json
+  - path: managym/state/src/
+    why: CR-aligned AST additions for MAR mechanics
+  - path: managym/src/flow/play.rs
+    why: Storm cast latching and Unattach announcement
+  - path: managym/src/flow/targeting.rs
+    why: Cost-derived Unattach division and availability guard
+  - path: managym/src/flow/proposed_event.rs
+    why: Rebound replacement, Void counter, any-player MultiplyTokens
+  - path: managym/src/flow/resolution.rs
+    why: ShareAbilities, player RemoveAllCounters, CountersMoved, rebound trigger
+  - path: managym/src/flow/damage.rs
+    why: Simultaneous excess_to_controller split and CR 120.10 max lethal
+  - path: managym/src/flow/triggers.rs
+    why: Storm cast triggers and fast-pathed triggered mana doubling
+  - path: managym/src/flow/mana.rs
+  - path: managym/src/flow/combat_actions.rs
+    why: Shadow, Fear, and Landwalk block legality
+  - path: managym/src/flow/identity.rs
+    why: Drops departed Aura host from LKI
+  - path: managym/src/flow/statics/board_features.rs
+    why: Cold-board negative check for spell keyword grants
+  - path: managym/src/agent/
+    why: Landwalk encoding, text rendering, and heuristic evasion
+  - path: managym/src/scene/
+    why: Announced Unattach projection and granted Landwalk
+  - path: academy/ui/src/lib/
+    why: Academy permanent landwalk badge
   - path: managym/cards/data/sld.json
-    why: Bonus-sheet card definitions
-  - path: managym/src/flow/
-    why: Engine rule changes backing the cards
-  - path: managym/cards/tests/cards/
-    why: Per-set card witnesses
+    why: New Marvel Secret Lair bonus-sheet definitions
+  - path: managym/cards/data/
+    why: Remaining 41 MAR cards across 35 set catalogs
   - path: managym/examples/bench_states/mar.rs
-    why: MAR board performance measurement
+    why: MAR large-board stress recipes
+  - path: managym/cards/tests/cards/
+    why: Per-set card and Oracle ruling witnesses
+hide:
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: Refreshed Scryfall snapshots for added cards
+  - path: managym/cards/src/printings/
+    why: Regenerated printing TSVs and source index

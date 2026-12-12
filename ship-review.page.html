@@ -1,0 +1,385 @@
+<header>
+  <h1>Ship Review — MSH Limited Closure (<code data-no-check>32f709</code> · PR #1064)</h1>
+  <p>
+    <strong>Outcome:</strong> Marvel Super Heroes (<code>msh</code>) Limited is closed end-to-end.
+    All 46 remaining Marvel bonus-sheet (<code>MAR</code>) cards are authored across 36 set catalogs
+    (including 4 new set files: <code>5dn</code>, <code>big</code>, <code>rex</code>, <code>sld</code>),
+    3 existing Storm cards are migrated to <code>Keyword::Storm</code>,
+    <code>coverage.py report --set msh --close msh</code> exits 0 with 334/334 Limited cards and
+    zero problems, booster collation matches 17Lands within <code>|z| &le; 1.4</code>, all 339/339
+    distinct cards in the frozen MSH trophy pool corpus are supported, and MSH drops its uncollated
+    pool fallback in <code>manabot/recipes/limited_pools.py</code>.
+  </p>
+  <p>
+    <strong>Headless verdict:</strong> <code>advance</code> — all promised MSH Limited cards,
+    Comprehensive Rules (CR) mechanics, projections, and closure gates are implemented and verified.
+    One pre-merge CI fix surfaced during ship-review: merging <code>main</code> (<code>e6dd788aa</code>)
+    introduced two <code>oracle_rulings</code> paraphrase collisions (<a href="#f1">Finding 1</a>)
+    that will fail <code>oracle_rulings_ledger</code> / <code>rulings_census.py</code> until aligned.
+    CI checks (including paired Linux <code>Engine Budget</code>) are still in progress on PR #1064.
+  </p>
+</header>
+
+<section>
+  <h2>1. What Changes for the Person</h2>
+  <p>
+    MSH Limited now opens real collated boosters, builds 100% of 17Lands trophy decks without falling
+    back to an uncollated pool, and plays all 46 MAR bonus-sheet cards (Captain America, Ephemerate,
+    Storm, Dauthi Voidwalker, Concerted Effort, Lord of Atlantis, Ravenous Tyrannosaurus, Narset's
+    Reversal, Black Panther, Fury of the Horde, Fiery Emancipation, Fight to the Death, Final Act,
+    Mechanized Production, Primal Vigor, Roaming Throne, Wolverine, and 29 composing reprints) across
+    the Rust engine, Python <code>Observation</code> / <code>Experience</code> v1, neural
+    <code>Scene</code> (the structured policy graph), text observations, and the Academy browser UI.
+  </p>
+
+  <p><strong>Try it locally:</strong></p>
+  <pre><code>uv run --no-project python scripts/cards/coverage.py report --set msh --close msh \
+  &amp;&amp; uv run --no-project python scripts/cards/validate_collation.py --table --set msh</code></pre>
+
+  <p><strong>Measured output on HEAD (<code>8fa5d12f0</code>):</strong></p>
+  <pre><code>## msh — Marvel Super Heroes
+| Scope                | List         | Total | Admitted | Indexed | Verified | Missing |
+| Standard             | msh          |   276 |      276 |     276 |      276 |       0 |
+| Limited (collation)  | msh-boosters |   334 |      334 |     334 |      334 |       0 |
+## Problems: None
+
+| set | source  | common | uncommon | rare  | mythic | rare_or_mythic | mythic_rate | basic | land  | bonus | five_color_commons |
+| msh | opened  |  8.689 |    3.973 | 1.073 |  0.266 |          1.338 |       0.198 | 0.501 | 1.323 | 0.042 |              1.000 |
+| msh | 17Lands |  8.690 |    3.976 | 1.068 |  0.266 |          1.334 |       0.199 | 0.494 | 1.324 | 0.043 |              1.000 |
+| msh | z       |   -0.2 |     -0.5 |  +0.8 |   -0.1 |           +0.8 |        -0.2 |  +1.4 |  -0.2 |  -0.7 |               +0.0 |
+
+tests/fixtures/trophy_pool_cards/msh.json: 339 distinct cards, 0 unsupported (100% playable)</code></pre>
+</section>
+
+<section>
+  <h2>2. Engine Budget &amp; Hot-Path Performance</h2>
+  <p>
+    Because this branch touches <code>managym/</code> hot paths (spell resolution, activation target
+    probing, triggered mana abilities, off-battlefield predicate matching, and blocker legality), it
+    ran three profiled optimization passes before ship-review. Paired Linux CI
+    <code>Engine Budget</code> is currently <code>IN_PROGRESS</code> on PR #1064; below are the
+    same-machine uninstrumented release measurements on <code>mini-heart</code> (Apple arm64,
+    <code>CARGO_BUILD_JOBS=2</code>, base <code>e6dd788aa</code> vs optimized engine
+    <code>55a9cad33</code>; only the 1-line Python text renderer phrasing in <code>1946662a4</code>
+    and clean main merge <code>8fa5d12f0</code> landed afterward).
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Workload (UR Lessons vs GW Allies)</th>
+        <th>Base (<code>e6dd788aa</code>)</th>
+        <th>Pre-opt (<code>249a2c4af</code>)</th>
+        <th>Post-opt (<code>55a9cad33</code>)</th>
+        <th>Net vs Base</th>
+        <th>Digests &amp; Behavior</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>bench_steps</code> (512 games, 119,452 steps)</td>
+        <td>34,567 steps/s · 31,887.2M instr · 3.46s</td>
+        <td>32,307.8M instr (+1.33%)</td>
+        <td>34,342 steps/s · 32,051.9M instr · 3.48s</td>
+        <td><strong>+0.52%</strong> instr (warm rerun: +0.55% instr, &minus;0.27% wall)</td>
+        <td>Identical digest <code>143573614047661880</code>, 0 caps</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> (seeds 1/2/3; 19,776 sims)</td>
+        <td>total 49.23s · worst 1.263s · 432,343.7M instr</td>
+        <td>437,169.9M instr (+1.11%)</td>
+        <td>total 48.91s · worst 1.188s · 433,582.8M instr</td>
+        <td><strong>+0.29%</strong> instr · <strong>&minus;0.65%</strong> total wall · <strong>&minus;5.9%</strong> worst reply</td>
+        <td>Identical trajectory digests (<code data-no-check>315857608085864485</code> / <code data-no-check>4742163620004439216</code> / <code data-no-check>17561986124750677614</code>) &amp; score BLAKE3s, 0 caps</td>
+      </tr>
+      <tr>
+        <td><code>bench_steps --layers</code> (16 games, 1,612 steps)</td>
+        <td>662.7M instr</td>
+        <td>—</td>
+        <td>669.8M instr</td>
+        <td>+7.1M (+1.08%; ~5M one-time 46-card catalog startup)</td>
+        <td>Identical digest <code>1487679319053113147</code>, 0 caps</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>What the three optimization passes removed</h3>
+  <ul>
+    <li><strong>Pass 1 (<code>483168dfb</code>, <code>BoardFeature::SpellKeywordGrant</code>):</strong> Ordinary instant/sorcery resolution previously called <code>spell_keywords</code> → <code>layer_board</code> to check Rebound. Reusing the cold-board feature bitset cut <code>run_payment_frame → spell_keywords → layer_board</code> from 22 to 0 CPU samples (overall <code>spell_keywords</code> 41 → 10, below base's 12).</li>
+    <li><strong>Pass 2 (<code>e612e5000</code>, activation probes, lazy counters, Landwalk fold):</strong> Guarding <code>unattach_division</code> on top-level <code>PaymentCost::Unattach</code> eliminated a duplicate <code>effect_target_clauses</code> walk on every non-Unattach activation; short-circuiting availability + single-pass announcement cut <code>mar-captain</code> priority search by <strong>&minus;11% / &minus;20% / &minus;27%</strong> at 4/8/16 Equipment (<code>1.196/2.364/6.535 ms → 1.062/1.897/4.784 ms</code>); replacing the 248-byte <code>Cow&lt;CardPredicate&gt;</code> wrapper in <code>off_battlefield_matcher</code> with a lazy counter closure fixed nested <code>with_counter</code> predicates; folding Landwalk into the existing attacker-static scan eliminated a second loop in <code>blocker_can_block_attacker</code>.</li>
+    <li><strong>Pass 3 (<code>55a9cad33</code>, triggered mana doubler fast-path):</strong> Added a zero-padding <code>has_additional_trigger: bool</code> flag on <code>EffectRecordsInner</code> and reused the already-borrowed <code>LayerBoard</code> in <code>additional_mana_triggers</code>. Returned <code>mana_triggers</code> samples to base (<code>10 → 25 → 12</code>) and <code>current_additional_trigger_counts</code> below base (<code>2 → 14 → 1</code>).</li>
+  </ul>
+  <p>
+    <strong>Why the residual +0.52% steps / +0.29% search instructions is acceptable:</strong> 10-second CPU profiles
+    show zero remaining branch-introduced hotspots (<code>turn_tick</code> 2,735→2,712, <code>priority_action_space</code>
+    1,799→1,790, <code>resolve_top_of_stack</code> 377→345, <code>evaluate_board</code> 174→164), search cycles
+    and wall time already beat base, and the residual splits across ~5M one-time catalog load for 46 added cards
+    plus diffused CR fields. Pre-existing global hotspots remain tracked in Work <code data-no-check>3b0cf6</code>.
+    Large-board MAR stress recipes (<code>mar-massacre</code> 111/241/744 &micro;s, <code>mar-vigor</code>
+    22/26/59 &micro;s) scale strictly with rules-required trigger waves and token counts.
+  </p>
+</section>
+
+<section>
+  <h2>3. How It Works</h2>
+  <p>
+    Select a subsystem in the map to inspect its key diff hunks, invariants, and schemas.
+    (Glossary: <strong>LKI</strong> = last-known information when an object leaves a zone, CR 608.2h;
+    <strong>SBA</strong> = state-based actions, CR 704; <strong>MAR</strong> = Marvel Super Heroes bonus sheet.)
+  </p>
+
+  <div class="lf-split">
+    <div class="lf-sticky">
+      <lf-map>
+        <lf-node key="state" title="State AST &amp; MAR Cards" delta="+46 cards · 36 sets">
+          CR-aligned variants &amp; catalogs
+        </lf-node>
+        <lf-node key="flow" title="Rules Engine (flow/)" delta="10 mechanisms">
+          Storm · Rebound · Unattach · Excess · Evasion
+        </lf-node>
+        <lf-node key="perf" title="Hot-Path Guards" delta="3 opt passes">
+          BoardFeature · Unattach guard · Mana fast-path
+        </lf-node>
+        <lf-node key="gates" title="MSH Closure &amp; Pools" delta="msh closed">
+          coverage · collation · limited_pools
+        </lf-node>
+        <lf-node key="proj" title="Consumers &amp; Academy" delta="+landwalk">
+          Observation · Encoder · Scene · UI
+        </lf-node>
+
+        <lf-lens key="arch" label="Data → Rules → Surfaces">
+          <lf-tier label="Schema &amp; Data">state</lf-tier>
+          <lf-tier label="Engine Execution">flow perf</lf-tier>
+          <lf-tier label="Outward Surfaces">gates proj</lf-tier>
+        </lf-lens>
+
+        <lf-edge from="state" to="flow"/>
+        <lf-edge from="state" to="perf"/>
+        <lf-edge from="flow" to="gates"/>
+        <lf-edge from="flow" to="proj"/>
+        <lf-edge from="perf" to="proj"/>
+      </lf-map>
+    </div>
+
+    <div>
+      <section data-panel="node:state">
+        <h3>State AST &amp; MAR Cards</h3>
+        <p>
+          Every new engine concept maps one-to-one onto a Comprehensive Rules noun rather than
+          card-specific flags. All 46 MAR cards live under their first-printing set JSON files
+          (adding <code>5dn.json</code>, <code>big.json</code>, <code>rex.json</code>, and
+          <code>sld.json</code>, with digit-leading <code>5dn</code> mounted as <code>_5dn</code>
+          in <code>a_c.rs</code>, <code>scripts/card_tests.py</code>, and <code>ledger_guard.rs</code>).
+          Existing printed Storm cards (<code>cmd.flusterstorm</code>, <code>scg.brain_freeze</code>,
+          <code>tsp.empty_the_warrens</code>) were migrated onto <code>Keyword::Storm</code>.
+        </p>
+        <table>
+          <thead>
+            <tr><th>Type / Owner</th><th>Addition</th><th>CR Rule</th><th>Cards Served</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>Keyword</code></td><td><code>Rebound</code>, <code>Storm</code>, <code>Shadow</code>, <code>Fear</code></td><td>702.88, 702.40, 702.28, 702.36</td><td>Ephemerate, Storm, Dauthi Voidwalker, Concerted Effort, legacy Storm reprints</td></tr>
+            <tr><td><code>StaticAbility</code></td><td><code>Landwalk(CardPredicate)</code></td><td>702.14</td><td>Lord of Atlantis, Concerted Effort</td></tr>
+            <tr><td><code>Modification</code> / <code>SpellOnStack</code></td><td><code>NextSpellHasStorm(CardPredicate)</code>, <code>storm: u8</code></td><td>702.40a–b</td><td>Storm, Force of Nature</td></tr>
+            <tr><td><code>PaymentCost</code> / <code>How</code></td><td><code>Unattach(CardPredicate)</code>, <code>How::Unattached</code></td><td>701.3d, 602.2b</td><td>Captain America, First Avenger</td></tr>
+            <tr><td><code>Effect</code></td><td><code>ShareAbilities</code>, <code>DealDamage.excess_to_controller</code>, <code>RemoveAllCounters</code> on players</td><td>611.2c/702.1c, 120.4a, 122.1</td><td>Concerted Effort, Ravenous Tyrannosaurus, Final Act</td></tr>
+            <tr><td><code>EffectValue</code> / <code>Condition</code></td><td><code>CountersMovedThisWay</code>, <code>MostPermanentsSharingName</code>, <code>SourceDamagedCreatureThisTurn</code></td><td>122.5, 201.2, 120.2</td><td>Black Panther, Mechanized Production, Wolverine</td></tr>
+            <tr><td><code>ReplacementEffect</code> / <code>CounterKind</code></td><td><code>GraveyardInstead.counter</code>, <code>MultiplyTokens.controlled_by</code>, <code>DamageTransform::Triple</code>, <code>CounterKind::Void</code></td><td>614.1a, 122.1</td><td>Dauthi Voidwalker, Primal Vigor, Fiery Emancipation</td></tr>
+            <tr><td><code>CardPredicate</code></td><td><code>blocking: bool</code>, <code>blocked: bool</code>, lazy <code>has_counter</code></td><td>509.1g–h, 122.1</td><td>Fight to the Death, Dauthi Voidwalker</td></tr>
+          </tbody>
+        </table>
+        <lf-diff path="managym/state/src/stack_object.rs" lines="84-94">
+          <lf-note line="91">Mirrors replicate/conspire on stack-only state: zero size impact on battlefield tables.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/state/src/predicate.rs" lines="280-294"></lf-diff>
+      </section>
+
+      <section data-panel="node:flow">
+        <h3>Rules Engine (<code>managym/src/flow/</code>)</h3>
+        <p>
+          Key rule interactions verified through directed witnesses and 4 concept-review passes:
+        </p>
+        <ul>
+          <li><strong>Storm cast latching (<code>play.rs</code> &amp; <code>triggers.rs</code>):</strong> Latches printed + granted <code>NextSpellHasStorm</code> counts onto <code>SpellOnStack.storm</code> <em>before</em> recording the cast in <code>turn.casts</code>, then enqueues one inline cast trigger per instance (CR 702.40b).</li>
+          <li><strong>Rebound (<code>proposed_event.rs</code> &amp; <code>resolution.rs</code>):</strong> Self-replacement in the standard graveyard-move pipeline so CR 616.1 ordering vs Dauthi Voidwalker decides whether the one-shot upkeep <code>MayCast</code> delayed trigger arms.</li>
+          <li><strong>Excess damage &amp; CR 120.10 (<code>damage.rs</code>):</strong> Computes lethal as the maximum across applicable permanent types before replacement/prevention, then proposes lethal and controller excess in the same batch.</li>
+          <li><strong>Aura LKI fix (<code>identity.rs</code>):</strong> Filters out permanent hosts that already left in an earlier batch so sequential host-then-Aura departure (Mechanized Production ruling <code data-no-check>0ec0c666dfc4</code>) does not create a token while simultaneous departure still sees the host.</li>
+          <li><strong>Shadow / Fear / Landwalk (<code>combat_actions.rs</code>):</strong> Enforced in single-blocker legality alongside flying; Landwalk checks the defending player's lands inside the existing attacker-static scan.</li>
+        </ul>
+        <lf-diff path="managym/src/flow/play.rs" lines="3753-3784">
+          <lf-note line="3768">Latched before record_cast so the spell does not count itself and a later grant cannot reach it.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/damage.rs" lines="118-178">
+          <lf-note line="139">CR 120.10: greatest lethal across creature/planeswalker/battle fixes excess before tripling or prevention.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/identity.rs" lines="375-388">
+          <lf-note line="380">Caught live in concept-review Pass 3: prevents Mechanized Production from copying an already-dead host.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:perf">
+        <h3>Hot-Path Guards</h3>
+        <p>
+          Each new mechanic that could touch ordinary games without MAR cards is guarded behind a
+          cold-board negative check so non-mechanic boards avoid layer rebuilds, map lookups, and
+          duplicate clause scans.
+        </p>
+        <lf-diff path="managym/src/flow/statics/board_features.rs" lines="34-52">
+          <lf-note line="37">Cold-board bit avoids rebuilding LayerBoard during spell_keywords on ordinary instants/sorceries.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/targeting.rs" lines="535-588">
+          <lf-note line="575">Guards effect_target_clauses behind PaymentCost::Unattach; short-circuits availability via .next().is_some().</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/triggers.rs" lines="2648-2696">
+          <lf-note line="2658">Skips copiable_object, TriggerSourceSnapshot, and BTreeMap lookup when no trigger doubler exists on board or in EffectRecords.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:gates">
+        <h3>MSH Closure &amp; Limited Pools</h3>
+        <p>
+          Three small flips close MSH Limited across coverage enforcement, Rust booster collation,
+          and Python training/eval pool sampling. Spider-Man (<code>SPM</code>) keeps its
+          uncollated fallback until its own closure Task.
+        </p>
+        <lf-diff path="scripts/cards/coverage.py" lines="34-42"></lf-diff>
+        <lf-diff path="managym/src/format/collation.rs" lines="534-543"></lf-diff>
+        <lf-diff path="manabot/recipes/limited_pools.py" lines="34-43"></lf-diff>
+      </section>
+
+      <section data-panel="node:proj">
+        <h3>Cross-Consumer Projections &amp; Academy</h3>
+        <p>
+          The only additive public API field is <code>landwalk: list[str]</code> on
+          <code>LegacyPermanentView</code> / <code>PermanentState</code> (omitted when empty,
+          patch-clean in <code>protocol/experience-v1.schema.json</code> and
+          <code>tests/public_api.json</code>). Bare land subtypes format as one word
+          (<code>"Islandwalk"</code>) via a single helper so <code>observation_encoder.rs</code>
+          emits <code>QualityLeaf::Text("Island")</code> instead of collapsing to the generic
+          <code>StaticAbility::Landwalk</code> variant. QA also added player-scoped text phrasing
+          for <code>NextSpellHasStorm</code> (<code>1946662a4</code>).
+        </p>
+        <lf-diff path="managym/src/agent/ability_description/static_ability.rs" lines="11-24">
+          <lf-note line="14">Shared by static_ability.rs and observation.rs so Experience v1, Academy, and policy facts agree on "Islandwalk".</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/agent/observation_encoder.rs" lines="1568-1591"></lf-diff>
+        <lf-diff path="protocol/experience-v1.schema.json" lines="1852-1863"></lf-diff>
+        <lf-diff path="academy/ui/src/lib/board/badges.ts" lines="209-216"></lf-diff>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>4. Trade-Offs, Behavior Changes &amp; Security</h2>
+  <ul>
+    <li><strong>Populate composed, not a new Effect:</strong> Sundering Growth composes existing <code>SelectCards</code> (creature tokens you control) + <code>CreateTokenCopy</code> instead of adding a wrapper <code>Effect::Populate</code>. Revisit only if a future card needs a distinct "Populate" text projection.</li>
+    <li><strong>No separate <code>RemoveAllPlayerCounters</code> or <code>ExileMultipleFromHand</code>:</strong> Final Act routes player counters through <code>Effect::RemoveAllCounters</code> via <code>resolve_affected</code>, and Fury of the Horde composes <code>PaymentCost::All</code> of two <code>ExileFromHand</code> components with distinct-card reservation (CR 118.3).</li>
+    <li><strong>Landwalk stored as <code>StaticAbility::Landwalk(CardPredicate)</code>:</strong> Handles both bare subtypes (<code>Islandwalk</code>) and modified qualities (<code>nonbasic landwalk</code>) while participating in Layer 6 grants and Concerted Effort sharing without a parallel subtype enum.</li>
+    <li><strong>Intentional behavior changes:</strong>
+      <ul>
+        <li><code>damage.rs</code> now computes excess damage against the <em>greatest</em> lethal amount across a permanent's types (CR 120.10), which can shift replays involving creature-planeswalkers or creature-battles taking excess damage.</li>
+        <li><code>heuristic/combat.rs</code> now respects <code>Shadow</code> and <code>Fear</code> when choosing blockers, which can move heuristic bot win-rate baselines on decks with those keywords.</li>
+        <li><code>manabot/recipes/limited_pools.py</code> switches MSH from <code>_UNCOLLATED</code> to collated boosters.</li>
+      </ul>
+    </li>
+    <li><strong>Security &amp; architecture review:</strong> Pure local rules/protocol/UI change — no auth, credentials, network surface, or untrusted code execution added (<code>lf security-review</code> not needed). The protocol change (<code>landwalk?: string[]</code>) is strictly additive and patch-clean; no core contract shifted (<code>lf arch-map</code> not needed unless follow-up sets extend <code>experience-v1</code> further).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>5. Outside Findings &amp; Open Choices</h2>
+  <p>
+    Deferred CI checks currently running on PR #1064: paired Linux <code>Engine Budget</code>,
+    <code>Rust Tests</code> (full <code>cargo-nextest</code> / <code>scripts/card_tests.py</code>),
+    <code>Python Unit Tests</code>, <code>Academy UI</code> (<code>vitest</code>), and
+    <code>tests/training/test_trophy_corpora.py</code> against frozen
+    <code>experiments/data/msh/pools-v1/corpus.json</code> (absent from local checkout). Visual
+    check of the Academy <code>landwalk</code> badge on a live board also remains unchecked.
+  </p>
+
+  <lf-component name="decision" id="f1" title="1. Align two oracle_rulings summaries with main (CI blocker)" recommendation="Fix here">
+    <p>
+      Syncing <code>main</code> (<code>e6dd788aa</code>) after Pass 4 introduced two
+      <code>ruling_hash</code> summary collisions that fail both <code>scripts/rulings_census.py</code>
+      and Rust <code>oracle_rulings_ledger</code> (in CI <code>Rust Tests</code>):
+    </p>
+    <ul>
+      <li><code>managym/tests/fixtures/oracle_rulings/eld.jsonl:49</code> (<code>eld.escape_to_the_wilds</code>, hash <code data-no-check>74a0ed229ccf</code>) says <code>"An exiled card that is not played stays in exile."</code> vs <code>rna.jsonl:17</code> (<code>rna.light_up_the_stage</code> on <code>main</code>): <code>"If you don't play a card exiled this way, it remains in exile."</code></li>
+      <li><code>managym/tests/fixtures/oracle_rulings/war.jsonl:30</code> (<code>war.narset_s_reversal</code>, hash <code data-no-check>ee7d61580075</code>) says <code>"The returned spell leaves the stack without resolving or being countered."</code> vs <code>fut.jsonl</code> (<code>fut.venser_shaper_savant</code> on <code>main</code>): <code>"If a spell is returned to its owner's hand, it's removed from the stack and thus will not resolve."</code></li>
+    </ul>
+    <p><strong>Cost / effect:</strong> 2-line fixture edit matching <code>main</code>'s summaries; unblocks CI immediately with zero rules risk.</p>
+    <div data-choice="q1" data-label="1. Align eld.jsonl &amp; war.jsonl ruling summaries">
+      <button data-value="a">1a. Fix here before merge (Recommended)</button>
+      <button data-value="b">1b. Leave for ci-fix during land</button>
+    </div>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="2. Refresh PR #1064 description accuracy &amp; closure checklist" recommendation="Fix here">
+    <p>
+      The PR #1064 body still mentions <code>RemoveAllPlayerCounters</code> (deleted and folded into
+      <code>RemoveAllCounters</code> in <code>538ab0315</code>), states MSH "had no booster collation"
+      (collation was already on <code>main</code>), and omits the MSH closure checklist requested by
+      <code>plan.md</code> (<code>validate_collation.py --table --set msh</code> z-score table,
+      <code>339/339</code> trophy card support, and census counts).
+    </p>
+    <p><strong>Cost / effect:</strong> PR description edit only; keeps the merge commit and reviewer summary accurate.</p>
+    <div data-choice="q2" data-label="2. Update PR #1064 body">
+      <button data-value="a">2a. Update PR body before merge (Recommended)</button>
+      <button data-value="b">2b. Drop (keep current PR body)</button>
+    </div>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="3. Minor test-comment and ruling-ledger hygiene bundle" recommendation="Drop">
+    <p>
+      Five non-functional polish items carried from review passes:
+      <code>m21.rs:730,769</code> doc-comment typos ("6/5 ... 6 and 12" on a 5/5 Siege Wurm;
+      "Three damage" → "One damage");
+      <code>c13.rs:49</code> does not explicitly assert a non-<code>+1/+1</code> counter stays
+      undoubled (already unit-tested in <code>proposed_event.rs</code>);
+      <code>csp.jsonl:5</code> (<code data-no-check>aa7095df1a75</code>) points at the generic cast
+      witness instead of the newer tax witness;
+      <code>sld.rs:528</code> witnesses damage dealt <em>to</em> Wolverine rather than self-damage
+      (already enforced by <code>object != source</code> in <code>statics.rs</code>);
+      <code>sth.jsonl:6</code> (<code data-no-check>01641773d5df</code>) summary names "Burgeoning"
+      from its reused witness.
+    </p>
+    <p><strong>Cost / effect:</strong> Dropping saves churn (all underlying rules are already unit-tested); folding into Finding 1's commit takes ~5 minutes if desired.</p>
+    <div data-choice="q3" data-label="3. Minor test &amp; ledger hygiene">
+      <button data-value="a">3a. Drop (Recommended)</button>
+      <button data-value="b">3b. Fold into Finding 1's pre-merge commit</button>
+    </div>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="4. Deferred bot/observation/edge-case improvements" recommendation="Drop">
+    <p>
+      Four low-impact gaps outside MSH Limited correctness:
+      (a) heuristic blocker choice in <code>managym/src/agent/heuristic/combat.rs</code> checks
+      Shadow and Fear but skips Landwalk (<code>Fighter</code> does not inspect defending lands);
+      (b) <code>PermanentData.damaged_permanents</code> in <code>managym/src/agent/observation.rs:2296</code>
+      filters to live permanents, so if Wolverine kills a creature, the field empties before his
+      end-step trigger fires;
+      (c) <code>Effect::ShareAbilities</code> (<code>resolution.rs:2941</code>) clones
+      <code>Protection(SourceQuality::ChosenColor)</code> verbatim instead of resolving the donor's
+      chosen color (no MSH card pairs chosen-color protection with Concerted Effort);
+      (d) <code>scene/choices.rs:2168</code> wires <code>PendingChoice::Pay</code> for
+      <code>Unattach</code> without a synthetic non-division test (Captain America always uses
+      <code>ActivationUnattach</code>).
+    </p>
+    <p><strong>Cost / effect:</strong> Zero rules errors; defer until bot play shows Islandwalk misblocks, policy training needs a departed-damage bit, or a future card exercises chosen-color sharing / non-division Unattach.</p>
+    <div data-choice="q4" data-label="4. Deferred bot/observation/edge gaps">
+      <button data-value="a">4a. Drop until triggered by play or a new card (Recommended)</button>
+      <button data-value="b">4b. Bundle into one follow-up Task</button>
+    </div>
+    <button data-lf='{"kind":"task.create","title":"MAR follow-up: heuristic landwalk, Wolverine departed-damage observation, and ShareAbilities ChosenColor"}'>File bundled follow-up Task</button>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="5. Final Act player-counter kinds (energy, experience, rad, ticket)" recommendation="Drop">
+    <p>
+      <code>m3c.final_act</code> ruling <code data-no-check>ddb5</code> is recorded as
+      <code>needs: player-counters-energy-experience-rad-ticket</code> in <code>m3c.jsonl</code>
+      because the engine currently only models <code>Poison</code> among player counters.
+    </p>
+    <p><strong>Cost / effect:</strong> Already tracked in the rulings census; will surface automatically when Energy/Experience/Rad/Ticket counters are implemented. No separate Task needed.</p>
+  </lf-component>
+</section>
