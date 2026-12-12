@@ -1,0 +1,178 @@
+   Compiling managym-engine v0.3.3 (/Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/managym/src)
+   Compiling managym v0.3.3 (/Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/managym)
+   Compiling managym-test-support v0.3.3 (/Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 05s
+────────────
+ Nextest run ID 1248c9b9-cb65-4fe7-94a9-f63c65a243ef with nextest profile: ci
+    Starting 63 tests across 4 binaries (1235 tests skipped)
+        PASS [   0.056s] ( 1/63) managym::engine_tests combat_damage_reduces_life
+        PASS [   0.155s] ( 2/63) managym::semantic_conformance_tests content_allocations_are_metamorphic
+        PASS [   0.435s] ( 3/63) managym::semantic_conformance_tests compiled_elemental_tapes_preserve_seeded_replay_and_exact_clone_isolation
+        PASS [   0.571s] ( 4/63) managym::semantic_conformance_tests coverage_cli_rejects_an_unknown_set_before_writing_a_report
+        PASS [   0.451s] ( 5/63) managym::semantic_conformance_tests coverage_cli_resolves_programs_with_battlefield_graveyard_and_stack_targets
+        PASS [   0.239s] ( 6/63) managym::semantic_conformance_tests differential_checks_sample_each_fuzz_orientation
+        PASS [   0.007s] ( 7/63) managym::semantic_conformance_tests frozen_case_inventory_covers_the_complete_manifest_and_evidence
+        FAIL [   0.314s] ( 8/63) managym::semantic_conformance_tests frozen_elemental_161
+  stdout ───
+
+    running 1 test
+    test frozen_elemental_161 ... FAILED
+
+    failures:
+
+    failures:
+        frozen_elemental_161
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.31s
+
+  stderr ───
+
+    thread 'frozen_elemental_161' (111470423) panicked at tests/semantic_conformance_tests.rs:75:5:
+    assertion `left == right` failed: elemental-161 drifted; after an intended change, run ./scripts/record-conformance
+      left: "046de78c3dc41d7aefd323878d005111c8c3acd4f18cc477be74dc18155c6446"
+     right: "dfc00ca82d9d389caabff76b88ca0ccdf69697598e3ac0f06710a02641b0f64c"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.223s] ( 9/63) managym::semantic_conformance_tests frozen_elemental_162
+  stdout ───
+
+    running 1 test
+    test frozen_elemental_162 ... FAILED
+
+    failures:
+
+    failures:
+        frozen_elemental_162
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.22s
+
+  stderr ───
+
+    thread 'frozen_elemental_162' (111470456) panicked at tests/semantic_conformance_tests.rs:75:5:
+    assertion `left == right` failed: elemental-162 drifted; after an intended change, run ./scripts/record-conformance
+      left: "a1d7a15b1ec16d14b26d3cd1d1e89146421beb4dd73020e09170d2e8a0f71852"
+     right: "5262744940fa1fb8a9838559d43eba001d147006d883b9c0d77491ecf0f48900"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.342s] (10/63) managym::semantic_conformance_tests frozen_elemental_163
+  stdout ───
+
+    running 1 test
+    test frozen_elemental_163 ... FAILED
+
+    failures:
+
+    failures:
+        frozen_elemental_163
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.34s
+
+  stderr ───
+
+    thread 'frozen_elemental_163' (111470470) panicked at tests/semantic_conformance_tests.rs:75:5:
+    assertion `left == right` failed: elemental-163 drifted; after an intended change, run ./scripts/record-conformance
+      left: "7ad1110f71576cc21987341f5bbbeeb0711b63d2b56d581ab255e02109786cb8"
+     right: "74823ad9094253a1cf9652a835c4139d92382f1112a0b7a77d49c5fe3e8dd1dc"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   2.262s] (11/63) managym::semantic_conformance_tests coverage_cli_repeats_a_set_and_preserves_the_card_row_across_scopes
+        FAIL [   0.429s] (12/63) managym::semantic_conformance_tests frozen_elemental_164
+  stdout ───
+
+    running 1 test
+    test frozen_elemental_164 ... FAILED
+
+    failures:
+
+    failures:
+        frozen_elemental_164
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.42s
+
+  stderr ───
+
+    thread 'frozen_elemental_164' (111470505) panicked at tests/semantic_conformance_tests.rs:75:5:
+    assertion `left == right` failed: elemental-164 drifted; after an intended change, run ./scripts/record-conformance
+      left: "c8e5ee57725e374cbf9ead47b4fbf380b3577621870d25d3b5c203a61baa395b"
+     right: "d1a530db7430b327a4d80a2bd440887d544c84e3fd1935b2c4e635bd7f4e4c8b"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.235s] (13/63) managym::semantic_conformance_tests frozen_elemental_world_gr_vs_ug
+        PASS [   0.348s] (14/63) managym::semantic_conformance_tests frozen_elemental_world_ug_vs_gr
+        PASS [   0.212s] (15/63) managym::semantic_conformance_tests frozen_gw_vs_ur_5ef0
+        PASS [   0.475s] (16/63) managym::semantic_conformance_tests frozen_gw_vs_ur_5eee
+        PASS [   0.153s] (17/63) managym::semantic_conformance_tests frozen_sacrifice_162
+        PASS [   0.138s] (18/63) managym::semantic_conformance_tests frozen_temur_163
+        PASS [   0.389s] (19/63) managym::semantic_conformance_tests frozen_sacrifice_163
+        PASS [   0.147s] (20/63) managym::semantic_conformance_tests frozen_ur_vs_gw_5eed
+        PASS [   0.321s] (21/63) managym::semantic_conformance_tests frozen_temur_164
+        PASS [   0.006s] (22/63) managym::semantic_conformance_tests phase_matrix_is_exactly_pinned_and_explicit
+        PASS [   0.198s] (23/63) managym::semantic_conformance_tests frozen_ur_vs_gw_5eef
+        PASS [   0.250s] (24/63) managym::semantic_conformance_tests regenerated_case_replays_through_the_public_handoff
+        PASS [   0.119s] (25/63) managym-engine agent::decision_memory::tests::decision_memory_keeps_the_stored_combat_damage_and_cleanup_indices
+        PASS [   0.235s] (26/63) managym::semantic_conformance_tests seeded_semantic_tapes_are_deterministic_and_isolated
+        PASS [   0.029s] (27/63) managym-engine agent::env::snapshot::card_history_tests::steel_hellkite_pending_snapshot_retains_combat_seat_after_source_departure
+        PASS [   0.017s] (28/63) managym-engine agent::heuristic::combat::tests::heuristic_protection_from_colorless_reads_the_blockers_colors
+        PASS [   0.017s] (29/63) managym-engine agent::heuristic::combat::tests::heuristic_protection_from_vampires_reads_effect_subtypes
+        PASS [   0.114s] (30/63) managym-engine agent::decision_memory::tests::decision_memory_records_blocking_after_the_attacker_leaves_combat
+        PASS [   0.016s] (31/63) managym-engine agent::heuristic::combat::tests::heuristic_shadow_and_fear_limit_who_can_block
+        PASS [   0.017s] (32/63) managym-engine agent::heuristic::combat::tests::heuristic_wide_combat_tests_the_last_lane_with_no_upgrade_budget
+        PASS [   0.025s] (33/63) managym-engine agent::heuristic::tests::heuristic_combat_damage_plan_uses_only_the_capped_amounts
+        PASS [   0.025s] (34/63) managym-engine agent::heuristic::tests::heuristic_deploys_a_bouncing_vehicle_before_combat_and_can_animate_it
+        PASS [   0.024s] (35/63) managym-engine agent::heuristic::tests::heuristic_priority_uses_a_trick_when_it_changes_combat
+        PASS [   0.025s] (36/63) managym-engine agent::heuristic::tests::heuristic_replans_when_a_second_combat_starts_in_the_same_turn
+        PASS [   0.024s] (37/63) managym-engine agent::observation::characteristics_tests::permanent_projects_distinct_combat_seats_after_its_counters_change
+        PASS [   0.016s] (38/63) managym-engine agent::public_facts::tests::public_facts_empty_combat_omits_blockers_and_damage
+        PASS [   0.015s] (39/63) managym-engine agent::public_facts::tests::public_facts_now_reports_the_winner_and_closes_lethal_combat
+        PASS [   0.069s] (40/63) managym-engine agent::vector_env::tests::isolated_construction_error_retains_the_attempted_opening
+        FAIL [   0.149s] (41/63) managym-engine agent::vector_env::tests::hob_declared_attacker_replay
+  stdout ───
+
+    running 1 test
+    test agent::vector_env::tests::hob_declared_attacker_replay ... FAILED
+
+    failures:
+
+    failures:
+        agent::vector_env::tests::hob_declared_attacker_replay
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1260 filtered out; finished in 0.14s
+
+  stderr ───
+    graveyard: ["Bolg of the North"]
+    after: TurnData { creature_died_this_turn: false, day_night: None, turn_number: 12, phase: Beginning, step: Upkeep, active_player_id: 1, agent_player_id: 1, last_turn_player_id: Some(0) }, [EventData { event_type: 11, source_kind: 3, source_id: 1, target_kind: 0, target_id: -1, amount: 12, controller_id: 1, from_zone: -1, to_zone: -1, source_incarnation: -1, target_incarnation: -1 }]
+
+    thread 'agent::vector_env::tests::hob_declared_attacker_replay' (111470778) panicked at src/agent/vector_env.rs:1652:49:
+    called `Option::unwrap()` on a `None` value
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.024s] (42/63) managym-engine agent::vector_env::tests::isolated_encoding_recovers_only_opted_in_capacity_errors
+        PASS [   0.069s] (43/63) managym-engine agent::vector_env::tests::isolated_failure_preserves_successful_streams_and_seed_stride
+        PASS [   0.187s] (44/63) managym-engine agent::vector_env::tests::isolated_encoding_recovers_capacity_error_on_terminal_step
+        PASS [   0.077s] (45/63) managym-engine agent::vector_env::tests::isolated_heuristic_seats_report_the_failing_chooser
+        PASS [   0.037s] (46/63) managym-engine flow::card_capture::tests::combat_counts_partners_and_committed_deaths_in_a_terminal_combat
+        PASS [   0.024s] (47/63) managym-engine flow::external_position::tests::projection_rejects_a_departed_combat_defender_instead_of_following_its_card
+        PASS [   0.024s] (48/63) managym-engine flow::mana::preview::tests::payment_preview_keeps_restrictions_and_combat_expiry
+        PASS [   0.155s] (49/63) managym-engine agent::vector_env::tests::isolated_panic_after_gameplay_recovers_only_the_attempted_frame
+        PASS [   0.006s] (50/63) managym-engine flow::mana::tests::payment_bound_counts_spend_effect_and_combat_classes
+        PASS [   0.024s] (51/63) managym-engine flow::mana::tests::manual_payment::coupled_boards::delve_with_combat_and_cast_rules_uses_the_pure_solver
+        PASS [   0.023s] (52/63) managym-engine flow::proposed_event::tests::fog_bank_prevents_only_combat_damage_at_its_own_endpoints
+        PASS [   0.024s] (53/63) managym-engine flow::state_edit::tests::quiet_move_retires_combatants_and_defenders
+        PASS [   0.024s] (54/63) managym-engine flow::step_skip_tests::passing_after_declaration_predicts_the_next_combat_step
+        PASS [   0.023s] (55/63) managym-engine flow::step_skip_tests::passing_in_the_main_phase_leads_past_skipped_combat
+        PASS [   0.006s] (56/63) managym-engine flow::turn::schedule_tests::additional_combat_and_main_follow_the_main_phase_then_resume
+        PASS [   0.006s] (57/63) managym-engine flow::turn::schedule_tests::combat_added_during_a_followed_by_main_combat_runs_before_that_main
+        PASS [   0.006s] (58/63) managym-engine flow::turn::schedule_tests::consecutive_combats_interleave_with_a_combat_and_main_pair
+        PASS [   0.005s] (59/63) managym-engine flow::turn::schedule_tests::phase_segment_clock_counts_extra_turns_and_combats
+        PASS [   0.115s] (60/63) managym-engine flow::resolution::resolution_tests::retained_batch_combat_defers_every_hit_until_all_replacements_are_chosen
+        PASS [   0.006s] (61/63) managym-engine flow::turn::schedule_tests::public_schedule_keeps_current_restriction_then_clears_it_for_unrestricted_combat
+        PASS [   0.005s] (62/63) managym-engine flow::turn::schedule_tests::public_schedule_shows_the_extra_main_after_combat
+        PASS [   0.006s] (63/63) managym-engine flow::turn::schedule_tests::stacked_followed_by_main_combats_each_get_their_main
+────────────
+     Summary [   5.095s] 63 tests run: 58 passed, 5 failed, 1235 skipped
+        FAIL [   0.314s] ( 8/63) managym::semantic_conformance_tests frozen_elemental_161
+        FAIL [   0.223s] ( 9/63) managym::semantic_conformance_tests frozen_elemental_162
+        FAIL [   0.342s] (10/63) managym::semantic_conformance_tests frozen_elemental_163
+        FAIL [   0.429s] (12/63) managym::semantic_conformance_tests frozen_elemental_164
+        FAIL [   0.149s] (41/63) managym-engine agent::vector_env::tests::hob_declared_attacker_replay
+error: test run failed

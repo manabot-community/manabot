@@ -1,0 +1,615 @@
+{
+  "changed": [
+    "managym/src/agent/vector_env.rs",
+    "managym/src/conformance/invariants.rs",
+    "managym/src/flow/combat.rs",
+    "managym/src/flow/state_edit.rs",
+    "managym/src/flow/statics.rs",
+    "managym/src/flow/tick.rs",
+    "managym/src/flow/zones.rs",
+    "managym/tests/fixtures/hob_declared_attacker.json"
+  ],
+  "gate_jobs": {
+    "managym/src/agent/vector_env.rs": [
+      "rust",
+      "python_unit",
+      "integration",
+      "academy_integration",
+      "protocol_v1",
+      "semantic_conformance",
+      "frontend",
+      "clean_machine_play",
+      "engine_budget"
+    ],
+    "managym/src/conformance/invariants.rs": [
+      "rust",
+      "python_unit",
+      "integration",
+      "academy_integration",
+      "protocol_v1",
+      "semantic_conformance",
+      "frontend",
+      "clean_machine_play",
+      "engine_budget"
+    ],
+    "managym/src/flow/combat.rs": [
+      "rust",
+      "python_unit",
+      "integration",
+      "academy_integration",
+      "protocol_v1",
+      "semantic_conformance",
+      "frontend",
+      "clean_machine_play",
+      "engine_budget"
+    ],
+    "managym/src/flow/state_edit.rs": [
+      "rust",
+      "python_unit",
+      "integration",
+      "academy_integration",
+      "protocol_v1",
+      "semantic_conformance",
+      "frontend",
+      "clean_machine_play",
+      "engine_budget"
+    ],
+    "managym/src/flow/statics.rs": [
+      "rust",
+      "python_unit",
+      "integration",
+      "academy_integration",
+      "protocol_v1",
+      "semantic_conformance",
+      "frontend",
+      "clean_machine_play",
+      "engine_budget"
+    ],
+    "managym/src/flow/tick.rs": [
+      "rust",
+      "python_unit",
+      "integration",
+      "academy_integration",
+      "protocol_v1",
+      "semantic_conformance",
+      "frontend",
+      "clean_machine_play",
+      "engine_budget"
+    ],
+    "managym/src/flow/zones.rs": [
+      "rust",
+      "python_unit",
+      "integration",
+      "academy_integration",
+      "protocol_v1",
+      "semantic_conformance",
+      "frontend",
+      "clean_machine_play",
+      "engine_budget"
+    ],
+    "managym/tests/fixtures/hob_declared_attacker.json": [
+      "rust",
+      "semantic_conformance"
+    ]
+  },
+  "cargo_build_jobs": 2,
+  "cargo_metadata": {
+    "cwd": "managym",
+    "argv": [
+      "cargo",
+      "metadata",
+      "--locked",
+      "--no-deps",
+      "--format-version",
+      "1"
+    ]
+  },
+  "build_extension": {
+    "cwd": "managym",
+    "argv": [
+      "uv",
+      "run",
+      "--no-sync",
+      "--project",
+      "..",
+      "maturin",
+      "build",
+      "--locked",
+      "--profile",
+      "dev",
+      "--compatibility",
+      "linux",
+      "--interpreter",
+      "/Users/jack/.venv/bin/python3",
+      "--manifest-path",
+      "Cargo.toml",
+      "--features",
+      "python"
+    ]
+  },
+  "rust": [
+    {
+      "commands": [
+        {
+          "cwd": "managym",
+          "argv": [
+            "cargo",
+            "nextest",
+            "run",
+            "--locked",
+            "--profile",
+            "ci",
+            "--ignore-default-filter",
+            "--cargo-profile",
+            "test",
+            "--test-threads",
+            "2",
+            "--no-tests",
+            "fail",
+            "--user-config-file",
+            "none",
+            "-p",
+            "managym",
+            "--test",
+            "conformance_tests",
+            "-E",
+            "binary(=conformance_tests)"
+          ]
+        }
+      ],
+      "features": [],
+      "required_tests": {}
+    },
+    {
+      "commands": [
+        {
+          "cwd": "managym",
+          "argv": [
+            "cargo",
+            "nextest",
+            "run",
+            "--locked",
+            "--profile",
+            "ci",
+            "--ignore-default-filter",
+            "--cargo-profile",
+            "test",
+            "--test-threads",
+            "2",
+            "--no-tests",
+            "fail",
+            "--user-config-file",
+            "none",
+            "-p",
+            "managym",
+            "--test",
+            "rules_tests",
+            "-E",
+            "binary(=rules_tests)"
+          ]
+        }
+      ],
+      "features": [],
+      "required_tests": {}
+    },
+    {
+      "commands": [
+        {
+          "cwd": "managym",
+          "argv": [
+            "cargo",
+            "nextest",
+            "run",
+            "--locked",
+            "--profile",
+            "ci",
+            "--ignore-default-filter",
+            "--cargo-profile",
+            "test",
+            "--test-threads",
+            "2",
+            "--no-tests",
+            "fail",
+            "--user-config-file",
+            "none",
+            "-p",
+            "managym-cards",
+            "--test",
+            "a_c",
+            "--test",
+            "catalog",
+            "--test",
+            "d_g",
+            "--test",
+            "fdn",
+            "--test",
+            "fin",
+            "--test",
+            "fra",
+            "--test",
+            "h_l",
+            "--test",
+            "hob",
+            "--test",
+            "m",
+            "--test",
+            "n_r",
+            "--test",
+            "observability",
+            "--test",
+            "s_z",
+            "--test",
+            "sos",
+            "--test",
+            "tdm",
+            "--test",
+            "tla",
+            "--test",
+            "tle",
+            "--test",
+            "vow",
+            "-E",
+            "binary(=a_c) | binary(=catalog) | binary(=d_g) | binary(=fdn) | binary(=fin) | binary(=fra) | binary(=h_l) | binary(=hob) | binary(=m) | binary(=n_r) | binary(=observability) | binary(=s_z) | binary(=sos) | binary(=tdm) | binary(=tla) | binary(=tle) | binary(=vow)"
+          ]
+        }
+      ],
+      "card_targets": [
+        {
+          "target": "a_c",
+          "modules": [
+            "5dn",
+            "aer",
+            "afc",
+            "afr",
+            "akh",
+            "ala",
+            "all",
+            "apc",
+            "arb",
+            "arn",
+            "atq",
+            "avr",
+            "bbd",
+            "bfz",
+            "big",
+            "blb",
+            "bng",
+            "bok",
+            "bro",
+            "c13",
+            "c14",
+            "c15",
+            "c16",
+            "c17",
+            "c18",
+            "c19",
+            "c20",
+            "c21",
+            "chk",
+            "clb",
+            "cmd",
+            "cmr",
+            "cn2",
+            "con",
+            "csp"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "catalog",
+          "modules": [
+            "data_format",
+            "definitions",
+            "scryfall"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "d_g",
+          "modules": [
+            "ddn",
+            "dft",
+            "dgm",
+            "dis",
+            "dka",
+            "dmc",
+            "dmu",
+            "dom",
+            "drk",
+            "dsk",
+            "dst",
+            "dtk",
+            "ecl",
+            "eld",
+            "emn",
+            "eoe",
+            "eve",
+            "exo",
+            "frf",
+            "fut",
+            "gpt",
+            "grn",
+            "gs1",
+            "gtc"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "fdn",
+          "modules": [
+            "fdn"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "fin",
+          "modules": [
+            "fin"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "fra",
+          "modules": [
+            "fra"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "h_l",
+          "modules": [
+            "hou",
+            "ice",
+            "iko",
+            "inv",
+            "isd",
+            "j22",
+            "j25",
+            "jmp",
+            "jou",
+            "khc",
+            "khm",
+            "kld",
+            "ktk",
+            "lci",
+            "lea",
+            "leg",
+            "lrw",
+            "ltr"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "hob",
+          "modules": [
+            "hob"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "m",
+          "modules": [
+            "m10",
+            "m11",
+            "m12",
+            "m13",
+            "m14",
+            "m15",
+            "m19",
+            "m20",
+            "m21",
+            "m3c",
+            "mbs",
+            "mh1",
+            "mh2",
+            "mh3",
+            "mid",
+            "mir",
+            "mkc",
+            "mkm",
+            "mmq",
+            "mom",
+            "mor",
+            "mrd",
+            "msh"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "n_r",
+          "modules": [
+            "ncc",
+            "nec",
+            "nem",
+            "neo",
+            "nph",
+            "ody",
+            "ogw",
+            "one",
+            "ons",
+            "ori",
+            "otc",
+            "otj",
+            "p02",
+            "pcy",
+            "pjou",
+            "plc",
+            "pls",
+            "pm13",
+            "pm15",
+            "pmor",
+            "por",
+            "prtr",
+            "psal",
+            "psnc",
+            "ptk",
+            "pwar",
+            "rav",
+            "rex",
+            "rix",
+            "rna",
+            "roe",
+            "rtr"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "observability",
+          "modules": [
+            "observability"
+          ],
+          "whole": true,
+          "required_tests": [
+            "observability::every_effect_variant_reaches_the_learning_tokens"
+          ]
+        },
+        {
+          "target": "s_z",
+          "modules": [
+            "s99",
+            "scg",
+            "shm",
+            "sld",
+            "snc",
+            "soi",
+            "sok",
+            "som",
+            "spm",
+            "sth",
+            "stx",
+            "thb",
+            "ths",
+            "tmp",
+            "tmt",
+            "trk",
+            "tsp",
+            "uds",
+            "ulg",
+            "usg",
+            "v11",
+            "vis",
+            "voc",
+            "war",
+            "who",
+            "woe",
+            "wth",
+            "wwk",
+            "xln",
+            "zen",
+            "znr"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "sos",
+          "modules": [
+            "sos"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "tdm",
+          "modules": [
+            "tdm"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "tla",
+          "modules": [
+            "tla"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "tle",
+          "modules": [
+            "tle"
+          ],
+          "whole": true,
+          "required_tests": []
+        },
+        {
+          "target": "vow",
+          "modules": [
+            "vow"
+          ],
+          "whole": true,
+          "required_tests": []
+        }
+      ]
+    },
+    {
+      "commands": [
+        {
+          "cwd": "managym",
+          "argv": [
+            "cargo",
+            "nextest",
+            "run",
+            "--locked",
+            "--profile",
+            "ci",
+            "--ignore-default-filter",
+            "--cargo-profile",
+            "test",
+            "--test-threads",
+            "2",
+            "--no-tests",
+            "fail",
+            "--user-config-file",
+            "none",
+            "-p",
+            "managym-engine",
+            "--lib",
+            "-E",
+            "test(~agent::vector_env::tests::)"
+          ]
+        }
+      ],
+      "features": [],
+      "required_tests": {
+        "managym-engine": [
+          "agent::vector_env::tests::slot_load_preserves_write_and_result_order",
+          "agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot",
+          "agent::vector_env::tests::slot_load_writer_failure_keeps_every_slot_available_for_retry",
+          "agent::vector_env::tests::staged_slot_load_rejection_keeps_every_slot_available_for_retry"
+        ]
+      }
+    }
+  ],
+  "python": {
+    "cwd": ".",
+    "argv": [
+      "/Users/jack/.venv/bin/python3",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-o",
+      "junit_family=xunit1",
+      "-q",
+      "tests/env/test_observation.py",
+      "tests/env/test_vector_snapshot_slots.py",
+      "tests/infra/test_ci_selection.py",
+      "tests/infra/test_module_hygiene.py",
+      "tests/model/test_prepare_rows.py",
+      "tests/test_public_api_contract.py",
+      "tests/verify/test_native_buffer_capacities.py"
+    ]
+  }
+}

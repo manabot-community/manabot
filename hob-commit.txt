@@ -1,0 +1,10 @@
+Remove retired combatants before resuming attack declarations
+
+Bolg's Company can sacrifice a chosen attacker to fund Dáin's attack
+tax. Clear live combat references with the permanent slot and record
+attackers only after payment completes. Retain first-strike timing for
+blockers whose attacker leaves combat.
+
+Replay the 69 recorded decisions in the packed vector path and check
+live combat membership in conformance fuzzing. Re-record checkpoints
+that previously retained departed combatants.

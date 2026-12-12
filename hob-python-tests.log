@@ -1,0 +1,764 @@
+....................................................................s... [ 22%]
+........................................................................ [ 44%]
+........................................................................ [ 67%]
+........................................................................ [ 89%]
+.................................                                        [100%]
+=============================== warnings summary ===============================
+experiments/tla_frontier.py:271
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/experiments/tla_frontier.py:271: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    OBSERVATION = ObservationConfig(
+
+manabot/infra/config.py:186: 1 warning
+tests/env/test_observation.py: 10 warnings
+tests/env/test_vector_snapshot_slots.py: 46 warnings
+tests/model/test_prepare_rows.py: 43 warnings
+tests/verify/test_native_buffer_capacities.py: 55 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/manabot/infra/config.py:186: DeprecationWarning: ObservationLimits is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    return ObservationLimits(
+
+tests/env/test_observation.py::TestObservationSpace::test_default_padding_targets_666_objects
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:239: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    limits = ObservationSpace().layout.limits
+
+tests/env/test_observation.py: 2 warnings
+tests/env/test_vector_snapshot_slots.py: 18 warnings
+tests/model/test_prepare_rows.py: 11 warnings
+tests/verify/test_native_buffer_capacities.py: 1 warning
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/manabot/env/observation.py:236: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = config or ObservationConfig()
+
+tests/env/test_observation.py: 5 warnings
+tests/env/test_vector_snapshot_slots.py: 23 warnings
+tests/model/test_prepare_rows.py: 24 warnings
+tests/verify/test_native_buffer_capacities.py: 26 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/manabot/env/observation.py:238: DeprecationWarning: ObservationLayout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    self.layout = managym.ObservationLayout(
+
+tests/env/test_observation.py::TestObservationSpace::test_encode_observation
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:34: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    return ObservationConfig(
+
+tests/env/test_observation.py::TestObservationSpace::test_encode_observation
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:45: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    return ObservationSpace(config)
+
+tests/env/test_observation.py: 11 warnings
+tests/env/test_vector_snapshot_slots.py: 2 warnings
+tests/verify/test_native_buffer_capacities.py: 71 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/fixtures/observation_rows.py:20: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    batch = encode_policy_batch(space, [obs])
+
+tests/env/test_observation.py: 11 warnings
+tests/env/test_vector_snapshot_slots.py: 2 warnings
+tests/model/test_prepare_rows.py: 7 warnings
+tests/verify/test_native_buffer_capacities.py: 71 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/manabot/env/observation.py:355: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    batch = managym.encode_observation_batch(
+
+tests/env/test_observation.py::TestObservationSpace::test_action_space_overflow_rejects_incomplete_policy_input
+tests/env/test_observation.py::TestObservationSpace::test_action_space_overflow_rejects_incomplete_policy_input
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:441: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(ObservationConfig(max_actions=count - 1))
+
+tests/env/test_observation.py::test_native_batch_freezes_live_rows_and_retains_first_legal
+tests/env/test_observation.py::test_native_batch_freezes_live_rows_and_retains_first_legal
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:459: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(ObservationConfig(max_actions=1))
+
+tests/env/test_observation.py::test_native_batch_freezes_live_rows_and_retains_first_legal
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:461: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    managym.encode_observation_batch([env], space.layout)
+
+tests/env/test_observation.py::test_native_batch_freezes_live_rows_and_retains_first_legal
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:462: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    batch = managym.encode_observation_batch([env, env], space.layout, "first-legal")
+
+tests/env/test_observation.py::test_vector_step_batch_keeps_outcomes_and_emitted_events
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:489: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_observation.py::test_vector_step_batch_keeps_outcomes_and_emitted_events
+tests/env/test_observation.py::test_vector_step_batch_keeps_outcomes_and_emitted_events
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:495: DeprecationWarning: VectorEnv.step_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    batch, rewards, terminated, truncated = packed.step_observation_batch(
+
+tests/env/test_observation.py::test_csr_fields_cover_every_logical_column_and_optional_table
+tests/env/test_observation.py::test_csr_fields_cover_every_logical_column_and_optional_table
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:521: DeprecationWarning: ObservationLimits is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    limits=managym.ObservationLimits(
+
+tests/env/test_observation.py::test_csr_fields_cover_every_logical_column_and_optional_table
+tests/env/test_observation.py::test_csr_fields_cover_every_logical_column_and_optional_table
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_observation.py:519: DeprecationWarning: ObservationLayout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    layout = managym.ObservationLayout(
+
+tests/env/test_vector_snapshot_slots.py::test_overwriting_a_sibling_matches_scalar_and_shares_immutable_history
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:55: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(
+
+tests/env/test_vector_snapshot_slots.py::test_overwriting_a_sibling_matches_scalar_and_shares_immutable_history
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:54: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(
+
+tests/env/test_vector_snapshot_slots.py::test_overwriting_a_sibling_matches_scalar_and_shares_immutable_history
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:69: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(step_buffers(2), layout=space.layout)
+
+tests/env/test_vector_snapshot_slots.py::test_overwriting_a_sibling_matches_scalar_and_shares_immutable_history
+tests/env/test_vector_snapshot_slots.py::test_overwriting_a_sibling_matches_scalar_and_shares_immutable_history
+tests/env/test_vector_snapshot_slots.py::test_overwriting_a_sibling_matches_scalar_and_shares_immutable_history
+tests/env/test_vector_snapshot_slots.py::test_overwriting_a_sibling_matches_scalar_and_shares_immutable_history
+tests/env/test_vector_snapshot_slots.py::test_overwriting_a_sibling_matches_scalar_and_shares_immutable_history
+tests/env/test_vector_snapshot_slots.py::test_four_workers_share_cold_root_history_and_recapture_shuffled_branches
+tests/env/test_vector_snapshot_slots.py::test_four_workers_share_cold_root_history_and_recapture_shuffled_branches
+tests/env/test_vector_snapshot_slots.py::test_four_workers_share_cold_root_history_and_recapture_shuffled_branches
+tests/env/test_vector_snapshot_slots.py::test_four_workers_share_cold_root_history_and_recapture_shuffled_branches
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/manabot/env/memory_store.py:624: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    prefix = Prefix(identity, tail, epoch, serving)
+
+tests/env/test_vector_snapshot_slots.py::test_recorded_slot_lifecycle
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:128: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py: 11 warnings
+tests/verify/test_native_buffer_capacities.py: 3 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/managym/recording.py:1540: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    self.native.set_observation_layout(buffers, layout, action_overflow)
+
+tests/env/test_vector_snapshot_slots.py::test_slot_admission_precedes_publication_and_seed_consumption
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:175: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_slot_admission_precedes_publication_and_seed_consumption
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:177: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(buffers, layout=space.layout)
+
+tests/env/test_vector_snapshot_slots.py::test_deferred_terminal_reports_once_and_preserves_fresh_evidence[False]
+tests/env/test_vector_snapshot_slots.py::test_deferred_terminal_reports_once_and_preserves_fresh_evidence[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:228: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_deferred_terminal_reports_once_and_preserves_fresh_evidence[False]
+tests/env/test_vector_snapshot_slots.py::test_deferred_terminal_reports_once_and_preserves_fresh_evidence[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:230: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(buffers, layout=space.layout)
+
+tests/env/test_vector_snapshot_slots.py::test_sparse_reads_beside_quarantined_slot_and_direct_replacement
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:273: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_sparse_reads_beside_quarantined_slot_and_direct_replacement
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:275: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(step_buffers(2), layout=space.layout)
+
+tests/env/test_vector_snapshot_slots.py::test_last_snapshot_capacity_error_leaves_the_batch_untouched[1]
+tests/env/test_vector_snapshot_slots.py::test_last_snapshot_capacity_error_leaves_the_batch_untouched[2]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:295: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ObservationConfig(
+
+tests/env/test_vector_snapshot_slots.py::test_last_snapshot_capacity_error_leaves_the_batch_untouched[1]
+tests/env/test_vector_snapshot_slots.py::test_last_snapshot_capacity_error_leaves_the_batch_untouched[2]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:301: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(config)
+
+tests/env/test_vector_snapshot_slots.py::test_detached_masked_capture_from_threaded_recording_vector
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:406: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_four_workers_share_cold_root_history_and_recapture_shuffled_branches
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:430: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(
+
+tests/env/test_vector_snapshot_slots.py::test_four_workers_share_cold_root_history_and_recapture_shuffled_branches
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:429: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(
+
+tests/env/test_vector_snapshot_slots.py::test_return_to_fresh_restores_the_sampled_roster_and_seed[False]
+tests/env/test_vector_snapshot_slots.py::test_return_to_fresh_restores_the_sampled_roster_and_seed[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:517: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_return_to_fresh_restores_the_sampled_roster_and_seed[False]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:518: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(step_buffers(1), layout=space.layout)
+
+tests/env/test_vector_snapshot_slots.py::test_captured_deferred_terminals_write_fresh_games_once[False]
+tests/env/test_vector_snapshot_slots.py::test_captured_deferred_terminals_write_fresh_games_once[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:552: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_branch_record_reproduces_commands_interventions_and_failed_suffix[False]
+tests/env/test_vector_snapshot_slots.py::test_branch_record_reproduces_commands_interventions_and_failed_suffix[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:621: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_vector_supports_uneven_thread_ranges
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:669: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_isolated_csr_capacity_failure_preserves_sibling_and_masked_rows
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:701: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(
+
+tests/env/test_vector_snapshot_slots.py::test_isolated_csr_capacity_failure_preserves_sibling_and_masked_rows
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:700: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(
+
+tests/env/test_vector_snapshot_slots.py::test_isolated_csr_capacity_failure_preserves_sibling_and_masked_rows
+tests/env/test_vector_snapshot_slots.py::test_isolated_csr_capacity_failure_preserves_sibling_and_masked_rows
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:713: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(step_buffers(3), space.layout)
+
+tests/env/test_vector_snapshot_slots.py::test_threaded_packed_vector_preserves_slot_order_and_payload[2]
+tests/env/test_vector_snapshot_slots.py::test_threaded_packed_vector_preserves_slot_order_and_payload[4]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:744: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_threaded_packed_vector_preserves_slot_order_and_payload[2]
+tests/env/test_vector_snapshot_slots.py::test_threaded_packed_vector_preserves_slot_order_and_payload[2]
+tests/env/test_vector_snapshot_slots.py::test_threaded_packed_vector_preserves_slot_order_and_payload[4]
+tests/env/test_vector_snapshot_slots.py::test_threaded_packed_vector_preserves_slot_order_and_payload[4]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:751: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(state, space.layout)
+
+tests/env/test_vector_snapshot_slots.py::test_threaded_packed_vector_preserves_slot_order_and_payload[2]
+tests/env/test_vector_snapshot_slots.py::test_threaded_packed_vector_preserves_slot_order_and_payload[2]
+tests/env/test_vector_snapshot_slots.py::test_threaded_packed_vector_preserves_slot_order_and_payload[4]
+tests/env/test_vector_snapshot_slots.py::test_threaded_packed_vector_preserves_slot_order_and_payload[4]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:804: DeprecationWarning: VectorEnv.step_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.step_observation_batch([0] * streams, space.layout) for vector in vectors
+
+tests/env/test_vector_snapshot_slots.py::test_threaded_outcome_buffers_reject_overlapping_slots
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:811: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_threaded_outcome_buffers_reject_overlapping_slots
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:818: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(outcomes, space.layout)
+
+tests/env/test_vector_snapshot_slots.py::test_threaded_outcome_buffers_reject_overlapping_slots
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:819: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(step_buffers(2), space.layout)
+
+tests/env/test_vector_snapshot_slots.py::test_changed_outcome_shape_rejects_step_before_a_sibling_advances
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:825: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/env/test_vector_snapshot_slots.py::test_changed_outcome_shape_rejects_step_before_a_sibling_advances
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:828: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(state, space.layout)
+
+tests/env/test_vector_snapshot_slots.py::test_snapshot_only_vector_steps_without_a_fresh_deal
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:845: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(buffers, ObservationSpace().layout)
+
+tests/env/test_vector_snapshot_slots.py::test_snapshot_only_vector_steps_without_a_fresh_deal
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/env/test_vector_snapshot_slots.py:845: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(buffers, ObservationSpace().layout)
+
+tests/model/test_prepare_rows.py::test_prepared_joins_match_admitted_rows[False-default]
+tests/model/test_prepare_rows.py::test_prepared_joins_match_admitted_rows[False-default]
+tests/model/test_prepare_rows.py::test_prepared_joins_match_admitted_rows[False-history]
+tests/model/test_prepare_rows.py::test_prepared_joins_match_admitted_rows[False-history]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:55: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(ObservationConfig(policy_history_version=int(history)))
+
+tests/model/test_prepare_rows.py::test_prepared_joins_match_admitted_rows[False-default]
+tests/model/test_prepare_rows.py::test_prepared_joins_match_admitted_rows[False-history]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:62: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    return space, encode_policy_batch(space, observations)
+
+tests/model/test_prepare_rows.py: 18 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:108: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ModelConfig(
+
+tests/model/test_prepare_rows.py: 18 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:120: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(space, config)
+
+tests/model/test_prepare_rows.py: 34 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/manabot/policy/catalog.py:91: DeprecationWarning: record_vocabulary is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    for space, name, value, kind, token in managym.record_vocabulary():
+
+tests/model/test_prepare_rows.py: 132 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/.venv/lib/python3.13/site-packages/pydantic/main.py:977: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    m = cls.__new__(cls)
+
+tests/model/test_prepare_rows.py: 18 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:181: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    (fixed_owners, stack[..., column("stack", "is_mine")] > 0), axis=1
+
+tests/model/test_prepare_rows.py::test_live_tokens_keep_flat_coordinates_on_unequal_boards
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:210: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_prepare_rows.py::test_live_tokens_keep_flat_coordinates_on_unequal_boards
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:211: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    obs = encode_policy_batch(
+
+tests/model/test_prepare_rows.py::test_live_tokens_keep_flat_coordinates_on_unequal_boards
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:220: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space, ModelConfig(hidden_dim=8, num_attention_heads=2)
+
+tests/model/test_prepare_rows.py::test_live_tokens_keep_flat_coordinates_on_unequal_boards
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:219: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    spec = ActorCritic(
+
+tests/model/test_prepare_rows.py::test_retired_preparation_layouts_are_rejected[packed_groups-padded-unknown attention layout]
+tests/model/test_prepare_rows.py::test_retired_preparation_layouts_are_rejected[packed_groups-padded-unknown attention layout]
+tests/model/test_prepare_rows.py::test_retired_preparation_layouts_are_rejected[padded-live_rows-unknown fact layout]
+tests/model/test_prepare_rows.py::test_retired_preparation_layouts_are_rejected[padded-live_rows-unknown fact layout]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:260: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+
+tests/model/test_prepare_rows.py::test_padded_numeric_features_match_dense_readings_at_each_slot
+tests/model/test_prepare_rows.py::test_padded_numeric_features_match_dense_readings_at_each_slot
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:283: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+
+tests/model/test_prepare_rows.py::test_belief_rows_extend_all_flat_object_coordinates
+tests/model/test_prepare_rows.py::test_bucketed_columns_keep_logits_and_values[belief-cpu]
+tests/model/test_prepare_rows.py::test_bucketed_columns_keep_logits_and_values[belief-mps]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:305: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_prepare_rows.py::test_belief_rows_extend_all_flat_object_coordinates
+tests/model/test_prepare_rows.py::test_bucketed_columns_keep_logits_and_values[belief-cpu]
+tests/model/test_prepare_rows.py::test_bucketed_columns_keep_logits_and_values[belief-mps]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:308: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    obs = managym.encode_observation_batch([raw, raw, raw], space.layout)
+
+tests/model/test_prepare_rows.py::test_belief_rows_extend_all_flat_object_coordinates
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:322: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ModelConfig(
+
+tests/model/test_prepare_rows.py::test_belief_rows_extend_all_flat_object_coordinates
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:328: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(space, config)
+
+tests/model/test_prepare_rows.py::test_belief_rows_extend_all_flat_object_coordinates
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:372: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    admit(obs, replace(spec, model=ModelConfig()), bucketed=False, belief=belief)
+
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[False]
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[False]
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[True]
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:378: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(ObservationConfig(policy_history_version=1))
+
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[False]
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[True]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[False]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:68: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    return encode_policy_batch(space, [obs] * rows)
+
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[False]
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:380: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ModelConfig(
+
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[False]
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:388: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    padded = ActorCritic(space, config, readings=readings)
+
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[False]
+tests/model/test_prepare_rows.py::test_bucketed_prepare_translates_only_extracted_joins[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:389: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(space, config, readings=readings)
+
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[False]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:437: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[False]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:439: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ModelConfig(
+
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[False]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:445: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(space, config)
+
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[False]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[False]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[True]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:457: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    start = header[column("effects", "member_offset")]
+
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[False]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[False]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[True]
+tests/model/test_prepare_rows.py::test_effect_routes_preserve_memberships[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:458: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    count = header[column("effects", "member_count")]
+
+tests/model/test_prepare_rows.py::test_program_integers_stay_raw_and_sequences_keep_their_boundaries
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:493: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ModelConfig(hidden_dim=8, num_attention_heads=2)
+
+tests/model/test_prepare_rows.py::test_program_integers_stay_raw_and_sequences_keep_their_boundaries
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:494: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(space, config)
+
+tests/model/test_prepare_rows.py::test_object_buckets_keep_turn_rows_aligned
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:520: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ModelConfig(
+
+tests/model/test_prepare_rows.py::test_object_buckets_keep_turn_rows_aligned
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:518: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(
+
+tests/model/test_prepare_rows.py::test_masked_mean_forward_and_gradients_survive_object_buckets[False]
+tests/model/test_prepare_rows.py::test_masked_mean_forward_and_gradients_survive_object_buckets[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:542: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ModelConfig(
+
+tests/model/test_prepare_rows.py::test_masked_mean_forward_and_gradients_survive_object_buckets[False]
+tests/model/test_prepare_rows.py::test_masked_mean_forward_and_gradients_survive_object_buckets[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:549: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    padded = ActorCritic(space, config).eval()
+
+tests/model/test_prepare_rows.py::test_masked_mean_forward_and_gradients_survive_object_buckets[False]
+tests/model/test_prepare_rows.py::test_masked_mean_forward_and_gradients_survive_object_buckets[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:550: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    bucketed = ActorCritic(space, config).eval()
+
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-True]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-True]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-True]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:599: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(ObservationConfig(policy_history_version=int(history)))
+
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-True]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:603: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    batch = managym.encode_observation_batch([branch, env, branch], space.layout)
+
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-True]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:606: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ModelConfig(
+
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-True]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:604: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    policy = ActorCritic(
+
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-True]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/.venv/lib/python3.13/site-packages/pydantic/main.py:958: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    m = cls.__new__(cls)
+
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-True]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:615: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationSpace(
+
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[False-True]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-False]
+tests/model/test_prepare_rows.py::test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition[True-True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:614: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    other = ActorCritic(
+
+tests/model/test_prepare_rows.py::test_native_preparation_respects_saved_fact_kinds[0]
+tests/model/test_prepare_rows.py::test_native_preparation_respects_saved_fact_kinds[8]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:644: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_prepare_rows.py::test_native_preparation_respects_saved_fact_kinds[0]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:648: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    else managym.encode_observation_batch([], space.layout)
+
+tests/model/test_prepare_rows.py::test_native_preparation_respects_saved_fact_kinds[0]
+tests/model/test_prepare_rows.py::test_native_preparation_respects_saved_fact_kinds[8]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:652: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+
+tests/model/test_prepare_rows.py::test_native_preparation_respects_saved_fact_kinds[0]
+tests/model/test_prepare_rows.py::test_native_preparation_respects_saved_fact_kinds[8]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:650: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    policy = ActorCritic(
+
+tests/model/test_prepare_rows.py::test_native_preparation_respects_saved_fact_kinds[8]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/scripts/bench_policy_input.py:38: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    return managym.encode_observation_batch(envs, space.layout, "first-legal")
+
+tests/model/test_prepare_rows.py::test_native_cpu_forward_shares_aligned_inputs
+tests/model/test_prepare_rows.py::test_native_cpu_forward_shares_aligned_inputs
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:675: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    policy = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2)).eval()
+
+tests/model/test_prepare_rows.py::test_cpu_transfer_aligns_external_float_arrays[False]
+tests/model/test_prepare_rows.py::test_cpu_transfer_aligns_external_float_arrays[False]
+tests/model/test_prepare_rows.py::test_cpu_transfer_aligns_external_float_arrays[True]
+tests/model/test_prepare_rows.py::test_cpu_transfer_aligns_external_float_arrays[True]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:697: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    policy = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+
+tests/model/test_prepare_rows.py::test_native_transfer_moves_each_slab_once
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:714: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_prepare_rows.py::test_native_transfer_moves_each_slab_once
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:718: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+
+tests/model/test_prepare_rows.py::test_native_transfer_moves_each_slab_once
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:716: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    policy = ActorCritic(
+
+tests/model/test_prepare_rows.py::test_native_transfer_moves_each_slab_once
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:721: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    batch = managym.encode_observation_batch([root, root], space.layout)
+
+tests/model/test_prepare_rows.py::test_native_admission_reports_unknown_full_width_effect_keys
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:746: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_prepare_rows.py::test_native_admission_reports_unknown_full_width_effect_keys
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:748: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    batch = managym.encode_observation_batch([root, root], space.layout)
+
+tests/model/test_prepare_rows.py::test_native_admission_reports_unknown_full_width_effect_keys
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:751: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+
+tests/model/test_prepare_rows.py::test_native_admission_reports_unknown_full_width_effect_keys
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:749: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    policy = ActorCritic(
+
+tests/model/test_prepare_rows.py::test_native_admission_reports_unknown_full_width_effect_keys
+  /Users/jack/.local/share/uv/python/cpython-3.13.15-macos-aarch64-none/lib/python3.13/copy.py:254: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    y = func(*args)
+
+tests/model/test_prepare_rows.py::test_bucketed_columns_add_only_empty_columns
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:778: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/model/test_prepare_rows.py::test_bucketed_columns_add_only_empty_columns
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:782: DeprecationWarning: encode_observation_batch is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    native = managym.encode_observation_batch([branch, env, branch], space.layout)
+
+tests/model/test_prepare_rows.py::test_bucketed_columns_add_only_empty_columns
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:785: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+
+tests/model/test_prepare_rows.py::test_bucketed_columns_add_only_empty_columns
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:783: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(
+
+tests/model/test_prepare_rows.py::test_torch_learners_and_dense_attention_prepare_no_columns
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:813: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ModelConfig(hidden_dim=8, num_attention_heads=2)
+
+tests/model/test_prepare_rows.py::test_torch_learners_and_dense_attention_prepare_no_columns
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:814: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(space, config)
+
+tests/model/test_prepare_rows.py::test_torch_learners_and_dense_attention_prepare_no_columns
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:820: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ModelConfig(hidden_dim=8, num_attention_heads=2, attention_on=False),
+
+tests/model/test_prepare_rows.py::test_torch_learners_and_dense_attention_prepare_no_columns
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:818: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    off = ActorCritic(
+
+tests/model/test_prepare_rows.py: 12 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:858: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ModelConfig(
+
+tests/model/test_prepare_rows.py: 12 warnings
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/model/test_prepare_rows.py:866: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    agent = ActorCritic(space, config)
+
+tests/verify/test_native_buffer_capacities.py::test_native_encoded_arrays_are_writable_and_independent
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:53: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace()
+
+tests/verify/test_native_buffer_capacities.py::test_land_growth_preserves_every_permanent[40]
+tests/verify/test_native_buffer_capacities.py::test_land_growth_preserves_every_permanent[41]
+tests/verify/test_native_buffer_capacities.py::test_land_growth_preserves_every_permanent[64]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:80: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(
+
+tests/verify/test_native_buffer_capacities.py::test_land_growth_preserves_every_permanent[40]
+tests/verify/test_native_buffer_capacities.py::test_land_growth_preserves_every_permanent[41]
+tests/verify/test_native_buffer_capacities.py::test_land_growth_preserves_every_permanent[64]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:79: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(
+
+tests/verify/test_native_buffer_capacities.py::test_land_growth_preserves_every_permanent[40]
+tests/verify/test_native_buffer_capacities.py::test_land_growth_preserves_every_permanent[41]
+tests/verify/test_native_buffer_capacities.py::test_land_growth_preserves_every_permanent[64]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:87: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(
+
+tests/verify/test_native_buffer_capacities.py::test_permanent_overflow_isolates_only_its_stream[1]
+tests/verify/test_native_buffer_capacities.py::test_permanent_overflow_isolates_only_its_stream[2]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:120: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(
+
+tests/verify/test_native_buffer_capacities.py::test_permanent_overflow_isolates_only_its_stream[1]
+tests/verify/test_native_buffer_capacities.py::test_permanent_overflow_isolates_only_its_stream[2]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:119: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(
+
+tests/verify/test_native_buffer_capacities.py::test_nondefault_axes_match_scalar_and_vector_rows[0]
+tests/verify/test_native_buffer_capacities.py::test_nondefault_axes_match_scalar_and_vector_rows[1]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:181: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ObservationConfig(
+
+tests/verify/test_native_buffer_capacities.py::test_nondefault_axes_match_scalar_and_vector_rows[0]
+tests/verify/test_native_buffer_capacities.py::test_nondefault_axes_match_scalar_and_vector_rows[1]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:190: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(config)
+
+tests/verify/test_native_buffer_capacities.py::test_nondefault_axes_match_scalar_and_vector_rows[0]
+tests/verify/test_native_buffer_capacities.py::test_nondefault_axes_match_scalar_and_vector_rows[1]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:193: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(step_buffers(1), layout=space.layout)
+
+tests/verify/test_native_buffer_capacities.py::test_historical_256_offer_capture_respects_configured_capacity[64]
+tests/verify/test_native_buffer_capacities.py::test_historical_256_offer_capture_respects_configured_capacity[255]
+tests/verify/test_native_buffer_capacities.py::test_historical_256_offer_capture_respects_configured_capacity[256]
+tests/verify/test_native_buffer_capacities.py::test_historical_256_offer_capture_respects_configured_capacity[777]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:221: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(
+
+tests/verify/test_native_buffer_capacities.py::test_historical_256_offer_capture_respects_configured_capacity[64]
+tests/verify/test_native_buffer_capacities.py::test_historical_256_offer_capture_respects_configured_capacity[255]
+tests/verify/test_native_buffer_capacities.py::test_historical_256_offer_capture_respects_configured_capacity[256]
+tests/verify/test_native_buffer_capacities.py::test_historical_256_offer_capture_respects_configured_capacity[777]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:220: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(
+
+tests/verify/test_native_buffer_capacities.py::test_affordable_x_modes_reach_scalar_and_vector_rows[64-40]
+tests/verify/test_native_buffer_capacities.py::test_affordable_x_modes_reach_scalar_and_vector_rows[777-40]
+tests/verify/test_native_buffer_capacities.py::test_affordable_x_modes_reach_scalar_and_vector_rows[777-1]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:262: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(
+
+tests/verify/test_native_buffer_capacities.py::test_affordable_x_modes_reach_scalar_and_vector_rows[64-40]
+tests/verify/test_native_buffer_capacities.py::test_affordable_x_modes_reach_scalar_and_vector_rows[777-40]
+tests/verify/test_native_buffer_capacities.py::test_affordable_x_modes_reach_scalar_and_vector_rows[777-1]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:261: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(
+
+tests/verify/test_native_buffer_capacities.py::test_affordable_x_modes_reach_scalar_and_vector_rows[64-40]
+tests/verify/test_native_buffer_capacities.py::test_affordable_x_modes_reach_scalar_and_vector_rows[777-40]
+tests/verify/test_native_buffer_capacities.py::test_affordable_x_modes_reach_scalar_and_vector_rows[777-1]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:269: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(buffers, layout=space.layout)
+
+tests/verify/test_native_buffer_capacities.py::test_event_capacity_keeps_legacy_window_and_public_history_bound[0]
+tests/verify/test_native_buffer_capacities.py::test_event_capacity_keeps_legacy_window_and_public_history_bound[1]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:315: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    config = ObservationConfig(max_events=33, policy_history_version=history)
+
+tests/verify/test_native_buffer_capacities.py::test_event_capacity_keeps_legacy_window_and_public_history_bound[0]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:320: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(config)
+
+tests/verify/test_native_buffer_capacities.py::test_event_capacity_keeps_legacy_window_and_public_history_bound[0]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:324: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(step_buffers(1), layout=space.layout)
+
+tests/verify/test_native_buffer_capacities.py::test_event_capacity_keeps_legacy_window_and_public_history_bound[1]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:318: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationSpace(config)
+
+tests/verify/test_native_buffer_capacities.py::test_focus_capacity_must_be_positive_at_configuration[0]
+tests/verify/test_native_buffer_capacities.py::test_focus_capacity_must_be_positive_at_configuration[-1]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:333: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(max_focus_objects=capacity)
+
+tests/verify/test_native_buffer_capacities.py::test_focus_capacity_preserves_complete_action[2]
+tests/verify/test_native_buffer_capacities.py::test_focus_capacity_preserves_complete_action[2]
+tests/verify/test_native_buffer_capacities.py::test_focus_capacity_preserves_complete_action[3]
+tests/verify/test_native_buffer_capacities.py::test_focus_capacity_preserves_complete_action[3]
+tests/verify/test_native_buffer_capacities.py::test_focus_capacity_preserves_complete_action[5]
+tests/verify/test_native_buffer_capacities.py::test_focus_capacity_preserves_complete_action[5]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:348: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(ObservationConfig(max_focus_objects=capacity))
+
+tests/verify/test_native_buffer_capacities.py::test_card_capacity_overflow_rejected_by_all_paths
+tests/verify/test_native_buffer_capacities.py::test_card_capacity_overflow_rejected_by_all_paths
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:361: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(ObservationConfig(max_cards_per_player=1))
+
+tests/verify/test_native_buffer_capacities.py::test_card_capacity_overflow_rejected_by_all_paths
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:365: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(step_buffers(1), layout=space.layout)
+
+tests/verify/test_native_buffer_capacities.py::test_explicit_legal_prefix_keeps_first_actions_in_scalar_and_vector_rows[2]
+tests/verify/test_native_buffer_capacities.py::test_explicit_legal_prefix_keeps_first_actions_in_scalar_and_vector_rows[64]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:378: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(max_actions=capacity, action_overflow="first-legal")
+
+tests/verify/test_native_buffer_capacities.py::test_explicit_legal_prefix_keeps_first_actions_in_scalar_and_vector_rows[2]
+tests/verify/test_native_buffer_capacities.py::test_explicit_legal_prefix_keeps_first_actions_in_scalar_and_vector_rows[64]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:377: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(
+
+tests/verify/test_native_buffer_capacities.py::test_explicit_legal_prefix_keeps_first_actions_in_scalar_and_vector_rows[2]
+tests/verify/test_native_buffer_capacities.py::test_explicit_legal_prefix_keeps_first_actions_in_scalar_and_vector_rows[64]
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:382: DeprecationWarning: VectorEnv.set_observation_layout is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    vector.set_observation_layout(
+
+tests/verify/test_native_buffer_capacities.py::test_first_64_legal_actions_preserve_membership_mapping_and_masks
+tests/verify/test_native_buffer_capacities.py::test_first_64_legal_actions_preserve_membership_mapping_and_masks
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:421: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationSpace(ObservationConfig(max_cards_per_player=128, max_actions=128)),
+
+tests/verify/test_native_buffer_capacities.py::test_first_64_legal_actions_preserve_membership_mapping_and_masks
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:425: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(
+
+tests/verify/test_native_buffer_capacities.py::test_first_64_legal_actions_preserve_membership_mapping_and_masks
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:424: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(
+
+tests/verify/test_native_buffer_capacities.py::test_captured_vector_records_native_support_before_policy_step
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:486: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    ObservationConfig(max_actions=2, action_overflow="first-legal")
+
+tests/verify/test_native_buffer_capacities.py::test_captured_vector_records_native_support_before_policy_step
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:485: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    space = ObservationSpace(
+
+tests/verify/test_native_buffer_capacities.py::test_default_and_saved_observation_configs_keep_overflow_errors
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:522: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    saved = ObservationConfig().model_dump()
+
+tests/verify/test_native_buffer_capacities.py::test_default_and_saved_observation_configs_keep_overflow_errors
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/tests/verify/test_native_buffer_capacities.py:524: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    for config in (ObservationConfig(), ObservationConfig.from_checkpoint(saved)):
+
+tests/verify/test_native_buffer_capacities.py::test_default_and_saved_observation_configs_keep_overflow_errors
+  /Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/manabot/infra/config.py:200: DeprecationWarning: deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0
+    return cls(**{"policy_input_version": 1, **payload})
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+320 passed, 1 skipped, 966 warnings in 36.87s

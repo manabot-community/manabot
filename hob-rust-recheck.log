@@ -1,0 +1,818 @@
+   Compiling managym-engine v0.3.3 (/Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/managym/src)
+   Compiling managym v0.3.3 (/Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/managym)
+   Compiling managym-test-support v0.3.3 (/Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/managym/tests/support)
+   Compiling managym-cards v0.3.3 (/Users/jack/.lf/workspaces/manabot-c912e343/43480d-fix-nativepanic-declared/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 15s
+────────────
+ Nextest run ID 0756bec3-a0b2-4a03-84a1-bbd9128c80d2 with nextest profile: ci
+    Starting 808 tests across 3 binaries (1247 tests skipped)
+        PASS [   0.029s] (  1/808) managym-cards::m m10::cr_613_5_honor_of_the_pure_reads_the_layer_five_color
+        PASS [   0.032s] (  2/808) managym-cards::m m10::cr_613_6_act_of_treason_changes_control_and_grants_haste
+        PASS [   0.025s] (  3/808) managym-cards::m m10::divination_draws_two_cards
+        PASS [   0.025s] (  4/808) managym-cards::m m10::elvish_archdruid_adds_green_for_each_elf_off_the_stack
+        PASS [   0.026s] (  5/808) managym-cards::m m10::elvish_archdruid_dying_drops_a_damaged_elf_below_lethal
+        PASS [   0.025s] (  6/808) managym-cards::m m10::foundations_spell_essence_scatter
+        PASS [   0.025s] (  7/808) managym-cards::m m10::goblin_chieftain_pumps_and_hastes_only_your_other_goblins
+        PASS [   0.025s] (  8/808) managym-cards::m m10::mold_adder_may_grow_when_an_opponent_casts_a_blue_or_black_spell
+        PASS [   0.025s] (  9/808) managym-cards::m m10::runeclaw_bear_is_a_vanilla_two_two
+        PASS [   0.024s] ( 10/808) managym-cards::m m11::ajanis_pridemate_dies_before_its_simultaneous_lifegain_trigger_resolves
+        PASS [   0.024s] ( 11/808) managym-cards::m m11::cr_113_6m_reassembling_skeleton_activates_only_from_graveyard
+        PASS [   0.025s] ( 12/808) managym-cards::m m11::ajanis_pridemate_gets_one_counter_per_life_gain_event
+        PASS [   0.025s] ( 13/808) managym-cards::m m11::cr_115_5_retarget_can_point_at_the_resolving_redirect_or_fork
+        PASS [   0.029s] ( 14/808) managym-cards::m m11::cr_115_7e_redirect_can_swap_arc_trails_distinct_targets
+        PASS [   0.025s] ( 15/808) managym-cards::m m11::diminish_changes_base_stats_without_erasing_pump
+        PASS [   0.025s] ( 16/808) managym-cards::m m11::hoarding_dragon_dying_before_its_search_leaves_the_hoard_exiled
+        PASS [   0.132s] ( 17/808) managym-cards::m m11::departure_each_hoarding_dragon_recovers_only_its_exiled_artifact
+        PASS [   0.116s] ( 18/808) managym-cards::m m11::mystifying_maze_exiles_a_planeswalkers_attacker
+        PASS [   0.025s] ( 19/808) managym-cards::m m11::preordain_scries_two_then_draws_one
+        PASS [   0.024s] ( 20/808) managym-cards::m m11::primeval_titan_attack_trigger_fetches_a_tapped_land
+        PASS [   0.024s] ( 21/808) managym-cards::m m11::primeval_titan_fetches_two_lands_tapped_on_entry
+        PASS [   0.116s] ( 22/808) managym-cards::m m11::mystifying_maze_returns_an_attacker_tapped
+        PASS [   0.024s] ( 23/808) managym-cards::m m11::primeval_titan_may_decline_its_search_without_shuffling
+        PASS [   0.024s] ( 24/808) managym-cards::m m11::primeval_titan_offers_nonbasic_lands
+        PASS [   0.025s] ( 25/808) managym-cards::m m11::pyretic_ritual_adds_three_red_as_it_resolves
+        PASS [   0.027s] ( 26/808) managym-cards::m m11::reassembling_skeleton_ability_names_its_graveyard_source_until_it_moves
+        PASS [   0.025s] ( 27/808) managym-cards::m m11::reassembling_skeleton_returns_only_its_activated_appearance_tapped
+        PASS [   0.026s] ( 28/808) managym-cards::m m11::redirect_changes_an_aura_target_but_ignores_targetless_spells
+        PASS [   0.025s] ( 29/808) managym-cards::m m11::redirect_keeps_the_announced_mode_and_an_unreplaceable_target
+        PASS [   0.026s] ( 30/808) managym-cards::m m12::angelic_destiny_does_not_return_if_it_never_enchanted_its_target
+        PASS [   0.026s] ( 31/808) managym-cards::m m12::angelic_destiny_returns_to_its_owners_hand_when_the_enchanted_creature_dies
+        PASS [   0.025s] ( 32/808) managym-cards::m m12::cr_111_3_jade_mage_saproling_has_only_created_characteristics
+        PASS [   0.025s] ( 33/808) managym-cards::m m12::cr_608_2b_sorin_s_thirst_with_illegal_target_does_not_gain_life
+        PASS [   0.025s] ( 34/808) managym-cards::m m12::cr_611_2b_master_thief_requires_control_of_its_source
+        PASS [   0.026s] ( 35/808) managym-cards::m m12::cr_707_6_clone_makes_its_own_creature_type_choice
+        PASS [   0.025s] ( 36/808) managym-cards::m m12::departure_angelic_destiny_and_enchanted_creature_die_together
+        PASS [   0.026s] ( 37/808) managym-cards::m m12::entry_choice_adaptive_automaton
+        PASS [   0.024s] ( 38/808) managym-cards::m m12::foundations_5d_rune_scarred_demon
+        PASS [   0.025s] ( 39/808) managym-cards::m m12::foundations_grant_swiftfoot_boots
+        PASS [   0.025s] ( 40/808) managym-cards::m m12::garruks_horde_casts_a_creature_for_its_full_kicked_cost
+        PASS [   0.026s] ( 41/808) managym-cards::m m12::garruks_horde_respects_flash_on_the_opponents_turn
+        PASS [   0.024s] ( 42/808) managym-cards::m m12::garruks_horde_reveals_the_top_and_casts_only_creatures_from_it
+        PASS [   0.025s] ( 43/808) managym-cards::m m12::master_thief_control_ends_when_it_leaves_and_an_attached_artifact_stays
+        PASS [   0.024s] ( 44/808) managym-cards::m m12::rusted_sentinel_enters_tapped_without_a_copy_replacement
+        PASS [   0.024s] ( 45/808) managym-cards::m m12::sundial_of_the_infinite_ends_the_turn_exiling_the_stack
+        PASS [   0.025s] ( 46/808) managym-cards::m m12::sundial_can_respond_to_upkeep_and_skips_end_step_until_next_turn
+        PASS [   0.024s] ( 47/808) managym-cards::m m12::visions_of_beyond_draws_three_when_any_graveyard_has_twenty_cards
+        PASS [   0.024s] ( 48/808) managym-cards::m m12::swiftfoot_boots_allow_only_the_current_new_wearer_to_attack
+        PASS [   0.025s] ( 49/808) managym-cards::m m12::warstorm_surge_has_the_entering_creature_deal_its_power
+        PASS [   0.025s] ( 50/808) managym-cards::m m12::warstorm_surge_targets_as_a_red_enchantment_but_deals_damage_as_a_creature
+        PASS [   0.025s] ( 51/808) managym-cards::m m12::warstorm_surge_uses_current_or_last_known_power_and_lifelink
+        PASS [   0.027s] ( 52/808) managym-cards::m m13::ajani_caller_of_the_pride_loyalty_abilities
+        PASS [   0.026s] ( 53/808) managym-cards::m m13::archaeomancer_returns_an_instant_or_sorcery_from_the_graveyard
+        PASS [   0.026s] ( 54/808) managym-cards::m m13::crusader_of_odric_counts_creatures_on_and_off_the_battlefield
+        PASS [   0.026s] ( 55/808) managym-cards::m m13::crusader_of_odric_dies_when_other_creatures_leave_it_with_lethal_damage
+        PASS [   0.027s] ( 56/808) managym-cards::m m13::krenko_makes_a_goblin_for_each_goblin_you_control
+        PASS [   0.024s] ( 57/808) managym-cards::m m13::omniscience_cast_survives_sacrificing_its_permission_source
+        PASS [   0.024s] ( 58/808) managym-cards::m m13::omniscience_gives_its_caster_the_first_free_cast_but_keeps_normal_timing
+        PASS [   0.024s] ( 59/808) managym-cards::m m13::omniscience_offers_paid_and_free_casts_with_optional_costs
+        PASS [   0.025s] ( 60/808) managym-cards::m m13::omniscience_preserves_sacrifices_and_fixes_printed_x_at_zero
+        PASS [   0.024s] ( 61/808) managym-cards::m m14::archangel_of_thune_counter_arrives_too_late_to_save_a_lethally_damaged_creature
+        PASS [   0.024s] ( 62/808) managym-cards::m m14::archangel_of_thune_grows_the_team_on_life_gain
+        PASS [   0.023s] ( 63/808) managym-cards::m m14::archangel_of_thune_triggers_once_for_a_gain_life_for_each_effect
+        PASS [   0.024s] ( 64/808) managym-cards::m m14::archangel_of_thune_triggers_once_per_lifelinking_creature
+        PASS [   0.024s] ( 65/808) managym-cards::m m14::archangel_of_thune_triggers_once_when_one_lifelinker_damages_two_blockers
+        PASS [   0.024s] ( 66/808) managym-cards::m m14::banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its_death
+        PASS [   0.298s] ( 67/808) managym-cards::m m13::krenko_doubles_a_wide_goblin_board_within_the_case_budget
+        PASS [   0.025s] ( 68/808) managym-cards::m m14::cr_610_3d_banisher_priests_return_both_cards_together
+        PASS [   0.025s] ( 69/808) managym-cards::m m14::mindsparker_burns_opponents_casting_white_or_blue_instants_and_sorceries
+        PASS [   0.024s] ( 70/808) managym-cards::m m14::mindsparker_triggers_once_for_a_white_blue_spell_and_survives_its_countering
+        PASS [   0.025s] ( 71/808) managym-cards::m m14::primeval_bounty_resolves_each_cast_trigger_independently_of_its_spell
+        PASS [   0.118s] ( 72/808) managym-cards::m m14::banisher_priest_token_returns_its_card_when_the_token_is_exiled
+        PASS [   0.031s] ( 73/808) managym-cards::m m14::rise_of_the_dark_realms_takes_every_graveyard_creature_under_the_caster
+        PASS [   0.026s] ( 74/808) managym-cards::m m14::token_producer_primeval_bounty
+        PASS [   0.026s] ( 75/808) managym-cards::m m15::meteorite_deals_two_on_entry_and_taps_for_any_color
+        PASS [   0.026s] ( 76/808) managym-cards::m m15::return_to_the_ranks_returns_x_cheap_creatures
+        PASS [   0.029s] ( 77/808) managym-cards::m m19::cr_201_2b_contract_excludes_a_nameless_demon
+        PASS [   0.025s] ( 78/808) managym-cards::m m19::entry_choice_diamond_mare
+        PASS [   0.025s] ( 79/808) managym-cards::m m19::entry_choice_each_controller_answers_in_apnap_order
+        PASS [   0.024s] ( 80/808) managym-cards::m m19::foundations_5f_exclusion_mage
+        PASS [   0.025s] ( 81/808) managym-cards::m m19::foundations_5f_herald_of_faith
+        PASS [   0.025s] ( 82/808) managym-cards::m m19::foundations_5f_kargan_dragonrider
+        PASS [   0.025s] ( 83/808) managym-cards::m m19::foundations_5f_mystic_archaeologist
+        PASS [   0.025s] ( 84/808) managym-cards::m m19::foundations_5f_skeleton_archer
+        PASS [   0.025s] ( 85/808) managym-cards::m m19::foundations_5f_vampire_neonate
+        PASS [   0.025s] ( 86/808) managym-cards::m m19::foundations_5f_viashino_pyromancer
+        PASS [   0.025s] ( 87/808) managym-cards::m m19::foundations_grant_aggressive_mammoth
+        PASS [   0.025s] ( 88/808) managym-cards::m m19::foundations_permanent_meteor_golem
+        PASS [   0.027s] ( 89/808) managym-cards::m m19::integrated_vivien_emblem_survives_combat_death_and_opponent_sees_it
+        PASS [   0.024s] ( 90/808) managym-cards::m m19::kargan_dragonrider_gaining_flying_does_not_undo_a_block
+        PASS [   0.024s] ( 91/808) managym-cards::m m19::leonin_vanguard_grows_and_gains_life_with_three_creatures
+        PASS [   0.025s] ( 92/808) managym-cards::m m19::lathliss_makes_one_token_for_each_other_dragon_in_her_entry_batch
+        PASS [   0.025s] ( 93/808) managym-cards::m m19::nexus_of_fate_never_reaches_the_graveyard
+        PASS [   0.025s] ( 94/808) managym-cards::m m19::leonin_vanguard_rechecks_the_threshold_but_keeps_a_resolved_bonus
+        PASS [   0.025s] ( 95/808) managym-cards::m m19::token_producer_heroic_reinforcements
+        PASS [   0.026s] ( 96/808) managym-cards::m m19::printed_creature_gigantosaurus
+        PASS [   0.025s] ( 97/808) managym-cards::m m19::token_producer_lathliss_dragon_queen
+        PASS [   0.026s] ( 98/808) managym-cards::m m19::vivien_selects_a_creature_from_four_and_can_destroy_a_flyer
+        PASS [   0.026s] ( 99/808) managym-cards::m m19::volley_veteran_deals_damage_equal_to_your_goblins
+        PASS [   0.027s] (100/808) managym-cards::m m20::agent_does_not_change_the_owner_of_a_stolen_token
+        PASS [   0.025s] (101/808) managym-cards::m m20::agent_of_treachery_draws_nothing_with_two_unowned_permanents
+        PASS [   0.026s] (102/808) managym-cards::m m20::agent_of_treachery_counts_a_temporary_theft_then_rechecks_on_resolution
+        PASS [   0.027s] (103/808) managym-cards::m m20::agent_steals_the_creature_or_attachment_without_stealing_or_moving_the_others
+        PASS [   0.027s] (104/808) managym-cards::m m20::agent_of_treachery_steals_and_draws_three_with_three_unowned_permanents
+        PASS [   0.025s] (105/808) managym-cards::m m20::angel_of_vitality_crosses_its_toughness_threshold_during_combat
+        PASS [   0.025s] (106/808) managym-cards::m m20::angel_of_vitality_moves_elenda_across_each_life_threshold
+        PASS [   0.025s] (107/808) managym-cards::m m20::angel_of_vitality_threshold_uses_current_life_with_a_non_twenty_start
+        PASS [   0.025s] (108/808) managym-cards::m m20::angel_of_vitality_replaces_lifelink_before_damage_commits
+        PASS [   0.026s] (109/808) managym-cards::m m20::brineborn_cutthroat_grows_only_from_spells_cast_on_an_opponents_turn
+        PASS [   0.026s] (110/808) managym-cards::m m20::brineborn_cutthroat_cannot_see_its_own_cast_and_grows_if_the_next_is_countered
+        PASS [   0.025s] (111/808) managym-cards::m m20::brought_back_returns_only_cards_put_into_the_graveyard_from_the_battlefield_this_turn
+        PASS [   0.025s] (112/808) managym-cards::m m20::brought_back_aura_can_enchant_hexproof_but_not_protection_or_a_simultaneous_arrival
+        PASS [   0.026s] (113/808) managym-cards::m m20::cavalier_of_dawn_enters_ability_may_be_put_on_the_stack_without_a_target
+        PASS [   0.026s] (114/808) managym-cards::m m20::cavalier_of_dawn_gives_a_golem_even_when_the_target_is_indestructible
+        PASS [   0.025s] (115/808) managym-cards::m m20::colossus_hammer_grows_the_creature_and_takes_its_flying_until_it_leaves
+        PASS [   0.025s] (116/808) managym-cards::m m20::cavalier_of_dawn_gives_the_destroyed_permanents_controller_a_golem_and_recurs_an_artifact
+        PASS [   0.025s] (117/808) managym-cards::m m20::cryptic_caves_draws_only_with_five_lands
+        PASS [   0.026s] (118/808) managym-cards::m m20::colossus_hammer_removes_earlier_conditional_flying_but_not_a_later_grant
+        PASS [   0.025s] (119/808) managym-cards::m m20::devout_decree_does_not_scry_when_its_target_is_gone
+        PASS [   0.025s] (120/808) managym-cards::m m20::drakuseth_keeps_attacking_after_its_attack_trigger_removes_the_planeswalker
+        PASS [   0.025s] (121/808) managym-cards::m m20::foundations_5e_devout_decree
+        PASS [   0.026s] (122/808) managym-cards::m m20::drakuseth_target_relation_keeps_its_secondary_targets_distinct
+        PASS [   0.026s] (123/808) managym-cards::m m20::foundations_5f_goblin_smuggler
+        PASS [   0.025s] (124/808) managym-cards::m m20::foundations_5f_twinblade_paladin
+        PASS [   0.025s] (125/808) managym-cards::m m20::foundations_grant_empyrean_eagle
+        PASS [   0.025s] (126/808) managym-cards::m m20::gnarlback_rhino_draws_when_you_cast_a_spell_targeting_it
+        PASS [   0.024s] (127/808) managym-cards::m m20::lotus_field_makes_three_of_one_color
+        PASS [   0.025s] (128/808) managym-cards::m m20::gnarlback_rhino_triggers_once_even_when_a_spell_targets_it_twice
+        PASS [   0.025s] (129/808) managym-cards::m m20::lotus_field_sacrifices_two_lands_or_everything_it_has
+        PASS [   0.026s] (130/808) managym-cards::m m20::pridemate_paladin_and_angel_apply_once_to_a_life_gain_amount
+        PASS [   0.026s] (131/808) managym-cards::m m20::risen_reef_puts_a_land_onto_the_battlefield_or_into_hand
+        PASS [   0.028s] (132/808) managym-cards::m m20::pridemate_paladin_and_angel_count_lifelink_by_damage_source
+        PASS [   0.025s] (133/808) managym-cards::m m20::risen_reef_with_an_empty_library_does_nothing
+        PASS [   0.026s] (134/808) managym-cards::m m20::risen_reef_triggers_for_each_elemental_that_enters
+        PASS [   0.024s] (135/808) managym-cards::m m20::token_producer_rapacious_dragon
+        PASS [   0.026s] (136/808) managym-cards::m m20::spectral_sailor_draw_ability_survives_the_sources_destruction
+        PASS [   0.026s] (137/808) managym-cards::m m20::twinblade_paladin_gaining_double_strike_between_damage_steps_hits_only_once
+        PASS [   0.026s] (138/808) managym-cards::m m20::twinblade_paladin_dies_before_its_simultaneous_life_gain_trigger_resolves
+        PASS [   0.026s] (139/808) managym-cards::m m20::two_angels_of_vitality_replace_lifelink_without_a_choice
+        PASS [   0.027s] (140/808) managym-cards::m m20::twinblade_paladin_losing_double_strike_misses_the_regular_damage_step
+        PASS [   0.025s] (141/808) managym-cards::m m20::veil_of_summer_does_nothing_if_countered
+        PASS [   0.025s] (142/808) managym-cards::m m20::veil_of_summer_draws_only_after_an_opponents_blue_or_black_spell
+        PASS [   0.025s] (143/808) managym-cards::m m20::veil_of_summer_gives_you_and_your_permanents_hexproof_from_blue_and_black
+        PASS [   0.029s] (144/808) managym-cards::m m20::veil_of_summer_keeps_later_spells_from_being_countered
+        PASS [   0.026s] (145/808) managym-cards::m m20::veil_of_summer_stops_black_targets_on_you_and_your_creatures
+        PASS [   0.025s] (146/808) managym-cards::m m21::fiery_emancipation_and_prevention_apply_in_the_chosen_order
+        PASS [   0.025s] (147/808) managym-cards::m m21::fiery_emancipation_divides_damage_before_tripling
+        PASS [   0.024s] (148/808) managym-cards::m m21::fiery_emancipation_leaves_opposing_damage_alone
+        PASS [   0.025s] (149/808) managym-cards::m m21::fiery_emancipation_triples_after_trample_damage_is_assigned
+        PASS [   0.024s] (150/808) managym-cards::m m21::fiery_emancipation_triples_damage_from_sources_you_control
+        PASS [   0.026s] (151/808) managym-cards::m m21::foundations_permanent_shipwreck_dowser
+        PASS [   0.024s] (152/808) managym-cards::m m21::garruks_uprising_checks_power_on_entry_and_on_resolution
+        PASS [   0.025s] (153/808) managym-cards::m m21::garruks_uprising_draws_once_using_any_qualifying_creature_at_resolution
+        PASS [   0.025s] (154/808) managym-cards::m m21::garruks_uprising_sees_entry_power_after_statics_counters_and_copying
+        PASS [   0.025s] (155/808) managym-cards::m m21::heartfire_immolator_deals_its_sacrificed_appearances_pumped_power
+        PASS [   0.029s] (156/808) managym-cards::m m21::heartfire_immolator_deals_its_power_at_sacrifice_after_returning
+        PASS [   0.025s] (157/808) managym-cards::m m21::light_of_promise_puts_counters_on_the_creature_when_its_controller_gains_life
+        PASS [   0.024s] (158/808) managym-cards::m m21::mangara_draws_for_each_opponents_second_spell_only
+        PASS [   0.028s] (159/808) managym-cards::m m21::mangara_draws_nothing_when_an_attacker_is_removed_from_combat
+        PASS [   0.028s] (160/808) managym-cards::m m21::mangara_draws_once_for_two_attackers_at_you_and_your_planeswalkers
+        PASS [   0.026s] (161/808) managym-cards::m m21::mangara_resolves_and_passes_priority_before_the_triggering_spell
+        PASS [   0.026s] (162/808) managym-cards::m m21::mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack
+        PASS [   0.025s] (163/808) managym-cards::m m21::mazemind_tome_exiles_itself_once_its_fourth_page_counter_is_paid
+        PASS [   0.024s] (164/808) managym-cards::m m21::mazemind_tome_state_trigger_is_not_held_by_another_trigger_of_the_tome
+        PASS [   0.025s] (165/808) managym-cards::m m21::primal_might_fights_for_zero_but_never_fights_if_either_target_leaves
+        PASS [   0.024s] (166/808) managym-cards::m m21::primal_might_pumps_and_optionally_fights
+        PASS [   0.026s] (167/808) managym-cards::m m21::sublime_epiphany_binds_each_target_to_its_chosen_mode
+        PASS [   0.027s] (168/808) managym-cards::m m21::sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn
+        PASS [   0.025s] (169/808) managym-cards::m m21::sublime_epiphany_counters_a_spell_and_an_ability_then_draws_for_its_target
+        PASS [   0.025s] (170/808) managym-cards::m m21::sublime_epiphany_modes_are_unique_and_resolve_in_printed_order
+        PASS [   0.025s] (171/808) managym-cards::m m21::wildwood_scourge_enters_with_x_and_grows_only_for_other_non_hydras
+        PASS [   0.025s] (172/808) managym-cards::m m3c::cr_111_11_disa_creates_a_token_with_tarmogoyf_oracle_characteristics
+        PASS [   0.118s] (173/808) managym-cards::m m21::sublime_epiphany_copies_only_copiable_values_and_runs_entry
+        PASS [   0.026s] (174/808) managym-cards::m m3c::cr_122_1_final_act_exiles_graveyards_and_strips_opponent_counters_only
+        PASS [   0.025s] (175/808) managym-cards::m m3c::disa_returns_each_discarded_lhurgoyf
+        PASS [   0.025s] (176/808) managym-cards::m m3c::disa_returns_your_lhurgoyf_card_from_a_graveyard_move_except_from_the_battlefield
+        PASS [   0.025s] (177/808) managym-cards::m m3c::final_act_performs_chosen_modes_in_written_order
+        PASS [   0.024s] (178/808) managym-cards::m m3c::talon_gates_of_madara_does_nothing_when_it_left_the_hand
+        PASS [   0.025s] (179/808) managym-cards::m m3c::talon_gates_of_madara_enters_from_hand_revealed_and_phases_a_creature_out
+        PASS [   0.025s] (180/808) managym-cards::m mbs::black_sun_s_zenith_shrinks_every_creature_and_shuffles_itself_away
+        PASS [   0.026s] (181/808) managym-cards::m mbs::contested_war_zone_changes_hands_on_combat_damage
+        PASS [   0.025s] (182/808) managym-cards::m mbs::contested_war_zone_pumps_all_attackers
+        PASS [   0.025s] (183/808) managym-cards::m mbs::countered_black_sun_s_zenith_goes_to_the_graveyard_without_shrinking_creatures
+        PASS [   0.024s] (184/808) managym-cards::m mbs::countered_green_suns_zenith_goes_to_the_graveyard
+        PASS [   0.025s] (185/808) managym-cards::m mbs::green_suns_zenith_searches_up_to_x_and_shuffles_itself_in
+        PASS [   0.024s] (186/808) managym-cards::m mbs::inkmoth_nexus::gained_infect_applies_to_noncombat_damage
+        PASS [   0.025s] (187/808) managym-cards::m mbs::inkmoth_nexus::infect_damage_to_a_blocker_is_counters
+        PASS [   0.025s] (188/808) managym-cards::m mbs::inkmoth_nexus::infect_damage_to_a_planeswalker_removes_loyalty
+        PASS [   0.025s] (189/808) managym-cards::m mbs::inkmoth_nexus::infect_lost_after_attacking_deals_ordinary_damage
+        PASS [   0.025s] (190/808) managym-cards::m mbs::inkmoth_nexus::prevented_infect_damage_gives_no_poison
+        PASS [   0.026s] (191/808) managym-cards::m mbs::inkmoth_nexus::unblocked_infect_gives_poison_and_no_life_loss
+        PASS [   0.024s] (192/808) managym-cards::m mbs::inkmoth_nexus_summoning_sickness_binds_only_while_it_is_a_creature
+        PASS [   0.025s] (193/808) managym-cards::m mbs::massacre_wurm_drains_the_controller_of_each_opposing_creature_that_dies
+        PASS [   0.025s] (194/808) managym-cards::m mbs::massacre_wurm_sees_simultaneous_deaths_but_not_before_a_lethal_loss_ends_the_game
+        PASS [   0.025s] (195/808) managym-cards::m mbs::massacre_wurm_shrinks_only_creatures_present_when_its_trigger_resolves
+        PASS [   0.025s] (196/808) managym-cards::m mbs::slagstorm_mode_damages_each_creature_or_each_player_in_one_batch
+        PASS [   0.026s] (197/808) managym-cards::m mh1::countered_ephemerate_goes_to_the_graveyard_without_rebounding
+        PASS [   0.026s] (198/808) managym-cards::m mh1::ephemerate_cast_from_exile_does_not_rebound
+        PASS [   0.117s] (199/808) managym-cards::m mh1::ephemerate_rebounds_once_then_goes_to_the_graveyard
+        PASS [   0.117s] (200/808) managym-cards::m mh1::ephemerate_rebound_decline_leaves_it_exiled
+        PASS [   0.026s] (201/808) managym-cards::m mh1::ephemerate_with_its_target_removed_fizzles_without_rebounding
+        PASS [   0.025s] (202/808) managym-cards::m mh1::fists_of_flame_counts_draws_not_other_moves_and_locks_in_the_bonus
+        PASS [   0.025s] (203/808) managym-cards::m mh1::fists_of_flame_counts_every_card_drawn_this_turn
+        PASS [   0.025s] (204/808) managym-cards::m mh1::force_of_negation_exiles_a_blue_card_and_the_countered_spell
+        PASS [   0.118s] (205/808) managym-cards::m mh1::ephemerate_with_competing_dauthi_replacement_follows_the_chosen_one
+        PASS [   0.025s] (206/808) managym-cards::m mh1::force_of_negation_offers_its_alternative_only_outside_your_turn
+        PASS [   0.025s] (207/808) managym-cards::m mh1::force_of_vigor_pitches_a_green_card_on_the_opponents_turn
+        PASS [   0.025s] (208/808) managym-cards::m mh1::foundations_5f_goblin_oriflamme
+        PASS [   0.025s] (209/808) managym-cards::m mh1::foundations_5f_ravenous_giant
+        PASS [   0.024s] (210/808) managym-cards::m mh1::foundations_permanent_good_fortune_unicorn
+        PASS [   0.025s] (211/808) managym-cards::m mh1::goatnap_checks_for_a_goat_only_as_it_resolves
+        PASS [   0.024s] (212/808) managym-cards::m mh1::goatnap_may_target_your_own_untapped_creature
+        PASS [   0.025s] (213/808) managym-cards::m mh1::goatnap_steals_untaps_and_pumps_only_a_goat
+        PASS [   0.024s] (214/808) managym-cards::m mh1::graveshifter_may_decline_the_return_it_targeted
+        PASS [   0.026s] (215/808) managym-cards::m mh1::graveshifter_returns_a_creature_card_or_nothing
+        PASS [   0.025s] (216/808) managym-cards::m mh1::prismatic_vista_fetches_an_untapped_basic_for_a_life
+        PASS [   0.116s] (217/808) managym-cards::m mh1::granted_rebound_depends_on_the_source_still_functioning_at_resolution
+        PASS [   0.025s] (218/808) managym-cards::m mh1::ranger_captain_sacrifice_lets_opponents_respond_before_the_lock_applies
+        PASS [   0.025s] (219/808) managym-cards::m mh1::ranger_captain_tutors_a_cheap_creature_and_sacrifice_locks_noncreature_spells
+        PASS [   0.025s] (220/808) managym-cards::m mh1::sisay_counts_distinct_colors_of_other_legendary_permanents
+        PASS [   0.025s] (221/808) managym-cards::m mh1::sisay_treats_x_in_a_library_cards_mana_cost_as_zero
+        PASS [   0.025s] (222/808) managym-cards::m mh1::sisay_uses_last_known_power_when_it_leaves_in_response
+        PASS [   0.116s] (223/808) managym-cards::m mh1::rebound_granted_to_the_spell_by_spent_mana_or_a_continuous_effect
+        PASS [   0.025s] (224/808) managym-cards::m mh1::springbloom_druid_optional_land_sacrifice_fetches_two_tapped_basics
+        PASS [   0.025s] (225/808) managym-cards::m mh1::sunbaked_canyon_pays_life_for_red_or_white_and_cycles_itself
+        PASS [   0.025s] (226/808) managym-cards::m mh1::sword_of_sinew_and_steel_destroys_a_planeswalker_and_an_artifact_on_connect
+        PASS [   0.025s] (227/808) managym-cards::m mh1::sword_of_sinew_and_steel_protection_only_stops_targeting_by_its_colors
+        PASS [   0.024s] (228/808) managym-cards::m mh1::urza_five_exiles_the_top_card_and_plays_it_free
+        PASS [   0.025s] (229/808) managym-cards::m mh1::urza_five_grant_keeps_timing_and_leaves_an_unplayed_card_in_exile
+        PASS [   0.024s] (230/808) managym-cards::m mh1::urza_makes_a_construct_and_taps_artifacts_for_blue
+        PASS [   0.028s] (231/808) managym-cards::m mh1::urza_taps_a_summoning_sick_artifact_creature_for_blue
+        PASS [   0.025s] (232/808) managym-cards::m mh1::winds_of_abandon_overload_trades_each_creature_for_a_land
+        PASS [   0.025s] (233/808) managym-cards::m mh1::winds_of_abandon_overload_with_no_creatures_searches_nothing
+        PASS [   0.025s] (234/808) managym-cards::m mh1::yawgmoth_activates_with_zero_targets_and_still_draws
+        PASS [   0.025s] (235/808) managym-cards::m mh1::yawgmoth_cannot_be_targeted_by_a_human
+        PASS [   0.025s] (236/808) managym-cards::m mh1::yawgmoth_can_be_targeted_by_a_player_spell
+        PASS [   0.025s] (237/808) managym-cards::m mh1::yawgmoth_draws_nothing_when_its_sole_target_becomes_illegal
+        PASS [   0.025s] (238/808) managym-cards::m mh1::yawgmoth_sacrifices_for_counters_and_proliferates_chosen_objects
+        PASS [   0.025s] (239/808) managym-cards::m mh2::a_dashed_ragavan_is_still_cast_as_a_spell_and_can_be_countered
+        PASS [   0.117s] (240/808) managym-cards::m mh2::a_copy_of_a_dashed_ragavan_is_not_dashed
+        PASS [   0.116s] (241/808) managym-cards::m mh2::an_exiled_land_cannot_be_played
+        PASS [   0.026s] (242/808) managym-cards::m mh2::carth_modifiers_stack_and_the_combined_payment_is_replaced_once
+        PASS [   0.025s] (243/808) managym-cards::m mh2::cr_509_1b_shadow_and_flying_need_a_blocker_with_both
+        PASS [   0.024s] (244/808) managym-cards::m mh2::cr_606_5_carth_changes_positive_and_negative_loyalty_costs
+        PASS [   0.025s] (245/808) managym-cards::m mh2::cr_606_5_combined_loyalty_cost_sets_offers_and_trigger_thresholds
+        PASS [   0.028s] (246/808) managym-cards::m mh2::cr_606_5_locked_loyalty_cost_survives_carth_changing_control_or_leaving
+        PASS [   0.025s] (247/808) managym-cards::m mh2::cr_702_28b_shadow_creatures_block_and_are_blocked_only_by_shadow
+        PASS [   0.024s] (248/808) managym-cards::m mh2::cr_702_36b_fear_is_blocked_only_by_black_or_artifact_creatures
+        PASS [   0.114s] (249/808) managym-cards::m mh2::dashed_ragavan_attacks_immediately_and_steals_the_top_card
+        PASS [   0.113s] (250/808) managym-cards::m mh2::dashed_ragavan_returns_to_hand_at_the_end_step
+        PASS [   0.115s] (251/808) managym-cards::m mh2::dashed_ragavan_that_lost_all_abilities_still_returns
+        PASS [   0.115s] (252/808) managym-cards::m mh2::dashed_ragavan_that_died_stays_in_the_graveyard
+        PASS [   0.025s] (253/808) managym-cards::m mh2::dauthi_voidwalker_exiles_cards_an_opponent_discards
+        PASS [   0.025s] (254/808) managym-cards::m mh2::dauthi_voidwalker_exiles_an_opponents_resolving_spell
+        PASS [   0.025s] (255/808) managym-cards::m mh2::dauthi_voidwalker_in_hand_does_not_exile_opponent_cards
+        PASS [   0.025s] (256/808) managym-cards::m mh2::dauthi_voidwalker_exiles_opponent_cards_with_void_counters_and_plays_one_free
+        PASS [   0.025s] (257/808) managym-cards::m mh2::dauthi_voidwalker_leaves_dying_tokens_to_cease_in_the_graveyard
+        PASS [   0.025s] (258/808) managym-cards::m mh2::dauthi_voidwalker_play_permission_keeps_sorcery_timing
+        PASS [   0.025s] (259/808) managym-cards::m mh2::foundations_5d_vile_entomber
+        PASS [   0.025s] (260/808) managym-cards::m mh2::dauthi_voidwalker_play_permission_keeps_timing_and_additional_costs
+        PASS [   0.025s] (261/808) managym-cards::m mh2::modular_counters_may_be_left_behind
+        PASS [   0.026s] (262/808) managym-cards::m mh2::modular_moves_each_deaths_counters_to_an_animated_nexus
+        PASS [   0.025s] (263/808) managym-cards::m mh2::modular_with_no_artifact_creature_does_nothing
+        PASS [   0.025s] (264/808) managym-cards::m mh2::normally_cast_ragavan_is_summoning_sick_and_stays
+        PASS [   0.024s] (265/808) managym-cards::m mh2::power_depot_is_only_ever_a_land_play
+        PASS [   0.024s] (266/808) managym-cards::m mh2::power_depot_killed_by_minus_counters_passes_on_its_plus_counters
+        PASS [   0.024s] (267/808) managym-cards::m mh2::prismatic_ending_exiles_a_permanent_up_to_the_colors_spent
+        PASS [   0.024s] (268/808) managym-cards::m mh2::power_depot_restricts_mana_and_moves_its_counters_as_a_land
+        PASS [   0.119s] (269/808) managym-cards::m mh2::the_exiled_card_can_be_cast_with_its_mana_cost
+        PASS [   0.119s] (270/808) managym-cards::m mh2::ragavan_creates_a_treasure_when_the_library_is_empty
+        PASS [   0.027s] (271/808) managym-cards::m mh2::tireless_provisioner_makes_the_chosen_token_on_landfall
+        PASS [   0.026s] (272/808) managym-cards::m mh3::consign_to_memory_counters_another_consigns_replicate_trigger
+        PASS [   0.025s] (273/808) managym-cards::m mh3::consign_to_memory_rechecks_the_chosen_replicate_payment
+        PASS [   0.025s] (274/808) managym-cards::m mh3::consign_to_memory_replicate_copy_retargets_a_triggered_ability
+        PASS [   0.123s] (275/808) managym-cards::m mh2::the_exiled_card_cannot_be_cast_next_turn
+        PASS [   0.026s] (276/808) managym-cards::m mh3::consign_to_memory_targets_triggered_abilities_and_colorless_spells
+        PASS [   0.025s] (277/808) managym-cards::m mh3::countering_a_replicated_spell_or_its_copy_leaves_the_other_on_the_stack
+        PASS [   0.025s] (278/808) managym-cards::m mh3::flare_of_fortitude_lock_changes_lifelink_results_without_preventing_damage
+        PASS [   0.026s] (279/808) managym-cards::m mh3::flare_of_fortitude_lock_forbids_paying_life
+        PASS [   0.031s] (280/808) managym-cards::m mh3::flare_of_fortitude_lock_ignores_set_life_total
+        PASS [   0.025s] (281/808) managym-cards::m mh3::flare_of_fortitude_lock_still_triggers_damage_to_you_abilities
+        PASS [   0.025s] (282/808) managym-cards::m mh3::flare_of_fortitude_locks_your_life_total
+        PASS [   0.024s] (283/808) managym-cards::m mh3::harbinger_of_the_seas_keeps_making_islands_after_losing_its_abilities
+        PASS [   0.024s] (284/808) managym-cards::m mh3::harbinger_of_the_seas_keeps_the_name_and_supertype_of_the_lands_it_changes
+        PASS [   0.025s] (285/808) managym-cards::m mh3::harbinger_of_the_seas_makes_nonbasic_lands_islands
+        PASS [   0.025s] (286/808) managym-cards::m mh3::necrodominance_exiled_creatures_do_not_die
+        PASS [   0.025s] (287/808) managym-cards::m mh3::necrodominance_exiles_what_its_controller_owns_instead_of_the_graveyard
+        PASS [   0.027s] (288/808) managym-cards::m mh3::necrodominance_life_payment_respects_locked_and_large_life_totals
+        PASS [   0.024s] (289/808) managym-cards::m mh3::necrodominance_pays_any_amount_of_life_to_draw_that_many
+        PASS [   0.114s] (290/808) managym-cards::m mh3::necrodominance_projects_paid_life_during_draw_replacement
+        PASS [   0.113s] (291/808) managym-cards::m mh3::necrodominance_sets_maximum_hand_size_five_in_timestamp_order
+        PASS [   0.025s] (292/808) managym-cards::m mh3::necrodominance_skips_its_controllers_draw_step_while_on_the_battlefield
+        PASS [   0.024s] (293/808) managym-cards::m mid::adeline_attack_trigger_makes_an_attacking_human_and_power_counts_creatures
+        PASS [   0.025s] (294/808) managym-cards::m mid::adeline_token_may_attack_a_planeswalker_while_adeline_attacks_the_player
+        PASS [   0.024s] (295/808) managym-cards::m mid::adeline_token_picks_its_own_attack_target_apart_from_the_attacker
+        PASS [   0.024s] (296/808) managym-cards::m mid::bloodtithe_collector_makes_each_opponent_discard_after_a_loss
+        PASS [   0.024s] (297/808) managym-cards::m mid::bramble_armor_attaches_as_it_enters
+        PASS [   0.028s] (298/808) managym-cards::m mid::cathar_commando_sacrifices_itself_to_destroy_an_artifact_and_has_flash
+        PASS [   0.023s] (299/808) managym-cards::m mid::consider_surveils_one_then_draws
+        PASS [   0.024s] (300/808) managym-cards::m mid::cr_608_2i_search_party_captain_counts_attacker_that_lost_creature_type
+        PASS [   0.024s] (301/808) managym-cards::m mid::cr_723_3c_croaking_counterpart_prepares_the_original_jump
+        PASS [   0.024s] (302/808) managym-cards::m mid::join_the_dance_makes_two_humans_and_flashes_back_for_two_more
+        PASS [   0.028s] (303/808) managym-cards::m mid::eaten_alive_takes_a_sacrificed_creature_or_three_and_a_black_more
+        PASS [   0.025s] (304/808) managym-cards::m mid::slow_lands_count_only_preexisting_lands_you_control
+        PASS [   0.025s] (305/808) managym-cards::m mid::slow_lands_do_not_count_their_simultaneous_entrants
+        PASS [   0.026s] (306/808) managym-cards::m mid::stromkirk_bloodthief_counts_only_after_an_opponent_lost_life
+        PASS [   0.024s] (307/808) managym-cards::m mid::unnatural_growth_doubles_your_creatures_at_the_beginning_of_combat
+        PASS [   0.025s] (308/808) managym-cards::m mid::unnatural_growth_two_copies_double_independently
+        PASS [   0.024s] (309/808) managym-cards::m mir::cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus
+        PASS [   0.025s] (310/808) managym-cards::m mir::cr_704_4_maro_reads_its_controllers_hand_in_each_zone
+        PASS [   0.026s] (311/808) managym-cards::m mir::foundations_5d_pacifism
+        PASS [   0.026s] (312/808) managym-cards::m mir::maro_survives_an_empty_hand_during_balins_resolution
+        PASS [   0.025s] (313/808) managym-cards::m mir::quirion_elves_taps_for_green_or_its_chosen_color
+        PASS [   0.025s] (314/808) managym-cards::m mkc::a_countered_spell_still_counts_toward_the_second_spell_trigger
+        PASS [   0.026s] (315/808) managym-cards::m mkc::a_second_attack_with_two_creatures_in_one_turn_triggers_again
+        PASS [   0.024s] (316/808) managym-cards::m mkc::an_opponents_second_draw_and_second_spell_each_turn_draw_a_card
+        PASS [   0.025s] (317/808) managym-cards::m mkc::an_opponents_extra_turn_is_skipped_when_it_would_begin
+        PASS [   0.025s] (318/808) managym-cards::m mkc::its_controllers_own_extra_turn_is_not_skipped
+        PASS [   0.025s] (319/808) managym-cards::m mkc::removing_trouble_in_pairs_first_lets_the_extra_turn_happen
+        PASS [   0.025s] (320/808) managym-cards::m mkm::deduce_draws_then_investigates
+        PASS [   0.026s] (321/808) managym-cards::m mkc::two_attackers_at_you_draw_a_card_but_one_does_not
+        PASS [   0.024s] (322/808) managym-cards::m mkm::escape_tunnel_unblockable_checks_power_on_resolution
+        PASS [   0.025s] (323/808) managym-cards::m mkm::escape_tunnel_fetches_a_tapped_basic_land
+        PASS [   0.025s] (324/808) managym-cards::m mkm::pick_your_poison_flying_mode_only_takes_a_flyer
+        PASS [   0.025s] (325/808) managym-cards::m mkm::foundations_spell_make_your_move
+        PASS [   0.026s] (326/808) managym-cards::m mkm::proft_combat_requires_two_draws_and_own_turn
+        PASS [   0.029s] (327/808) managym-cards::m mkm::proft_etb_draw_and_combat_counts_at_resolution
+        PASS [   0.026s] (328/808) managym-cards::m mkm::proft_hand_limit_only_while_controlled_and_legend_rule_for_both_card_types
+        PASS [   0.025s] (329/808) managym-cards::m mkm::proft_has_no_effect_if_its_only_target_leaves
+        PASS [   0.024s] (330/808) managym-cards::m mkm::warleaders_call_counts_simultaneous_entries_and_ignores_opposing_ones
+        PASS [   0.029s] (331/808) managym-cards::m mkm::undercity_sewers_enters_tapped_surveils_and_taps_for_blue_or_black
+        PASS [   0.025s] (332/808) managym-cards::m mkm::warleaders_call_pumps_and_pings_once_per_entering_creature
+        PASS [   0.025s] (333/808) managym-cards::m mmq::dust_bowl_sacrifices_a_land_to_destroy_a_nonbasic_one
+        PASS [   0.025s] (334/808) managym-cards::m mmq::high_market_gains_one_life_for_a_creature
+        PASS [   0.025s] (335/808) managym-cards::m mmq::rishadan_port_can_make_mana_or_tap_another_land
+        PASS [   0.119s] (336/808) managym-cards::m mmq::bribery_puts_a_creature_from_the_opponents_library_under_your_control
+        PASS [   0.025s] (337/808) managym-cards::m mom::foundations_5d_wary_thespian
+        PASS [   0.027s] (338/808) managym-cards::m mom::foundations_5g_elspeths_smite
+        PASS [   0.026s] (339/808) managym-cards::m mom::temporal_cleansing_puts_both_halves_of_a_melded_permanent_together
+        PASS [   0.026s] (340/808) managym-cards::m mom::temporal_cleansing_puts_the_permanent_second_from_the_top_or_on_the_bottom
+        PASS [   0.025s] (341/808) managym-cards::m mor::ballyrush_banneret_reduces_kithkin_or_soldier_once
+        PASS [   0.025s] (342/808) managym-cards::m mor::bitterblossom_costs_life_and_makes_a_faerie_rogue_each_upkeep
+        PASS [   0.024s] (343/808) managym-cards::m mor::bitterblossom_loses_the_last_life_and_still_makes_its_token
+        PASS [   0.025s] (344/808) managym-cards::m mor::changeling_defines_types_before_later_type_and_ability_changes
+        PASS [   0.025s] (345/808) managym-cards::m mor::cr_107_1b_chameleon_colossus_negative_power_adds_no_bonus
+        PASS [   0.025s] (346/808) managym-cards::m mor::foundations_5e_kindled_fury
+        PASS [   0.025s] (347/808) managym-cards::m mor::foundations_spell_negate
+        PASS [   0.025s] (348/808) managym-cards::m mor::idyllic_tutor_fetches_an_enchantment
+        PASS [   0.024s] (349/808) managym-cards::m mor::kindled_fury_after_first_strike_still_allows_regular_damage
+        PASS [   0.025s] (350/808) managym-cards::m mor::kinsbaile_cavalier_gives_your_knights_double_strike
+        PASS [   0.026s] (351/808) managym-cards::m mor::mauler_counts_as_an_angel_elf_advisor_and_attacking_vampire
+        PASS [   0.026s] (352/808) managym-cards::m mor::mutavault_becomes_a_2_2_with_every_creature_type
+        PASS [   0.025s] (353/808) managym-cards::m mor::mutavault_summoning_sickness_binds_once_it_is_a_creature
+        PASS [   0.026s] (354/808) managym-cards::m mrd::chrome_mox_adds_a_color_of_the_imprinted_card
+        PASS [   0.027s] (355/808) managym-cards::m mor::taurean_mauler_is_revealed_as_an_ally_and_can_grow_on_an_opposing_cast
+        PASS [   0.025s] (356/808) managym-cards::m mrd::chrome_mox_multicolor_imprint_pays_for_each_of_its_colors
+        PASS [   0.026s] (357/808) managym-cards::m mrd::chrome_mox_colorless_imprint_never_adds_colorless_mana
+        PASS [   0.026s] (358/808) managym-cards::m mrd::chrome_mox_without_an_imprint_adds_no_mana
+        PASS [   0.026s] (359/808) managym-cards::m mrd::cr_107_1b_viridian_joiner_negative_power_adds_no_mana
+        PASS [   0.026s] (360/808) managym-cards::m mrd::foundations_grant_fireshrieker
+        PASS [   0.026s] (361/808) managym-cards::m mrd::foundations_5d_solemn_simulacrum
+        PASS [   0.026s] (362/808) managym-cards::m mrd::printed_creature_leonin_skyhunter
+        PASS [   0.029s] (363/808) managym-cards::m mrd::gilded_lotus_adds_three_mana_of_one_color
+        PASS [   0.026s] (364/808) managym-cards::m mrd::seething_song_turns_three_mana_into_five_red
+        PASS [   0.025s] (365/808) managym-cards::m mrd::thirst_for_knowledge_discards_one_artifact_or_two_cards_including_two_artifacts
+        PASS [   0.027s] (366/808) managym-cards::m mrd::thoughtcast_costs_one_less_per_artifact_but_never_less_than_blue
+        PASS [   0.025s] (367/808) managym-cards::m mrd::viridian_joiner_adds_green_equal_to_its_pumped_power
+        PASS [   0.025s] (368/808) managym-cards::m msh::a_modal_card_outside_stack_and_battlefield_has_only_front_characteristics
+        PASS [   0.026s] (369/808) managym-cards::m msh::a_free_cast_still_offers_teamwork
+        PASS [   0.025s] (370/808) managym-cards::m msh::abomination_power_up_fizzles_on_an_illegal_target_and_stays_spent
+        PASS [   0.025s] (371/808) managym-cards::m msh::abomination_fights_and_white_tiger_creates_the_tiger_god
+        PASS [   0.026s] (372/808) managym-cards::m msh::absorbing_man_cannot_target_an_aura
+        PASS [   0.025s] (373/808) managym-cards::m msh::agent_13_investigates_for_a_lone_attacker_only
+        PASS [   0.025s] (374/808) managym-cards::m msh::agent_phil_coulson_counters_each_other_hero
+        PASS [   0.025s] (375/808) managym-cards::m msh::agents_of_hydra_leave_a_villain_when_they_die
+        PASS [   0.119s] (376/808) managym-cards::m msh::absorbing_man_copies_an_artifact_as_a_legendary_creature_until_next_turn
+        PASS [   0.025s] (377/808) managym-cards::m msh::agents_of_shield_pumps_only_a_lone_attacker
+        PASS [   0.025s] (378/808) managym-cards::m msh::aim_scientists_basic_landcycling_fetches_a_basic_land
+        PASS [   0.025s] (379/808) managym-cards::m msh::aim_synthoids_surveils_two_on_entering
+        PASS [   0.025s] (380/808) managym-cards::m msh::alien_invasion_makes_growing_hasty_aliens_that_must_attack
+        PASS [   0.024s] (381/808) managym-cards::m msh::an_earthbent_forest_pays_go_nuts_while_hill_giant_covers_teamwork
+        PASS [   0.025s] (382/808) managym-cards::m msh::ant_man_may_activate_with_x_zero
+        PASS [   0.025s] (383/808) managym-cards::m msh::ant_man_pays_then_targets_and_counter_makes_insect
+        PASS [   0.026s] (384/808) managym-cards::m msh::ant_man_removes_any_number_of_counters_for_that_many_insects
+        PASS [   0.025s] (385/808) managym-cards::m msh::ant_mans_army_makes_the_chosen_token
+        PASS [   0.026s] (386/808) managym-cards::m msh::arc_reactor_enters_tapped_and_taps_for_three_colorless
+        PASS [   0.028s] (387/808) managym-cards::m msh::arc_reactor_improvises_all_five_generic_mana
+        PASS [   0.025s] (388/808) managym-cards::m msh::ares_returns_a_dying_attacker_to_its_owners_hand
+        PASS [   0.025s] (389/808) managym-cards::m msh::armor_wars_chapter_one_with_no_artifacts_or_declined_gives_opponents_nothing
+        PASS [   0.027s] (390/808) managym-cards::m msh::armor_wars_chapter_three_deals_greatest_artifact_value
+        PASS [   0.026s] (391/808) managym-cards::m msh::armor_wars_chapter_two_outlives_the_saga_and_expires_at_cleanup
+        PASS [   0.026s] (392/808) managym-cards::m msh::armor_wars_chapter_two_reduces_a_larger_artifact_by_exactly_one
+        PASS [   0.025s] (393/808) managym-cards::m msh::arnim_zola_needs_two_creature_cards_in_the_graveyard
+        PASS [   0.025s] (394/808) managym-cards::m msh::atlantean_cavalry_grows_on_the_second_draw_each_turn
+        PASS [   0.025s] (395/808) managym-cards::m msh::atlantis_attacks_with_teamwork_makes_a_leviathan_and_bounces
+        PASS [   0.118s] (396/808) managym-cards::m msh::armor_wars_discounts_artifact_spells_for_the_turn_and_draws_only_if_you_do
+        PASS [   0.025s] (397/808) managym-cards::m msh::attuma_draws_once_per_merfolk_attack_batch
+        PASS [   0.024s] (398/808) managym-cards::m msh::avengers_assemble_does_not_draw_without_a_hero
+        PASS [   0.025s] (399/808) managym-cards::m msh::avengers_assemble_counts_a_hero_that_attacked_and_then_died
+        PASS [   0.025s] (400/808) managym-cards::m msh::avengers_assemble_draws_after_a_hero_attacked
+        PASS [   0.025s] (401/808) managym-cards::m msh::avengers_assemble_draws_after_a_hero_entered
+        PASS [   0.025s] (402/808) managym-cards::m msh::avengers_disassembled_damages_creatures_and_replaces_a_destroyed_land
+        PASS [   0.026s] (403/808) managym-cards::m msh::avengers_tower_hero_mana_and_look_resolve
+        PASS [   0.026s] (404/808) managym-cards::m msh::baron_strucker_accepting_one_stacked_trigger_leaves_the_other_inert
+        PASS [   0.027s] (405/808) managym-cards::m msh::avengers_under_siege_spares_villains_and_counts_them_for_treasure
+        PASS [   0.027s] (406/808) managym-cards::m msh::baron_strucker_discounts_villains_and_connives_one_each_turn
+        PASS [   0.030s] (407/808) managym-cards::m msh::baxter_building_draws_only_with_a_toughness_four_creature
+        PASS [   0.025s] (408/808) managym-cards::m msh::baxter_building_makes_four_mana_for_four
+        PASS [   0.025s] (409/808) managym-cards::m msh::beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn
+        PASS [   0.026s] (410/808) managym-cards::m msh::beast_flying_ends_with_the_turn_and_resets_when_he_re_enters
+        PASS [   0.025s] (411/808) managym-cards::m msh::black_panther_ordered_before_the_shield_keeps_the_counter
+        PASS [   0.025s] (412/808) managym-cards::m msh::black_panther_prevents_all_damage_dealt_to_him
+        PASS [   0.025s] (413/808) managym-cards::m msh::black_panther_triggers_for_nontoken_heroes_only
+        PASS [   0.025s] (414/808) managym-cards::m msh::black_widow_all_lands_library_exiles_everything_and_still_offers_the_counter
+        PASS [   0.025s] (415/808) managym-cards::m msh::black_widow_counter_choice_forgoes_the_cast
+        PASS [   0.025s] (416/808) managym-cards::m msh::black_widow_declining_the_counter_lets_any_mana_cast_the_exiled_spell
+        PASS [   0.025s] (417/808) managym-cards::m msh::black_widow_departed_before_resolution_still_grants_the_cast
+        PASS [   0.025s] (418/808) managym-cards::m msh::black_widow_double_agent_grants_first_strike_and_menace_when_alone
+        PASS [   0.025s] (419/808) managym-cards::m msh::blinked_conniver_does_not_get_its_old_connives_counter
+        PASS [   0.025s] (420/808) managym-cards::m msh::borough_backup_makes_two_heroes
+        PASS [   0.025s] (421/808) managym-cards::m msh::bruce_banner_draws_x_cards_for_two_x
+        PASS [   0.025s] (422/808) managym-cards::m msh::bruce_banner_transforms_into_the_incredible_hulk
+        PASS [   0.025s] (423/808) managym-cards::m msh::bullseye_death_dealer_needs_an_artifact_or_nonland_card_to_pay
+        PASS [   0.025s] (424/808) managym-cards::m msh::bullseye_entry_discards_then_deals_two_damage
+        PASS [   0.025s] (425/808) managym-cards::m msh::call_damage_control_returns_up_to_two_chosen_cards
+        PASS [   0.026s] (426/808) managym-cards::m msh::captain_america_ignores_a_second_attack_tap_in_one_turn
+        PASS [   0.025s] (427/808) managym-cards::m msh::captain_america_offers_the_float_only_on_a_creatures_first_tap
+        PASS [   0.026s] (428/808) managym-cards::m msh::captain_america_shield_does_not_stop_sacrifice_or_zero_toughness
+        PASS [   0.025s] (429/808) managym-cards::m msh::captain_america_shield_replaces_damage_then_destruction_and_grants_hexproof
+        PASS [   0.025s] (430/808) managym-cards::m msh::captain_america_two_shields_spend_one_per_event
+        PASS [   0.024s] (431/808) managym-cards::m msh::captain_america_untaps_a_creature_on_its_first_tap_this_turn
+        PASS [   0.026s] (432/808) managym-cards::m msh::captain_america_wings_pumps_other_heroes_by_his_toughness
+        PASS [   0.026s] (433/808) managym-cards::m msh::captain_americas_shield_grants_vigilance_and_taps_a_defender_on_attack
+        PASS [   0.026s] (434/808) managym-cards::m msh::castle_doom_mana_pays_only_for_artifact_spells
+        PASS [   0.026s] (435/808) managym-cards::m msh::castle_doom_sacrifices_an_artifact_for_a_doombot
+        PASS [   0.026s] (436/808) managym-cards::m msh::cloak_and_dagger_exiles_a_nonland_hand_card_and_returns_it_to_hand
+        PASS [   0.026s] (437/808) managym-cards::m msh::claim_the_kingdom_counts_up_then_makes_a_creature_indestructible
+        PASS [   0.026s] (438/808) managym-cards::m msh::cloak_and_dagger_exiles_the_creature_and_returns_it_to_the_battlefield
+        PASS [   0.026s] (439/808) managym-cards::m msh::cloak_and_dagger_leaving_before_the_trigger_resolves_exiles_nothing
+        PASS [   0.026s] (440/808) managym-cards::m msh::cloak_and_dagger_without_a_creature_still_offers_the_hand
+        PASS [   0.026s] (441/808) managym-cards::m msh::colleen_and_mockingbird_count_only_spells_targeting_your_creatures
+        PASS [   0.025s] (442/808) managym-cards::m msh::connive_counts_only_nonland_discards
+        PASS [   0.025s] (443/808) managym-cards::m msh::connive_counts_nonland_discard_replaced_with_exile
+        PASS [   0.026s] (444/808) managym-cards::m msh::connive_with_nothing_to_discard_adds_no_counter
+        PASS [   0.026s] (445/808) managym-cards::m msh::connive_resolves_without_priority_between_draw_discard_and_counter
+        PASS [   0.026s] (446/808) managym-cards::m msh::copy_of_harnessed_mind_stone_must_be_harnessed_separately
+        PASS [   0.032s] (447/808) managym-cards::m msh::construct_a_cosmic_cube_requires_the_plan_to_be_sacrificed
+        PASS [   0.026s] (448/808) managym-cards::m msh::cosmic_cube_checks_each_face_of_a_modal_card_against_the_attacking_power
+        PASS [   0.026s] (449/808) managym-cards::m msh::cosmic_cube_declining_bottoms_all_six
+        PASS [   0.026s] (450/808) managym-cards::m msh::cosmic_cube_hides_the_six_cards_from_the_opponent
+        PASS [   0.025s] (451/808) managym-cards::m msh::cosmic_cube_offers_only_cards_within_the_greatest_attacking_power
+        PASS [   0.025s] (452/808) managym-cards::m msh::cosmic_cube_with_no_attackers_left_offers_nothing
+        PASS [   0.025s] (453/808) managym-cards::m msh::crimson_operative_exiles_the_top_card_and_may_play_it
+        PASS [   0.025s] (454/808) managym-cards::m msh::crossbones_triggers_once_each_turn
+        PASS [   0.025s] (455/808) managym-cards::m msh::crowd_of_true_believers_becomes_legal_when_the_other_attacker_leaves
+        PASS [   0.025s] (456/808) managym-cards::m msh::crowd_of_true_believers_fizzles_when_another_creature_joins_the_attack
+        PASS [   0.025s] (457/808) managym-cards::m msh::crowd_of_true_believers_needs_an_attacker_that_is_alone
+        PASS [   0.026s] (458/808) managym-cards::m msh::cruel_alliance_fizzles_with_teamwork_and_gains_no_life
+        PASS [   0.027s] (459/808) managym-cards::m msh::cruel_alliance_is_forced_to_teamwork_for_a_big_target_and_gains_life
+        PASS [   0.026s] (460/808) managym-cards::m msh::damage_dealt_flag_is_set_only_by_real_damage
+        PASS [   0.025s] (461/808) managym-cards::m msh::daredevil_exiles_the_top_card_and_pumps_only_for_a_hero
+        PASS [   0.026s] (462/808) managym-cards::m msh::daredevil_removed_in_response_leaves_the_top_card_unexiled
+        PASS [   0.027s] (463/808) managym-cards::m msh::dark_deed_gives_minus_four_minus_four_until_end_of_turn
+        PASS [   0.026s] (464/808) managym-cards::m msh::death_to_our_enemies_deals_seven_on_the_fourth_counter
+        PASS [   0.025s] (465/808) managym-cards::m msh::decoy_ploy_returns_a_villain_and_a_hero
+        PASS [   0.026s] (466/808) managym-cards::m msh::departed_conniver_still_draws_and_discards
+        PASS [   0.026s] (467/808) managym-cards::m msh::dependable_quinjet_taps_for_mana_until_crewed_while_summoning_sick
+        PASS [   0.026s] (468/808) managym-cards::m msh::depower_is_cheaper_targeting_an_attacker
+        PASS [   0.025s] (469/808) managym-cards::m msh::depower_resolves_for_minus_four_power_and_a_card
+        PASS [   0.027s] (470/808) managym-cards::m msh::doc_samson_adds_one_to_counters_put_on_your_permanents
+        PASS [   0.026s] (471/808) managym-cards::m msh::doc_samson_ignores_counters_an_opponent_puts_on_your_permanents
+        PASS [   0.025s] (472/808) managym-cards::m msh::doc_samson_taps_for_mana_equal_to_his_power
+        PASS [   0.024s] (473/808) managym-cards::m msh::doctor_doom_enters_with_two_doombots_and_is_indestructible
+        PASS [   0.026s] (474/808) managym-cards::m msh::doom_reigns_supreme_casts_up_to_two_of_the_exiled_cards
+        PASS [   0.025s] (475/808) managym-cards::m msh::doom_reigns_supreme_removed_before_its_fifth_counter_trigger_resolves_exiles_nothing
+        PASS [   0.026s] (476/808) managym-cards::m msh::echo_copies_an_ability_whose_creature_source_has_left
+        PASS [   0.027s] (477/808) managym-cards::m msh::earths_mightiest_heroes_puts_one_creature_or_any_number_with_teamwork
+        PASS [   0.026s] (478/808) managym-cards::m msh::elektra_sneak_cannot_return_an_attacker_whose_blocker_died
+        PASS [   0.027s] (479/808) managym-cards::m msh::echo_copies_only_abilities_from_creature_sources
+        PASS [   0.025s] (480/808) managym-cards::m msh::elektra_sneak_needs_an_unblocked_attacker_in_declare_blockers
+        PASS [   0.026s] (481/808) managym-cards::m msh::elektra_sneak_does_not_attack_a_planeswalker_that_left
+        PASS [   0.025s] (482/808) managym-cards::m msh::elektra_sneaks_in_tapped_and_attacking_by_returning_an_unblocked_attacker
+        PASS [   0.025s] (483/808) managym-cards::m msh::epic_fight_doubles_before_fighting_when_both_modes_are_chosen
+        PASS [   0.025s] (484/808) managym-cards::m msh::epic_fight_fight_mode_pits_your_creature_against_the_opponents
+        PASS [   0.026s] (485/808) managym-cards::m msh::evils_thrall_extends_control_only_beneath_a_greater_villain
+        PASS [   0.025s] (486/808) managym-cards::m msh::falcons_wing_harness_attaches_and_grants_flying_and_ward
+        PASS [   0.026s] (487/808) managym-cards::m msh::falcon_winged_wonder_creates_a_legendary_flying_redwing
+        PASS [   0.026s] (488/808) managym-cards::m msh::fin_fang_foom_ignores_a_spell_that_targets_neither_artifact_nor_land
+        PASS [   0.026s] (489/808) managym-cards::m msh::fin_fang_foom_copies_a_spell_that_targets_an_artifact_and_grows
+        PASS [   0.026s] (490/808) managym-cards::m msh::frozen_in_ice_refuses_untap_effects_and_strips_abilities
+        PASS [   0.026s] (491/808) managym-cards::m msh::frozen_in_ice_taps_the_creature_and_blocks_untapping_without_spending_stun
+        PASS [   0.029s] (492/808) managym-cards::m msh::futurist_forge_draws_on_entry_and_when_sacrificed
+        PASS [   0.029s] (493/808) managym-cards::m msh::ghost_spectral_saboteur_has_flash_and_cannot_be_blocked
+        PASS [   0.029s] (494/808) managym-cards::m msh::giant_sized_flying_ant_taps_or_untaps_a_nonland_permanent
+        PASS [   0.029s] (495/808) managym-cards::m msh::go_nuts_with_teamwork_chooses_both_and_maria_hill_trips_on_the_tap
+        PASS [   0.028s] (496/808) managym-cards::m msh::grim_reaper_returns_a_creature_tapped_and_attacking_with_a_finality_counter
+        PASS [   0.028s] (497/808) managym-cards::m msh::guerrilla_gorilla_destroys_noncreature_artifacts_and_enchantments
+        PASS [   0.027s] (498/808) managym-cards::m msh::hawkeye_adds_power_to_noncombat_damage_to_opponents
+        PASS [   0.027s] (499/808) managym-cards::m msh::hawkeye_adds_power_only_to_opposing_permanents
+        PASS [   0.027s] (500/808) managym-cards::m msh::hawkeye_offers_at_most_three_payments_and_one_reflexive_trigger
+        PASS [   0.027s] (501/808) managym-cards::m msh::hawkeye_declining_the_payment_makes_no_trigger
+        PASS [   0.026s] (502/808) managym-cards::m msh::hawkeyes_bow_pings_when_equipped_creature_attacks
+        PASS [   0.027s] (503/808) managym-cards::m msh::hawkeye_without_mana_makes_no_prompt_and_no_trigger
+        PASS [   0.026s] (504/808) managym-cards::m msh::helicarrier_strike_deals_four_with_teamwork_and_two_without
+        PASS [   0.031s] (505/808) managym-cards::m msh::helicarrier_strike_teamwork_leaves_a_creature_for_springleaf_drum
+        PASS [   0.030s] (506/808) managym-cards::m msh::helicarrier_strike_teamwork_pays_with_a_pay_life_land
+        PASS [   0.026s] (507/808) managym-cards::m msh::hellcat_dying_a_second_time_stays_in_the_graveyard
+        PASS [   0.026s] (508/808) managym-cards::m msh::herbie_draws_then_may_put_a_land_onto_the_battlefield_tapped
+        PASS [   0.027s] (509/808) managym-cards::m msh::hellcat_returns_once_with_a_counter_no_abilities_and_haste
+        PASS [   0.026s] (510/808) managym-cards::m msh::heroic_feast_bounds_its_targets_by_life_gained
+        PASS [   0.026s] (511/808) managym-cards::m msh::hero_in_training_gains_life_only_with_another_hero
+        PASS [   0.026s] (512/808) managym-cards::m msh::hex_magic_exiles_the_hand_draws_that_many_and_lets_you_play_the_exiled
+        PASS [   0.026s] (513/808) managym-cards::m msh::hire_a_crew_pumps_the_token_it_just_made
+        PASS [   0.027s] (514/808) managym-cards::m msh::hour_of_defeat_destroys_then_surveils
+        PASS [   0.027s] (515/808) managym-cards::m msh::hulk_discounts_other_creatures_power_up_only
+        PASS [   0.027s] (516/808) managym-cards::m msh::hulkling_grows_for_an_entering_creature_with_greater_power
+        PASS [   0.027s] (517/808) managym-cards::m msh::hulk_smash_with_teamwork_destroys_the_artifact_and_bites
+        PASS [   0.026s] (518/808) managym-cards::m msh::hulkling_ignores_an_entering_creature_with_neither_greater
+        PASS [   0.026s] (519/808) managym-cards::m msh::hulkling_grows_for_an_entering_creature_with_greater_toughness_only
+        PASS [   0.027s] (520/808) managym-cards::m msh::hulkling_trigger_does_nothing_if_no_longer_greater_on_resolution
+        PASS [   0.028s] (521/808) managym-cards::m msh::human_torch_pings_per_draw_with_another_hero
+        PASS [   0.027s] (522/808) managym-cards::m msh::hydra_assault_robot_triggers_once_per_entering_object
+        PASS [   0.027s] (523/808) managym-cards::m msh::hydra_infiltration_drains_on_a_lone_attack
+        PASS [   0.026s] (524/808) managym-cards::m msh::hydra_infiltration_makes_the_opponent_discard_two_on_entry
+        PASS [   0.025s] (525/808) managym-cards::m msh::hydra_troopers_makes_a_tapped_villain_with_two_creature_cards_else_mills_two
+        PASS [   0.027s] (526/808) managym-cards::m msh::hydraulic_helper_mana_cannot_cast_nonartifact_spells
+        PASS [   0.027s] (527/808) managym-cards::m msh::hydraulic_helper_mana_pays_an_artifact_spell
+        PASS [   0.027s] (528/808) managym-cards::m msh::i_am_iron_man_strips_land_and_its_subtype_from_a_land_creature
+        PASS [   0.028s] (529/808) managym-cards::m msh::i_am_iron_man_makes_a_noncreature_artifact_a_flying_four_four_and_draws
+        PASS [   0.026s] (530/808) managym-cards::m msh::iron_fist_gains_tap_ability_when_you_target_your_creature
+        PASS [   0.028s] (531/808) managym-cards::m msh::invisible_woman_makes_one_wall_for_a_batch_of_hero_counters
+        PASS [   0.026s] (532/808) managym-cards::m msh::iron_lad_draws_only_when_the_revealed_top_card_is_an_artifact
+        PASS [   0.027s] (533/808) managym-cards::m msh::iron_fist_granted_ping_taps_and_deals_damage_equal_to_power
+        PASS [   0.028s] (534/808) managym-cards::m msh::iron_man_does_not_draw_when_no_artifact_entered_this_turn
+        PASS [   0.028s] (535/808) managym-cards::m msh::iron_man_armor_attaches_on_entry_and_animates
+        PASS [   0.027s] (536/808) managym-cards::m msh::iron_man_drops_an_artifact_from_hand_at_beginning_of_combat
+        PASS [   0.027s] (537/808) managym-cards::m msh::iron_man_draws_for_an_artifact_that_entered_and_already_left
+        PASS [   0.029s] (538/808) managym-cards::m msh::iron_man_gets_power_for_other_artifacts_and_draws_if_one_entered
+        PASS [   0.035s] (539/808) managym-cards::m msh::ironheart_improvises_with_artifacts_and_grants_it_to_noncreature_spells
+        PASS [   0.028s] (540/808) managym-cards::m msh::jennifer_walters_stops_opponent_casts_only_during_her_controllers_turn
+        PASS [   0.026s] (541/808) managym-cards::m msh::jessica_jones_exiles_top_cards_and_lets_you_play_them
+        PASS [   0.027s] (542/808) managym-cards::m msh::justice_counts_only_your_other_permanents_returned_to_hand
+        PASS [   0.026s] (543/808) managym-cards::m msh::justice_ignores_a_land_creature_returned_to_hand
+        PASS [   0.028s] (544/808) managym-cards::m msh::k_un_lun_warrior_draws_only_when_it_discards
+        PASS [   0.027s] (545/808) managym-cards::m msh::ka_zar_plays_lands_from_the_library_top_and_makes_a_growing_zabu
+        PASS [   0.029s] (546/808) managym-cards::m msh::kang_ban_binds_the_granted_turn_not_kang_or_an_intervening_extra_turn
+        PASS [   0.027s] (547/808) managym-cards::m msh::kang_drains_on_the_second_draw_each_turn
+        PASS [   0.026s] (548/808) managym-cards::m msh::karn_suppresses_mister_fantastic_batch_trigger
+        PASS [   0.028s] (549/808) managym-cards::m msh::kang_extra_turn_bars_power_up_for_both_players
+        PASS [   0.026s] (550/808) managym-cards::m msh::kid_loki_gives_hexproof_to_creatures_you_put_counters_on
+        PASS [   0.027s] (551/808) managym-cards::m msh::kid_loki_gets_a_counter_on_the_second_draw_only
+        PASS [   0.027s] (552/808) managym-cards::m msh::king_tchalla_draws_on_a_second_draw_only
+        PASS [   0.027s] (553/808) managym-cards::m msh::killmonger_sacrifices_then_destroys_and_grows_with_two_creature_cards_in_the_graveyard
+        PASS [   0.026s] (554/808) managym-cards::m msh::kingpins_enforcers_sacrifices_itself_to_draw
+        PASS [   0.026s] (555/808) managym-cards::m msh::klaw_reveals_the_whole_hand_when_the_count_covers_it
+        PASS [   0.027s] (556/808) managym-cards::m msh::klaw_with_an_empty_graveyard_reveals_one_card_and_discards_it
+        PASS [   0.028s] (557/808) managym-cards::m msh::knight_of_wundagore_triggers_once_each_turn
+        PASS [   0.027s] (558/808) managym-cards::m msh::leader_combat_trigger_connives_even_with_replaced_draws
+        PASS [   0.027s] (559/808) managym-cards::m msh::leader_draws_before_a_creature_connives
+        PASS [   0.121s] (560/808) managym-cards::m msh::klaw_target_player_reveals_one_plus_graveyard_creatures_and_hidden_cards_stay_hidden
+        PASS [   0.027s] (561/808) managym-cards::m msh::leader_draws_for_a_departed_conniver
+        PASS [   0.027s] (562/808) managym-cards::m msh::leader_ignores_an_opponents_conniver
+        PASS [   0.028s] (563/808) managym-cards::m msh::loki_draws_when_an_ability_you_control_targets_a_player
+        PASS [   0.027s] (564/808) managym-cards::m msh::loki_draws_when_an_ability_you_control_targets_and_only_once_each_turn
+        PASS [   0.028s] (565/808) managym-cards::m msh::loki_ignores_a_spell_you_control_that_targets
+        PASS [   0.028s] (566/808) managym-cards::m msh::loki_ignores_an_opponents_ability_that_targets_a_player
+        PASS [   0.121s] (567/808) managym-cards::m msh::loki_laufeyson_copies_the_next_spell_with_mana_value_at_most_his_power
+        PASS [   0.120s] (568/808) managym-cards::m msh::loki_laufeyson_copy_keeps_teamwork_and_both_modes
+        PASS [   0.027s] (569/808) managym-cards::m msh::luke_cage_attacking_alone_pumps_and_becomes_indestructible
+        PASS [   0.028s] (570/808) managym-cards::m msh::machinesmith_automaton_grows_for_another_artifact_only
+        PASS [   0.028s] (571/808) managym-cards::m msh::madame_hydra_makes_a_villain_for_a_villain_spell_only
+        PASS [   0.121s] (572/808) managym-cards::m msh::loki_laufeyson_copy_uses_last_known_power_after_he_dies
+        PASS [   0.026s] (573/808) managym-cards::m msh::mar_vell_grants_flash_after_an_opponent_casts_a_spell
+        PASS [   0.028s] (574/808) managym-cards::m msh::maria_hill_ignores_taps_that_are_not_teamwork_and_declined_teamwork
+        PASS [   0.082s] (575/808) managym-cards::m msh::madame_masque_conniving_as_second_draw_makes_a_villain
+        PASS [   0.028s] (576/808) managym-cards::m msh::masters_of_evil_pumps_villains_and_discards_to_find_a_plan
+        PASS [   0.027s] (577/808) managym-cards::m msh::mighty_thor_cannot_flicker_a_token
+        PASS [   0.025s] (578/808) managym-cards::m msh::mister_fantastic_draws_once_for_a_batch_of_tokens
+        PASS [   0.027s] (579/808) managym-cards::m msh::mighty_thor_flickers_on_attack_and_draws_for_equipment
+        PASS [   0.027s] (580/808) managym-cards::m msh::misty_knight_draws_for_each_card_discarded_this_turn
+        PASS [   0.029s] (581/808) managym-cards::m msh::mister_hyde_removes_the_chosen_kind_from_the_chosen_creature_and_draws
+        PASS [   0.027s] (582/808) managym-cards::m msh::mjolnir_entry_deals_four_damage_to_a_creature
+        PASS [   0.027s] (583/808) managym-cards::m msh::mjolnir_doubles_only_the_equipped_creatures_combat_damage
+        PASS [   0.027s] (584/808) managym-cards::m msh::mjolnir_equips_only_worthy_creatures
+        PASS [   0.027s] (585/808) managym-cards::m msh::mjolnir_hand_ability_damages_each_creature
+        PASS [   0.026s] (586/808) managym-cards::m msh::mole_man_plays_lands_from_the_graveyard_and_makes_a_moloid
+        PASS [   0.027s] (587/808) managym-cards::m msh::modok_shrinks_opponents_and_connives_for_life_on_your_turn
+        PASS [   0.028s] (588/808) managym-cards::m msh::monica_and_photon_cast_for_their_own_cost_and_keep_the_chosen_face
+        PASS [   0.028s] (589/808) managym-cards::m msh::moloid_token_attack_mill_requires_a_card_in_library
+        PASS [   0.026s] (590/808) managym-cards::m msh::moon_girl_draws_once_each_turn_for_artifacts
+        PASS [   0.026s] (591/808) managym-cards::m msh::moonstone_exiles_a_discarded_card_and_lets_you_play_it_through_your_next_turn
+        PASS [   0.027s] (592/808) managym-cards::m msh::ms_marvel_draws_and_takes_hand_size_power_when_you_target_your_creature
+        PASS [   0.027s] (593/808) managym-cards::m msh::msh_basic_landcyclers_fetch_a_basic_land_from_hand
+        PASS [   0.025s] (594/808) managym-cards::m msh::msh_check_lands_need_a_basic_land_or_a_fresh_entry
+        PASS [   0.025s] (595/808) managym-cards::m msh::msh_check_lands_gate_each_pair_of_colors
+        PASS [   0.027s] (596/808) managym-cards::m msh::multiversal_incursion_copies_each_nontoken_creature_without_legendary
+        PASS [   0.037s] (597/808) managym-cards::m msh::msh_gain_lands_enter_tapped_gain_one_life_and_supply_either_color
+        PASS [   0.027s] (598/808) managym-cards::m msh::murdocks_crusade_offers_teamwork_only_when_both_modes_have_targets
+        PASS [   0.026s] (599/808) managym-cards::m msh::namor_counts_blue_symbols_in_a_colorless_noncreature_spell
+        PASS [   0.027s] (600/808) managym-cards::m msh::namor_ignores_a_blue_spell_without_a_blue_symbol
+        PASS [   0.028s] (601/808) managym-cards::m msh::nick_fury_may_transform_a_double_faced_hero_it_puts_onto_the_battlefield
+        PASS [   0.028s] (602/808) managym-cards::m msh::nick_fury_puts_a_hero_from_the_top_seven_onto_the_battlefield
+        PASS [   0.027s] (603/808) managym-cards::m msh::night_nurse_returns_a_permanent_card_put_into_the_graveyard_this_turn
+        PASS [   0.029s] (604/808) managym-cards::m msh::ninja_legionnaire_and_jade_defender_power_ups_resolve
+        PASS [   0.028s] (605/808) managym-cards::m msh::okoye_gives_first_strike_to_attacking_tokens_only
+        PASS [   0.027s] (606/808) managym-cards::m msh::opponent_counters_do_not_grant_beast_flying_or_kid_loki_hexproof
+        PASS [   0.027s] (607/808) managym-cards::m msh::origin_of_the_avengers_chapter_two_puts_a_hero_or_draws
+        PASS [   0.028s] (608/808) managym-cards::m msh::panther_pounce_investigates_when_the_creature_target_is_gone
+        PASS [   0.028s] (609/808) managym-cards::m msh::patriot_gives_another_creature_power_and_hexproof
+        PASS [   0.027s] (610/808) managym-cards::m msh::per_turn_tap_and_damage_flags_clear_at_cleanup
+        PASS [   0.027s] (611/808) managym-cards::m msh::photon_blast_barrage_copies_itself_x_times_each_with_its_own_target
+        PASS [   0.028s] (612/808) managym-cards::m msh::powerful_broker_adds_one_counter_of_each_kind_without_proliferating
+        PASS [   0.029s] (613/808) managym-cards::m msh::powerful_broker_does_not_trigger_proliferate_watchers
+        PASS [   0.027s] (614/808) managym-cards::m msh::powerful_broker_gives_a_player_another_poison_counter_and_may_target_a_bare_permanent
+        PASS [   0.028s] (615/808) managym-cards::m msh::project_deathlok_soldier_returns_from_the_graveyard
+        PASS [   0.028s] (616/808) managym-cards::m msh::prowess_creatures_grow_for_a_noncreature_spell
+        PASS [   0.029s] (617/808) managym-cards::m msh::punishing_punch_deals_twice_the_creatures_power
+        PASS [   0.027s] (618/808) managym-cards::m msh::punishing_punch_is_cheaper_with_two_creature_cards_in_the_graveyard
+        PASS [   0.027s] (619/808) managym-cards::m msh::pym_particles_draws_only_while_its_target_is_legal
+        PASS [   0.027s] (620/808) managym-cards::m msh::quake_taps_a_target_when_you_cast_a_noncreature_spell
+        PASS [   0.028s] (621/808) managym-cards::m msh::quicksilver_power_up_discounts_only_normal_entry_and_is_spent_on_activation
+        PASS [   0.027s] (622/808) managym-cards::m msh::radagast_reduces_the_sneak_cost
+        PASS [   0.027s] (623/808) managym-cards::m msh::raft_security_officer_discounts_small_targets
+        PASS [   0.028s] (624/808) managym-cards::m msh::rapid_rescue_mills_two_returns_a_permanent_and_gains_two
+        PASS [   0.028s] (625/808) managym-cards::m msh::red_guardian_destroys_only_an_opposing_creature_that_dealt_damage
+        PASS [   0.028s] (626/808) managym-cards::m msh::red_hulk_enrage_fires_only_when_he_survives_the_damage
+        PASS [   0.027s] (627/808) managym-cards::m msh::removing_wonder_man_takes_the_extra_power_up_activation_with_him
+        PASS [   0.029s] (628/808) managym-cards::m msh::reptil_forms_overwrite_types_and_base_pt_in_timestamp_order_but_keywords_accumulate
+        PASS [   0.027s] (629/808) managym-cards::m msh::repulsor_blast_hits_the_controller_only_with_teamwork
+        PASS [   0.032s] (630/808) managym-cards::m msh::repulsor_blast_teamwork_pays_with_a_pay_life_land
+        PASS [   0.029s] (631/808) managym-cards::m msh::repulsor_blast_teamwork_pays_with_a_pay_life_land_on_a_coupled_board
+        PASS [   0.031s] (632/808) managym-cards::m msh::repulsor_blast_teamwork_pays_with_a_treasure
+        PASS [   0.027s] (633/808) managym-cards::m msh::restorative_technique_gains_life_and_fetches_a_tapped_basic
+        PASS [   0.027s] (634/808) managym-cards::m msh::rewrite_history_loots_once_per_batch_then_returns_spells
+        PASS [   0.026s] (635/808) managym-cards::m msh::rewrite_history_makes_a_llanowar_float_useful_at_priority
+        PASS [   0.026s] (636/808) managym-cards::m msh::rick_jones_mills_four_and_may_take_a_hero_or_enchantment
+        PASS [   0.030s] (637/808) managym-cards::m msh::rewrite_history_triggers_per_sequential_mana_tap
+        PASS [   0.026s] (638/808) managym-cards::m msh::robot_domination_ignores_dying_tokens
+        PASS [   0.027s] (639/808) managym-cards::m msh::robot_domination_batches_simultaneous_deaths_and_honors_a_doubler
+        PASS [   0.027s] (640/808) managym-cards::m msh::robot_domination_pays_out_three_robots_on_the_third_counter
+        PASS [   0.027s] (641/808) managym-cards::m msh::robot_domination_pays_robots_when_destroyed_in_response_to_the_third_counter
+        PASS [   0.027s] (642/808) managym-cards::m msh::ronin_mana_pays_only_for_equipment_spells
+        PASS [   0.027s] (643/808) managym-cards::m msh::ronin_ignores_equipment_attached_to_another_creature
+        PASS [   0.027s] (644/808) managym-cards::m msh::roxxon_brutes_counters_a_creature_on_the_second_draw_only
+        PASS [   0.028s] (645/808) managym-cards::m msh::ronin_sacrifices_only_his_own_equipment_and_shrinks_the_target
+        PASS [   0.027s] (646/808) managym-cards::m msh::secret_invasion_copies_the_exiled_creature_and_cannot_target_the_enchanted_one
+        PASS [   0.028s] (647/808) managym-cards::m msh::scientist_supreme_copies_only_artifact_abilities_once_each_turn
+        PASS [   0.027s] (648/808) managym-cards::m msh::shang_chi_lets_summoning_sick_creatures_activate_tap_abilities_but_not_attack
+        PASS [   0.027s] (649/808) managym-cards::m msh::shang_chi_mana_pays_creature_abilities_only_and_unlocks_sick_mana_dorks
+        PASS [   0.028s] (650/808) managym-cards::m msh::she_hulk_can_take_only_one_of_two_simultaneous_damage_triggers
+        PASS [   0.028s] (651/808) managym-cards::m msh::she_hulk_decline_does_not_use_up_the_once_each_turn_redirect
+        PASS [   0.026s] (652/808) managym-cards::m msh::shield_deployment_drone_makes_a_soldier
+        PASS [   0.026s] (653/808) managym-cards::m msh::she_hulk_redirects_damage_dealt_to_a_creature_you_control
+        PASS [   0.120s] (654/808) managym-cards::m msh::shield_flying_car_leaving_early_still_returns_the_creature
+        PASS [   0.120s] (655/808) managym-cards::m msh::shield_flying_car_flickers_a_creature_until_the_next_end_step
+        PASS [   0.027s] (656/808) managym-cards::m msh::shield_helicarrier_makes_soldiers_and_crews_with_total_power_six
+        PASS [   0.027s] (657/808) managym-cards::m msh::shuri_discounts_artifacts_and_copies_one_onto_another
+        PASS [   0.027s] (658/808) managym-cards::m msh::sixteen_elves_cast_earths_mightiest_heroes_quickly_and_five_cannot
+        PASS [   0.028s] (659/808) managym-cards::m msh::simple_power_ups_put_their_counters_and_keywords
+        PASS [   0.027s] (660/808) managym-cards::m msh::sixteen_identical_mana_creatures_check_quickly
+        PASS [   0.026s] (661/808) managym-cards::m msh::speed_young_avenger_blocker_restriction_follows_the_payment
+        PASS [   0.026s] (662/808) managym-cards::m msh::spider_man_to_the_rescue_taps_himself_to_shield_another_creature
+        PASS [   0.028s] (663/808) managym-cards::m msh::spider_woman_lock_ends_when_she_changes_control
+        PASS [   0.027s] (664/808) managym-cards::m msh::spider_woman_locks_the_creature_until_she_leaves
+        PASS [   0.027s] (665/808) managym-cards::m msh::spy_kit_untaps_and_scries_only_when_the_equipped_creature_attacks_alone
+        PASS [   0.123s] (666/808) managym-cards::m msh::speedball_grows_and_lets_the_spell_be_retargeted
+        PASS [   0.028s] (667/808) managym-cards::m msh::squirrel_girl_makes_a_squirrel_on_entry_and_counts_herself
+        PASS [   0.027s] (668/808) managym-cards::m msh::stacked_world_war_hulk_grants_are_both_consumed_by_one_cast
+        PASS [   0.027s] (669/808) managym-cards::m msh::stark_industries_executive_taps_for_a_treasure
+        PASS [   0.028s] (670/808) managym-cards::m msh::stolen_stark_tech_attaches_on_entry_and_indestructible_outlasts_it
+        PASS [   0.028s] (671/808) managym-cards::m msh::storm_windrider_grants_flying_and_walls_off_fliers
+        PASS [   0.029s] (672/808) managym-cards::m msh::storm_windrider_stops_fliers_blocking_her_controllers_creatures
+        PASS [   0.029s] (673/808) managym-cards::m msh::super_adaptoid_copies_missing_keywords_as_counters_and_counts_legends
+        PASS [   0.030s] (674/808) managym-cards::m msh::super_hero_civil_war_steals_pumps_and_fights
+        PASS [   0.028s] (675/808) managym-cards::m msh::super_intelligence_draws_after_the_aura_and_creature_leave
+        PASS [   0.029s] (676/808) managym-cards::m msh::super_intelligence_draws_for_the_enchanted_creatures_controller
+        PASS [   0.027s] (677/808) managym-cards::m msh::super_skrull_makes_a_wall_and_pumps_itself
+        PASS [   0.027s] (678/808) managym-cards::m msh::super_soldier_serum_attack_attaches_two_equipment
+        PASS [   0.028s] (679/808) managym-cards::m msh::super_soldier_serum_grants_its_bonuses_and_legendary_soldier
+        PASS [   0.029s] (680/808) managym-cards::m msh::super_soldier_serum_on_two_same_named_creatures_trips_the_legend_rule
+        PASS [   0.028s] (681/808) managym-cards::m msh::super_speed_gives_first_strike_this_turn_and_lasting_haste
+        PASS [   0.029s] (682/808) managym-cards::m msh::super_strength_grants_pump_trample_and_ward_only_while_attached
+        PASS [   0.028s] (683/808) managym-cards::m msh::super_suit_attaches_on_entry_and_untaps
+        PASS [   0.026s] (684/808) managym-cards::m msh::super_villain_lockup_exiles_only_a_tapped_creature_until_it_leaves
+        PASS [   0.027s] (685/808) managym-cards::m msh::surveillance_room_surveils_and_filters_mana
+        PASS [   0.029s] (686/808) managym-cards::m msh::swordsman_equipped_attacker_connives_after_equipment_leaves
+        PASS [   0.027s] (687/808) managym-cards::m msh::swordsman_targets_a_creature_even_without_equipment
+        PASS [   0.028s] (688/808) managym-cards::m msh::tapping_an_attacker_for_teamwork_keeps_it_attacking
+        PASS [   0.122s] (689/808) managym-cards::m msh::taskmaster_copies_a_graveyard_creature_card_with_replaced_types
+        PASS [   0.120s] (690/808) managym-cards::m msh::taskmaster_copies_the_front_face_of_a_graveyard_double_faced_card
+        PASS [   0.027s] (691/808) managym-cards::m msh::team_tactics_adds_trample_with_teamwork
+        PASS [   0.028s] (692/808) managym-cards::m msh::teamwork_checks_the_land_type_after_tapping_the_creature
+        PASS [   0.031s] (693/808) managym-cards::m msh::teamwork_does_not_offer_a_tap_that_strands_the_remaining_power
+        PASS [   0.026s] (694/808) managym-cards::m msh::teamwork_is_not_offered_when_the_mana_creature_must_pay_the_mana
+        PASS [   0.029s] (695/808) managym-cards::m msh::teamwork_is_offered_among_more_than_sixteen_mana_creatures
+        PASS [   0.028s] (696/808) managym-cards::m msh::teamwork_is_offered_when_one_of_two_mana_creatures_pays_the_mana
+        PASS [   0.027s] (697/808) managym-cards::m msh::teamwork_is_paid_once_with_a_summoning_sick_creature
+        PASS [   0.027s] (698/808) managym-cards::m msh::teamwork_leaves_a_creature_to_waterbend
+        PASS [   0.031s] (699/808) managym-cards::m msh::teamwork_leaves_the_artifact_creature_improvise_needs
+        PASS [   0.031s] (700/808) managym-cards::m msh::teamwork_leaves_the_creature_a_restricted_tap_cost_needs
+        PASS [   0.127s] (701/808) managym-cards::m msh::teamwork_keeps_folded_elves_selectable_and_reserves_the_last_green_source
+        PASS [   0.030s] (702/808) managym-cards::m msh::teamwork_leaves_the_creature_convoke_needs_for_its_color
+        PASS [   0.027s] (703/808) managym-cards::m msh::teamwork_taps_the_summoning_sick_elves_and_keeps_the_ready_one
+        PASS [   0.027s] (704/808) managym-cards::m msh::thanos_power_up_destroys_other_creatures_of_the_chosen_parity
+        PASS [   0.028s] (705/808) managym-cards::m msh::the_coming_of_galactus_creates_galactus_on_chapter_four
+        PASS [   0.027s] (706/808) managym-cards::m msh::the_incredible_hulk_dying_while_attacking_still_grants_the_extra_combat
+        PASS [   0.122s] (707/808) managym-cards::m msh::teamwork_preserves_distinct_mana_creatures_and_reserves_the_last_green
+        PASS [   0.028s] (708/808) managym-cards::m msh::the_incredible_hulk_enrage_grows_and_extra_combats_only_when_attacking
+        PASS [   0.028s] (709/808) managym-cards::m msh::the_kingpin_of_crime_attack_payment_assigns_toughness_damage_this_turn
+        PASS [   0.027s] (710/808) managym-cards::m msh::the_kingpin_of_crime_extort_drains_only_when_paid
+        PASS [   0.026s] (711/808) managym-cards::m msh::the_kingpin_of_crime_toughness_damage_survives_losing_all_abilities
+        PASS [   0.029s] (712/808) managym-cards::m msh::the_mind_stone_can_choose_zero_targets
+        PASS [   0.028s] (713/808) managym-cards::m msh::the_mind_stone_harness_enables_end_step_blink
+        PASS [   0.029s] (714/808) managym-cards::m msh::the_mind_stone_lacks_infinity_ability_until_harnessed
+        PASS [   0.028s] (715/808) managym-cards::m msh::the_mind_stone_loses_harnessed_when_blinked
+        PASS [   0.030s] (716/808) managym-cards::m msh::the_mind_stone_loses_infinity_but_stays_harnessed_under_ability_loss
+        PASS [   0.028s] (717/808) managym-cards::m msh::the_mind_stone_reharness_adds_no_second_infinity_trigger
+        PASS [   0.029s] (718/808) managym-cards::m msh::the_ruinous_wrecking_crew_caps_at_four_modes_and_resolves_token_and_sacrifice
+        PASS [   0.027s] (719/808) managym-cards::m msh::the_ruinous_wrecking_crew_chooses_up_to_x_modes
+        PASS [   0.028s] (720/808) managym-cards::m msh::the_ruinous_wrecking_crew_entering_uncast_has_no_counters_or_modes
+        PASS [   0.027s] (721/808) managym-cards::m msh::the_scarlet_witch_discounts_expensive_instants_by_her_power
+        PASS [   0.028s] (722/808) managym-cards::m msh::the_sentry_gives_the_opponent_the_void
+        PASS [   0.027s] (723/808) managym-cards::m msh::the_serpent_society_makes_opponents_sacrifice_when_a_deathtouch_ally_dies
+        PASS [   0.027s] (724/808) managym-cards::m msh::the_ten_rings_refills_hand_to_ten_at_end_step
+        PASS [   0.033s] (725/808) managym-cards::m msh::the_serpent_society_ward_gets_poison_counters_or_counters_the_spell
+        PASS [   0.027s] (726/808) managym-cards::m msh::the_thing_triggers_once_for_two_heroes_dealing_damage
+        PASS [   0.028s] (727/808) managym-cards::m msh::the_vision_modes_reset_next_turn_and_when_blinked
+        PASS [   0.028s] (728/808) managym-cards::m msh::the_vision_offers_each_mode_once_per_turn
+        PASS [   0.027s] (729/808) managym-cards::m msh::thor_exiles_a_graveyard_spell_for_play_and_burns_on_noncreature_casts
+        PASS [   0.028s] (730/808) managym-cards::m msh::thor_may_target_himself_with_his_cast_trigger
+        PASS [   0.027s] (731/808) managym-cards::m msh::thor_odinson_double_prowess_gives_plus_two_for_one_noncreature_spell
+        PASS [   0.028s] (732/808) managym-cards::m msh::thunderbolts_conspiracy_returns_a_dead_villain_once
+        PASS [   0.027s] (733/808) managym-cards::m msh::thunderbolts_conspiracy_returns_a_stolen_villain_to_its_owner
+        PASS [   0.028s] (734/808) managym-cards::m msh::titania_costs_a_discard_or_two_more_mana
+        PASS [   0.027s] (735/808) managym-cards::m msh::titania_ward_counters_a_bolt_unless_the_opponent_pays_or_discards
+        PASS [   0.028s] (736/808) managym-cards::m msh::tony_stark_takes_an_artifact_from_the_top_four
+        PASS [   0.027s] (737/808) managym-cards::m msh::too_evil_to_stay_dead_returns_any_creature_only_with_teamwork
+        PASS [   0.027s] (738/808) managym-cards::m msh::training_regimen_counters_a_creature_at_combat_and_grants_it_trample
+        PASS [   0.026s] (739/808) managym-cards::m msh::tricksters_stratagem_connives_with_only_the_optional_target_still_legal
+        PASS [   0.027s] (740/808) managym-cards::m msh::truck_toss_discount_removes_only_generic_mana
+        PASS [   0.028s] (741/808) managym-cards::m msh::tricksters_stratagem_owner_chooses_where_to_tuck_without_a_conniver
+        PASS [   0.028s] (742/808) managym-cards::m msh::ultron_copies_a_noncreature_artifact_as_a_robot_villain
+        PASS [   0.028s] (743/808) managym-cards::m msh::ultron_drone_and_captain_marvel_power_ups_resolve
+        PASS [   0.028s] (744/808) managym-cards::m msh::ultron_ignores_an_artifact_token_entering
+        PASS [   0.028s] (745/808) managym-cards::m msh::undercover_skrull_grows_with_two_creature_cards_in_the_graveyard
+        PASS [   0.125s] (746/808) managym-cards::m msh::two_leaders_order_one_connive_and_both_apply_once
+        PASS [   0.028s] (747/808) managym-cards::m msh::unpreventable_lethal_damage_spends_one_shield_then_destroys
+        PASS [   0.027s] (748/808) managym-cards::m msh::us_agent_attaches_the_sturdy_shield_it_creates
+        PASS [   0.028s] (749/808) managym-cards::m msh::vibranium_energy_daggers_equip_pumps_two_two
+        PASS [   0.028s] (750/808) managym-cards::m msh::villainous_hideout_colored_mana_pays_only_for_villains
+        PASS [   0.028s] (751/808) managym-cards::m msh::villainous_hideout_connives_a_villain
+        PASS [   0.028s] (752/808) managym-cards::m msh::vision_of_love_draws_two_only_when_the_cost_is_paid
+        PASS [   0.028s] (753/808) managym-cards::m msh::vision_quest_graveyard_search_leaves_the_library_order
+        PASS [   0.028s] (754/808) managym-cards::m msh::vision_quest_puts_an_artifact_creature_onto_the_battlefield_with_x_counters
+        PASS [   0.027s] (755/808) managym-cards::m msh::visions_of_villainy_is_cheaper_with_a_villain
+        PASS [   0.027s] (756/808) managym-cards::m msh::viv_vision_draws_at_power_four_and_stature_evades_at_power_one
+        PASS [   0.028s] (757/808) managym-cards::m msh::wakandan_drone_flock_scries_two_on_entering
+        PASS [   0.028s] (758/808) managym-cards::m msh::wakandan_royal_guard_gives_another_hero_two_counters
+        PASS [   0.028s] (759/808) managym-cards::m msh::war_machine_trigger_uses_last_known_power
+        PASS [   0.027s] (760/808) managym-cards::m msh::we_say_thee_nay_taxes_four_with_teamwork_and_two_without
+        PASS [   0.028s] (761/808) managym-cards::m msh::whiplash_drains_only_when_equipped_and_tigra_grows_from_the_gain
+        PASS [   0.028s] (762/808) managym-cards::m msh::white_widow_counters_two_creatures_or_returns_an_artifact_card
+        PASS [   0.027s] (763/808) managym-cards::m msh::wiccan_cannot_flicker_a_token
+        PASS [   0.027s] (764/808) managym-cards::m msh::widows_bite_chooses_both_with_teamwork
+        PASS [   0.027s] (765/808) managym-cards::m msh::winter_soldier_returns_with_finality_and_may_attach_equipment
+        PASS [   0.026s] (766/808) managym-cards::m msh::wolverine_dies_to_two_simultaneous_blockers
+        PASS [   0.027s] (767/808) managym-cards::m msh::wolverine_does_not_heal_when_new_damage_is_prevented
+        PASS [   0.123s] (768/808) managym-cards::m msh::wiccan_flickers_a_permanent_until_the_next_end_step
+        PASS [   0.026s] (769/808) managym-cards::m msh::wolverine_heals_prior_damage_when_dealt_new_damage
+        PASS [   0.026s] (770/808) managym-cards::m msh::wolverine_healing_stays_on_wolverine_when_adamantoise_redirects_damage
+        PASS [   0.027s] (771/808) managym-cards::m msh::wolverine_survives_first_strike_then_regular_combat_damage
+        PASS [   0.027s] (772/808) managym-cards::m msh::wonder_man_allows_one_more_power_up_activation_per_copy
+        PASS [   0.026s] (773/808) managym-cards::m msh::wondrous_wasp_taps_and_silences_a_creature
+        PASS [   0.026s] (774/808) managym-cards::m msh::wonder_man_does_not_raise_the_exhaust_limit
+        PASS [   0.028s] (775/808) managym-cards::m msh::world_war_hulk_chapters_two_and_three_counter_then_double
+        PASS [   0.038s] (776/808) managym-cards::m msh::world_war_hulk_free_cast_and_kicker_are_independent
+        PASS [   0.028s] (777/808) managym-cards::m msh::world_war_hulk_free_cast_and_web_slinging_are_exclusive
+        PASS [   0.027s] (778/808) managym-cards::m msh::world_war_hulk_free_cast_can_pay_a_kicker_costlier_than_the_printed_cost
+        PASS [   0.026s] (779/808) managym-cards::m msh::world_war_hulk_free_cast_is_a_choice_and_paying_still_ends_the_grant
+        PASS [   0.026s] (780/808) managym-cards::m msh::world_war_hulk_free_cast_of_an_x_creature_fixes_x_at_zero
+        PASS [   0.026s] (781/808) managym-cards::m msh::world_war_hulk_makes_only_the_next_red_or_green_creature_spell_free
+        PASS [   0.025s] (782/808) managym-cards::m msh::worlds_within_worlds_does_not_return_exiled_tokens
+        PASS [   0.025s] (783/808) managym-cards::m msh::worlds_within_worlds_puts_each_players_creature_under_its_owner
+        PASS [   0.026s] (784/808) managym-cards::m msh::worlds_within_worlds_swaps_creatures_for_hand_creatures_and_exiles_itself
+        PASS [   0.026s] (785/808) managym-cards::m msh::yellowjacket_grows_and_gains_lifelink_for_another_villain
+        PASS [   0.028s] (786/808) managym-cards::m msh::zemo_boast_exiles_extra_cards_and_casts_up_to_three_copies_free
+        PASS [   0.027s] (787/808) managym-cards::m msh::zemo_boast_needs_fifteen_black_symbols_counting_hybrid
+        PASS [   0.027s] (788/808) managym-cards::m msh::zemo_connives_even_when_the_cast_spell_is_countered_first
+        PASS [   0.028s] (789/808) managym-cards::m msh::zemo_connives_when_you_cast_a_black_spell_from_your_hand
+        PASS [   0.042s] (790/808) managym-engine flow::card_capture::tests::capture_matches_the_final_snapshot_of_an_unresolved_spell_copy
+        PASS [   0.041s] (791/808) managym-engine flow::card_capture::tests::capture_preserves_rules_and_excludes_forks
+        PASS [   0.042s] (792/808) managym-engine flow::card_capture::tests::capture_tracks_a_copied_permanent_spell_as_the_token_it_becomes
+        PASS [   0.170s] (793/808) managym-engine agent::vector_env::tests::hob_declared_attacker_replay
+        PASS [   0.041s] (794/808) managym-engine flow::card_capture::tests::capture_tracks_a_copied_spell_from_stack_entry_until_it_ceases
+        PASS [   0.042s] (795/808) managym-engine flow::card_capture::tests::combat_counts_partners_and_committed_deaths_in_a_terminal_combat
+        PASS [   0.042s] (796/808) managym-engine flow::card_capture::tests::copying_triggered_and_activated_abilities_records_no_card_movements
+        PASS [   0.041s] (797/808) managym-engine flow::card_capture::tests::exposure_capture_keeps_physical_identity_across_face_changes
+        PASS [   0.042s] (798/808) managym-engine flow::card_capture::tests::exposure_distinguishes_declined_countered_and_completed
+        PASS [   0.042s] (799/808) managym-engine flow::card_capture::tests::prevented_aura_copy_stays_out_of_capture_beside_a_ceased_token
+        PASS [   0.041s] (800/808) managym-engine flow::card_capture::tests::renewing_a_revealed_library_card_records_its_new_appearance
+        PASS [   0.041s] (801/808) managym-engine flow::card_capture::tests::selection_bounce_and_redraw_keep_distinct_causes
+        PASS [   0.042s] (802/808) managym-engine flow::card_capture::tests::turn_budget_includes_modal_and_pooled_mana_and_counts_only_real_spends
+        PASS [   0.028s] (803/808) managym-engine flow::step_skip_tests::an_attackerless_declaration_keeps_derived_caches
+        PASS [   0.027s] (804/808) managym-engine flow::step_skip_tests::first_strike_blocker_still_creates_a_damage_step_after_its_attacker_leaves
+        PASS [   0.028s] (805/808) managym-engine flow::step_skip_tests::passing_after_declaration_predicts_the_next_combat_step
+        PASS [   0.027s] (806/808) managym-engine flow::step_skip_tests::passing_in_the_main_phase_leads_past_skipped_combat
+        PASS [   0.028s] (807/808) managym-engine flow::step_skip_tests::passing_in_upkeep_leads_past_a_skipped_draw_step
+        PASS [   0.027s] (808/808) managym-engine flow::step_skip_tests::the_starting_player_skips_the_first_draw_step_from_either_seat
+────────────
+     Summary [  12.660s] 808 tests run: 808 passed, 1247 skipped
