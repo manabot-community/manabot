@@ -2055,9 +2055,7 @@ impl Game {
                 source: ActivationSource::Permanent(id),
                 ..
             } if cost.another => Some(id),
-            Operation::Spell { object, cast, .. } if toward == Toward::BeamMeUp => {
-                self.granted_beam_source(object, cast)
-            }
+            Operation::Spell { object, cast, .. } => self.granted_beam_source(object, cast, toward),
             _ => None,
         }
     }
@@ -2082,7 +2080,11 @@ impl Game {
         &self,
         spell: ObjectId,
         cast: super::game::CastChoices,
+        toward: Toward,
     ) -> Option<PermanentId> {
+        if toward != Toward::BeamMeUp {
+            return None;
+        }
         let granted = self.cast_play_permission(spell, cast).is_some_and(|play| {
             play.terms().cost == crate::state::permission::PlayCost::GrantedBeamMeUp
         });

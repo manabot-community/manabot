@@ -1937,9 +1937,7 @@ impl Game {
         let help = self.spell_help(player, object, cast, cost);
         let pool = self.pooled_mana(player);
         let tapped_return = TappedReturn::owed(extra, Some(object), |_, toward| {
-            (toward == Toward::BeamMeUp)
-                .then(|| self.granted_beam_source(object, cast))
-                .flatten()
+            self.granted_beam_source(object, cast, toward)
         });
         let graveyard = extra.iter().find_map(|component| match component {
             CostComponent::ExileFromGraveyard {
@@ -2040,9 +2038,7 @@ impl Game {
         } else {
             return payable(self, discarded, None);
         };
-        let granter = (toward == Toward::BeamMeUp)
-            .then(|| self.granted_beam_source(object, cast))
-            .flatten();
+        let granter = self.granted_beam_source(object, cast, toward);
         let mut candidates =
             self.component_candidates(player, how, sacrifice, toward, asker, granter);
         if granter.is_some() && sacrifice.count == 1 && pool.can_pay(cost) {
