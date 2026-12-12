@@ -1,0 +1,8 @@
+at: c49392336e33c639e3d6ebe05b2d6f268b273a73
+first:
+  - path: managym/src/flow/mana/coupled/reservations.rs
+    why: Shared reservation walks and their witnesses
+  - path: managym/src/flow/mana/coupled.rs
+    why: Fork model uses the shared walk
+  - path: managym/src/flow/mana.rs
+    why: Root caller reservation folded in
