@@ -385,7 +385,7 @@ Pass a lowercase set code and a non-negative 64-bit integer `seed`.
 
 - An unknown set code raises `ValueError`.
 - A checked-in set whose collation still includes unadmitted cards (such as
-  `fin`, `msh`, or `spm` before their remaining cards are authored) is absent
+  `spm` before its remaining cards are authored) is absent
   from `BoosterCollation.sets()`, and `BoosterCollation.of_set` raises
   `ValueError` naming the missing count and sample card names rather than
   dropping cards silently. `Limited.of_boosters` still accepts each set's
@@ -401,11 +401,9 @@ snapshot and validating Arena distributions against 17Lands live in
 
 ## Limited pool corpora
 
-The Torch-free `manabot.recipes.limited_pools` registry exposes nine frozen
-17Lands trophy pool corpora (`FDN`, `VOW`, `FRA`, `TLA`, `FIN`, `TMT`, `MSH`,
-`HOB`, and `SPM`), each with a fixed train/held-out split. `FIN`, `TMT`, and
-`HOB` hold out 100 drafts; the other six hold out a tenth. Restore a
-corpus from the repository root:
+The Torch-free `manabot.recipes.limited_pools` registry lists frozen 17Lands
+trophy pool corpora, each with a fixed train/held-out split. Restore a corpus
+from the repository root:
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch \
@@ -426,7 +424,7 @@ from manabot.recipes.limited_pools import (
 )
 
 print(POPULATIONS)
-# ('FDN', 'VOW', 'FRA', 'TLA', 'FIN', 'TMT', 'MSH', 'HOB', 'SPM')
+# ('FDN', 'VOW', 'FRA', 'TLA', 'FIN', 'DFT', 'TMT', 'MSH', 'HOB', 'SPM', 'EOE', 'TDM', 'SOS', 'ECL')
 
 all_held = read_population_pools("HOB", "held_out")
 held = playable_population_pools("HOB", "held_out")
@@ -448,9 +446,8 @@ Each population is its set's `PremierDraft` dump, except `SPM`: Arena runs
 `SPM`. Those trophies end at 4 wins (at most 1 loss and 5 matches), not 7 wins,
 so do not read `SPM` and the other populations as equally filtered.
 
-`limited_format()` is the set's booster collation. `MSH` and `SPM` have no
-collation table yet, so theirs is every eligible card in the set plus `MAR`,
-whose bonus-sheet cards appear in their trophy decks. `corpus_input(pop)` is the
+`limited_format()` is the set's booster collation (`Limited.of_boosters`),
+including each set's admitted bonus-sheet cards. `corpus_input(pop)` is the
 manifest-pinned `etude.spec.Input`, and `corpus_path(pop)` resolves under
 `ETUDE_INPUTS_DIR` when set.
 
@@ -472,23 +469,25 @@ build remain available outside its main deck. Two drafts with identical lists
 remain two pools.
 
 Every corpus retains **all** trophy drafts, including drafts containing
-unauthored bonus-sheet cards (`FCA`, `MAR`, `OMB`). `read_population_pools(pop,
-split)` returns the whole split in digest-verified corpus order with stable
-positions. `playable_population_pools(pop, split)` filters to pools with no
-`unsupported_pool_cards(pool)`; its positions shift whenever missing cards are
-authored, while split membership never moves. **Use `pool.id` as the only
-identity stable across engine changes, and state the playable pool count with
-any result measured on a partially supported set (`FIN`, `MSH`, `SPM`).** A
-run's own population is frozen in its record.
+unauthored bonus-sheet cards such as `MAR` cards in `SPM`.
+`read_population_pools(pop, split)` returns the whole split in digest-verified
+corpus order with stable positions. `playable_population_pools(pop, split)`
+filters to pools with no `unsupported_pool_cards(pool)`; its positions shift
+whenever missing cards are authored, while split membership never moves. **Use
+`pool.id` as the only identity stable across engine changes, and state the
+playable pool count with any result measured on a partially supported set (such
+as `SPM`).** A run's own population is frozen in its record.
 
 Each split ranks all drafts in the corpus by SHA256 of
 `mtg-282-held-out-v1:<id>`, with the id as the tie-breaker, and holds out the
-first `held_out_count`: 100 for `FIN`, `TMT`, `HOB`, and the earlier 1,000-draft
-TLA pilot at `experiments/data/mtg282/pools-v2/corpus.json`, and
-`len(trophies) // 10` for the others. Consumers load that saved split rather than re-splitting at
-runtime. Training draws from `"train"` pools; to evaluate a builder, play its
-deck against the human build of the **same held-out pool** with a fixed
-reference pilot, and evaluate pilot changes separately on fixed trophy lists.
+first `held_out_count`: 100 for `FIN`, `DFT`, `TMT`, `HOB`, `EOE`, `TDM`,
+`SOS`, `ECL`, and the earlier 1,000-draft TLA pilot at
+`experiments/data/mtg282/pools-v2/corpus.json`, and `len(trophies) // 10` for
+all other populations. Consumers load the saved split at runtime.
+
+Training draws from `"train"` pools. To evaluate a builder, play its deck
+against the human build of the **same held-out pool** with a fixed reference
+pilot. Evaluate pilot changes separately on fixed trophy lists.
 
 To play human builds in self-play, name each deck by its pool:
 

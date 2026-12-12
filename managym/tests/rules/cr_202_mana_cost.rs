@@ -31,6 +31,11 @@ fn cr_202_3f_each_two_color_hybrid_symbol_counts_as_one() {
 }
 
 #[test]
+fn cr_202_3f_each_monocolored_hybrid_symbol_counts_as_two() {
+    assert_eq!(ManaCost::parse("{2/B}{2/B}{2/B}").mana_value, 6);
+}
+
+#[test]
 fn cr_202_3b_clone_of_ravager_has_no_mana_cost() {
     use crate::support::{
         game::five_color_setup,
@@ -148,4 +153,9 @@ fn cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face() {
     assert_eq!(shown.mana_value(), 0);
     let graveyard = move_card(&mut s, object, ZoneType::Graveyard);
     assert_eq!(s.game().state[graveyard].name, "Delver of Secrets");
+}
+
+#[test]
+fn cr_202_3g_each_phyrexian_symbol_counts_as_one() {
+    assert_eq!(ManaCost::parse("{1}{W/P}{W/P}").mana_value, 3);
 }
