@@ -4238,6 +4238,15 @@ impl PyEnv {
         ))
     }
 
+    #[pyo3(name = "_board_definition_keys")]
+    fn board_definition_keys(&self, viewer: usize) -> PyResult<BTreeMap<u32, String>> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.board_definition_keys(viewer).map_err(map_agent_err)
+    }
+
     /// Return a fixed-viewer projection even when another player now acts.
     fn observation_for_player(&self, player_index: usize) -> PyResult<PyObservation> {
         let env = self
