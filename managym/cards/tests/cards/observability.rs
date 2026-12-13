@@ -1599,6 +1599,7 @@ fn effect_witnesses() -> Vec<Effect> {
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),
+            card_types: Vec::new(),
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachPlayer,
                 what: ObjectSelector::Unselected,
@@ -2959,7 +2960,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
 
 fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
     vec![
-        AlternativeCost::Evoke(ManaCost::parse("{2}{W}")),
+        AlternativeCost::Evoke(PaymentCost::Mana(ManaCost::parse("{2}{W}"))),
         AlternativeCost::Sneak(ManaCost::parse("{1}{B}{B}")),
         AlternativeCost::exile_from_hand_off_turn(CardPredicate::default()),
         AlternativeCost::pay_mana(ManaCost::parse("{B}"), Condition::Always),

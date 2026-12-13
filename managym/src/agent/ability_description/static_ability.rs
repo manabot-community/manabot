@@ -386,7 +386,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                         printed_cost_description(cost)
                     )
                 }
-                AlternativeCost::Evoke(cost) => format!("have evoke {}", cost_description(cost)),
+                AlternativeCost::Evoke(cost) => format!("have evoke {}", payment_description(cost)),
                 AlternativeCost::Dash(cost) => format!("have dash {}", cost_description(cost)),
                 AlternativeCost::Sneak(cost) => format!("have sneak {}", cost_description(cost)),
                 AlternativeCost::WebSlinging(cost) => {

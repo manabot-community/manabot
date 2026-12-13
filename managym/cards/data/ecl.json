@@ -1502,7 +1502,7 @@
     "subtypes": ["Elemental", "Incarnation"],
     "power": 3,
     "toughness": 4,
-    "alternative_costs": [{"Evoke": "{R/W}{R/W}"}],
+    "alternative_costs": [{"Evoke": {"Mana": "{R/W}{R/W}"}}],
     "abilities": [
       {
         "Triggered": {
@@ -2367,7 +2367,7 @@
     "subtypes": ["Elemental", "Incarnation"],
     "power": 5,
     "toughness": 5,
-    "alternative_costs": [{"Evoke": "{U/B}{U/B}"}],
+    "alternative_costs": [{"Evoke": {"Mana": "{U/B}{U/B}"}}],
     "abilities": [
       {
         "Triggered": {
@@ -3283,7 +3283,7 @@
     "subtypes": ["Elemental", "Incarnation"],
     "power": 3,
     "toughness": 5,
-    "alternative_costs": [{"Evoke": "{W/B}{W/B}"}],
+    "alternative_costs": [{"Evoke": {"Mana": "{W/B}{W/B}"}}],
     "abilities": [
       {
         "Triggered": {
@@ -10335,7 +10335,7 @@
     "subtypes": ["Elemental", "Incarnation"],
     "power": 4,
     "toughness": 4,
-    "alternative_costs": [{"Evoke": "{R/G}{R/G}"}],
+    "alternative_costs": [{"Evoke": {"Mana": "{R/G}{R/G}"}}],
     "abilities": [
       {
         "Triggered": {
@@ -10786,7 +10786,7 @@
     "subtypes": ["Elemental", "Incarnation"],
     "power": 6,
     "toughness": 5,
-    "alternative_costs": [{"Evoke": "{G/U}{G/U}"}],
+    "alternative_costs": [{"Evoke": {"Mana": "{G/U}{G/U}"}}],
     "abilities": [
       {
         "Triggered": {

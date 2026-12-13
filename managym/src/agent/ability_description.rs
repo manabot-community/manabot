@@ -4135,8 +4135,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             max.map(|max| format!(" and at most {max}")).unwrap_or_default(),
             effects_description_in(triggering, if_paid)
         ),
-        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, effects } => format!(
-            "{}{} chooses {}{} from among {}{}{}. Then: {}",
+        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, card_types, effects } => format!(
+            "{}{} chooses {}{}{} from among {}{}{}. Then: {}",
             if *by_you { "You choose for: " } else { "" },
             match (chooser, *starting_with_you) {
                 (PlayerSelector::EachPlayer, true) => "Starting with you, each player".into(),
@@ -4147,6 +4147,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 (_, None) => "any number".to_string(),
                 (min, Some(max)) if min == max => value_description(triggering, min),
                 (_, Some(max)) => format!("up to {}", value_description(triggering, max)),
+            },
+            if card_types.is_empty() {
+                String::new()
+            } else {
+                format!(" for each of {}", card_types.iter().map(|&kind| card_type(kind)).collect::<Vec<_>>().join(", "))
             },
             if *per_chooser { " (\"you\" meaning the chooser)" } else { "" },
             selector_description(triggering, from),

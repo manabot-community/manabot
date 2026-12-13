@@ -4254,6 +4254,9 @@ impl Game {
                             min: count.into(),
                             max: Some(count.into()),
                             max_total_power: None,
+                            card_types: Vec::new(),
+                            card_type: None,
+                            next_type: 0,
                             waiting: vec![player, other],
                             chosen: Vec::new(),
                             unchosen: Vec::new(),
@@ -5925,6 +5928,7 @@ impl Game {
                 min,
                 max,
                 max_total_power,
+                card_types,
                 effects,
             } => {
                 let mut waiting: Vec<PlayerId> = self.selected_players(chooser, frame).collect();
@@ -5951,6 +5955,9 @@ impl Game {
                         min: bound(min),
                         max: max.as_ref().map(bound),
                         max_total_power: *max_total_power,
+                        card_types: card_types.clone(),
+                        card_type: None,
+                        next_type: 0,
                         waiting,
                         chosen: Vec::new(),
                         unchosen: Vec::new(),

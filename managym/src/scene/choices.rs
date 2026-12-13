@@ -1331,6 +1331,7 @@ impl<'game> Projection<'game> {
                     distinct_names,
                     max_total_mana_value,
                     slots,
+                    walk,
                     ..
                 } => {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
@@ -1369,6 +1370,9 @@ impl<'game> Projection<'game> {
                         });
                         program(&(ask, budget, slots.as_deref()))?
                     };
+                    if let Some(card_type) = walk.as_ref().and_then(|walk| walk.card_type) {
+                        self.ask_text.extend(program(&card_type)?);
+                    }
                     if let Some(from) = whole_zone {
                         let owner = self.target(Target::Player(from.owner));
                         let role = if is_search {

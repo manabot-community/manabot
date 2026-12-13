@@ -108,6 +108,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "revealed cards",
     "chosen revealed cards",
     "revealed choices remaining",
+    "card type to choose",
+    "chosen so far",
     "chosen by earlier players",
     "players still to choose",
     "after selection",
@@ -2467,7 +2469,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 out.object_ids("inspected", pool);
             }
             if let Some(walk) = walk {
-                out.objects("chosen by earlier players", &walk.chosen);
+                if let Some(card_type) = walk.card_type {
+                    out.field("card type to choose", &card_type);
+                    out.objects("chosen so far", &walk.chosen);
+                } else {
+                    out.objects("chosen by earlier players", &walk.chosen);
+                }
                 out.field("players still to choose", &walk.waiting);
                 if walk.discard_in_place {
                     out.field("bind result", &EventBinding::ThisWay);

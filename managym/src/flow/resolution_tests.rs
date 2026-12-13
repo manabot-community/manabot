@@ -11995,3 +11995,169 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
     game.process_game_events();
     assert!(game.state.pending_triggers.is_empty());
 }
+
+#[test]
+fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
+    use crate::state::ability::PlayerSelector;
+
+    let mut game =
+        preparation_position(&["Gray Ogre", "Hill Giant", "Marketback Walker", "Sol Ring"]);
+    let player = game.active_player();
+    let opponent = game.next_player(player);
+    let mut put = |seat, name| {
+        let permanent = game.scenario_force_battlefield(seat, name, true).unwrap();
+        game.permanent_object(permanent).unwrap()
+    };
+    let overlap = put(opponent, "Marketback Walker");
+    let ring = put(opponent, "Sol Ring");
+    let ogre = put(opponent, "Gray Ogre");
+    let giant = put(opponent, "Hill Giant");
+    let land = put(opponent, "Plains");
+    let ours = put(player, "Hill Giant");
+    // The Walker must survive long enough to participate in the choice.
+    let walker = game.state.permanent_of(overlap).unwrap();
+    game.change_counters(walker, CounterKind::PlusOnePlusOne, 1);
+
+    stack(
+        &mut game,
+        Entry::Activated,
+        player,
+        vec![Effect::EachPlayerChooses {
+            from: ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                none_of: vec![CardPredicate {
+                    card_types_any: vec![CardType::Land],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+            own: true,
+            starting_with_you: false,
+            chooser: PlayerSelector::EachOpponent,
+            by_you: false,
+            per_chooser: false,
+            min: 1.into(),
+            max: Some(1.into()),
+            max_total_power: None,
+            card_types: vec![
+                CardType::Artifact,
+                CardType::Creature,
+                CardType::Enchantment,
+                CardType::Planeswalker,
+            ],
+            effects: vec![Effect::Sacrifice {
+                who: PlayerSelector::EachOpponent,
+                what: ObjectSelector::Unselected,
+                optional: false,
+                exploit: false,
+            }],
+        }],
+        vec![],
+        vec![],
+    );
+    game.resolve_top_of_stack();
+    let action = Action::SelectCard {
+        player: opponent,
+        object: overlap,
+    };
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    for category in ["artifact", "creature"] {
+        assert!(game.action_space().unwrap().actions.contains(&action));
+        let context = game.decision_context(opponent).unwrap();
+        assert!(context.instruction.contains(category));
+        for card_frames in [false, true] {
+            let scene = crate::scene::project_with_offer_limit(&game, usize::MAX, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(scene.viewer, opponent);
+        }
+        let observed = crate::agent::observation::Observation::for_player(&game, opponent);
+        use crate::cards::tokens::{name_value, TokenKind};
+        let type_field = (TokenKind::Text as u16, name_value("card type to choose"));
+        assert!(observed
+            .continuation
+            .iter()
+            .any(|frame| frame.effect_execution.contains(&type_field)));
+        for pending in [ring, ogre, giant] {
+            assert_eq!(
+                game.state.zones.zone_of(pending),
+                Some(ZoneType::Battlefield)
+            );
+        }
+        checked_command(&mut game, action.clone());
+    }
+
+    for kept in [overlap, land, ours] {
+        assert_eq!(game.state.zones.zone_of(kept), Some(ZoneType::Battlefield));
+    }
+    for sacrificed in [ring, ogre, giant] {
+        let arrival = appearance(&game, sacrificed);
+        assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn pitch_evoke_uses_another_card_and_keeps_the_printed_mana_value() {
+    use crate::state::{card::AlternativeCost, mana::Color};
+
+    let mut game = preparation_position(&["Catharsis", "Hill Giant"]);
+    let player = game.active_player();
+    for name in ["Catharsis", "Hill Giant"] {
+        let object = fixture_card(&game, player, name);
+        if game.state.zones.zone_of(object) != Some(ZoneType::Hand) {
+            game.scenario_force_card_in_hand(player, name).unwrap();
+        }
+    }
+    let spell = fixture_card(&game, player, "Catharsis");
+    let pitch = fixture_card(&game, player, "Hill Giant");
+    game.state[spell].alternative_costs = vec![AlternativeCost::Evoke(PaymentCost::ExileFromHand(
+        Box::new(CardPredicate {
+            colors_any: vec![Color::Red],
+            ..Default::default()
+        }),
+    ))];
+
+    let mut without_pitch = game.clone();
+    without_pitch.move_object(pitch, ZoneType::Graveyard);
+    without_pitch.publish_action_space(without_pitch.priority_action_space(player));
+    assert!(cast_offer(&without_pitch, spell).is_none());
+
+    game.publish_action_space(game.priority_action_space(player));
+    let cast = cast_offer(&game, spell).unwrap();
+    checked_command(&mut game, cast);
+    let offered: Vec<_> = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .filter(|action| matches!(action, Action::SelectCard { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(
+        offered,
+        [Action::SelectCard {
+            player,
+            object: pitch
+        }]
+    );
+    checked_command(&mut game, offered[0].clone());
+
+    let stacked = appearance(&game, spell);
+    assert_eq!(game.object_mana_value(stacked), 6);
+    assert_eq!(
+        game.state.zones.zone_of(appearance(&game, pitch)),
+        Some(ZoneType::Exile)
+    );
+    let spent = &game.spell_on_stack(stacked).unwrap().spent;
+    assert!(spent.mana().is_empty());
+    assert!(spent.was_cast_with(PlayKeyword::Evoke));
+    game.resolve_top_of_stack();
+    game.process_game_events();
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(game.state.stack_objects.len(), 1, "evoke sacrifice trigger");
+    game.resolve_top_of_stack();
+    assert_eq!(
+        game.state.zones.zone_of(appearance(&game, spell)),
+        Some(ZoneType::Graveyard)
+    );
+}

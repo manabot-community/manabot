@@ -1135,7 +1135,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
 
     // The cards crate covers Effect with its exhaustive observability witnesses.
-    for field in ["definition", "index", "iterating", "name"] {
+    for field in ["card_types", "definition", "index", "iterating", "name"] {
         out.push(runtime_token(TokenKind::Field, field));
     }
     for variant in [

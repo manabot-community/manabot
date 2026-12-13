@@ -4222,7 +4222,8 @@ pub enum AlternativeCost {
         condition: Option<Box<Condition>>,
     },
     /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
-    Evoke(ManaCost),
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Evoke(PaymentCost),
     /// Dash (CR 702.109a): "You may cast this spell for [cost]." The creature
     /// has haste and returns to its owner's hand at the next end step; the engine
     /// grants both when the dashed spell resolves (`schedule_dash_return`).
@@ -4299,9 +4300,8 @@ impl AlternativeCost {
     /// alternative that costs no mana.
     pub fn mana(&self) -> ManaCost {
         match self {
-            Self::Pay { cost, .. } => cost.mana().unwrap_or_default(),
-            Self::Evoke(cost)
-            | Self::Dash(cost)
+            Self::Pay { cost, .. } | Self::Evoke(cost) => cost.mana().unwrap_or_default(),
+            Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
@@ -4325,7 +4325,9 @@ impl AlternativeCost {
                 attached_to_source: false,
             })),
             Self::Sneak(_) => Some(Self::creature_return()),
-            Self::Pay { cost, .. } if cost.mana().is_none() => Some(cost.clone()),
+            Self::Pay { cost, .. } | Self::Evoke(cost) if cost.mana().is_none() => {
+                Some(cost.clone())
+            }
             _ => None,
         }
     }
@@ -4345,8 +4347,9 @@ impl AlternativeCost {
     /// The predicate of the card this alternative exiles from its caster's
     /// hand as it is paid.
     pub fn exile_from_hand(&self) -> Option<&crate::predicate::CardPredicate> {
-        let Self::Pay { cost, .. } = self else {
-            return None;
+        let cost = match self {
+            Self::Pay { cost, .. } | Self::Evoke(cost) => cost,
+            _ => return None,
         };
         let parts = match cost {
             PaymentCost::All(parts) => parts.as_slice(),
@@ -4408,9 +4411,8 @@ impl AlternativeCost {
     pub fn may_spend_mana(&self) -> bool {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
-            Self::Pay { cost, .. } => cost.may_spend_mana(),
-            Self::Evoke(cost)
-            | Self::Dash(cost)
+            Self::Pay { cost, .. } | Self::Evoke(cost) => cost.may_spend_mana(),
+            Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
@@ -5354,10 +5356,10 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The printed evoke cost (CR 702.74a).
+    /// The printed mana-only evoke cost (CR 702.74a).
     pub fn evoke_cost(&self) -> Option<&ManaCost> {
         self.alternative_costs.iter().find_map(|cost| match cost {
-            AlternativeCost::Evoke(cost) => Some(cost),
+            AlternativeCost::Evoke(PaymentCost::Mana(cost)) => Some(cost),
             _ => None,
         })
     }

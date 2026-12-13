@@ -2405,7 +2405,11 @@ Single-player verbs (`RevealHandDiscardChosen`, `ExileLinked`,
 one player; an empty or multi-player selection does nothing. Multi-player verbs
 act in APNAP order: `EachPlayerChooses` takes `PlayerSelector::EachPlayer` for
 every player (omitted in serialized tokens) and rotates the controller first
-when `starting_with_you` is set. Omit `"player"` on `Effect::MillCards` for
+when `starting_with_you` is set. With `card_types`, each player chooses
+separately from the same domain for every listed type. Skip types without
+candidates. A permanent can fill multiple choices and appears once in
+`Selected`. `Unselected` contains the rest of the domain, including objects
+that matched none of the types. Omit `"player"` on `Effect::MillCards` for
 self-mill (`"You"` is the default). For
 Overture, the same opponent selector identifies both who mills and whose
 library determines the count.

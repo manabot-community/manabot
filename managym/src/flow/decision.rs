@@ -1183,6 +1183,13 @@ pub struct SelectionWalk {
     pub min: crate::state::ability::EffectValue,
     pub max: Option<crate::state::ability::EffectValue>,
     pub max_total_power: Option<i32>,
+    /// CR 101.4: one choice for each card type, with overlapping eligibility.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub card_types: Vec<crate::state::card::CardType>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_type: Option<crate::state::card::CardType>,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub next_type: usize,
     /// Players still to choose, in order.
     pub waiting: Vec<PlayerId>,
     /// Earlier players' choices.
@@ -2054,8 +2061,14 @@ impl Game {
         effects: Vec<Effect>,
         frame: &mut EffectFrame,
     ) -> Option<Decision> {
-        while !walk.waiting.is_empty() {
-            let player = walk.waiting.remove(0);
+        while let Some(&player) = walk.waiting.first() {
+            let first_choice = walk.next_type == 0;
+            walk.card_type = walk.card_types.get(walk.next_type).copied();
+            walk.next_type += 1;
+            if walk.next_type >= walk.card_types.len() {
+                walk.waiting.remove(0);
+                walk.next_type = 0;
+            }
             // "A card from their hand": each chooser's own zone, never the
             // resolving player's.
             let hand_filter = match &walk.from {
@@ -2078,7 +2091,7 @@ impl Game {
             } else {
                 self.select(&walk.from, frame)
                     .into_iter()
-                    .filter(|object| !walk.chosen.contains(object))
+                    .filter(|object| !walk.card_types.is_empty() || !walk.chosen.contains(object))
                     .filter(|&object| {
                         !walk.own
                             || self
@@ -2088,6 +2101,19 @@ impl Game {
                                 .is_some_and(|permanent| permanent.controller == player)
                     })
                     .collect()
+            };
+            let pool = if let Some(card_type) = walk.card_type {
+                if first_choice {
+                    walk.unchosen.extend(&pool);
+                }
+                let predicate = CardPredicate::card_type(card_type);
+                pool.into_iter()
+                    .filter(|&object| {
+                        self.object_matches_predicate(object, &predicate, Asker::Frame(frame))
+                    })
+                    .collect()
+            } else {
+                pool
             };
             let mut bound = |value: &crate::state::ability::EffectValue| {
                 self.effect_value_for(value, frame, player).max(0) as usize
@@ -2133,7 +2159,7 @@ impl Game {
             }
             if min > 0 {
                 walk.chosen.extend(pool);
-            } else {
+            } else if walk.card_types.is_empty() {
                 walk.unchosen.extend(pool);
             }
         }
@@ -2146,12 +2172,17 @@ impl Game {
             return None;
         }
         let SelectionWalk {
-            chosen,
+            mut chosen,
             mut unchosen,
+            card_types,
             ..
         } = walk;
-        unchosen.retain(|object| !chosen.contains(object));
         let mut seen = std::collections::HashSet::new();
+        if !card_types.is_empty() {
+            chosen.retain(|object| seen.insert(*object));
+            seen.clear();
+        }
+        unchosen.retain(|object| !chosen.contains(object));
         unchosen.retain(|object| seen.insert(*object));
         frame.select_scope(chosen, unchosen, None, effects);
         None
@@ -6100,7 +6131,9 @@ impl Game {
         }
         if let Some(mut walk) = walk {
             walk.chosen.extend(selected);
-            walk.unchosen.extend(unselected);
+            if walk.card_types.is_empty() {
+                walk.unchosen.extend(unselected);
+            }
             let mut frame = suspended.frame;
             let next = self.walk_selection(*walk, effects, &mut frame);
             self.continue_resolution(frame, next);

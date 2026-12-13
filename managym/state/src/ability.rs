@@ -4930,6 +4930,10 @@ pub enum Effect {
         max: Option<EffectValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_power: Option<i32>,
+        /// CR 101.4: each chooser makes a separate choice for each listed type.
+        /// The same object may satisfy multiple choices.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        card_types: Vec<CardType>,
         effects: Vec<Effect>,
     },
     /// Name a card, then search the target player's graveyard, hand and
@@ -8262,6 +8266,7 @@ impl Effect {
             min: count.clone(),
             max: Some(count),
             max_total_power: None,
+            card_types: Vec::new(),
             effects,
         }
     }
@@ -9675,6 +9680,7 @@ mod tests {
                 min: x(),
                 max: None,
                 max_total_power: None,
+                card_types: Vec::new(),
                 effects: vec![],
             },
             Effect::EachPlayerChooses {
@@ -9687,6 +9693,7 @@ mod tests {
                 min: 0.into(),
                 max: Some(x()),
                 max_total_power: None,
+                card_types: Vec::new(),
                 effects: vec![],
             },
             Effect::SelectObjects {
@@ -9847,6 +9854,7 @@ mod tests {
                 min: 0.into(),
                 max: None,
                 max_total_power: None,
+                card_types: Vec::new(),
                 effects: vec![],
             },
         ] {
