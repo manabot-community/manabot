@@ -19792,7 +19792,13 @@ fn koh_inherits_the_fixed_mana_ability_of_llanowar_elves() {
     assert_eq!(observed(&s, koh).granted_mana_abilities, ["{T}: Add {G}"]);
     clear_summoning_sickness(&mut s, koh);
     s.set_player_mana_pool(0, "");
-    activate(&mut s, koh, 1);
+    s.allow_priority_floats();
+    assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("G"));
+    assert!(offers_tap_for_mana(&mut s, koh));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == koh),
+    );
     assert!(tapped(&s, koh));
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
 }
