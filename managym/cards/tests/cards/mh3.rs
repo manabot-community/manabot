@@ -1032,3 +1032,47 @@ fn ajani_returns_transformed_when_cat_is_sacrificed_to_goblin_bombardment() {
     );
     s.assert_life(1, 19);
 }
+
+#[test]
+fn crucible_fanatic_of_rhonas_eternalizes_as_four_power() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{activate_card, pay_rest, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Fanatic of Rhonas"]);
+    let card = plant_in_graveyard(&mut s, 0, "Fanatic of Rhonas");
+    activate_card(&mut s, card, 2);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Fanatic of Rhonas");
+    assert_eq!(copies.len(), 1);
+    let copy = &s.game().state[crate::support::inspect::card_of(&s, copies[0])];
+    assert_eq!(copy.kind(), managym::state::game_object::ObjectKind::Token);
+    assert_eq!(
+        copy.colors(),
+        [managym::state::mana::Color::Black].into_iter().collect()
+    );
+    assert!(["Zombie", "Snake", "Druid"]
+        .into_iter()
+        .all(|subtype| copy.has_subtype(subtype)));
+    assert!(copy.mana_cost.is_none());
+    assert_eq!(s.game().characteristics(copies[0]).pt(), (4, 4));
+}
+
+#[test]
+fn crucible_phlage_from_hand_still_deals_damage_and_gains_life() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, pay_rest, settle_targeting_opponent};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Phlage, Titan of Fire's Fury"]);
+    let card = cast(&mut s, "Phlage, Titan of Fire's Fury");
+    pay_rest(&mut s);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(0, 23);
+    s.assert_life(1, 17);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

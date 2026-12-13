@@ -79,6 +79,49 @@
     "text_box": "Flying\nDiscard this card: Exile up to two target cards from graveyards."
   },
   {
+    "key": "shm.kitchen_finks",
+    "scryfall_id": "7d203208-8a21-4c68-afa2-4efd8726f026",
+    "name": "Kitchen Finks",
+    "mana_cost": "{1}{G/W}{G/W}",
+    "types": ["Creature"],
+    "subtypes": ["Ouphe"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": "This",
+              "property": {"Counters": "minus_one_minus_one"}
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "with_counters": [{"kind": "minus_one_minus_one"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you gain 2 life.\nPersist (When this creature dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.)"
+  },
+  {
     "key": "shm.manamorphose",
     "scryfall_id": "50283122-b8c4-4fb3-8eba-6252b72222f4",
     "name": "Manamorphose",

@@ -175,6 +175,66 @@
     "text_box": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell."
   },
   {
+    "key": "mh3.fanatic_of_rhonas",
+    "scryfall_id": "1f9fb33a-3b39-4aff-93b8-aedafe0ea694",
+    "name": "Fanatic of Rhonas",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Druid"],
+    "power": 1,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{G}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "min_power": 4,
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Gt",
+            "right": 0
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{G}{G}{G}{G}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{G}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "CreateTokenCopy",
+            "of": {"Paid": "Exiled"},
+            "exceptions": [
+              {"SetColors": ["Black"]},
+              {"AddSubtypes": ["Zombie"]},
+              {"SetBasePt": {"power": 4, "toughness": 4}},
+              "NoManaCost"
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {G}.\nFerocious — {T}: Add {G}{G}{G}{G}. Activate only if you control a creature with power 4 or greater.\nEternalize {2}{G}{G} ({2}{G}{G}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Snake Druid with no mana cost. Eternalize only as a sorcery.)"
+  },
+  {
     "key": "mh3.flare_of_fortitude",
     "scryfall_id": "37b41b59-0296-443b-8a62-8d5c4641ef66",
     "name": "Flare of Fortitude",
@@ -262,5 +322,84 @@
       }
     ],
     "text_box": "Skip your draw step.\nAt the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.\nYour maximum hand size is five.\nIf a card or token would be put into your graveyard from anywhere, exile it instead."
+  },
+  {
+    "key": "mh3.phlage_titan_of_fires_fury",
+    "scryfall_id": "e419cd0b-2449-4cc5-9ead-b9e45e271700",
+    "name": "Phlage, Titan of Fire's Fury",
+    "mana_cost": "{1}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Giant"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "Not": {
+                  "AllOf": [{"if": "CastFrom", "zone": "Graveyard"}, {"CastWithKeyword": "Escape"}]
+                }
+              },
+              "then": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            },
+            {"effect": "GainLife", "amount": 3}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 3,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            },
+            {"effect": "GainLife", "amount": 3}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{W}{W}{R}{R}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 5}]
+        }
+      }
+    ],
+    "text_box": "When Phlage enters, sacrifice it unless it escaped.\nWhenever Phlage enters or attacks, it deals 3 damage to any target and you gain 3 life.\nEscape—{W}{W}{R}{R}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
   }
 ]

@@ -1360,3 +1360,19 @@ fn fury_pitch_evoke_reanimation_uses_divided_entry_without_sacrifice() {
         0
     );
 }
+
+#[test]
+fn crucible_strike_it_rich_flashes_back_into_exile_and_creates_treasure() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast_card, pay_rest, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Strike It Rich"]);
+    let card = plant_in_graveyard(&mut s, 0, "Strike It Rich");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

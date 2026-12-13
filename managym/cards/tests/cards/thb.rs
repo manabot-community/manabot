@@ -764,3 +764,97 @@ fn arasta_triggers_for_an_opponents_cast_even_if_countered() {
         hands[1]
     );
 }
+
+#[test]
+fn crucible_kroxa_sacrifices_after_normal_cast_but_still_triggers_discard() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, pay_rest, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Kroxa, Titan of Death's Hunger", "Hill Giant"]);
+    let giant = crate::support::game::move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+    let card = cast(&mut s, "Kroxa, Titan of Death's Hunger");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn crucible_kroxa_escapes_using_five_other_cards() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::inspect::{permanent_of, top_spell, zone_of};
+    use crate::support::play::{cast_card, castable, pay_rest, select_card, settle};
+    use managym::state::{
+        ability::{CopyTargets, Effect, ObjectSelector, TargetSpec},
+        game_object::Target,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&[
+        "Kroxa, Titan of Death's Hunger",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let kroxa = plant_in_graveyard(&mut s, 0, "Kroxa, Titan of Death's Hunger");
+    let mut fodder: Vec<_> = (0..4)
+        .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+        .collect();
+    assert!(!castable(&mut s, kroxa));
+    fodder.push(plant_in_graveyard(&mut s, 0, "Forest"));
+    assert!(castable(&mut s, kroxa));
+    cast_card(&mut s, kroxa);
+    for &card in &fodder {
+        select_card(&mut s, card);
+    }
+    pay_rest(&mut s);
+    for card in fodder {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    let mut copied = s.clone();
+    let original = top_spell(&copied).object;
+    let copier = force_new_card_in_hand(&mut copied, 0, "Lightning Bolt");
+    copied.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::target(TargetSpec::spell()),
+        targets: CopyTargets::MayChooseNew,
+        exceptions: Vec::new(),
+    }]
+    .into();
+    cast_card(&mut copied, copier);
+    assert!(copied.choose_target(Target::StackSpell(original)));
+    pay_rest(&mut copied);
+    settle(&mut copied);
+    assert!(permanent_of(&copied, kroxa).is_some());
+    assert_eq!(
+        copied
+            .battlefield_permanents_named(0, "Kroxa, Titan of Death's Hunger")
+            .len(),
+        1
+    );
+    copied.assert_life(1, 14);
+
+    settle(&mut s);
+    assert!(permanent_of(&s, kroxa).is_some());
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn crucible_kroxa_loses_life_for_land_or_no_discard() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, pay_rest, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut empty = five_color_setup(&["Kroxa, Titan of Death's Hunger"]);
+    let mut land = empty.clone();
+    let forest = force_new_card_in_hand(&mut land, 1, "Forest");
+    for s in [&mut empty, &mut land] {
+        cast(s, "Kroxa, Titan of Death's Hunger");
+        pay_rest(s);
+        settle(s);
+        s.assert_life(1, 17);
+    }
+    assert_eq!(zone_of(&land, forest), Some(ZoneType::Graveyard));
+}

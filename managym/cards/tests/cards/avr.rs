@@ -129,3 +129,28 @@ fn craterhoof_behemoth_pumps_by_the_creature_count_and_grants_trample() {
         assert!(!keywords(&s, creature).has(Keyword::Trample));
     }
 }
+
+#[test]
+fn crucible_misthollow_griffin_casts_from_exile_at_normal_price() {
+    use crate::support::game::{five_color_setup, move_card, plant_in_graveyard};
+    use crate::support::inspect::permanent_of;
+    use crate::support::play::{cast_card, castable, castable_with_pool, pay_rest, settle};
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Misthollow Griffin"]);
+    let hand = crate::support::game::move_to_hand(&mut s, "Misthollow Griffin");
+    assert!(castable(&mut s, hand));
+    let card = plant_in_graveyard(&mut s, 0, "Misthollow Griffin");
+    assert!(!castable(&mut s, card));
+    move_card(&mut s, card, ZoneType::Exile);
+    assert!(!castable_with_pool(&mut s, "2U", card));
+    assert!(castable_with_pool(&mut s, "2UU", card));
+    let mut combat = s.clone();
+    combat.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!castable_with_pool(&mut combat, "2UU", card));
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, card).is_some());
+}

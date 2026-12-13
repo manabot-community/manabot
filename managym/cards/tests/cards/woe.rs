@@ -734,3 +734,28 @@ fn monstrous_rage_doubled_by_a_token_doubler_leaves_one_role() {
     assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
     assert_eq!(s.battlefield_permanents_named(0, "Monster").len(), 1);
 }
+
+#[test]
+fn crucible_swift_spiral_returns_the_exiled_creature_at_the_next_end_step() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast_profile, pay_rest, settle};
+    use managym::flow::turn::StepKind;
+    use managym::state::card::SpellProfile;
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Twining Twins", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let exiled = card_of(&s, giant);
+    let twins = crate::support::game::move_to_hand(&mut s, "Twining Twins");
+    cast_profile(&mut s, twins, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}

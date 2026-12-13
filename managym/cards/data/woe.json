@@ -241,5 +241,49 @@
       }
     ],
     "text_box": "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token."
+  },
+  {
+    "key": "woe.twining_twins",
+    "scryfall_id": "043718ea-59f6-4d1a-94c5-271704c1a38a",
+    "name": "Twining Twins",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "statics": [{"Ward": {"Mana": "{1}"}}],
+    "inset": {
+      "Adventure": {
+        "name": "Swift Spiral",
+        "mana_cost": "{1}{W}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "none_of": [{"token": true}],
+              "card_type": "Creature"
+            },
+            "to": "Exile"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [
+              {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+            ]
+          }
+        ],
+        "text_box": "Exile target nontoken creature. Return it to the battlefield under its owner's control at the beginning of the next end step."
+      }
+    },
+    "text_box": "Flying, vigilance, ward {1}"
   }
 ]

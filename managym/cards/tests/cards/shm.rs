@@ -1000,3 +1000,102 @@ fn painters_servant_colors_both_players_cards_until_it_leaves() {
         }
     }
 }
+
+#[test]
+fn crucible_kitchen_finks_gains_life_again_when_persist_returns_it() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::permanent_of;
+    use crate::support::play::{cast, pay_rest, settle};
+
+    let mut s = five_color_setup(&["Kitchen Finks", "Pyroclasm"]);
+    let card = cast(&mut s, "Kitchen Finks");
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 22);
+    cast(&mut s, "Pyroclasm");
+    settle(&mut s);
+    s.assert_life(0, 24);
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_of(&s, card).unwrap())
+            .pt(),
+        (2, 1)
+    );
+}
+
+#[test]
+fn crucible_kitchen_finks_persists_when_destroyed_as_an_enchantment() {
+    use crate::support::game::{five_color_setup, until_end_of_turn};
+    use crate::support::inspect::{card_of, permanent_of};
+    use crate::support::play::{cast, settle};
+    use managym::state::{card::CardType, effect::Modification, game_object::Target};
+
+    let mut s = five_color_setup(&["Kitchen Finks", "Disenchant"]);
+    let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
+    let card = card_of(&s, finks);
+    until_end_of_turn(
+        &mut s,
+        finks,
+        Modification::SetTypes {
+            types: vec![CardType::Enchantment],
+            subtypes: Default::default(),
+        },
+    );
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(finks)));
+    settle(&mut s);
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_of(&s, card).unwrap())
+            .pt(),
+        (2, 1)
+    );
+}
+
+#[test]
+fn crucible_duplicate_persist_triggers_only_return_kitchen_finks_once() {
+    use crate::support::game::{five_color_setup, until_end_of_turn};
+    use crate::support::play::{cast, pay_rest, resolve_top, settle};
+    use managym::state::{ability::Ability, effect::Modification};
+
+    let mut s = five_color_setup(&["Kitchen Finks", "Pyroclasm"]);
+    let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
+    until_end_of_turn(
+        &mut s,
+        finks,
+        Modification::GrantTriggered(Box::new(Ability::persist())),
+    );
+    cast(&mut s, "Pyroclasm");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Kitchen Finks").len(), 1);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn crucible_persist_returns_the_nonactive_players_finks_first() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast, pay_rest, resolve_top, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Kitchen Finks", "Pyroclasm"]);
+    let active = s.force_permanent_on_battlefield(0, "Kitchen Finks");
+    let nonactive = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let active = card_of(&s, active);
+    let nonactive = card_of(&s, nonactive);
+    cast(&mut s, "Pyroclasm");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, nonactive), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, active), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, active), Some(ZoneType::Battlefield));
+}
