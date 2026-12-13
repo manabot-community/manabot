@@ -11747,6 +11747,72 @@ fn ral_zarek_ultimate_with_edgar_flips_five_heads() {
     }
 }
 
+/// CR 616.1. Each skipped extra turn uses just the replacement chosen for it.
+#[test]
+fn ral_zarek_and_trouble_in_pairs_offer_one_choice_per_skip_kind() {
+    use managym::{
+        agent::observation::Observation,
+        flow::{decision::Decision, turn::ExtraTurn},
+    };
+    let mut s = five_color_setup(&[
+        "Ral Zarek, Guest Lecturer",
+        "Trouble in Pairs",
+        "Edgar, King of Figaro",
+    ]);
+    for name in [
+        "Trouble in Pairs",
+        "Trouble in Pairs",
+        "Edgar, King of Figaro",
+    ] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let ral = ral_zarek(&mut s, 7);
+    let opponent = PlayerId(1);
+    activate(&mut s, ral, 3);
+    assert!(s.choose_target(Target::Player(opponent)));
+    settle(&mut s);
+    for _ in 0..2 {
+        s.game_mut()
+            .state
+            .turn
+            .extra_turns
+            .push(ExtraTurn::plain(opponent));
+    }
+    s.advance_until(
+        |s| {
+            matches!(
+                s.game()
+                    .state
+                    .suspended_decision
+                    .as_ref()
+                    .map(|d| &d.decision),
+                Some(Decision::OrderReplacement { .. })
+            )
+        },
+        "expected competing skips".into(),
+    );
+    for (remaining, choice) in [
+        (2, "Trouble in Pairs: Skip that extra turn"),
+        (1, "Ral Zarek, Guest Lecturer: Skip your next turn"),
+    ] {
+        assert_eq!(s.game().state.turn.extra_turns.len(), remaining);
+        assert_eq!(s.action_space().player, Some(opponent));
+        let obs = Observation::for_player(s.game(), opponent);
+        let actions = &obs.action_space.actions;
+        assert_eq!(actions.len(), 2);
+        let slot = actions
+            .iter()
+            .position(|a| a.description.as_deref() == Some(choice))
+            .unwrap();
+        s.assert_exact_restore(|s| s.step_action(slot));
+    }
+    // Edgar made five heads. Only the second extra turn spent a record,
+    // so four ordinary turns pass over before the opponent plays.
+    assert_eq!(s.active_player(), 0);
+    assert_eq!(next_turn_owners(&mut s, 4), [0, 0, 0, 1]);
+    assert_eq!(s.game().state.turn.extra_turns_begun, [0, 0]);
+}
+
 /// CR 614.10a, 500.11: skips from two resolutions add up, an "until your next
 /// turn" effect outlasts a skipped turn, and the flips replay exactly.
 #[test]

@@ -163,6 +163,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "discard from hand",
     "draw",
     "mill",
+    "begin extra turn",
     "discards remaining",
     "effect execution",
     "end batch",
@@ -1395,6 +1396,12 @@ impl<'a> Projection<'a> {
                         format!("{} draws a card{step}", player.note())
                     });
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
+                }
+                ProposedEvent::BeginExtraTurn { player } => {
+                    self.field_with_note("begin extra turn", player, || {
+                        format!("{} begins an extra turn", player.note())
+                    });
+                    self.summary(|| format!("Pending: player {} begins an extra turn.", player.0));
                 }
                 ProposedEvent::Mill { player, count } => {
                     self.field_with_note("mill", &(player, count), || {

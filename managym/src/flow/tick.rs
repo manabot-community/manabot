@@ -11,7 +11,7 @@ use crate::{
         event::{BlockAssignment, BlockerStatus, GameEvent},
         game::{Game, GameOutcome},
         priority::LoopSample,
-        proposed_event::EventBinding,
+        proposed_event::{EventBinding, ProposedEvent},
         turn::{PhaseKind, StepKind, TurnSkips, TurnState, PHASE_STEPS},
     },
     state::{
@@ -272,6 +272,9 @@ impl Game {
             // CR 514.3a: repeat cleanup after its priority round finishes.
             self.state.repeat_cleanup_step();
         } else {
+            if step == StepKind::Cleanup && self.resolve_extra_turn_skips() {
+                return self.suspended_decision_action_space();
+            }
             self.advance_to_next_step();
         }
 
@@ -287,6 +290,38 @@ impl Game {
         };
         self.on_step_end(step);
         self.state.start_cleanup();
+    }
+
+    /// CR 616.1. Leave the turn queued while its player chooses a replacement.
+    /// Resume at the end of cleanup after the batch commits the chosen skip.
+    fn resolve_extra_turn_skips(&mut self) -> bool {
+        while let Some(turn) = self.state.turn.extra_turns.last() {
+            let player = turn.player;
+            let owed =
+                self.state.effects.has_replacement() && self.record_skips(player, Skipped::Turn);
+            match (owed, self.skips(player, Skipped::ExtraTurn)) {
+                (false, false) => break,
+                (true, true) => {
+                    let mut frame = EffectFrame::new(player, Vec::new());
+                    frame.batch = Some(self.event_batch(
+                        EventBinding::None,
+                        [ProposedEvent::BeginExtraTurn { player }],
+                    ));
+                    frame.completion = FrameCompletion::Continue;
+                    self.run_frame(frame);
+                    if self.state.suspended_decision.is_some() {
+                        return true;
+                    }
+                }
+                _ => {
+                    self.state.pop_extra_turn();
+                    if owed {
+                        self.spend_turn_skips(player, 1);
+                    }
+                }
+            }
+        }
+        false
     }
 
     /// A skipped step has no turn-based actions, triggers or priority.
@@ -315,14 +350,7 @@ impl Game {
         } else {
             [0; 2]
         };
-        let mut skips = TurnSkips {
-            extra_turns: if self.state.turn.extra_turns.is_empty() {
-                [false; 2]
-            } else {
-                seats.map(|player| self.skips(player, Skipped::ExtraTurn))
-            },
-            next_turns: owed,
-        };
+        let mut skips = TurnSkips { next_turns: owed };
         self.state.advance_step_from(step, &mut skips);
         for player in seats {
             let spent = owed[player.0] - skips.next_turns[player.0];
@@ -521,17 +549,15 @@ impl Game {
                 let events = self
                     .layer_views(self.iter_battlefield_permanents(active))
                     .filter(|(_, view)| view.final_chapter().is_some())
-                    .map(
-                        |(id, _)| crate::flow::proposed_event::ProposedEvent::CounterChange {
-                            provenance: crate::flow::proposed_event::CounterProvenance::new(
-                                crate::flow::proposed_event::EventCause::TurnAction,
-                            ),
-                            target: self.permanent_object(id).expect("battlefield"),
-                            kind: CounterKind::Lore,
-                            delta: 1,
-                            by: Some(active),
-                        },
-                    );
+                    .map(|(id, _)| ProposedEvent::CounterChange {
+                        provenance: crate::flow::proposed_event::CounterProvenance::new(
+                            crate::flow::proposed_event::EventCause::TurnAction,
+                        ),
+                        target: self.permanent_object(id).expect("battlefield"),
+                        kind: CounterKind::Lore,
+                        delta: 1,
+                        by: Some(active),
+                    });
                 let mut frame = crate::flow::decision::EffectFrame::new(active, Vec::new());
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 frame.completion = crate::flow::decision::FrameCompletion::Continue;

@@ -399,6 +399,12 @@ impl Projection<'_> {
                 Some(self.target(Target::Player(*player))),
                 frame.source(),
             ),
+            ProposedEvent::BeginExtraTurn { player } => (
+                EventWord::BeginExtraTurn,
+                Vec::new(),
+                Some(self.target(Target::Player(*player))),
+                None,
+            ),
             ProposedEvent::Mill { player, count } => (
                 EventWord::Mill,
                 program(count)?,
