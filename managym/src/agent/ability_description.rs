@@ -4657,6 +4657,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         once_each_turn,
         exhaust,
         power_up,
+        scavenge,
     } = restrictions;
 
     let prefix: String = [
@@ -4665,6 +4666,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         (*equip, "Equip — "),
         (*cycling, "Cycling — "),
         (*ninjutsu, "Ninjutsu — "),
+        (*scavenge, "Scavenge — "),
     ]
     .into_iter()
     .filter_map(|(applies, label)| applies.then_some(label))

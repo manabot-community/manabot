@@ -4486,8 +4486,8 @@ impl Game {
         let ability = self
             .card_ability_in_zone(player, card, ability_index)
             .ok_or_else(|| AgentError("no ability of this card functions here".into()))?;
-        // Off the battlefield the printed slot is the list position.
-        let ability = &EffectiveActivation::printed(ability_index, ability.clone());
+        // Off the battlefield the action slot is the list position.
+        let ability = &EffectiveActivation::printed(ability_index, ability.into_owned());
         self.check_activation_terms(player, object, ability)?;
         if !self.activation_costs_payable(player, object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
@@ -4645,16 +4645,27 @@ impl Game {
         }
     }
 
-    /// A card's activated abilities outside the battlefield: its own, then
-    /// those continuous effects grant this appearance, indexed in that order.
-    pub(crate) fn card_abilities(
+    /// Index off-battlefield activations in order of printed abilities,
+    /// continuous grants on this appearance, then static scavenge grants.
+    pub(super) fn card_abilities(
         &self,
         object: ObjectId,
-    ) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
-        self.state[object]
-            .activated_abilities
+        scavenge_grants: usize,
+    ) -> impl Iterator<Item = Cow<'_, ActivatedAbilityDefinition>> {
+        let card = &self.state[object];
+        let scavenge_cost = (scavenge_grants > 0 && card.types.is_creature())
+            .then_some(card.mana_cost.as_ref())
+            .flatten();
+        card.activated_abilities
             .iter()
             .chain(self.state.effects.card_abilities_on(object))
+            .map(Cow::Borrowed)
+            .chain(scavenge_cost.into_iter().flat_map(move |cost| {
+                (0..scavenge_grants).map(move |_| {
+                    // A missing cost is unpayable (CR 118.6). X is zero (CR 107.3b).
+                    Cow::Owned(ActivatedAbilityDefinition::scavenge(cost.with_x(0)))
+                })
+            }))
     }
 
     /// The ability at `ability_index` of `card` when the card is in the
@@ -4664,9 +4675,19 @@ impl Game {
         player: PlayerId,
         card: CardId,
         ability_index: usize,
-    ) -> Option<&ActivatedAbilityDefinition> {
+    ) -> Option<Cow<'_, ActivatedAbilityDefinition>> {
+        let object = self.state.object_of(card);
+        let scavenge_grants = if self
+            .state
+            .zones
+            .contains(object, ZoneType::Graveyard, player)
+        {
+            self.layer_board().play_rules[player.0].scavenge_grants
+        } else {
+            0
+        };
         let ability = self
-            .card_abilities(self.state.object_of(card))
+            .card_abilities(object, scavenge_grants)
             .nth(ability_index)?;
         if ability.zone == ActivationZone::Battlefield
             || !self
@@ -4863,7 +4884,7 @@ impl Game {
         player: PlayerId,
         card: CardId,
         ability_index: usize,
-        ability: EffectiveActivation,
+        mut ability: EffectiveActivation,
         receipt: &PaymentReceipt,
         x: i32,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -4893,6 +4914,14 @@ impl Game {
         }
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
+        if ability.restrictions.scavenge {
+            // CR 702.97a: use power as it last existed in the graveyard.
+            // Read before the exile payment changes the zone and any CDA inputs.
+            let [Effect::PutCounters { amount, .. }] = ability.effects.as_mut_slice() else {
+                return Err(AgentError("invalid scavenge effect".into()));
+            };
+            *amount = self.object_pt(object).0.max(0).into();
+        }
         Ok(ActivatedAbilityOnStack {
             answers: TargetAnswers::default(),
             copiable_ability: None,

@@ -486,6 +486,7 @@ pub(super) struct PlayerPlayRules {
     activation_haste: Vec<(CardPredicate, ObjectId)>,
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub play_permissions: Vec<StaticPlaySource>,
+    pub scavenge_grants: usize,
     pub spell_cost_modifiers: Vec<CostModifierSource>,
     pub activation_cost_modifiers: Vec<CostModifierSource>,
     /// "Cast [predicate] spells as though they had flash" from each source,
@@ -1040,6 +1041,9 @@ impl Game {
                                 }),
                             }
                         }
+                    }
+                    StaticAbility::GraveyardCardsHaveScavenge => {
+                        play_rules[controller.0].scavenge_grants += 1;
                     }
                     StaticAbility::PlayPermission(play) => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {

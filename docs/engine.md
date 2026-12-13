@@ -3741,6 +3741,13 @@ the mana cost, discard cost and search instructions. Paying puts the Crawler
 in the graveyard. Its ability then offers each eligible Swamp in the library,
 or the choice to finish without finding one.
 
+Varolz, the Scar-Striped grants Scavenge to creature cards in its controller's
+graveyard. During that player's main phase with an empty stack, a legal offer
+points to the graveyard card and carries its effective activation cost and
+counter instruction. Exiling the card pays the cost and fixes the amount from
+its power in the graveyard. The ability can resolve even after Varolz leaves
+the battlefield (CR 702.97a).
+
 When Katara, Water Tribe's Hope asks for X, Scene links the prompt to the
 announced ability and its source. Spells and abilities use the same X
 prompt, with one offer for each legal amount. Katara requires a positive X.

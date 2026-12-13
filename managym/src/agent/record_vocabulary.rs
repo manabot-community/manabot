@@ -475,6 +475,15 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));
     register_rules(out, &StaticAbility::FlashWithCleanupSacrifice);
+    register_rules(out, &StaticAbility::GraveyardCardsHaveScavenge);
+    register_rules(
+        out,
+        &ActivatedAbilityDefinition::scavenge(ManaCost::parse("{B}")),
+    );
+    let mut graveyard_activation =
+        CostModification::reduce(CostSubject::activated(CardPredicate::creature()), 1);
+    graveyard_activation.activation_zone = Some(ZoneType::Graveyard);
+    register_rules(out, &graveyard_activation);
     register_rules(
         out,
         &TriggerCondition::beginning_of(crate::state::ability::TurnStep::Cleanup, Actor::AnyPlayer),

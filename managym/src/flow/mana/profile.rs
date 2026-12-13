@@ -216,6 +216,7 @@ impl BoardArithmeticProfile {
             | SpellsHaveCasualty { .. }
             | SpellsHaveConspire { .. }
             | SpellsHaveAlternative { .. }
+            | GraveyardCardsHaveScavenge
             | CardsInHandHaveMiracle { .. } => return None,
         }
         profile.reads_keywords |= reads.reads_keywords();

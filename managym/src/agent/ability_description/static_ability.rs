@@ -116,6 +116,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 .join("; ");
             while_condition(condition.as_ref(), sentences)
         }
+        StaticAbility::GraveyardCardsHaveScavenge => {
+            "Each creature card in your graveyard has scavenge. The scavenge cost is equal to its mana cost.".into()
+        }
         StaticAbility::PlayPermission(play) => play_permission_description(play),
         StaticAbility::CastSpellsAsThoughFlash {
             predicate,
@@ -478,6 +481,7 @@ fn scope_subject(scope: &StaticScope) -> (String, ObjectSelector) {
 fn static_cost_description(modifier: &CostModification) -> String {
     let CostModification {
         subject,
+        activation_zone,
         who,
         target,
         condition,
@@ -510,7 +514,14 @@ fn static_cost_description(modifier: &CostModification) -> String {
             other,
         } => {
             let other = if *other { "other " } else { "" };
-            let source = predicate_description(source, "permanents");
+            let source = match activation_zone {
+                None | Some(ZoneType::Battlefield) => predicate_description(source, "permanents"),
+                Some(zone) => format!(
+                    "{} in {}",
+                    predicate_description(source, "cards"),
+                    zone_phrase(*zone)
+                ),
+            };
             let activate = agree(*who, "activate", "activates");
             (
                 format!(

@@ -4978,6 +4978,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Landwalk(_)
         | StaticAbility::PlayerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)
+        | StaticAbility::GraveyardCardsHaveScavenge
         | StaticAbility::PlayPermission(_)
         | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::BlockRestriction(_)

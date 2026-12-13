@@ -2439,6 +2439,26 @@ impl ActivatedAbilityDefinition {
         }
     }
 
+    /// Scavenge (CR 702.97a). Exile this card to put counters on a creature.
+    pub fn scavenge(mana_cost: ManaCost) -> Self {
+        use crate::ability::{Aggregate, ObjectProperty, TargetSpec};
+        Self {
+            zone: ActivationZone::Graveyard,
+            mana_cost,
+            costs: vec![PaymentCost::source(How::Exiled)],
+            restrictions: ActivationRestrictions {
+                scavenge: true,
+                ..ActivationRestrictions::sorcery()
+            },
+            effects: vec![Effect::PutCounters {
+                on: ObjectSelector::target(TargetSpec::creature()),
+                kind: crate::permanent::CounterKind::PlusOnePlusOne,
+                amount: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+            }],
+            ..Default::default()
+        }
+    }
+
     /// Cycling (CR 702.29a). Discard this card to draw a card.
     pub fn cycling(mana_cost: ManaCost) -> Self {
         Self::discard_from_hand(mana_cost, vec![Effect::draw_cards(1.into())])
@@ -3320,6 +3340,9 @@ pub struct ActivationRestrictions {
     /// object may activate it only once.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub power_up: bool,
+    /// Scavenge fixes the card's graveyard power as the exile cost is paid (CR 702.97a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub scavenge: bool,
 }
 
 impl ActivationRestrictions {
@@ -3689,6 +3712,9 @@ pub enum StaticAbility {
     /// One continuous effect whose parts may apply in different layers.
     Continuous(StaticContinuous),
     PlayPermission(Arc<StaticPlay>),
+    /// Creature cards in your graveyard have scavenge equal to their mana cost
+    /// (CR 702.1a, 702.97a).
+    GraveyardCardsHaveScavenge,
     /// The controller may cast matching spells as though they had flash,
     /// while `condition` holds as the spell is announced (CR 601.3b).
     CastSpellsAsThoughFlash {

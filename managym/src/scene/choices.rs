@@ -2338,11 +2338,11 @@ impl<'game> Projection<'game> {
                         let ability = game
                             .card_ability_in_zone(*player, card, *ability_index)
                             .ok_or_else(|| unsupported(a))?;
-                        let cost = game.card_activation_cost(*player, card, ability);
+                        let cost = game.card_activation_cost(*player, card, &ability);
                         Ok((
                             literal(
                                 Some(TextTerm::ActivateAbility.word()),
-                                activation_program(ability, Some(cost))?,
+                                activation_program(&ability, Some(cost))?,
                             ),
                             Some(view.card(*object)?),
                         ))

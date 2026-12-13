@@ -25,6 +25,9 @@ use crate::{
 )]
 pub struct CostModification {
     pub subject: CostSubject,
+    /// The source zone named by an activation modifier (CR 602.2b, 601.2f).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activation_zone: Option<ZoneType>,
     #[author(default = Actor::You)]
     #[serde(skip_serializing_if = "Actor::is_you")]
     pub who: Actor,
@@ -39,6 +42,7 @@ impl CostModification {
     fn new(subject: CostSubject, change: CostChange) -> Self {
         Self {
             subject,
+            activation_zone: None,
             who: Actor::You,
             target: None,
             condition: None,

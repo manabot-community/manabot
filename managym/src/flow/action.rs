@@ -63,6 +63,22 @@ impl Game {
             return opening.action_description(self, action);
         }
         match action {
+            Action::ActivateCardAbility {
+                object,
+                player,
+                ability_index,
+            } => {
+                let card = self.state.card_of(*object)?;
+                let ability = self.card_ability_in_zone(*player, card, *ability_index)?;
+                ability.restrictions.scavenge.then(|| {
+                    format!(
+                        "Scavenge {} ({}, Exile: Put {} +1/+1 counters on target creature)",
+                        self.observed_object_name(*object),
+                        cost_description(&self.card_activation_cost(*player, card, &ability)),
+                        self.object_pt(*object).0.max(0),
+                    )
+                })
+            }
             Action::ChooseTarget { target, .. } => {
                 let decision = &self.state.suspended_decision.as_ref()?.decision;
                 let label = || match *target {
@@ -1311,6 +1327,15 @@ impl Game {
         // public action indices follow every cast and battlefield activation.
         let mut card_activations = Vec::new();
         for zone in [ZoneType::Hand, ZoneType::Graveyard] {
+            let scavenge_grants = if zone == ZoneType::Graveyard
+                && rules.scavenge_grants > 0
+                && !locked
+                && self.can_cast_sorceries(player)
+            {
+                rules.scavenge_grants
+            } else {
+                0
+            };
             for holder in [player, self.next_player(player)] {
                 let zone_permission = rules.play_permissions.iter().any(|entry| {
                     entry.ability.from.places().iter().any(|place| {
@@ -1334,7 +1359,8 @@ impl Game {
                         self.priority_actions_for_object(player, object, locked, rules, &mut offer);
                     }
                     if holder == player
-                        && (!definition.activated_abilities.is_empty()
+                        && ((scavenge_grants > 0 && definition.types.is_creature())
+                            || !definition.activated_abilities.is_empty()
                             || self
                                 .state
                                 .effects
@@ -1347,6 +1373,7 @@ impl Game {
                             card,
                             zone,
                             lock,
+                            scavenge_grants,
                             &mut card_activations,
                         );
                     }
@@ -1356,7 +1383,7 @@ impl Game {
         for card in self.state.zone_cards(ZoneType::Exile, player) {
             let object = self.state.object_of(card);
             if self
-                .card_abilities(object)
+                .card_abilities(object, 0)
                 .any(|ability| ability.zone == ActivationZone::Exile)
             {
                 self.append_priority_card_abilities(
@@ -1364,6 +1391,7 @@ impl Game {
                     card,
                     ZoneType::Exile,
                     lock,
+                    0,
                     &mut card_activations,
                 );
             }
@@ -1472,7 +1500,7 @@ impl Game {
             } => self.state.card_id(object).is_some_and(|card| {
                 self.card_ability_in_zone(player, card, ability_index)
                     .is_some_and(|ability| {
-                        spends(&self.card_activation_cost(player, card, ability))
+                        spends(&self.card_activation_cost(player, card, &ability))
                     })
             }),
             Action::TurnFaceUp { object, .. } => self
@@ -1661,6 +1689,7 @@ impl Game {
         card: CardId,
         zone: ZoneType,
         lock: ActivationLock,
+        scavenge_grants: usize,
         actions: &mut Vec<Action>,
     ) {
         if lock == ActivationLock::All {
@@ -1668,19 +1697,19 @@ impl Game {
         }
         let object = self.state.object_of(card);
         let source = ActivationSource::Card(card);
-        for (ability_index, ability) in self.card_abilities(object).enumerate() {
+        for (ability_index, ability) in self.card_abilities(object, scavenge_grants).enumerate() {
             if ability.zone.zone() != zone
                 || ((lock != ActivationLock::None || self.nonmana_source_prohibited(object))
                     && !ability.is_mana_ability())
                 || self
-                    .check_unlocked_activation_terms(player, object, ability)
+                    .check_unlocked_activation_terms(player, object, &ability)
                     .is_err()
-                || !self.activation_costs_payable(player, object, ability)
+                || !self.activation_costs_payable(player, object, &ability)
             {
                 continue;
             }
-            // Off the battlefield the printed slot is the list position.
-            let ability = &EffectiveActivation::printed(ability_index, ability.clone());
+            // Off the battlefield the action slot is the list position.
+            let ability = &EffectiveActivation::printed(ability_index, ability.into_owned());
             let announceable = if ability.announces_x() {
                 self.legal_activation_x_values(player, source, ability_index, ability)
                     .next()

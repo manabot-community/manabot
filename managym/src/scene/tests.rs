@@ -5450,3 +5450,46 @@ pub(crate) fn check_grant_source(game: &Game, name: &str) {
         .count();
     assert_eq!(sources, 1);
 }
+
+#[test]
+fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
+    use crate::{cards::tokens::public_activation, state::card::ActivatedAbilityDefinition};
+
+    let player = PlayerId(0);
+    let varolz = "Varolz, the Scar-Striped";
+    let mut game = priority_fixture(&[varolz, "Gray Ogre"]);
+    game.scenario_force_battlefield(player, varolz, true)
+        .unwrap();
+    let ogre = hand_card(&mut game, player, "Gray Ogre");
+    let ogre = game.move_object(ogre, ZoneType::Graveyard);
+    *game.state.mana_pool_mut(player) = Mana::parse("2R").into();
+    game.scenario_refresh_priority().unwrap();
+
+    let slot = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::ActivateCardAbility { object, .. } if *object == ogre))
+        .unwrap();
+    let observation = Observation::for_player(&game, player);
+    let action = &observation.action_space.actions[slot];
+    assert!(action
+        .description
+        .as_deref()
+        .unwrap()
+        .starts_with("Scavenge Gray Ogre"));
+    assert_eq!(action.focus.as_slice(), &[game.state[ogre].id.0 as i32]);
+
+    let expected = program(&public_activation(&ActivatedAbilityDefinition::scavenge(
+        ManaCost::parse("{2}{R}"),
+    )))
+    .unwrap();
+    for card_frames in [false, true] {
+        let scene = admitted_scene(&game, card_frames);
+        let offer = offers(&scene)
+            .find(|edge| edge.offered == Some(slot))
+            .unwrap();
+        assert!(offer.literal.ends_with(&expected));
+    }
+}

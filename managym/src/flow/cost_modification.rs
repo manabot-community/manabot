@@ -636,12 +636,13 @@ impl Game {
         cost: ManaCost,
     ) -> ManaCost {
         let board = self.layer_board();
-        let increases = board.play_rules[player.0]
+        let battlefield = board.play_rules[player.0]
             .activation_cost_modifiers
             .iter()
             .filter(|source| {
                 source.modifier.target.is_none()
-                    && matches!(source.modifier.change, CostChange::Increase(_))
+                    && (source.modifier.activation_zone.is_some()
+                        || matches!(source.modifier.change, CostChange::Increase(_)))
                     && self.activation_modifier_matches(source, object, ability)
             })
             .filter_map(|source| {
@@ -652,7 +653,7 @@ impl Game {
         let own = self
             .own_activation_reductions(player, object, ability)
             .map(|(cost, floor)| ActivationPrice::Reduce(cost, floor));
-        apply_activation_prices(cost, increases.chain(own))
+        apply_activation_prices(cost, battlefield.chain(own))
     }
 
     pub(super) fn price_activation_cost(
@@ -670,7 +671,11 @@ impl Game {
             .iter()
             .filter_map(|source| {
                 let modifier = &source.modifier;
-                if modifier.target.is_some() {
+                if modifier.target.is_some()
+                    || modifier
+                        .activation_zone
+                        .is_some_and(|zone| zone != ZoneType::Battlefield)
+                {
                     return None;
                 }
                 let subject = match &modifier.subject {
@@ -759,7 +764,12 @@ impl Game {
             }
             CostSubject::This | CostSubject::Spells { .. } => false,
         };
-        subject && self.modifier_condition(&source.modifier, source.controller, Some(source.object))
+        subject
+            && source
+                .modifier
+                .activation_zone
+                .is_none_or(|zone| zone == ability.zone.zone())
+            && self.modifier_condition(&source.modifier, source.controller, Some(source.object))
     }
 
     /// The printed and battlefield prices are already fixed. Target choices
