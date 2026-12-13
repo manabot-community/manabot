@@ -848,6 +848,52 @@ fn wolfrider_alternate_mana_output_still_spends_the_activation_fee() {
 }
 
 #[test]
+fn food_chain_finds_red_early_but_keeps_the_first_legal_witness() {
+    use crate::flow::mana::{PaymentStep, SourcePolicy};
+
+    let mut game = payment_game(
+        546,
+        [
+            ("Food Chain", 1),
+            ("Gray Ogre", 4),
+            ("Shivan Dragon", 1),
+            ("Forest", 34),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Manual;
+    put(&mut game, "Food Chain");
+    for _ in 0..4 {
+        put(&mut game, "Gray Ogre");
+    }
+    let spell = only_card_in_main(&mut game, PAYER, "Shivan Dragon");
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    let model = game.payment_model(PAYER, None);
+    let coupled = model.coupled.as_ref().unwrap();
+    let owed = game.payment_obligations_for(PAYER, &model);
+    let pool = game.pooled_mana(PAYER);
+    let states = || game.payment_cache.borrow().coupled.states;
+    let before = states();
+    assert!(coupled.payable(pool.clone(), owed.clone(), SourcePolicy::All));
+    let feasible = states() - before;
+    let before = states();
+    let path = coupled.plan(pool, owed, SourcePolicy::All, None).unwrap();
+    // Two Ogres suffice if either makes red. Printed order tries white
+    // until the final Ogre, which must supply both red pips.
+    let outputs: Vec<_> = path
+        .into_iter()
+        .filter_map(|step| match step {
+            PaymentStep::Output(mode) => Some(mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(outputs, [0, 0, 0, 3]);
+    assert!(feasible < states() - before);
+}
+
+#[test]
 fn wolfrider_witness_keeps_the_first_output_until_the_last_sacrifice_needs_red() {
     use crate::flow::mana::{PaymentStep, SourcePolicy};
 

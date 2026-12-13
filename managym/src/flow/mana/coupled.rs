@@ -1015,13 +1015,11 @@ impl CoupledSearch<'_, '_> {
                     if self.policy == SourcePolicy::FixedOnly {
                         return None;
                     }
-                    // A sacrifice may already have supplied the missing graveyard
-                    // card. Try meeting the unpaid colored pips before searching
-                    // another sacrifice. The other modes remain available on failure.
-                    let preferred = (self.mode == SearchMode::Feasibility
-                        && self.payment.graveyard.is_some())
-                    .then(|| preferred_mana_output(choices, &pool, obligations))
-                    .flatten();
+                    // Try missing colors before activating more sources. Witnesses
+                    // must keep the printed output order.
+                    let preferred = (self.mode == SearchMode::Feasibility)
+                        .then(|| preferred_mana_output(choices, &pool, obligations))
+                        .flatten();
                     let count = choices.len();
                     return self.mana_output(game, obligations, count, preferred, producer);
                 }
