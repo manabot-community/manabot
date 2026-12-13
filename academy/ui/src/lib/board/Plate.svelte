@@ -38,9 +38,13 @@
     for (const { modification, description, color } of player.effects ?? []) {
       if (modification === 'Hexproof' && player.hexproof) continue;
       let status = description;
-      if (modification === 'GrantStatic' && status?.startsWith('You: ')) {
-        const rule = status.slice(5);
-        status = rule.charAt(0).toUpperCase() + rule.slice(1);
+      if (modification === 'GrantStatic' && status) {
+        if (status.startsWith('You: ')) {
+          const rule = status.slice(5);
+          status = rule.charAt(0).toUpperCase() + rule.slice(1);
+        } else if (status.startsWith('You gain ‘') && status.endsWith('’')) {
+          status = status.slice('You gain ‘'.length, -1);
+        }
       }
       if (color && modification === 'KeepUnspentMana') status ??= `Keeps unspent ${color.toLowerCase()} mana`;
       if (color && modification === 'PayLifeForMana') status ??= `May pay 2 life for each ${color.toLowerCase()} mana`;

@@ -1658,6 +1658,8 @@ class _Renderer:
         # A player's grant is described as "You…" for the holder's own plate.
         # Here "you" is the viewer, and the line already names who it affects.
         if effect.modification == "GrantStatic":
+            if phrase.startswith("You gain ‘") and phrase.endswith("’"):
+                phrase = phrase.removeprefix("You gain ‘").removesuffix("’")
             phrase = phrase.removeprefix("You: ").removeprefix("You ")
             if phrase.startswith("Protection from "):
                 phrase = phrase[0].lower() + phrase[1:]

@@ -62,7 +62,7 @@ it('reads described and flag-only player rules once, including historical protec
       { modification: 'GrantStatic', duration: 'UntilYourNextTurn', description: 'You: protection from everything', timestamp: 1 },
       { modification: 'GrantStatic', duration: 'UntilYourNextTurn', description: 'Protection from everything', timestamp: 2 },
       { modification: 'GrantStatic', duration: 'Indefinite', description: 'Protection from each opponent', timestamp: 3 },
-      { modification: 'GrantStatic', duration: 'EndOfTurn', description: look, timestamp: 4 },
+      { modification: 'GrantStatic', duration: 'EndOfTurn', description: `You gain ‘${look}’`, timestamp: 4 },
       { modification: 'GrantStatic', duration: 'EndOfTurn', description: play, timestamp: 5 },
       { modification: 'CantCast', duration: 'EndOfTurn', description: "Can't cast creature spells", timestamp: 6 },
       { modification: 'MaxHandSize', duration: 'EndOfTurn', description: 'Maximum hand size is 3', timestamp: 7 },
