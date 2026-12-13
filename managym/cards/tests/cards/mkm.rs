@@ -306,3 +306,48 @@ fn leyline_of_the_guildpact_adds_basic_types_without_replacing_land_characterist
     assert_eq!(s.life(1), 17);
     assert!(crate::support::inspect::tapped(&s, land));
 }
+
+/// Magus of the Moon has the same land-type setting ability as Blood Moon.
+#[test]
+fn guildpact_basic_land_types_follow_same_layer_timestamp_order() {
+    let leyline = "Leyline of the Guildpact";
+    let magus = "Magus of the Moon";
+    let land_name = "Minamo, School at Water's Edge";
+    for guildpact_first in [true, false] {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            leyline,
+            magus,
+            land_name,
+            "Lightning Bolt",
+            "Giant Growth",
+        ]);
+        let land = s.force_permanent_on_battlefield(0, land_name);
+        if guildpact_first {
+            s.force_permanent_on_battlefield(0, leyline);
+            s.force_permanent_on_battlefield(1, magus);
+        } else {
+            s.force_permanent_on_battlefield(1, magus);
+            s.force_permanent_on_battlefield(0, leyline);
+        }
+        let view = s.game().characteristics(land);
+        assert!(view.abilities_lost);
+        assert!(view.subtypes.iter().any(|subtype| subtype == "Mountain"));
+        for subtype in ["Plains", "Island", "Swamp", "Forest"] {
+            assert_eq!(
+                view.subtypes.iter().any(|value| value == subtype),
+                !guildpact_first
+            );
+        }
+        let green_spell = crate::support::game::move_to_hand(&mut s, "Giant Growth");
+        assert_eq!(
+            crate::support::inspect::can_cast(&s, green_spell),
+            !guildpact_first
+        );
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        cast_owned(&mut s, "Lightning Bolt");
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+        assert!(crate::support::inspect::tapped(&s, land));
+    }
+}

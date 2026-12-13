@@ -194,3 +194,26 @@ fn leyline_of_lifeforce_protects_both_players_creatures() {
         assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
     }
 }
+
+#[test]
+fn leyline_of_lifeforce_leaves_noncreature_spells_counterable() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, zone_of},
+        play::{cast_card, target_opponent},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Leyline of Lifeforce", "Lightning Bolt", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Leyline of Lifeforce");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    let bolt = cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 20);
+}

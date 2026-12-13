@@ -319,3 +319,66 @@ fn chancellor_of_the_dross_gains_only_the_life_lost() {
     settle(&mut s);
     assert_eq!((s.life(0), s.life(1)), (20, 20));
 }
+
+#[test]
+fn both_players_opening_reveals_trigger_in_apnap_order_on_the_first_upkeep() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::{choose_mode, resolve_top},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let mut s = Scenario::opening(
+        deck(&[("Chancellor of the Dross", 1), ("Plains", 6)]),
+        deck(&[("Providence", 1), ("Plains", 6)]),
+        7,
+    );
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    select_opening_card(&mut s, "Chancellor of the Dross");
+    select_opening_card(&mut s, "Providence");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.game().state.turn.turn_number, 1);
+    let controllers: Vec<_> = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .map(|object| object.controller())
+        .collect();
+    assert_eq!(controllers, [PlayerId(0), PlayerId(1)]);
+    resolve_top(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (20, 26));
+    resolve_top(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (23, 23));
+}
+
+#[test]
+fn chancellor_of_the_annex_taxes_after_gemstone_caverns_exiles_it() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::{cast_owned, choose_mode},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = Scenario::opening(
+        deck(&[("Mox Jasper", 7)]),
+        deck(&[
+            ("Chancellor of the Annex", 1),
+            ("Gemstone Caverns", 1),
+            ("Plains", 5),
+        ]),
+        7,
+    );
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    select_opening_card(&mut s, "Chancellor of the Annex");
+    select_opening_card(&mut s, "Gemstone Caverns");
+    select_opening_card(&mut s, "Chancellor of the Annex");
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_owned(&mut s, "Mox Jasper");
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+}

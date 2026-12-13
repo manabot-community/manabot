@@ -5187,3 +5187,70 @@ pub(crate) fn check_conspire_source(game: &Game) {
         .count();
     assert_eq!(sources, 1);
 }
+
+#[test]
+fn opening_reveal_source_remains_public_in_turn_one_scene_and_sampled_worlds() {
+    let revealer = PlayerId(0);
+    let viewer = PlayerId(1);
+    let name = "Chancellor of the Annex";
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new(
+            "revealer",
+            BTreeMap::from([(name.into(), 7), ("Plains".into(), 1)]),
+        ),
+        PlayerConfig::new("opponent", BTreeMap::from([("Island".into(), 8)])),
+    ]);
+    setup.decklists = DecklistMode::Open;
+    let mut game = Game::new(setup, 7, false);
+    for _ in 0..2 {
+        step_offer(&mut game, |action| {
+            matches!(action, Action::ChooseMode { mode: 0, .. })
+        });
+    }
+    let opening_scene = admitted_scene(&game, false);
+    assert!(!ask_text(&opening_scene).contains(&AskTerm::Battlefield.word()));
+    assert!(offers(&opening_scene).any(|offer| offer.literal.contains(&TextTerm::Revealed.word())));
+
+    let revealed = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find_map(|action| match action {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .unwrap();
+    let definition = game.state[revealed].definition_id.0;
+    step_offer(
+        &mut game,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == revealed),
+    );
+    assert!(game.pending_public_objects().contains(&revealed));
+    step_offer(&mut game, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(game.state.turn.turn_number, 1);
+    assert!(!game.pending_public_objects().contains(&revealed));
+    let check = |game: &Game| {
+        let scene = project_for_player(game, viewer, 64, false)
+            .unwrap()
+            .admit()
+            .unwrap();
+        assert!(scene
+            .nodes
+            .iter()
+            .any(|node| matches!(&node.data, NodeData::Effect(_))
+                && node.definition == Some(definition)));
+        assert!(game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, revealer)
+            .iter()
+            .any(|&object| game.state[object].definition_id.0 == definition));
+    };
+    check(&game);
+    for seed in 0..8 {
+        let mut branch = game.clone();
+        branch.determinize(viewer, seed).unwrap();
+        check(&branch);
+    }
+}

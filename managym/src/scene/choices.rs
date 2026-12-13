@@ -1285,7 +1285,7 @@ impl<'game> Projection<'game> {
                     self.remaining = Some(opening.remaining_to_bottom() as i32);
                     Some(AskTerm::Bottom)
                 }
-                OpeningStage::Enter => Some(AskTerm::Battlefield),
+                OpeningStage::Enter => None,
                 OpeningStage::Exile => Some(AskTerm::ExileFromHand),
             };
             return self.offers(actions, |view, action| {
