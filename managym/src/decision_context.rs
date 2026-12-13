@@ -762,32 +762,32 @@ impl Game {
         // The optional cost choice is named for what the card
         // offers: `CastCostChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
-            Some(PendingChoice::CastCostChoice { object, cast, step, .. }) => self.describe_cast_cost(*object, *cast, *step, |prompt| match prompt {
-                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => match cost.life() {
+            Some(PendingChoice::CastCostChoice { player, object, cast, step }) => match self.cast_cost_prompt(*player, *object, cast, *step).as_ref() {
+                Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => match cost.life() {
                     0 => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                     life => format!("Choose whether to pay {life} life and exile a card from hand rather than pay the mana cost."),
                 },
-                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
-                Some(CastCostPrompt::Alternative(AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
-                Some(CastCostPrompt::Alternative(AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
-                Some(CastCostPrompt::Alternative(AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
-                Some(CastCostPrompt::Alternative(AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
-                Some(CastCostPrompt::Alternative(
+                Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(_,
                     AlternativeCost::Cleave(_) | AlternativeCost::Overload(_),
                 ))
                 | None => String::new(),
-                Some(CastCostPrompt::Casualty(instance)) => format!("Choose whether to pay casualty {} from {}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.source), instance.power),
-                Some(CastCostPrompt::Conspire(source)) => format!("Choose whether to conspire with {} #{} by tapping two untapped creatures you control that share a color with this spell. The copy triggers if the grant still applies when cast.", self.observed_object_name(source), self.observed_object_id(source).0),
-                Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to {} to cast as though it had flash.", flash_surcharge_description(cost)),
-                Some(CastCostPrompt::Additional(AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
-                Some(CastCostPrompt::Additional(AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
-                Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
-                Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
-                Some(CastCostPrompt::Additional(AdditionalCost::Entwine(_))) => "Choose whether to entwine: pay the entwine cost to choose every mode of this spell.".into(),
-                Some(CastCostPrompt::Additional(AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
-                Some(CastCostPrompt::Additional(AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
-                Some(CastCostPrompt::Additional(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
-            }),
+                Some(CastCostPrompt::Casualty(_, instance)) => format!("Choose whether to pay casualty {} from {} #{}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.grant.source), self.observed_object_id(instance.grant.source).0, instance.power),
+                Some(CastCostPrompt::Conspire(_, grant)) => format!("Choose whether to conspire with {} #{} by tapping two untapped creatures you control that share a color with this spell. The copy triggers if the grant still applies when cast.", self.observed_object_name(grant.source), self.observed_object_id(grant.source).0),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to {} to cast as though it had flash.", flash_surcharge_description(cost)),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Entwine(_))) => "Choose whether to entwine: pay the entwine cost to choose every mode of this spell.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
+            },
             _ => String::new(),
         };
         let discard_instruction;

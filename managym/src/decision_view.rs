@@ -956,7 +956,7 @@ impl Game {
             .and(effect.ability_key)
             .map(|key| key.slot.index());
         program.inherited_from = effect.inherited_from.map(|id| id.0);
-        program.kicked = effect.kicked;
+        program.kicked = effect.announced_costs.has_optional_additional_cost();
         program.x = effect.x;
         program.source_transforms = effect.source_transforms;
         program.resolutions_this_turn = effect.resolutions_this_turn;
@@ -995,7 +995,7 @@ impl Game {
             .map(|id| id.0);
         program.ability = Some(trigger.ability_index);
         program.inherited_from = trigger.inherited_from.map(|id| id.0);
-        program.kicked = trigger.kicked;
+        program.kicked = trigger.announced_costs.has_optional_additional_cost();
         program.x = trigger.x;
         program.mode = trigger.final_modes().and_then(single_mode);
         program.triggering_amount = trigger.triggering_amount;
@@ -1116,12 +1116,12 @@ impl Game {
                 cast,
             } => {
                 program.source = self.object_reference(*object, viewer);
-                program.kicked = cast.kicked;
+                program.kicked = cast.announced_costs.has_optional_additional_cost();
                 program.spell_profile = spell_profile_code(cast.profile);
                 program.x = i32::from(cast.x);
                 program.mode = Some(cast.hybrid.unwrap_or_default().count());
                 program.mana = self
-                    .spell_cost_after_hybrid_choices(*player, *object, *cast)
+                    .spell_cost_after_hybrid_choices(*player, *object, cast)
                     .map(|(cost, _)| AnnouncedMana { cost, payer: None });
             }
             PendingChoice::AdditionalCost { object, cast, .. }
@@ -1193,7 +1193,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let spell = self.announced_spell(object)?;
         program.source = self.object_reference(object, viewer);
-        program.kicked = spell.kicked;
+        program.kicked = spell.announced_costs.has_optional_additional_cost();
         program.spell_profile = spell_profile_code(spell.profile);
         program.x = i32::from(spell.x);
         program.mode = single_mode(&spell.chosen_modes);

@@ -2793,7 +2793,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: crate::flow::game::CastChoices,
+        cast: &crate::flow::game::CastChoices,
     ) -> bool {
         let granted_flash = self
             .cast_play_permission(object, cast)
@@ -2805,11 +2805,11 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: crate::flow::game::CastChoices,
+        cast: &crate::flow::game::CastChoices,
         granted_flash: bool,
     ) -> bool {
         let spell = cast.spell(&self.state[object]);
-        let instant = cast.flash_surcharge
+        let instant = cast.announced_costs.has_flash_surcharge()
             || granted_flash
             || self.cast_sneaks(object, cast)
             || spell.is_instant_speed()
@@ -3154,9 +3154,9 @@ impl Game {
                 || {
                     source
                         .and_then(|object| self.state.spell_entry(object))
-                        .is_some_and(|entry| entry.kicked)
+                        .is_some_and(|entry| entry.announced_costs.has_optional_additional_cost())
                 },
-                |frame| frame.kicked,
+                |frame| frame.announced_costs.has_optional_additional_cost(),
             ),
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {

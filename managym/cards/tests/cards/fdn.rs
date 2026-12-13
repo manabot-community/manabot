@@ -658,7 +658,10 @@ fn blasphemous_edict_costs_one_black_at_thirteen_creatures() {
     }
     let spell = top_spell(&s);
     assert_eq!(spell.spent.total(), 1);
-    assert!(!spell.kicked, "an alternative cost is not kicker");
+    assert!(
+        !spell.announced_costs.has_optional_additional_cost(),
+        "an alternative cost is not kicker"
+    );
     let printed = s.game().state[spell.object].mana_cost.as_ref().unwrap();
     assert_eq!(printed.mana_value, 5);
     settle(&mut s);
@@ -9286,7 +9289,7 @@ fn divine_resilience_targets_one_creature_or_any_number_when_kicked() {
     assert!(castable(&mut s, spell));
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert!(top_spell(&s).answers.chosen.is_empty());
     s.restore(&empty);
 

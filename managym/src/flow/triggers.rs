@@ -989,7 +989,7 @@ impl Game {
             context: trigger.context,
             departed: trigger.departed,
             player: trigger.player,
-            kicked: trigger.kicked,
+            announced_costs: trigger.announced_costs.clone(),
             x: trigger.x,
             spent: trigger.spent,
             chosen_modes: trigger.chosen_modes,
@@ -1700,7 +1700,7 @@ impl Game {
             // CR 400.7d, 702.190: a permanent's other triggers also remember
             // whether its spell was cast with an alternative or additional cost.
             if let Some(spell) = self.state.spell_entry(source_object) {
-                trigger.kicked = spell.kicked;
+                trigger.announced_costs = spell.announced_costs.clone();
                 if let Some(keyword) = spell.cast_keyword {
                     trigger.spent.cast_with(keyword);
                 }
@@ -3159,9 +3159,16 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
-        let (spent, cast_x, replicate, storm) = self
+        let (spent, cast_x, announced_costs, storm) = self
             .spell_on_stack(object)
-            .map(|spell| (spell.spent.clone(), spell.x, spell.replicate, spell.storm))
+            .map(|spell| {
+                (
+                    spell.spent.clone(),
+                    spell.x,
+                    spell.announced_costs.without_grants(),
+                    spell.storm,
+                )
+            })
             .unwrap_or_default();
         let fired: Vec<_> = self.state[object]
             .abilities
@@ -3206,6 +3213,7 @@ impl Game {
             trigger.spent = spent.clone();
             // "When you cast this spell, copy it X times": X is the spell's.
             trigger.x = i32::from(cast_x);
+            trigger.announced_costs = announced_costs.clone();
             self.state.pending_triggers_mut().push(trigger);
         }
         let enqueue_copy = |game: &mut Self, grant| {
@@ -3247,6 +3255,7 @@ impl Game {
         }
         // CR 702.56a: replicate copies the spell once per payment, each copy
         // with a chance to choose new targets.
+        let replicate = announced_costs.replicate_count();
         if replicate > 0 {
             let copies = Effect::Repeat {
                 count: i32::from(replicate).into(),
@@ -3288,18 +3297,14 @@ impl Game {
     fn paid_conspire_grants(&self, object: ObjectId, caster: PlayerId) -> Vec<GrantKey> {
         let Some(spell) = self
             .spell_on_stack(object)
-            .filter(|s| !s.conspire.is_empty())
+            .filter(|s| s.announced_costs.conspire_grants().next().is_some())
         else {
             return Vec::new();
         };
-        let cast = super::game::CastChoices {
-            profile: spell.profile,
-            ..Default::default()
-        };
-        let current = self.conspire_grants(caster, object, cast);
+        let current = self.conspire_grants(caster, object, &Default::default());
         spell
-            .conspire
-            .iter()
+            .announced_costs
+            .conspire_grants()
             .filter(|grant| current.contains(grant))
             .map(|grant| grant.key)
             .collect()
@@ -3309,20 +3314,16 @@ impl Game {
     fn paid_casualty_grants(&self, spell: ObjectId, caster: PlayerId) -> Vec<GrantKey> {
         let Some(paid) = self
             .spell_on_stack(spell)
-            .map(|spell| &spell.casualty)
-            .filter(|paid| !paid.is_empty())
+            .filter(|s| s.announced_costs.casualty_grants().next().is_some())
         else {
             return Vec::new();
         };
-        let mut grants = Vec::new();
-        self.for_each_functioning_static(Some(caster), |source, ability| {
-            if matches!(ability, StaticAbility::SpellsHaveCasualty { .. })
-                && paid.contains(&source.object)
-            {
-                grants.push(self.static_grant_key(source));
-            }
-        });
-        grants
+        let current = self.casualty_instances(caster, spell, &Default::default());
+        paid.announced_costs
+            .casualty_grants()
+            .filter(|grant| current.iter().any(|instance| instance.grant == *grant))
+            .map(|grant| grant.key)
+            .collect()
     }
 
     pub(super) fn static_grant_key(&self, source: StaticSource) -> GrantKey {

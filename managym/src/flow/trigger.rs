@@ -84,8 +84,7 @@ pub struct PendingTrigger {
     /// The player the triggering event names ("they": the caster of the
     /// triggering spell), separate from its context object.
     pub player: Option<PlayerId>,
-    /// Kicker choice carried by the triggering source's spell.
-    pub kicked: bool,
+    pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// The ability's X: for an entering permanent's own trigger, the X of
     /// the spell that became it (CR 107.3m); for a counters or per-creature
     /// combat damage trigger, its event's amount ("that many"); otherwise 0.
@@ -294,7 +293,7 @@ impl PendingTrigger {
             attacker: None,
             triggering_amount: 0,
             triggering_modes: 0,
-            kicked: false,
+            announced_costs: Default::default(),
             x: 0,
             spent: Default::default(),
         }
@@ -365,8 +364,8 @@ impl serde::Serialize for PendingTrigger {
         if self.player.is_some() {
             map.serialize_entry("player", &self.player)?;
         }
-        if self.kicked {
-            map.serialize_entry("kicked", &true)?;
+        if !self.announced_costs.is_empty() {
+            map.serialize_entry("announced_costs", &self.announced_costs)?;
         }
         if self.triggering_amount != 0 {
             map.serialize_entry("triggering_amount", &self.triggering_amount)?;

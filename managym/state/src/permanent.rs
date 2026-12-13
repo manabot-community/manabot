@@ -376,11 +376,11 @@ impl serde::Serialize for Counters {
 }
 
 /// Casting choices retained by the permanent a spell becomes (CR 400.7d).
-/// A spell copy keeps kicker and X but paid nothing. A cast for zero has
+/// A spell copy keeps printed choices and X but paid nothing. A cast for zero has
 /// an empty payment receipt.
 #[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct SpellEntry {
-    pub kicked: bool,
+    pub announced_costs: crate::stack_object::AnnouncedCosts,
     pub x: u8,
     pub payment: Option<crate::payment::PaymentReceipt>,
     /// Where the spell was cast from, kept after it resolves (CR 400.7d).
@@ -424,8 +424,8 @@ fn serialize_spell_entry<S: serde::Serializer>(
     if let Some(payment) = entry.payment.as_ref().filter(|paid| !paid.is_empty()) {
         map.serialize_entry("cast_spent", payment)?;
     }
-    if entry.kicked {
-        map.serialize_entry("kicked", &true)?;
+    if !entry.announced_costs.is_empty() {
+        map.serialize_entry("announced_costs", &entry.announced_costs)?;
     }
     if let Some(zone) = entry
         .cast_from

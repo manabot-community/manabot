@@ -367,10 +367,10 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         .count();
     assert_eq!(turn_ups, 2);
 
-    // Settled spell_entry compares only (payment.is_some(), kicked, x).
+    // Settled entries distinguish announcements but ignore the amount spent.
     let mut entry_game = game.clone();
     let paid_a = std::sync::Arc::new(SpellEntry {
-        kicked: false,
+        announced_costs: Default::default(),
         x: 0,
         payment: Some(Default::default()),
         cast_from: None,
@@ -379,7 +379,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
     let mut receipt_b = managym::state::payment::PaymentReceipt::default();
     receipt_b.pay_life(2);
     let paid_b = std::sync::Arc::new(SpellEntry {
-        kicked: false,
+        announced_costs: Default::default(),
         x: 0,
         payment: Some(receipt_b),
         cast_from: None,
@@ -400,7 +400,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         .as_mut()
         .unwrap()
         .spell_entry = Some(std::sync::Arc::new(SpellEntry {
-        kicked: true,
+        announced_costs: managym::state::stack_object::AnnouncedCosts::from_legacy_kicked(None),
         x: 0,
         payment: Some(Default::default()),
         cast_from: None,

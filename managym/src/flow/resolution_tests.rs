@@ -508,7 +508,7 @@ fn stack(
                 clauses: indices,
                 divisions: Vec::new(),
             },
-            Default::default(),
+            &Default::default(),
         )
         .unwrap();
         return;
@@ -560,7 +560,7 @@ fn stack(
             follows_departure: false,
             inherited_from: None,
             source_face: Some(game.state[source_object].copiable_definition()),
-            kicked: false,
+            announced_costs: Default::default(),
             triggering_amount: 0,
             triggering_modes: 0,
             program: false,
@@ -1162,7 +1162,7 @@ fn counter_spell_cannot_affect_an_ability() {
         follows_departure: false,
         inherited_from: None,
         source_face: Some(game.state[source_object].copiable_definition()),
-        kicked: false,
+        announced_costs: Default::default(),
         triggering_amount: 0,
         triggering_modes: 0,
         program: false,
@@ -10380,7 +10380,7 @@ fn preparation_resolution_coursework_unprepares_only_the_attached_creature() {
             clauses: vec![0],
             divisions: Vec::new(),
         },
-        Default::default(),
+        &Default::default(),
     )
     .unwrap();
     game.resolve_top_of_stack();
@@ -10975,7 +10975,7 @@ fn effect_value_prices_the_great_henge_by_greatest_creature_power() {
     }
     let henge = in_hand(&game).unwrap();
     let price = |game: &Game| {
-        game.effective_spell_cost(controller, henge, CastChoices::default(), None)
+        game.effective_spell_cost(controller, henge, &CastChoices::default(), None)
             .unwrap()
             .cost
     };
@@ -11036,7 +11036,7 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
     .into()];
 
     let cost = game
-        .effective_spell_cost(player, spell, CastChoices::default(), None)
+        .effective_spell_cost(player, spell, &CastChoices::default(), None)
         .unwrap();
     // The Bolt receives only its own discount.
     assert_eq!(cost.cost, ManaCost::parse("{R}").cost);
@@ -11051,7 +11051,7 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
         .find(|object| game.state[*object].name == "Gray Ogre")
         .unwrap();
     let cost = game
-        .effective_spell_cost(player, other, CastChoices::default(), None)
+        .effective_spell_cost(player, other, &CastChoices::default(), None)
         .unwrap();
     assert_eq!(cost.cost, ManaCost::parse("{1}{R}").cost);
 }

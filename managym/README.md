@@ -1331,20 +1331,27 @@ layers:
 
 Casting Goblin Bushwhacker under World War Hulk's `NextSpellFree` opens
 `PendingChoice::FreeCastChoice` before X and optional cast costs: choosing the
-waiver records `CastAlternative::Free`, still asks kicker (`kicked = true`,
-total `{R}`, CR 118.9d), and never offers a second alternative such as cleave,
-web-slinging, or sneak on spells that have one (CR 118.9a). `CastChoices`
-enforces that exclusivity with one `alternative: Option<CastAlternative>` field
-(`Free`, `Permission`, `Warp`, `Cost(usize)`, `TextSwap(Cleave | Overload)`), written only through
+waiver records `CastAlternative::Free`, still asks kicker (recording a printed
+`Kicker` occurrence in `AnnouncedCosts`, total `{R}`, CR 118.9d), and never
+offers a second alternative such as cleave, web-slinging, or sneak on spells
+that have one (CR 118.9a). `CastChoices` enforces that exclusivity with one
+`alternative: Option<CastAlternative>` field (`Free`, `Permission`, `Warp`,
+`Cost(usize)`, `TextSwap(Cleave | Overload)`), written only through
 `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
-announcement order, deduplicated by value (CR 118.9a, 601.2b). `PendingChoice::CastCostChoice`
-advances through `CastChoiceStep::Alternative(usize)` over that list (skipping
-closed, unpayable, and face-bound `Cleave` and `Overload` entries; web-slinging prices ordered
-first) — accepting any alternative skips all remaining alternatives and moves
-straight to `CastChoiceStep::Additional`, while declining moves to the next
-alternative and then to additional costs over the base mana cost.
+announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
+alternative skips the rest. Printed choices follow in `(tail_choice_rank, slot)`
+order, then Casualty and Conspire. `Game::cast_cost_prompt` resolves the current
+index once. Both Scene and casting use `CastCostPrompt::answer` to get the
+updated choices and next step.
+
+`AnnouncedCosts` records printed slots, kinds and counts separately from
+`PaymentReceipt`. A Gift promise costs nothing. The empty list allocates
+nothing. During casting, Casualty and Conspire also record the granting
+object and static ability so the engine can verify each grant at `SpellCast`.
+Copies, last known information and permanent entry keep the printed choices
+via `without_grants()`.
 
 `AlternativeCost` answers `mana()`, `nonmana()`, `condition()`, and
 `keyword()` (matching `PlayCost::nonmana()` for permission-granted alternatives
@@ -1352,22 +1359,21 @@ such as graveyard sneak), so casting flow never branches on printed keyword
 variants. `Game::spell_cost_branches` compiles every non-mana component —
 chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
 `web_slinging_return()`, `sneak_return()`), permission extras, mandatory
-`AdditionalCost::Pay`, and chosen optional additional costs (`Kicker`,
-`Optional`, `Bargain`) — through `CostComponent::resolving_toward`, keeping a
-single branch when no `AnyOf` component is present and avoiding allocations on
-plain spells. `CastChoices.kicked` records only optional additional costs
-(`Kicker`, `Optional`, `Bargain`, `Gift`), never `FlashSurcharge` or any
-alternative cost (`Sneak`, `Evoke`, `WebSlinging`, `AlternativeCost::Pay`).
-Replicate tracks its replication count separately from announced `{X}`
-(CR 702.56a). Keyword alternatives record their `PlayKeyword` on the payment
+`AdditionalCost::Pay`, announced printed additional costs iterated from
+`AnnouncedCosts::printed()`, and matched `CostGrant` entries for casualty and
+conspire — through `CostComponent::resolving_toward`, keeping a single branch
+when no `AnyOf` component is present and avoiding allocations on plain spells.
+Card JSON `Condition::Kicked` and observation `kicked` fields use
+`AnnouncedCosts::has_optional_additional_cost()` for Kicker, Entwine, Optional,
+Bargain and Gift. Keyword alternatives record their `PlayKeyword` on the payment
 receipt's `cast_with` (propagating through stack copies and
 `SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and project
 `cast_with` across Scene, `Experience`, and `text_observation` without setting
 `kicked`. Catalog `public["cast_option"]` reads
 `PrintedCharacteristics::kicked_cost` strictly from optional additional costs
-that set `kicked` (never alternative costs or flash surcharges). Optional
-waterbend labels as `"optional cost"` and still feeds frozen `v11`
-`kicker_cost` via `PrintedCharacteristics::optional_cost`.
+(never alternative costs or flash surcharges). Optional waterbend labels as
+`"optional cost"` and still feeds frozen `v11` `kicker_cost` via
+`PrintedCharacteristics::optional_cost`.
 [Spell costs](../docs/engine.md#spell-costs) · [Casting rules](../docs/engine.md#zone-changes)
 
 Alternative costs (`AlternativeCost::Pay` and keyword return constructors) and
@@ -2065,8 +2071,8 @@ Two objects in the same zone (or outside-game sideboard entries for
 - **Same object state.** Same zone, owner, controller, definition, object kind
   and form, neither face down, and — on the battlefield — equal layered
   characteristics and permanent state. A settled permanent's `spell_entry`
-  compares whether it was paid, whether it was kicked, its X value, the
-  zone it was cast from, and its cast keyword.
+  compares whether it was paid, its grant-stripped announced cast costs, its X
+  value, the zone it was cast from, and its cast keyword.
   Plain non-creature, non-animating lands ignore summoning sickness; creatures,
   non-lands, and self-animating lands (such as Soulstone Sanctuary) compare it.
   Per-object history facts are checked only when gated in below.
