@@ -127,10 +127,15 @@ def type_line(definition: dict[str, Any]) -> str:
 
 
 def face(definition: dict[str, Any]) -> CardFace:
+    halves = (
+        (definition["split_left"], definition["split_right"])
+        if "split_left" in definition
+        else (definition,)
+    )
     return CardFace(
-        cost=cost_symbols(definition.get("mana_cost")),
+        cost=" // ".join(cost_symbols(half.get("mana_cost")) for half in halves),
         colors=colors(definition),
-        type_line=type_line(definition),
+        type_line=" // ".join(type_line(half) for half in halves),
         keywords=list(definition["keywords"]),
         power=definition.get("power"),
         toughness=definition.get("toughness"),
@@ -239,8 +244,6 @@ def catalog_index() -> CatalogIndex:
         card = face(printed)
         if "split_left" in printed:
             halves = (printed["split_left"], printed["split_right"])
-            card["cost"] = " // ".join(cost_symbols(half["mana_cost"]) for half in halves)
-            card["type_line"] = " // ".join(type_line(half) for half in halves)
             for half in halves:
                 by_label.setdefault(half["name"], []).append(
                     CatalogDefinition(False, NameMatch(face(half), row["scryfall_id"]))
