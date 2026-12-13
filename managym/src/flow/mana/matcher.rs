@@ -49,7 +49,7 @@ fn pooled_units(pool: &Mana) -> impl Iterator<Item = (usize, Option<&ManaRestric
 /// take its own color first without reducing the best hybrid match. Generic
 /// pips can use any eligible units that remain after matching the hybrids.
 pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
-    if pool.nongeneric_mana() != [0; 6] && cost.generic_requirement() != 0 {
+    if pool.has_nongeneric_mana() && cost.generic_requirement() != 0 {
         let mut pips = SmallVec::<[_; 12]>::new();
         let mut next = cost.clone();
         while let Some((colors, rest)) = next.pop_next_pip() {

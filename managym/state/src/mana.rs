@@ -1951,20 +1951,21 @@ impl Mana {
         available
     }
 
-    /// The pooled units reserved for nongeneric symbols, by mana type.
-    pub fn nongeneric_mana(&self) -> [u8; 6] {
-        let mut restricted: [u8; 6] = [0; 6];
-        for (class, amounts) in self.classes() {
-            if class.restriction == Some(ManaRestriction::CannotPayGeneric) {
-                for (total, amount) in restricted.iter_mut().zip(amounts) {
-                    *total = total.saturating_add(*amount);
-                }
-            }
-        }
-        restricted
+    pub fn has_nongeneric_mana(&self) -> bool {
+        self.classes().iter().any(|(class, amounts)| {
+            class.restriction == Some(ManaRestriction::CannotPayGeneric) && *amounts != [0; 6]
+        })
     }
 
-    fn spendable_with_nongeneric(&self, cost: &ManaCost, mut restricted: [u8; 6]) -> u16 {
+    /// The most units of this pool one payment of `cost` can spend: a maximum
+    /// assignment of units to pips, over the classes the purpose allows. A
+    /// colored pip takes its own color first, which never costs a unit a
+    /// hybrid or generic pip could have used instead.
+    pub fn spendable_units(&self, cost: &ManaCost) -> u16 {
+        debug_assert!(
+            cost.monocolored_hybrid().is_empty(),
+            "monocolored hybrid pips must be announced before payment"
+        );
         fn pay_color(ordinary: &mut u8, restricted: &mut u8, required: u8) -> u16 {
             let use_restricted = (*restricted).min(required);
             *restricted -= use_restricted;
@@ -2002,11 +2003,18 @@ impl Mana {
         }
 
         let mut ordinary = self.mana;
+        let mut restricted = [0u8; 6];
         for (class, amounts) in self.classes() {
-            if class.allows_pip(&cost.purpose, true) {
-                for (total, amount) in ordinary.iter_mut().zip(amounts) {
-                    *total = total.saturating_add(*amount);
-                }
+            if !class.allows(&cost.purpose) {
+                continue;
+            }
+            let available = if class.restriction == Some(ManaRestriction::CannotPayGeneric) {
+                &mut restricted
+            } else {
+                &mut ordinary
+            };
+            for (total, amount) in available.iter_mut().zip(amounts) {
+                *total = total.saturating_add(*amount);
             }
         }
         let mut spent = 0;
@@ -2030,67 +2038,13 @@ impl Mana {
             )
     }
 
-    /// The most units of this pool one payment of `cost` can spend: a maximum
-    /// assignment of units to pips, over the classes the purpose allows. A
-    /// colored pip takes its own color first, which never costs a unit a
-    /// hybrid or generic pip could have used instead.
-    pub fn spendable_units(&self, cost: &ManaCost) -> u16 {
-        debug_assert!(
-            cost.monocolored_hybrid().is_empty(),
-            "monocolored hybrid pips must be announced before payment"
-        );
-        let restricted = self.nongeneric_mana();
-        if restricted != [0; 6] {
-            return self.spendable_with_nongeneric(cost, restricted);
-        }
-        fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> u16 {
-            let Some((pip, rest)) = pips.split_first() else {
-                return available
-                    .iter()
-                    .map(|n| u16::from(*n))
-                    .sum::<u16>()
-                    .min(generic);
-            };
-            let mut best = hybrids(available, rest, generic);
-            for slot in ManaTypeSet::hybrid(*pip).iter() {
-                if available[slot] > 0 {
-                    available[slot] -= 1;
-                    best = best.max(1 + hybrids(available, rest, generic));
-                    available[slot] += 1;
-                }
-            }
-            best
-        }
-        let mut available = self.usable_colors(&cost.purpose);
-        let mut spent = 0;
-        for (amount, required) in available.iter_mut().zip(cost.cost) {
-            let used = (*amount).min(required);
-            *amount -= used;
-            spent += u16::from(used);
-        }
-        if cost.has_phyrexian() {
-            for (amount, required) in available.iter_mut().zip(cost.phyrexian) {
-                let used = (*amount).min(required);
-                *amount -= used;
-                spent += u16::from(used);
-            }
-        }
-        let generic = u16::from(cost.generic()) + u16::from(cost.phyrexian_any);
-        if cost.hybrid.is_empty() {
-            let rem = available.iter().map(|n| u16::from(*n)).sum::<u16>();
-            return spent + rem.min(generic);
-        }
-        spent + hybrids(available, &cost.hybrid, generic)
-    }
-
     /// Color feasibility only; this never chooses which class is spent.
     pub fn can_pay(&self, cost: &ManaCost) -> bool {
         debug_assert!(
             cost.monocolored_hybrid().is_empty(),
             "monocolored hybrid pips must be announced before payment"
         );
-        let restricted = self.nongeneric_mana();
-        if restricted != [0; 6] {
+        if self.has_nongeneric_mana() {
             let owed = cost
                 .cost
                 .into_iter()
@@ -2099,7 +2053,7 @@ impl Mana {
                 .sum::<u16>()
                 + cost.hybrid.len() as u16
                 + u16::from(cost.phyrexian_any);
-            return self.spendable_with_nongeneric(cost, restricted) == owed;
+            return self.spendable_units(cost) == owed;
         }
         fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> bool {
             let Some((pip, rest)) = pips.split_first() else {
@@ -2518,28 +2472,22 @@ impl ManaPool {
         self.units.runs[self.units.run_at(index)].0.mana()
     }
 
-    /// CR 601.2h: first index for each producer of a given class and color.
-    pub fn source_indices(&self, unit: &Mana) -> Vec<usize> {
-        let Some((class, amounts)) = unit
+    /// CR 601.2h: first unit index and producer of each matching pool run.
+    pub fn matching_runs<'a>(
+        &'a self,
+        unit: &'a Mana,
+    ) -> impl Iterator<Item = (usize, Option<ManaOrigin>)> + 'a {
+        let payment = unit
             .amounts_by_class()
-            .find(|(_, amounts)| amounts.iter().any(|amount| *amount != 0))
-        else {
-            return Vec::new();
-        };
-        let mut sources = Vec::new();
-        let mut indices = Vec::new();
+            .find(|(_, amounts)| **amounts != [0; 6]);
         let mut index = 0;
-        for (pooled, count) in &self.units.runs {
-            if pooled.class.as_ref() == class
-                && amounts[usize::from(pooled.color)] != 0
-                && !sources.contains(&pooled.origin)
-            {
-                sources.push(pooled.origin);
-                indices.push(index);
-            }
+        self.units.runs.iter().filter_map(move |(pooled, count)| {
+            let start = index;
             index += usize::from(*count);
-        }
-        indices
+            let (class, amounts) = payment?;
+            (pooled.class.as_ref() == class && amounts[usize::from(pooled.color)] != 0)
+                .then_some((start, pooled.origin))
+        })
     }
 
     /// CR 106.4: runs of mana from an object that remain in the pool.

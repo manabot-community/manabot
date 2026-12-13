@@ -3708,12 +3708,12 @@ impl PaymentModel<'_> {
     /// Nongeneric mana can change the generic balance left by that payment.
     fn direct_split_is_fungible(&self, pool: &Mana, payment: &DirectPayment<'_>) -> bool {
         payment.split.is_none()
-            || (pool.nongeneric_mana() == [0; 6]
+            || (!pool.has_nongeneric_mana()
                 && self
                     .sources
                     .iter()
                     .filter_map(|source| source.fixed.as_ref())
-                    .all(|output| output.nongeneric_mana() == [0; 6]))
+                    .all(|output| !output.has_nongeneric_mana()))
     }
 
     /// Fixed mana is fungible within one spending purpose. A split tap
@@ -9020,10 +9020,8 @@ impl Game {
         };
         let mut expanded = Vec::with_capacity(choices.len());
         for choice in choices {
-            let indices = source_pool.source_indices(&choice.unit);
             let mut representatives: Vec<(_, Option<ManaOrigin>)> = Vec::new();
-            for index in indices {
-                let origin = source_pool.unit_origin(index);
+            for (index, origin) in source_pool.matching_runs(&choice.unit) {
                 if !representatives
                     .iter()
                     .any(|&(_, prior)| match (origin, prior) {
@@ -9323,7 +9321,7 @@ fn remaining_pips(pool: &Mana, cost: &ManaCost) -> Option<[u8; 7]> {
     if !cost.hybrid.is_empty()
         || cost.has_phyrexian()
         || cost.any_mana != 0
-        || pool.nongeneric_mana() != [0; 6]
+        || pool.has_nongeneric_mana()
     {
         return None;
     }

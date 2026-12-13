@@ -162,13 +162,7 @@ fn nongeneric_mana_cast_requires_a_separate_generic_payment() {
         };
         assert_eq!(spell.spent.mana().len(), 2);
         assert_eq!(game.pooled_mana(player).total(), 1);
-        assert_eq!(
-            game.pooled_mana(player)
-                .nongeneric_mana()
-                .into_iter()
-                .sum::<u8>(),
-            1
-        );
+        assert!(game.pooled_mana(player).has_nongeneric_mana());
     }
 }
 
