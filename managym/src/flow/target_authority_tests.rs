@@ -4125,7 +4125,7 @@ fn scoped_mode_history_follows_the_grant_and_slot_until_its_expiry() {
         pending.inline = Some(Box::new(InlineTrigger::new(
             TriggerCarrier::Condition(TriggerCondition::YouCastThis),
             Program::from(Modes {
-                modes: vec![vec![Effect::Scry { count: 1 }]; 10],
+                modes: vec![vec![Effect::scry(1)]; 10],
                 min: 1,
                 up_to: None,
                 unchosen: !this_turn,
