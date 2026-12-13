@@ -3978,6 +3978,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Destroy { what, cant_regenerate } => format!("Destroy {}{}",selector_description(triggering, what), if *cant_regenerate { ". It can't be regenerated" } else { "" }),
         Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
+        BecomePlotted { what } => format!("{} becomes plotted", selector_description(triggering, what)),
         GrantPlay { what, until, terms, to_owner, keyword } => {
             let window = match until {
                 PlayDuration::ThisTurn => "this turn",
@@ -3992,9 +3993,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 PlayDuration::UntilAnotherExiledWithSource => "until you exile another card with this",
             };
             let condition = terms.condition.as_ref().map(|c| format!(" if {}", condition_text_in(triggering, c))).unwrap_or_default();
-            if *keyword == Some(PlayKeyword::Plot) {
-                format!("{} becomes plotted", selector_description(triggering, what))
-            } else if terms.leave_stack == LeaveStack::Exile {
+            if terms.leave_stack == LeaveStack::Exile {
                 let keyword = if *keyword == Some(PlayKeyword::Harmonize) { "harmonize" } else { "flashback" };
                 format!("{} gains {keyword} at its mana cost {window}{condition}", selector_description(triggering, what))
             } else {

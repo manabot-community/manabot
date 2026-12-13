@@ -4668,6 +4668,12 @@ impl Game {
                 }
                 None
             }
+            Effect::BecomePlotted { what } => {
+                for object in self.select(what, frame) {
+                    self.become_plotted(object);
+                }
+                None
+            }
             Effect::GrantPlay {
                 what,
                 until,

@@ -1189,6 +1189,7 @@ impl TargetAudit {
                 | Effect::DiscardHand { .. }
                 | Effect::Destroy { .. }
                 | Effect::Airbend { .. }
+                | Effect::BecomePlotted { .. }
                 | Effect::AdditionalCombatPhase { .. }
                 | Effect::AdditionalStep { .. }
                 | Effect::PayLifeBid { .. }

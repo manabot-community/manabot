@@ -5662,6 +5662,8 @@ pub enum Effect {
     May {
         effects: Vec<Effect>,
     },
+    /// CR 702.170c–d: each exiled card becomes plotted.
+    BecomePlotted { what: ObjectSelector },
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -7105,6 +7107,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm
@@ -7275,6 +7278,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm
@@ -7460,6 +7464,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm
@@ -7604,6 +7609,7 @@ impl Effect {
             | Effect::Unattach { what: selector }
             | Effect::Destroy { what: selector, .. }
             | Effect::Airbend { what: selector }
+            | Effect::BecomePlotted { what: selector }
             | Effect::GainControl { what: selector, .. }
             | Effect::ExchangeControl { what: selector }
             | Effect::Counter { what: selector, .. }
@@ -7781,6 +7787,7 @@ impl Effect {
             | Self::DiscardCards { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm
@@ -8079,6 +8086,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm

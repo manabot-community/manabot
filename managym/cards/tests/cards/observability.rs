@@ -1115,6 +1115,7 @@ effect_variants! {
     Simultaneously,
     Airbend,
     GrantPlay,
+    BecomePlotted,
     ExileLinked,
     CumulativeUpkeep,
     ShuffleLibrary,
@@ -1474,6 +1475,9 @@ fn effect_witnesses() -> Vec<Effect> {
                 exact_mana_value: None,
                 max_toughness: None,
             },
+        },
+        Effect::BecomePlotted {
+            what: ObjectSelector::Moved,
         },
         Effect::GrantPlay {
             what: ObjectSelector::Moved,

@@ -881,6 +881,42 @@ fn aven_interrupter_taxes_graveyard_but_not_hand() {
     assert_eq!(pool(&s, 0), 0);
 }
 
+/// CR 601.2f and 702.34a. The grant's mana cost and Aven's tax both
+/// contribute to the price of the same flashback offer.
+#[test]
+fn aven_interrupter_taxes_snapcaster_grant() {
+    use crate::support::{
+        game::plant_in_graveyard, inspect::offer_labels, play::resolve_top,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Lightning Bolt", "Snapcaster Mage", "Aven Interrupter"]);
+    s.force_permanent_on_battlefield(1, "Aven Interrupter");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Snapcaster Mage");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    target(&mut s, &[Target::GraveyardCard(bolt)]);
+    resolve_top(&mut s);
+
+    s.set_player_mana_pool(0, "1R");
+    assert!(!castable(&mut s, bolt));
+    s.set_player_mana_pool(0, "2R");
+    assert!(castable(&mut s, bolt));
+    assert!(offer_labels(&s)
+        .iter()
+        .any(|label| label == "Cast Lightning Bolt with granted flashback for {2}{R}"));
+
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+    assert_eq!(pool(&s, 0), 0);
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 17);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}
+
 /// A plotted free cast still has to pay a selected mandatory Spree mode,
 /// in addition to Aven's tax. It can't reuse the original cast's modes.
 #[test]
@@ -932,46 +968,36 @@ fn plotted_x_spell_announces_zero() {
 /// aftermath half from exile, or stack an overload cost onto its free cast.
 #[test]
 fn plotted_cards_offer_only_legal_spell_faces() {
-    use crate::support::game::move_card;
-    use managym::{
-        flow::cast_permission::PlayGrant,
-        state::permission::{PlayCost, PlayDuration, PlayKeyword, PlayTerms},
-    };
-
-    for (name, expected) in [
+    for (name, initial, expected) in [
         (
             "Giant Killer",
+            SpellProfile::Front,
             &[SpellProfile::Front, SpellProfile::Adventure][..],
         ),
-        ("Glasspool Mimic", &[SpellProfile::Front][..]),
-        ("Consign // Oblivion", &[SpellProfile::SplitLeft][..]),
-        ("Cyclonic Rift", &[SpellProfile::Front][..]),
+        ("Glasspool Mimic", SpellProfile::Front, &[SpellProfile::Front][..]),
+        ("Consign // Oblivion", SpellProfile::SplitLeft, &[SpellProfile::SplitLeft][..]),
+        ("Cyclonic Rift", SpellProfile::Front, &[SpellProfile::Front][..]),
         (
             "Phyrexian Fleshgorger",
+            SpellProfile::Prototype,
             &[SpellProfile::Front, SpellProfile::Prototype][..],
         ),
     ] {
-        let mut s = five_color_setup(&[name, "Serra Angel"]);
-        s.force_permanent_on_battlefield(1, "Serra Angel");
+        let mut s = five_color_setup(&[name, "Serra Angel", "Aven Interrupter"]);
+        let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
         let card = in_hand(&mut s, 0, name);
-        let exiled = move_card(&mut s, card, ZoneType::Exile);
-        let turn = s.game().state.turn.turn_number;
-        s.game_mut().state.cast_permissions.grant(PlayGrant {
-            granted_turn: Some(turn),
-            keyword: Some(PlayKeyword::Plot),
-            ..PlayGrant::new(
-                exiled,
-                PlayerId(0),
-                PlayDuration::WhileInExileAfterThisTurn,
-                PlayTerms {
-                    cost: PlayCost::WithoutPayingManaCost,
-                    sorcery_only: true,
-                    ..PlayTerms::default()
-                },
-            )
-        });
+        cast_profile(&mut s, card, initial);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target(&mut s, &[Target::Permanent(angel)]);
+        }
+        spend_colorless(&mut s);
+        let spell = s.game().state.stack_objects.last().unwrap().as_target();
+        aven_interrupt(&mut s, spell);
+        let exiled = now(&s, card);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
         assert!(cast_profiles(&mut s, exiled).is_empty());
         next_main(&mut s);
+        s.set_player_mana_pool(0, "2");
         assert_eq!(cast_profiles(&mut s, exiled), expected, "{name}");
         assert!(s.action_space().actions.iter().all(|action| {
             !matches!(action, Action::PlayLand { object, .. } if *object == exiled)

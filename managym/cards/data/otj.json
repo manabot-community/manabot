@@ -15,14 +15,7 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {"effect": "Move", "what": {"select": "Target", "zones": ["Stack"]}, "to": "Exile"},
-            {
-              "effect": "GrantPlay",
-              "what": "Moved",
-              "until": "WhileInExileAfterThisTurn",
-              "terms": {"cost": "WithoutPayingManaCost", "sorcery_only": true},
-              "to_owner": true,
-              "keyword": "Plot"
-            }
+            {"effect": "BecomePlotted", "what": "Moved"}
           ]
         }
       }

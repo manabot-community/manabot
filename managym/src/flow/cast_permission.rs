@@ -478,24 +478,29 @@ impl Game {
         if let Some(exiled) = self.latest_appearance(object).and_then(|appearance| {
             self.move_object_with_entry(appearance, ZoneType::Exile, ZoneEntry::default())
         }) {
-            let object = exiled.arrival.into_id();
-            let grant = self.bind_play_grant(
-                object,
-                self.state[object].owner,
-                PlayDuration::WhileInExileAfterThisTurn,
-                PlayTerms {
-                    cost: PlayCost::WithoutPayingManaCost,
-                    sorcery_only: true,
-                    ..PlayTerms::default()
-                },
-            );
-            self.grant_if_exiled(object, |_| PlayGrant {
-                keyword: Some(PlayKeyword::Plot),
-                ..grant
-            });
+            self.become_plotted(exiled.arrival.into_id());
         }
         self.complete_announcement(Announcement::Plot);
         self.state.priority_mut().on_non_pass_action();
+    }
+
+    /// CR 702.170c–d: the owner can cast this exact exiled card at sorcery
+    /// timing on a later turn, without paying its mana cost.
+    pub(super) fn become_plotted(&mut self, object: ObjectId) {
+        let grant = self.bind_play_grant(
+            object,
+            self.state[object].owner,
+            PlayDuration::WhileInExileAfterThisTurn,
+            PlayTerms {
+                cost: PlayCost::WithoutPayingManaCost,
+                sorcery_only: true,
+                ..PlayTerms::default()
+            },
+        );
+        self.grant_if_exiled(object, |_| PlayGrant {
+            keyword: Some(PlayKeyword::Plot),
+            ..grant
+        });
     }
 
     /// Whether `player` may suspend `card` now (CR 702.62a, 116.2f): a card

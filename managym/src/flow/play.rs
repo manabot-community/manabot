@@ -516,13 +516,15 @@ impl Game {
             return None;
         }
         let mut price = self.priority_cast_terms(player, object, &cast, spell, permission.as_ref());
-        let fixed = free_cast
+        let quote_required = free_cast
             || (cast.announced_costs.has_flash_surcharge()
                 && self.alternative_cost_available(player, object, &cast));
+        let quote = (quote_required || matches!(route, PlayRoute::Grant(_)))
+            .then(|| self.fixed_cast_price(player, object, cast.clone()))
+            .flatten();
+        let fixed = quote_required || quote.is_some();
         if fixed {
-            price.mana = self.fixed_cast_price(player, object, cast.clone());
-        } else if permission.as_ref().and_then(PlayPermission::keyword) == Some(PlayKeyword::Plot) {
-            price.mana = self.effective_spell_cost(player, object, &cast, None);
+            price.mana = quote;
         }
         let surcharge = match cast
             .announced_costs

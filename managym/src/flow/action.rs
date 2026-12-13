@@ -142,13 +142,18 @@ impl Game {
                     ),
                     PlayRoute::Grant(key) => {
                         let grant = self.grant_by_key(*object, *key)?;
-                        let price = if grant.is_keyword(PlayKeyword::Plot) {
+                        let price = if matches!(action, Action::CastSpell { .. })
+                            && !matches!(action.spell_profile(), SpellProfile::Swapped(_))
+                        {
                             self.priority_cast_price(*player, *object, action.spell_profile(), Some(route))
-                                .and_then(|price| price.mana)
-                        } else if matches!(action.spell_profile(), SpellProfile::Swapped(_)) {
-                            None // The text-swap label already names its cost.
+                                .and_then(|price| {
+                                    price.mana.map(|cost| match price.spending {
+                                        Some(spending) => cost.spent_as(spending),
+                                        None => cost,
+                                    })
+                                })
                         } else {
-                            grant.cast_cost(card)
+                            None
                         };
                         let route = if grant.is_keyword(PlayKeyword::Foretold) {
                             "using foretell".to_string()

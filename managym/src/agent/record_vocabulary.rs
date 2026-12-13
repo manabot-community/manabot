@@ -1148,6 +1148,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "HaveAbilitiesOf",
         "ExileNamed",
         "GrantPlay",
+        "BecomePlotted",
     ] {
         out.push(runtime_token(
             TokenKind::Variant,
