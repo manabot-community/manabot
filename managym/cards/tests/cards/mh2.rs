@@ -1221,3 +1221,142 @@ fn normally_cast_ragavan_is_summoning_sick_and_stays() {
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, RAGAVAN).len(), 1);
 }
+
+/// CR 702.74a, 603.3b and 603.3d: the pitch cost and the independent
+/// enters triggers use the ordinary payment and trigger decisions.
+#[test]
+fn fury_pitch_evoke_keeps_mana_value_and_orders_divided_damage() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_card},
+        inspect::{card_of, offered_targets, top_spell, zone_of},
+        play::{
+            cast_card, cast_profiles, choose, choose_mode, fork_stepping, resolve_top,
+            selection_command, settle, spend_colorless,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, permission::PlayKeyword, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Fury",
+        "Lightning Bolt",
+        "Giant Growth",
+        "Hill Giant",
+        "Craw Wurm",
+    ]);
+    let fury = force_new_card_in_hand(&mut s, 0, "Fury");
+    force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    let first = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let second = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let first_card = card_of(&s, first);
+    assert!(cast_profiles(&mut s, fury).is_empty());
+
+    let mut normal = s.clone();
+    normal.set_player_mana_pool(0, "3RR");
+    cast_card(&mut normal, fury);
+    spend_colorless(&mut normal);
+    let spell = top_spell(&normal);
+    assert_eq!(spell.spent.mana().len(), 5);
+    assert!(!spell.spent.was_cast_with(PlayKeyword::Evoke));
+    resolve_top(&mut normal);
+    choose(&mut normal, |action| {
+        matches!(action, Action::Decline { .. })
+    });
+    settle(&mut normal);
+    assert_eq!(zone_of(&normal, fury), Some(ZoneType::Battlefield));
+
+    let red = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, fury);
+    let pitches = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(pitches, [red]);
+    let pitch = selection_command(&s, red);
+    s.assert_exact_restore(|branch| {
+        branch.game_mut().execute_semantic_command(&pitch).unwrap();
+    });
+    assert_eq!(zone_of(&s, red), Some(ZoneType::Exile));
+    let spell = top_spell(&s);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 5);
+    assert!(spell.spent.mana().is_empty());
+    assert!(spell.spent.was_cast_with(PlayKeyword::Evoke));
+
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    let mut saw_damage_first = [false; 2];
+    for order in 0..2 {
+        let mut line = fork_stepping(&s, order);
+        let targets = offered_targets(&line);
+        assert!(targets.iter().all(|t| matches!(t, Target::Permanent(_))));
+        assert!(line.choose_target(Target::Permanent(first)));
+        assert!(line.choose_target(Target::Permanent(second)));
+        choose(&mut line, |action| matches!(action, Action::Decline { .. }));
+        assert_eq!(line.action_space().actions.len(), 3);
+        choose_mode(&mut line, 1);
+        move_card(&mut line, first_card, ZoneType::Graveyard);
+        resolve_top(&mut line);
+        let damage_first = zone_of(&line, fury) == Some(ZoneType::Battlefield);
+        saw_damage_first[usize::from(damage_first)] = true;
+        let damage = |line: &crate::support::game::Scenario| {
+            line.game().state.permanents[second]
+                .as_ref()
+                .unwrap()
+                .damage
+        };
+        assert_eq!(damage(&line), if damage_first { 3 } else { 0 });
+        settle(&mut line);
+        assert_eq!(damage(&line), 3);
+        assert_eq!(zone_of(&line, fury), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(saw_damage_first, [true; 2]);
+}
+
+/// A reanimated Fury divides damage on entry without asking for an evoke
+/// sacrifice. Four damage can name at most four recipients (CR 603.3d).
+#[test]
+fn fury_pitch_evoke_reanimation_uses_divided_entry_without_sacrifice() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::{now, zone_of},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Fury", "Animate Dead", "Hill Giant", "Craw Wurm"]);
+    let giants = [0, 1, 2, 3].map(|_| s.force_permanent_on_battlefield(1, "Hill Giant"));
+    let untouched = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let fury = move_from_library(&mut s, 0, "Fury", ZoneType::Graveyard);
+    cast(&mut s, "Animate Dead");
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, fury))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    for giant in giants {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, fury), Some(ZoneType::Battlefield));
+    for giant in giants {
+        assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+    }
+    assert_eq!(
+        s.game().state.permanents[untouched]
+            .as_ref()
+            .unwrap()
+            .damage,
+        0
+    );
+}

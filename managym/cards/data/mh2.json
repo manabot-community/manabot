@@ -141,6 +141,44 @@
     "text_box": "Shadow (This creature can block or be blocked by only creatures with shadow.)\nIf a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.\n{T}, Sacrifice this creature: Choose an exiled card an opponent owns with a void counter on it. You may play it this turn without paying its mana cost."
   },
   {
+    "key": "mh2.fury",
+    "scryfall_id": "bd281158-8180-40b9-a5b7-03cfc712d81a",
+    "name": "Fury",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Incarnation"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["double_strike"],
+    "alternative_costs": [{"Evoke": {"cost": "ExileFromHand", "colors_any": ["Red"]}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+                "max": 4,
+                "division": 4
+              },
+              "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Double strike\nWhen this creature enters, it deals 4 damage divided as you choose among any number of target creatures and/or planeswalkers.\nEvoke—Exile a red card from your hand."
+  },
+  {
     "key": "mh2.power_depot",
     "scryfall_id": "032eba04-0a63-4823-85e1-64861330a8d7",
     "name": "Power Depot",
