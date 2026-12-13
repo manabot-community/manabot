@@ -4067,10 +4067,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MayExileTriggeringWithSource => "You may exile it".into(),
         ChooseExiledWithSource { predicate } => format!("Choose a {} exiled with this", predicate_description(predicate, "card")),
         HaveAbilitiesOf { .. } => "This has all activated and triggered abilities of the chosen card".into(),
-        NameAndExileFromTargetPlayer { player, count, artifact_only } => {
-            let kind = if *artifact_only { "an artifact card" } else { "a card" };
+        NameAndExileFromTargetPlayer { player, count, filter } => {
+            let choice = card_name_choice(*filter);
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("Choose {kind} name. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles", player_description(triggering, player))
+            format!("{choice}. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles", player_description(triggering, player))
         }
         ExileNamed { name, player, count } => {
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
@@ -5243,18 +5243,20 @@ pub(crate) fn state_based_action_description(action: StateBasedAction) -> &'stat
     }
 }
 
+fn card_name_choice(filter: NameFilter) -> String {
+    match filter.qualifier() {
+        Some((article, kind)) => format!("Choose {article} {kind} card name"),
+        None => "Choose a card name".into(),
+    }
+}
+
 /// "Choose a creature type": the entry or resolution choice a program asks for.
 pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
     match kind {
         ValueChoiceKind::Color => "Choose a color".into(),
         ValueChoiceKind::CreatureType => "Choose a creature type".into(),
         ValueChoiceKind::LorwynCreatureType => "Choose a Lorwyn creature type".into(),
-        ValueChoiceKind::CardName { filter } => match filter {
-            NameFilter::Any => "Choose a card name".into(),
-            NameFilter::ArtifactOnly => "Choose an artifact card name".into(),
-            NameFilter::Nonland => "Choose a nonland card name".into(),
-            NameFilter::Land => "Choose a land card name".into(),
-        },
+        ValueChoiceKind::CardName { filter } => card_name_choice(*filter),
         ValueChoiceKind::NoncreatureCardType => "Choose a noncreature card type".into(),
         ValueChoiceKind::BasicLandType => "Choose a basic land type".into(),
         ValueChoiceKind::Opponent => "Choose an opponent".into(),

@@ -2040,6 +2040,11 @@ impl TrackedState {
         *self.state.turn.additional_steps_mut(step) += 1;
     }
 
+    pub(super) fn pop_extra_turn(&mut self) {
+        self.note_turn_or_stack_write();
+        self.state.turn.extra_turns.pop();
+    }
+
     pub(crate) fn push_extra_turn(&mut self, turn: crate::flow::turn::ExtraTurn) {
         self.note_turn_or_stack_write();
         self.state.turn.extra_turns.push(turn);

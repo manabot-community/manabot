@@ -49,7 +49,7 @@ fn naming_game() -> Game {
                     crate::state::ability::TargetSpec::opponent(),
                 ),
                 count: Some(4),
-                artifact_only: false,
+                filter: Default::default(),
             }],
         )
     });
