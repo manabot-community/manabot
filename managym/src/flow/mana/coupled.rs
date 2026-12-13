@@ -661,11 +661,11 @@ struct CoupledSearch<'a, 'game> {
     failed: FastHashSet<CoupledMemoKey>,
 }
 
-impl SourceClassCache<'_, (), ()> {
+impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
     /// On a fork the next step can change a land's type or restore a suppressed
     /// static. Entry turn, summoning sickness and static timestamps still matter.
-    fn first_transition(&mut self, game: &Game, index: usize) -> bool {
-        let seen = self.get_matching(index, (), |other, source| {
+    pub(super) fn transition(&mut self, game: &Game, index: usize, key: K) -> Option<V> {
+        self.get_matching(index, key, |other, source| {
             let a = game.live_permanent(other.permanent);
             let b = game.live_permanent(source.permanent);
             let turn = game.state.turn.turn_number;
@@ -673,8 +673,13 @@ impl SourceClassCache<'_, (), ()> {
                 && a.entered_this_turn(turn) == b.entered_this_turn(turn)
                 && game.copiable_printed(source.object).statics.is_empty()
                 && game.interchangeable_permanents(other.permanent, source.permanent)
-        });
-        if seen.is_some() {
+        })
+    }
+}
+
+impl SourceClassCache<'_, (), ()> {
+    fn first_transition(&mut self, game: &Game, index: usize) -> bool {
+        if self.transition(game, index, ()).is_some() {
             return false;
         }
         self.insert(index, (), ());

@@ -7586,23 +7586,38 @@ impl Game {
         };
         let pool = self.pooled_mana(player);
         let resources = model.resources();
+        // Share only feasibility within this menu. A submitted object always
+        // gets its own pinned search, even if another choice was equivalent.
+        let mut classes =
+            (selected.is_none() && choice.how == How::Exiled && model.coupled.is_some())
+                .then(|| SourceClassCache::new(&model, &obligations, &[]));
         model
             .sources
             .iter()
             .enumerate()
             .filter(|(_, source)| selected.is_none_or(|id| id == source.permanent))
-            .filter_map(|(index, source)| {
-                choice
-                    .can_pay_with(source, &resources, index)
-                    .then_some(source)
+            .filter(|&(index, source)| choice.can_pay_with(source, &resources, index))
+            .filter(|&(index, source)| {
+                let permanent = source.permanent;
+                let probe = || {
+                    model.payable(PaymentQuery {
+                        pin: Some(PaymentCandidate::Chosen(permanent)),
+                        ..PaymentQuery::new(&pool, &obligations)
+                    })
+                };
+                let Some(classes) = &mut classes else {
+                    return probe();
+                };
+                let value = self.object_mana_value(source.object);
+                if let Some(payable) = classes.transition(self, index, value) {
+                    debug_assert_eq!(payable, probe());
+                    return payable;
+                }
+                let payable = probe();
+                classes.insert(index, value, payable);
+                payable
             })
-            .filter(|source| {
-                model.payable(PaymentQuery {
-                    pin: Some(PaymentCandidate::Chosen(source.permanent)),
-                    ..PaymentQuery::new(&pool, &obligations)
-                })
-            })
-            .map(|source| Action::SelectCard {
+            .map(|(_, source)| Action::SelectCard {
                 player,
                 object: source.object,
             })

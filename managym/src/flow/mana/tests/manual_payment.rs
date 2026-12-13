@@ -2384,6 +2384,71 @@ fn declinable_ward_with_life_allows_floating_mana() {
 }
 
 #[test]
+fn food_chain_menu_matches_pinned_choices_at_exact_mana() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        343,
+        [
+            ("Food Chain", 1),
+            ("Llanowar Elves", 3),
+            ("Gray Ogre", 1),
+            ("Forest", 35),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Manual;
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    let chain = game
+        .scenario_force_battlefield(player, "Food Chain", true)
+        .unwrap();
+    let [a, b, c] = std::array::from_fn(|_| {
+        game.scenario_force_battlefield(player, "Llanowar Elves", true)
+            .unwrap()
+    });
+    let token = game.create_token("token.soldier", player).unwrap();
+    // All three Elves must tap before exile (3 green + 6 restricted), and
+    // the token supplies the tenth mana.
+    game.state[spell].mana_cost = Some(ManaCost::parse("10"));
+    game.scenario_refresh_priority().unwrap();
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .unwrap();
+    game.step(cast).unwrap();
+    for permanent in [a, b] {
+        step_action(&mut game, Action::TapForMana { player, permanent }).unwrap();
+    }
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: chain,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    let exact: Vec<_> = [a, b, c, token]
+        .into_iter()
+        .flat_map(|id| game.mana_chosen_cost_actions(player, Some(id)))
+        .collect();
+    assert_eq!(
+        exact,
+        [a, b, token].map(|id| Action::SelectCard {
+            player,
+            object: game.live_permanent(id).object
+        })
+    );
+    assert_eq!(game.mana_chosen_cost_actions(player, None), exact);
+    game.execute_decision_action(&exact[1]).unwrap();
+    game.tick().unwrap();
+    assert!(game.state.permanents[a].is_some());
+    assert!(game.state.permanents[b].is_none());
+}
+
+#[test]
 fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
     let player = PlayerId(0);
     let mut game = payment_game(
