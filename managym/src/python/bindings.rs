@@ -1553,6 +1553,8 @@ pub struct PyManaCost {
     pub phyrexian: [u8; 5],
     #[pyo3(get)]
     pub phyrexian_any: u8,
+    #[pyo3(get)]
+    pub any_mana: u8,
     #[pyo3(get, set)]
     pub cost: Vec<i32>,
     #[pyo3(get, set)]
@@ -1579,6 +1581,7 @@ impl From<ManaCost> for PyManaCost {
             mana_value: i32::from(value.mana_value),
             phyrexian: value.phyrexian,
             phyrexian_any: value.phyrexian_any,
+            any_mana: value.any_mana,
             x: value.x,
         }
     }

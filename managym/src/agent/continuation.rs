@@ -209,6 +209,9 @@ pub struct ContinuationFrame {
     pub phyrexian: [u8; 5],
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub phyrexian_any: u8,
+    /// Pips payable as any mana type (CR 609.4), included in cost[6].
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub any_mana: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana_remaining: Option<UnfundedMana>,
     /// The payment has a purpose (a cast spell or an activation), so some
@@ -255,6 +258,8 @@ pub struct UnfundedMana {
     pub phyrexian: [u8; 5],
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub phyrexian_any: u8,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub any_mana: u8,
 }
 
 pub const MAX_DELAYED_EVENT_CODE: u8 = 10;
@@ -363,6 +368,7 @@ impl ContinuationFrame {
         self.cost = Some(cost.cost);
         self.phyrexian = cost.phyrexian;
         self.phyrexian_any = cost.phyrexian_any;
+        self.any_mana = cost.any_mana;
         self.hybrid = hybrid_codes(cost);
         self.lesson = !cost.purpose.is_resolving();
     }
@@ -573,11 +579,8 @@ impl Game {
             cost: remaining.cost,
             phyrexian: remaining.phyrexian,
             phyrexian_any: remaining.phyrexian_any,
-            hybrid: remaining
-                .hybrid
-                .iter()
-                .map(|pair| pair.map(|c| c as u8))
-                .collect(),
+            any_mana: remaining.any_mana,
+            hybrid: hybrid_codes(&remaining),
         });
     }
 

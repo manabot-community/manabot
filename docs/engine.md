@@ -3676,6 +3676,9 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   `PlayTerms.spending`), Phyrexian pips and colors covered by `PayLifeForMana`
   keep their 2-life option alongside any-mana payment. Pricing locks in that
   option for the converted pips, even if K'rrik leaves during mana production.
+  Payment prompts show `{Any}` for each converted pip payable with any type of
+  mana. Mana restricted to specific symbols, such as Jegantha's, can pay
+  these pips. Generic requirements keep their numbered notation.
   Two-color hybrid Phyrexian symbols (`{G/W/P}`, etc.) and colored cost
   reductions over Phyrexian pips are not modeled.
 

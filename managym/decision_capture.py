@@ -39,6 +39,7 @@ class ManaCost(CaptureModel):
         default_factory=lambda: [0] * 5, min_length=5, max_length=5
     )
     phyrexian_any: UInt8 = 0
+    any_mana: UInt8 = Field(default=0, exclude_if=lambda value: value == 0)
     spend_on_lesson: bool = False
     # Number of {X} symbols, omitted when zero; mana_value counts none of them.
     x: int = 0

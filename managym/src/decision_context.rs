@@ -47,6 +47,7 @@ fn cost_symbols(cost: &ManaCost) -> String {
         &hybrid_codes(cost),
         cost.phyrexian,
         cost.phyrexian_any,
+        cost.any_mana,
     )
 }
 
@@ -55,11 +56,13 @@ fn mana_symbols(
     hybrids: &[[u8; 2]],
     phyrexian: [u8; 5],
     phyrexian_any: u8,
+    any_mana: u8,
 ) -> String {
     let mut symbols = String::new();
     let colors = ["W", "U", "B", "R", "G", "C", "2"];
-    if amounts[6] != 0 {
-        symbols.push_str(&format!("{{{}}}", amounts[6]));
+    let generic = amounts[6] - u32::from(any_mana);
+    if generic != 0 {
+        symbols.push_str(&format!("{{{generic}}}"));
     }
     for (amount, symbol) in amounts[..6].iter().zip(colors) {
         for _ in 0..*amount {
@@ -72,6 +75,7 @@ fn mana_symbols(
             colors[a as usize], colors[b as usize]
         ));
     }
+    symbols.push_str(&"{Any}".repeat(usize::from(any_mana)));
     crate::agent::ability_description::append_phyrexian_symbols(
         &mut symbols,
         phyrexian,
@@ -696,19 +700,9 @@ impl Game {
                     *total += u32::from(count);
                 }
             }
-            let hybrid: Vec<[u8; 2]> = remaining
-                .hybrid
-                .iter()
-                .map(|pair| pair.map(|color| color as u8))
-                .collect();
             view.mana_progress = Some(ManaProgressView {
-                remaining: mana_symbols(
-                    remaining.cost.map(u32::from),
-                    &hybrid,
-                    remaining.phyrexian,
-                    remaining.phyrexian_any,
-                ),
-                floating: mana_symbols(floating, &[], [0; 5], 0),
+                remaining: cost_symbols(&remaining),
+                floating: mana_symbols(floating, &[], [0; 5], 0, 0),
             });
         }
         view.mana_cost = RequiredNullable(

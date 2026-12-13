@@ -94,6 +94,16 @@ describe('promptLine', () => {
     expect(primaryLabel(pay, view)?.text).toBe('Auto pay {1}{R}');
   });
 
+  it('shows a relaxed pip after floating mana covers the generic cost', () => {
+    const pay = structuredClone(frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!);
+    const context = pay.projection.decision_context!;
+    context.mana_cost = '{1}{Any}';
+    context.mana_progress = { remaining: '{Any}', floating: '{C}' };
+    const view = boardView(pay, PLAYERS);
+    expect(promptLine(pay, view)).toContain('{Any} left · {C} floating');
+    expect(primaryLabel(pay, view)?.text).toBe('Auto pay {Any}');
+  });
+
   it('names a tap-pays choice, a mana color, combat damage and replacement order by what they ask, other modal choices as modes', () => {
     const pay = frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!;
     const modal = (stage: string): ExperienceFrame => ({ ...pay, action_space: 'MODAL', projection: { ...pay.projection,

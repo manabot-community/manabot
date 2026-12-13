@@ -4237,6 +4237,43 @@ def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
     check("{1}", "{U}{R}" if restricted else "{R}", 1)
 
 
+def test_relaxed_payment_reaches_text_continuation_and_scene() -> None:
+    from manabot.semantic.learning import TOKEN_KINDS
+    from managym._managym import _scene
+    from tests.fixtures.scene_nodes import ask_terms, mana_remaining, word
+
+    env = priority_root(
+        ("Heartfire Immolator",),
+        ("Vizier of the Menagerie", "Jegantha, the Wellspring", "Plains"),
+        mana_floats="all",
+    )
+    _choose(env, "(Plains)")
+    _choose(env, "(Heartfire Immolator)")
+
+    text = capture_text_decision(env).text
+    assert "Outstanding mana cost: {1}{Any}." in text
+    assert "{Any} left · {W} floating" in text
+    observation = env.decision_observation()
+    retained = managym.Observation.from_json(
+        observation.toJSON(), continuation_json=observation.continuation_json()
+    )
+    (payment,) = [frame for frame in retained.continuation if frame.mana_remaining]
+    assert payment.any_mana == payment.mana_remaining.any_mana == 1
+
+    for card_frames in (False, True):
+        scene = _scene(env, card_frames=card_frames)
+        (balance,) = [
+            program
+            for node in scene.nodes
+            for program in node.programs
+            if program[:1] == [word("field", "remaining")]
+        ]
+        any_mana = word("field", "any_mana")
+        for terms in (ask_terms(scene), balance):
+            assert terms[terms.index(any_mana) + 1] == (TOKEN_KINDS["integer"], 1)
+        assert mana_remaining(scene) == 1
+
+
 def test_drake_hatcher_text_and_decision_context_show_pending_damage() -> None:
     env = priority_root((), ("Drake Hatcher",))
     for _ in range(32):

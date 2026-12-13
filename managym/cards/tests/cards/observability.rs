@@ -5065,6 +5065,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         hybrid => [Columns(Relation, relation::HYBRID_FIRST, 2)],
         phyrexian => [Rows("kind 5 payment pip with its color and a zero second option")],
         phyrexian_any => [Rows("kind 5 payment pip with both options encoded as zero")],
+        any_mana => [Excluded("Scene and typed continuation carry the relaxed pip subset")],
         mana_remaining => [column(Relation, relation::MANA_REMAINING)],
         lesson => [column(Relation, relation::RESTRICTED)],
         waterbend => [column(Relation, relation::WATERBEND)],

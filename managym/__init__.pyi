@@ -1116,6 +1116,7 @@ class ManaCost:
     phyrexian: list[int]
     # Pips payable with any mana or two life.
     phyrexian_any: int
+    any_mana: int
     cost: List[int]
     mana_value: int
     # Number of {X} symbols; mana_value counts none of them (CR 202.3e).
@@ -1669,6 +1670,7 @@ class UnfundedMana:
     hybrid: list[list[int]]
     phyrexian: list[int]
     phyrexian_any: int
+    any_mana: int
 
 class ContinuationFrame:
     effect_execution: list[tuple[int, int]]
@@ -1700,6 +1702,7 @@ class ContinuationFrame:
     hybrid: list[list[int]]
     phyrexian: list[int]
     phyrexian_any: int
+    any_mana: int
     mana_remaining: UnfundedMana | None
     lesson: bool
     waterbend: bool

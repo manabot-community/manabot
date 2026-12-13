@@ -1746,6 +1746,9 @@
           "active_clause": {
             "kind": "attribute"
           },
+          "any_mana": {
+            "kind": "attribute"
+          },
           "attackers": {
             "kind": "attribute"
           },
@@ -2821,6 +2824,9 @@
       "ManaCost": {
         "kind": "class",
         "members": {
+          "any_mana": {
+            "kind": "attribute"
+          },
           "cost": {
             "kind": "attribute"
           },
@@ -4393,6 +4399,9 @@
       "UnfundedMana": {
         "kind": "class",
         "members": {
+          "any_mana": {
+            "kind": "attribute"
+          },
           "cost": {
             "kind": "attribute"
           },

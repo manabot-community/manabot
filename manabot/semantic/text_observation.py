@@ -514,6 +514,7 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             - cost.phyrexian_any
         )
     )
+    generic -= cost.any_mana
     if generic < 0:
         raise TextEncodingError("inconsistent mana value")
     if cost.x < 0:
@@ -551,6 +552,7 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             f"{{{symbol}/P}}" * count
             for symbol, count in zip("WUBRG", cost.phyrexian, strict=True)
         )
+        + "{Any}" * cost.any_mana
         + "{P}" * cost.phyrexian_any
     )
     return (symbols or "{0}") + (
@@ -1039,6 +1041,7 @@ class _Renderer:
                         hybrid=[list(pair) for pair in relation.hybrid],
                         phyrexian=list(relation.phyrexian),
                         phyrexian_any=relation.phyrexian_any,
+                        any_mana=relation.any_mana,
                         spend_on_lesson=relation.lesson,
                     )
                 )

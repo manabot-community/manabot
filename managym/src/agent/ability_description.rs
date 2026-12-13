@@ -3515,8 +3515,9 @@ pub(crate) fn paid_object_name(what: &ObjectSelector) -> &'static str {
 
 pub(crate) fn cost_description(cost: &ManaCost) -> String {
     let mut text = "{X}".repeat(usize::from(cost.x));
-    if cost.cost[6] > 0 {
-        text.push_str(&format!("{{{}}}", cost.cost[6]));
+    let generic = cost.generic_requirement();
+    if generic > 0 {
+        text.push_str(&format!("{{{generic}}}"));
     }
     for (i, symbol) in ["W", "U", "B", "R", "G", "C"].into_iter().enumerate() {
         for _ in 0..cost.cost[i] {
@@ -3529,6 +3530,7 @@ pub(crate) fn cost_description(cost: &ManaCost) -> String {
     for color in cost.monocolored_hybrid() {
         text.push_str(&format!("{{2/{}}}", color.symbol()));
     }
+    text.push_str(&"{Any}".repeat(usize::from(cost.any_mana)));
     append_phyrexian_symbols(&mut text, cost.phyrexian, cost.phyrexian_any);
     if text.is_empty() {
         text.push_str("{0}");
