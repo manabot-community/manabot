@@ -225,6 +225,9 @@ pub(super) fn trigger_body_description(body: &TriggerRuleBody) -> String {
     }
 }
 
+pub(crate) fn program_description(program: &Program) -> String {
+    trigger_program_description_in(TriggerText::symbolic("permanent"), program)
+}
 fn trigger_program_description_in(triggering: TriggerText, program: &Program) -> String {
     match program {
         Program::Effects(effects) => effects_description_in(triggering, effects),
@@ -4612,7 +4615,6 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         cant_be_copied,
         restrictions,
         effects,
-        modal,
     } = ability;
     let ActivationRestrictions {
         sorcery_timing,
@@ -4649,12 +4651,11 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     if paid.is_empty() {
         paid.push("{0}".into());
     }
-    // A modal row is one bullet of its printed ability (CR 700.2a).
-    let choice = if *modal { "Choose one — • " } else { "" };
+
     let mut text = format!(
-        "{prefix}{}: {choice}{}",
+        "{prefix}{}: {}",
         paid.join(", "),
-        effects_description(effects)
+        program_description(effects)
     );
 
     let mut riders: Vec<String> = cost_modifications
@@ -5409,7 +5410,7 @@ mod tests {
                 once_each_turn: true,
                 ..Default::default()
             },
-            effects: vec![Effect::draw_cards(1.into())],
+            effects: vec![Effect::draw_cards(1.into())].into(),
             ..Default::default()
         };
         assert_eq!(
@@ -5459,7 +5460,7 @@ mod tests {
         let describe = |effect| {
             activated_ability_description(&ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![effect],
+                effects: vec![effect].into(),
                 ..Default::default()
             })
         };
@@ -6350,7 +6351,7 @@ mod tests {
                 .definition(catalog.definition_id(name).unwrap())
                 .unwrap()
                 .printed;
-            effects_description(&face.activated_abilities[0].effects)
+            program_description(&face.activated_abilities[0].effects)
         };
         assert_eq!(
             activated("Gleaming Splendor"),
@@ -6493,7 +6494,7 @@ mod tests {
             .definition(catalog.definition_id("Chandra, Flameshaper").unwrap())
             .unwrap()
             .printed;
-        let chandra = effects_description(&face.activated_abilities[2].effects);
+        let chandra = program_description(&face.activated_abilities[2].effects);
         assert!(
             chandra.starts_with(
                 "Choose any number of target (creature or planeswalker) permanent dividing 8 for this clause:"

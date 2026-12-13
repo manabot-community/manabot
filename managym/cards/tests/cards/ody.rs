@@ -94,7 +94,8 @@ fn cr_118_12_standstill_does_not_draw_after_exile() {
                     ..Default::default()
                 },
             ),
-        ))],
+        ))]
+        .into(),
         ..Default::default()
     }];
 
@@ -352,7 +353,7 @@ fn heartbeat_modal_land() -> (crate::support::game::Scenario, PermanentId) {
     let source = card_of(&s, citadel);
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::mana_choice(["UR", "UG"].map(Mana::parse))],
+        effects: vec![Effect::mana_choice(["UR", "UG"].map(Mana::parse))].into(),
         ..Default::default()
     }];
     (s, citadel)
@@ -420,7 +421,7 @@ fn the_great_henge_funds_an_announced_life_fee_after_canyon() {
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("GGR"),
-        effects: vec![Effect::gain_life(1)],
+        effects: vec![Effect::gain_life(1)].into(),
         ..Default::default()
     }];
     s.game_mut().skip_trivial = false;

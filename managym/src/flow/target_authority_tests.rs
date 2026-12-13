@@ -689,7 +689,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
     let opponent = PlayerId(1 - active.0);
     let mut modal = trigger(
         source,
-        Program::Modes(Modes {
+        Program::from(Modes {
             modes: vec![
                 vec![Effect::destroy(ObjectSelector::target(
                     TargetSpec::permanent(CardPredicate::subtype("Dragon")),
@@ -1937,7 +1937,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let object = game.state.permanents[ogre].as_ref().unwrap().object;
-    let program = Program::Modes(Modes {
+    let program = Program::from(Modes {
         modes: vec![vec![Effect::deal_damage(
             2,
             ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
@@ -2797,6 +2797,7 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         unreachable!()
     };
     let mut activation = ActivatedTargeting {
+        chosen_modes: vec![],
         player: PlayerId(0),
         source: ActivationSource::Permanent(source),
         ability_index: 0,
@@ -3364,7 +3365,8 @@ fn activation_requires_two_creatures_and_offers_every_legal_first_target() {
                 ..TargetRequirement::one(TargetSpec::creature())
             }),
             effects: vec![Effect::tap(ObjectSelector::Targets)],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
     let (mut game, chandra) = chandra_with_granted_ability(430_003, 5, ability);
@@ -3458,7 +3460,8 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
                 EffectValue::TargetDivision,
                 ObjectSelector::Targets,
             )],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
     let (mut game, chandra) = chandra_with_granted_ability(430_001, 5, ability);
@@ -3612,7 +3615,8 @@ fn fixed_deal_damage_in_divided_clause_does_not_redeal_divided_shares() {
                 Effect::deal_damage(EffectValue::TargetDivision, ObjectSelector::Targets),
                 Effect::deal_damage(1, ObjectSelector::Targets),
             ],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
     let (mut game, chandra) = chandra_with_granted_ability(430_002, 6, ability);
@@ -3763,7 +3767,8 @@ fn tap_target_creature(another: bool) -> crate::state::card::ActivatedAbilityDef
                 ..TargetRequirement::one(TargetSpec::creature())
             }),
             effects: vec![Effect::tap(ObjectSelector::Targets)],
-        }],
+        }]
+        .into(),
         ..Default::default()
     }
 }
@@ -3878,7 +3883,8 @@ fn activated_ability_source_targeting_honors_another_flag_in_graveyard() {
                 ObjectSelector::target(spec.clone()),
                 false,
             )],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
     let bury = |game: &mut Game, name: &str| {
@@ -4117,7 +4123,7 @@ fn scoped_mode_history_follows_the_grant_and_slot_until_its_expiry() {
         pending.acquired = Some(grant);
         pending.inline = Some(Box::new(InlineTrigger::new(
             TriggerCarrier::Condition(TriggerCondition::YouCastThis),
-            Program::Modes(Modes {
+            Program::from(Modes {
                 modes: vec![vec![Effect::Scry { count: 1 }]; 10],
                 min: 1,
                 up_to: None,

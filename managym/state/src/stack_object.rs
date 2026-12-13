@@ -398,6 +398,8 @@ pub struct SpellLki {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ActivatedAbilityOnStack {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chosen_modes: Vec<usize>,
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
     /// The exact activated ability when its effect makes it a copiable value.

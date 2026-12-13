@@ -229,20 +229,21 @@ impl StackItem {
         // with missing state first could make the wrong slot look unique.
         let index = match self.kind {
             StackKind::Ability => {
-                if !announced.modes.is_empty() {
-                    return None;
-                }
                 let (index, ability) =
                     unique(identity.activations(face).filter(|(_, ability)| {
-                        clauses_match(&ability.target_requirements(), announced)
+                        valid_modes(ability.effects.modes(), announced)
+                            && clauses_match(
+                                &ability.target_requirements_for_modes(&announced.modes),
+                                announced,
+                            )
                     }))?;
                 if (ability.announces_x() && announced.x.is_none())
                     || ability
                         .effects
-                        .iter()
+                        .all_effects()
                         .any(|effect| effect.retains_copy_ability())
                     || !provenance_complete(
-                        |read| read.in_effects(&ability.effects),
+                        |read| read.in_effects(ability.effects.in_modes(&announced.modes)),
                         zone == Some(ability.zone.zone()),
                         announced.x.is_some(),
                     )

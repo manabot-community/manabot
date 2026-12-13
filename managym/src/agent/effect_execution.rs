@@ -1088,9 +1088,11 @@ impl<'a> Projection<'a> {
                             .in_effects(face.spell_effects.in_modes(&spell.chosen_modes))
                     })
                 }
-                Operation::Activation { ability, .. } => {
-                    ContextRead::PaidCost.in_effects(&ability.effects)
-                }
+                Operation::Activation {
+                    ability,
+                    chosen_modes,
+                    ..
+                } => ContextRead::PaidCost.in_effects(ability.effects.in_modes(chosen_modes)),
             },
         );
         Ok(())
@@ -3215,6 +3217,7 @@ mod tests {
         let frame = projected_frame(&game, |out| {
             out.completion(&FrameCompletion::Activated {
                 ability: ActivatedAbilityOnStack {
+                    chosen_modes: Vec::new(),
                     effects: Vec::new(),
                     copiable_ability: None,
                     program: false,

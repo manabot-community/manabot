@@ -68,7 +68,7 @@ fn add_tap_ability(s: &mut Scenario, land: PermanentId, mana: &str, sacrifice: b
         } else {
             vec![PaymentCost::source(How::Tapped)]
         },
-        effects: vec![Effect::add_mana(Mana::parse(mana))],
+        effects: vec![Effect::add_mana(Mana::parse(mana))].into(),
         ..Default::default()
     });
     abilities.len() - 1
@@ -574,7 +574,7 @@ fn heartbeat_of_spring_does_not_copy_mana_spending_restrictions() {
     let restricted =
         Mana::restricted_to(ManaRestriction::ExceptNonartifactSpells, [0, 0, 0, 0, 1, 0]);
     s.game_mut().state[object].activated_abilities[ability].effects =
-        vec![Effect::add_mana(restricted.clone())];
+        vec![Effect::add_mana(restricted.clone())].into();
     activate(&mut s, lands[0], ability);
     take_single_output(&mut s);
     let mut expected = restricted;

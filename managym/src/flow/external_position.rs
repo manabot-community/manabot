@@ -175,7 +175,8 @@ fn valid_modes(rule: Option<&Modes>, announced: &Announced) -> bool {
     }
     announced.modes.len() >= rule.min
         && announced.modes.iter().all(|&mode| mode < rule.modes.len())
-        && announced.modes.iter().collect::<BTreeSet<_>>().len() == announced.modes.len()
+        && (rule.allow_repeat
+            || announced.modes.iter().collect::<BTreeSet<_>>().len() == announced.modes.len())
         && (rule.up_to.is_some() || announced.modes.len() == 1)
 }
 
@@ -1335,7 +1336,10 @@ impl Game {
                 StackKind::Ability => {
                     let ability = resolved.map(|(face, index)| &face.activated_abilities[index]);
                     StackObject::ActivatedAbility(ActivatedAbilityOnStack {
-                        effects: ability.map_or_else(Vec::new, |ability| ability.effects.clone()),
+                        chosen_modes: announced.modes.clone(),
+                        effects: ability.map_or_else(Vec::new, |ability| {
+                            ability.effects.selected(&announced.modes).into_owned()
+                        }),
                         copiable_ability: None,
                         program: ability.is_none(),
                         cant_be_copied: ability.is_some_and(|ability| ability.cant_be_copied),

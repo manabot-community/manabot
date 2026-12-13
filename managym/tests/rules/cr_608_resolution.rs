@@ -581,7 +581,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
     let spell = move_to_hand(&mut s, "Opt");
     // Choose two: the land instruction offers a choice during resolution,
     // while the following pump affects every creature the caster controls.
-    s.game_mut().state[spell].spell_effects = Program::Modes(Modes {
+    s.game_mut().state[spell].spell_effects = Program::from(Modes {
         modes: vec![
             vec![Effect::gain_life(1)],
             vec![Effect::SelectObjects {

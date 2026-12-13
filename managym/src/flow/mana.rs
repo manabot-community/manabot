@@ -4072,7 +4072,7 @@ impl Game {
                         if ability.zone != ActivationZone::Battlefield {
                             continue;
                         }
-                        for effect in &ability.effects {
+                        for effect in ability.effects.all_effects() {
                             self.add_producible_types(
                                 effect,
                                 &source,
@@ -7317,7 +7317,7 @@ impl Game {
                     .insert((permanent, ability_index), key);
             }
         }
-        self.record_activation_start(player, ability);
+        self.record_exhaust_start(player, ability);
         self.record_activation(permanent, ability);
         let (frame, resume) = self.take_mana_caller(player);
         *self.state.suspended_decision_mut() = Some(SuspendedResolution {

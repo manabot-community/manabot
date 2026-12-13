@@ -755,7 +755,7 @@ impl Profile {
             profile.triggers.push(trigger);
         }
         for ability in &p.activated_abilities {
-            let effects = Effects::compile(&ability.effects, false);
+            let effects = Effects::compile_program(&ability.effects, false);
             if ability.zone == ActivationZone::Battlefield {
                 if !effects.parts().any(|e| e.fetch || e.mana != 0) {
                     profile.board_bonus += 0.25;

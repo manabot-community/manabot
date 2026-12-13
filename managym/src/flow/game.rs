@@ -733,6 +733,8 @@ impl HybridAnnouncement {
 /// controller and X stay fixed while targets are chosen for each clause.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct ActivatedTargeting {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chosen_modes: Vec<usize>,
     pub player: PlayerId,
     pub source: ActivationSource,
     pub ability_index: usize,
@@ -865,7 +867,7 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
 
 /// Cast-time / activation-time choice pipeline. Casting a spell walks
 /// AnnounceX? -> optional costs -> hybrid symbols -> SpellMode? -> ChooseTargets -> Pay; activating an
-/// ability walks ActivationX? -> ActivationHybrid? -> ActivatedTarget? -> Pay.
+/// ability walks ActivationX? -> ActivationHybrid? -> ActivationMode? -> ActivationUnattach? -> ActivatedTarget? -> Pay.
 #[derive(Clone, Debug, serde::Serialize)]
 pub enum PendingChoice {
     /// Paying the announced cost: the step is `payment.owed[0]`
@@ -875,6 +877,7 @@ pub enum PendingChoice {
         player: PlayerId,
         payment: Box<Payment>,
     },
+    ActivationMode(ActivatedTargeting),
     ActivatedTarget(ActivatedTargeting),
     /// Announcing X (CR 601.2b): the chosen value is offered as a mode index.
     AnnounceX {
@@ -950,6 +953,8 @@ pub enum PendingChoice {
     /// before its targets, because its division reads that Equipment's mana
     /// value (CR 602.2b, 601.2d, 701.3d).
     ActivationUnattach {
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        chosen_modes: Vec<usize>,
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
@@ -994,6 +999,23 @@ pub enum PendingChoice {
 }
 
 impl PendingChoice {
+    /// The captured activation program can outlive the grant that supplied it.
+    pub(crate) fn activation_program(&self) -> Option<&crate::state::ability::Program> {
+        match self {
+            Self::ActivationMode(t) | Self::ActivatedTarget(t) => Some(&t.ability.effects),
+            Self::DivideAmount { parent, .. } => match parent.as_ref() {
+                DivisionParent::Activation(t) => Some(&t.ability.effects),
+                _ => None,
+            },
+            Self::ActivationUnattach { ability, .. } => Some(&ability.effects),
+            Self::Pay { payment, .. } => match &payment.operation {
+                super::payment::Operation::Activation { ability, .. } => Some(&ability.effects),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     pub(crate) fn player(&self) -> PlayerId {
         match self {
             Self::Pay { player, .. }
@@ -1008,7 +1030,7 @@ impl PendingChoice {
             | Self::ActivationUnattach { player, .. }
             | Self::SpellMode { player, .. }
             | Self::DivideAmount { player, .. } => *player,
-            Self::ActivatedTarget(targeting) => targeting.player,
+            Self::ActivationMode(targeting) | Self::ActivatedTarget(targeting) => targeting.player,
             Self::ChooseTargets { targeting, .. } => targeting.player,
         }
     }

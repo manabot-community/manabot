@@ -1684,7 +1684,7 @@ fn boom_scholar_reduces_granted_exhaust_mana_abilities_not_plain_ones() {
             managym::state::payment::How::Tapped,
         )],
         mana_cost: managym::state::mana::ManaCost::parse("{2}"),
-        effects: vec![Effect::add_mana(managym::state::mana::Mana::parse("G"))],
+        effects: vec![Effect::add_mana(managym::state::mana::Mana::parse("G"))].into(),
         ..Default::default()
     };
     for exhaust in [true, false] {
@@ -6506,7 +6506,7 @@ mod skyseers_chariot {
         s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             mana_cost: ManaCost::parse("1"),
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         }];
         clear_summoning_sickness(&mut s, ogre);

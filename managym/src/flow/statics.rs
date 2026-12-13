@@ -1715,7 +1715,9 @@ impl Game {
             let output = if ability.has_dynamic_mana_output() {
                 let mut frame = EffectFrame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
-                self.current_mana_output(&ability.effects[0], &frame, permanent.chosen.as_deref())
+                ability.mana_parts().and_then(|(output, _)| {
+                    self.current_mana_output(output, &frame, permanent.chosen.as_deref())
+                })
             } else {
                 None
             };
@@ -1723,8 +1725,8 @@ impl Game {
                 let ability =
                     &mut Arc::make_mut(&mut view).details_mut().activated_abilities[index];
                 ability.mana_cost = cost;
-                if let Some(output) = output {
-                    ability.effects[0] = output;
+                if let (Some(output), Some(effects)) = (output, ability.effects.effects_mut()) {
+                    effects[0] = output;
                 }
             }
         }
@@ -4478,7 +4480,7 @@ mod cache_tests {
         for object in [wizard_object, other_object] {
             game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("2R"),
-                effects: vec![Effect::add_mana(Mana::parse("G"))],
+                effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
                 ..Default::default()
             }];
         }
@@ -4933,7 +4935,8 @@ mod cache_tests {
                     condition: Box::new(Condition::UnspentManaAtLeast { count: 2 }),
                     then: vec![Effect::add_mana(Mana::parse("RR"))],
                     otherwise: vec![Effect::add_mana(Mana::parse("R"))],
-                }],
+                }]
+                .into(),
                 ..Default::default()
             })),
             EffectDuration::Indefinite,
@@ -5062,7 +5065,7 @@ mod cache_tests {
             [affected],
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::add_mana(Mana::parse("R"))],
+                effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
                 ..Default::default()
             })),
             EffectDuration::Indefinite,
@@ -5090,7 +5093,8 @@ mod cache_tests {
                     )),
                     then: vec![Effect::add_mana(Mana::parse("RR"))],
                     otherwise: vec![Effect::add_mana(Mana::parse("R"))],
-                }],
+                }]
+                .into(),
                 ..Default::default()
             })),
             EffectDuration::Indefinite,
@@ -5101,11 +5105,11 @@ mod cache_tests {
         let after = branch.characteristics(id);
         assert!(Arc::ptr_eq(&board, &branch.layer_board()));
         assert_eq!(
-            before.activated_abilities[1].effects,
+            before.activated_abilities[1].effects.selected(&[]).as_ref(),
             vec![Effect::add_mana(Mana::parse("R"))]
         );
         assert_eq!(
-            after.activated_abilities[1].effects,
+            after.activated_abilities[1].effects.selected(&[]).as_ref(),
             vec![Effect::add_mana(Mana::parse("RR"))]
         );
 

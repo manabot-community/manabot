@@ -3488,7 +3488,7 @@ impl Game {
                 }
             };
         }
-        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
+        self.begin_activation_modes(player, source, ability_index, ability, copiable_ability, x)
     }
 
     /// CR 602.2b, 601.2d: the Equipment unattached as the cost is chosen
@@ -3513,6 +3513,7 @@ impl Game {
             source,
             ability_index,
             ability,
+            chosen_modes,
             copiable_ability,
             x,
             ..
@@ -3527,6 +3528,7 @@ impl Game {
             source,
             ability_index,
             ability,
+            chosen_modes,
             copiable_ability,
             x,
             targets: Default::default(),
@@ -3749,7 +3751,8 @@ impl Game {
                 Operation::Spell { object, cast, .. } => Some((*object, cast)),
                 Operation::Activation { .. } => None,
             },
-            PendingChoice::ActivatedTarget(_)
+            PendingChoice::ActivationMode(_)
+            | PendingChoice::ActivatedTarget(_)
             | PendingChoice::ActivationX { .. }
             | PendingChoice::ActivationHybrid { .. }
             | PendingChoice::ActivationUnattach { .. } => None,
@@ -4046,7 +4049,7 @@ impl Game {
         }
         let copiable_ability = ability
             .effects
-            .iter()
+            .all_effects()
             .any(Effect::retains_copy_ability)
             .then(|| {
                 // Payment can change the board. Bind the unpriced layer view
@@ -4068,7 +4071,7 @@ impl Game {
                 {
                     return Err(AgentError("no payable value of X".into()));
                 }
-                game.record_activation_start(player, ability);
+                game.record_exhaust_start(player, ability);
                 game.pending_choice = Some(PendingChoice::ActivationX {
                     player,
                     source: ActivationSource::Permanent(permanent_id),
@@ -4096,7 +4099,7 @@ impl Game {
             {
                 return Err(AgentError("exhaust activation cannot be completed".into()));
             }
-            game.record_activation_start(player, ability);
+            game.record_exhaust_start(player, ability);
             game.begin_activation_hybrid(
                 player,
                 source,
@@ -4145,19 +4148,6 @@ impl Game {
             .record_activation(permanent_id, (key.set, key.slot), ability);
         if ability.restrictions.once_each_turn {
             self.spend_once_each_turn(key);
-        }
-    }
-
-    /// What announcing an activation does before any cost is paid: it chooses
-    /// a modal ability's mode (CR 602.2b) and spends an exhaust start.
-    pub(super) fn record_activation_start(
-        &mut self,
-        player: PlayerId,
-        ability: &ActivatedAbilityDefinition,
-    ) {
-        self.record_exhaust_start(player, ability);
-        if ability.modal {
-            self.finish_mode_choice(player, None, 1);
         }
     }
 
@@ -4303,7 +4293,7 @@ impl Game {
                 let last = (*bounds.end()).min(*candidates.end());
                 (first <= last).then_some(first..=last)
             });
-        let has_targets = ability.has_target_requirements();
+        let has_targets = ability.effects.modes().is_some() || ability.has_target_requirements();
         let board = (range.is_some() && ability.mana_cost.x > 0).then(|| self.layer_board());
         let gaps = ability.sacrifices_mana_value_x();
         range
@@ -4421,7 +4411,7 @@ impl Game {
                 HybridAnnouncement::default(),
             );
         }
-        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
+        self.begin_activation_modes(player, source, ability_index, ability, copiable_ability, x)
     }
 
     /// Activate an ability of a card in `player`'s hand or graveyard. Only
@@ -4450,7 +4440,7 @@ impl Game {
         }
         let copiable_ability = ability
             .effects
-            .iter()
+            .all_effects()
             .any(Effect::retains_copy_ability)
             .then(|| copiable_activation(ability));
         if ability.announces_x() {
@@ -4464,7 +4454,7 @@ impl Game {
                 {
                     return Err(AgentError("no payable value of X".into()));
                 }
-                game.record_activation_start(player, &ability);
+                game.record_exhaust_start(player, &ability);
                 game.pending_choice = Some(PendingChoice::ActivationX {
                     player,
                     source,
@@ -4478,7 +4468,7 @@ impl Game {
         if !ability.mana_cost.monocolored_hybrid().is_empty() {
             let ability = Box::new(ability.clone());
             return self.announce(Announcement::Ability, |game| {
-                game.record_activation_start(player, &ability);
+                game.record_exhaust_start(player, &ability);
                 game.begin_activation_hybrid(
                     player,
                     ActivationSource::Card(card),
@@ -4494,8 +4484,8 @@ impl Game {
         let mut ability = Box::new(ability.clone());
         ability.mana_cost = mana_cost;
         self.announce(Announcement::Ability, |game| {
-            game.record_activation_start(player, &ability);
-            game.begin_activation_targets(
+            game.record_exhaust_start(player, &ability);
+            game.begin_activation_modes(
                 player,
                 ActivationSource::Card(card),
                 ability_index,
@@ -4658,7 +4648,7 @@ impl Game {
         self.price_card_activation_cost(player, self.state.object_of(card), ability, cost)
     }
 
-    fn begin_activation_targets(
+    fn begin_activation_modes(
         &mut self,
         player: PlayerId,
         source: ActivationSource,
@@ -4667,44 +4657,149 @@ impl Game {
         copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
-        if Self::unattach_division(&ability) {
-            let options: Vec<_> = self
-                .activation_unattach_options(player, source, ability_index, &ability, x)
-                .collect();
-            if options.is_empty() {
-                return Err(AgentError("no legal ability targets".into()));
-            }
-            self.pending_choice = Some(PendingChoice::ActivationUnattach {
+        self.advance_activation_modes(
+            ActivatedTargeting {
                 player,
                 source,
                 ability_index,
                 ability,
                 copiable_ability,
                 x,
+                chosen_modes: Vec::new(),
+                targets: Default::default(),
+                spent: Default::default(),
+            },
+            false,
+        )
+    }
+
+    pub(super) fn activation_mode_selection(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        index: usize,
+        ability: &EffectiveActivation,
+        x: i32,
+        chosen: &[usize],
+    ) -> ModeSelection {
+        let Some(rule) = ability.effects.modes() else {
+            return ModeSelection::Complete;
+        };
+        self.mode_selection(player, rule, chosen, x, 0, 0, |mode| {
+            if let ActivationSource::Permanent(id) = source {
+                if rule.unchosen || rule.unchosen_this_turn {
+                    let permanent = self.live_permanent(id);
+                    let key = self.activation_key(permanent, ability);
+                    if permanent.has_chosen_mode((key.set, key.slot), mode) {
+                        return false;
+                    }
+                }
+            }
+            let mut next = smallvec::SmallVec::<[usize; 4]>::from_slice(chosen);
+            next.push(mode);
+            let mut priced = Cow::Borrowed(ability);
+            if let Some(cost) = rule.costs.get(mode) {
+                priced.to_mut().mana_cost = ability.mana_cost.plus(cost);
+                if !self.activation_priced_by_targets(player, &priced)
+                    && !self.activation_payable(player, source, index, &priced, x as u8)
+                {
+                    return false;
+                }
+            }
+            self.activation_selection_available(player, source, index, &priced, x, &next)
+        })
+    }
+
+    pub(super) fn activation_mode_action(&mut self, action: &Action) -> Result<(), AgentError> {
+        let Some(PendingChoice::ActivationMode(t)) = &self.pending_choice else {
+            return Err(AgentError("no activation modes pending".into()));
+        };
+        let selection = self.activation_mode_selection(
+            t.player,
+            t.source,
+            t.ability_index,
+            &t.ability,
+            t.x,
+            &t.chosen_modes,
+        );
+        if !matches!(selection, ModeSelection::Choose(actions) if actions.contains(action)) {
+            return Err(AgentError("illegal activation mode".into()));
+        }
+        let Some(PendingChoice::ActivationMode(mut t)) = self.pending_choice.take() else {
+            unreachable!()
+        };
+        if let Action::ChooseMode { mode, .. } = action {
+            t.chosen_modes.push(*mode);
+            if let Some(cost) = t.ability.effects.modes().and_then(|r| r.costs.get(*mode)) {
+                t.ability.mana_cost = t.ability.mana_cost.plus(cost);
+            }
+        }
+        self.advance_activation_modes(t, matches!(action, Action::Decline { .. }))
+    }
+
+    fn advance_activation_modes(
+        &mut self,
+        t: ActivatedTargeting,
+        declined: bool,
+    ) -> Result<(), AgentError> {
+        if !declined {
+            match self.activation_mode_selection(
+                t.player,
+                t.source,
+                t.ability_index,
+                &t.ability,
+                t.x,
+                &t.chosen_modes,
+            ) {
+                ModeSelection::Choose(_) => {
+                    self.pending_choice = Some(PendingChoice::ActivationMode(t));
+                    return Ok(());
+                }
+                ModeSelection::Impossible => {
+                    return Err(AgentError("no legal activation modes".into()))
+                }
+                ModeSelection::Complete => {}
+            }
+        }
+        self.finish_mode_choice(t.player, None, t.chosen_modes.len());
+        if Self::unattach_division(&t.ability, &t.chosen_modes) {
+            let options: Vec<_> = self
+                .activation_unattach_options(
+                    t.player,
+                    t.source,
+                    t.ability_index,
+                    &t.ability,
+                    t.x,
+                    &t.chosen_modes,
+                )
+                .collect();
+            if options.is_empty() {
+                return Err(AgentError("no legal ability targets".into()));
+            }
+            self.pending_choice = Some(PendingChoice::ActivationUnattach {
+                player: t.player,
+                source: t.source,
+                ability_index: t.ability_index,
+                ability: t.ability,
+                copiable_ability: t.copiable_ability,
+                x: t.x,
+                chosen_modes: t.chosen_modes,
                 options,
             });
             return Ok(());
         }
         if !self.activation_targets_available_paid(
-            player,
-            source,
-            ability_index,
-            &ability,
-            x,
-            PaymentReceipt::none(),
+            t.player,
+            t.source,
+            t.ability_index,
+            &t.ability,
+            t.x,
+            &t.chosen_modes,
+            &t.spent,
         ) {
             return Err(AgentError("no legal ability targets".into()));
         }
-        self.advance_activation_targets(ActivatedTargeting {
-            player,
-            source,
-            ability_index,
-            ability,
-            copiable_ability,
-            x,
-            targets: Default::default(),
-            spent: PaymentReceipt::default(),
-        })
+        self.advance_activation_targets(t)
     }
 
     pub(crate) fn activation_object(&self, source: ActivationSource) -> Option<ObjectId> {
@@ -4724,6 +4819,7 @@ impl Game {
             Operation::Activation {
                 source: targeting.source,
                 ability_index: targeting.ability_index,
+                chosen_modes: targeting.chosen_modes,
                 ability: targeting.ability,
                 copiable_ability: targeting.copiable_ability,
                 answers,
@@ -4741,6 +4837,7 @@ impl Game {
         permanent_id: PermanentId,
         ability_index: usize,
         ability: EffectiveActivation,
+        chosen_modes: Vec<usize>,
         x: i32,
         tap: bool,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -4783,6 +4880,23 @@ impl Game {
             }
             self.tap_permanent(permanent_id, false);
         }
+        if let Some(rule) = ability
+            .effects
+            .modes()
+            .filter(|r| r.unchosen || r.unchosen_this_turn)
+        {
+            if let Some(permanent) = self.state.permanents[permanent_id].as_ref() {
+                let key = self.activation_key(permanent, &ability);
+                for &mode in &chosen_modes {
+                    self.state.record_chosen_mode(
+                        permanent_id,
+                        (key.set, key.slot),
+                        mode,
+                        rule.unchosen_this_turn,
+                    );
+                }
+            }
+        }
         self.record_activation(permanent_id, &ability);
 
         let id = self.state.id_gen_mut().next_id();
@@ -4791,7 +4905,8 @@ impl Game {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
-            effects: ability.ability.effects,
+            effects: ability.ability.effects.into_selected(&chosen_modes),
+            chosen_modes,
             program,
             source_transforms,
             inherited_from,
@@ -4820,6 +4935,7 @@ impl Game {
         card: CardId,
         ability_index: usize,
         ability: EffectiveActivation,
+        chosen_modes: Vec<usize>,
         receipt: &PaymentReceipt,
         x: i32,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -4853,7 +4969,8 @@ impl Game {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
-            effects: ability.ability.effects,
+            effects: ability.ability.effects.into_selected(&chosen_modes),
+            chosen_modes,
             program: false,
             source_transforms: 0,
             inherited_from: None,

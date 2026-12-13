@@ -186,12 +186,12 @@ fn krrik_pays_black_activation_fees() {
     s.game_mut().state[object].activated_abilities = vec![
         ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("{B}"),
-            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
             ..Default::default()
         },
         ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("{B}"),
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             ..Default::default()
         },
     ];
@@ -234,7 +234,7 @@ fn krrik_cannot_be_sacrificed_to_fund_a_selected_life_substitution() {
             another: false,
             attached_to_source: false,
         })],
-        effects: vec![Effect::add_mana(Mana::parse("2"))],
+        effects: vec![Effect::add_mana(Mana::parse("2"))].into(),
         ..Default::default()
     }];
     force_lands(&mut s, 0, "Swamp", 1);

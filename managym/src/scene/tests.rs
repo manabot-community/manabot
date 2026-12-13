@@ -1472,7 +1472,7 @@ fn green_mana_tap() -> crate::state::card::ActivatedAbilityDefinition {
         costs: vec![crate::state::ability::PaymentCost::source(
             crate::state::payment::How::Tapped,
         )],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }
 }
@@ -1502,7 +1502,7 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
     let zombie = game.create_token("token.zombie", owner).unwrap();
     let object = game.permanent_object(delver).unwrap();
     let mut grant = green_mana_tap();
-    grant.effects[0] = Effect::AddOneColorManaValue {
+    grant.effects.effects_mut().unwrap()[0] = Effect::AddOneColorManaValue {
         amount: crate::state::ability::EffectValue::Fixed(2),
         chosen_color: false,
         creature_purposes: vec![],
@@ -1866,7 +1866,7 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
     }
     // An ability granted after the loss survives it and reaches the scene.
     let granted = crate::state::card::ActivatedAbilityDefinition {
-        effects: vec![Effect::untap(ObjectSelector::This)],
+        effects: vec![Effect::untap(ObjectSelector::This)].into(),
         ..Default::default()
     };
     game.apply_continuous(
@@ -4807,11 +4807,11 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .extend([hit.clone(), hit]);
 
     let left = ActivatedAbilityDefinition {
-        effects: vec![Effect::tap(ObjectSelector::This)],
+        effects: vec![Effect::tap(ObjectSelector::This)].into(),
         ..Default::default()
     };
     let mut right = left.clone();
-    right.effects = vec![Effect::untap(ObjectSelector::This)];
+    right.effects = vec![Effect::untap(ObjectSelector::This)].into();
     for mut ability in [left, right] {
         ability.restrictions.once_each_turn = true;
         game.apply_continuous(

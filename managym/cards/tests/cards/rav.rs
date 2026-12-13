@@ -98,7 +98,7 @@ fn doubling_season_doubles_upkeep_counters_and_tokens_from_spending_them() {
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             costs: vec![PaymentCost::remove_counters(kind, 3)],
-            effects: vec![Effect::create_tokens("token.saproling", 1)],
+            effects: vec![Effect::create_tokens("token.saproling", 1)].into(),
             ..Default::default()
         });
 

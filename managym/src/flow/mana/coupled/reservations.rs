@@ -40,7 +40,7 @@ fn board() -> (Game, PermanentId, PermanentId) {
 fn counter_ability() -> ActivatedAbilityDefinition {
     ActivatedAbilityDefinition {
         costs: vec![PaymentCost::remove_counters(COUNTER, 1)],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }
 }
@@ -174,7 +174,7 @@ fn caller_counters_are_reserved_once_before_and_after_upfront() {
         };
         let ability = ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
             ..Default::default()
         };
         let activation = ManaUpfrontActivation::new(ManaCost::default(), &ability);

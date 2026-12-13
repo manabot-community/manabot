@@ -95,7 +95,7 @@ fn this_does_not_follow_the_activations_sacrifice_cost() {
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
-        effects: vec![Effect::exile(ObjectSelector::This)],
+        effects: vec![Effect::exile(ObjectSelector::This)].into(),
         ..Default::default()
     }];
     game.publish_action_space(game.priority_action_space(player));
@@ -527,14 +527,16 @@ fn stack(
             // cases below use the spell/trigger paths that can announce them.
             assert_eq!(effects.len(), 1);
             game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
-                effects: vec![effects.remove(0)],
+                effects: vec![effects.remove(0)].into(),
                 ..Default::default()
             }];
             StackObject::ActivatedAbility(ActivatedAbilityOnStack {
+                chosen_modes: Vec::new(),
                 copiable_ability: None,
                 effects: game.state[source_object].activated_abilities[0]
                     .effects
-                    .clone(),
+                    .selected(&[])
+                    .into_owned(),
                 program: false,
                 cant_be_copied: false,
                 source_transforms: 0,
@@ -3888,6 +3890,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                     ..Default::default()
                 },
             ),
+            vec![],
             &Default::default(),
             0,
         )
@@ -5564,7 +5567,8 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
                 vec![Effect::add_mana(Mana::parse("U"))],
                 vec![Effect::add_mana(Mana::parse("B"))],
             ],
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     game.state[source_object].abilities = vec![crate::state::ability::Ability::Triggered {

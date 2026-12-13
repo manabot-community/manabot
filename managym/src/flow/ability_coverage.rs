@@ -304,7 +304,7 @@ impl Game {
                 return true;
             }
             if !matches!(
-                entry.effects.first(),
+                entry.effects.in_modes(&[]).next(),
                 Some(Effect::AddOneColorManaValue {
                     amount: EffectValue::Fixed(_),
                     ..
@@ -475,7 +475,7 @@ mod tests {
         game.ability_coverage = Some(Box::default());
         let ability = game.characteristics(ogre).activated_abilities[0].clone();
         let stacked = game
-            .prepare_activated_ability(player, ogre, 0, ability, 0, false)
+            .prepare_activated_ability(player, ogre, 0, ability, vec![], 0, false)
             .unwrap();
         let original = Target::StackAbility(stacked.id);
         game.push_to_stack(StackObject::ActivatedAbility(stacked));

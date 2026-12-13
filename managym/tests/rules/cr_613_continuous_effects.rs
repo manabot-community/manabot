@@ -1202,7 +1202,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
                 PaymentCost::source(How::Tapped),
                 PaymentCost::source(How::Sacrificed),
             ],
-            effects: vec![Effect::gain_life(3)],
+            effects: vec![Effect::gain_life(3)].into(),
             ..Default::default()
         };
         let ygra = witness(
@@ -1235,7 +1235,8 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
                     Modification::LoseAllAbilities,
                     Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
                         costs: vec![PaymentCost::source(How::Tapped)],
-                        effects: vec![Effect::add_mana(managym::state::mana::Mana::parse("C"))],
+                        effects: vec![Effect::add_mana(managym::state::mana::Mana::parse("C"))]
+                            .into(),
                         ..Default::default()
                     })),
                 ],
@@ -1388,7 +1389,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         u,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::add_mana(Mana::parse("C"))],
+            effects: vec![Effect::add_mana(Mana::parse("C"))].into(),
             ..Default::default()
         })),
     );
@@ -1400,7 +1401,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
             costs: vec![PaymentCost::source(How::Tapped)],
             // Existing Construct token witnesses the retained creation program;
             // Saga-specific token sizing is independent of this layer interaction.
-            effects: vec![Effect::create_tokens("token.ballistic_boulder", 1)],
+            effects: vec![Effect::create_tokens("token.ballistic_boulder", 1)].into(),
             ..Default::default()
         })),
     );
@@ -1523,7 +1524,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
     );
     definition.activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::add_mana(Mana::parse("C"))],
+        effects: vec![Effect::add_mana(Mana::parse("C"))].into(),
         ..Default::default()
     }];
     let source = layer_fixture(&mut s, "Gray Ogre", definition);
@@ -1620,7 +1621,8 @@ fn cr_613_dependency_loop_keeps_timestamp_order_and_copy_ignores_grants_and_loss
                 exceptions: vec![],
                 tapped: false,
                 tapped_and_attacking: false,
-            }],
+            }]
+            .into(),
             ..Default::default()
         })),
     );
@@ -1654,7 +1656,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     let grants = [
         ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::add_mana(Mana::parse("C"))],
+            effects: vec![Effect::add_mana(Mana::parse("C"))].into(),
             ..Default::default()
         },
         ActivatedAbilityDefinition {
@@ -1662,7 +1664,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
             mana_cost: ManaCost::parse("{2}"),
             // Existing Construct token witnesses the retained creation program;
             // Saga-specific token sizing is independent of this layer interaction.
-            effects: vec![Effect::create_tokens("token.ballistic_boulder", 1)],
+            effects: vec![Effect::create_tokens("token.ballistic_boulder", 1)].into(),
             ..Default::default()
         },
     ];
@@ -1779,7 +1781,7 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
                 CostSubject::This,
                 ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
             )],
-            effects: vec![Effect::discard_draw(1, 1)],
+            effects: vec![Effect::discard_draw(1, 1)].into(),
             ..Default::default()
         })),
     );
@@ -2310,15 +2312,17 @@ fn cr_613_6_color_and_power_parts_apply_in_their_layers() {
         s.game_mut().state[card]
             .activated_abilities
             .push(ActivatedAbilityDefinition {
-                effects: [
-                    Modification::pump(1, 1),
-                    Modification::SetColors([color].into()),
-                ]
-                .map(|modification| Effect::ApplyContinuous {
-                    affected: ObjectSelector::This,
-                    modification,
-                    duration: EffectDuration::EndOfTurn,
-                })
+                effects: Vec::from(
+                    [
+                        Modification::pump(1, 1),
+                        Modification::SetColors([color].into()),
+                    ]
+                    .map(|modification| Effect::ApplyContinuous {
+                        affected: ObjectSelector::This,
+                        modification,
+                        duration: EffectDuration::EndOfTurn,
+                    }),
+                )
                 .into(),
                 ..Default::default()
             });
@@ -2702,7 +2706,7 @@ fn cr_305_7_blood_moon_replaces_a_nonbasic_lands_abilities_until_it_leaves() {
         panic!("a Mountain has exactly one mana ability");
     };
     assert!(matches!(
-        only.effects.as_slice(),
+        only.effects.selected(&[]).as_ref(),
         [managym::state::ability::Effect::AddMana { mana, .. }]
             if *mana == managym::state::mana::Mana::parse("R")
     ));

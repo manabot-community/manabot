@@ -1345,7 +1345,7 @@ fn badgermole_cub_rewards_only_the_mana_ability_sources_own_tap_cost() {
                         PaymentCost::source(How::Tapped),
                         PaymentCost::tap(CardPredicate::creature(), 2),
                     ],
-                    effects: vec![Effect::any_color_mana()],
+                    effects: vec![Effect::any_color_mana()].into(),
                     ..Default::default()
                 })),
             );
@@ -19849,7 +19849,8 @@ fn koh_departed_once_each_turn_trigger_stays_in_program_vocabulary() {
             effects: vec![
                 Effect::exile(ObjectSelector::This),
                 Effect::may_discard(1, Vec::new()),
-            ],
+            ]
+            .into(),
             ..Default::default()
         });
     move_to_hand(&mut s, "Plains");

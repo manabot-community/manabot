@@ -69,7 +69,8 @@ fn cr_602_prices_targeted_activation_after_announcing_x() {
         effects: vec![Effect::TargetClause {
             requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
             effects: vec![Effect::gain_life(EffectValue::X)],
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
 
@@ -327,7 +328,8 @@ fn cr_602_policy_preserves_ability_index_and_resolution() {
         second.effects = vec![Effect::until_end_of_turn(
             ObjectSelector::This,
             Modification::pump(0, 1),
-        )];
+        )]
+        .into();
         s.game_mut().state[object].activated_abilities.push(second);
         s.game_mut().scenario_refresh_priority().unwrap();
         let indices: Vec<_> = s
@@ -384,7 +386,8 @@ fn activation_needs_as_many_legal_targets_as_its_clause_minimum() {
                 ..TargetRequirement::one(TargetSpec::creature_you_control())
             }),
             effects: Vec::new(),
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     assert!(
@@ -425,7 +428,8 @@ fn second_activation_clause_excludes_the_creature_chosen_first() {
             requirement: Box::new(requirement),
             effects: vec![],
         })
-        .collect(),
+        .collect::<Vec<_>>()
+        .into(),
         ..Default::default()
     }];
 
@@ -462,7 +466,7 @@ fn hand_activation_can_discard_its_source_to_pay_a_matching_cost() {
                 ..Default::default()
             }),
         )],
-        effects: vec![Effect::draw_cards(1.into())],
+        effects: vec![Effect::draw_cards(1.into())].into(),
         ..Default::default()
     }];
 
@@ -501,7 +505,7 @@ fn cr_602_1a_activation_pays_two_mana_and_taps_before_resolution() {
     object.activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{2}"),
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::gain_life(1)],
+        effects: vec![Effect::gain_life(1)].into(),
         ..Default::default()
     }];
     s.set_player_mana_pool(0, "U");
@@ -549,7 +553,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
             costs: vec![PaymentCost::source(managym::state::payment::How::Discarded)],
             cycling: true,
             mana_cost: ManaCost::parse("{2}"),
-            effects: vec![Effect::draw_cards(1.into())],
+            effects: vec![Effect::draw_cards(1.into())].into(),
             ..Default::default()
         });
     definition.abilities.push(Ability::Triggered {
@@ -598,7 +602,7 @@ fn cr_602_5b_once_each_turn_survives_an_earlier_grant_ending() {
     set_counters(&mut s, ogre, CounterKind::Charge, 1);
     let gain = |life: i32| {
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            effects: vec![Effect::gain_life(life)],
+            effects: vec![Effect::gain_life(life)].into(),
             restrictions: ActivationRestrictions::once_each_turn(),
             ..Default::default()
         }))
@@ -646,7 +650,7 @@ fn cr_602_5b_once_per_object_limits_survive_an_earlier_grant_ending() {
         set_counters(&mut s, ogre, CounterKind::Charge, 1);
         let gain = |life: i32| {
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                effects: vec![Effect::gain_life(life)],
+                effects: vec![Effect::gain_life(life)].into(),
                 restrictions: ActivationRestrictions {
                     exhaust,
                     once_only,
@@ -669,4 +673,46 @@ fn cr_602_5b_once_per_object_limits_survive_an_earlier_grant_ending() {
         set_counters(&mut s, ogre, CounterKind::Charge, 0);
         assert!(!offers_ability(&mut s, ogre, 0), "still spent");
     }
+}
+
+#[test]
+fn modal_activated_hand_ability_prices_the_selected_bullet_before_discard() {
+    use crate::support::{
+        inspect::top_activation,
+        play::{activate_card, choose_mode, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{Effect, Modes},
+            card::{ActivatedAbilityDefinition, ActivationZone},
+            mana::ManaCost,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Gray Ogre"]);
+    let source = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
+        zone: ActivationZone::Hand,
+        costs: vec![PaymentCost::source(How::Discarded)],
+        effects: Modes {
+            modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(3)]],
+            costs: vec![ManaCost::parse("{2}"), ManaCost::parse("{1}")],
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }];
+    let life = s.life(0);
+    s.set_player_mana_pool(0, "1");
+    activate_card(&mut s, source, 0);
+    assert!(matches!(
+        s.action_space().actions.as_slice(),
+        [Action::ChooseMode { mode: 1, .. }]
+    ));
+    choose_mode(&mut s, 1);
+    assert_eq!(top_activation(&s).chosen_modes, [1]);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 3);
 }

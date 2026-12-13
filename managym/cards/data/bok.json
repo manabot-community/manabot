@@ -30,45 +30,40 @@
     "activated_abilities": [
       {
         "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
-        "modal": true,
         "mana_cost": "{0}",
-        "effects": [
-          {
-            "effect": "ApplyContinuous",
-            "affected": "Attached",
-            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
-            "duration": "EndOfTurn"
-          }
-        ]
-      },
-      {
-        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
-        "modal": true,
-        "mana_cost": "{0}",
-        "effects": [
-          {
-            "effect": "TargetClause",
-            "requirement": {
-              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-              "min": 1,
-              "max": 1
-            },
-            "effects": [
-              {
-                "effect": "ApplyContinuous",
-                "affected": "Target",
-                "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
-                "duration": "EndOfTurn"
-              }
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Attached",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                  "duration": "EndOfTurn"
+                }
+              ],
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ],
+              [{"effect": "GainLife", "amount": 2}]
             ]
           }
-        ]
-      },
-      {
-        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
-        "modal": true,
-        "mana_cost": "{0}",
-        "effects": [{"effect": "GainLife", "amount": 2}]
+        }
       },
       {
         "equip": true,

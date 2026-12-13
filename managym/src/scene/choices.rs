@@ -219,7 +219,7 @@ impl<'game> Projection<'game> {
                     .push((answer(AnswerLabel::Selected), equipment));
             }
         }
-        let text = Instructions::whole(effects);
+        let text = Instructions::of(effects, &t.chosen_modes);
         self.bind(
             node,
             &text,
@@ -427,6 +427,7 @@ impl<'game> Projection<'game> {
                 node
             }
             Operation::Activation {
+                chosen_modes,
                 ability,
                 source,
                 x,
@@ -442,7 +443,7 @@ impl<'game> Projection<'game> {
                     self.announce_activation(player, *source, program(&ability.effects)?, *x);
                 self.bind(
                     node,
-                    &Instructions::whole(&ability.effects),
+                    &Instructions::of(&ability.effects, chosen_modes),
                     targets,
                     target_req_indices,
                     target_divisions,
@@ -754,7 +755,8 @@ impl<'game> Projection<'game> {
             effects: std::iter::once(&activation.output)
                 .chain(&activation.suffix)
                 .cloned()
-                .collect(),
+                .collect::<Vec<_>>()
+                .into(),
             ..Default::default()
         };
         let node = self.announce_activation(
@@ -2200,6 +2202,11 @@ impl<'game> Projection<'game> {
                     }
                     _ => Err(unsupported(action)),
                 })
+            }
+            (Some(PendingChoice::ActivationMode(t)), _) => {
+                self.announce_activation(t.player, t.source, program(&t.ability.effects)?, t.x);
+                let rule = t.ability.effects.modes().expect("announced modes");
+                self.modes(actions, &rule.modes, &rule.costs)
             }
             (Some(PendingChoice::SpellMode { object, cast, .. }), _) => {
                 let face = cast.spell(&game.state[*object]);

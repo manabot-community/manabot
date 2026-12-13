@@ -528,7 +528,8 @@ fn sacrifice_colossus_for_mana(
             chosen_color: false,
             restriction: None,
             creature_purposes: Vec::new(),
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     colossus

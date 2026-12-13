@@ -3318,7 +3318,7 @@ fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
 
     let modal = TriggerRuleBody {
         intervening_if: Some(Condition::attacked_this_turn()),
-        program: Program::Modes(Modes {
+        program: Program::from(Modes {
             modes: vec![effects, vec![Effect::Scry { count: 1 }]],
             ..Default::default()
         }),
@@ -3688,7 +3688,7 @@ fn sorcery_timing_reaches_the_activated_ability_tokens() {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
             restrictions: ActivationRestrictions::sorcery(),
-            effects: vec![Effect::surveil(1)],
+            effects: vec![Effect::surveil(1)].into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -3707,7 +3707,7 @@ fn an_uncopiable_ability_reaches_the_activated_ability_tokens() {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
             cant_be_copied: true,
-            effects: vec![Effect::surveil(1)],
+            effects: vec![Effect::surveil(1)].into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -6835,7 +6835,8 @@ fn life_lost_this_way_survives_a_private_choice_and_its_child_scope() {
                 lose(3),
                 Effect::may_discard(1, vec![lose(1), gain.clone()]),
                 gain,
-            ],
+            ]
+            .into(),
             ..Default::default()
         });
     let fodder = move_to_hand(&mut s, "Plains");

@@ -7,7 +7,8 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 use crate::agent::ability_description::{
     capitalized, cost_description, counter_description, effects_description,
     effects_description_for, flash_surcharge_description, mana_choices_description,
-    mana_description, payment_description, pending_trigger_description, token_creation_description,
+    mana_description, payment_description, pending_trigger_description, program_description,
+    token_creation_description,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -320,7 +321,7 @@ impl Game {
                     return Some(format!(
                         "{} {cost}: {}",
                         view.name,
-                        effects_description(&ability.effects)
+                        program_description(&ability.effects)
                     ));
                 }
                 if ability.is_simple_mana_tap() {
@@ -352,7 +353,7 @@ impl Game {
                     cost_description(&ability.mana_cost),
                     self.characteristics(grantor).name,
                     self.state.permanents[grantor].as_ref()?.id.0,
-                    effects_description(&ability.effects)
+                    program_description(&ability.effects)
                 ))
             }
             Action::ChooseTrigger { trigger_id, player } => {
@@ -1232,7 +1233,9 @@ impl Game {
                         .get(mode)
                         .map(|parts| CostComponent::branch_label(parts));
                 }
-                let modes = if let Some(PendingChoice::SpellMode { object, cast, .. }) =
+                let modes = if let Some(PendingChoice::ActivationMode(t)) = &self.pending_choice {
+                    &t.ability.effects.modes()?.modes
+                } else if let Some(PendingChoice::SpellMode { object, cast, .. }) =
                     &self.pending_choice
                 {
                     &cast.spell(&self.state[*object]).spell_modes()?.modes
@@ -1791,6 +1794,28 @@ impl Game {
             }
             PendingChoice::ActivatedTarget(targeting) => {
                 self.activation_target_action_space(targeting)
+            }
+            PendingChoice::ActivationMode(t) => {
+                let super::modes::ModeSelection::Choose(actions) = self.activation_mode_selection(
+                    t.player,
+                    t.source,
+                    t.ability_index,
+                    &t.ability,
+                    t.x,
+                    &t.chosen_modes,
+                ) else {
+                    return None;
+                };
+                let id = match t.source {
+                    ActivationSource::Permanent(p) => self.state.permanents[p].as_ref()?.id,
+                    ActivationSource::Card(c) => self.state[self.state.object_of(c)].id,
+                };
+                Some(ActionSpace {
+                    player: Some(t.player),
+                    kind: ActionSpaceKind::Modal,
+                    actions,
+                    focus: vec![id],
+                })
             }
             PendingChoice::SpellMode {
                 player,
@@ -2397,6 +2422,11 @@ impl Game {
                 ) =>
             {
                 self.choose_spell_cost(*player, *mode)
+            }
+            Action::ChooseMode { .. } | Action::Decline { .. }
+                if matches!(self.pending_choice, Some(PendingChoice::ActivationMode(_))) =>
+            {
+                self.activation_mode_action(action)
             }
             Action::ChooseMode { .. } | Action::Decline { .. }
                 if matches!(self.pending_choice, Some(PendingChoice::SpellMode { .. })) =>

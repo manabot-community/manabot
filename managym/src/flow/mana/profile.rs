@@ -759,7 +759,7 @@ fn every_board_read_mana_output_reports_its_own_payment_reads() {
         for ability in &row.printed.activated_abilities {
             let reads_board = ability
                 .effects
-                .iter()
+                .all_effects()
                 .any(|effect| is_mana_output(effect) && mana_output_choices(effect).is_none());
             assert!(
                 !reads_board

@@ -312,7 +312,13 @@ impl Ability {
 pub enum Program {
     #[author(bare)]
     Effects(Vec<Effect>),
-    Modes(Modes),
+    Modes(Box<Modes>),
+}
+
+impl From<Modes> for Program {
+    fn from(modes: Modes) -> Self {
+        Self::Modes(Box::new(modes))
+    }
 }
 
 impl Default for Program {
@@ -343,6 +349,13 @@ impl Program {
         match self {
             Self::Effects(_) => None,
             Self::Modes(modes) => Some(modes),
+        }
+    }
+
+    pub fn into_selected(self, chosen: &[usize]) -> Vec<Effect> {
+        match self {
+            Self::Effects(effects) => effects,
+            Self::Modes(modes) => modes.selected(chosen).cloned().collect(),
         }
     }
 
@@ -9908,7 +9921,7 @@ mod tests {
 
         let sources = ContextRead::TriggeringSpellManaSources;
         let condition = Condition::TriggeringSpellManaFrom(Default::default());
-        let program = Program::Modes(Modes {
+        let program = Program::from(Modes {
             modes: vec![
                 vec![Effect::CopyTriggeringObject],
                 vec![Effect::If {
@@ -10122,7 +10135,7 @@ mod tests {
         assert!(!Effect::Learn.reads(R::SourceObject));
         assert!(Effect::MayOnceEachTurn { effects: vec![] }.reads(R::SourceRecordedState));
         let modal = |unchosen| {
-            Program::Modes(Modes {
+            Program::from(Modes {
                 unchosen,
                 ..Modes::default()
             })

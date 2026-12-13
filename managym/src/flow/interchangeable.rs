@@ -918,6 +918,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_activated_ability_on_stack(&mut self, ability: &ActivatedAbilityOnStack) {
         let ActivatedAbilityOnStack {
+            chosen_modes: _,
             effects: _,
             copiable_ability: _,
             program: _,
@@ -1215,6 +1216,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_activated_targeting(&mut self, targeting: &ActivatedTargeting) {
         let ActivatedTargeting {
+            chosen_modes: _,
             player: _,
             source,
             ability_index: _,
@@ -1252,7 +1254,8 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_pending_choice(&mut self, choice: &PendingChoice) {
         match choice {
             PendingChoice::Pay { player: _, payment } => self.walk_payment(payment),
-            PendingChoice::ActivatedTarget(targeting) => self.walk_activated_targeting(targeting),
+            PendingChoice::ActivationMode(targeting)
+            | PendingChoice::ActivatedTarget(targeting) => self.walk_activated_targeting(targeting),
             PendingChoice::AnnounceX {
                 player: _,
                 object,
@@ -1310,6 +1313,7 @@ impl<'a> ReferenceCensus<'a> {
                 hybrid: _,
             }
             | PendingChoice::ActivationUnattach {
+                chosen_modes: _,
                 player: _,
                 source,
                 ability_index: _,
@@ -1365,6 +1369,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.walk_cast_choices(cast);
             }
             Operation::Activation {
+                chosen_modes: _,
                 source,
                 ability_index: _,
                 ability,
@@ -2539,25 +2544,26 @@ fn same_characteristics_ignoring_own_grantor(
 }
 
 fn can_become_creature(view: &Characteristics) -> bool {
-    view.activated_abilities
-        .iter()
-        .any(|ability| ability.effects.iter().any(Effect::may_become_creature))
-        || view.triggered_abilities.iter().any(|trigger| {
-            trigger
-                .ability
-                .trigger_rule()
-                .program
-                .all_effects()
-                .any(Effect::may_become_creature)
-        })
-        || view.static_abilities.iter().any(|ability| match ability {
-            StaticAbility::Continuous(continuous) => continuous
-                .modifications
-                .iter()
-                .any(Modification::grants_creature_type),
-            StaticAbility::TypeGrant(grant) => grant.types.contains(&CardType::Creature),
-            _ => false,
-        })
+    view.activated_abilities.iter().any(|ability| {
+        ability
+            .effects
+            .all_effects()
+            .any(Effect::may_become_creature)
+    }) || view.triggered_abilities.iter().any(|trigger| {
+        trigger
+            .ability
+            .trigger_rule()
+            .program
+            .all_effects()
+            .any(Effect::may_become_creature)
+    }) || view.static_abilities.iter().any(|ability| match ability {
+        StaticAbility::Continuous(continuous) => continuous
+            .modifications
+            .iter()
+            .any(Modification::grants_creature_type),
+        StaticAbility::TypeGrant(grant) => grant.types.contains(&CardType::Creature),
+        _ => false,
+    })
 }
 
 /// Objects for one `ReferenceCensus`, each listed once in first-seen order.
@@ -3328,6 +3334,7 @@ impl Game {
                 | PendingChoice::CastCostChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
+                | PendingChoice::ActivationMode(_)
                 | PendingChoice::ActivationHybrid { .. }
                 | PendingChoice::ActivationUnattach { .. }
                 | PendingChoice::SpellMode { .. }

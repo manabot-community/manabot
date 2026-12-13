@@ -399,7 +399,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        program: Program::Modes(Modes {
+        program: Program::from(Modes {
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: Box::new(TargetRequirement {
@@ -454,7 +454,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
             ObjectSelector::each_you_control(CardPredicate::creature()).count(),
             2,
         )),
-        program: Program::Modes(Modes {
+        program: Program::from(Modes {
             modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
             min: 0,
             up_to: None,
@@ -648,7 +648,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
         controller: PlayerId(0),
         source_identity: AbilitySource::new(object, Some(object)),
         remembered: Vec::new(),
-        effects: DelayedEffects::new(Program::Modes(Modes {
+        effects: DelayedEffects::new(Program::from(Modes {
             modes: vec![
                 vec![Effect::gain_life(1)],
                 vec![
