@@ -46,16 +46,17 @@ fn cr_713_8c_false_demise_returns_both_meld_cards_under_its_control() {
 fn force_of_will_pays_life_and_exiles_a_blue_card_instead_of_mana() {
     use crate::support::game::{clear_hand, five_color_unfunded_setup, move_to_hand};
     use crate::support::inspect::{now, offer_labels, zone_of};
-    use crate::support::play::{cast_card, choose, settle};
+    use crate::support::play::{cast_card, choose, select_card, settle};
     use managym::agent::action::Action;
     use managym::state::{game_object::Target, zone::ZoneType};
 
-    let mut s = five_color_unfunded_setup(&["Force of Will", "Counterspell", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&["Force of Will", "Counterspell", "Opt", "Gray Ogre"]);
     clear_hand(&mut s, 0);
     let victim = move_to_hand(&mut s, "Gray Ogre");
     s.set_player_mana_pool(0, "RRR");
     cast_card(&mut s, victim);
     let force = move_to_hand(&mut s, "Force of Will");
+    let spare = move_to_hand(&mut s, "Opt");
     let blue = move_to_hand(&mut s, "Counterspell");
     cast_card(&mut s, force);
     if offer_labels(&s)
@@ -65,9 +66,12 @@ fn force_of_will_pays_life_and_exiles_a_blue_card_instead_of_mana() {
         choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
     }
     let spell = now(&s, victim);
-    s.choose_target(Target::StackSpell(spell));
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    select_card(&mut s, blue);
     settle(&mut s);
     s.assert_life(0, 19);
+    assert_eq!(zone_of(&s, force), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, spare), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, blue), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
 }
@@ -83,6 +87,9 @@ fn force_of_will_cannot_exile_itself_to_pay() {
     s.set_player_mana_pool(0, "RRR");
     crate::support::play::cast_card(&mut s, victim);
     let force = move_to_hand(&mut s, "Force of Will");
+    assert!(!castable(&mut s, force));
+    move_to_hand(&mut s, "Gray Ogre");
+    move_to_hand(&mut s, "Gray Ogre");
     assert!(!castable(&mut s, force));
 }
 

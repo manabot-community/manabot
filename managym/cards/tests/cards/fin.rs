@@ -1437,7 +1437,7 @@ fn azula_ragnarok_exile_is_ordered_by_the_exiling_owner_and_grants_both_cards() 
 }
 
 fn vivi_with_power(power: i32) -> (Scenario, PermanentId) {
-    let mut s = five_color_unfunded_setup(&["Vivi Ornitier", "Lightning Strike"]);
+    let mut s = five_color_unfunded_setup(&["Vivi Ornitier", "Lightning Strike", "Lightning Bolt"]);
     let vivi = s.force_permanent_on_battlefield(0, "Vivi Ornitier");
     if power > 0 {
         set_counters(&mut s, vivi, CounterKind::PlusOnePlusOne, power);
@@ -1449,14 +1449,15 @@ fn vivi_with_power(power: i32) -> (Scenario, PermanentId) {
 #[test]
 fn vivi_ornitier_pays_a_noncreature_spell_once_and_grows_from_it() {
     let (mut s, _) = vivi_with_power(0);
-    let strike = move_to_hand(&mut s, "Lightning Strike");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_cast(&s, strike), "a 0-power Vivi adds no mana");
+    assert!(!can_cast(&s, bolt), "a 0-power Vivi adds no mana");
 
     let (mut s, vivi) = vivi_with_power(2);
     s.game_mut().mana_floats[0] = ManaFloats::All;
     let strike = move_to_hand(&mut s, "Lightning Strike");
-    s.game_mut().scenario_refresh_priority().unwrap();
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    assert!(castable(&mut s, bolt));
     assert!(can_cast(&s, strike));
     cast_card(&mut s, strike);
     target_opponent(&mut s);
@@ -1466,6 +1467,7 @@ fn vivi_ornitier_pays_a_noncreature_spell_once_and_grows_from_it() {
     choose_mode(&mut s, 1);
     assert_eq!(top_spell(&s).spent.total(), 2);
     resolve_everything(&mut s);
+    assert!(!castable(&mut s, bolt));
     assert_eq!(counters_of(&s, vivi, CounterKind::PlusOnePlusOne), 3);
     assert_eq!(
         s.life(1),
@@ -6191,6 +6193,10 @@ fn gogos_ability_cannot_be_copied() {
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    keep_copy_targets(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
 }
 
 /// A phased-out chosen creature has not left the battlefield (CR 702.26d).
@@ -11917,15 +11923,21 @@ fn ultima_weapon_destroys_a_creature_when_equipped_creature_attacks() {
 /// to its controller's life total, tracked live; counters apply on top.
 #[test]
 fn aettir_and_priwen_base_pt_tracks_life_total_under_counters() {
-    let mut s = five_color_setup(&["Aettir and Priwen", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Aettir and Priwen", "Gray Ogre", "Lightning Bolt"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let aettir = s.force_permanent_on_battlefield(0, "Aettir and Priwen");
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
     s.set_player_mana_pool(0, "5");
     activate(&mut s, aettir, 0);
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (20, 20));
-    s.game_mut().state.players[0].life = 14;
+    for life in [17, 14] {
+        s.set_player_mana_pool(0, "R");
+        bolt_at(&mut s, Target::Player(PlayerId(0)));
+        assert_eq!(s.game().characteristics(ogre).pt(), (life, life));
+    }
+    s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(s.game().characteristics(ogre).pt(), (14, 14));
     s.game_mut().state.players[0].life = 3;
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
@@ -12993,6 +13005,7 @@ fn zack_fair_moves_only_the_chosen_equipment() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
     let heart = s.force_permanent_on_battlefield(0, "Lion Heart");
+    set_counters(&mut s, zack, CounterKind::PlusOnePlusOne, 1);
     let zack_object = permanent(&s, zack).object;
     for equipment in [sword, heart] {
         s.game_mut().state.permanents[equipment]
@@ -13007,19 +13020,15 @@ fn zack_fair_moves_only_the_chosen_equipment() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    command(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    let chosen = card_of(&s, sword);
+    command(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object,.. } if *object == chosen),
+    );
     settle(&mut s);
-    let ogre_object = permanent(&s, ogre).object;
-    let moved = [sword, heart]
-        .into_iter()
-        .filter(|&e| attached_to_object(&s, e) == Some(ogre_object))
-        .count();
-    assert_eq!(moved, 1);
-    let attached_to_zack = [sword, heart]
-        .into_iter()
-        .filter(|&e| attached_to_object(&s, e) == Some(zack_object))
-        .count();
-    assert_eq!(attached_to_zack, 0);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(attached_to(&s, sword, ogre));
+    assert_eq!(attached_to_object(&s, heart), None);
 }
 
 /// Bolt a target from the first player's seat and resolve it.
@@ -13477,14 +13486,15 @@ fn absolute_virtue_yields_to_unpreventable_damage_and_adamantoise_can_redirect_i
     }
 }
 
-/// Zack Fair with no Equipment attached still moves his counter and grants
+/// Zack Fair with no Equipment attached still passes both counters and grants
 /// indestructible (ZackFairTest `test_NoEquip`).
 #[test]
-fn zack_fair_without_equipment_only_moves_the_counter() {
+fn zack_fair_without_equipment_passes_both_counters() {
     let mut s = five_color_setup(&["Zack Fair", "Gray Ogre"]);
     let zack = s.force_permanent_on_battlefield(0, "Zack Fair");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     set_counters(&mut s, zack, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, zack, CounterKind::Lifelink, 1);
     clear_summoning_sickness(&mut s, zack);
     activate(&mut s, zack, 0);
     assert!(s.choose_target(Target::Permanent(ogre)));
@@ -13493,6 +13503,7 @@ fn zack_fair_without_equipment_only_moves_the_counter() {
     settle(&mut s);
     assert!(s.game().state.permanents[zack].is_none());
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Lifelink), 1);
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
 }
 
@@ -20364,4 +20375,192 @@ fn clone_of_absolute_virtue_lists_its_own_protection() {
         .as_ref()
         .and_then(|source| source.object_id)
         == Some(id)));
+}
+
+#[test]
+fn seifer_almasy_grants_double_strike_to_another_lone_attacker() {
+    let mut s = five_color_setup(&["Seifer Almasy", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Seifer Almasy");
+    let ogre = ready(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 16);
+}
+
+#[test]
+fn cloud_midgar_mercenary_doubles_jitte_charge_counters_on_a_hit() {
+    let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Umezawa's Jitte"]);
+    let cloud = ready(&mut s, 0, "Cloud, Midgar Mercenary");
+    let jitte = s.force_permanent_on_battlefield(0, "Umezawa's Jitte");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, jitte, 3);
+    assert!(s.choose_target(Target::Permanent(cloud)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, cloud);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 4);
+}
+
+#[test]
+fn gogo_pays_twice_x_to_copy_a_ping_or_cannot_activate() {
+    for x in 0..=2 {
+        let mut s = five_color_unfunded_setup(&[
+            "Gogo, Master of Mimicry",
+            "Fanatical Firebrand",
+            "Llanowar Elves",
+        ]);
+        let gogo = ready_gogo(&mut s);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let elf = card_of(&s, elves);
+        let ping = firebrand_pings(&mut s);
+        s.set_player_mana_pool(0, ["1", "2", "4"][x]);
+        if x == 0 {
+            assert!(!offers_ability(&mut s, gogo, 0));
+        } else {
+            mimic(&mut s, gogo, x, ping);
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+            if x == 1 {
+                assert!(s.choose_target(Target::Permanent(elves)));
+            } else {
+                keep_copy_targets(&mut s);
+                keep_copy_targets(&mut s);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(s.life(1), if x == 2 { 17 } else { 19 });
+        assert_eq!(
+            zone_of(&s, now(&s, elf)) == Some(ZoneType::Graveyard),
+            x == 1
+        );
+    }
+}
+
+#[test]
+fn sorceresss_schemes_checks_both_zones_and_ownership_before_casting() {
+    for (grave, exile) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut s = five_color_setup(&[
+            "Sorceress's Schemes",
+            "Lightning Bolt",
+            "Resentful Revelation",
+            "Bloomvine Regent",
+            "Gray Ogre",
+        ]);
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Bloomvine Regent");
+        plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        let other = plant_in_graveyard(&mut s, 1, "Resentful Revelation");
+        move_card(&mut s, other, ZoneType::Exile);
+        let invalid = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        move_card(&mut s, invalid, ZoneType::Exile);
+        let bolt = grave.then(|| plant_in_graveyard(&mut s, 0, "Lightning Bolt"));
+        let flash = exile.then(|| {
+            let card = plant_in_graveyard(&mut s, 0, "Resentful Revelation");
+            move_card(&mut s, card, ZoneType::Exile);
+            now(&s, card)
+        });
+        let schemes = move_to_hand(&mut s, "Sorceress's Schemes");
+        assert_eq!(castable(&mut s, schemes), grave || exile);
+        if let Some(card) = bolt.or(flash) {
+            cast_card(&mut s, schemes);
+            assert!(s.choose_target(if grave {
+                Target::GraveyardCard(card)
+            } else {
+                Target::ExiledCard(card)
+            }));
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+        }
+    }
+}
+
+#[test]
+fn the_masamune_doubles_one_scry_for_simultaneous_deaths() {
+    let mut s = five_color_setup(&[
+        "The Masamune",
+        "Great Fierce Bee",
+        "Gray Ogre",
+        "Day of Judgment",
+    ]);
+    let bee = s.force_permanent_on_battlefield(0, "Great Fierce Bee");
+    let sword = s.force_permanent_on_battlefield(0, "The Masamune");
+    attach_masamune(&mut s, sword, bee);
+    let ogres = [0, 1].map(|player| s.force_permanent_on_battlefield(player, "Gray Ogre"));
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for ogre in ogres {
+        assert!(s.game().state.permanents[ogre].is_none());
+    }
+    assert_eq!(
+        s.game()
+            .state
+            .events
+            .iter()
+            .filter(|e| matches!(
+                e,
+                GameEvent::Scried {
+                    player: PlayerId(0)
+                }
+            ))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn traveling_chocobo_doubles_one_trigger_for_two_birds() {
+    let mut s = five_color_setup(&[
+        "Traveling Chocobo",
+        "Mister Fantastic, Reed Richards",
+        "Jeskai Monument",
+    ]);
+    s.force_permanent_on_battlefield(0, "Traveling Chocobo");
+    s.force_permanent_on_battlefield(0, "Mister Fantastic, Reed Richards");
+    let source = s.force_permanent_on_battlefield(0, "Jeskai Monument");
+    s.set_player_mana_pool(0, "1URW");
+    activate(&mut s, source, 0);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 2);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    s.step_action(0);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+}
+
+#[test]
+fn cloud_midgar_mercenary_only_doubles_the_equipment_on_the_dying_cloud() {
+    use managym::state::ability::{Ability, TriggerCondition, TriggerSubject};
+    for cloud_dies in [false, true] {
+        let mut s = five_color_setup(&[
+            "Cloud, Midgar Mercenary",
+            "Goldvein Pick",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ]);
+        let cloud = s.force_permanent_on_battlefield(0, "Cloud, Midgar Mercenary");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let victim = if cloud_dies { cloud } else { ogre };
+        for host in [cloud, ogre] {
+            let pick = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+            s.set_player_mana_pool(0, "1");
+            activate(&mut s, pick, 0);
+            assert!(s.choose_target(Target::Permanent(host)));
+            settle(&mut s);
+            let card = card_of(&s, pick);
+            s.game_mut().state[card].abilities.push(Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::Attached),
+                intervening_if: None,
+                program: vec![Effect::draw_cards(2.into())].into(),
+            });
+        }
+        let object = card_of(&s, victim);
+        let before = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "R");
+        bolt_at(&mut s, Target::Permanent(victim));
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Graveyard));
+        assert_eq!(hand(&s, 0).len(), before + if cloud_dies { 4 } else { 2 });
+    }
 }
