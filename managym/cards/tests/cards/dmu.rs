@@ -979,3 +979,22 @@ fn leyline_binding_exile_clears_counters_and_attachments_and_cannot_return_a_tok
     move_card(&mut s, binding, ZoneType::Hand);
     assert!(s.battlefield_permanents_named(1, "Knight Token").is_empty());
 }
+
+#[test]
+fn crucible_twinferno_copies_only_the_next_instant_or_sorcery() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, pay_rest, settle, target_opponent},
+    };
+    let mut s = five_color_setup(&["Twinferno", "Lightning Bolt"]);
+    cast(&mut s, "Twinferno");
+    choose_mode(&mut s, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    for life in [14, 11] {
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, life);
+    }
+}

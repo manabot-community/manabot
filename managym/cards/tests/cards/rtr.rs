@@ -628,3 +628,65 @@ fn counterflux_free_cast_excludes_overload() {
     s.pass_priority();
     assert_eq!(cast_profiles(&mut s, flux), [SpellProfile::Front]);
 }
+
+#[test]
+fn crucible_abrupt_decay_excludes_lands_and_expensive_permanents() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Abrupt Decay", "Sol Ring", "Hill Giant"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    cast(&mut s, "Abrupt Decay");
+    assert!(!offered_targets(&s).contains(&Target::Permanent(giant)));
+    assert!(!offered_targets(&s).contains(&Target::Permanent(land)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+}
+
+#[test]
+fn crucible_uncounterable_removal_survives_ertais_counter_and_declined_ward() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast, cast_card, choose, choose_mode, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    for removal in ["Abrupt Decay", "Void Rend"] {
+        let mut s = five_color_setup(&[
+            removal,
+            "Ertai Resurrected",
+            "Nashi, Moon's Legacy",
+            "Gray Ogre",
+        ]);
+        let ward = s.force_permanent_on_battlefield(1, "Nashi, Moon's Legacy");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ward_card = card_of(&s, ward);
+        let ertai = force_new_card_in_hand(&mut s, 1, "Ertai Resurrected");
+        let spell = cast(&mut s, removal);
+        assert!(s.choose_target(Target::Permanent(ward)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        s.pass_priority();
+        cast_card(&mut s, ertai);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        let hand = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(zone_of(&s, ward_card), Some(ZoneType::Graveyard));
+    }
+}

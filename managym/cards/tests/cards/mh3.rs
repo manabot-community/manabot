@@ -1076,3 +1076,106 @@ fn crucible_phlage_from_hand_still_deals_damage_and_gains_life() {
     s.assert_life(1, 17);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn crucible_emperor_adapts_and_returns_its_linked_card_with_finality() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, set_counters},
+        inspect::{keywords, permanent_of, zone_of},
+        play::{activate, pay_rest, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Emperor of Bones", "Gray Ogre"]);
+    let emperor = s.force_permanent_on_battlefield(0, "Emperor of Bones");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, emperor, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let permanent = permanent_of(&s, ogre).unwrap();
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [permanent]);
+    assert!(keywords(&s, permanent).has(Keyword::Haste));
+    assert_eq!(
+        s.game().state.permanents[permanent]
+            .as_ref()
+            .unwrap()
+            .counters
+            .get(CounterKind::Finality),
+        1
+    );
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, emperor, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(emperor).pt(), (4, 4));
+    set_counters(&mut s, emperor, CounterKind::PlusOnePlusOne, 0);
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, emperor, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(emperor).pt(), (4, 4));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}
+
+#[test]
+fn crucible_sink_into_stupor_bounces_an_uncounterable_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast, cast_card, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Sink into Stupor", "Carnage Tyrant"]);
+    let sink = force_new_card_in_hand(&mut s, 1, "Sink into Stupor");
+    let tyrant = cast(&mut s, "Carnage Tyrant");
+    pay_rest(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, sink);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, tyrant), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, sink), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn crucible_soporific_springs_offers_to_pay_three_life_to_enter_untapped() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{permanent_of, tapped},
+        play::choose,
+    };
+    use managym::agent::action::Action;
+
+    for paid in [false, true] {
+        let mut s = five_color_setup(&["Sink into Stupor"]);
+        let card = move_to_hand(&mut s, "Sink into Stupor");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+        );
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        let springs = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(springs).name, "Soporific Springs");
+        assert_eq!(tapped(&s, springs), !paid);
+        s.assert_life(0, if paid { 17 } else { 20 });
+    }
+}

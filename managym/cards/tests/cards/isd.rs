@@ -1230,3 +1230,23 @@ fn parallel_lives_does_not_double_a_resolving_permanent_spell_copy() {
         2
     );
 }
+
+#[test]
+fn crucible_mayor_transforms_on_a_spellless_turn_and_makes_a_wolf() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Mayor of Avabruck", "Chomping Changeling"]);
+    let mayor = s.force_permanent_on_battlefield(0, "Mayor of Avabruck");
+    let changeling = s.force_permanent_on_battlefield(0, "Chomping Changeling");
+    let base = s.game().characteristics(changeling).pt();
+    assert_eq!(s.game().characteristics(mayor).pt(), (1, 1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mayor).name, "Howlpack Alpha");
+    assert_eq!(s.game().characteristics(changeling).pt(), base);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let wolves = s.battlefield_permanents_named(0, "Wolf Token");
+    assert_eq!(wolves.len(), 1);
+    assert_eq!(s.game().characteristics(wolves[0]).pt(), (3, 3));
+}

@@ -28,6 +28,8 @@ mod khm;
 mod kld;
 #[path = "cards/ktk.rs"]
 mod ktk;
+#[path = "cards/lcc.rs"]
+mod lcc;
 #[path = "cards/lci.rs"]
 mod lci;
 #[path = "cards/lea.rs"]
@@ -36,5 +38,7 @@ mod lea;
 mod leg;
 #[path = "cards/lrw.rs"]
 mod lrw;
+#[path = "cards/ltc.rs"]
+mod ltc;
 #[path = "cards/ltr.rs"]
 mod ltr;

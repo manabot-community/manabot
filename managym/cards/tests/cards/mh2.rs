@@ -1376,3 +1376,28 @@ fn crucible_strike_it_rich_flashes_back_into_exile_and_creates_treasure() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+#[test]
+fn crucible_sudden_edict_leaves_the_sacrifice_to_the_targeted_player() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{can_cast, card_of, zone_of},
+        play::{cast, pay_rest, select_card, target_opponent},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Sudden Edict", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let sacrificed = card_of(&s, giant);
+    cast(&mut s, "Sudden Edict");
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    s.pass_priority();
+    assert!(!can_cast(&s, bolt));
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    select_card(&mut s, sacrificed);
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
+    assert!(s.game().state.permanents[ogre].is_some());
+}

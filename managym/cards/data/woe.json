@@ -285,5 +285,48 @@
       }
     },
     "text_box": "Flying, vigilance, ward {1}"
+  },
+  {
+    "key": "woe.werefox_bodyguard",
+    "scryfall_id": "572eff52-c141-4587-857b-e71050899bdb",
+    "name": "Werefox Bodyguard",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Fox", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"subtype": "Fox"}],
+                  "card_type": "Creature"
+                },
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}{W}",
+        "effects": [{"effect": "GainLife", "amount": 2}]
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, exile up to one other target non-Fox creature until this creature leaves the battlefield.\n{1}{W}, Sacrifice this creature: You gain 2 life."
   }
 ]

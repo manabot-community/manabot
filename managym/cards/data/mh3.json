@@ -175,6 +175,92 @@
     "text_box": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell."
   },
   {
+    "key": "mh3.emperor_of_bones",
+    "scryfall_id": "edfbba55-38b1-4994-ba6f-de09af4098dc",
+    "name": "Emperor of Bones",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Skeleton", "Noble"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "PutsCountersOn", "kind": "plus_one_plus_one", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": "ExiledWithSource",
+              "predicate": {"card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Selected",
+                  "to": "Battlefield",
+                  "with_counters": [{"kind": "finality"}]
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Moved",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              },
+              "op": "Eq",
+              "right": 0
+            },
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, exile up to one target card from a graveyard.\n{1}{B}: Adapt 2.\nWhenever one or more +1/+1 counters are put on this creature, put a creature card exiled with this creature onto the battlefield under your control with a finality counter on it. It gains haste. Sacrifice it at the beginning of the next end step."
+  },
+  {
     "key": "mh3.fanatic_of_rhonas",
     "scryfall_id": "1f9fb33a-3b39-4aff-93b8-aedafe0ea694",
     "name": "Fanatic of Rhonas",
@@ -400,6 +486,39 @@
         }
       }
     ],
-    "text_box": "When Phlage enters, sacrifice it unless it escaped.\nWhenever Phlage enters or attacks, it deals 3 damage to any target and you gain 3 life.\nEscape—{W}{W}{R}{R}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+    "text_box": "When Phlage enters, sacrifice it unless it escaped.\nWhenever Phlage enters or attacks, it deals 3 damage to any target and you gain 3 life.\nEscape—{R}{R}{W}{W}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
+    "key": "mh3.sink_into_stupor",
+    "scryfall_id": "5358b87a-1a29-426d-b165-40c97da2c14d",
+    "name": "Sink into Stupor",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "any_clause_of": [
+            {"zones": ["Stack"], "whose": {"controlled_by": "Opponent"}},
+            {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "none_of": [{"card_type": "Land"}]
+            }
+          ]
+        },
+        "to": "Hand"
+      }
+    ],
+    "text_box": "Return target spell or nonland permanent an opponent controls to its owner's hand.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Soporific Springs",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{U}"}],
+      "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}."
+    }
   }
 ]

@@ -1,5 +1,25 @@
 [
   {
+    "key": "rtr.abrupt_decay",
+    "scryfall_id": "3b1e92b4-6e53-4dba-a572-c67e01965ac5",
+    "name": "Abrupt Decay",
+    "mana_cost": "{B}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [{"card_type": "Land"}],
+          "max_mana_value": 3
+        }
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nDestroy target nonland permanent with mana value 3 or less."
+  },
+  {
     "key": "rtr.azorius_guildgate",
     "scryfall_id": "984e37df-0734-493a-a958-f519a0c98580",
     "name": "Azorius Guildgate",
