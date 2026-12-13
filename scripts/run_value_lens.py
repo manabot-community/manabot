@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from manabot.backends.inference import load_evaluator
-from manabot.eval.probe_decks import deck_populations
+from manabot.eval.probe_decks import LIMITED_POPULATIONS, deck_populations
 from manabot.eval.value_lens import (
     MAX_GAME_STEPS,
     LensCapture,
@@ -43,9 +43,7 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         sub.add_argument("--precision", choices=("float32", "bf16"))
         sub.add_argument("--streams", type=_positive, default=4)
     group = capture.add_mutually_exclusive_group()
-    group.add_argument(
-        "--population", choices=("tla", "fdn", "tla-fdn"), default="tla-fdn"
-    )
+    group.add_argument("--population", choices=LIMITED_POPULATIONS, default="tla-fdn")
     group.add_argument("--match", choices=("gray-ogre",))
     capture.add_argument("--out-dir", required=True, type=Path)
     capture.add_argument("--games", type=_positive, default=64)

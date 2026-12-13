@@ -1,14 +1,15 @@
 """Load playable deck populations for held-out checkpoint probes."""
 
 from manabot.data import ROOT, fetch_data, load_manifest
-from manabot.recipes.tla_trophy_pools import (
-    POOLS as TLA_POOLS,
-    deck,
-    read_playable_pools,
-)
+from manabot.pools import POPULATIONS, corpus_relpath
+from manabot.recipes.limited_pools import deck, read_playable_pools
 import managym
 
-FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
+FDN_POOLS = corpus_relpath("FDN")
+TLA_POOLS = corpus_relpath("TLA")
+_CORPORA = {p.lower(): corpus_relpath(p) for p in POPULATIONS}
+LIMITED_POPULATIONS = ("tla-fdn", *_CORPORA)
+PROBE_POPULATIONS = (*LIMITED_POPULATIONS, "elemental")
 
 
 def deck_populations(population: str) -> list[tuple[managym.Deck, ...]]:
@@ -20,9 +21,10 @@ def deck_populations(population: str) -> list[tuple[managym.Deck, ...]]:
                 for key in managym.authored_deck_keys(pack)
             )
         ]
-    paths = {"tla": [TLA_POOLS], "fdn": [FDN_POOLS], "tla-fdn": [TLA_POOLS, FDN_POOLS]}[
-        population
-    ]
+    if population == "tla-fdn":
+        paths = [TLA_POOLS, FDN_POOLS]
+    else:
+        paths = [_CORPORA[population.lower()]]
     manifest = load_manifest()
     fetch_data(paths, manifest=manifest)
     groups = [

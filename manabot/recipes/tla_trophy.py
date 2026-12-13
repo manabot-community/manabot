@@ -25,9 +25,15 @@ from manabot.infra.config import (
     validate_training_head_width,
     validate_training_model,
 )
+from manabot.pools import Pool, PoolSplit
 from manabot.recipes.builders import SelfPlayRecipe
+from manabot.recipes.limited_pools import (
+    ROOT,
+    corpus_input as limited_corpus_input,
+    deck,
+    playable_population_pools,
+)
 from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
-from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.scene.config import SceneConfig
 from manabot.training.deck_schedule import DeckSchedule
 from manabot.training.decks import UniformDecks
@@ -60,6 +66,14 @@ W384L12_P6 = SceneConfig(
     backbone="rmsnorm_swiglu",
 )
 W256L12_P6 = replace(W384L12_P6, width=256, heads=4)
+
+
+def corpus_input() -> Input:
+    return limited_corpus_input("TLA")
+
+
+def playable(split: PoolSplit) -> tuple[Pool, ...]:
+    return playable_population_pools("TLA", split)
 
 
 def training_resources(scene: SceneConfig | None) -> Resources:
