@@ -1539,8 +1539,13 @@ On a board where every mana ability requires tapping its source, the scan
 also counts the most each permanent can contribute in mana or a waterbend
 tap. An independent payment that exceeds this total plus the ordinary mana
 pool can skip building the index. Saved mana outputs still count toward
-their caller's payment. Rules writes invalidate the affected state's cache.
-Each payment applies its own reservations.
+their caller's payment. Each payment applies its own reservations.
+
+Fixed mana scans track the state read by the layer board and mana trigger
+predicates. A step, combat, life, or opposing tap change preserves the scan
+unless it affects those reads. Tapping or untapping a source always clears
+its controller's scan. Dynamic activations require a rescan even when
+currently unavailable, since a turn or stack change can make them legal.
 
 The matcher can prove a payment with the sources it understands. It can reject
 a payment only if its supply accounts for every way to fund it. For effects
