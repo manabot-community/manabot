@@ -2661,6 +2661,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of {} you attacked with this turn",
             predicate_description(predicate, "creatures"),
         ),
+        EffectValue::TimesKicked => "the number of times it was kicked".into(),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
             format!("the number of graveyards with {cards} or more cards in them")

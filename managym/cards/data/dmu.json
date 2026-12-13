@@ -694,5 +694,45 @@
       {"Ward": {"Mana": "{2}"}}
     ],
     "text_box": "This spell costs {1} less to cast for each instant and sorcery card in your graveyard.\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)"
+  },
+  {
+    "key": "dmu.vodalian_mindsinger",
+    "scryfall_id": "211a9db2-8b5f-419d-8032-ac2a571dbb53",
+    "name": "Vodalian Mindsinger",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "additional_costs": [{"Kicker": {"Mana": "{1}{R}"}}, {"Kicker": {"Mana": "{1}{G}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GainControl",
+              "player": "You",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "source_relation": "PowerLessThanSource",
+                "card_type": "Creature"
+              },
+              "duration": "WhileYouControlSource"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": {"value": "Arithmetic", "op": "Mul", "left": 2, "right": "TimesKicked"}
+      }
+    ],
+    "text_box": "Kicker {1}{R} and/or {1}{G}\nThis creature enters with two +1/+1 counters on it for each time it was kicked.\nWhen this creature enters, gain control of target creature with power less than this creature's power for as long as you control this creature."
   }
 ]

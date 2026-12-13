@@ -230,6 +230,49 @@
     "text_box": "Changeling (This card is every creature type.)\nWhen this creature enters, you may return target creature card from your graveyard to your hand."
   },
   {
+    "key": "mh1.kayas_guile",
+    "scryfall_id": "179bd74b-c458-49d6-90ac-6075454e43dd",
+    "name": "Kaya's Guile",
+    "mana_cost": "{1}{W}{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Entwine": {"Mana": "{3}"}}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "Opponent"}}
+              },
+              "to": "Exile"
+            }
+          ],
+          [{"effect": "CreateToken", "token": "token.spirit_1_1_wb_flying", "count": 1}],
+          [{"effect": "GainLife", "amount": 4}]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Each opponent sacrifices a creature of their choice.\n• Exile all opponents' graveyards.\n• Create a 1/1 white and black Spirit creature token with flying.\n• You gain 4 life.\nEntwine {3} (Choose all if you pay the entwine cost.)"
+  },
+  {
     "key": "mh1.prismatic_vista",
     "scryfall_id": "e37da81e-be12-45a2-9128-376f1ad7b3e8",
     "name": "Prismatic Vista",

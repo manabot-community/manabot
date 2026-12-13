@@ -979,3 +979,141 @@ fn leyline_binding_exile_clears_counters_and_attachments_and_cannot_return_a_tok
     move_card(&mut s, binding, ZoneType::Hand);
     assert!(s.battlefield_permanents_named(1, "Knight Token").is_empty());
 }
+
+/// CR 702.33b and 702.33d: each printed kicker is offered once and contributes separately.
+#[test]
+fn vodalian_mindsinger_counts_independent_kicker_payments() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{counters, permanent_named, top_spell},
+        play::{cast_card, choose, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    for (red, green) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut s = five_color_unfunded_setup(&["Vodalian Mindsinger"]);
+        let singer = force_new_card_in_hand(&mut s, 0, "Vodalian Mindsinger");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "3UURG");
+        cast_card(&mut s, singer);
+        s.assert_exact_restore(|line| {
+            for (pay, cost) in [(red, "{1}{R}"), (green, "{1}{G}")] {
+                let prompt = line.game().decision_context(PlayerId(0)).unwrap();
+                assert!(prompt.instruction.contains(cost));
+                choose(line, |action| {
+                    if pay {
+                        matches!(action, Action::PayCost { .. })
+                    } else {
+                        matches!(action, Action::Decline { .. })
+                    }
+                });
+            }
+            let count = u8::from(red) + u8::from(green);
+            let spell = top_spell(line);
+            assert_eq!(spell.announced_costs.kicker_count(), count);
+            assert_eq!(spell.announced_costs.was_kicked(), count > 0);
+            assert_eq!(line.game().state[spell.object].mana_value_with_x(0), 3);
+            assert_eq!(top_spell(line).spent.total(), 3 + 2 * u16::from(count));
+            settle(line);
+            let singer = permanent_named(line, "Vodalian Mindsinger");
+            assert_eq!(counters(line, singer), i32::from(2 * count));
+        });
+    }
+}
+
+/// CR 608.2b and 611.2b: recheck the power restriction at resolution;
+/// after the effect begins, its duration tracks control of the source.
+#[test]
+fn vodalian_mindsinger_rechecks_power_then_tracks_control_of_its_source() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, until_end_of_turn},
+        inspect::{card_of, permanent, permanent_named},
+        play::{cast_card, choose, move_and_settle, resolve_top, settle},
+    };
+    use managym::state::{
+        effect::Modification, game_object::Target, player::ManaPayment, zone::ZoneType,
+    };
+
+    for pump_before_resolution in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Vodalian Mindsinger", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let singer = force_new_card_in_hand(&mut s, 0, "Vodalian Mindsinger");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2UUR");
+        cast_card(&mut s, singer);
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+        resolve_top(&mut s);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        if pump_before_resolution {
+            until_end_of_turn(&mut s, ogre, Modification::pump(2, 2));
+        }
+        settle(&mut s);
+        if pump_before_resolution {
+            assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+        } else {
+            until_end_of_turn(&mut s, ogre, Modification::pump(2, 2));
+            assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+            let singer = card_of(&s, permanent_named(&s, "Vodalian Mindsinger"));
+            move_and_settle(&mut s, singer, ZoneType::Graveyard);
+            assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+        }
+    }
+}
+
+/// CR 707.2, 707.10 and 702.33e: the spell copy inherits paid kicker
+/// slots, while a copy of a battlefield permanent has no cast information.
+#[test]
+fn vodalian_mindsinger_spell_copy_keeps_kicker_and_permanent_copy_does_not() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_card},
+        inspect::{counters, permanent_of, top_spell},
+        play::{cast_card, cast_clone_as, choose, resolve_top, settle},
+    };
+    use managym::state::{
+        ability::{CopyTargets, Effect, ObjectSelector, TargetSpec},
+        game_object::Target,
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Vodalian Mindsinger", "Counterspell", "Clone"]);
+    let uncast = force_new_card_in_hand(&mut s, 0, "Vodalian Mindsinger");
+    let uncast = move_card(&mut s, uncast, ZoneType::Battlefield);
+    assert_eq!(counters(&s, permanent_of(&s, uncast).unwrap()), 0);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3UURG");
+    let singer = force_new_card_in_hand(&mut s, 0, "Vodalian Mindsinger");
+    let copy_spell = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.game_mut().state[copy_spell].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::target(TargetSpec::spell()),
+        exceptions: vec![],
+        targets: CopyTargets::MayChooseNew,
+    }]
+    .into();
+
+    cast_card(&mut s, singer);
+    for _ in 0..2 {
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    }
+    let original = top_spell(&s).object;
+    s.set_player_mana_pool(0, "UU");
+    cast_card(&mut s, copy_spell);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut s);
+    let copy = top_spell(&s).object;
+    assert_ne!(copy, original);
+    assert_eq!(top_spell(&s).announced_costs.kicker_count(), 2);
+    resolve_top(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Vodalian Mindsinger")
+        .into_iter().any(|id| counters(&s, id) == 4));
+    settle(&mut s);
+    let singer = permanent_of(&s, singer).unwrap();
+    assert_eq!(counters(&s, singer), 4);
+
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast_clone_as(&mut s, singer);
+    assert_eq!(counters(&s, permanent_of(&s, clone).unwrap()), 0);
+}

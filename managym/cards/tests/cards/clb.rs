@@ -303,3 +303,30 @@ mod ancient_copper_dragon {
         assert_eq!(counts[0], counts[1]);
     }
 }
+
+/// CR 122.1 and 602.2b: coin counters enter with the artifact and removing
+/// one is part of the activation cost.
+#[test]
+fn nobles_purse_enters_tapped_with_three_coins_and_spends_one() {
+    use crate::support::{inspect::counters_of, play::activate};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Noble's Purse"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Noble's Purse");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, card);
+    settle(&mut s);
+    let purse = permanent_named(&s, "Noble's Purse");
+    assert!(tapped(&s, purse));
+    assert_eq!(counters_of(&s, purse, CounterKind::Coin), 3);
+    s.game_mut().state.permanents[purse]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    activate(&mut s, purse, 0);
+    assert!(tapped(&s, purse));
+    assert_eq!(counters_of(&s, purse, CounterKind::Coin), 2);
+    settle(&mut s);
+    permanent_named(&s, "Treasure Token");
+}

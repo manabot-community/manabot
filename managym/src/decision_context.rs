@@ -13,7 +13,7 @@ use crate::{
     agent::{
         ability_description::{
             cost_description, effects_description, flash_surcharge_description,
-            predicate_description,
+            payment_description, predicate_description,
         },
         action::AgentError,
         continuation::hybrid_codes,
@@ -779,6 +779,13 @@ impl Game {
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Entwine(_))) => "Choose whether to entwine: pay the entwine cost to choose every mode of this spell.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(cost)))
+                    if cast.spell(&self.state[*object]).additional_costs.iter()
+                        .filter(|cost| matches!(cost, AdditionalCost::Kicker(_)))
+                        .nth(1).is_some() =>
+                {
+                    format!("Choose whether to pay the kicker cost {}.", payment_description(cost))
+                }
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),

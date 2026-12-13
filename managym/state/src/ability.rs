@@ -3149,6 +3149,8 @@ pub enum EffectValue {
     /// existed. A creature put onto the battlefield attacking never attacked
     /// (CR 508.4).
     AttackedThisTurn(Box<CardPredicate>),
+    /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
+    TimesKicked,
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -8984,6 +8986,7 @@ impl EffectValue {
                 _ => of.reads(read),
             },
             Self::X => read == ContextRead::AnnouncedX,
+            Self::TimesKicked => read == ContextRead::SourceCastPayment,
             Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
             Self::StationAmount => read == ContextRead::PaidCost,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
@@ -9045,6 +9048,7 @@ impl EffectValue {
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::X
+            | Self::TimesKicked
             | Self::ChosenNumber
             | Self::TargetDivision
             | Self::ExcessDamage

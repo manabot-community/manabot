@@ -3378,7 +3378,10 @@ its trigger active — including on stack copies.
   alone never promises a Gift. Replicate counts are independent of X
   (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
   Kicker, Entwine, Optional, Bargain and Gift together. Paying Entwine
-  selects every mode in printed order (CR 702.42a).
+  selects every mode in printed order (CR 702.42a). Separate printed kicker
+  costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
+  those payments from the spell's announcement, including when a copy of that
+  spell becomes a permanent (CR 707.10).
   `StaticAbility::SpellsHaveCasualty { predicate, power }` grants Casualty
   to matching spells (Silverquill, the Disputant). Like Conspire, each paid
   instance triggers only if the same granting object and static ability

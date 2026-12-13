@@ -1310,3 +1310,82 @@ fn sisay_uses_last_known_power_when_it_leaves_in_response() {
         1
     );
 }
+
+/// CR 700.2 and 702.42: choose different bullets or entwine every bullet.
+/// Sacrifices resolve before the graveyard exile, and death triggers wait until the spell is finished.
+#[test]
+fn kayas_guile_modes_and_entwine_resolve_in_printed_order() {
+    use crate::support::{
+        inspect::{card_of, top_spell},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::player::ManaPayment;
+
+    for entwine in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Kaya's Guile", "Infestation Sage"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Infestation Sage");
+        let ogre = card_of(&s, ogre);
+        let guile = force_new_card_in_hand(&mut s, 0, "Kaya's Guile");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "4WB");
+        let life = s.life(0);
+        cast_card(&mut s, guile);
+        s.assert_exact_restore(|line| {
+            if entwine {
+                choose(line, |action| matches!(action, Action::PayCost { .. }));
+                assert_eq!(top_spell(line).chosen_modes, [0, 1, 2, 3]);
+            } else {
+                choose(line, |action| matches!(action, Action::Decline { .. }));
+                choose_mode(line, 0);
+                assert!(!has_action(line, |action| matches!(
+                    action,
+                    Action::ChooseMode { mode: 0, .. }
+                )));
+                choose_mode(line, 1);
+                assert_eq!(top_spell(line).chosen_modes, [0, 1]);
+            }
+            resolve_top(line);
+            assert_eq!(zone_of(line, ogre), Some(ZoneType::Exile));
+            assert_eq!(line.life(0), life + if entwine { 4 } else { 0 });
+            assert_eq!(line.game().state.stack_objects.len(), 1);
+            settle(line);
+        });
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        assert_eq!(s.life(0), life + if entwine { 4 } else { 0 });
+        assert_eq!(
+            s.untapped_permanents_named(0, "Spirit Token"),
+            usize::from(entwine)
+        );
+    }
+}
+
+/// CR 118.9d and 601.2f: entwine is added to the alternative price before
+/// cost increases and reductions.
+#[test]
+fn kayas_guile_adds_entwine_before_adjusting_the_free_cast_price() {
+    use crate::support::inspect::top_spell;
+    use managym::{flow::cast_permission::PlayRoute, state::player::ManaPayment};
+
+    for (modifier, controller, price) in [
+        ("Mocking Sprite", 0, 2),
+        ("Thalia, Guardian of Thraben", 1, 4),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Kaya's Guile", "Omniscience", modifier]);
+        s.force_permanent_on_battlefield(0, "Omniscience");
+        s.force_permanent_on_battlefield(controller, modifier);
+        let card = force_new_card_in_hand(&mut s, 0, "Kaya's Guile");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, &price.to_string());
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(&mut s, |action| {
+            matches!(action, Action::CastSpell {
+                object, route: Some(PlayRoute::Static { kind: None, .. }), ..
+            } if *object == card)
+        });
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.total(), price);
+        assert_eq!(spell.chosen_modes, [0, 1, 2, 3]);
+        assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 3);
+    }
+}
