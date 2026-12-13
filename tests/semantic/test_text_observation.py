@@ -1673,6 +1673,35 @@ def test_foretell_is_an_ability_offer_naming_the_card() -> None:
     assert [a.description for a in decision.actions] == ["Pass priority"]
 
 
+@pytest.mark.parametrize(
+    ("card_name", "action", "plotted"),
+    [("Sozin's Comet", "Foretell", False), ("Slickshot Show-Off", "Plot", True)],
+)
+def test_cast_permission_round_trips_sparse_plotted_flag(
+    card_name: str, action: str, plotted: bool
+) -> None:
+    env = priority_root((card_name,), ("Mountain",) * 2)
+    _choose(env, action)
+    capture = json.loads(capture_text_decision(env).capture_json)
+    state = capture["observation"]["viewer_state"]
+    [permission] = [
+        card["cast_permission"]
+        for card in state["agent_cards"]
+        if "cast_permission" in card
+    ]
+    if plotted:
+        assert permission["plotted"] is True
+    else:
+        assert "plotted" not in permission
+    restored = managym.Observation.from_json(json.dumps(state))
+    [saved] = [
+        card["cast_permission"]
+        for card in json.loads(restored.toJSON())["agent_cards"]
+        if "cast_permission" in card
+    ]
+    assert saved == permission
+
+
 @pytest.mark.parametrize("with_muldrotha", [False, True])
 def test_zul_ashur_graveyard_cast_in_text_and_policy_input(
     with_muldrotha: bool,

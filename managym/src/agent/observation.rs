@@ -311,6 +311,7 @@ pub struct CastPermissionData {
     #[serde(default)]
     pub foretold: bool,
     /// Exiled face up and plotted (CR 702.170).
+    #[serde(default)]
     pub plotted: bool,
     #[serde(default)]
     pub on_adventure: bool,
