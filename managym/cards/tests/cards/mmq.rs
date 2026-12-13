@@ -365,3 +365,109 @@ fn food_chain_reads_copies_and_creature_tokens_as_they_left() {
     choose_mode(&mut s, Color::Black as usize);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 5);
 }
+
+/// CR 119.7 and the 2020-08-07 ruling. A prohibition removes the alternative;
+/// replacing the gain with zero still pays it.
+#[test]
+fn invigorate_requires_a_forest_and_distinguishes_prohibition_from_replacement() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{pt_modifications, top_spell},
+        play::{cast_card, castable, choose},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::Actor, card::ReplacementEffect, game_object::Target, player::ManaPayment,
+        },
+    };
+
+    for (forest, prevention, replacement, gain) in [
+        (false, false, false, None),
+        (true, true, false, None),
+        (true, false, false, Some(3)),
+        (true, false, true, Some(0)),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Invigorate", "Gray Ogre", "Giant Cindermaw"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let target = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Forest");
+        if forest {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        if prevention {
+            s.force_permanent_on_battlefield(1, "Giant Cindermaw");
+        }
+        if replacement {
+            let watcher = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+            s.game_mut().state[watcher].replacement_effects =
+                vec![ReplacementEffect::ModifyLifeGain {
+                    who: Actor::You,
+                    multiplier: 0,
+                    additional: 0,
+                }]
+                .into();
+            move_card(&mut s, watcher, ZoneType::Battlefield);
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Invigorate");
+        assert_eq!(castable(&mut s, card), gain.is_some());
+        if let Some(gain) = gain {
+            let life = s.life(1);
+            cast_card(&mut s, card);
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::PayCost { .. }))
+            {
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            }
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::ChooseTarget { .. }))
+            {
+                assert!(s.choose_target(Target::Permanent(target)));
+            }
+            s.assert_life(1, life + gain);
+            assert_eq!(top_spell(&s).spent.total(), 0);
+            resolve_top(&mut s);
+            assert_eq!(pt_modifications(&s, target), (4, 4));
+        }
+    }
+}
+
+/// CR 601.2f and the 2020-08-07 ruling: Thalia increases the committed
+/// alternative price. A nonbasic Forest still enables it.
+#[test]
+fn invigorate_pays_tax_on_the_alternative_and_keeps_its_mana_value() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, castable, pay_rest},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s =
+        five_color_unfunded_setup(&["Invigorate", "Dryad Arbor", "Thalia, Guardian of Thraben"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let target = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+    assert!(
+        s.game().state.permanents[target]
+            .as_ref()
+            .unwrap()
+            .without_continuous_control
+    );
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let card = force_new_card_in_hand(&mut s, 0, "Invigorate");
+    assert!(!castable(&mut s, card));
+    s.set_player_mana_pool(0, "1");
+    let life = s.life(1);
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    s.assert_life(1, life + 3);
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(0)).stack_objects[0].effective_mana_value(),
+        Some(3)
+    );
+    assert_eq!(top_spell(&s).spent.total(), 1);
+}

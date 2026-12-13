@@ -246,6 +246,8 @@ pub enum CostComponent {
     Source(How),
     ExileGrantor(ObjectId),
     TapGrantor(ObjectId),
+    /// CR 119.7: an opponent gains life as the payment completes.
+    OpponentGainsLife(u32),
 }
 
 impl CostComponent {
@@ -279,6 +281,7 @@ impl CostComponent {
             Self::DiscardAtRandom => "Discard a card at random".into(),
             Self::DiscardHand => "Discard your hand".into(),
             Self::Life(life) => format!("Pay {life} life"),
+            Self::OpponentGainsLife(life) => format!("An opponent gains {life} life"),
             Self::GetCounters(kind, count) => {
                 format!("Get {count} {} counters", counter_description(*kind))
             }
@@ -490,6 +493,7 @@ impl CostComponent {
             PaymentCost::Blight(count) => vec![Self::Blight(*count)],
             PaymentCost::Choose(clause) => vec![Self::Choose(clause.clone())],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
+            PaymentCost::OpponentGainsLife(life) => vec![Self::OpponentGainsLife(*life)],
             PaymentCost::Tap(cost, toward) => vec![Self::Tap(cost.clone(), *toward)],
             PaymentCost::TapPower { power, toward } if *power > 0 => vec![Self::TapPower {
                 power: i64::from(*power),
@@ -1759,6 +1763,9 @@ impl Game {
                 CostPermissionContext::from_help(*help),
             ),
             CostComponent::Life(life) => self.can_pay_life(player, *life),
+            CostComponent::OpponentGainsLife(life) => {
+                *life == 0 || self.can_gain_life(PlayerId(1 - player.0))
+            }
             CostComponent::LifeForMana(pip) => {
                 self.can_pay_life(player, LifePayment::LIFE)
                     && self.life_payment_colors(player) & pip.life_permission() != 0
@@ -2693,6 +2700,7 @@ impl Game {
                 matches!(
                     component,
                     CostComponent::Life(_)
+                        | CostComponent::OpponentGainsLife(_)
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
                 ) || component.is_tapped_return()
@@ -3481,6 +3489,7 @@ impl Game {
                 return Err(AgentError("choose what the tapped permanent pays".into()));
             }
             CostComponent::Life(_)
+            | CostComponent::OpponentGainsLife(_)
             | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
@@ -3884,6 +3893,21 @@ impl Game {
                     .receipt
                     .contribute(card, How::Discarded, Toward::Printed);
                 chosen.push(self.discard_proposal(card, DiscardCause::Cost(player)));
+            }
+        }
+        let opponent = PlayerId(1 - player.0);
+        for part in &payment.owed {
+            if let CostComponent::OpponentGainsLife(life) = part {
+                if *life > 0 {
+                    if !self.can_gain_life(opponent) {
+                        return Err(AgentError("opponent cannot gain life".into()));
+                    }
+                    chosen.push(ProposedEvent::LifeChange {
+                        player: opponent,
+                        delta: i32::try_from(*life).unwrap_or(i32::MAX),
+                        lifelink: None,
+                    });
+                }
             }
         }
         self.commit_announced_taps(&payment)?;

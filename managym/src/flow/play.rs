@@ -2706,7 +2706,19 @@ impl Game {
             && cost
                 .condition()
                 .is_none_or(|condition| self.check_static_condition(condition, player))
-            && (cost.keyword() != Some(PlayKeyword::Sneak) || self.can_sneak(player))
+            && match cost.keyword() {
+                Some(PlayKeyword::Sneak) => self.can_sneak(player),
+                // CR 702.117a. The two-seat game has no teammates. Cast history
+                // is recorded on completion, so the announced spell cannot count itself.
+                Some(PlayKeyword::Surge) => {
+                    self.state.turn.count(
+                        player,
+                        crate::state::ability::HistoryTurn::ThisTurn,
+                        crate::state::ability::TurnCount::SpellsCast,
+                    ) > 0
+                }
+                _ => true,
+            }
     }
 
     /// Who casts `object` under `cast`: the holder of the play grant it is

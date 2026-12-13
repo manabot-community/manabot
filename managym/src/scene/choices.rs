@@ -136,6 +136,7 @@ fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError
                 Ok(PaymentCost::DiscardMatching(predicate.clone()))
             }
             CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
+            CostComponent::OpponentGainsLife(life) => Ok(PaymentCost::OpponentGainsLife(*life)),
             CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
             _ => Err(SceneReadError::projection("unknown resolving cost")),
         })
@@ -2212,6 +2213,7 @@ impl<'game> Projection<'game> {
                     }
                     CostComponent::Life(_)
                     | CostComponent::LifeForMana(_)
+                    | CostComponent::OpponentGainsLife(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)

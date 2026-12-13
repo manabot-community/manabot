@@ -2162,6 +2162,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::ObjectsShareCardType { .. } => "Condition::ObjectsShareCardType",
         Condition::AttachedTo { .. } => "Condition::AttachedTo",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
+        Condition::SpellManaFrom(_) => "Condition::SpellManaFrom",
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
         Condition::WonFlip => "Condition::WonFlip",
@@ -2278,6 +2279,7 @@ fn condition_witnesses() -> Vec<Condition> {
             of: Box::new(ObjectSelector::CardsThisWay),
         },
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
+        Condition::SpellManaFrom(CardPredicate::subtype("Treasure")),
         Condition::TriggeringSpellManaFrom(CardPredicate::subtype("Treasure")),
         Condition::AttachedTo {
             attachment: Box::new(ObjectSelector::This),
@@ -2720,6 +2722,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "mh1",
             "force_of_negation_offers_its_alternative_only_outside_your_turn",
         ),
+        AlternativeCost::Pay { cost: PaymentCost::OpponentGainsLife(_), .. } => witnessed(
+            "AlternativeCost::Pay",
+            Seen::Actions("the opponent's ability to gain life gates the alternative and the cost changes their public life total"),
+            "Invigorate",
+            "mmq",
+            "invigorate_requires_a_forest_and_distinguishes_prohibition_from_replacement",
+        ),
         AlternativeCost::Pay { .. } => witnessed(
             "AlternativeCost::Pay",
             Seen::Actions("the alternative is a cast choice only while its condition holds; the receipt holds the mana paid"),
@@ -2747,6 +2756,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "Ragavan, Nimble Pilferer",
             "mh2",
             "dashed_ragavan_returns_to_hand_at_the_end_step",
+        ),
+        AlternativeCost::Surge(_) => witnessed(
+            "AlternativeCost::Surge",
+            Seen::Actions("an earlier cast enables the surge choice; the selected keyword reaches the spell's receipt"),
+            "Reckless Bushwhacker",
+            "ogw",
+            "reckless_bushwhacker_surges_after_its_casters_previous_spell",
         ),
         AlternativeCost::Overload(_) => witnessed(
             "AlternativeCost::Overload",
@@ -2967,6 +2983,11 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
         AlternativeCost::WebSlinging(ManaCost::parse("{W}")),
         AlternativeCost::Cleave(ManaCost::parse("{X}{R}{W}")),
         AlternativeCost::Overload(ManaCost::parse("{6}{U}")),
+        AlternativeCost::Surge(ManaCost::parse("{1}{R}")),
+        AlternativeCost::Pay {
+            cost: PaymentCost::OpponentGainsLife(3),
+            condition: None,
+        },
     ]
 }
 

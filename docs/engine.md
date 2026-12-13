@@ -3320,6 +3320,17 @@ Negation itself from the exile candidates during pre-announcement payability.
 }
 ```
 
+Reckless Bushwhacker uses `AlternativeCost::Surge` (CR 702.117a).
+The caster's earlier spell counts from the moment it is cast, even if it is
+still on the stack or gets countered. The receipt records `PlayKeyword::Surge`
+for the enters trigger and for spell copies (CR 707.10).
+
+Invigorate uses a conditional `Pay` alternative with
+`PaymentCost::OpponentGainsLife` (CR 119.7). A life-gain prohibition makes the
+price unavailable. A replacement can change the gain after the price is
+chosen and still counts as payment. The alternative remains subject to the
+usual mana cost increases and reductions.
+
 Leonardo, Leader in Blue uses `AlternativeCost::Sneak` and checks
 `Condition::CastWithKeyword(PlayKeyword::Sneak)` on its enters trigger instead
 of `Condition::Kicked`. Casting it for its sneak cost during declare blockers

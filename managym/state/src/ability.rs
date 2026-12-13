@@ -3337,6 +3337,8 @@ pub enum PaymentCost {
         of: ObjectSelector,
         reduce_generic: u8,
     },
+    /// Opponent gains life as a cost (CR 119.7).
+    OpponentGainsLife(u32),
 }
 
 impl PaymentCost {
@@ -3349,6 +3351,7 @@ impl PaymentCost {
             Self::Mana(_)
             | Self::Waterbend { .. }
             | Self::Life(_)
+            | Self::OpponentGainsLife(_)
             | Self::GetCounters { .. }
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
@@ -3544,6 +3547,7 @@ impl PaymentCost {
                 ..ManaCost::default().with_generic(*generic)
             }),
             Self::Life(_)
+            | Self::OpponentGainsLife(_)
             | Self::GetCounters { .. }
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
@@ -6715,6 +6719,7 @@ impl PaymentCost {
             Self::Mana(_)
             | Self::Waterbend { .. }
             | Self::Life(_)
+            | Self::OpponentGainsLife(_)
             | Self::GetCounters { .. }
             | Self::Discard
             | Self::DiscardAtRandom
@@ -6742,6 +6747,7 @@ impl PaymentCost {
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(Self::has_x),
             Self::Waterbend { .. }
             | Self::Life(_)
+            | Self::OpponentGainsLife(_)
             | Self::GetCounters { .. }
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)

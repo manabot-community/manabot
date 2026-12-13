@@ -762,7 +762,9 @@ impl Game {
                     0 => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                     life => format!("Choose whether to pay {life} life and exile a card from hand rather than pay the mana cost."),
                 },
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Pay { cost: crate::state::ability::PaymentCost::OpponentGainsLife(life), .. })) => format!("Choose whether to have an opponent gain {life} life instead of paying the mana cost."),
                 Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Surge(cost))) => format!("Choose whether to pay the surge cost {}.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
@@ -917,6 +919,7 @@ impl Game {
                 ),
                 CostComponent::Life(_)
                 | CostComponent::LifeForMana(_)
+                | CostComponent::OpponentGainsLife(_)
                 | CostComponent::RemoveSourceCounters(..)
                 | CostComponent::AddCounters(..)
                 | CostComponent::GetCounters(..)

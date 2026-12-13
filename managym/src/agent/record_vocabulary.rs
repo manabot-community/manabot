@@ -752,6 +752,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             choosing_from: None,
         },
         Life(1),
+        OpponentGainsLife(3),
         AddCounters(counter, 1),
         Source(How::Tapped),
         // Announced payment renders its own projection and joins.
@@ -762,6 +763,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Mana(ManaCost::parse("{1}{B/P}")),
         Waterbend { generic: 1, x: 1 },
         Life(1),
+        OpponentGainsLife(3),
         GetCounters { kind: counter, count: 1 },
         LifeValue(Box::new(EffectValue::Fixed(1))),
         ObjectManaCost { of: ObjectSelector::Moved, reduce_generic: 2 },

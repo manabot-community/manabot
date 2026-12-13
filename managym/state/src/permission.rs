@@ -292,10 +292,12 @@ pub enum PlayKeyword {
     /// Suspend (CR 702.62a): the spell was cast as its last time counter was
     /// removed, so a creature has haste while its caster controls it.
     Suspend,
+    /// Surge (CR 702.117a): the spell was cast for its surge cost.
+    Surge,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -310,6 +312,7 @@ impl PlayKeyword {
         Self::Harmonize,
         Self::BeamMeUp,
         Self::Suspend,
+        Self::Surge,
     ];
 }
 

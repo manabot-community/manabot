@@ -469,6 +469,7 @@ export function stackProvenance(entry: StackEntryView, sneakDefender?: string): 
     entry.from_prepared && 'prepare spell',
     entry.flashback && 'flashback',
     entry.cast_with === 'Harmonize' && 'harmonize',
+    entry.cast_with === 'Surge' && 'surge',
     entry.cast_with === 'BeamMeUp' && 'beam me up',
     entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`,
     entry.colors?.length && colorReading(entry.colors, entry.color_sources, 'stack'),

@@ -3195,6 +3195,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             )
         }
         PaymentCost::Life(life) => format!("{life} life"),
+        PaymentCost::OpponentGainsLife(life) => format!("an opponent gains {life} life"),
         PaymentCost::ObjectManaCost { of, reduce_generic } => format!(
             "the mana cost of {}, reduced by {{{reduce_generic}}}",
             object_selector_description(of)
@@ -3318,6 +3319,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
         }
         PaymentCost::Life(life) => format!("Pay {life} life"),
+        PaymentCost::OpponentGainsLife(life) => format!("An opponent gains {life} life"),
         PaymentCost::GetCounters { kind, count } => {
             format!("Get {}", counters_description(*count, Some(*kind)))
         }
@@ -5395,6 +5397,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Evoke => "evoke",
         PlayKeyword::Dash => "dash",
         PlayKeyword::Suspend => "suspend",
+        PlayKeyword::Surge => "surge",
         PlayKeyword::Harmonize => "harmonize",
         PlayKeyword::BeamMeUp => "beam me up",
     }

@@ -446,6 +446,13 @@ impl Game {
                                 life => format!("Pay {life} life and exile a card from your hand instead of paying the mana cost"),
                             }
                         }
+                        AlternativeCost::Pay {
+                            cost: crate::state::ability::PaymentCost::OpponentGainsLife(life),
+                            ..
+                        } => format!("Have an opponent gain {life} life instead of paying the mana cost"),
+                        AlternativeCost::Surge(cost) => {
+                            format!("Surge {}", cost_description(cost))
+                        }
                         cost @ AlternativeCost::Pay { .. } => format!(
                             "Pay {} instead of the mana cost",
                             cost_description(&cost.mana())
@@ -620,6 +627,7 @@ impl Game {
                     | CostComponent::TapPays { .. }
                     | CostComponent::Life(_)
                     | CostComponent::LifeForMana(_)
+                    | CostComponent::OpponentGainsLife(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)
@@ -2223,6 +2231,7 @@ impl Game {
             ),
             CostComponent::Life(_)
             | CostComponent::LifeForMana(_)
+            | CostComponent::OpponentGainsLife(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)

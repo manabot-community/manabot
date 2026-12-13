@@ -4361,6 +4361,8 @@ pub enum AlternativeCost {
     /// this spell's mana cost." An overloaded cast selects the card's
     /// [`InsetSpell::Overload`] text, with "target" changed to "each".
     Overload(ManaCost),
+    /// Surge (CR 702.117a): available after you or a teammate casts another spell this turn.
+    Surge(ManaCost),
 }
 
 /// A keyword whose alternative cost also changes the spell's text (CR 612.1).
@@ -4422,7 +4424,8 @@ impl AlternativeCost {
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
-            | Self::Overload(cost) => cost.clone(),
+            | Self::Overload(cost)
+            | Self::Surge(cost) => cost.clone(),
         }
     }
 
@@ -4517,6 +4520,7 @@ impl AlternativeCost {
             Self::Sneak(_) => Some(PlayKeyword::Sneak),
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
             Self::Dash(_) => Some(PlayKeyword::Dash),
+            Self::Surge(_) => Some(PlayKeyword::Surge),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4531,7 +4535,8 @@ impl AlternativeCost {
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
-            | Self::Overload(cost) => spends(cost),
+            | Self::Overload(cost)
+            | Self::Surge(cost) => spends(cost),
         }
     }
 }

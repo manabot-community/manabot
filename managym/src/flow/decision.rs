@@ -3426,6 +3426,9 @@ impl Game {
                     Some(CostComponent::Life(life)) => {
                         tail_payable && self.can_pay_life(player, *life)
                     }
+                    Some(CostComponent::OpponentGainsLife(life)) => {
+                        tail_payable && (*life == 0 || self.can_gain_life(PlayerId(1 - player.0)))
+                    }
                     Some(CostComponent::GetCounters(..) | CostComponent::DiscardHand) => {
                         tail_payable
                     }
@@ -4667,6 +4670,21 @@ impl Game {
                             return Err(AgentError("cannot pay life cost".into()));
                         }
                         self.pay_life_cost(player, life, &mut payment.receipt);
+                        let Decision::Payment(payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        self.advance_resolution_payment(payment, suspended.frame);
+                        return Ok(());
+                    }
+                    Some(CostComponent::OpponentGainsLife(life)) => {
+                        let opponent = PlayerId(1 - payment.player.0);
+                        if *life > 0 {
+                            if !self.can_gain_life(opponent) {
+                                *self.state.suspended_decision_mut() = Some(suspended);
+                                return Err(AgentError("opponent cannot gain life".into()));
+                            }
+                            self.change_life(opponent, i32::try_from(*life).unwrap_or(i32::MAX));
+                        }
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };

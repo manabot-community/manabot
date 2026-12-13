@@ -553,7 +553,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         self.reads.include(reads);
     }
 
-    fn variant(&mut self, _ty: &'static str, name: &'static str) {
+    fn variant(&mut self, ty: &'static str, name: &'static str) {
         use HistoryTurn::{LastTurn, ThisTurn};
         use PlayerHistoryFact as Player;
 
@@ -565,6 +565,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "CastThisTurn" | "CastAnotherThisTurn" | "FirstSpellOfGame" => {
                 Player::SpellsCast.bit(ThisTurn)
             }
+            "Surge" if ty == "AlternativeCost" => Player::SpellsCast.bit(ThisTurn),
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),
             "AttackedThisCombat" => HistoryReads::ATTACKS,

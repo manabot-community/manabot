@@ -109,6 +109,46 @@
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice a creature: You gain 1 life."
   },
   {
+    "key": "mmq.invigorate",
+    "scryfall_id": "406b343c-90b5-4a4d-91c3-2fddcc9a0e05",
+    "name": "Invigorate",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"OpponentGainsLife": 3},
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land",
+                  "subtype": "Forest"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 4, "toughness": 4}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "If you control a Forest, rather than pay this spell's mana cost, you may have an opponent gain 3 life.\nTarget creature gets +4/+4 until end of turn."
+  },
+  {
     "key": "mmq.rishadan_port",
     "scryfall_id": "477a1f53-5cdf-4b45-b584-2e36b31a3fdb",
     "name": "Rishadan Port",
