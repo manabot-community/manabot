@@ -456,7 +456,7 @@ impl<'a> CoupledPayment<'a> {
                 policy
             },
             prefix_taps: None,
-            failed: FastHashSet::default(),
+            failed: CoupledMemoTable::default(),
         };
         if automatic_prefix {
             // A tap can change later outputs, so the frozen supply cannot
@@ -513,95 +513,8 @@ fn upfront_mutates(
             .is_none()
 }
 
-/// Between native transitions, rules can read these payment resources. Keep
-/// the continuation for equality, but hash the structural board and pool so
-/// fork ids and event order never enter the memo hash.
-#[derive(PartialEq, Eq)]
-struct CoupledMemoKey {
-    permanents: Vec<Option<crate::state::permanent::Permanent>>,
-    /// Once-each-turn abilities already used this turn.
-    ability_uses: crate::flow::turn::TurnAbilityCounts,
-    life: [i32; 2],
-    history: [crate::flow::turn::PlayerTurnHistory; 2],
-    arrivals: Vec<(ObjectId, GraveyardArrival)>,
-    damage: crate::flow::turn::DamageHistory,
-    effects: crate::state::effect::EffectRecords,
-    zones: [[Vec<ObjectId>; 2]; 2],
-    pool: Mana,
-    obligations: Vec<Obligation>,
-    continuation: Option<Box<SuspendedResolution>>,
-    prefix_taps: Option<usize>,
-}
-
-impl CoupledMemoKey {
-    fn new(
-        game: &Game,
-        player: PlayerId,
-        obligations: &[Obligation],
-        prefix_taps: Option<usize>,
-    ) -> Self {
-        let state = &game.state;
-        let zones = [ZoneType::Graveyard, ZoneType::Exile].map(|zone| {
-            [PlayerId(0), PlayerId(1)].map(|seat| {
-                let mut objects: Vec<_> = state
-                    .zones
-                    .zone_objects(zone, seat)
-                    .iter()
-                    .copied()
-                    .collect();
-                objects.sort_unstable();
-                objects
-            })
-        });
-        let mut arrivals = state.turn.graveyard_arrivals.to_vec();
-        arrivals.sort_unstable();
-        let mut permanents = state.permanents.0.clone();
-        for permanent in permanents.iter_mut().flatten() {
-            permanent.spent_abilities.sort_unstable();
-        }
-        Self {
-            permanents,
-            ability_uses: state.turn.ability_uses_this_turn.clone(),
-            life: [state.players[0].life, state.players[1].life],
-            history: state.turn.history,
-            arrivals,
-            damage: state.turn.damage_pairs.clone(),
-            effects: state.effects.clone(),
-            zones,
-            pool: game.pooled_mana(player),
-            obligations: obligations.to_vec(),
-            continuation: state.suspended_decision.clone().map(Box::new),
-            prefix_taps,
-        }
-    }
-}
-
-impl std::hash::Hash for CoupledMemoKey {
-    fn hash<H: std::hash::Hasher>(&self, hash: &mut H) {
-        self.permanents.len().hash(hash);
-        for permanent in &self.permanents {
-            if let Some(p) = permanent {
-                p.object.hash(hash);
-                p.tapped.hash(hash);
-                for counter in p.counters.iter() {
-                    counter.hash(hash);
-                }
-                p.spent_abilities.hash(hash);
-            }
-        }
-        for (key, count) in self.ability_uses.iter() {
-            (key, count).hash(hash);
-        }
-        self.life.hash(hash);
-        self.history.hash(hash);
-        self.arrivals.hash(hash);
-        self.damage.hash(hash);
-        self.zones.hash(hash);
-        self.pool.hash(hash);
-        self.obligations.hash(hash);
-        self.prefix_taps.hash(hash);
-    }
-}
+mod memo;
+use memo::CoupledMemoTable;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SearchMode {
@@ -641,7 +554,7 @@ struct CoupledSearch<'a, 'game> {
     /// Remaining exact taps before the initial fee. Its callers may use
     /// any legal production once that fee is spent.
     prefix_taps: Option<usize>,
-    failed: FastHashSet<CoupledMemoKey>,
+    failed: CoupledMemoTable,
 }
 
 impl SourceClassCache<'_, (), ()> {
@@ -861,8 +774,11 @@ impl CoupledSearch<'_, '_> {
         ) {
             *game.state.suspended_decision_mut() = None;
         }
-        let key = CoupledMemoKey::new(&game, self.payment.player, obligations, self.prefix_taps);
-        if self.failed.contains(&key) {
+        let prefix = self.prefix_taps;
+        let Some(hash) = self
+            .failed
+            .miss(&game, self.payment.player, obligations, prefix)
+        else {
             #[cfg(test)]
             {
                 self.payment
@@ -873,14 +789,18 @@ impl CoupledSearch<'_, '_> {
                     .memo_hits += 1;
             }
             return None;
-        }
+        };
         #[cfg(test)]
         {
             self.payment.game.payment_cache.borrow_mut().coupled.states += 1;
         }
-        let result = self.expand(game, obligations, producer);
-        if result.is_none() {
-            self.failed.insert(key);
+        let mut input = Some(game);
+        let result = self.expand(&mut input, obligations, producer);
+        // Descendants reuse scratch. Rebuild only from the unchanged input,
+        // never from a successor that consumed the board.
+        if let (None, Some(game)) = (&result, &input) {
+            self.failed
+                .record(hash, game, self.payment.player, obligations, prefix);
         }
         result
     }
@@ -967,11 +887,12 @@ impl CoupledSearch<'_, '_> {
 
     fn expand(
         &mut self,
-        mut game: Game,
+        input: &mut Option<Game>,
         obligations: &[Obligation],
         producer: Option<&ManaProducer<'_>>,
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
+        let game = input.as_ref()?;
         let pool = game.pooled_mana(player);
         let mut fee_purpose: &[SpendingContext] = &[];
         if let Some(suspended) = &game.state.suspended_decision {
@@ -1000,7 +921,7 @@ impl CoupledSearch<'_, '_> {
                     .then(|| preferred_mana_output(choices, &pool, obligations))
                     .flatten();
                     let count = choices.len();
-                    return self.mana_output(game, obligations, count, preferred, producer);
+                    return self.mana_output(input, obligations, count, preferred, producer);
                 }
                 Decision::OrderReplacement {
                     candidates,
@@ -1008,7 +929,7 @@ impl CoupledSearch<'_, '_> {
                 } => {
                     let mut modes = (0..candidates.len()).map(|mode| {
                         self.after(
-                            fork_for_payment(&game),
+                            fork_for_payment(game),
                             obligations,
                             PaymentCandidate::Mode(mode),
                         )
@@ -1038,8 +959,8 @@ impl CoupledSearch<'_, '_> {
                         )
                         .next();
                     if let Some(choice) = choice {
-                        let (model, _) = self.reserved_model(&game, obligations);
-                        return self.choose_object(&game, obligations, &model, &choice);
+                        let (model, _) = self.reserved_model(game, obligations);
+                        return self.choose_object(game, obligations, &model, &choice);
                     }
                     if self.policy.allows_life() && self.prefix_taps.is_none() {
                         for payment in game.life_budget(player).substitutions(
@@ -1048,7 +969,7 @@ impl CoupledSearch<'_, '_> {
                             activation.life.amount,
                         ) {
                             if let Some(path) = self.after(
-                                fork_for_payment(&game),
+                                fork_for_payment(game),
                                 obligations,
                                 PaymentCandidate::PayLife(payment),
                             ) {
@@ -1057,11 +978,11 @@ impl CoupledSearch<'_, '_> {
                         }
                     }
                     if activation.mana_cost.mana_value == 0 || self.prefix_taps == Some(0) {
-                        return self.fund_upfront(game, obligations, producer);
+                        return self.fund_upfront(input.take()?, obligations, producer);
                     }
                     if pool.can_pay(&activation.mana_cost) {
                         if let Some(path) =
-                            self.fund_upfront(fork_for_payment(&game), obligations, producer)
+                            self.fund_upfront(fork_for_payment(game), obligations, producer)
                         {
                             return Some(path);
                         }
@@ -1072,15 +993,15 @@ impl CoupledSearch<'_, '_> {
             }
         }
         let funding = !fee_purpose.is_empty();
-        let awaiting_return = !self.payment.tapped_return_holds(&game, |_| true);
+        let awaiting_return = !self.payment.tapped_return_holds(game, |_| true);
         if !funding && obligations.is_empty() {
-            return (!awaiting_return && self.graveyard_holds(&game)).then(Vec::new);
+            return (!awaiting_return && self.graveyard_holds(game)).then(Vec::new);
         }
-        let (model, profile) = self.reserved_model(&game, obligations);
+        let (model, profile) = self.reserved_model(game, obligations);
         if !funding
-            && (!self.graveyard_reachable(&game, &model)
+            && (!self.graveyard_reachable(game, &model)
                 || awaiting_return
-                    && !self.tapped_return_reachable(&game, &model, profile, obligations))
+                    && !self.tapped_return_reachable(game, &model, profile, obligations))
         {
             return None;
         }
@@ -1139,7 +1060,7 @@ impl CoupledSearch<'_, '_> {
             .collect();
         if !funding && !profile.reads().mana && !awaiting_return {
             if let Some(path) =
-                self.pure_finish(&game, &model, profile, &roles, pool.clone(), obligations)
+                self.pure_finish(game, &model, profile, &roles, pool.clone(), obligations)
             {
                 return Some(path);
             }
@@ -1217,7 +1138,7 @@ impl CoupledSearch<'_, '_> {
                         || (*role == PaymentCoupling::Sensitive && can_mutate)
                 })
                 .peekable();
-            if steps.peek().is_none() || !classes.first_transition(&game, index) {
+            if steps.peek().is_none() || !classes.first_transition(game, index) {
                 continue;
             }
             for (_, kind) in steps {
@@ -1225,14 +1146,14 @@ impl CoupledSearch<'_, '_> {
                 let path = match kind {
                     ManaActivationKind::Activated(ability) if self.payment.graveyard.is_some() => {
                         let producer = ManaProducer {
-                            before: &game,
+                            before: game,
                             permanent: source.permanent,
                             ability,
                         };
                         self.visit(producer.begin(player), obligations, Some(&producer))
                     }
                     _ => self.after(
-                        fork_for_payment(&game),
+                        fork_for_payment(game),
                         obligations,
                         PaymentCandidate::Produce((source.permanent, kind)),
                     ),
@@ -1253,7 +1174,7 @@ impl CoupledSearch<'_, '_> {
                 .owed_substitutions(obligations, model.life_colors)
             {
                 if let Some(path) = self.after(
-                    fork_for_payment(&game),
+                    fork_for_payment(game),
                     obligations,
                     PaymentCandidate::PayLife(payment),
                 ) {
@@ -1265,7 +1186,7 @@ impl CoupledSearch<'_, '_> {
         let (first, tail) = obligations.split_first()?;
         match first {
             Obligation::Helped(helped) => {
-                self.pay_helped(&game, &model, profile, helped, obligations)
+                self.pay_helped(game, &model, profile, helped, obligations)
             }
             Obligation::Pay {
                 cost,
@@ -1274,9 +1195,12 @@ impl CoupledSearch<'_, '_> {
                 if !pool.can_pay(cost) {
                     return None;
                 }
-                self.spend(game, cost.clone(), &mut |search, game| {
-                    search.visit(game, tail, None)
-                })
+                self.spend_inner(
+                    input,
+                    cost.clone(),
+                    &mut |search, game| search.visit(game, tail, None),
+                    &mut FastHashSet::default(),
+                )
                 .map(|path| prepend(PaymentStep::Spend, path))
             }
             Obligation::Pay { .. } => unreachable!("native search receives unsplit help"),
@@ -1286,17 +1210,18 @@ impl CoupledSearch<'_, '_> {
                     return None;
                 }
                 game.life_budget(player).pay(amount.amount)?;
+                let mut game = input.take()?;
                 game.change_life(player, -(amount.amount as i32));
                 self.visit(game, tail, None)
             }
-            Obligation::Exile(_) => self.visit(game, tail, None),
+            Obligation::Exile(_) => self.visit(input.take()?, tail, None),
             Obligation::Output { .. } => unreachable!("the native activation owns its output"),
         }
     }
 
     fn mana_output(
         &mut self,
-        mut game: Game,
+        input: &mut Option<Game>,
         obligations: &[Obligation],
         count: usize,
         preferred: Option<usize>,
@@ -1310,14 +1235,18 @@ impl CoupledSearch<'_, '_> {
             self.after(game, obligations, PaymentCandidate::Mode(mode))
                 .map(|path| prepend(PaymentStep::Output(mode), path))
         };
-        if let Some(producer) = producer {
-            let path = output(game, modes.next()?);
+        let replay;
+        let game = if let Some(producer) = producer {
+            let path = output(input.take()?, modes.next()?);
             if path.is_some() || count == 1 {
                 return path;
             }
-            game = producer.output_choice(player)?;
-        }
-        modes.find_map(|mode| output(fork_for_payment(&game), mode))
+            replay = producer.output_choice(player)?;
+            &replay
+        } else {
+            input.as_ref()?
+        };
+        modes.find_map(|mode| output(fork_for_payment(game), mode))
     }
 
     /// Try paying from the current board without another mutating step. Delve
@@ -1546,12 +1475,12 @@ impl CoupledSearch<'_, '_> {
     where
         F: FnMut(&mut Self, Game) -> Option<Vec<PaymentStep>>,
     {
-        self.spend_inner(game, cost, finish, &mut FastHashSet::default())
+        self.spend_inner(&mut Some(game), cost, finish, &mut FastHashSet::default())
     }
 
     fn spend_inner<F>(
         &mut self,
-        game: Game,
+        input: &mut Option<Game>,
         cost: ManaCost,
         finish: &mut F,
         visited: &mut FastHashSet<(Mana, ManaCost)>,
@@ -1560,17 +1489,18 @@ impl CoupledSearch<'_, '_> {
         F: FnMut(&mut Self, Game) -> Option<Vec<PaymentStep>>,
     {
         if cost.mana_value == 0 {
-            return finish(self, game);
+            return finish(self, input.take()?);
         }
+        let game = input.as_ref()?;
         let player = self.payment.player;
         let pool = game.pooled_mana(player);
         if !pool.can_pay(&cost) || !visited.insert((pool.clone(), cost.clone())) {
             return None;
         }
         pool.spending_choices(&cost).into_iter().find_map(|choice| {
-            let mut fork = fork_for_payment(&game);
+            let mut fork = fork_for_payment(game);
             fork.spend_mana_unit(player, &choice.unit, &cost);
-            self.spend_inner(fork, choice.remaining, finish, visited)
+            self.spend_inner(&mut Some(fork), choice.remaining, finish, visited)
         })
     }
 }
@@ -1661,9 +1591,13 @@ mod memo_tests {
             .unwrap();
         let face = spent.state[source].definition_id;
         spent.spend_once_each_turn(AbilityKey::activated(source, face, 0));
-        let key = |game: &Game| CoupledMemoKey::new(game, PlayerId(0), &[], None);
-        assert!(key(&unused) != key(&spent));
-        assert!(key(&unused) == key(&unused.clone()));
+        let mut table = CoupledMemoTable::default();
+        let hash = table.miss(&unused, PlayerId(0), &[], None).unwrap();
+        table.record(hash, &unused, PlayerId(0), &[], None);
+        assert!(table.miss(&spent, PlayerId(0), &[], None).is_some());
+        assert!(table
+            .miss(&unused.clone(), PlayerId(0), &[], None)
+            .is_none());
     }
 }
 
