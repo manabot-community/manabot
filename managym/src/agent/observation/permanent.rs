@@ -194,6 +194,11 @@ pub struct PermanentData<D: Detail> {
     /// Lost by serialization.
     #[doc(hidden)]
     pub remaining_activations: Vec<ActivatedAbilityDefinition>,
+    /// Additional mana abilities while the base abilities still apply.
+    pub granted_mana_abilities: Vec<String>,
+    /// Typed source of granted_mana_abilities on a live projection.
+    #[doc(hidden)]
+    pub granted_mana_activations: Vec<ActivatedAbilityDefinition>,
     pub hexproof_from: Vec<String>,
     pub protection_from: Vec<String>,
     /// Landwalk qualities (CR 702.14), each as "<quality>walk" (e.g. "Islandwalk").

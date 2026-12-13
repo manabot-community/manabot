@@ -26,7 +26,7 @@ use crate::{
             CardTypes, EffectiveActivation, InheritedAbilitySource, Keyword, Keywords,
             StaticAbility, StaticScope,
         },
-        effect::Modification,
+        effect::{CopyException, Modification},
         game_object::{
             BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, PermanentId,
             PermanentLki, PlayerId, PublicId, Timestamp,
@@ -554,6 +554,13 @@ pub(super) struct EnteringPermanent {
 }
 
 impl EnteringPermanent {
+    fn enters_as_land(&self) -> bool {
+        let printed = self.record.types.is_land();
+        self.entry_modifications
+            .as_ref()
+            .map_or(printed, |mods| mods.is_land(printed))
+    }
+
     pub(super) fn new(
         game: &Game,
         object: ObjectId,
@@ -1284,6 +1291,10 @@ impl ReadSet {
     pub(super) fn condition(&mut self, condition: &Condition) {
         match condition {
             Condition::Compare { left, right, .. } => {
+                if condition.is_default_attacked_this_turn() || condition.is_land_entered_this_turn() {
+                    self.condition_history(condition);
+                    return;
+                }
                 self.value(left);
                 self.value(right);
             }
@@ -1321,9 +1332,7 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
             }
-            Condition::PermanentEnteredThisTurn(predicate)
-            | Condition::AttackedThisTurn(predicate)
-            | Condition::CastThisTurn {
+            Condition::CastThisTurn {
                 spell: predicate, ..
             }
             | Condition::CastAnotherThisTurn(predicate) => {
@@ -2654,6 +2663,14 @@ fn slotted(
 fn shown_activations(object: &Object) -> Vec<EffectiveActivation> {
     let mut abilities: Vec<_> = slotted(&object.activated_abilities).collect();
     if let Some(copy) = object.copy() {
+        let grants = copy
+            .exceptions
+            .iter()
+            .filter(|exception| matches!(exception, CopyException::GrantActivated(_)))
+            .count();
+        for ability in abilities.iter_mut().rev().take(grants) {
+            ability.copy_granted = true;
+        }
         for (slot, set) in copy.retained_links(abilities.len()) {
             abilities[slot].linked_set = Some(set);
         }
@@ -3328,20 +3345,27 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
     }
 
     fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
-        let Some(source) = self.source else { return 0 };
-        self.eval
-            .input
-            .game()
-            .state
-            .turn
-            .entered_this_turn
-            .iter()
-            .filter(|&&(object, entered_under)| {
-                entered_under == self.controller
-                    && !(another && source.object == object)
-                    && self.eval.matches_history_object(object, predicate, source)
-            })
-            .count()
+        let source = self.source.map(|source| source.object);
+        let history = self.eval.input.game().matching_entries(
+            self.controller,
+            source,
+            another,
+            predicate,
+            |object| {
+                self.eval
+                    .matches_history_object(object, predicate, self.source)
+            },
+        );
+        let arriving = self.eval.input.arrival().is_some_and(|entry| {
+            entry.permanent.controller == self.controller
+                && !(another && Some(entry.permanent.object) == source)
+                && if *predicate == CardPredicate::land() {
+                    entry.enters_as_land()
+                } else {
+                    self.eval.matches(entry.id, predicate, self.source)
+                }
+        });
+        history + usize::from(arriving)
     }
 
     fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
@@ -3353,10 +3377,12 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         if predicate.is_default() {
             return turn.attacks_this_turn.len();
         }
-        let Some(source) = self.source else { return 0 };
         turn.attacks_this_turn
             .iter()
-            .filter(|&&(object, _)| self.eval.matches_history_object(object, predicate, source))
+            .filter(|&&(object, _)| {
+                self.eval
+                    .matches_history_object(object, predicate, self.source)
+            })
             .count()
     }
 
@@ -4018,7 +4044,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .permanent
                         .spell_entry
                         .as_ref()
-                        .is_some_and(|spell| spell.kicked)
+                        .is_some_and(|spell| spell.announced_costs.has_optional_additional_cost())
                 }
                 _ => {}
             }
@@ -4026,6 +4052,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         match condition {
             Condition::Compare { left, op, right } => {
                 let controller = self.controller_of(source);
+                if condition.is_default_attacked_this_turn() {
+                    return self.input.game().state.turn.history[controller.0].attacked;
+                }
+                if condition.is_land_entered_this_turn() {
+                    return self.input.game().state.turn.history[controller.0].land_entered
+                        || self.input.arrival().is_some_and(|entry| {
+                            entry.permanent.controller == controller && entry.enters_as_land()
+                        });
+                }
                 let read = |value| self.layer_value(value, controller, Some(source), None);
                 op.test(read(left), read(right))
             }
@@ -4083,22 +4118,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .into_iter()
                     .any(|seat| self.input.zone_size(ZoneType::Graveyard, seat) >= *count)
             }
-            Condition::AttackedThisTurn(predicate) if !predicate.is_default() => {
-                let turn = &self.input.game().state.turn;
-                turn.active_player == self.controller_of(source)
-                    && turn
-                        .attacks_this_turn
-                        .iter()
-                        .any(|&(object, _)| self.matches_history_object(object, predicate, source))
-            }
             Condition::AttackedThisCombat(predicate) => {
                 let game = self.input.game();
                 game.state.turn.active_player == self.controller_of(source)
                     && game.state.combat.as_ref().is_some_and(|combat| {
-                        combat
-                            .attacked
-                            .iter()
-                            .any(|&object| self.matches_history_object(object, predicate, source))
+                        combat.attacked.iter().any(|&object| {
+                            self.matches_history_object(object, predicate, Some(source))
+                        })
                     })
             }
             Condition::AttackingYou(predicate) => {
@@ -4117,33 +4143,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         })
                     })
             }
-            Condition::PermanentEnteredThisTurn(predicate)
-                if *predicate != CardPredicate::land() =>
-            {
-                let controller = self.controller_of(source);
-                self.input.arrival().is_some_and(|entry| {
-                    entry.permanent.controller == controller
-                        && self.matches(entry.id, predicate, Some(source))
-                }) || self.input.game().state.turn.entered_this_turn.iter().any(
-                    |&(object, entered_under)| {
-                        entered_under == controller
-                            && self.matches_history_object(object, predicate, source)
-                    },
-                )
-            }
-            Condition::PermanentEnteredThisTurn(_)
-                if self.input.arrival().is_some_and(|entry| {
-                    entry.permanent.controller == self.controller_of(source)
-                        && entry
-                            .entry_modifications
-                            .as_ref()
-                            .map_or(entry.record.types.is_land(), |modifications| {
-                                modifications.is_land(entry.record.types.is_land())
-                            })
-                }) =>
-            {
-                true
-            }
             // All other static conditions read state, not characteristics.
             _ => self.input.game().layer_state_condition(
                 condition,
@@ -4157,17 +4156,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         &self,
         object: ObjectId,
         predicate: &CardPredicate,
-        source: NodeSource,
+        source: Option<NodeSource>,
     ) -> bool {
         let game = self.input.game();
         if let Some(id) = game.state.permanent_of(object) {
-            return self.get(id).is_some() && self.matches(id, predicate, Some(source));
+            return self.get(id).is_some() && self.matches(id, predicate, source);
         }
         game.object_lki(object).is_some_and(|lki| {
             matches_departure(
                 lki,
                 predicate,
-                self.predicate_source(predicate, Some(source)),
+                self.predicate_source(predicate, source),
                 game.state.turn.turn_number,
             )
         })
@@ -4433,11 +4432,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 else {
                     return;
                 };
-                let has_activated = !definition.activated_abilities.is_empty();
+                let tap = fixed_activation(
+                    &definition.mana_abilities,
+                    definition.activated_abilities.len(),
+                );
+                let has_activated = tap.is_some() || !definition.activated_abilities.is_empty();
                 let details = self.view_mut(id).details_mut();
-                details
-                    .activated_abilities
-                    .extend(slotted(&definition.activated_abilities).map(acquire));
+                details.activated_abilities.extend(
+                    slotted(&definition.activated_abilities)
+                        .chain(tap)
+                        .map(acquire),
+                );
                 details.triggered_abilities.extend(
                     definition
                         .abilities
@@ -4459,7 +4464,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             Operation::InheritedActivated { source, predicate } => {
                 let game = self.input.game();
                 // Fixed mana abilities are activated abilities too (CR 605.1a).
-                let (mut activated, mut mana) = (Vec::new(), Vec::new());
+                let mut activated = Vec::new();
                 {
                     let matches = game.off_battlefield_matcher(
                         predicate,
@@ -4490,20 +4495,23 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             activated.extend(
                                 shown_activations(face)
                                     .into_iter()
+                                    // Each donor's additive output is one independent tap.
+                                    .chain(fixed_activation(
+                                        &face.mana_abilities,
+                                        face.activated_abilities.len(),
+                                    ))
                                     .filter(|ability| ability.zone == ActivationZone::Battlefield)
                                     .map(|mut ability| {
                                         ability.acquired = set;
                                         ability
                                     }),
                             );
-                            mana.extend(face.mana_abilities.iter().cloned());
                         },
                     );
                 }
-                if !activated.is_empty() || !mana.is_empty() {
+                if !activated.is_empty() {
                     let details = self.view_mut(id).details_mut();
                     details.activated_abilities.extend(activated);
-                    details.mana_abilities.extend(mana);
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
             }
@@ -4877,6 +4885,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         view.keyword_grants.clear();
         view.firebending = 0;
         if view.ward.is_some()
+            || !view.mana_abilities.is_empty()
             || !view.triggered_abilities.is_empty()
             || view
                 .activated_abilities
@@ -4885,10 +4894,22 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         {
             let details = view.details_mut();
             details.ward = None;
+            if !details.mana_abilities.is_empty() {
+                let slot = details
+                    .activated_abilities
+                    .iter()
+                    .filter(|a| a.acquired.is_none())
+                    .count();
+                details.activated_abilities.extend(fixed_activation(
+                    &std::mem::take(&mut details.mana_abilities),
+                    slot,
+                ));
+            }
             details
                 .activated_abilities
                 .retain(|ability| ability.is_mana_ability());
             details.triggered_abilities.clear();
+            self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
         }
         if !self.statics(id).is_empty() {
             let object = self.object_mut(id);
@@ -5158,6 +5179,17 @@ impl Game {
     pub(super) fn live_permanent(&self, id: PermanentId) -> &Permanent {
         self.state.permanents[id].as_ref().unwrap()
     }
+}
+
+pub(super) fn fixed_activation(
+    outputs: &[crate::state::card::ManaAbility],
+    slot: usize,
+) -> Option<EffectiveActivation> {
+    let tap = crate::state::card::fixed_tap(outputs, [])?;
+    Some(EffectiveActivation::printed(
+        slot,
+        tap_for_mana(Effect::add_mana(tap.mana)),
+    ))
 }
 
 fn tap_for_mana(effect: Effect) -> ActivatedAbilityDefinition {
@@ -5561,6 +5593,81 @@ impl CharacteristicView<'_> {
                     || self.power,
                 )
         })
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn turn_entry_thresholds_count_arrivals_after_replacements() {
+    use crate::flow::proposed_event::EntryModifications;
+    use crate::state::player::PlayerConfig;
+
+    let controller = PlayerId(0);
+    let deck = BTreeMap::from([("Gray Ogre".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        622,
+        false,
+    );
+    let object = game.state.zones.zone_objects(ZoneType::Library, controller)[0];
+    let terms = ZoneEntry {
+        entry_modifications: Some(Arc::new(EntryModifications {
+            modifications: vec![Modification::AddTypes(vec![CardType::Land])],
+            source: None,
+            controller,
+        })),
+        ..Default::default()
+    };
+    let entry = EnteringPermanent::new(&game, object, Some(ZoneType::Library), &terms).unwrap();
+    let source = NodeSource::permanent(object, entry.id);
+    let land = Condition::permanent_entered_this_turn(CardPredicate::land());
+    let creature = Condition::permanent_entered_this_turn(CardPredicate::creature());
+    let another = EffectValue::PermanentsEnteredThisTurn {
+        predicate: Box::new(CardPredicate::creature()),
+        another: true,
+    };
+    for (moment, prior, expected) in [
+        (EntryMoment::Replacement, false, 0),
+        (EntryMoment::Arrival, false, 1),
+        (EntryMoment::Arrival, true, 2),
+    ] {
+        game.state
+            .record_player(controller, PlayerHistoryFact::LandEntered)
+            .land_entered = prior;
+        let input = EntryLayers {
+            game: &game,
+            permanent: &entry,
+            moment,
+        };
+        evaluate_board(input, None, |board| {
+            let eval = Eval {
+                input,
+                targets: &[entry.id],
+                seeds: board.seeds,
+                objects: board.objects.to_vec(),
+                owned_views: board.owned_views.to_vec(),
+                live: &[entry.id],
+                has_attachments: false,
+                reads: board.reads,
+                global_added_colors: board.global_added_colors,
+            };
+            assert_eq!(eval.condition(&land, source), expected > 0);
+            assert_eq!(
+                eval.condition(&creature, source),
+                moment == EntryMoment::Arrival
+            );
+            assert_eq!(
+                eval.layer_value(land.at_least_one_value().unwrap(), controller, None, None),
+                expected
+            );
+            assert_eq!(
+                eval.layer_value(&another, controller, Some(source), None),
+                0
+            );
+        });
     }
 }
 

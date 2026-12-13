@@ -868,18 +868,10 @@ impl ValueEnv for GameValueEnv<'_> {
 
     fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
         self.game
-            .state
-            .turn
-            .entered_this_turn
-            .iter()
-            .filter(|&&(object, entered_under)| {
-                entered_under == self.controller
-                    && !(another && self.source == Some(object))
-                    && self
-                        .game
-                        .recorded_object_matches_predicate(object, predicate, self.asker)
+            .matching_entries(self.controller, self.source, another, predicate, |object| {
+                self.game
+                    .recorded_object_matches_predicate(object, predicate, self.asker)
             })
-            .count()
     }
 
     fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
@@ -1591,7 +1583,7 @@ impl Game {
         let mut effects = self.state[object].spell_effects_for_modes(&spell.chosen_modes);
         // CR 702.174b: the promised opponent gets the gift before the
         // spell's other effects.
-        if let (true, Some(gift)) = (spell.kicked, self.state[object].gift()) {
+        if let Some(gift) = spell.announced_costs.gift_promised() {
             effects.insert(
                 0,
                 Effect::ForPlayer {
@@ -1602,7 +1594,7 @@ impl Game {
         }
         let frame = EffectFrame {
             source_identity: source,
-            kicked: spell.kicked,
+            announced_costs: spell.announced_costs.without_grants(),
             x: i32::from(spell.x),
             chosen_value: spell
                 .spent
@@ -1952,7 +1944,7 @@ impl Game {
             follows_departure: triggered.follows_departure,
             inherited_from: triggered.inherited_from,
             source_transforms: triggered.source_transforms,
-            kicked: triggered.kicked,
+            announced_costs: triggered.announced_costs.clone(),
             triggering_amount: triggered.triggering_amount,
             triggering_modes: triggered.triggering_modes,
             x: triggered.x,
@@ -5243,7 +5235,7 @@ impl Game {
                 });
                 trigger.remembered = frame.remembered.clone();
                 trigger.departed = departed;
-                trigger.kicked = frame.kicked;
+                trigger.announced_costs = frame.announced_costs.clone();
                 trigger.x = x;
                 trigger.spent = frame.spent.clone();
                 trigger.player = frame.triggering_player;
@@ -6498,6 +6490,7 @@ impl Game {
         let departed = Departed::Spell(CopiableSpell {
             values,
             spell: SpellOnStack {
+                announced_costs: spell.announced_costs.without_grants(),
                 spent: spell.spent.without_mana(),
                 extra_entry_counters: None,
                 ..spell

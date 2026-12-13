@@ -185,7 +185,7 @@ impl Game {
                         "Choose whether to cast without paying the mana cost before previewing payment.",
                     ));
                 };
-                if self.cast_needs_x_announcement(*object, cast) {
+                if self.cast_needs_x_announcement(*object, &cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose X or replicate count before previewing payment.",
@@ -202,8 +202,8 @@ impl Game {
                         "Choose the optional or alternative cost before previewing payment.",
                     ));
                 };
-                let cast = if self.spell_cost_branches(*object, cast).len() > 1 {
-                    let options = self.spell_cost_options(player, *object, cast);
+                let cast = if self.spell_cost_branches(*object, &cast).len() > 1 {
+                    let options = self.spell_cost_options(player, *object, &cast);
                     let [index] = options.as_slice() else {
                         return Ok(PaymentPreview::needs_additional_cost());
                     };
@@ -215,8 +215,8 @@ impl Game {
                     cast
                 };
                 let mut cast = cast;
-                while self.hybrid_options(player, *object, cast).is_some() {
-                    let mode = match self.payable_hybrid_options(player, *object, cast) {
+                while self.hybrid_options(player, *object, &cast).is_some() {
+                    let mode = match self.payable_hybrid_options(player, *object, &cast) {
                         [false, true] => 1,
                         [true, false] => 0,
                         _ => {
@@ -230,24 +230,24 @@ impl Game {
                         .cast_with_hybrid_side(player, *object, cast, mode)
                         .unwrap();
                 }
-                let owed = self.spell_cost_components(player, *object, cast, &[]);
+                let owed = self.spell_cost_components(player, *object, &cast, &[]);
                 if will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
                 helped = any_help(&owed);
-                if self.spell_priced_by_targets(*object, cast) {
+                if self.spell_priced_by_targets(*object, &cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose targets before previewing this target-dependent cost.",
                     ));
                 }
-                self.effective_spell_cost(player, *object, cast, None)
+                self.effective_spell_cost(player, *object, &cast, None)
             }
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
                 Some(PendingChoice::ChooseTargets { targeting, .. }) => {
                     let card = targeting.cast.spell(&self.state[targeting.object]);
                     let owed =
-                        self.spell_cost_components(player, targeting.object, targeting.cast, &[]);
+                        self.spell_cost_components(player, targeting.object, &targeting.cast, &[]);
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
@@ -255,9 +255,14 @@ impl Game {
                     let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
                     let completes = targeting.targets.clause + 1 == requirements.len()
                         && targeting.targets.current_count() + 1
-                            >= requirements[targeting.targets.clause]
-                                .max_for(i32::from(targeting.cast.x), targeting.cast.kicked);
-                    if self.spell_priced_by_targets(targeting.object, targeting.cast) && !completes
+                            >= requirements[targeting.targets.clause].max_for(
+                                i32::from(targeting.cast.x),
+                                targeting
+                                    .cast
+                                    .announced_costs
+                                    .has_optional_additional_cost(),
+                            );
+                    if self.spell_priced_by_targets(targeting.object, &targeting.cast) && !completes
                     {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,
                             "Choose the remaining targets before previewing this target-dependent cost."));
@@ -267,7 +272,7 @@ impl Game {
                     self.effective_spell_cost(
                         player,
                         targeting.object,
-                        targeting.cast,
+                        &targeting.cast,
                         Some(&targets),
                     )
                 }
@@ -529,6 +534,18 @@ impl Game {
 }
 
 #[cfg(test)]
+pub(crate) fn preview(game: &Game, index: usize) -> PaymentPreview {
+    let frame = game.semantic_decision_frame().unwrap();
+    game.payment_preview(
+        PlayerId(frame.actor as usize),
+        frame.revision,
+        &frame.fingerprint,
+        index,
+    )
+    .unwrap()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
@@ -572,12 +589,6 @@ mod tests {
                 matches!(action,
             Action::CastSpell { object, .. } if game.state[*object].name == "Ancestral Recall")
             })
-            .unwrap()
-    }
-
-    fn preview(game: &Game, index: usize) -> PaymentPreview {
-        let frame = game.semantic_decision_frame().unwrap();
-        game.payment_preview(PlayerId(0), frame.revision, &frame.fingerprint, index)
             .unwrap()
     }
 

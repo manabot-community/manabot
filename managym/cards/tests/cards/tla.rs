@@ -1292,7 +1292,7 @@ fn azula_spends_any_mana_on_the_cost_after_reductions_and_kicker() {
     cast_card(&mut s, roil);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(target)));
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     let drawn = hand(&s, 0).len();
     settle(&mut s);
@@ -7289,10 +7289,13 @@ fn energybending_lets_your_lands_tap_for_any_color_this_turn() {
         1,
         "draws a card"
     );
-    assert!(observed(&s, forest)
-        .temp_subtypes
-        .contains(&"Swamp".to_owned()));
-    assert!(observed(&s, theirs).temp_subtypes.is_empty());
+    let row = observed(&s, forest);
+    assert!(row.temp_subtypes.contains(&"Swamp".to_owned()));
+    assert_eq!(row.granted_mana_abilities.len(), 1);
+    assert!(row.remaining_activated_abilities.is_empty());
+    let opponent = observed(&s, theirs);
+    assert!(opponent.temp_subtypes.is_empty());
+    assert!(opponent.granted_mana_abilities.is_empty());
 
     activate(&mut s, forest, 0);
     choose_mode(&mut s, 2);
@@ -7304,6 +7307,7 @@ fn energybending_lets_your_lands_tap_for_any_color_this_turn() {
 
     untap(&mut s, forest);
     s.advance_to_active_step(1, StepKind::Main);
+    assert!(observed(&s, forest).granted_mana_abilities.is_empty());
     assert!(!offers_ability(&mut s, forest, 0), "until end of turn");
 }
 
@@ -15308,7 +15312,7 @@ fn planetarium_kicked_lesson_on_opponents_turn() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     let spell = top_spell(&s);
     assert_eq!(spell.cast_from, Some(ZoneType::Library));
-    assert!(spell.kicked);
+    assert!(spell.announced_costs.has_optional_additional_cost());
 }
 
 /// Paying {1} as Ty Lee attacks triggers a reflexive ability whose target is
@@ -19782,6 +19786,24 @@ fn koh_inherits(s: &mut Scenario, name: &str) -> PermanentId {
 }
 
 #[test]
+fn koh_inherits_the_fixed_mana_ability_of_llanowar_elves() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Llanowar Elves"]);
+    let koh = koh_inherits(&mut s, "Llanowar Elves");
+    assert_eq!(observed(&s, koh).granted_mana_abilities, ["{T}: Add {G}"]);
+    clear_summoning_sickness(&mut s, koh);
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("G"));
+    assert!(offers_tap_for_mana(&mut s, koh));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == koh),
+    );
+    assert!(tapped(&s, koh));
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+}
+
+#[test]
 fn koh_inherited_activation_survives_departure() {
     let mut s = five_color_setup(&["Koh, the Face Stealer", "Spectral Sailor"]);
     let koh = koh_inherits(&mut s, "Spectral Sailor");
@@ -21801,7 +21823,7 @@ fn aang_airbends_firebending_lesson_and_its_owner_can_still_kick_it() {
     cast_card(&mut s, lesson);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(wurm)));
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert_eq!(top_spell(&s).spent.total(), 6);
     settle(&mut s);
     assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
@@ -22134,7 +22156,10 @@ fn oracle_free_cast_windows_waive_only_the_printed_cost_and_fix_mana_x_to_zero()
                 spell.spent.mana().len(),
                 if name == "Burst Lightning" { 4 } else { 0 }
             );
-            assert_eq!(spell.kicked, name == "Burst Lightning");
+            assert_eq!(
+                spell.announced_costs.has_optional_additional_cost(),
+                name == "Burst Lightning"
+            );
             settle(&mut s);
             s.assert_life(1, if name == "Burst Lightning" { 16 } else { 20 });
         }
@@ -22311,7 +22336,7 @@ fn oracle_foretell_combines_with_additional_costs_but_not_cleave() {
     }
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     let spell = top_spell(&s);
-    assert!(spell.kicked);
+    assert!(spell.announced_costs.has_optional_additional_cost());
     assert_eq!(spell.spent.mana().len(), 3, "foretell plus kicker");
 }
 

@@ -2494,7 +2494,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
         game.latest_appearance(spell).unwrap(),
         player,
         Default::default(),
-        Default::default(),
+        &Default::default(),
     )
     .unwrap();
     assert!(!blue(&game));

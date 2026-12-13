@@ -451,13 +451,13 @@ impl Game {
         let cast = CastChoices::default();
         !locked
             && self.state.zones.contains(object, ZoneType::Hand, player)
-            && (self.can_cast_sorceries(player) || self.has_instant_timing(player, object, cast))
+            && (self.can_cast_sorceries(player) || self.has_instant_timing(player, object, &cast))
             && !self.cast_source_prohibited(player, object)
             && self.with_layer_board(|board| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
                     || self
-                        .check_cast_prohibitions(player, object, cast, prohibitions)
+                        .check_cast_prohibitions(player, object, &cast, prohibitions)
                         .is_ok()
             })
             && self.can_pay_mana_cost(player, cost)
@@ -813,7 +813,7 @@ impl Game {
     pub(super) fn cast_play_permission(
         &self,
         object: ObjectId,
-        cast: super::game::CastChoices,
+        cast: &super::game::CastChoices,
     ) -> Option<PlayPermission<'_>> {
         let route = cast.route?;
         if let (Some(origin), PlayRoute::Grant(key)) = (cast.origin, route) {

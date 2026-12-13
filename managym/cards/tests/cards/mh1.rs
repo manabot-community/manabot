@@ -48,7 +48,9 @@ fn force_of_negation_exiles_a_blue_card_and_the_countered_spell() {
     s.pass_priority();
     choose(&mut s, casts(force));
     // The exile alternative is not an optional additional cost.
-    assert!(!crate::support::inspect::top_spell(&s).kicked);
+    assert!(!crate::support::inspect::top_spell(&s)
+        .announced_costs
+        .has_optional_additional_cost());
     // Unpayable mana: the alternative is used without asking.
     assert_eq!(offered_targets(&s), vec![Target::StackSpell(now(&s, bolt))]);
     assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));

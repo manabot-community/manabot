@@ -19,8 +19,8 @@
       "orientation": "gw_allies_vs_ur_lessons",
       "commands": 360,
       "outcome": "terminal",
-      "final_state_hash": "v61:924364acbdc17d32d0188e2c5fed35f6b0bc33a12e690c3dcd5b6875abf0214c",
-      "trace_sha256": "6bddf17dbf076621ec21823def275f5a90d5a755223f9ff978fdc3919196cb2f"
+      "final_state_hash": "v61:dab5b8544d589e26e0a0b5106be7f71eb0a428840d9ba2f41ffaad298e163b75",
+      "trace_sha256": "7467bc85613d7999d51f7d1bfac354b627b05efa2c775880989e5022a19a3f73"
     },
     {
       "case_id": "ur-vs-gw-5eef",

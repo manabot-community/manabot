@@ -491,7 +491,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
     register_rules::<CastAlternative>(out, &CastAlternative::TextSwap(TextSwap::Overload));
-    witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0), Conspire(0));
+    witnesses!(out, CastChoiceStep; Alternative(0), Additional(0), Casualty(0), Conspire(0));
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, SplitLeft, SplitRight, Swapped(TextSwap::Cleave));
     register_rules::<SpellProfile>(out, &SpellProfile::Swapped(TextSwap::Overload));
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
@@ -940,6 +940,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
 
+    register_rules(out, &CastChoices::default());
     register_rules(
         out,
         &CastChoices {
@@ -950,13 +951,32 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             route: Some(PlayRoute::Hand),
             limited_route: true,
             from_prepared: true,
-            flash_surcharge: true,
-            kicked: true,
             alternative: Some(CastAlternative::Cost(1)),
             x: 1,
-            replicate: 1,
-            casualty: 1,
-            conspire: 1,
+            announced_costs: {
+                use crate::state::stack_object::{
+                    AnnouncedCost, AnnouncedCosts, AnnouncedPrintedCost::*,
+                };
+                let mut costs = AnnouncedCosts::NONE;
+                for (slot, kind) in [
+                    Kicker,
+                    Optional,
+                    Bargain,
+                    Gift(crate::state::card::GiftKind::Treasure),
+                    FlashSurcharge,
+                    Replicate,
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    costs.record(AnnouncedCost::Printed {
+                        slot,
+                        kind,
+                        count: 2,
+                    });
+                }
+                costs
+            },
             additional_cost: Some(0),
             priced_modes: 1,
             hybrid: Some(hybrid),

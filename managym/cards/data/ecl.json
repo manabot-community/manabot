@@ -9709,7 +9709,15 @@
           },
           {
             "effect": "If",
-            "condition": {"if": "PermanentEnteredThisTurn", "card_type": "Creature"},
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "PermanentsEnteredThisTurn",
+                "predicate": {"card_type": "Creature"}
+              },
+              "op": "Ge",
+              "right": 1
+            },
             "then": [{"effect": "DrawCards", "count": 1}]
           }
         ]

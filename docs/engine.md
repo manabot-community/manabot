@@ -2011,13 +2011,17 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
       distinct creatures you declared as attackers this turn (CR 508.1a, 508.4),
       including attackers that later left the battlefield or phased out. Omit
       predicate fields for every declared attacker (as on Search Party Captain's
-      cost reduction and Wedding Announcement's end-step `Compare` check).
+      cost reduction, Alesha's Raid `Compare` check `>= 1`, and Wedding
+      Announcement's end-step `Compare` check `>= 2`).
     - `{"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Creature"}}`
       (`EffectValue::PermanentsEnteredThisTurn`, with optional `"another": true`
       to exclude the source appearance) counts matching permanents that entered
-      under your control this turn, including ones that later left. Pair it with
-      `Condition::Compare` (`"op": "Ge"`) for thresholds such as Spider-UK's
-      end-step trigger.
+      under your control this turn, including ones that later left. Predicates
+      use current characteristics or last known information after departure.
+      A land-only `>= 1` check without `"another": true` uses the as-entered
+      land flag and includes the arriving permanent during layer evaluation.
+      For higher thresholds, the flag guarantees a minimum count of one
+      but does not track how many lands later changed type.
 
     Resolution-frame reads
     (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
@@ -2459,9 +2463,9 @@ maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames
 | --- | --- |
 | `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Set `"attachment": "This"` when the source itself is the attachment. |
 | `Compare` over `EffectValue::TurnHistory` | Compare a `TurnHistory` value against a threshold (`"op": "Ge"`) for player totals such as `NoncombatDamageTaken` (omitting `"turn"` for `ThisTurn` and `"aggregate"` for `Sum`). `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
-| `PermanentEnteredThisTurn(predicate)` | Checks whether at least one matching permanent entered under your control this turn. The land-only predicate checks whether it entered as a land; other predicates use its current characteristics or last known information after departure. For a count threshold (such as two or more creatures), use `Condition::Compare` over `EffectValue::PermanentsEnteredThisTurn`. |
+| `Compare` over `EffectValue::PermanentsEnteredThisTurn` | Use `{"if": "Compare", "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}, "op": "Ge", "right": 1}` for a land entering under your control this turn. Set `"another": true` on the value to exclude the source, or raise `"right"` for thresholds such as Spider-UK’s two creatures. |
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
-| `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Write `{"if": "AttackedThisTurn"}` (omitting default predicate fields) for unrestricted raid. For a count threshold (such as two or more attackers), use `Condition::Compare` over `EffectValue::AttackedThisTurn`. |
+| `Compare` over `EffectValue::AttackedThisTurn` | Use `{"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 1}` for unrestricted Raid (“you attacked this turn”). Add predicate fields such as `"subtype": "Spacecraft"` to the value to filter attackers. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
@@ -3337,15 +3341,17 @@ its trigger active — including on stack copies.
   Additive costs that apply on top of either the mana cost or a chosen
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
   `Kicker(PaymentCost)`, `Optional(PaymentCost)` (teamwork, optional
-  waterbend), `Bargain`, `Gift(GiftKind)`, `FlashSurcharge(ManaCost)`, and
-  `Replicate(ManaCost)`. Only optional additional costs (`Kicker`, `Optional`,
-  `Bargain`, `Gift`) set `kicked`; `FlashSurcharge` grants timing without
-  setting `kicked`, and `Replicate` counts replications independently of
-  announced `{X}` (CR 702.56a).
-  `StaticAbility::SpellsHaveCasualty { predicate, power }` grants casualty to
-  your spells (Silverquill, the Disputant): each instance is its own optional
-  sacrifice, never sets `kicked`, and its copy trigger fires only while the
-  granting static still functions (CR 702.153a).
+  waterbend), `Bargain`, `Gift(GiftKind)`, `FlashSurcharge(PaymentCost)`, and
+  `Replicate(ManaCost)`. `AnnouncedCosts` records which printed slots the caster
+  chose and how many times. `PaymentReceipt` records what they spent. For
+  example, a Gift promise costs nothing (CR 702.174b), and paying Bargain
+  alone never promises a Gift. Replicate counts are independent of X
+  (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
+  Kicker, Optional, Bargain and Gift together.
+  `StaticAbility::SpellsHaveCasualty { predicate, power }` grants Casualty
+  to matching spells (Silverquill, the Disputant). Like Conspire, each paid
+  instance triggers only if the same granting object and static ability
+  still match the spell at `SpellCast` (CR 702.153a).
 - **Abilities on your spells (CR 604.1, 113.6).** A
   `StaticAbility::TriggeredGrant` scoped to `SpellsYouControl` gives matching
   spells a "when you cast this spell" ability, one trigger per instance
@@ -4118,9 +4124,10 @@ of Oblivion uses the same trigger to return a creature card of any mana value.
 The trigger remembers kicker if the Cleric dies in response. Exiling and
 returning the Cleric gives it a fresh entry, so it offers no second target.
 
-A copy of a kicked permanent spell enters with the original kicker choice and
-X. A spell copy carries the objects that paid the original cost, so a Fling
-copy uses the original sacrifice. Mana spent belongs to the original spell.
+A spell copy keeps X, printed choices such as kicker, and the objects used
+to pay costs. A Fling copy uses the original sacrifice. A copied permanent
+spell carries those choices onto the battlefield. Copies omit spent mana
+and the grants that triggered Casualty or Conspire.
 A battlefield copy takes its characteristics from the permanent and starts with
 its own entry choices. [Zendikar Rising release notes](https://magic.wizards.com/en/news/feature/zendikar-rising-release-notes-2020-09-10)
 
@@ -4901,7 +4908,11 @@ to Humble Merchant and its subtype to Citizen. Its color stays red, so there
 is no color program. Face-down objects and anonymous tokens have an empty
 printed baseline for these comparisons. `AbilitiesLost` clears printed
 abilities and `HexproofFromLost` clears printed conditional hexproof. Later
-grants appear even when they restore a printed ability.
+grants appear even when they restore a printed ability. When printed abilities
+remain intact (`abilities_lost` is `false`), mana abilities granted by
+continuous or copy effects—such as added basic land types from Energybending,
+Chromatic Lantern's any-color grant, or inherited activated abilities—also emit
+their activation programs on the permanent node.
 
 **History and folding.** Two identical Gray Ogres can fold into one node even
 if only one attacked. If a disclosed roster includes Varragoth, Bloodsky Sire,
@@ -5068,7 +5079,8 @@ the stack, all waiting and stacked triggers that refer to it share a
 `CopiableSpell` snapshot. Stack copies and reflexive triggers that carry
 the same context keep that snapshot. A resolving frame reads it from its
 stack entry. The last referring trigger releases it when it leaves, and
-`SpellLki` retains the original mana payment.
+`SpellLki` keeps the original mana payment and printed cost choices. It
+omits Casualty and Conspire grants.
 
 **Ability identity and use limits (CR 602.5b, 603).** An inherited trigger keeps
 the recipient as its source and carries the donor definition (`inherited_from`),
@@ -5335,11 +5347,10 @@ automatic payment alike; no mana ability is offered for it. People and policies 
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
 
-Scene shows the casting terms when Burst Lightning asks about kicker.
-The pay and decline offers each give the mana cost preview before targets
-are chosen. With five Mountains and no modifiers these are {4}{R} and {R}.
-The announced spell and the spell on the stack both show whether it was
-kicked, so the responding player can distinguish four damage from two.
+Scene prices each offer using the same `CastCostPrompt::answer` transition
+as casting. With five Mountains and no modifiers, Burst Lightning shows
+`{4}{R}` for paying kicker and `{R}` for declining before targets are chosen.
+The stack shows the choice so an opponent can distinguish four damage from two.
 When a temporary free-cast grant covers a spell with kicker (such as World War
 Hulk with Goblin Bushwhacker), Scene first shows the free-cast choice pricing
 `{0}` against the spell's mana cost, then follows with the kicker choice priced
@@ -5347,9 +5358,13 @@ from that selection. Alternative-cost prompts (printed or granted web-slinging,
 sneak, evoke, or conditional alternatives) use `alternative_costs`
 (`AskTerm::AlternativeCosts`), while additional-cost prompts use
 `additional_costs` (`AskTerm::AdditionalCosts`); both preserve the
-`"additional_cost"` wire stage. An answer that forces a follow-up cost shows
-the resulting price. If another choice remains, Scene quotes the current route
-only if payable. A sneaked spell and the permanent it becomes carry `cast_with = Sneak`
+`"additional_cost"` wire stage. On granted Casualty and Conspire prompts — and
+on pending spell payments while those grants are announced — Scene attaches
+`From` provenance edges to each granting permanent (for example, Silverquill,
+the Disputant or Raiding Schemes), matching the `#id` grantor labels and
+forfeiture warnings in text observations. An answer that forces a follow-up
+cost shows the resulting price. If another choice remains, Scene quotes the
+current route only if payable. A sneaked spell and the permanent it becomes carry `cast_with = Sneak`
 with `kicked = 0` across Scene, `Experience`, and text observations, so an
 opponent reading only the observation can still tell
 a sneaked Leonardo, Leader in Blue from a hard-cast one while its enters

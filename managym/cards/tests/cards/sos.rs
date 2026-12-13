@@ -8889,6 +8889,50 @@ fn casualty_victim(s: &mut Scenario, name: &str) {
 }
 
 #[test]
+fn adventure_copy_grants_match_chop_down_until_casting_finishes() {
+    use crate::support::play::{cast_profile, choose, resolve_top};
+    const SCHEMES: &str = "Raiding Schemes";
+
+    for (grantor, sacrifice) in [
+        (SILVERQUILL, Some("Savannah Lions")),
+        (SILVERQUILL, Some(SILVERQUILL)),
+        (SCHEMES, None),
+    ] {
+        let mut s = granted_spell_setup(&[grantor, "Giant Killer", "Craw Wurm", "Savannah Lions"]);
+        s.force_permanent_on_battlefield(0, grantor);
+        s.force_permanent_on_battlefield(0, "Savannah Lions");
+        if grantor == SCHEMES {
+            s.force_permanent_on_battlefield(0, "Savannah Lions");
+        }
+        let first = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let second = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let killer = move_from_library(&mut s, 0, "Giant Killer", ZoneType::Hand);
+        s.set_player_mana_pool(0, "2W");
+        cast_profile(&mut s, killer, SpellProfile::Adventure);
+        pay_cost(&mut s, true);
+        assert!(s.choose_target(Target::Permanent(first)));
+        if let Some(victim) = sacrifice {
+            casualty_victim(&mut s, victim);
+        } else {
+            for _ in 0..2 {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            }
+        }
+
+        let copies = sacrifice != Some(grantor);
+        assert_eq!(triggers_on_stack(&s), usize::from(copies));
+        if copies {
+            assert_granted_trigger_observed(&s, grantor);
+            resolve_top(&mut s);
+            assert!(s.choose_target(Target::Permanent(second)));
+        }
+        settle(&mut s);
+        assert!(s.game().state.permanents[first].is_none());
+        assert_eq!(s.game().state.permanents[second].is_none(), copies);
+    }
+}
+
+#[test]
 fn silverquill_granted_spell_casualty_copies_only_when_paid() {
     use crate::support::play::{cast_owned, resolve_top, settle};
     for pay in [true, false] {
@@ -10181,7 +10225,7 @@ fn grant_flashback_ruling_chooses_x_and_pays_kicker() {
     cast_card(&mut s, burst);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     target_opponent(&mut s);
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.was_kicked());
     settle(&mut s);
     s.assert_life(1, 16);
     assert_eq!(zone_of(&s, burst), Some(ZoneType::Exile));
