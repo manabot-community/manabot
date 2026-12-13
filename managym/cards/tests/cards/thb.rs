@@ -555,6 +555,70 @@ fn underworld_breach_and_flashback_offer_separate_casts() {
     assert_ne!(routes[0], routes[1]);
 }
 
+#[test]
+fn escape_and_an_equal_price_permission_record_different_casts() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{card_of, top_spell, zone_of},
+        play::{choose, pay_rest},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::cast_permission::PlayRoute,
+        state::{card::StaticAbility, permission::PlayKeyword, zone::ZoneType},
+    };
+    use std::sync::Arc;
+
+    let mut s = five_color_setup(&["Underworld Breach", "Gray Ogre", "Forest"]);
+    let breach = s.force_permanent_on_battlefield(0, "Underworld Breach");
+    let source = card_of(&s, breach);
+    let statics = &mut s.game_mut().state[source].statics;
+    let escape = statics
+        .iter()
+        .find_map(StaticAbility::play_permission)
+        .unwrap();
+    let mut unmarked = escape.clone();
+    unmarked.keyword = None;
+    statics.insert(0, StaticAbility::PlayPermission(Arc::new(unmarked)));
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let fuel = [(); 3].map(|_| plant_in_graveyard(&mut s, 0, "Forest"));
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let slots: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object,
+                route: Some(PlayRoute::Static { slot, .. }),
+                ..
+            } if *object == ogre => Some(*slot),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(slots, [0, 1]);
+    for (slot, escaped) in [(0, false), (1, true)] {
+        let mut branch = s.clone();
+        choose(&mut branch, |action| {
+            matches!(action, Action::CastSpell {
+                object,
+                route: Some(PlayRoute::Static { slot: offered, .. }),
+                ..
+            } if *object == ogre && *offered == slot)
+        });
+        pay_rest(&mut branch);
+        assert_eq!(
+            top_spell(&branch).spent.was_cast_with(PlayKeyword::Escape),
+            escaped
+        );
+        for card in fuel {
+            assert_eq!(zone_of(&branch, card), Some(ZoneType::Exile));
+        }
+    }
+}
+
 /// An adventurer card in the graveyard may escape as the creature or as its
 /// Adventure half; each half pays its own mana cost plus the three exiles.
 #[test]

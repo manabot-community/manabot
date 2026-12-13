@@ -2393,8 +2393,10 @@ impl<'game> Projection<'game> {
                             if price.warped {
                                 terms.extend(program(&PlayKeyword::Warp)?);
                             }
-                            if price.harmonize {
-                                terms.extend(program(&PlayKeyword::Harmonize)?);
+                            if let Some(keyword @ (PlayKeyword::Escape | PlayKeyword::Harmonize)) =
+                                price.keyword
+                            {
+                                terms.extend(program(&keyword)?);
                             } else if price.leave_stack == LeaveStack::Exile {
                                 match route {
                                     Some(PlayRoute::SelfCard(_)) => {

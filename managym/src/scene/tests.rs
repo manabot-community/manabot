@@ -758,6 +758,43 @@ fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
 }
 
 #[test]
+fn scene_names_escape_on_the_graveyard_cast_offer() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Underworld Breach",
+        "Gray Ogre",
+        "Forest",
+        "Forest",
+        "Forest",
+    ]);
+    game.scenario_force_battlefield(player, "Underworld Breach", true)
+        .unwrap();
+    let ogre = hand_card(&mut game, player, "Gray Ogre");
+    let ogre = game.move_object(ogre, ZoneType::Graveyard);
+    for _ in 0..3 {
+        let forest = hand_card(&mut game, player, "Forest");
+        game.move_object(forest, ZoneType::Graveyard);
+    }
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("2R"), None);
+    game.scenario_refresh_priority().unwrap();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let actions = &game.action_space().unwrap().actions;
+    let offer = offers(&scene)
+        .find(|offer| {
+            matches!(actions[offer.offered.unwrap()],
+                Action::CastSpell { object, .. } if object == ogre)
+        })
+        .unwrap();
+    let escape = program(&PlayKeyword::Escape).unwrap();
+    assert!(offer
+        .literal
+        .windows(escape.len())
+        .any(|part| part == escape));
+}
+
+#[test]
 fn scene_reads_lone_flashback_offers_and_the_announced_spell() {
     for (name, mana, iroh, role) in [
         (

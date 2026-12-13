@@ -2901,8 +2901,8 @@ the battlefield, exile it instead of putting it anywhere else” replacement
 }
 ```
 
-The engine uses the same replacement for finality counters and stack-exit exile
-(flashback, escape).
+The engine uses the same replacement for finality counters and for flashback
+spells leaving the stack.
 
 [Necrodominance](../managym/cards/data/mh3.json) · [Dryad Militant](../managym/cards/data/prtr.json) · [The Darkness Crystal](../managym/cards/data/fin.json) · [Head of the Hunt](../managym/cards/data/hob.json) · [Cityscape Leveler](../managym/cards/data/bro.json)
 
@@ -5402,11 +5402,12 @@ cards stay in exile and her permission ends.
 
 Scene keeps priority cast offers in native order and points each to the
 physical card. A route with different terms shows its mana price, additional
-costs and what happens when the spell leaves the stack. The announced spell
-and the spell on the stack retain that last term. Iroh can give Inspiration
-from Beyond a second flashback price, while equivalent routes for Revenge of
-the Rats appear as one offer. A payment that exiles a card from hand points to
-each eligible payment card for the chooser.
+costs and what happens when the spell leaves the stack. An Escape offer
+stays distinct from other permissions even when their prices match. The
+announced spell retains its casting keyword and stack-exit instruction.
+Iroh can give Inspiration from Beyond a second flashback price, while
+equivalent routes for Revenge of the Rats appear as one offer. A payment that
+exiles a card from hand points to each eligible payment card for the chooser.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a nonzero `PaymentCost` (mana, waterbend taps against a generic

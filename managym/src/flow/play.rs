@@ -175,9 +175,9 @@ pub(crate) struct CastPrice {
     pub enters_with: Option<CounterKind>,
     pub warped: bool,
     pub cost_increase: Option<ManaCost>,
-    /// Harmonize shares flashback's exit replacement but not its name or its
-    /// creature tap (CR 702.180a), so equal prices stay two routes.
-    pub harmonize: bool,
+    /// Casting keywords can change what happens after paying an equal price
+    /// (CR 702.138b, 702.180a).
+    pub keyword: Option<PlayKeyword>,
     pub flash_cleanup_sacrifice: bool,
 }
 
@@ -571,7 +571,13 @@ impl Game {
             enters_with: permission.and_then(|p| p.terms().enters_with),
             warped: cast.alternative == Some(CastAlternative::Warp),
             cost_increase: permission.and_then(|p| p.terms().cost_increase.clone()),
-            harmonize: permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Harmonize),
+            // Printed flashback and unmarked grants such as Iroh's share
+            // the same stack-exit instruction (CR 702.34a).
+            keyword: permission
+                .and_then(PlayPermission::keyword)
+                .filter(|&keyword| {
+                    keyword != PlayKeyword::Flashback || cast.leave_stack != LeaveStack::Exile
+                }),
             flash_cleanup_sacrifice: self.uses_flash_with_cleanup(player, object, cast),
         }
     }
