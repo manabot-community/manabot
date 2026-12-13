@@ -23,6 +23,9 @@ Read when the change touches engine rules, action offers, payments, observations
   interaction. Print the seed, selected action descriptions, and competing
   offers at the decision under review. Use `env.decision()` and `env.preview`
   to inspect and validate grouped plans.
+  For modal activations, play Tea, Earl Grey, Hot from a Mountain deck. Expect
+  one activation offer, then a mode prompt. Preview the damage mode before
+  submitting it and choosing the opponent. Check the final life and battlefield.
 - To resume a live choice, save `env.snapshot().to_replay_json()` under ignored
   `.runs/` and reopen it with `GameSnapshot.from_replay_json(raw).restore()`.
   Capture fresh offers on the restored env and compare the state digests

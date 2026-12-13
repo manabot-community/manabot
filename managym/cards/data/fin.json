@@ -7464,9 +7464,6 @@
   {
     "key": "fin.phoenix_down",
     "scryfall_id": "62e299b0-9ef6-49d3-aa79-384325fed89e",
-    "notes": [
-      "\"Choose one\" of an activated ability is chosen as it is activated (CR 700.2a), so each mode is its own ability with the shared cost."
-    ],
     "name": "Phoenix Down",
     "mana_cost": "{W}",
     "types": ["Artifact"],
