@@ -7,8 +7,11 @@ import managym
 
 FDN_POOLS = corpus_relpath("FDN")
 TLA_POOLS = corpus_relpath("TLA")
-_CORPORA = {p.lower(): corpus_relpath(p) for p in POPULATIONS}
-LIMITED_POPULATIONS = ("tla-fdn", *_CORPORA)
+_CORPORA = {
+    "tla-fdn": (TLA_POOLS, FDN_POOLS),
+    **{p.lower(): (corpus_relpath(p),) for p in POPULATIONS},
+}
+LIMITED_POPULATIONS = tuple(_CORPORA)
 PROBE_POPULATIONS = (*LIMITED_POPULATIONS, "elemental")
 
 
@@ -21,10 +24,7 @@ def deck_populations(population: str) -> list[tuple[managym.Deck, ...]]:
                 for key in managym.authored_deck_keys(pack)
             )
         ]
-    if population == "tla-fdn":
-        paths = [TLA_POOLS, FDN_POOLS]
-    else:
-        paths = [_CORPORA[population.lower()]]
+    paths = _CORPORA[population.lower()]
     manifest = load_manifest()
     fetch_data(paths, manifest=manifest)
     groups = [

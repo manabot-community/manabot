@@ -452,12 +452,11 @@ manifest-pinned `etude.spec.Input` (pass a preloaded `manifest=` in loops),
 `corpus_path(pop)` resolves under `ETUDE_INPUTS_DIR` when set, and
 `pool_input_name(pop)` gives its staged input filename.
 
-Each `PoolCorpus` is plain source data (`manabot.pools` owns `POPULATIONS`,
-`corpus_relpath(pop)`, `LEGACY_POOL_PATHS`, and digest-verified `read_pools`
-with zero engine, Torch, or Etude imports; the file has no world field, and
-loading never downloads a fresh 17Lands dump or launches training).
-`manabot.recipes.limited_pools` re-exports those symbols alongside the engine
-and Etude builders. Each `Pool` has:
+`manabot.pools` lists the supported sets in `POPULATIONS`. Use
+`corpus_relpath(pop)` for the repository path and `read_pools` to verify the
+digest and read a split. Neither requires the engine, Torch, or Etude.
+Loading a `PoolCorpus` never downloads a fresh 17Lands dump or launches
+training. The corpus has no world field. Each `Pool` has:
 
 | Field | Meaning |
 | --- | --- |

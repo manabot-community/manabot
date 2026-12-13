@@ -1,4 +1,4 @@
-"""TLA defaults for frozen experiments."""
+"""TLA defaults shared by the standing recipe and frozen experiments."""
 
 from pathlib import Path
 
