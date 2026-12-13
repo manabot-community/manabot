@@ -3891,9 +3891,12 @@ impl Game {
     /// returning the root's results.
     /// An optional entry copy is declined: no caller can ask for it.
     pub(crate) fn complete_immediate_batch(&mut self, mut batch: EventBatch) -> Vec<EventResult> {
-        let mut watch = MandatoryLoopWatch::default();
+        let mut watch = None;
         let (results, mut followups) = self.advance_immediate_batch(&mut batch);
-        while let Some(mut next) = self.followup_batch(followups, &mut watch) {
+        while !followups.is_empty() {
+            let Some(mut next) = self.followup_batch(followups, &mut watch) else {
+                break;
+            };
             followups = self.advance_immediate_batch(&mut next).1;
         }
         results
@@ -3905,14 +3908,14 @@ impl Game {
     pub(super) fn followup_batch(
         &mut self,
         followups: Vec<ProposedEvent>,
-        watch: &mut MandatoryLoopWatch,
+        watch: &mut Option<MandatoryLoopWatch>,
     ) -> Option<EventBatch> {
         if !followups
             .iter()
             .any(|event| matches!(event, ProposedEvent::Damage { .. }))
         {
-            *watch = MandatoryLoopWatch::default();
-        } else if watch.repeats(|| {
+            *watch = None;
+        } else if watch.get_or_insert_default().repeats(|| {
             let mut hasher = blake3::Hasher::new();
             hasher.update(&self.state.loop_fingerprint().to_le_bytes());
             hasher.update(&serde_json::to_vec(&followups).expect("followups serialize"));
@@ -3926,7 +3929,7 @@ impl Game {
             });
             return None;
         }
-        (!followups.is_empty()).then(|| self.event_batch(EventBinding::None, followups))
+        Some(self.event_batch(EventBinding::None, followups))
     }
 
     fn advance_immediate_batch(

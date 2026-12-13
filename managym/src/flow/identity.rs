@@ -531,10 +531,9 @@ impl Game {
     }
 
     fn search_controller(&self, player: PlayerId) -> Option<PlayerId> {
+        let suspended = self.state.suspended_decision.as_ref()?;
         let controller = self.library_search_controller(player)?;
-        self.state
-            .suspended_decision
-            .as_ref()?
+        suspended
             .decisions()
             .any(|decision| decision.own_library_searcher() == Some(player))
             .then_some(controller)
@@ -606,6 +605,16 @@ mod tests {
         let players =
             ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 20)].into()));
         Game::new(Vec::from(players), 400_007, false)
+    }
+
+    #[test]
+    fn deciding_outside_resolution_leaves_board_features_cold() {
+        let mut game = game();
+        game.state.invalidate_all();
+        for player in [PlayerId(0), PlayerId(1)] {
+            assert_eq!(game.decision_controller(player), player);
+        }
+        assert!(game.state.board_features.get().is_none());
     }
 
     #[test]
