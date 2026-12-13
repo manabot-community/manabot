@@ -4191,6 +4191,7 @@ mod cache_tests {
                 condition: Box::new(TriggerCondition::Draws {
                     who: Actor::You,
                     nth: None,
+                    player_condition: None,
                 }),
             },
             intervening_if: None,
