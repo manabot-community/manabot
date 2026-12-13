@@ -1383,20 +1383,18 @@ fn nonmana_activation_discount_applies_across_zones() {
     ]);
     let reducer = s.force_permanent_on_battlefield(0, "Training Grounds");
     let source = card_of(&s, reducer);
-    s.game_mut().state[source].statics = vec![
-        CostModification::reduce_with_floor(
-            CostSubject::Activated {
-                source: Default::default(),
-                ability: None,
-                other: false,
-                non_mana: true,
-                any_zone: true,
-            },
-            2,
-            1,
-        )
-        .into(),
-    ];
+    s.game_mut().state[source].statics = vec![CostModification::reduce_with_floor(
+        CostSubject::Activated {
+            source: Default::default(),
+            ability: None,
+            other: false,
+            non_mana: true,
+            any_zone: true,
+        },
+        2,
+        1,
+    )
+    .into()];
 
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let source = card_of(&s, ogre);

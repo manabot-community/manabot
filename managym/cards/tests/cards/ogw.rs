@@ -865,7 +865,11 @@ fn surge_counts_a_spell_on_the_stack_and_survives_copying() {
     assert!(s.choose_target(Target::StackSpell(surged)));
     pay_rest(&mut s);
     resolve_top(&mut s);
-    if s.action_space().actions.iter().any(|a| matches!(a, Action::Decline { .. })) {
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. }))
+    {
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     }
     assert_ne!(top_spell(&s).object, surged);

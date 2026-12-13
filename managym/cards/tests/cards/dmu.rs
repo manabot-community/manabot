@@ -1106,8 +1106,10 @@ fn vodalian_mindsinger_spell_copy_keeps_kicker_and_permanent_copy_does_not() {
     assert_ne!(copy, original);
     assert_eq!(top_spell(&s).announced_costs.kicker_count(), 2);
     resolve_top(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Vodalian Mindsinger")
-        .into_iter().any(|id| counters(&s, id) == 4));
+    assert!(s
+        .battlefield_permanents_named(0, "Vodalian Mindsinger")
+        .into_iter()
+        .any(|id| counters(&s, id) == 4));
     settle(&mut s);
     let singer = permanent_of(&s, singer).unwrap();
     assert_eq!(counters(&s, singer), 4);
