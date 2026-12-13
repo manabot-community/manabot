@@ -330,7 +330,9 @@ def test_split_layout_checks_each_half(layout: str) -> None:
     sf = printing(layout, name="Left // Right", card_faces=[first, second])
     assert check.problems(entry, sf) == []
     second["type_line"] = "Instant"
-    assert check.problems(entry, sf) == ["split_right: type_line is 'Sorcery', Scryfall has 'Instant'"]
+    assert check.problems(entry, sf) == [
+        "split_right: type_line is 'Sorcery', Scryfall has 'Instant'"
+    ]
 
 
 def test_bulk_cli_filters_a_union_by_key_and_set_and_reports_missing_printings(

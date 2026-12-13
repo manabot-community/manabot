@@ -1114,7 +1114,8 @@ mod tests {
                                 PlayKeyword::Mayhem
                                 | PlayKeyword::Harmonize
                                 | PlayKeyword::BeamMeUp
-                                | PlayKeyword::Aftermath,
+                                | PlayKeyword::Aftermath
+                                | PlayKeyword::Escape,
                             ),
                             PlayLimit::Unlimited,
                         ) => 9,

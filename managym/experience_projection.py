@@ -563,11 +563,7 @@ def _serialize_player(
             if player.extra_turns_begun
             else {}
         ),
-        **(
-            {"cast_in_earlier_turn": True}
-            if player.cast_in_earlier_turn
-            else {}
-        ),
+        **({"cast_in_earlier_turn": True} if player.cast_in_earlier_turn else {}),
         **(
             {"additional_combats": player.additional_combats}
             if player.additional_combats

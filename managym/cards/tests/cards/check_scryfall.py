@@ -36,7 +36,9 @@ NON_CARD_LAYOUTS = TOKEN_LAYOUTS | {
 INSETS = ("adventure", "omen", "prepared", "split_left", "split_right", "prototype")
 BACK_FACE_LAYOUTS = {"transform", "modal_dfc"}
 SPLIT_LAYOUTS = {"split", "aftermath"}
-TWO_FACES = BACK_FACE_LAYOUTS | SPLIT_LAYOUTS | {"adventure", "prepare", "double_faced_token"}
+TWO_FACES = (
+    BACK_FACE_LAYOUTS | SPLIT_LAYOUTS | {"adventure", "prepare", "double_faced_token"}
+)
 UNSUPPORTED_LAYOUTS = {"flip", "reversible_card"}
 PIPS = re.compile(r"\{([^{}]+)\}")
 SNAPSHOT = Path("managym/tests/fixtures/scryfall_cards")
@@ -272,7 +274,9 @@ def problems(entry: CatalogEntry, card: dict) -> list[str]:
             if half is None:
                 out.append(f"missing engine {side} {printed['name']!r}")
             else:
-                out.extend(compare_faces(engine_face(half), inset_face(printed), f"{side}: "))
+                out.extend(
+                    compare_faces(engine_face(half), inset_face(printed), f"{side}: ")
+                )
         return out
     inset = None
     if layout == "prototype":

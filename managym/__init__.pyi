@@ -259,7 +259,6 @@ def card_definitions_json() -> str:
     """Every catalog definition as the JSON its catalog tokens serialize."""
 
 def definitions_digest(names: Iterable[str]) -> str: ...
-
 def catalog_token_value(name: str) -> int:
     """The catalog's stable token value for a Rust or printed name."""
 
@@ -1754,6 +1753,7 @@ def encode_observation_batch(
     layout: ObservationLayout,
     action_overflow: str = "error",
 ) -> ObservationBatch: ...
+
 # compatibility: remove in 0.4.0 (retire-v11-flat)
 # Deprecated: v11 flat policy input, removed in 0.4.0.
 def unrepresentable_state(obs: Observation) -> str | None:
