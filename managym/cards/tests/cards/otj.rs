@@ -885,11 +885,10 @@ fn aven_interrupter_taxes_graveyard_but_not_hand() {
 /// contribute to the price of the same flashback offer.
 #[test]
 fn aven_interrupter_taxes_snapcaster_grant() {
-    use crate::support::{
-        game::plant_in_graveyard, inspect::offer_labels, play::resolve_top,
-    };
+    use crate::support::{game::plant_in_graveyard, inspect::offer_labels, play::resolve_top};
 
-    let mut s = five_color_unfunded_setup(&["Lightning Bolt", "Snapcaster Mage", "Aven Interrupter"]);
+    let mut s =
+        five_color_unfunded_setup(&["Lightning Bolt", "Snapcaster Mage", "Aven Interrupter"]);
     s.force_permanent_on_battlefield(1, "Aven Interrupter");
     let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
     s.set_player_mana_pool(0, "1U");
@@ -968,23 +967,54 @@ fn plotted_x_spell_announces_zero() {
 /// aftermath half from exile, or stack an overload cost onto its free cast.
 #[test]
 fn plotted_cards_offer_only_legal_spell_faces() {
-    for (name, initial, expected) in [
+    for (name, initial, expected, chosen, destination) in [
         (
             "Giant Killer",
             SpellProfile::Front,
             &[SpellProfile::Front, SpellProfile::Adventure][..],
+            SpellProfile::Front,
+            ZoneType::Battlefield,
         ),
-        ("Glasspool Mimic", SpellProfile::Front, &[SpellProfile::Front][..]),
-        ("Consign // Oblivion", SpellProfile::SplitLeft, &[SpellProfile::SplitLeft][..]),
-        ("Cyclonic Rift", SpellProfile::Front, &[SpellProfile::Front][..]),
+        (
+            "Giant Killer",
+            SpellProfile::Front,
+            &[SpellProfile::Front, SpellProfile::Adventure][..],
+            SpellProfile::Adventure,
+            ZoneType::Exile,
+        ),
+        (
+            "Glasspool Mimic",
+            SpellProfile::Front,
+            &[SpellProfile::Front][..],
+            SpellProfile::Front,
+            ZoneType::Battlefield,
+        ),
+        (
+            "Consign // Oblivion",
+            SpellProfile::SplitLeft,
+            &[SpellProfile::SplitLeft][..],
+            SpellProfile::SplitLeft,
+            ZoneType::Graveyard,
+        ),
+        (
+            "Cyclonic Rift",
+            SpellProfile::Front,
+            &[SpellProfile::Front][..],
+            SpellProfile::Front,
+            ZoneType::Graveyard,
+        ),
         (
             "Phyrexian Fleshgorger",
             SpellProfile::Prototype,
             &[SpellProfile::Front, SpellProfile::Prototype][..],
+            SpellProfile::Prototype,
+            ZoneType::Battlefield,
         ),
     ] {
         let mut s = five_color_setup(&[name, "Serra Angel", "Aven Interrupter"]);
         let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+        let copy =
+            (name == "Glasspool Mimic").then(|| s.force_permanent_on_battlefield(0, "Serra Angel"));
         let card = in_hand(&mut s, 0, name);
         cast_profile(&mut s, card, initial);
         if s.action_space().kind == ActionSpaceKind::ChooseTarget {
@@ -1002,6 +1032,32 @@ fn plotted_cards_offer_only_legal_spell_faces() {
         assert!(s.action_space().actions.iter().all(|action| {
             !matches!(action, Action::PlayLand { object, .. } if *object == exiled)
         }));
+        cast_profile(&mut s, exiled, chosen);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target(&mut s, &[Target::Permanent(angel)]);
+        }
+        spend_colorless(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), 2);
+        if let Some(copy) = copy {
+            crate::support::play::resolve_top(&mut s);
+            assert!(s.choose_target(Target::Permanent(copy)));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(destination), "{name} {chosen:?}");
+
+        if chosen == SpellProfile::Adventure {
+            assert!(s.game().state.permanents[angel].is_none());
+            assert_ne!(now(&s, card), exiled);
+            s.set_player_mana_pool(0, "2");
+            assert!(!castable(&mut s, card));
+            s.set_player_mana_pool(0, "2W");
+            assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Front]);
+            cast_card(&mut s, card);
+            spend_colorless(&mut s);
+            assert_eq!(top_spell(&s).spent.total(), 3);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+        }
     }
 }
 

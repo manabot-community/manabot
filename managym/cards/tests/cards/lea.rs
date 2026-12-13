@@ -1998,3 +1998,96 @@ fn animate_dead_blink_separates_old_sacrifice_and_new_return_in_both_orders() {
         assert_eq!(s.game().characteristics(host).pt(), (2, 3));
     }
 }
+
+#[test]
+fn animate_dead_returned_creatures_entry_trigger_survives_its_death() {
+    for kill in [false, true] {
+        let mut s = five_color_setup(&["Animate Dead", "Archaeomancer", "Lightning Bolt"]);
+        let wizard = library_card(&s, 0, "Archaeomancer");
+        let recovered = library_card(&s, 0, "Lightning Bolt");
+        let wizard = move_card(&mut s, wizard, ZoneType::Graveyard);
+        let recovered = move_card(&mut s, recovered, ZoneType::Graveyard);
+        let aura = cast(&mut s, "Animate Dead");
+        assert!(s.choose_target(Target::GraveyardCard(wizard)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(recovered)));
+        assert_eq!(zone_of(&s, recovered), Some(ZoneType::Graveyard));
+        let host = permanent_of(&s, wizard).unwrap();
+        if kill {
+            s.pass_priority();
+            let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+            cast_card(&mut s, bolt);
+            assert!(s.choose_target(Target::Permanent(host)));
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, recovered), Some(ZoneType::Hand));
+        assert_eq!(
+            zone_of(&s, wizard),
+            Some(if kill {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+    }
+}
+
+#[test]
+fn animate_dead_falls_off_when_its_host_is_sacrificed() {
+    let mut s = five_color_setup(&["Animate Dead", "Gray Ogre", "Sudden Edict"]);
+    let ogre = library_card(&s, 1, "Gray Ogre");
+    let graveyard = move_card(&mut s, ogre, ZoneType::Graveyard);
+    let aura = cast(&mut s, "Animate Dead");
+    assert!(s.choose_target(Target::GraveyardCard(graveyard)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, ogre).is_some());
+
+    s.pass_priority();
+    let edict = force_new_card_in_hand(&mut s, 1, "Sudden Edict");
+    cast_card(&mut s, edict);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(1))
+        .contains(now(&s, ogre)));
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn animate_dead_returns_modal_double_faced_creature_front_face() {
+    use managym::state::game_object::AttachmentTarget;
+
+    let mut s = five_color_setup(&["Animate Dead", "Glasspool Mimic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mimic = library_card(&s, 0, "Glasspool Mimic");
+    let graveyard = move_card(&mut s, mimic, ZoneType::Graveyard);
+    let aura = cast(&mut s, "Animate Dead");
+    assert!(s.choose_target(Target::GraveyardCard(graveyard)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+
+    let host = permanent_of(&s, mimic).unwrap();
+    assert_eq!(s.game().characteristics(host).pt(), (1, 2));
+    let aura = permanent_of(&s, aura).unwrap();
+    assert_eq!(
+        s.game().state.permanents[aura]
+            .as_ref()
+            .unwrap()
+            .attached_to,
+        Some(AttachmentTarget::Permanent(now(&s, mimic)))
+    );
+}

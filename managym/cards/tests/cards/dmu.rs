@@ -736,6 +736,30 @@ fn jodah_trigger_uses_printed_mana_value_of_a_dashed_spell() {
     assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
 }
 
+#[test]
+fn jodah_finds_a_modal_double_faced_card_by_its_front_mana_value() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_top},
+        inspect::{now, offered_cards, zone_of},
+        play::{cast_card, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Jodah, the Unifier", "Tymna the Weaver", "Bruce Banner"]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let tymna = force_new_card_in_hand(&mut s, 0, "Tymna the Weaver");
+    let banner = pin_top(&mut s, &["Bruce Banner"])[0];
+    cast_card(&mut s, tymna);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    // The front qualifies at one; the six-mana back face does not.
+    assert_eq!(offered_cards(&s), vec![now(&s, banner)]);
+    select_card(&mut s, banner);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, banner), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(0, "Bruce Banner").len(), 1);
+}
+
 /// CR 608.2h, WotC ruling 2022-09-09: Ertai can counter an activated ability,
 /// and its controller still draws the card after the ability has left the stack.
 #[test]

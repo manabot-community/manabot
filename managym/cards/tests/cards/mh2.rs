@@ -1362,6 +1362,46 @@ fn fury_pitch_evoke_reanimation_uses_divided_entry_without_sacrifice() {
 }
 
 #[test]
+fn fury_reanimated_by_animate_dead_can_choose_no_targets() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{offered_targets, permanent_of, zone_of},
+        play::{cast, choose, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    for with_opposing_creature in [false, true] {
+        let mut s = five_color_setup(&["Fury", "Animate Dead", "Hill Giant"]);
+        let giant =
+            with_opposing_creature.then(|| s.force_permanent_on_battlefield(1, "Hill Giant"));
+        let fury = plant_in_graveyard(&mut s, 0, "Fury");
+        let aura = cast(&mut s, "Animate Dead");
+        assert!(s.choose_target(Target::GraveyardCard(fury)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        let fury_target = Target::Permanent(permanent_of(&s, fury).unwrap());
+        let targets = offered_targets(&s);
+        assert!(targets.contains(&fury_target));
+        if let Some(giant) = giant {
+            assert!(targets.contains(&Target::Permanent(giant)));
+        } else {
+            assert_eq!(targets, vec![fury_target]);
+        }
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        settle(&mut s);
+        if let Some(giant) = giant {
+            assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
+        }
+        assert_eq!(zone_of(&s, fury), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, aura), Some(ZoneType::Battlefield));
+    }
+}
+
+#[test]
 fn crucible_strike_it_rich_flashes_back_into_exile_and_creates_treasure() {
     use crate::support::game::{five_color_setup, plant_in_graveyard};
     use crate::support::inspect::zone_of;
