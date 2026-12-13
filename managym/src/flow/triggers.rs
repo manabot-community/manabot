@@ -583,6 +583,7 @@ pub(super) fn turn_step(step: StepKind) -> Option<TurnStep> {
 struct TriggerSourceEntry {
     object: ObjectId,
     kinds: EventKinds,
+    reads_cast_mana_sources: bool,
     location: TriggerLocation,
 }
 
@@ -3591,6 +3592,17 @@ impl Game {
         possible
     }
 
+    /// CR 601.2i and 603.4: a cast trigger can inspect the announced spell's
+    /// payment as soon as it casts, including where its mana was produced.
+    pub(super) fn cast_triggers_read_mana_sources(&self) -> bool {
+        let casts = EventKinds::of(EventKind::SpellCast);
+        self.may_watch(casts)
+            && self
+                .trigger_index()
+                .sources(casts)
+                .any(|entry| entry.reads_cast_mana_sources)
+    }
+
     /// Trigger candidates at the current source and characteristic revisions.
     /// Layered grants/conditions can change the event kinds without a zone move.
     pub(super) fn trigger_index(&self) -> Arc<TriggerIndex> {
@@ -3696,16 +3708,24 @@ impl Game {
         location: TriggerLocation,
         abilities: impl Iterator<Item = &'a Ability>,
     ) -> Option<TriggerSourceEntry> {
+        let mut reads_cast_mana_sources = false;
+        let casts = EventKinds::of(EventKind::SpellCast);
         let kinds = abilities.fold(EventKinds::NONE, |kinds, ability| {
             let Ability::Triggered { condition, .. } = ability;
             if !self.trigger_condition_functions(object, condition) {
                 return kinds;
             }
-            kinds | indexed_condition_kinds(condition)
+            let watched = indexed_condition_kinds(condition);
+            reads_cast_mana_sources |= watched.intersects(casts)
+                && ability
+                    .trigger_rule()
+                    .reads(ContextRead::TriggeringSpellManaSources);
+            kinds | watched
         });
         (kinds != EventKinds::NONE).then_some(TriggerSourceEntry {
             object,
             kinds,
+            reads_cast_mana_sources,
             location,
         })
     }

@@ -704,6 +704,11 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
                 if key == "restriction" {
                     return false;
                 }
+                // Exile as a payment operation names the destination.
+                // Recurse through its selector like any other cost field.
+                if key == "Exile" && value.get("what").is_some() {
+                    return mentions_zone(value);
+                }
                 if let ("Move", Value::Object(movement)) = (key.as_str(), value) {
                     // A destination is a write. Selectors may still read zones.
                     return movement
@@ -730,6 +735,13 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
             }
         }
     }
+
+    assert!(!mentions_zone(&serde_json::json!({
+        "Exile": {"what": {"Chosen": {"clause": {"zones": ["Battlefield"]}}}}
+    })));
+    assert!(mentions_zone(&serde_json::json!({
+        "Exile": {"what": {"Each": {"clause": {"zones": ["Exile"]}}}}
+    })));
 
     let mut missed = Vec::new();
     for row in crate::cards::content_pack::default_content_pack().definitions() {

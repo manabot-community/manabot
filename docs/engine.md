@@ -3658,11 +3658,12 @@ carries the protection, including when the mana pays an additional cost.
 
 ### Mana producers in payment receipts
 
-When a spell checks where its mana came from, its manual payment offers
-distinguish pooled units from different producers, even for the same color and
-spending class (CR 601.2h). Devour Intellect checks the paid units for a
-Treasure producer. The receipt retains the original object so a sacrificed
-Treasure still qualifies through its last known information (CR 608.2h).
+When a spell or a live cast trigger checks where the spell's mana came from,
+manual payment distinguishes pooled units from different producers, even for
+the same color and spending class (CR 601.2h, 603.4). Devour Intellect and
+Smaug, Wicked Worm check the cast receipt for a Treasure producer. The receipt
+retains the original object so a sacrificed Treasure still qualifies through
+its last known information (CR 608.2h).
 
 ### Paying life to add mana
 

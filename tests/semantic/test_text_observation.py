@@ -4293,12 +4293,24 @@ def test_food_chain_exile_payment_reaches_text_and_scene() -> None:
     assert any("Add {R}{R}{R}{R}" in action.description for action in decision.actions)
 
 
-def test_devour_intellect_mana_sources_reach_text_scene_and_play_prompt() -> None:
+@pytest.mark.parametrize(
+    ("spell", "smaug", "treasure_first"),
+    [
+        ("Devour Intellect", False, True),
+        ("Duress", True, True),
+        ("Duress", True, False),
+    ],
+)
+def test_cast_mana_sources_reach_text_scene_and_play_prompt(
+    spell: str, smaug: bool, treasure_first: bool
+) -> None:
     from managym.academy.trace import academy_actions
     from tests.fixtures.scene_nodes import offer_edges, printing
 
-    hand = ("Deadly Dispute", "Devour Intellect")
+    hand = ("Deadly Dispute", spell)
     battlefield = ("Swamp", "Swamp", "Swamp", "Gray Ogre")
+    if smaug:
+        battlefield += ("Smaug, Wicked Worm",)
     opposing_hand = ("Hill Giant", "Gray Ogre", "Forest")
     deck = {name: 20 for name in set(hand + battlefield + opposing_hand)}
     env = managym.Env(seed=23, skip_trivial=False)
@@ -4311,23 +4323,35 @@ def test_devour_intellect_mana_sources_reach_text_scene_and_play_prompt() -> Non
         ),
     )
     opponent = 1 - caster
-    for seat, cards in ((caster, hand), (opponent, opposing_hand)):
-        env.scenario_clear_hand(seat)
-        for name in cards:
-            env.scenario_force_card_in_hand(seat, name)
-    for name in battlefield:
-        env.scenario_force_battlefield(caster, name)
-    env.scenario_refresh()
+    edit = managym.GameStateEdit
+    env.edit_game_state(
+        [
+            edit.clear_hand(caster),
+            edit.clear_hand(opponent),
+            *(
+                edit.move_card(seat, name, to="hand", zone="library")
+                for seat, cards in ((caster, hand), (opponent, opposing_hand))
+                for name in cards
+            ),
+            *(
+                edit.move_to_battlefield(caster, name, "library")
+                for name in battlefield
+            ),
+        ]
+    )
 
     _choose(env, "(Deadly Dispute)")
     _choose(env, "Sacrifice Gray Ogre")
     _choose(env, "Pay the offered cost")
     for _ in range(2):
         _choose(env, "Pass priority")
+    if not treasure_first:
+        _choose(env, "Tap for mana")
     _choose(env, "Treasure Token")
     _choose(env, "Add {B}")
-    _choose(env, "Tap for mana")
-    _choose(env, "(Devour Intellect)")
+    if treasure_first:
+        _choose(env, "Tap for mana")
+    _choose(env, f"({spell})")
     _choose(env, "Target")
 
     descriptions = [action.description for action in capture_text_decision(env).actions]
@@ -4352,11 +4376,32 @@ def test_devour_intellect_mana_sources_reach_text_scene_and_play_prompt() -> Non
         assert "Swamp" in sources
         assert any("Treasure" in source for source in sources)
 
+    replay = env.snapshot().to_replay_json()
     for source in ("Swamp", "Treasure"):
         branch = env.clone_env()
-        _choose(branch, f"from {source}")
+        decision = capture_text_decision(branch)
+        (offer,) = [
+            action
+            for action in decision.actions
+            if f"from {source}" in action.description
+        ]
+        restored = managym.GameSnapshot.from_replay_json(replay).restore()
+        command = resolve_action(decision, offer.reference)
+        submit_response(branch, decision, offer.reference)
+        restored.execute_semantic_command_json(command.to_json())
+        assert restored.state_digest() == branch.state_digest()
+
+        observation = branch.observation_for_player(caster)
+        assert sum(observation.agent.mana) == 1
+        if smaug:
+            assert len(observation.stack_objects) == (2 if source == "Treasure" else 1)
         for _ in range(2):
             _choose(branch, "Pass priority")
+        if smaug:
+            assert branch.observation_for_player(caster).agent.life == (
+                19 if source == "Treasure" else 20
+            )
+            continue
         assert branch.current_agent_index() == (
             caster if source == "Treasure" else opponent
         )

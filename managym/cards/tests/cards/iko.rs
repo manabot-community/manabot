@@ -1467,6 +1467,41 @@ fn jegantha_produces_five_nongeneric_mana() {
 }
 
 #[test]
+fn jegantha_funds_colored_pips_while_lands_pay_generic() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{cast_card, castable, pay_rest, tap_for_mana},
+    };
+
+    for (spell, lands, payable) in [
+        (
+            "Concerted Effort",
+            &["Plains", "Wastes", "Wastes"][..],
+            true,
+        ),
+        ("Gray Ogre", &["Mountain", "Mountain"][..], true),
+        ("Concerted Effort", &["Plains"][..], false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Jegantha, the Wellspring", spell, "Wastes"]);
+        let jegantha = s.force_permanent_on_battlefield(0, "Jegantha, the Wellspring");
+        clear_summoning_sickness(&mut s, jegantha);
+        for land in lands {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, jegantha);
+        let card = move_to_hand(&mut s, spell);
+        assert_eq!(castable(&mut s, card), payable, "{spell} with {lands:?}");
+        if payable {
+            cast_card(&mut s, card);
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+        }
+    }
+}
+
+#[test]
 fn kaheera_accepts_changeling_and_buffs_other_matching_creatures() {
     let name = "Kaheera, the Orphanguard";
     assert!(can_reveal_companion(name, "Chameleon Colossus"));
@@ -1510,7 +1545,7 @@ fn obosh_doubles_odd_sources_only() {
     assert!(can_reveal_companion(name, "Lightning Bolt"));
     assert!(!can_reveal_companion(name, "Lightning Strike"));
 
-    let mut s = five_color_setup(&[name, "Lightning Bolt", "Lightning Strike"]);
+    let mut s = five_color_setup(&[name, "Lightning Bolt", "Lightning Strike", "Ancient Tomb"]);
     s.force_permanent_on_battlefield(0, name);
     let bolt = cast(&mut s, "Lightning Bolt");
     target_opponent(&mut s);
@@ -1523,6 +1558,11 @@ fn obosh_doubles_odd_sources_only() {
     target_opponent(&mut s);
     settle(&mut s);
     assert_eq!(s.life(1), 11);
+
+    let tomb = s.force_permanent_on_battlefield(0, "Ancient Tomb");
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, tomb);
+    assert_eq!(s.life(0), 18, "Ancient Tomb has mana value zero");
 }
 
 #[test]

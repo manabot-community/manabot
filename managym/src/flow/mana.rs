@@ -5725,11 +5725,7 @@ impl Game {
                     .cloned());
             }
             None => match self.paying() {
-                Some((_, _, CostComponent::Mana { help, .. }))
-                    if help.keyworded() || self.life_to_mana_permission(player).is_some() =>
-                {
-                    help.keyworded()
-                }
+                Some((_, _, CostComponent::Mana { help, .. })) => help.keyworded(),
                 _ => return Ok(None),
             },
             _ => return Ok(None),
@@ -8892,7 +8888,7 @@ impl Game {
                     ContextRead::SpellManaSources
                         .in_effects(face.spell_effects.in_modes(&spell.chosen_modes))
                 },
-            )
+            ) || self.cast_triggers_read_mana_sources()
         })
     }
 

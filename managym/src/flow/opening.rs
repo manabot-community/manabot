@@ -554,6 +554,57 @@ mod tests {
     }
 
     #[test]
+    fn companion_admission_checks_exact_symbols_and_intrinsic_land_abilities() {
+        use crate::state::{
+            card::{CardType, CardTypes},
+            mana::ManaCost,
+        };
+
+        for (companion, cost, land_type, expected) in [
+            ("Jegantha, the Wellspring", Some("{R/W}{R}"), None, true),
+            ("Jegantha, the Wellspring", Some("{R/W}{G/W}"), None, true),
+            ("Jegantha, the Wellspring", Some("{X}{R}"), None, true),
+            ("Jegantha, the Wellspring", Some("{2}"), None, true),
+            ("Jegantha, the Wellspring", Some("{R/W}{R/W}"), None, false),
+            ("Jegantha, the Wellspring", Some("{X}{X}{R}"), None, false),
+            ("Jegantha, the Wellspring", Some("{C}{C}"), None, false),
+            ("Zirda, the Dawnwaker", None, Some("Plains"), true),
+            ("Zirda, the Dawnwaker", None, None, false),
+        ] {
+            let setup = GameSetup::from(vec![
+                PlayerConfig::new(
+                    "first",
+                    [("Forest".into(), 12), ("Gray Ogre".into(), 1)].into(),
+                )
+                .with_sideboard([(companion.into(), 1)].into()),
+                PlayerConfig::new("second", [("Mountain".into(), 12)].into()),
+            ]);
+            let mut game = Game::undealt(&setup, 7, false);
+            let player = PlayerId(0);
+            let probe = game.state.players[0]
+                .deck
+                .iter()
+                .map(|&card| game.state.object_of(card))
+                .find(|&object| game.state[object].name == "Gray Ogre")
+                .unwrap();
+            let (id, original) = game.state[probe].retained_definition();
+            let mut printing = original.as_ref().clone();
+            printing.mana_cost = cost.map(ManaCost::parse);
+            if cost.is_none() {
+                printing.types = CardTypes::new([CardType::Land]);
+                printing.subtypes = land_type.into_iter().map(str::to_owned).collect();
+            }
+            game.assign_sampled_printing(probe, id, Arc::new(printing));
+
+            assert_eq!(
+                game.companion_candidates(player).next().is_some(),
+                expected,
+                "{companion} with {cost:?} {land_type:?}",
+            );
+        }
+    }
+
+    #[test]
     fn companion_reveal_precedes_hands_and_paid_action_keeps_priority() {
         let config = |name| {
             PlayerConfig::new(name, [("Forest".into(), 12)].into())
