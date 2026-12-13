@@ -1061,6 +1061,10 @@ pub(crate) fn capture(
                 .push(reference(game, *object, viewer, false));
             true
         }
+        Action::TakeCompanion { object, .. } => {
+            choice.references.push(reference(game, *object, viewer, false));
+            true
+        }
         Action::Foretell { .. } => {
             choice
                 .references
@@ -1076,6 +1080,7 @@ pub(crate) fn capture(
         choice.kind = Some(match action {
             Action::PassPriority { .. } => "PassPriority".into(),
             Action::TurnFaceUp { .. } => "TurnFaceUp".into(),
+            Action::TakeCompanion { .. } => "TakeCompanion".into(),
             Action::Foretell { .. } => "Foretell".into(),
             _ => format!("{:?}", action.action_type()),
         });

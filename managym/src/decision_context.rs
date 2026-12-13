@@ -291,6 +291,7 @@ impl Game {
                     | Action::ActivateAbility { .. }
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
+                    | Action::TakeCompanion { .. }
                     | Action::Foretell { .. }
                     | Action::Suspend { .. } => "source",
                     Action::DeclareAttacker {

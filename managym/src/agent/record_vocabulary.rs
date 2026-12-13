@@ -450,6 +450,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Parity,
         Riot,
         AnchorWord(vec!["Abzan".into()]),
+        CardType,
     );
     witnesses!(out, CardType;
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,

@@ -776,6 +776,9 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
+            FrameCompletion::TakeCompanion(card) => {
+                self.object_id("take companion", self.visible.game.state.object_of(*card))
+            }
             FrameCompletion::Continue | FrameCompletion::PlayLand { .. } => {
                 self.field("return", &"turn action")
             }

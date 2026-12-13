@@ -822,6 +822,8 @@ pub struct LegacyPlayerView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sideboard: Vec<SideboardCardView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<crate::agent::observation::CompanionView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_hidden_count: Option<u32>,
     /// Unspent red mana stays until end of turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

@@ -1096,6 +1096,26 @@ fn is_zero_phyrexian(pips: &[u8; 5]) -> bool {
 }
 
 impl ManaCost {
+    /// CR 107.4: a printed generic amount is one symbol, irrespective of value.
+    pub(crate) fn has_repeated_symbols(&self) -> bool {
+        self.cost[..6]
+            .iter()
+            .chain(&self.phyrexian)
+            .any(|&count| count > 1)
+            || self.x > 1
+            || self.hybrid.iter().enumerate().any(|(index, &[a, b])| {
+                self.hybrid[..index]
+                    .iter()
+                    .any(|&pair| pair == [a, b] || pair == [b, a])
+            })
+            || self.monocolored_hybrid.as_deref().is_some_and(|symbols| {
+                symbols
+                    .iter()
+                    .enumerate()
+                    .any(|(index, symbol)| symbols[..index].contains(symbol))
+            })
+    }
+
     /// Mana value on the stack, counting each printed {X} at its announced value.
     pub fn mana_value_at(&self, x: u8) -> u8 {
         self.mana_value.saturating_add(self.x.saturating_mul(x))

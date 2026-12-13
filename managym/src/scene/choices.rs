@@ -1290,7 +1290,7 @@ impl<'game> Projection<'game> {
                     self.remaining = Some(opening.remaining_to_bottom() as i32);
                     Some(AskTerm::Bottom)
                 }
-                OpeningStage::Enter => None,
+                OpeningStage::Enter | OpeningStage::Companion => None,
                 OpeningStage::Exile => Some(AskTerm::ExileFromHand),
             };
             return self.offers(actions, |view, action| {
@@ -1306,7 +1306,8 @@ impl<'game> Projection<'game> {
                     OpeningChoice::Enter(card) => {
                         (Some(TextTerm::Battlefield.word()), Some(view.card(card)?))
                     }
-                    OpeningChoice::Reveal(card) => {
+                    OpeningChoice::Companion(None) => (Some(TextTerm::Decline.word()), None),
+                    OpeningChoice::Companion(Some(card)) | OpeningChoice::Reveal(card) => {
                         (Some(TextTerm::Revealed.word()), Some(view.card(card)?))
                     }
                     OpeningChoice::Exile(card) => (None, Some(view.card(card)?)),
@@ -2322,6 +2323,13 @@ impl<'game> Projection<'game> {
                             Some(view.card(*object)?),
                         ))
                     }
+                    Action::TakeCompanion { object, .. } => Ok((
+                        literal(
+                            Some(TextTerm::Companion.word()),
+                            pips(&ManaCost::parse("3"))?,
+                        ),
+                        Some(view.card(*object)?),
+                    )),
                     Action::Foretell { object, .. } => Ok((
                         literal(
                             Some(TextTerm::Foretell.word()),

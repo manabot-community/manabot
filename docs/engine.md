@@ -3140,6 +3140,18 @@ Academy (for example, `"You: protection from everything"` or
 collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
+### Companion
+
+Companion (CR 103.2b, 702.139) checks the starting deck before cards are
+shuffled or drawn. Eligible players may each reveal one outside-game card in
+turn order. The reveal discloses that copy while the player's other sideboard
+cards follow the match's ordinary visibility rules.
+
+The active player can pay `{3}` at sorcery timing to put their revealed
+companion into their hand (CR 116.2g). The action uses the mana spender and
+leaves priority with that player. Its cost is separate from any subsequent
+cast of the card.
+
 ### Play permissions
 
 A static ability selects cards by scope. A resolving effect grants permission
@@ -3148,7 +3160,9 @@ faces qualify and how they can be played. [Permission types](../managym/state/sr
 
 Cemetery Illuminator lets its controller cast one spell each turn from the
 top of their library if it shares a card type with a card exiled with the
-Illuminator (CR 607.2a).
+Illuminator (CR 607.2a). For a permission to cast a spell of limited mana
+value, `PlayTerms.max_mana_value` also caps the announcement of X (CR 202.3e,
+601.2b).
 
 ```json
 {

@@ -775,7 +775,15 @@ class PooledManaView(ProtocolModel):
     )
 
 
+class CompanionView(ProtocolModel):
+    definition_id: UInt32
+    available: bool
+
+
 class LegacyPlayerView(ProtocolModel):
+    companion: CompanionView | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     pooled_mana_classes: list[PooledManaView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

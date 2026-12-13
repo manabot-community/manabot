@@ -4974,6 +4974,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::HasChosenBasicLandType
         | StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
+        | StaticAbility::Companion(_)
         | StaticAbility::OpeningHandReveal { .. }
         | StaticAbility::AnyNumberInDeck
         | StaticAbility::HexproofFrom(_)

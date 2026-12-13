@@ -62,9 +62,20 @@ pub struct TurnData {
     pub last_turn_player_id: Option<i32>,
 }
 
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+pub struct CompanionView {
+    pub definition_id: u32,
+    pub available: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlayerData {
+    /// CR 103.2b: the revealed definition and whether it is still outside the game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<CompanionView>,
     pub player_index: i32,
     pub id: i32,
     pub is_agent: bool,
@@ -1796,6 +1807,12 @@ impl Observation {
             }
         }
         PlayerData {
+            companion: p.companion.map(|companion| CompanionView {
+                definition_id: companion.definition.0,
+                available: game
+                    .state
+                    .is_outside_game(game.state.object_of(companion.card)),
+            }),
             main_counts: public_counts(&p.deck),
             unseen_counts: None,
             sideboard_counts: public_counts(&p.sideboard),
@@ -3195,6 +3212,7 @@ impl Observation {
             Action::PlayLand { object, .. }
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
+            | Action::TakeCompanion { object, .. }
             | Action::Foretell { object, .. }
             | Action::Suspend { object, .. }
             | Action::ScryCard { object, .. }

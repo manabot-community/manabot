@@ -415,7 +415,8 @@ impl<'a> ReferenceCensus<'a> {
             let Player {
                 id: _,
                 index: _,
-                deck: _,          // immutable roster
+                deck: _, // immutable roster
+                companion: _,
                 sideboard: _,     // immutable roster
                 known_hand: _,    // definition counts only
                 known_library: _, // definition counts by rank only
@@ -1649,6 +1650,9 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::PlayLand { .. }
             | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
+            FrameCompletion::TakeCompanion(card) => {
+                self.mark_object(self.game.state.object_of(*card))
+            }
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
             FrameCompletion::CostStep { payment, delve } => {
                 self.walk_payment(payment);

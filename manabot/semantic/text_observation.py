@@ -105,6 +105,7 @@ _VERBS = (
 _STAGES = frozenset(
     (
         "opening_hand",
+        "opening_companion",
         "opening_bottom",
         "opening_entry",
         "opening_exile",
@@ -966,6 +967,7 @@ class _Renderer:
                     "bottoming",
                     "taking opening actions",
                     "exiling a card for an opening action",
+                    "choosing a companion",
                 ),
                 relation.decision,
             )
@@ -1151,6 +1153,10 @@ class _Renderer:
                 + f". Until-end-of-combat mana total: {player.combat_mana}.",
                 f"Lessons in graveyard: {player.graveyard_lessons}.",
             ]
+            if player.companion is not None:
+                definition, available = player.companion
+                status = "outside the game" if available else "entered the game"
+                lines.append(f"Companion: {self.definition(definition)} ({status}).")
             for restricted in player.restricted_mana:
                 lines.append(
                     f"Restricted mana for {_spending(restricted)}: "

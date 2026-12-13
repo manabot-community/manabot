@@ -53,6 +53,7 @@ impl<'a> Prompt<'a> {
             return match *opening {
                 OpeningStep::KeepOrMulligan { mulligans } => Self::OpeningKeep { mulligans },
                 OpeningStep::Bottom { remaining } => Self::OpeningBottom { remaining },
+                OpeningStep::Companion => Self::SelectCard,
                 OpeningStep::Entry => Self::OpeningEntry,
                 OpeningStep::Exile => Self::OpeningExile,
             };

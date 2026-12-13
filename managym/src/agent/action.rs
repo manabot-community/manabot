@@ -82,6 +82,12 @@ pub enum Action {
         #[serde(rename = "card", serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
     },
+    /// CR 116.2g: pay {3} to put the revealed outside-game companion into hand.
+    TakeCompanion {
+        player: PlayerId,
+        #[serde(rename = "card", serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+    },
     /// The foretell special action (CR 702.143a): pay {2} and exile this
     /// card from hand face down. Same action type as `ActivateCardAbility`
     /// (a card ability functioning from hand); its focus is the card.
@@ -181,6 +187,7 @@ impl Action {
             | Action::ActivateAbility { player, .. }
             | Action::ActivateCardAbility { player, .. }
             | Action::TurnFaceUp { player, .. }
+            | Action::TakeCompanion { player, .. }
             | Action::Foretell { player, .. }
             | Action::Suspend { player, .. }
             | Action::PassPriority { player, .. }
@@ -216,6 +223,7 @@ impl Action {
             | Action::ActivateCardAbility { .. }
             | Action::Suspend { .. }
             | Action::TurnFaceUp { .. }
+            | Action::TakeCompanion { .. }
             | Action::Foretell { .. } => ActionType::PriorityActivateAbility,
             Action::PassPriority { .. } => ActionType::PriorityPassPriority,
             Action::DeclareAttacker { .. } => ActionType::DeclareAttacker,

@@ -267,6 +267,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         index: _,
         deck: _,
         sideboard: _,
+        companion: _,
         known_hand: _,
         known_library: _,
         name: _,
@@ -281,6 +282,10 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
     vec![
         ("id", Seen::Identity),
         ("index", Seen::Identity),
+        (
+            "companion",
+            Seen::Via("revealed definition and availability in Scene and PlayerData"),
+        ),
         (
             "deck",
             Seen::Via("decklists tensor (main and unseen counts)"),
@@ -2317,6 +2322,13 @@ const fn witnessed(
 /// No wildcard: a new `StaticAbility` must be named here.
 fn static_seen(ability: &StaticAbility) -> Witnessed {
     match ability {
+        StaticAbility::Companion(_) => witnessed(
+            "StaticAbility::Companion",
+            Seen::Actions("a starting deck that meets the condition can reveal its companion before the opening hand"),
+            "Jegantha, the Wellspring",
+            "iko",
+            "jegantha_requires_distinct_printed_symbols",
+        ),
         StaticAbility::HasChosenCreatureType => witnessed("StaticAbility::HasChosenCreatureType", Seen::Via("effective subtype and entry choice fact"), "Adaptive Automaton", "m12", "entry_choice_adaptive_automaton"),
         StaticAbility::HasChosenBasicLandType => witnessed("StaticAbility::HasChosenBasicLandType", Seen::Via("effective subtype and entry choice fact"), "Multiversal Passage", "spm", "multiversal_passage_is_the_chosen_type_and_asks_before_the_life_payment"),
         StaticAbility::OpeningHandReveal { .. } => witnessed(
@@ -2405,7 +2417,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
         StaticAbility::AbilitiesCantTarget(_) => witnessed("StaticAbility::AbilitiesCantTarget", Seen::Via("its learning tokens and the legal actions"), "Species 8472", "trk", "species_8472_cannot_be_targeted_by_opponents_artifact_abilities"),
-        StaticAbility::Landwalk(_) => witnessed("StaticAbility::Landwalk", Seen::Via("its learning tokens and the legal blocks"), "Lord of Atlantis", "lea", "lord_of_atlantis_gives_other_merfolk_islandwalk_against_an_island_controller"),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
         StaticAbility::PlayerHas { .. } => witnessed("StaticAbility::PlayerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
         StaticAbility::SpellsCantBeCountered(_) => witnessed("StaticAbility::SpellsCantBeCountered", Seen::Via("its learning tokens and the legal actions"), "Sphinx of the Final Word", "ogw", "sphinx_keeps_its_controllers_instant_on_the_stack"),
@@ -2750,6 +2761,7 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
 fn static_witnesses() -> Vec<StaticAbility> {
     let creature = CardPredicate::creature;
     vec![
+        StaticAbility::Companion(managym::state::card::CompanionCondition::NoRepeatedManaSymbols),
         StaticAbility::HasChosenCreatureType,
         StaticAbility::HasChosenBasicLandType,
         StaticAbility::BeginOnBattlefield,
@@ -4634,6 +4646,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         last_turn_player_id => [column(PlayerTurnState, turn_state::WAS_ACTIVE_LAST_TURN)],
     }));
     fields.extend(encoding!(PlayerData {
+        companion => [Excluded("v11 columns are frozen; Scene carries the revealed companion")],
         player_index => [column(Player, player::SEAT)],
         id => [Identity],
         is_agent => [Side],

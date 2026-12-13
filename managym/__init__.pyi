@@ -1158,6 +1158,7 @@ class Keywords:
     shroud: bool
 
 class Player:
+    companion: tuple[int, bool] | None
     player_index: int
     id: int
     is_active: bool

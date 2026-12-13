@@ -3,6 +3,7 @@ use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     decision_view::{OpeningSeat, OpeningStatus, OpeningStep},
     flow::{
+        card_capture::CaptureMode,
         game::{Game, GameProcedure},
         proposed_event::ZoneEntry,
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
@@ -12,6 +13,7 @@ use crate::{
         card::StaticAbility,
         game_object::{AbilitySource, ObjectId, PlayerId},
         permanent::CounterKind,
+        player::Companion,
         zone::ZoneType,
     },
 };
@@ -24,6 +26,8 @@ pub(crate) enum Stage {
     Enter,
     /// Paying the "exile a card from your hand" of the card just begun with.
     Exile,
+    /// CR 103.2b: choose a companion before shuffling or dealing.
+    Companion,
 }
 
 /// Meaning of one published opening action in its current stage.
@@ -35,6 +39,7 @@ pub(crate) enum OpeningChoice {
     Reveal(ObjectId),
     Exile(ObjectId),
     Finish,
+    Companion(Option<ObjectId>),
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
@@ -44,6 +49,10 @@ pub struct OpeningHands {
     seat: u8,
     pub(crate) stage: Stage,
     bottomed: u8,
+    #[serde(skip)]
+    capture: Option<CaptureMode>,
+    #[serde(skip)]
+    statistics: bool,
     /// CR 103.6: each opening-hand card may supply its action once.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -70,6 +79,7 @@ impl OpeningHands {
         OpeningSeat {
             mulligans: usize::from(self.mulligans[seat]),
             status: match (self.stage, acting, self.kept[seat]) {
+                (Stage::Companion, true, _) => OpeningStatus::ChoosingCompanion,
                 (Stage::Enter, true, _) => OpeningStatus::Entering,
                 (Stage::Exile, true, _) => OpeningStatus::Exiling,
                 (_, _, true) => OpeningStatus::Kept,
@@ -86,6 +96,7 @@ impl OpeningHands {
     pub(crate) fn step(&self, seat: usize) -> Option<OpeningStep> {
         let seat = self.seat(seat);
         match seat.status {
+            OpeningStatus::ChoosingCompanion => Some(OpeningStep::Companion),
             OpeningStatus::Entering => Some(OpeningStep::Entry),
             OpeningStatus::Exiling => Some(OpeningStep::Exile),
             OpeningStatus::Bottoming => Some(OpeningStep::Bottom {
@@ -100,6 +111,7 @@ impl OpeningHands {
 
     pub(crate) fn instruction(&self) -> (&'static str, &'static str) {
         match self.stage {
+            Stage::Companion => ("opening_companion", "Reveal a companion, or decline."),
             Stage::Declare => ("opening_hand", "Keep your hand or take a mulligan."),
             Stage::Bottom => (
                 "opening_bottom",
@@ -111,6 +123,10 @@ impl OpeningHands {
     }
     pub(crate) fn choice(&self, game: &Game, action: &Action) -> Option<OpeningChoice> {
         Some(match (self.stage, action) {
+            (Stage::Companion, Action::SelectCard { object, .. }) => {
+                OpeningChoice::Companion(Some(*object))
+            }
+            (Stage::Companion, Action::Decline { .. }) => OpeningChoice::Companion(None),
             (Stage::Declare, Action::ChooseMode { mode: 0, .. }) => OpeningChoice::Keep,
             (Stage::Declare, Action::ChooseMode { mode: 1, .. }) => OpeningChoice::Mulligan,
             (Stage::Bottom, Action::SelectCard { object, .. }) => OpeningChoice::Bottom(*object),
@@ -129,6 +145,10 @@ impl OpeningHands {
 
     pub(crate) fn action_description(&self, game: &Game, action: &Action) -> Option<String> {
         Some(match self.choice(game, action)? {
+            OpeningChoice::Companion(Some(object)) => {
+                format!("Reveal {} as your companion", game.state[object].name)
+            }
+            OpeningChoice::Companion(None) => "Decline companion".into(),
             OpeningChoice::Keep => "Keep hand".into(),
             OpeningChoice::Mulligan => "Mulligan".into(),
             OpeningChoice::Bottom(object) => {
@@ -239,10 +259,57 @@ impl Game {
             })
     }
 
+    fn companion_candidates(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+        let deck = &self.state.players[player.0].deck;
+        self.remaining_sideboard(player)
+            .map(|card| self.state.object_of(card))
+            .filter(move |&object| {
+                let (_, printed) = self.state[object].retained_definition();
+                printed.companion_condition().is_some_and(|condition| {
+                    condition.accepts(deck.iter().map(|&card| {
+                        self.state[self.state.object_of(card)]
+                            .retained_definition()
+                            .1
+                            .as_ref()
+                    }))
+                })
+            })
+    }
+
+    pub(super) fn begin_companion_selection(
+        &mut self,
+        capture: Option<CaptureMode>,
+        statistics: bool,
+    ) -> bool {
+        let active = self.active_player();
+        let Some(player) = [active, PlayerId(1 - active.0)]
+            .into_iter()
+            .find(|&player| self.companion_candidates(player).next().is_some())
+        else {
+            return false;
+        };
+        self.state.turn.turn_number = 0;
+        self.state.procedure = GameProcedure::OpeningHands(OpeningHands {
+            seat: player.0 as u8,
+            stage: Stage::Companion,
+            capture,
+            statistics,
+            ..OpeningHands::default()
+        });
+        true
+    }
+
     pub(crate) fn opening_actions(&self) -> Option<ActionSpace> {
         let opening = self.state.opening()?;
         let player = PlayerId(usize::from(opening.seat));
         let (kind, actions) = match opening.stage {
+            Stage::Companion => (
+                ActionSpaceKind::LookAndSelect,
+                self.companion_candidates(player)
+                    .map(|object| Action::SelectCard { player, object })
+                    .chain([Action::Decline { player }])
+                    .collect(),
+            ),
             Stage::Bottom | Stage::Exile => (
                 ActionSpaceKind::LookAndSelect,
                 self.selection_zone_objects(player, ZoneType::Hand)
@@ -291,6 +358,25 @@ impl Game {
             .choice(self, action)
             .ok_or_else(|| AgentError("invalid opening-hand choice".into()))?;
         match choice {
+            OpeningChoice::Companion(object) => {
+                if let Some(object) = object {
+                    let card = self.state.card_id(object).expect("offered companion");
+                    self.state.players[seat].companion = Some(Companion {
+                        card,
+                        definition: self.state.cards[card].definition,
+                    });
+                }
+                let active = self.active_player();
+                let next = PlayerId(1 - active.0);
+                if player == active && self.companion_candidates(next).next().is_some() {
+                    opening.seat = next.0 as u8;
+                    self.state.procedure = GameProcedure::OpeningHands(opening);
+                } else {
+                    self.state.procedure = GameProcedure::OpeningHands(OpeningHands::default());
+                    self.deal_opening_hands(opening.capture, opening.statistics);
+                }
+                return Ok(());
+            }
             OpeningChoice::Keep | OpeningChoice::Mulligan => {
                 opening.kept[seat] = matches!(choice, OpeningChoice::Keep);
                 opening.mulligans[seat] += u8::from(!opening.kept[seat]);
@@ -439,5 +525,115 @@ impl Game {
         }
         self.state.procedure = GameProcedure::OpeningHands(opening);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::state::{
+        card::CompanionCondition,
+        mana::Mana,
+        player::{DecklistDisclosure, GameSetup, PlayerConfig},
+    };
+
+    fn choose(game: &mut Game, predicate: impl Fn(&Action) -> bool) {
+        let choice = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(predicate)
+            .unwrap();
+        game.step(choice).unwrap();
+    }
+
+    #[test]
+    fn companion_reveal_precedes_hands_and_paid_action_keeps_priority() {
+        let config = |name| {
+            PlayerConfig::new(name, [("Forest".into(), 12)].into())
+                .with_sideboard([("Gray Ogre".into(), 1)].into())
+        };
+        let mut setup = GameSetup::from(vec![config("first"), config("second")]);
+        setup.decklists = DecklistDisclosure::Closed.into();
+        let mut game = Game::undealt(&setup, 7, false);
+        let players = [PlayerId(0), PlayerId(1)];
+        for player in players {
+            let object = game
+                .state
+                .object_of(game.state.players[player.0].sideboard[0]);
+            let (id, printed) = game.state[object].retained_definition();
+            let mut printed = printed.as_ref().clone();
+            printed.statics.push(StaticAbility::Companion(
+                CompanionCondition::NoRepeatedManaSymbols,
+            ));
+            game.assign_sampled_printing(object, id, Arc::new(printed));
+        }
+
+        assert!(game.begin_companion_selection(None, true));
+        game.tick().unwrap();
+        let owner = game.active_player();
+        let viewer = game.next_player(owner);
+        assert_eq!(game.action_space().unwrap().player, Some(owner));
+        assert!(game.revealed_outside_game().is_empty());
+        choose(&mut game, |action| {
+            matches!(action, Action::SelectCard { .. })
+        });
+        let companion = game.state.players[owner.0].companion.unwrap().card;
+        assert_eq!(
+            game.revealed_outside_game(),
+            vec![game.state.object_of(companion)]
+        );
+        assert_eq!(game.action_space().unwrap().player, Some(viewer));
+        for player in players {
+            assert_eq!(game.state.zones.size(ZoneType::Hand, player), 0);
+        }
+        assert_eq!(
+            game.known_decklist(viewer).unwrap().known_sideboard["Gray Ogre"],
+            1
+        );
+
+        choose(&mut game, |action| matches!(action, Action::Decline { .. }));
+        for player in players {
+            assert_eq!(game.state.zones.size(ZoneType::Hand, player), 7);
+        }
+        assert!(game.statistics.is_some());
+        assert!(game.state.players[viewer.0].companion.is_none());
+        game.keep_opening_hands();
+
+        while !game.can_cast_sorceries(owner) {
+            choose(&mut game, |action| {
+                matches!(action, Action::PassPriority { .. })
+            });
+        }
+        assert!(game.take_companion_offer(owner).is_none());
+        game.state.players[owner.0]
+            .mana_pool
+            .add(&Mana::parse("CCC"), None);
+        game.tick().unwrap();
+        choose(&mut game, |action| {
+            matches!(action, Action::TakeCompanion { .. })
+        });
+        for _ in 0..4 {
+            if game.action_space().unwrap().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            choose(&mut game, |action| {
+                matches!(action, Action::PayCost { .. } | Action::ChooseMode { .. })
+            });
+        }
+        assert!(game
+            .state
+            .zones
+            .contains(game.state.object_of(companion), ZoneType::Hand, owner));
+        assert!(game.stack_is_empty());
+        assert_eq!(game.action_space().unwrap().player, Some(owner));
+        assert!(game.take_companion_offer(owner).is_none());
+        assert_eq!(
+            game.known_decklist(viewer).unwrap().known_sideboard["Gray Ogre"],
+            1
+        );
     }
 }

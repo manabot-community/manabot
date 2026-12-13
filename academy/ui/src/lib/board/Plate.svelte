@@ -52,6 +52,9 @@
   ]);
   const knownHand = $derived(Object.entries(player.known_hand ?? {}).flatMap(([id, count]) =>
     definitionNames?.[id] && count > 0 ? [`${count} × ${definitionNames[id]}`] : []));
+  const companion = $derived(player.companion?.available
+    ? definitionNames?.[player.companion.definition_id]
+    : undefined);
   const total = $derived(floatingTotal(player));
   const pool = $derived(total.some(Boolean) ? manaText(total) : null);
   // Mana that is not plain (restricted, with an effect when spent, or lasting
@@ -109,6 +112,7 @@
   >
     <span class="type-title text-display block truncate">{name}</span>
     {#if caption}<span class="type-caption caption text-ink-2">{caption}</span>{/if}
+    {#if companion}<span class="type-caption">Companion · {companion}</span>{/if}
     {#if choosing}<span class="type-label choosing" data-testid="plate-choosing">Choosing…</span>{/if}
     <span class="life"><span class="numeral">{player.life}</span><span class="type-caption text-ink-2">life</span>
       {#if damage}{#key damage}<span class="dealt" data-testid="player-damage">−{damage}<span class="sr-only"> since your last move</span></span>{/key}{:else if stopLifeDelta !== 0}{#key stopLifeDelta}<span class="dealt" class:gain={stopLifeDelta > 0} data-testid="stop-delta" data-delta-kind={stopLifeDelta > 0 ? 'gain' : 'damage'}>{stopLifeDelta > 0 ? `+${stopLifeDelta}` : `−${Math.abs(stopLifeDelta)}`}</span>{/key}{/if}</span>

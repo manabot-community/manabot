@@ -699,6 +699,47 @@ impl Game {
         self.player_has(player, &Modification::CastOnlyFromHand)
     }
 
+    /// CR 116.2g, 702.139a: the revealed outside-game card may be put into hand
+    /// as a special action during the owner's main phase with an empty stack.
+    pub(super) fn take_companion_offer(&self, player: PlayerId) -> Option<ObjectId> {
+        let card = self.state.players[player.0].companion?.card;
+        let object = self.state.object_of(card);
+        (self.state.is_outside_game(object)
+            && self.state.priority.holder == player
+            && self.decision_controller(player) == player
+            && self.can_cast_sorceries(player)
+            && self.can_pay_with_mana_abilities(player, &ManaCost::parse("3"), None))
+        .then_some(object)
+    }
+
+    pub(super) fn take_companion(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+    ) -> Result<(), AgentError> {
+        if self.take_companion_offer(player) != Some(object) {
+            return Err(AgentError("companion cannot be taken now".into()));
+        }
+        let card = self.state.card_id(object).expect("offered companion");
+        let cost = ManaCost::parse("3");
+        self.begin_special_action_payment(
+            player,
+            object,
+            CostComponent::mana(cost),
+            Announcement::Companion,
+            FrameCompletion::TakeCompanion(card),
+        )
+    }
+
+    pub(super) fn complete_companion(&mut self, player: PlayerId, card: CardId) {
+        let object = self.state.object_of(card);
+        let appearance = self.latest_appearance(object).expect("revealed companion");
+        self.remember_outside_game_play(object);
+        let _ = self.reveal_object_to_hand(appearance, player, Default::default());
+        self.complete_announcement(Announcement::Companion);
+        self.state.priority_mut().on_non_pass_action();
+    }
+
     /// Whether `player` can cast spells only at sorcery timing (CR 307.5).
     pub(crate) fn casts_only_as_sorcery(&self, player: PlayerId) -> bool {
         self.player_has(player, &Modification::CastOnlyAsSorcery)
@@ -2217,6 +2258,27 @@ impl Game {
             })
             .min()
             .unwrap_or(usize::MAX);
+        // CR 202.3e, 601.2b: permission to cast a spell of limited mana
+        // value uses its announced X once it is on the stack.
+        let permission_limit = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| {
+                let controller = match &permission {
+                    PlayPermission::Static(entry) => entry.controller,
+                    _ => player,
+                };
+                permission
+                    .terms()
+                    .max_mana_value
+                    .as_ref()
+                    .map(|limit| self.play_limit(limit, controller))
+            });
+        let permission_allows = move |x| {
+            permission_limit.is_none_or(|limit| {
+                let announced = self.announced(object, cast.clone(), x);
+                i32::from(announced.mana_value(&self.state[object], spell)) <= limit
+            })
+        };
         let limit = u8::try_from(target_limit.min(cost_limit)).unwrap_or(u8::MAX);
         let (candidates, checked) = match request {
             XAnnouncements::Menu if spell.payment_costs().any(cost_announces_x) => {
@@ -2249,7 +2311,7 @@ impl Game {
         candidates
             .take_while(move |&x| checked || x == 0 || x < reach || payable(x))
             // `take_while` already probed everything from `reach` up.
-            .filter(move |&x| checked || x >= reach || payable(x))
+            .filter(move |&x| permission_allows(x) && (checked || x >= reach || payable(x)))
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()

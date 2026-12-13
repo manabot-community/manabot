@@ -51,6 +51,7 @@ coverage!(TURN, TurnData {
 });
 
 coverage!(PLAYER, PlayerData {
+    companion => Term(TextTerm::RevealedCompanion),
     player_index => Derived("seat relative to Player.is_viewer"),
     id => Node,
     is_agent => Column("is_viewer"),

@@ -507,8 +507,14 @@ def _serialize_player(
         if include_details
         else {}
     )
+    companion = player.companion
     return {
         **details,
+        **(
+            {"companion": {"definition_id": companion[0], "available": companion[1]}}
+            if companion is not None
+            else {}
+        ),
         "player_index": int(player.player_index),
         "id": int(player.id),
         "is_active": bool(player.is_active),
@@ -685,6 +691,11 @@ def _definitions_known_to_viewer(observation: managym.Observation) -> set[int]:
     return {
         *(observation.agent.main_counts or {}),
         *(observation.agent.sideboard_counts or {}),
+        *(
+            player.companion[0]
+            for player in (observation.agent, observation.opponent)
+            if player.companion is not None
+        ),
         *observation.agent.known_hand,
         *observation.opponent.known_hand,
         *observation.agent.known_library.values(),

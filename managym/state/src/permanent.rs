@@ -472,7 +472,17 @@ pub enum ValueChoice {
 
 /// Whether a number is odd or even (CR 107.1b).
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
 )]
 pub enum Parity {
     Odd,

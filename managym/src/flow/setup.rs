@@ -64,6 +64,20 @@ impl Game {
             .unwrap_or_else(|error| panic!("submitted deck is not admitted: {error}"));
         let mut game = Self::undealt(player_configs, seed, skip_trivial);
 
+        if !game.begin_companion_selection(capture, statistics) {
+            game.deal_opening_hands(capture, statistics);
+        }
+        #[cfg(test)]
+        if FAIL_CONSTRUCTION.get() == Some(seed) {
+            FAIL_CONSTRUCTION.set(None);
+            return Err(AgentError("stalled opening".into()));
+        }
+        game.tick()?;
+        Ok(game)
+    }
+
+    pub(super) fn deal_opening_hands(&mut self, capture: Option<CaptureMode>, statistics: bool) {
+        let game = self;
         for player in [PlayerId(0), PlayerId(1)] {
             // Use the original, eventless opening draw (CR 103.3, 103.5).
             let state = &mut *game.state;
@@ -80,23 +94,16 @@ impl Game {
         }
         game.state.turn.turn_number = 0;
         if capture.is_some() || statistics {
-            let initial = snapshots(&game);
+            let initial = snapshots(game);
             if statistics {
                 game.statistics = Some(Box::new(Statistics::new(&initial, true)));
             }
             game.card_capture =
-                capture.map(|mode| Box::new(CardCapture::new(&game, initial.clone(), mode)));
+                capture.map(|mode| Box::new(CardCapture::new(game, initial.clone(), mode)));
             game.capture_originals = Some(std::sync::Arc::new(
                 initial.into_iter().map(|card| (card.copy, card)).collect(),
             ));
         }
-        #[cfg(test)]
-        if FAIL_CONSTRUCTION.get() == Some(seed) {
-            FAIL_CONSTRUCTION.set(None);
-            return Err(AgentError("stalled opening".into()));
-        }
-        game.tick()?;
-        Ok(game)
     }
 
     /// Shared roster allocation before an opening deal or position injection.

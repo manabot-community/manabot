@@ -57,6 +57,8 @@ pub(crate) enum FunctionZones {
     EnteringBattlefield,
     /// CR 113.6n: functions only during deck construction before the game.
     DeckConstruction,
+    /// CR 702.139a: Companion functions outside the game.
+    OutsideGame,
 }
 
 /// Single CR 113.6 / CR 114.4 / CR 702.26b admission predicate.
@@ -80,6 +82,7 @@ fn ability_functions_in(
             Some(ZoneType::Command) => kind == ObjectKind::Emblem,
             _ => false,
         },
+        FunctionZones::OutsideGame => zone.is_none() && kind == ObjectKind::Card,
         FunctionZones::InZone(expected) => zone == Some(expected),
         FunctionZones::Casting => matches!(
             zone,
@@ -110,6 +113,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             FunctionZones::InZone(ZoneType::Stack)
         }
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
+        StaticAbility::Companion(_) => FunctionZones::OutsideGame,
         StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::OpeningHandReveal { .. }

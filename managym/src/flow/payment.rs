@@ -2016,6 +2016,28 @@ impl Game {
 }
 
 impl Game {
+    pub(super) fn begin_special_action_payment(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cost: CostComponent,
+        announcement: super::knowledge::Announcement,
+        completion: FrameCompletion,
+    ) -> Result<(), AgentError> {
+        self.announce(announcement, |game| {
+            let mut frame = EffectFrame::new(player, Vec::new());
+            frame.bind_source(Some(object), Some(object));
+            frame.completion = completion;
+            let mut payment = PaymentProgress::new(player, vec![cost], vec![], vec![]);
+            payment.committed = true;
+            *game.state.suspended_decision_mut() = Some(SuspendedResolution {
+                frame,
+                decision: Decision::Payment(payment),
+            });
+            Ok(())
+        })
+    }
+
     pub(super) fn sacrifice_payment_candidates<'a, A>(
         &'a self,
         player: PlayerId,

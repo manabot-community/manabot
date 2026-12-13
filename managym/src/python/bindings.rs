@@ -30,10 +30,10 @@ use crate::{
         env::{Env, HandSnapshot, PreparedPossibleWorldMaterializer},
         observation::{
             ActionOption, ActionSpaceData, CardData, CardTypeData, CastPermissionData,
-            CharacteristicsData, ContinuousEffectData, CopyData, EventData, EventEntityKind,
-            EventType, KeywordData, Observation, PermanentData, PlayerData, PooledManaClassData,
-            RestrictedManaData, SideboardCardData, StackObjectData, StackObjectKindData,
-            StackTargetData, StackTargetKindData, TurnData,
+            CharacteristicsData, CompanionView, ContinuousEffectData, CopyData, EventData,
+            EventEntityKind, EventType, KeywordData, Observation, PermanentData, PlayerData,
+            PooledManaClassData, RestrictedManaData, SideboardCardData, StackObjectData,
+            StackObjectKindData, StackTargetData, StackTargetKindData, TurnData,
         },
         vector_env::ObservationRead,
     },
@@ -1000,6 +1000,7 @@ pub struct PyPlayer {
     pub unseen_counts: Option<BTreeMap<u32, u32>>,
     #[pyo3(get)]
     pub sideboard_counts: Option<BTreeMap<u32, u32>>,
+    companion: Option<CompanionView>,
     #[pyo3(get)]
     pub remaining_sideboard_counts: Option<BTreeMap<u32, u32>>,
     #[pyo3(get, set)]
@@ -1060,6 +1061,12 @@ pub struct PyPlayer {
 
 #[pymethods]
 impl PyPlayer {
+    #[getter]
+    fn companion(&self) -> Option<(u32, bool)> {
+        self.companion
+            .map(|card| (card.definition_id, card.available))
+    }
+
     #[getter]
     fn spent_graveyard_types(&self) -> Vec<(u32, String)> {
         self.spent_graveyard_types
@@ -1287,6 +1294,7 @@ impl From<PlayerData> for PyPlayer {
             known_library: value.known_library,
             main_counts: value.main_counts,
             unseen_counts: value.unseen_counts,
+            companion: value.companion,
             sideboard_counts: value.sideboard_counts,
             remaining_sideboard_counts: value.remaining_sideboard_counts,
             keeps_red_mana: value.keeps_red_mana,
@@ -1341,6 +1349,7 @@ impl From<PyPlayer> for PlayerData {
             known_library: value.known_library,
             main_counts: value.main_counts,
             unseen_counts: value.unseen_counts,
+            companion: value.companion,
             sideboard_counts: value.sideboard_counts,
             remaining_sideboard_counts: value.remaining_sideboard_counts,
             keeps_red_mana: value.keeps_red_mana,

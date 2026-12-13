@@ -189,6 +189,8 @@ scene_words!(TextTerm {
     CastSpell => variant("Action::CastSpell"),
     Decline => variant("Action::Decline"),
     Foretell => variant("Action::Foretell"),
+    Companion => variant("Action::TakeCompanion"),
+    RevealedCompanion => variant("StaticAbility::Companion"),
     Suspend => variant("Action::Suspend"),
     LearnTakeLesson => variant("Action::LearnTakeLesson"),
     PassPriority => variant("Action::PassPriority"),

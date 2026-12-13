@@ -118,6 +118,14 @@ pub(super) fn player_programs(
     for counter in player.counters.iter() {
         programs.push(program(&counter)?);
     }
+    if let Some(companion) = player.companion {
+        let name = crate::cards::content_pack::default_content_pack()
+            .definition(companion.definition)
+            .map(|row| row.printed.name.as_str());
+        if let Some(name) = name {
+            programs.push(fact(TextTerm::RevealedCompanion, program(&name)?));
+        }
+    }
     flag(programs, player.enduring_story, TextTerm::EnduringStory);
     if player.speed > 0 {
         programs.push(fact(TextTerm::Speed, number(i32::from(player.speed))));

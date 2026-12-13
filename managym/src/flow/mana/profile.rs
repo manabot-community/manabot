@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::flow::history_reads::HistoryReads;
-use crate::flow::layers::{ReadSet, StateReads, mana_ability_read_set};
+use crate::flow::layers::{mana_ability_read_set, ReadSet, StateReads};
 use crate::state::card::{DamageTransform, Keyword, Keywords, StaticAbility};
 use crate::state::{
     cost_modification::{ActivatedKind, CostChange, CostSubject},
@@ -199,6 +199,7 @@ impl BoardArithmeticProfile {
             | FlashIf(_)
             | CastOnlyIf(_)
             | Foretell(_)
+            | Companion(_)
             | Morph(_)
             | Suspend { .. }
             | Ward(_)

@@ -412,6 +412,9 @@ impl Game {
                     .collect::<Vec<_>>()
                     .join(" or ")
             )),
+            Action::TakeCompanion { object, .. } => {
+                Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
+            }
             Action::Foretell {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
@@ -1034,11 +1037,11 @@ impl Game {
                         "Riot: haste"
                     }
                     .into(),
-                    (ValueChoiceKind::NoncreatureCardType, NameOption::Name(row)) => {
-                        format!(
-                            "Choose {:?}",
-                            crate::state::card::CardType::NONCREATURE[row]
-                        )
+                    (
+                        kind @ (ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType),
+                        NameOption::Name(row),
+                    ) => {
+                        format!("Choose {:?}", kind.card_types()[row])
                     }
                     (ValueChoiceKind::BasicLandType, NameOption::Name(row)) => {
                         format!("Choose {}", crate::state::subtype::BASIC_LAND_TYPES[row])
@@ -1382,6 +1385,9 @@ impl Game {
         let mut floats = Vec::new();
         self.append_priority_activations(player, mode, lock, &board, &mut actions, &mut floats);
         actions.extend(card_activations);
+        if let Some(object) = self.take_companion_offer(player) {
+            actions.push(Action::TakeCompanion { player, object });
+        }
         actions.extend(
             self.state
                 .zone_cards(ZoneType::Hand, player)
@@ -1459,7 +1465,7 @@ impl Game {
                 .turn_up_mana_costs(object)
                 .iter()
                 .any(|cost| cost.mana_value > 0),
-            Action::Foretell { .. } => true,
+            Action::Foretell { .. } | Action::TakeCompanion { .. } => true,
             Action::Suspend { .. } => true,
             _ => false,
         }
@@ -2262,10 +2268,7 @@ impl Game {
                 ability_index,
             } => self.activate_card_ability_action(*player, *object, *ability_index),
             Action::TurnFaceUp { player, object } => {
-                use super::decision::{
-                    Decision, EffectFrame, FrameCompletion, SuspendedResolution,
-                };
-                use super::payment::PaymentProgress;
+                use super::decision::FrameCompletion;
                 let permanent = self
                     .lookup_current_permanent(*object)
                     .map_err(|_| AgentError("face-down permanent has departed".into()))?;
@@ -2281,19 +2284,15 @@ impl Game {
                 let cost = self
                     .turn_up_cost(*object)
                     .ok_or_else(|| AgentError("no turn-up cost".into()))?;
-                self.announce(super::knowledge::Announcement::TurnFaceUp, |game| {
-                    let mut frame = EffectFrame::new(*player, Vec::new());
-                    frame.bind_source(Some(*object), Some(*object));
-                    frame.completion = FrameCompletion::TurnFaceUp(*object);
-                    let mut payment = PaymentProgress::new(*player, vec![cost], vec![], vec![]);
-                    payment.committed = true;
-                    *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-                        frame,
-                        decision: Decision::Payment(payment),
-                    });
-                    Ok(())
-                })
+                self.begin_special_action_payment(
+                    *player,
+                    *object,
+                    cost,
+                    super::knowledge::Announcement::TurnFaceUp,
+                    FrameCompletion::TurnFaceUp(*object),
+                )
             }
+            Action::TakeCompanion { player, object } => self.take_companion(*player, *object),
             Action::Suspend { player, object } => self.suspend(*player, self.chosen_card(*object)?),
             Action::Foretell { player, object } => {
                 if self.state.priority.holder != *player {

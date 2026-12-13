@@ -103,10 +103,11 @@ pub(crate) mod opening {
     pub(crate) const BOTTOM: u8 = 4;
     pub(crate) const ENTRY: u8 = 5;
     pub(crate) const EXILE: u8 = 6;
+    pub(crate) const COMPANION: u8 = 7;
 }
 
 /// Highest opening-hands code a capture may carry.
-pub const MAX_OPENING_CODE: u8 = opening::EXILE;
+pub const MAX_OPENING_CODE: u8 = opening::COMPANION;
 
 fn opening_frame(seat: usize, facts: OpeningSeat) -> ContinuationFrame {
     ContinuationFrame {
@@ -114,6 +115,7 @@ fn opening_frame(seat: usize, facts: OpeningSeat) -> ContinuationFrame {
         controller: seat,
         mode: Some(facts.mulligans),
         decision: match facts.status {
+            OpeningStatus::ChoosingCompanion => opening::COMPANION,
             OpeningStatus::Deciding => opening::KEEP_OR_MULLIGAN,
             OpeningStatus::Kept => opening::KEPT,
             OpeningStatus::Waiting => opening::WAITING,

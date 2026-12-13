@@ -132,6 +132,8 @@ pub struct PendingManaOutput {
 /// (CR 608.2m/n).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum FrameCompletion {
+    /// CR 116.2g: committed payment for a revealed companion.
+    TakeCompanion(CardId),
     /// A root frame with no stack object restarts the priority round.
     Priority,
     /// Remove the resolving ability and restart the priority round.
@@ -255,6 +257,7 @@ impl FrameCompletion {
             Self::Priority
             | Self::Ability(_)
             | Self::TurnFaceUp(_)
+            | Self::TakeCompanion(_)
             | Self::Continue
             | Self::PlayLand { .. }
             | Self::EndTurn
@@ -1906,6 +1909,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Priority
                 | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
+                | FrameCompletion::TakeCompanion(_)
                 | FrameCompletion::PlayLand { .. }
                 | FrameCompletion::Continue
                 | FrameCompletion::Spell { .. } => {}
@@ -1966,6 +1970,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Priority
                 | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
+                | FrameCompletion::TakeCompanion(_)
                 | FrameCompletion::PlayLand { .. }
                 | FrameCompletion::Continue
                 | FrameCompletion::Spell { .. } => {}
@@ -2643,6 +2648,10 @@ impl Game {
                         self.complete_announcement(Announcement::Ability);
                         self.record_public_stack(controller, target);
                         self.state.priority_mut().on_non_pass_action();
+                        return Ok(());
+                    }
+                    FrameCompletion::TakeCompanion(card) => {
+                        self.complete_companion(frame.controller, card);
                         return Ok(());
                     }
                     FrameCompletion::TurnFaceUp(object) => {
@@ -4324,9 +4333,10 @@ impl Game {
                                 }
                                 ValueChoice::Number(life)
                             }
-                            ValueChoiceKind::NoncreatureCardType => ValueChoice::CardType(
-                                crate::state::card::CardType::NONCREATURE[row],
-                            ),
+                            kind @ (ValueChoiceKind::NoncreatureCardType
+                            | ValueChoiceKind::CardType) => {
+                                ValueChoice::CardType(kind.card_types()[row])
+                            }
                             ValueChoiceKind::BasicLandType => ValueChoice::BasicLandType(
                                 crate::state::subtype::BASIC_LAND_TYPES[row].into(),
                             ),
@@ -5620,10 +5630,17 @@ impl Game {
     /// every player: the public reveals that are in no zone.
     pub(crate) fn revealed_outside_game(&self) -> Vec<ObjectId> {
         self.state
-            .suspended_decision
+            .players
             .iter()
-            .flat_map(|suspended| suspended.decisions())
-            .flat_map(|decision| decision.publicly_revealed().iter().copied())
+            .filter_map(|player| player.companion.map(|companion| companion.card))
+            .map(|card| self.state.object_of(card))
+            .chain(
+                self.state
+                    .suspended_decision
+                    .iter()
+                    .flat_map(|suspended| suspended.decisions())
+                    .flat_map(|decision| decision.publicly_revealed().iter().copied()),
+            )
             .filter(|&object| self.state.zones.zone_of(object).is_none())
             .collect()
     }

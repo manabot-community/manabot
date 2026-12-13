@@ -197,6 +197,11 @@ impl Projection<'_> {
                 let player = self.target(Target::Player(*player));
                 self.edge(node, player, answer(AnswerLabel::Player));
             }
+            FrameCompletion::TakeCompanion(_) => {
+                self.nodes[node]
+                    .programs
+                    .push(vec![super::TextTerm::Companion.word()]);
+            }
             FrameCompletion::TurnFaceUp(_) => {
                 self.nodes[node]
                     .programs

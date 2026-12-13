@@ -171,6 +171,7 @@ pub enum HolderStep {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpeningStep {
+    Companion,
     KeepOrMulligan { mulligans: usize },
     Bottom { remaining: usize },
     Entry,
@@ -353,6 +354,7 @@ pub struct OpeningSeat {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpeningStatus {
+    ChoosingCompanion,
     Deciding,
     Bottoming,
     Entering,

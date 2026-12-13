@@ -1661,6 +1661,18 @@ pub enum ValueChoiceKind {
     /// "As this enchantment enters, choose <A> or <B>": the anchor words in
     /// printed order (CR 207.2c, 614.12c).
     AnchorWord(Vec<String>),
+    /// CR 205.2a: choose any card type.
+    CardType,
+}
+
+impl ValueChoiceKind {
+    pub fn card_types(&self) -> &'static [CardType] {
+        match self {
+            Self::CardType => CardType::VARIANTS,
+            Self::NoncreatureCardType => &CardType::NONCREATURE,
+            _ => &[],
+        }
+    }
 }
 
 /// What a permanent's controller does as it transforms.
@@ -3879,6 +3891,79 @@ pub enum StaticAbility {
     /// Morph [cost] (CR 702.37a): the card may be cast face down for {3},
     /// and its controller may turn the permanent face up for this cost.
     Morph(ManaCost),
+    /// CR 702.139a: a restriction on the starting deck for pregame reveal.
+    Companion(CompanionCondition),
+}
+
+/// CR 702.139a–c: the condition checks only the starting deck.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum CompanionCondition {
+    NoRepeatedManaSymbols,
+    CreaturesMatchSubtypes(Vec<String>),
+    PermanentMaxManaValue(u8),
+    NonlandsHaveParity(crate::permanent::Parity),
+    NonlandsShareCardType,
+    PermanentsHaveActivatedAbility,
+}
+
+impl CompanionCondition {
+    pub fn accepts<'a>(&self, deck: impl IntoIterator<Item = &'a PrintedCharacteristics>) -> bool {
+        use crate::permanent::Parity;
+
+        let mut shared = CardTypes::new(CardType::VARIANTS.iter().copied()).types;
+        deck.into_iter().all(|card| {
+            let value = card.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
+            match self {
+                Self::NoRepeatedManaSymbols => card
+                    .mana_cost
+                    .as_ref()
+                    .is_none_or(|cost| !cost.has_repeated_symbols()),
+                Self::CreaturesMatchSubtypes(subtypes) => {
+                    !card.types.is_creature()
+                        || card.has_all_creature_types()
+                        || subtypes.iter().any(|subtype| card.has_subtype(subtype))
+                }
+                Self::PermanentMaxManaValue(max) => !card.types.is_permanent() || value <= *max,
+                Self::NonlandsHaveParity(parity) => {
+                    card.types.is_land() || Parity::of(u32::from(value)) == *parity
+                }
+                Self::NonlandsShareCardType => {
+                    if !card.types.is_land() {
+                        shared = shared.intersection(&card.types.types).copied().collect();
+                    }
+                    !shared.is_empty()
+                }
+                Self::PermanentsHaveActivatedAbility => {
+                    !card.types.is_permanent()
+                        || !card.activated_abilities.is_empty()
+                        || !card.mana_abilities.is_empty()
+                        || (card.types.is_land()
+                            && card
+                                .subtypes
+                                .iter()
+                                .any(|subtype| crate::subtype::is_basic_land_type(subtype)))
+                }
+            }
+        })
+    }
+}
+
+impl PrintedCharacteristics {
+    pub fn companion_condition(&self) -> Option<&CompanionCondition> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Companion(condition) => Some(condition),
+            _ => None,
+        })
+    }
 }
 
 /// A state-based action a static ability can exempt permanents from.

@@ -174,6 +174,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             condition_text("spell", condition)
         ),
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
+        StaticAbility::Companion(_) => "Companion".into(),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
         StaticAbility::Suspend { time, cost } => {
             format!("Suspend {time}—{}", cost_description(cost))

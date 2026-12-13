@@ -342,6 +342,7 @@ export interface PlayerState {
   combat_mana?: number;
   inspected?: CardState[];
   sideboard?: SideboardCard[];
+  companion?: { definition_id: number; available: boolean };
   known_hand?: Record<string, number>;
   /** Zero-based position from the top to definition, as this viewer knows it. */
   known_library?: Record<string, number>;

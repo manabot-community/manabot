@@ -713,6 +713,53 @@ def test_opening_capture_renders_bottom_order_and_pregame_entry() -> None:
     assert "Finish opening-hand actions" in entry.text
 
 
+def test_companion_reveal_reaches_text_and_the_academy_board() -> None:
+    name = "Kaheera, the Orphanguard"
+    setup = managym.GameSetup(
+        [
+            managym.PlayerConfig(seat, {"Forest": 12}, {name: 1})
+            for seat in ("a", "b")
+        ],
+        decklists="closed",
+    )
+    env = managym.Env(seed=23, skip_trivial=False)
+    env.enable_card_capture()
+    env.reset(setup)
+    before = decision_surface_view(env, 1)
+    assert "companion" not in before["opponent"]
+    assert before["opponent"]["zone_counts"]["HAND"] == 0
+
+    assert _scene(env)
+    prompt = capture_text_decision(env)
+    assert "choosing a companion" in prompt.text
+    [reveal] = [
+        action for action in prompt.actions if f"Reveal {name}" in action.description
+    ]
+    submit_response(env, prompt, reveal.reference)
+
+    choosing = decision_surface_view(env, 1)
+    assert choosing["decision_context"]["stage"] == "opening_companion"
+    companion = choosing["opponent"]["companion"]
+    assert companion["available"]
+    assert choosing["definition_names"][str(companion["definition_id"])] == name
+    assert _scene(env)
+    followup = capture_text_decision(env)
+    assert "Companion:" in followup.text
+    assert "outside the game" in followup.text
+    [decline] = [
+        action for action in followup.actions if "Decline companion" in action.description
+    ]
+    submit_response(env, followup, decline.reference)
+    assert decision_surface_view(env, 0)["agent"]["zone_counts"]["HAND"] == 7
+    opening = json.loads(env.card_capture_json())["capture"]["opening"]
+    assert [len(hand) for hand in opening] == [7, 7]
+    replay = managym.Env(seed=23, skip_trivial=False)
+    replay.reset(setup)
+    replay.step(0)
+    replay.step(1)
+    assert replay.state_digest() == env.state_digest()
+
+
 def test_opening_capture_renders_the_gemstone_caverns_exile() -> None:
     env = managym.Env(seed=23)
     env.reset(
@@ -2083,6 +2130,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "life_lost": "lost N life",
     },
     managym.Player: {
+        "companion": "Companion: a definition and its availability",
         "id": "the player's alias",
         "player_index": "seat label",
         "is_agent": "the viewer's own section",
