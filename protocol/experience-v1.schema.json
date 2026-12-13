@@ -1820,6 +1820,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "granted_mana_abilities": {
+          "description": "Mana abilities granted while the permanent retains its base abilities.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeywordAbilityView"
+          }
+        },
         "has_dealt_damage": {
           "description": "It has dealt damage since entering, when tracked by the match.",
           "type": "boolean"

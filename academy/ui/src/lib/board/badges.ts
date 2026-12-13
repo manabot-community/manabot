@@ -2,7 +2,7 @@
  * Inspect and the card's accessible name keep every fact and its provenance. */
 import { costSymbols, type CardFace } from '$lib/card-faces.svelte';
 import { manaRuns } from '$lib/mana';
-import type { PermanentRestriction, PermanentState } from '$lib/types';
+import type { KeywordAbilityView, PermanentRestriction, PermanentState } from '$lib/types';
 import { counterTerm, effectLabel, labelText, sourceQuality } from './inspect';
 import { tellCounter } from './tell';
 
@@ -103,6 +103,10 @@ function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
       overridden, detail: overridden ? 'Defender · can attack anyway' : undefined,
     };
   });
+  function abilityBadge({ label, granted, source, effect_timestamp }: KeywordAbilityView): Badge {
+    return { label, kind: 'ability', granted, printed: !granted,
+      source: granted ? source ?? fromRecord(effect_timestamp) : undefined };
+  }
   const triggers = p.keyword_abilities ?? (p.granted_firebending
     ? [{ label: `Firebending ${p.granted_firebending}`, granted: true,
       effect_timestamp: effects.find(e => e.modification === 'Firebending' && e.amount === p.granted_firebending)?.timestamp }]
@@ -110,20 +114,22 @@ function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
   // Prowess instances stack. Combine only instances with the same provenance.
   const prowess = new Map<string | undefined, { badge: Badge; count: number }>();
   for (const trigger of [...triggers, ...(p.remaining_activated_abilities ?? [])]) {
-    const source = trigger.granted ? trigger.source ?? fromRecord(trigger.effect_timestamp) : undefined;
-    const badge: Badge = { label: trigger.label, kind: 'ability', source, granted: trigger.granted, printed: !trigger.granted };
+    const badge = abilityBadge(trigger);
     if (badge.label.startsWith('Firebending ')) badge.shortLabel = badge.label.replace('Firebending', 'Firebend');
     if (badge.label.startsWith('Ward—')) badge.shortLabel = 'Ward';
     if (badge.label.startsWith('{T}: Add ')) badge.shortLabel = badge.label.slice('{T}: '.length);
     if (trigger.label === 'Prowess') {
-      const group = prowess.get(source);
+      const group = prowess.get(badge.source);
       if (group) {
         group.badge.label = `Prowess ×${++group.count}`;
         continue;
       }
-      prowess.set(source, { badge, count: 1 });
+      prowess.set(badge.source, { badge, count: 1 });
     }
     abilities.push(badge);
+  }
+  for (const ability of p.granted_mana_abilities ?? []) {
+    abilities.push({ ...abilityBadge(ability), inspectOnly: true });
   }
   return abilities;
 }

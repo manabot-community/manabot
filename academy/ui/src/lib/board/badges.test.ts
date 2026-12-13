@@ -233,3 +233,11 @@ describe('whole-chip fitting', () => {
     }
   });
 });
+
+it('keeps a mana grant and its duration in Inspect without using a land chip', () => {
+  const land = creature({ name: 'Forest', power: null, toughness: null,
+    granted_mana_abilities: [{ label: '{T}: Add {U}', granted: true, effect_timestamp: 9 }],
+    effects: [{ modification: 'GrantActivated', source: 'Mana grant', duration: 'EndOfTurn', timestamp: 9 }] });
+  expect(board(land)).toEqual([]);
+  expect(badgesOf(land).map(badgeReading)).toContain('{T}: Add {U} · Mana grant, until end of turn');
+});

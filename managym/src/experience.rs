@@ -544,6 +544,9 @@ pub struct PermanentDetails {
     /// absent while the printed ones apply or nothing survives.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub remaining_activated_abilities: Vec<KeywordAbilityView>,
+    /// Mana abilities granted while the permanent retains its base abilities.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub granted_mana_abilities: Vec<KeywordAbilityView>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacks_despite_defender: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

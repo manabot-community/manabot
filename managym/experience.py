@@ -617,6 +617,9 @@ class LegacyPermanentView(ProtocolModel):
     remaining_activated_abilities: list[KeywordAbilityView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    granted_mana_abilities: list[KeywordAbilityView] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     attacks_despite_defender: bool = Field(
         default=False, exclude_if=lambda value: not value
     )

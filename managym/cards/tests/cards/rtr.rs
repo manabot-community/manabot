@@ -211,9 +211,22 @@ fn chromatic_lantern_leaving_removes_only_the_granted_ability() {
     s.allow_priority_floats();
     let lantern = s.force_permanent_on_battlefield(0, "Chromatic Lantern");
     let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let public = s.game().state.permanents[mountain].as_ref().unwrap().id.0;
+    let details = s.game().permanent_details(PlayerId(1));
+    let land = &details[&public];
+    assert!(land.remaining_activated_abilities.is_empty());
+    let [grant] = land.granted_mana_abilities.as_slice() else {
+        panic!("expected only the granted mana ability: {land:?}");
+    };
+    assert_eq!(grant.label, "{T}: Add one mana of any color");
+    assert!(grant.granted);
+    assert_eq!(grant.source.as_deref(), Some("Chromatic Lantern"));
+
     let object = card_of(&s, lantern);
     move_card(&mut s, object, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
+    let details = s.game().permanent_details(PlayerId(1));
+    assert!(details[&public].granted_mana_abilities.is_empty());
     crate::support::play::tap_for_mana(&mut s, mountain);
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
 }

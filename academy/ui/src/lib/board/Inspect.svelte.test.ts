@@ -69,3 +69,16 @@ it.each([
   expect(inspection).toContain(`>${term}</p>`);
   expect(tray.match(/aria-label="Forest[^"]*"/)?.[0]).toContain(term.toLowerCase());
 });
+
+it('names the mana grant in Inspect and speech without crowding the land tile', () => {
+  const label = '{T}: Add one mana of any color';
+  const source = 'Chromatic Lantern';
+  const props = { name: card.name, card, permanent: { ...permanent,
+    granted_mana_abilities: [{ label, granted: true, source }] } };
+  const inspection = render(Inspect, { props: { ...props, text: '' } }).body;
+  expect(inspection).toContain('Add one mana of any color');
+  expect(inspection).toContain(' · Chromatic Lantern');
+  const board = render(BoardCard, { props: { ...props, width: 64 } }).body;
+  expect(board.match(/aria-label="(Forest[^"]*)"/)?.[1]).toContain(`${label} · ${source}`);
+  expect(board).not.toContain('class="chip ability');
+});
