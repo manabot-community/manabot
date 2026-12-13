@@ -371,8 +371,8 @@ fn sen_triplets_leaves_triggered_abilities_alone() {
 fn sen_triplets_spells_keep_their_owner_and_effects_outlast_the_source() {
     use crate::support::{
         game::{move_card, move_from_library},
-        inspect::{can_cast, permanent_of, zone_of},
-        play::cast_card,
+        inspect::{can_cast, card_of, now, permanent, permanent_of},
+        play::{cast_card, choose},
     };
     use managym::{
         flow::turn::StepKind,
@@ -381,6 +381,7 @@ fn sen_triplets_spells_keep_their_owner_and_effects_outlast_the_source() {
 
     let mut s = five_color_setup(&["Sen Triplets", "Gray Ogre", "Lightning Bolt", "Mountain"]);
     let triplets = s.force_permanent_on_battlefield(0, "Sen Triplets");
+    let island = move_from_library(&mut s, 1, "Island", ZoneType::Hand);
     let ogre = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
     let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
     let theirs = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
@@ -389,7 +390,7 @@ fn sen_triplets_spells_keep_their_owner_and_effects_outlast_the_source() {
         s.force_permanent_on_battlefield(1, "Mountain");
     }
     resolve_sen_triplets_lock(&mut s);
-    let object = s.game().permanent_object(triplets).unwrap();
+    let object = card_of(&s, triplets);
     move_card(&mut s, object, ZoneType::Graveyard);
     s.advance_to_active_step(0, StepKind::Main);
     assert!(can_cast(&s, ogre), "the permission outlasts its source");
@@ -398,16 +399,20 @@ fn sen_triplets_spells_keep_their_owner_and_effects_outlast_the_source() {
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     settle(&mut s);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
-    assert_eq!(
-        s.game().state[managym_test_support::inspect::now(&s, bolt)].owner,
-        PlayerId(1)
-    );
+    assert_eq!(s.game().state[now(&s, bolt)].owner, PlayerId(1));
 
+    s.assert_life(1, 17);
     cast_card(&mut s, ogre);
     settle(&mut s);
-    let permanent = permanent_of(&s, ogre).expect("the Ogre resolved");
-    let permanent = s.game().state.permanents[permanent].as_ref().unwrap();
-    assert_eq!(permanent.controller, PlayerId(0));
+    let creature = permanent_of(&s, ogre).expect("the Ogre resolved");
+    assert_eq!(permanent(&s, creature).controller, PlayerId(0));
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == island),
+    );
+    settle(&mut s);
+    let land = permanent_of(&s, island).expect("the opponent's Island entered");
+    assert_eq!(permanent(&s, land).controller, PlayerId(0));
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert!(!can_cast(&s, theirs), "the lock outlasts its source too");

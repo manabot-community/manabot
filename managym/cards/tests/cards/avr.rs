@@ -107,14 +107,25 @@ fn craterhoof_behemoth_pumps_by_the_creature_count_and_grants_trample() {
     use managym::state::card::Keyword;
     let mut s = five_color_setup(&["Craterhoof Behemoth", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let hoof = enter_and_settle(&mut s, "Craterhoof Behemoth");
     let hoof = permanent_of(&s, hoof).expect("Craterhoof entered");
-    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
-    assert_eq!(s.game().characteristics(hoof).pt(), (7, 7));
-    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    for (creature, size) in [(ogre, 5), (giant, 6), (hoof, 8)] {
+        assert_eq!(s.game().characteristics(creature).pt(), (size, size));
+        assert!(keywords(&s, creature).has(Keyword::Trample));
+    }
+    assert_eq!(s.game().characteristics(opponent).pt(), (2, 2));
+    assert!(!keywords(&s, opponent).has(Keyword::Trample));
     // The set and X are fixed as the ability resolves (CR 611.2c).
     let late = play_and_settle(&mut s, "Hill Giant");
     let late = permanent_of(&s, late).expect("Hill Giant entered");
     assert_eq!(s.game().characteristics(late).pt(), (3, 3));
     assert!(!keywords(&s, late).has(Keyword::Trample));
+
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    for (creature, size) in [(ogre, 2), (giant, 3), (hoof, 5)] {
+        assert_eq!(s.game().characteristics(creature).pt(), (size, size));
+        assert!(!keywords(&s, creature).has(Keyword::Trample));
+    }
 }

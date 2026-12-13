@@ -406,19 +406,28 @@ fn dolmen_gate_protects_attacking_creatures_from_combat_damage() {
     };
     use managym::{flow::turn::StepKind, state::zone::ZoneType};
 
-    let mut s = five_color_setup(&["Dolmen Gate", "Gray Ogre"]);
-    s.force_permanent_on_battlefield(0, "Dolmen Gate");
-    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, attacker);
-    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let (attacker_card, blocker_card) = (card_of(&s, attacker), card_of(&s, blocker));
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, attacker);
-    s.advance_to_active_step(0, StepKind::DeclareBlockers);
-    s.declare_block();
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
-    assert_eq!(zone_of(&s, blocker_card), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, attacker_card), Some(ZoneType::Battlefield));
+    for gate_controller in [0, 1] {
+        let mut s = five_color_setup(&["Dolmen Gate", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(gate_controller, "Dolmen Gate");
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (attacker_card, blocker_card) = (card_of(&s, attacker), card_of(&s, blocker));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        s.declare_block();
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        s.assert_life(0, 20);
+        s.assert_life(1, 20);
+        assert_eq!(zone_of(&s, blocker_card), Some(ZoneType::Graveyard));
+        let expected = if gate_controller == 0 {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, attacker_card), Some(expected));
+    }
 }
 
 /// Heat Shimmer's token copy has haste and is exiled at the beginning of the
@@ -920,4 +929,57 @@ fn cryptic_command_chooses_both_modes_on_cast_and_targets_follow_the_modes() {
     settle(&mut s);
     s.assert_zone_size(1, ZoneType::Hand, 1);
     s.assert_zone_size(0, ZoneType::Hand, 1);
+}
+
+#[test]
+fn cryptic_command_draw_depends_on_its_final_counter_target() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{top_spell, zone_of},
+        play::{cast, choose_mode, resolve_top, settle, spend_colorless, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+
+    for redirect in [false, true] {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Shock",
+            "Cryptic Command",
+            "Reprieve",
+            "Redirect",
+        ]);
+        s.set_player_mana_pool(0, "5UUUUUWRR");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = top_spell(&s).object;
+        if redirect {
+            cast(&mut s, "Shock");
+            target_opponent(&mut s);
+        }
+        let second = top_spell(&s).object;
+        cast(&mut s, "Cryptic Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        spend_colorless(&mut s);
+        let command = top_spell(&s).object;
+        if redirect {
+            cast(&mut s, "Redirect");
+            assert!(s.choose_target(Target::StackSpell(command)));
+            resolve_top(&mut s);
+            assert!(s.choose_target(Target::StackSpell(second)));
+            settle(&mut s);
+            s.assert_life(1, 17);
+            s.assert_zone_size(0, ZoneType::Hand, 1);
+        } else {
+            cast(&mut s, "Reprieve");
+            assert!(s.choose_target(Target::StackSpell(bolt)));
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+            s.assert_life(1, 20);
+            s.assert_zone_size(0, ZoneType::Hand, 2);
+        }
+        assert_eq!(zone_of(&s, command), Some(ZoneType::Graveyard));
+    }
 }

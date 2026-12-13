@@ -935,6 +935,7 @@ fn tannuk_granted_warp_tracks_double_faced_casts_and_exact_returns() {
     use managym::{flow::cast_permission::PlayRoute, state::permission::PlayKeyword};
 
     for (front, transform, normal_mana) in [
+        ("Hill Giant", false, "3R"),
         ("Clive, Ifrit's Dominant", false, "4RR"),
         ("Clive, Ifrit's Dominant", true, "4RR"),
         ("Afflicted Deserter", false, "3R"),
@@ -5100,6 +5101,7 @@ fn exact_syr_vondam_reads_its_departing_power() {
         (0, ZoneType::Graveyard),
         (1, ZoneType::Exile),
         (2, ZoneType::Graveyard),
+        (2, ZoneType::Exile),
         (3, ZoneType::Exile),
     ] {
         let mut s = cohort(&["Syr Vondam, Sunstar Exemplar", "Gray Ogre", "Hill Giant"]);
@@ -5127,12 +5129,29 @@ fn exact_syr_vondam_reads_its_departing_power() {
 }
 
 #[test]
+fn syr_vondam_blink_uses_the_power_before_exile() {
+    let name = "Syr Vondam, Sunstar Exemplar";
+    let mut s = cohort(&[name, "Hill Giant", "Ephemerate"]);
+    let syr = on_board(&mut s, name);
+    set_counters(&mut s, syr, CounterKind::PlusOnePlusOne, 2);
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = card_of(&s, victim);
+    exact_cast(&mut s, "Ephemerate", &[syr]);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(plus_ones(&s, s.battlefield_permanents_named(0, name)[0]), 0);
+}
+
+#[test]
 fn exact_syr_vondam_counts_each_other_creature_you_lose() {
     let mut s = cohort(&[
         "Syr Vondam, Sunstar Exemplar",
         "Gray Ogre",
         "Hill Giant",
         "Pyroclasm",
+        "Ephemerate",
     ]);
     let syr = on_board(&mut s, "Syr Vondam, Sunstar Exemplar");
     set_counters(&mut s, syr, CounterKind::PlusOnePlusOne, 2);
@@ -5149,11 +5168,18 @@ fn exact_syr_vondam_counts_each_other_creature_you_lose() {
     let card = card_of(&s, giant);
     move_and_settle(&mut s, card, ZoneType::Exile);
     assert_eq!(counters_of(&s, syr, CounterKind::PlusOnePlusOne), 5);
+    assert_eq!(s.life(0), life + 3);
+    let other = on_board(&mut s, "Gray Ogre");
+    exact_cast(&mut s, "Ephemerate", &[other]);
+    settle(&mut s);
+    assert_eq!(named(&s, 0, "Gray Ogre"), 1);
+    assert_eq!(plus_ones(&s, syr), 6);
+    assert_eq!(s.life(0), life + 4);
     let dead = crate::support::inspect::library_card(&s, 0, "Hill Giant");
     move_card(&mut s, dead, ZoneType::Graveyard);
     let dead = crate::support::inspect::now(&s, dead);
     move_and_settle(&mut s, dead, ZoneType::Exile);
-    assert_eq!(counters_of(&s, syr, CounterKind::PlusOnePlusOne), 5);
+    assert_eq!(plus_ones(&s, syr), 6);
 }
 
 #[test]
@@ -7044,6 +7070,10 @@ fn cast_lightstall_inquisitor_taxes_and_taps_what_it_exiles() {
                 "{{2}}{{R}} plus {{1}}"
             );
             assert!(affordable(&mut s, 1, exiled, "RRRR"));
+            cast_card(&mut s, exiled);
+            settle(&mut s);
+            assert_eq!(s.game().state.players[1].mana_pool.total(), 0);
+            assert!(!tapped(&s, permanent_of(&s, exiled).unwrap()));
         }
     }
 }
@@ -7187,15 +7217,22 @@ fn cost_gigastorm_titan_and_mental_modulation_read_the_turn() {
 
 #[test]
 fn cost_lashwhip_predator_counts_three_opposing_creatures() {
-    let mut s = cohort(&["Lashwhip Predator", "Gray Ogre"]);
-    let predator = force_new_card_in_hand(&mut s, 0, "Lashwhip Predator");
-    for count in 1..=3 {
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
-        assert_eq!(
-            affordable(&mut s, 0, predator, "GGGG"),
-            count == 3,
-            "{count}"
-        );
+    for (count, short, exact) in [
+        (1, "GGGGG", "GGGGGG"),
+        (2, "GGGGG", "GGGGGG"),
+        (3, "GGG", "GGGG"),
+    ] {
+        let mut s = cohort(&["Lashwhip Predator", "Gray Ogre"]);
+        for _ in 0..count {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        let predator = force_new_card_in_hand(&mut s, 0, "Lashwhip Predator");
+        assert!(!affordable(&mut s, 0, predator, short));
+        s.set_player_mana_pool(0, exact);
+        cast_card(&mut s, predator);
+        settle(&mut s);
+        assert_eq!(named(&s, 0, "Lashwhip Predator"), 1);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     }
 }
 
@@ -7230,6 +7267,25 @@ fn cost_dark_endurance_is_cheaper_on_a_blocker() {
 }
 
 /// Each Sami grants affinity for artifacts, which reduces generic mana only.
+#[test]
+fn sami_counts_the_artifact_just_cast_with_affinity() {
+    let mut s = cohort(&[
+        "Sami, Wildcat Captain",
+        "Sol Ring",
+        "Chromatic Lantern",
+        "Gray Ogre",
+    ]);
+    on_board(&mut s, "Sami, Wildcat Captain");
+    on_board(&mut s, "Sol Ring");
+    s.set_player_mana_pool(0, "RRR");
+    for (name, remaining) in [("Chromatic Lantern", 1), ("Gray Ogre", 0)] {
+        exact_cast(&mut s, name, &[]);
+        settle(&mut s);
+        assert_eq!(named(&s, 0, name), 1);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), remaining);
+    }
+}
+
 #[test]
 fn cost_sami_gives_spells_affinity_for_artifacts() {
     let mut s = cohort(&["Sami, Wildcat Captain", "Sol Ring", "Gray Ogre"]);
@@ -7516,7 +7572,18 @@ fn result_divert_disaster_pays_out_a_lander_only_when_paid() {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         }
         settle(&mut s);
-        assert_eq!(named(&s, 0, "Gray Ogre"), usize::from(pays));
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            if pays { 0 } else { 2 }
+        );
+        assert_eq!(
+            zone_of(&s, ogre),
+            Some(if pays {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            })
+        );
         assert_eq!(named(&s, 1, "Lander Token"), usize::from(pays));
     }
 }
@@ -9589,7 +9656,7 @@ fn result_divert_disaster_counters_when_the_cost_cannot_be_paid() {
     assert!(s.choose_target(Target::StackSpell(spell)));
     settle(&mut s);
     assert!(s.game().state.stack_objects.is_empty());
-    assert_eq!(named(&s, 0, "Gray Ogre"), 0);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(named(&s, 1, "Lander Token"), 0);
 }
 
@@ -9771,6 +9838,29 @@ fn pain_for_all_reflects_lethal_damage_from_the_departed_creature() {
 }
 
 #[test]
+fn pain_for_all_reflects_shock_whether_or_not_the_host_survives() {
+    for (name, dies) in [("Gray Ogre", true), ("Hill Giant", false)] {
+        let mut s = cohort(&["Pain for All", name, "Shock"]);
+        let host = on_board(&mut s, name);
+        let card = card_of(&s, host);
+        enchant(&mut s, "Pain for All", host);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        let aura = card_of(&s, s.battlefield_permanents_named(0, "Pain for All")[0]);
+        exact_cast(&mut s, "Shock", &[host]);
+        settle(&mut s);
+        s.assert_life(1, 18);
+        let zone = if dies {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Battlefield
+        };
+        assert_eq!(zone_of(&s, card), Some(zone));
+        assert_eq!(zone_of(&s, aura), Some(zone));
+    }
+}
+
+#[test]
 fn pain_for_all_twice_on_one_creature_reflects_twice() {
     let mut s = cohort(&["Pain for All", "Hill Giant", "Lightning Bolt"]);
     let giant = on_board(&mut s, "Hill Giant");
@@ -9888,6 +9978,7 @@ fn cryoshatter_destroys_on_damage_and_on_attacking() {
             bolt(&mut s, host);
         }
         settle(&mut s);
+        s.assert_life(1, 20);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{name}");
     }
 }
@@ -10060,6 +10151,7 @@ fn seedship_impact_makes_a_lander_for_mana_value_two_or_less() {
     ] {
         let mut s = cohort(&["Seedship Impact", name]);
         let artifact = s.force_permanent_on_battlefield(1, name);
+        let card = card_of(&s, artifact);
         if indestructible {
             until_end_of_turn(
                 &mut s,
@@ -10072,8 +10164,12 @@ fn seedship_impact_makes_a_lander_for_mana_value_two_or_less() {
         settle(&mut s);
         assert_eq!(landers(&s, 0), lander, "{name}");
         assert_eq!(
-            s.battlefield_permanents_named(1, name).len(),
-            usize::from(indestructible)
+            zone_of(&s, card),
+            Some(if indestructible {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            })
         );
     }
 }
@@ -10177,7 +10273,20 @@ fn harmonious_grovestrider_counts_its_controllers_lands() {
 fn territorial_bruntar_grants_the_first_nonland_card_for_the_turn() {
     let mut s = cohort(&["Territorial Bruntar", "Lightning Bolt"]);
     on_board(&mut s, "Territorial Bruntar");
-    let top = pin_top(&mut s, &["Island", "Swamp", "Lightning Bolt"]);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Forest",
+            "Forest",
+            "Forest",
+            "Forest",
+            "Forest",
+            "Forest",
+            "Forest",
+            "Forest",
+            "Lightning Bolt",
+        ],
+    );
     enter_battlefield(&mut s, "Mountain");
     s.pass_priority();
     settle(&mut s);
@@ -10188,12 +10297,23 @@ fn territorial_bruntar_grants_the_first_nonland_card_for_the_turn() {
     for card in &exiled {
         assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
     }
-    assert!(castable(&mut s, exiled[2]));
+    let (&bolt, lands) = exiled.split_last().unwrap();
+    assert!(castable(&mut s, bolt));
     assert!(!castable(&mut s, exiled[0]));
+    let mut cast = s.clone();
+    cast.set_player_mana_pool(0, "R");
+    cast_card(&mut cast, bolt);
+    target_opponent(&mut cast);
+    settle(&mut cast);
+    cast.assert_life(1, 17);
+    assert_eq!(cast.game().state.players[0].mana_pool.total(), 0);
+    for land in lands {
+        assert_eq!(zone_of(&cast, *land), Some(ZoneType::Exile));
+    }
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "R");
-    assert!(!castable(&mut s, exiled[2]));
+    assert!(!castable(&mut s, bolt));
 }
 
 // Spells.
@@ -10390,11 +10510,18 @@ fn depressurize_destroys_only_at_zero_power_or_less() {
     for (name, survives) in [("Hill Giant", false), ("Serra Angel", true)] {
         let mut s = cohort(&["Depressurize", name]);
         let target = s.force_permanent_on_battlefield(1, name);
+        let card = card_of(&s, target);
         from_hand(&mut s, "Depressurize");
         aim(&mut s, target);
         settle(&mut s);
-        let left = s.battlefield_permanents_named(1, name);
-        assert_eq!(!left.is_empty(), survives, "{name}");
+        assert_eq!(
+            zone_of(&s, card),
+            Some(if survives {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            })
+        );
         if survives {
             assert_eq!(s.game().characteristics(target).power, 1);
         }

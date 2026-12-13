@@ -203,6 +203,44 @@ fn fury_of_the_horde_exiles_two_red_cards_for_an_extra_combat() {
 }
 
 #[test]
+fn fury_of_the_horde_untaps_the_first_combat_attackers_for_a_second_attack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::tapped,
+        play::{attack_with_group, cast, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    for both in [true, false] {
+        let mut s = combat_priority_setup(&["Fury of the Horde", "Craw Wurm", "Hill Giant"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, wurm);
+        clear_summoning_sickness(&mut s, giant);
+        let turn = s.game().state.turn.turn_number;
+        let attackers = [wurm, giant];
+        let attackers = &attackers[..if both { 2 } else { 1 }];
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, attackers);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(s.life(1), if both { 11 } else { 14 });
+        assert!(tapped(&s, wurm));
+        assert_eq!(tapped(&s, giant), both);
+
+        s.set_player_mana_pool(0, "5RR");
+        cast(&mut s, "Fury of the Horde");
+        settle(&mut s);
+        assert!(!tapped(&s, wurm));
+        assert!(!tapped(&s, giant));
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, attackers);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(s.game().state.turn.turn_number, turn);
+        assert_eq!(s.life(1), if both { 2 } else { 8 });
+    }
+}
+
+#[test]
 fn fury_of_the_horde_cannot_pitch_with_fewer_than_two_other_red_cards() {
     use crate::support::game::{clear_hand, five_color_unfunded_setup, move_to_hand};
     use crate::support::play::castable;
