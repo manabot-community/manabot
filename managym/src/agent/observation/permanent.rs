@@ -45,7 +45,12 @@ impl Detail for ScalarDetail {
         cost.mana_value
     }
     fn effects(game: &Game, id: PermanentId) -> Self::Effects {
-        ContinuousEffectData::list(game, game.affected_permanent(id))
+        if game.state.effects.is_empty() {
+            return Vec::new();
+        }
+        game.effects_on(id)
+            .map(|effect| ContinuousEffectData::observed(game, effect))
+            .collect()
     }
 }
 
