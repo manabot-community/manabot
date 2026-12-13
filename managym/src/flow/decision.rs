@@ -2259,7 +2259,12 @@ impl Game {
     }
 
     fn named_search_match(&self, object: ObjectId, name: Option<&str>) -> bool {
-        self.state.card_of(object).is_some() && name == Some(self.state[object].name.as_str())
+        self.state.card_of(object).is_some()
+            && name.is_some_and(|name| {
+                let card = &self.state[object];
+                // An object-seeded search may carry the combined card label.
+                name == card.name.as_str() || card.matches_name(|candidate| candidate == name)
+            })
     }
 
     fn object_focus(&self, ids: &[ObjectId]) -> Vec<PublicId> {

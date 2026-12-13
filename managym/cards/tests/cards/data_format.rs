@@ -96,7 +96,7 @@ fn copied_faces_match_their_cards() {
     assert_eq!(&token.printed, card("fut.tarmogoyf"));
 }
 
-/// CR 718.3b: the alternative profile changes only cost, color and size.
+/// CR 719.3b: the alternative profile changes only cost, color and size.
 #[test]
 fn prototype_profiles_share_the_printed_rules() {
     for row in catalog() {

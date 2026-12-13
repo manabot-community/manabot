@@ -4495,7 +4495,7 @@ pub enum SpellProfile {
     SplitLeft,
     /// A split card’s right half (CR 709.3).
     SplitRight,
-    /// Cast using the prototype characteristics (CR 718.3a).
+    /// Cast using the prototype characteristics (CR 719.3a).
     Prototype,
 }
 
@@ -4552,7 +4552,7 @@ pub enum InsetSpell {
         left: Arc<PrintedCharacteristics>,
         right: Arc<PrintedCharacteristics>,
     },
-    /// Alternative characteristics of a prototype card (CR 718.2).
+    /// Alternative characteristics of a prototype card (CR 719.2).
     Prototype(Arc<PrintedCharacteristics>),
 }
 
@@ -4931,6 +4931,15 @@ impl PrintedCharacteristics {
         match &self.inset {
             Some(InsetSpell::Split { left, right }) => Some((left, right)),
             _ => None,
+        }
+    }
+
+    /// Whether either printed name matches (CR 201.2, 709.4a). A selected
+    /// split spell has only its selected half's name (CR 709.3b).
+    pub fn matches_name(&self, mut accepts: impl FnMut(&str) -> bool) -> bool {
+        match self.split_halves() {
+            Some((left, right)) => accepts(&left.name) || accepts(&right.name),
+            None => accepts(&self.name),
         }
     }
 

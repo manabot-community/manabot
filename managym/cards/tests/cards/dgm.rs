@@ -939,8 +939,12 @@ fn varolz_scavenge_pays_and_uses_graveyard_power() {
     };
     use managym::state::game_object::Target;
 
-    let mut s =
-        five_color_unfunded_setup(&[VAROLZ, "Tarmogoyf", "Savannah Lions", "Lightning Bolt"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Varolz, the Scar-Striped",
+        "Tarmogoyf",
+        "Savannah Lions",
+        "Lightning Bolt",
+    ]);
     let varolz = s.force_permanent_on_battlefield(0, VAROLZ);
     let varolz_card = card_of(&s, varolz);
     let lion = s.force_permanent_on_battlefield(0, "Savannah Lions");

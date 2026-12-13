@@ -11,8 +11,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use managym::cards::content_pack::{default_content_pack, DefinitionKind};
-use managym::state::card::{
-    AdditionalCost, InsetSpell, Keyword, PrintedCharacteristics, StaticAbility,
+use managym::state::{
+    card::{AdditionalCost, InsetSpell, Keyword, PrintedCharacteristics, StaticAbility},
+    mana::ManaCost,
 };
 
 /// Registered rules fixtures that are not real Magic cards
@@ -254,6 +255,42 @@ fn check_face(
     }
 }
 
+fn check_prototype(
+    prototype: &PrintedCharacteristics,
+    face: Option<&FixtureFace>,
+    printing: &FixturePrinting,
+    failures: &mut Vec<String>,
+) {
+    let Some(face) = face else { return };
+    let clause = face.oracle_text.as_deref().and_then(|text| {
+        let line = text
+            .lines()
+            .find_map(|line| line.strip_prefix("Prototype "))?;
+        let (cost, size) = line.split_once(" — ")?;
+        let (power, toughness) = size.split_whitespace().next()?.split_once('/')?;
+        Some((
+            ManaCost::parse(cost),
+            power.parse::<i32>().ok()?,
+            toughness.parse::<i32>().ok()?,
+        ))
+    });
+    let Some((cost, power, toughness)) = clause else {
+        failures.push(format!("{}: missing Oracle prototype clause", face.name));
+        return;
+    };
+    if prototype.mana_cost.as_ref() != Some(&cost)
+        || prototype.color_bits() != cost.color_bits()
+        || prototype.power != Some(power)
+        || prototype.toughness != Some(toughness)
+    {
+        failures.push(format!(
+            "{}: prototype cost, color or size differs from Oracle",
+            face.name
+        ));
+    }
+    check_face(prototype, Some(face), printing, failures);
+}
+
 #[test]
 fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
     let registry = default_content_pack();
@@ -305,8 +342,12 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
             continue;
         }
         check_face(def, face, printing, &mut failures);
-        if let Some(inset) = &def.inset {
-            if !matches!(inset, InsetSpell::Cleave(_) | InsetSpell::Overload(_)) {
+        match &def.inset {
+            Some(InsetSpell::Prototype(prototype)) => {
+                check_prototype(prototype, face, printing, &mut failures);
+            }
+            Some(InsetSpell::Cleave(_) | InsetSpell::Overload(_)) | None => {}
+            Some(inset) => {
                 let spell = inset.characteristics();
                 let face = faces.get(1).filter(|face| face.name == spell.name);
                 check_face(spell, face, printing, &mut failures);
@@ -320,6 +361,45 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn prototype_conformance_rejects_wrong_alternative_values() {
+    let pack = default_content_pack();
+    let card = pack
+        .definition(pack.definition_id("Phyrexian Fleshgorger").unwrap())
+        .unwrap();
+    let printings = fixture();
+    let printing = &printings[card.scryfall_id.unwrap()];
+    let Some(InsetSpell::Prototype(prototype)) = &card.printed.inset else {
+        panic!("Phyrexian Fleshgorger has a prototype inset");
+    };
+    let wrong_values = [
+        PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            ..(**prototype).clone()
+        },
+        PrintedCharacteristics {
+            color_override: Some(Default::default()),
+            ..(**prototype).clone()
+        },
+        PrintedCharacteristics {
+            power: Some(4),
+            ..(**prototype).clone()
+        },
+        PrintedCharacteristics {
+            toughness: Some(5),
+            ..(**prototype).clone()
+        },
+    ];
+    for wrong in wrong_values {
+        let mut failures = Vec::new();
+        check_prototype(&wrong, Some(&printing.face), printing, &mut failures);
+        assert_eq!(
+            failures,
+            ["Phyrexian Fleshgorger: prototype cost, color or size differs from Oracle"]
+        );
+    }
 }
 
 #[test]

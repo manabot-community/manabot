@@ -1106,7 +1106,7 @@ impl Object {
     /// physical printing.
     pub fn mint_appearance(&mut self, from: Option<ZoneType>, to: ZoneType, entry_copy: bool) {
         debug_assert!(!entry_copy || (to == ZoneType::Battlefield && self.copy().is_some()));
-        // CR 718.3b: a prototyped spell keeps its characteristics as it resolves.
+        // CR 719.3b: a prototyped spell keeps its characteristics as it resolves.
         let keeps_prototype = from == Some(ZoneType::Stack)
             && to == ZoneType::Battlefield
             && self.is_prototyped();
@@ -1303,7 +1303,7 @@ impl Object {
         }
     }
 
-    /// Whether the current appearance uses its prototype characteristics (CR 718.3b).
+    /// Whether the current appearance uses its prototype characteristics (CR 719.3b).
     fn is_prototyped(&self) -> bool {
         self.backing()
             .and_then(|(_, printed)| printed.inset_definition(SpellProfile::Prototype))

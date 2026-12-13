@@ -8325,6 +8325,74 @@ fn ancient_vendetta_exiles_up_to_four_of_a_name_chosen_on_resolution() {
     assert!(s.game().state.permanents[forest].is_some());
 }
 
+#[test]
+fn ancient_vendetta_finds_split_cards_by_either_name() {
+    use crate::support::{game::force_new_card_in_hand, play::selection_command};
+    use managym::{agent::observation::Observation, search_state::witness};
+
+    const SPLIT: &str = "Consign // Oblivion";
+    for (name, expected) in [("Consign", 4), ("Oblivion", 4), (OGRE, 0)] {
+        let mut s = auto_table(&["Ancient Vendetta", SPLIT]);
+        let graveyard = plant_in_graveyard(&mut s, 1, SPLIT);
+        let hand = force_new_card_in_hand(&mut s, 1, SPLIT);
+        vendetta(&mut s, name);
+
+        assert!(Observation::for_player(s.game(), PlayerId(1))
+            .action_space
+            .actions
+            .is_empty());
+        let offered = offered_cards(&s);
+        assert_eq!(offered.len(), expected);
+        if expected != 0 {
+            assert!(offered.contains(&graveyard) && offered.contains(&hand));
+        }
+
+        let snapshot = s.snapshot();
+        let mut replay = s.clone();
+        replay.restore(&snapshot);
+        for remaining in (1..=expected).rev() {
+            let offered = offered_cards(&s);
+            assert_eq!(offered.len(), remaining);
+            assert!(offered.iter().all(|&id| s.game().state[id].name == SPLIT));
+            let selection = selection_command(&s, offered[0]);
+            s.game_mut().execute_semantic_command(&selection).unwrap();
+            replay
+                .game_mut()
+                .execute_semantic_command(&selection)
+                .unwrap();
+            assert_eq!(witness(s.game()), witness(replay.game()));
+        }
+        assert!(offered_cards(&s).is_empty());
+        settle(&mut s);
+        assert_eq!(copies_in(&s, ZoneType::Exile, SPLIT), expected);
+    }
+}
+
+#[test]
+fn split_card_search_seeded_by_lobotomy_requires_the_graveyard_copy() {
+    use crate::support::game::force_new_card_in_hand;
+
+    const SPLIT: &str = "Consign // Oblivion";
+    let mut s = auto_table(&["Lobotomy", SPLIT, OGRE]);
+    let graveyard = plant_in_graveyard(&mut s, 1, SPLIT);
+    let hand = force_new_card_in_hand(&mut s, 1, SPLIT);
+    force_new_card_in_hand(&mut s, 1, OGRE);
+
+    cast(&mut s, "Lobotomy");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    select_card(&mut s, hand);
+
+    assert_eq!(offered_cards(&s).len(), 4);
+    let stop = |a: &Action| matches!(a, Action::Decline { .. });
+    assert!(!s.action_space().actions.iter().any(stop));
+    select_card(&mut s, graveyard);
+    choose(&mut s, stop);
+    settle(&mut s);
+    assert_eq!(copies_in(&s, ZoneType::Exile, SPLIT), 1);
+    assert_eq!(zone_of(&s, hand), Some(ZoneType::Hand));
+}
+
 /// WotC: you may leave copies where they are.
 #[test]
 fn ancient_vendetta_may_leave_a_copy_in_the_graveyard() {

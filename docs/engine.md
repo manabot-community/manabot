@@ -3251,6 +3251,7 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   `inset: {"Split": {"left": ..., "right": ...}}`. The catalog compiles the
   card's combined characteristics for zones outside the stack. Cast offers
   select one half and the spell shows only that half on the stack (CR 709).
+  A named search can find the card by either half's name (CR 201.2, 709.4a).
   An aftermath half has the `aftermath` keyword and a graveyard play permission
   for its profile. The keyword restricts casting to a graveyard and exiles
   the spell whenever it leaves the stack, regardless of the permission used
@@ -3303,7 +3304,7 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 
 ### Spell costs
 
-A prototype card has two announcement profiles (CR 718). The prototype
+A prototype card has two announcement profiles (CR 719). The prototype
 profile supplies its mana cost, color, power, and toughness. It can take a
 separate alternative cost if the cast permits one. Its characteristics carry
 onto the battlefield and into copiable values. When the card leaves the

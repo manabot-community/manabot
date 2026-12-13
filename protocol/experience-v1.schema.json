@@ -1290,7 +1290,7 @@
           "format": "int32"
         },
         "prototype_cost": {
-          "description": "The mana cost of an active prototype face (CR 718.3b).",
+          "description": "The mana cost of an active prototype face (CR 719.3b).",
           "type": [
             "string",
             "null"
@@ -1944,7 +1944,7 @@
           }
         },
         "prototype_cost": {
-          "description": "The mana cost of an active prototype face (CR 718.3b).",
+          "description": "The mana cost of an active prototype face (CR 719.3b).",
           "type": [
             "string",
             "null"
