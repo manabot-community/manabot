@@ -431,6 +431,33 @@ fn image_chain_inherits_each_sacrifice_trigger() {
         let mut points = checkpoints(&super::build(&recipe), &recipe);
         let (label, mut e) = points.pop().unwrap();
         assert_eq!(label, "triggers");
+        let observation = e.observation_for_player(0).unwrap();
+        let images = observation
+            .agent_permanents
+            .iter()
+            .filter_map(|p| p.copy.as_ref().map(|copy| (p.timestamp(), copy)));
+        let mut seen = 0;
+        for (timestamp, copy) in images {
+            seen += 1;
+            let repetitions = if name == "image-chain" { seen } else { 1 };
+            assert_eq!(copy.exceptions.len(), 2 * repetitions);
+            for pair in copy.exceptions.chunks_exact(2) {
+                assert_eq!(pair[0].subtypes, ["Illusion"]);
+                assert_eq!(pair[1].modification, "GrantTriggered");
+                assert!(!pair[1].program.is_empty());
+                assert!(pair[1]
+                    .description
+                    .as_ref()
+                    .unwrap()
+                    .contains("Sacrifice this"));
+                for row in pair {
+                    assert_eq!(row.timestamp, timestamp);
+                    assert_eq!(row.source_name.as_deref(), Some(FLESH));
+                    assert_eq!(row.source_registry_key, Some(copy.registry_key));
+                }
+            }
+        }
+        assert_eq!(seen, 8);
         let g = e.fixture_game_mut();
         let last = *g
             .state

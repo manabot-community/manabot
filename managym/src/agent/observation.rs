@@ -28,7 +28,9 @@ use crate::{
             CardDefId, CardType, CardTypes, DamageSource, DamageTransform, ReplacementEffect,
             Restriction,
         },
-        effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
+        effect::{
+            Affected, ContinuousEffect, CopyEffect, CopyException, MaxHandSize, Modification,
+        },
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target, Timestamp},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
@@ -749,24 +751,56 @@ pub struct CopyData {
 
 impl CopyData {
     fn new(copy: &CopyEffect, timestamp: i32) -> Self {
+        let source = copy.of.catalog_id();
+        let mut exceptions: Vec<ContinuousEffectData> = Vec::with_capacity(copy.exceptions.len());
+        // Inherited grants can repeat between other exceptions. All rows in
+        // this copy have the same provenance, so reuse only within this copy.
+        let mut last_trigger: Option<(_, usize)> = None;
+        for exception in &copy.exceptions {
+            let record =
+                |name| ContinuousEffectData::record(name, "Indefinite".into(), source, timestamp);
+            let row = match exception {
+                CopyException::AddSubtypes(types) => ContinuousEffectData {
+                    subtypes: types.clone(),
+                    ..record("AddSubtypes")
+                },
+                CopyException::GrantTriggered(ability) => {
+                    if let Some((previous, index)) = last_trigger {
+                        if previous == ability {
+                            exceptions.push(exceptions[index].clone());
+                            continue;
+                        }
+                    }
+                    last_trigger = Some((ability, exceptions.len()));
+                    // CopyException serializes in the Modification vocabulary.
+                    ContinuousEffectData {
+                        program: crate::cards::tokens::rules_tokens(
+                            exception,
+                            default_content_pack(),
+                        )
+                        .expect("registered rules payload"),
+                        description: Some(super::ability_description::granted_trigger_description(
+                            "This", ability, "",
+                        )),
+                        ..record("GrantTriggered")
+                    }
+                }
+                _ => ContinuousEffectData::of_modification(
+                    &exception.modification(),
+                    "Indefinite".into(),
+                    source,
+                    timestamp,
+                ),
+            };
+            exceptions.push(row);
+        }
         Self {
             registry_key: copy.of.0 as i32,
             name: default_content_pack()
                 .definition(copy.of)
                 .map(|definition| definition.name.clone())
                 .unwrap_or_default(),
-            exceptions: copy
-                .exceptions
-                .iter()
-                .map(|exception| {
-                    ContinuousEffectData::of_modification(
-                        &exception.modification(),
-                        "Indefinite".into(),
-                        copy.of.catalog_id(),
-                        timestamp,
-                    )
-                })
-                .collect(),
+            exceptions,
         }
     }
 }
@@ -946,6 +980,23 @@ impl ContinuousEffectData {
         ));
     }
 
+    fn record(name: &str, duration: String, source: Option<CardDefId>, timestamp: i32) -> Self {
+        debug_assert!(
+            MODIFICATION_NAMES.contains(&name),
+            "unknown modification {name}"
+        );
+        Self {
+            modification: name.to_owned(),
+            duration,
+            source_registry_key: source.map(|id| id.0 as i32),
+            source_name: source
+                .and_then(|id| default_content_pack().definition(id))
+                .map(|definition| definition.name.clone()),
+            timestamp,
+            ..Default::default()
+        }
+    }
+
     /// One modification with its provenance: a record's, or a copy
     /// exception's (`CopyData`).
     fn of_modification(
@@ -956,21 +1007,7 @@ impl ContinuousEffectData {
     ) -> Self {
         use crate::state::ability::{EffectValue, ObjectSelector};
 
-        let name = modification.record_name();
-        debug_assert!(
-            MODIFICATION_NAMES.contains(&name),
-            "unknown modification {name}"
-        );
-        let mut data = Self {
-            modification: name.to_owned(),
-            duration,
-            source_registry_key: source.map(|id| id.0 as i32),
-            source_name: source
-                .and_then(|id| default_content_pack().definition(id))
-                .map(|definition| definition.name.clone()),
-            timestamp,
-            ..Default::default()
-        };
+        let mut data = Self::record(modification.record_name(), duration, source, timestamp);
         match modification {
             Modification::Copy(values) => {
                 data.description = Some(format!("Copy of {}", values.definition.name));

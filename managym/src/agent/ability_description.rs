@@ -4762,6 +4762,13 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     text
 }
 
+pub(super) fn granted_trigger_description(subject: &str, ability: &Ability, until: &str) -> String {
+    format!(
+        "{subject} gains ‘{}’{until}",
+        triggered_ability_description(ability, "attached creature")
+    )
+}
+
 fn continuous_description_in(
     triggering: TriggerText,
     affected: &ObjectSelector,
@@ -4870,10 +4877,7 @@ fn modification_sentence(
             )
         }
         Modification::SetEnchant(_) => "enchant the specified creature".into(),
-        Modification::GrantTriggered(ability) => format!(
-            "{subject} gains ‘{}’{until}",
-            triggered_ability_description(ability, "attached creature")
-        ),
+        Modification::GrantTriggered(ability) => granted_trigger_description(subject, ability, until),
         Modification::GrantStatic(ability) if **ability == StaticAbility::CantBeCountered => {
             format!("{subject} can't be countered{until}")
         }
