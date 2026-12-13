@@ -864,3 +864,107 @@ fn improvise_composes_with_flashback_but_cannot_pay_a_resolution_fee() {
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before);
     assert!(spares.iter().all(|spare| !tapped(&s, *spare)));
 }
+
+#[test]
+fn walking_ballista_dies_to_its_own_cost_and_only_the_spell_copy_fizzles() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, now, permanent_named, zone_of},
+        play::{activate, cast_card, choose_mode, resolve_top},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Walking Ballista",
+        "Lightning Bolt",
+        "Dualcaster Mage",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let ballista_card = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, ballista_card);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    let ballista = permanent_named(&s, "Walking Ballista");
+
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(giant)));
+
+    let mage = force_new_card_in_hand(&mut s, 0, "Dualcaster Mage");
+    s.set_player_mana_pool(0, "1RR");
+    cast_card(&mut s, mage);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ballista)));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+
+    for _ in 0..2 {
+        activate(&mut s, ballista, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    assert_eq!(
+        zone_of(&s, now(&s, ballista_card)),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Battlefield));
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, giant_card)),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Stack));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn improvise_cannot_pay_a_colorless_symbol_after_paying_the_generic_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{tapped, top_spell},
+        play::{cast_card, castable, choose_mode},
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Ironheart, Clever Champion",
+        "Thalia, Guardian of Thraben",
+        "Warping Wail",
+        "Glider Staff",
+        "Wastes",
+    ]);
+    let ironheart = s.force_permanent_on_battlefield(0, "Ironheart, Clever Champion");
+    let first = s.force_permanent_on_battlefield(0, "Glider Staff");
+    let spare = s.force_permanent_on_battlefield(0, "Glider Staff");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let spell = force_new_card_in_hand(&mut s, 0, "Warping Wail");
+    assert!(!castable(&mut s, spell));
+    let wastes = s.force_permanent_on_battlefield(0, "Wastes");
+    assert!(castable(&mut s, spell));
+
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_waterbend_tap(ironheart));
+    assert!(s.choose_waterbend_tap(first));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::WaterbendTap { .. })));
+    // The remaining fixed payment taps Wastes for the colorless symbol.
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    assert!(tapped(&s, ironheart));
+    assert!(tapped(&s, first));
+    assert!(tapped(&s, wastes));
+    assert!(!tapped(&s, spare));
+}

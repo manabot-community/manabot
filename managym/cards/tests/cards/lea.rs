@@ -1951,3 +1951,26 @@ fn mana_vault_checks_its_tap_state_in_the_draw_step_after_optional_upkeep_untap(
         assert_eq!(s.life(0), if untap && !retap { 20 } else { 19 });
     }
 }
+
+#[test]
+fn untapped_mana_vault_can_help_pay_for_its_own_upkeep_untap() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::tapped, play::tap_for_mana};
+    let mut s = five_color_unfunded_setup(&["Mana Vault"]);
+    let vault = s.force_permanent_on_battlefield(0, "Mana Vault");
+    let land = s.force_permanent_on_battlefield(0, "Island");
+    s.allow_priority_floats();
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!tapped(&s, vault));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    tap_for_mana(&mut s, vault);
+    tap_for_mana(&mut s, land);
+    assert!(tapped(&s, vault));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
+    assert!(!tapped(&s, vault));
+    s.advance_to_active_step(0, StepKind::Draw);
+    settle(&mut s);
+    s.assert_life(0, 20);
+}
