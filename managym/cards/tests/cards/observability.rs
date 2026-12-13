@@ -7175,13 +7175,32 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
             "CopySpell",
             "copies",
         ),
+        (
+            "Cavern of Souls",
+            "Gray Ogre",
+            "SpellCantBeCountered",
+            "cant_be_countered",
+        ),
     ] {
         let mut s = five_color_setup(&[source, spell]);
-        let permanent = s.force_permanent_on_battlefield(0, source);
-        // Five ordinary red beside the rider unit: enough for the Dragon.
-        s.set_player_mana_pool(0, "RRRRR");
-        s.allow_priority_floats();
-        tap_for_mana(&mut s, permanent);
+        if source == "Cavern of Souls" {
+            let land = move_to_hand(&mut s, source);
+            choose(
+                &mut s,
+                |action| matches!(action, Action::PlayLand { object, .. } if *object == land),
+            );
+            crate::support::play::choose_entry_value(&mut s, "Ogre");
+            let cavern = s.battlefield_permanents_named(0, source)[0];
+            s.set_player_mana_pool(0, "RRRRRR");
+            s.allow_priority_floats();
+            activate(&mut s, cavern, 0);
+            choose_mode(&mut s, 3);
+        } else {
+            let permanent = s.force_permanent_on_battlefield(0, source);
+            s.set_player_mana_pool(0, "RRRRRR");
+            s.allow_priority_floats();
+            tap_for_mana(&mut s, permanent);
+        }
         let definition = managym_cards::catalog()
             .iter()
             .find(|definition| definition.name == source)
@@ -7192,6 +7211,7 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
             name_value(&format!("SpendEffect::{rider}")),
         );
         assert!(tokens.contains(&variant), "{source} spells {rider}");
+        let mut spend_effect = None;
         for viewer in [0, 1] {
             let observation = Observation::for_player(s.game(), PlayerId(viewer));
             let owner = if viewer == 0 {
@@ -7202,6 +7222,7 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
             let [class] = &owner.pooled_mana_classes[..] else {
                 panic!("{source}'s unit is its own class")
             };
+            spend_effect = class.effect.clone();
             assert!(class.program.contains(&(variant.0 as u16, variant.1)));
             assert_eq!(
                 managym::agent::observation_encoder::unrepresentable_state(&observation),
@@ -7209,7 +7230,7 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
             );
         }
 
-        tap_for_mana_spent(&mut s, spell);
+        cast_spending_rider(&mut s, spell, &spend_effect.unwrap());
         let field = (TokenKind::Field as u16, name_value(outcome));
         for viewer in [0, 1] {
             let observation = Observation::for_player(s.game(), PlayerId(viewer));
@@ -7228,11 +7249,14 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
 }
 
 /// Cast `spell`, spending the rider unit first whenever a unit is offered.
-fn tap_for_mana_spent(s: &mut Scenario, spell: &str) {
+fn cast_spending_rider(s: &mut Scenario, spell: &str, effect: &str) {
     cast(s, spell);
+    let rider_label = format!("(spend effect: {effect})");
+    let mut used_rider = false;
     for _ in 0..16 {
         // On the stack since its announcement (CR 601.2a); cast at 601.2i.
         if !s.game().state.turn.casts.this_turn[0].is_empty() {
+            assert!(used_rider, "{spell} paid with the offered rider unit");
             return;
         }
         if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
@@ -7245,12 +7269,22 @@ fn tap_for_mana_spent(s: &mut Scenario, spell: &str) {
             assert_execution_tokens_registered(frame);
         }
         let frame = s.game().semantic_decision_frame().unwrap();
-        let rider = frame
-            .offers
-            .iter()
-            .position(|offer| offer.label.contains("(puts"))
-            .unwrap_or(0);
-        s.step_action(rider);
+        let index = if used_rider {
+            0
+        } else {
+            let index = frame
+                .offers
+                .iter()
+                .position(|offer| offer.label.contains(&rider_label))
+                .unwrap_or_else(|| panic!("missing {rider_label}: {:?}", frame.offers));
+            assert!(matches!(
+                s.action_space().actions[index],
+                Action::ChooseMode { .. }
+            ));
+            used_rider = true;
+            index
+        };
+        s.step_action(index);
     }
     panic!("{spell} was not cast: {:?}", s.action_space());
 }

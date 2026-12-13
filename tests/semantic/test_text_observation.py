@@ -716,11 +716,9 @@ def test_opening_capture_renders_bottom_order_and_pregame_entry() -> None:
 def test_companion_reveal_reaches_text_and_the_academy_board() -> None:
     name = "Kaheera, the Orphanguard"
     setup = managym.GameSetup(
-        [
-            managym.PlayerConfig(seat, {"Forest": 12}, {name: 1})
-            for seat in ("a", "b")
-        ],
+        [managym.PlayerConfig(seat, {"Forest": 12}, {name: 1}) for seat in ("a", "b")],
         decklists="closed",
+        mana_payment=("manual", "manual"),
     )
     env = managym.Env(seed=23, skip_trivial=False)
     env.enable_card_capture()
@@ -747,16 +745,80 @@ def test_companion_reveal_reaches_text_and_the_academy_board() -> None:
     assert "Companion:" in followup.text
     assert "outside the game" in followup.text
     [decline] = [
-        action for action in followup.actions if "Decline companion" in action.description
+        action
+        for action in followup.actions
+        if "Decline companion" in action.description
     ]
     submit_response(env, followup, decline.reference)
     assert decision_surface_view(env, 0)["agent"]["zone_counts"]["HAND"] == 7
     opening = json.loads(env.card_capture_json())["capture"]["opening"]
     assert [len(hand) for hand in opening] == [7, 7]
-    replay = managym.Env(seed=23, skip_trivial=False)
-    replay.reset(setup)
-    replay.step(0)
-    replay.step(1)
+    for _ in range(100):
+        decision = capture_text_decision(env)
+        take = next(
+            (
+                action
+                for action in decision.actions
+                if "into your hand for {3}" in action.description
+            ),
+            None,
+        )
+        if take:
+            submit_response(env, decision, take.reference)
+            break
+        action = next(
+            (
+                action
+                for action in decision.actions
+                if "Keep hand" in action.description
+                or "Play land" in action.description
+            ),
+            None,
+        )
+        if action is None:
+            action = next(
+                action
+                for action in decision.actions
+                if "Pass priority" in action.description
+            )
+        submit_response(env, decision, action.reference)
+    else:
+        raise AssertionError("Companion payment was never offered")
+
+    hand_before = env.hand_snapshot(0).cards
+    replay = managym.GameSnapshot.from_replay_json(
+        env.snapshot().to_replay_json()
+    ).restore()
+    assert replay.state_digest() == env.state_digest()
+    payment = capture_text_decision(env)
+    assert "take companion:" in payment.text
+    assert _scene(env)
+    assert decision_surface_view(env, 0)["decision_context"]["mana_cost"] == "{3}"
+    [pay] = [
+        action
+        for action in payment.actions
+        if "Pay the offered cost" in action.description
+    ]
+    assert capture_text_decision(replay).capture_digest == payment.capture_digest
+    command = resolve_action(payment, pay.reference)
+    submit_response(env, payment, pay.reference)
+    replay.execute_semantic_command_json(command.to_json())
+    for branch in (env, replay):
+        assert branch.current_agent_index() == 0
+        assert branch.hand_snapshot(0).cards == {**hand_before, name: 1}
+        observer = branch.observation_for_player(1)
+        definition = companion["definition_id"]
+        assert observer.opponent.known_hand[definition] == 1
+        assert all(card.registry_key != definition for card in observer.opponent_cards)
+        assert decision_surface_view(branch, 1)["opponent"]["companion"] == {
+            "definition_id": definition,
+            "available": False,
+        }
+        offers = [
+            action.description for action in capture_text_decision(branch).actions
+        ]
+        assert "Pass priority" in offers
+        assert all("into your hand for {3}" not in offer for offer in offers)
     assert replay.state_digest() == env.state_digest()
 
 
@@ -2606,18 +2668,14 @@ def test_protection_and_hexproof_reach_both_viewer_presentations() -> None:
 def test_granted_mana_keeps_the_printed_land_ability() -> None:
     decision = capture_text_decision(priority_root((), ("Chromatic Lantern", "Forest")))
     obs = _viewer_observation(decision)
-    forest = next(
-        p for p in obs.agent_permanents if p.characteristics.name == "Forest"
-    )
+    forest = next(p for p in obs.agent_permanents if p.characteristics.name == "Forest")
     assert forest.granted_mana_abilities == ["{T}: Add one mana of any color"]
     assert not forest.abilities_lost
     assert forest.remaining_activated_abilities == []
     wire_state = DecisionInput.model_validate_json(
         decision.capture_json
     ).observation.viewer_state
-    wire = next(
-        row for row in wire_state["agent_permanents"] if row["id"] == forest.id
-    )
+    wire = next(row for row in wire_state["agent_permanents"] if row["id"] == forest.id)
     assert wire["granted_mana_abilities"] == ["{T}: Add one mana of any color"]
     assert "remaining_activated_abilities" not in wire
     assert "granted mana ability {T}: Add one mana of any color" in decision.text

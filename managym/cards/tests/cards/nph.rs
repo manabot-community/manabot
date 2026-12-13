@@ -382,3 +382,57 @@ fn chancellor_of_the_annex_taxes_after_gemstone_caverns_exiles_it() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
 }
+
+#[test]
+fn chancellor_reveal_survives_exiling_a_different_copy_to_gemstone_caverns() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::choose_mode,
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let cards = deck(&[("Gemstone Caverns", 16), ("Chancellor of the Dross", 24)]);
+    let viewer = PlayerId(0);
+    for (exile, minimum) in [(0, 1), (1, 0)] {
+        let mut branch = Scenario::opening(cards.clone(), cards.clone(), 23);
+        choose_mode(&mut branch, 0);
+        choose_mode(&mut branch, 0);
+        branch.step_action(1); // Starting player finishes.
+        select_opening_card(&mut branch, "Chancellor of the Dross");
+        let before = branch.game().try_decision_view(viewer).unwrap();
+        let definition = *before.board.opponent.known_hand.keys().next().unwrap();
+        select_opening_card(&mut branch, "Gemstone Caverns");
+        branch.step_action(exile);
+        branch.step_action(branch.action_space().actions.len() - 1);
+        let after = branch.game().try_decision_view(viewer).unwrap();
+        assert_eq!(
+            after
+                .board
+                .opponent
+                .known_hand
+                .get(&definition)
+                .copied()
+                .unwrap_or(0),
+            minimum
+        );
+        assert!(after
+            .board
+            .opponent_cards
+            .iter()
+            .all(|card| card.zone != ZoneType::Hand));
+        for seed in 0..8 {
+            let mut sampled = branch.game().clone();
+            sampled.determinize(viewer, seed).unwrap();
+            let hand = sampled
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(1));
+            assert!(
+                hand.iter()
+                    .filter(|&&object| sampled.state[object].name == "Chancellor of the Dross")
+                    .count()
+                    >= minimum as usize
+            );
+        }
+    }
+}

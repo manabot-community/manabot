@@ -346,6 +346,22 @@ impl Game {
         })
     }
 
+    /// CR 103.6b: surviving reveals remain visible through pregame moves.
+    fn remember_opening_hand_reveals(&mut self, player: PlayerId, opening: &OpeningHands) {
+        let Some(revealed) = &opening.revealed else {
+            return;
+        };
+        self.remember_hand_minima(
+            player,
+            revealed
+                .iter()
+                .copied()
+                .filter(|&card| self.state.zones.contains(card, ZoneType::Hand, player))
+                .collect::<Vec<_>>()
+                .as_slice(),
+        );
+    }
+
     pub(crate) fn choose_opening(&mut self, action: &Action) -> Result<(), AgentError> {
         let mut opening = self
             .state
@@ -440,22 +456,7 @@ impl Game {
                 let revealed = opening.revealed.get_or_insert_with(Default::default);
                 revealed.push(object);
                 self.reveal_hand_cards(player, &[object]);
-                let definition = self.state[object].definition_id;
-                let count = revealed
-                    .iter()
-                    .filter(|&&card| {
-                        self.state
-                            .zones
-                            .zone_objects(ZoneType::Hand, player)
-                            .contains(card)
-                            && self.state[card].definition_id == definition
-                    })
-                    .count() as u32;
-                let known = self.state.players[player.0].known_hand[&definition];
-                if count > known {
-                    self.set_known_hand_count(player, definition, count);
-                    self.remember_decklist(player, &[]);
-                }
+                self.remember_opening_hand_reveals(player, &opening);
                 self.add_delayed_trigger(trigger);
             }
             OpeningChoice::Enter(object) => {
@@ -469,6 +470,7 @@ impl Game {
                 if let Some(appearance) = self.latest_appearance(object) {
                     let _ = self.move_object_with_entry(appearance, ZoneType::Battlefield, entry);
                 }
+                self.remember_opening_hand_reveals(player, &opening);
                 // "If you do": with an empty hand there is nothing to exile.
                 if exile_from_hand && self.state.zones.size(ZoneType::Hand, player) > 0 {
                     opening.stage = Stage::Exile;
@@ -480,6 +482,7 @@ impl Game {
                 if let Some(appearance) = self.latest_appearance(object) {
                     let _ = self.move_appearance(appearance, ZoneType::Exile);
                 }
+                self.remember_opening_hand_reveals(player, &opening);
                 opening.stage = Stage::Enter;
             }
             OpeningChoice::Finish => opening.seat += 1,

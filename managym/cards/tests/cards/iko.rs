@@ -1557,6 +1557,15 @@ fn umori_offers_creature_and_reduces_spells_of_the_chosen_type() {
 }
 
 #[test]
+fn zirda_checks_own_front_face_activated_abilities() {
+    let zirda = "Zirda, the Dawnwaker";
+    assert!(can_reveal_companion(zirda, "Basilisk Collar"));
+    assert!(can_reveal_companion(zirda, "Ajani, Caller of the Pride"));
+    assert!(!can_reveal_companion(zirda, "Biolume Egg"));
+    assert!(!can_reveal_companion(zirda, "Imprisoned in the Moon"));
+}
+
+#[test]
 fn zirda_counts_intrinsic_land_abilities_and_leaves_the_mana_floor() {
     use managym::state::mana::ManaCost;
     let name = "Zirda, the Dawnwaker";

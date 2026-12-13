@@ -272,6 +272,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "paid by",
     "paid source",
     "turn face up",
+    "take companion",
     "paid spell",
     "pay casting costs",
     "payer",

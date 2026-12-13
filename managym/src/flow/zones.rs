@@ -367,14 +367,24 @@ impl Game {
 
     /// Reveal chosen hand cards and retain their public definition minima.
     pub(crate) fn reveal_hand_cards(&mut self, player: PlayerId, objects: &[ObjectId]) {
-        let mut counts = std::collections::BTreeMap::new();
         for &object in objects {
-            let definition = self.state[object].definition_id;
-            *counts.entry(definition).or_insert(0_u32) += 1;
             self.emit(GameEvent::CardRevealed {
                 owner: player,
-                definition,
+                definition: self.state[object].definition_id,
             });
+        }
+        self.remember_hand_minima(player, objects);
+    }
+
+    pub(super) fn remember_hand_minima(&mut self, player: PlayerId, objects: &[ObjectId]) {
+        if objects.is_empty() {
+            return;
+        }
+        let mut counts = std::collections::BTreeMap::new();
+        for &object in objects {
+            *counts
+                .entry(self.state[object].definition_id)
+                .or_insert(0_u32) += 1;
         }
         let known = self.state.known_hand_mut(player);
         for (definition, count) in counts {
