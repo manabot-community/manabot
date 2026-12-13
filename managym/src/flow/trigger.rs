@@ -10,7 +10,10 @@ use crate::flow::targeting::TargetAnnouncement;
 use crate::state::binding::ObjectBinding;
 
 use crate::state::{
-    ability::{Actor, Condition, DelayedExpiry, DelayedFrequency, Program, TriggerRuleBody},
+    ability::{
+        Actor, Condition, DelayedEventRef, DelayedExpiry, DelayedFrequency, Program,
+        TriggerRuleBody,
+    },
     game_object::{AbilitySource, ObjectId, PlayerId},
     predicate::CardPredicate,
     stack_object::TriggerOccurrence,
@@ -171,6 +174,24 @@ pub enum DelayedTriggerEvent {
         turn: u32,
         condition: Box<crate::state::ability::TriggerCondition>,
     },
+}
+
+impl DelayedTriggerEvent {
+    /// Earthbend's dies-or-is-exiled watcher has no printed equivalent.
+    pub(crate) fn as_delayed_event(&self) -> Option<DelayedEventRef<'_>> {
+        Some(match self {
+            Self::Leaves {
+                or_exiled: true, ..
+            } => return None,
+            Self::Leaves {
+                controller: Actor::AnyPlayer,
+                ..
+            } => DelayedEventRef::Dies,
+            Self::Leaves { controller, .. } => DelayedEventRef::DiesUnderControl(*controller),
+            Self::Whenever(condition) => DelayedEventRef::Whenever(condition),
+            Self::OnTurn { condition, .. } => DelayedEventRef::OnYourNextTurn(condition),
+        })
+    }
 }
 
 /// A card exiled with an exact `source` object (CR 607.2a). "Until [source]

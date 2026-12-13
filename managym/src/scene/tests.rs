@@ -51,7 +51,7 @@ fn admitted_scene(game: &Game, card_frames: bool) -> Scene {
         .unwrap()
 }
 
-fn priority_fixture(names: &[&str]) -> Game {
+pub(super) fn priority_fixture(names: &[&str]) -> Game {
     priority_fixture_with_decklists(names, DecklistMode::Closed)
 }
 

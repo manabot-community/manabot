@@ -22,8 +22,8 @@ use crate::{
     },
     state::{
         ability::{
-            single_mode, Actor, DelayedExpiry, DelayedFrequency, Effect, LibraryEnd, Per,
-            SpellTargetFilter, TriggerCondition, TriggerSubject, TurnStep,
+            single_mode, Actor, DelayedEventRef, DelayedExpiry, DelayedFrequency, Effect,
+            LibraryEnd, Per, SpellTargetFilter, TriggerCondition, TriggerSubject, TurnStep,
         },
         card::CardDefId,
         game_object::{ObjectId, PlayerId, Target},
@@ -395,15 +395,11 @@ pub enum WaitingEvent {
 
 impl WaitingEvent {
     pub(crate) fn of(event: &DelayedTriggerEvent) -> Self {
-        match event {
-            DelayedTriggerEvent::Leaves {
-                or_exiled: false, ..
-            } => Self::Dies,
-            DelayedTriggerEvent::Leaves {
-                or_exiled: true, ..
-            } => Self::DiesOrExiled,
-            DelayedTriggerEvent::Whenever(condition) => Self::watching(condition),
-            DelayedTriggerEvent::OnTurn { condition, .. } => match Self::watching(condition) {
+        match event.as_delayed_event() {
+            None => Self::DiesOrExiled,
+            Some(DelayedEventRef::Dies | DelayedEventRef::DiesUnderControl(_)) => Self::Dies,
+            Some(DelayedEventRef::Whenever(condition)) => Self::watching(condition),
+            Some(DelayedEventRef::OnYourNextTurn(condition)) => match Self::watching(condition) {
                 Self::YourEndStep => Self::YourNextEndStep,
                 event => event,
             },

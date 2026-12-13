@@ -54,7 +54,7 @@ fn grant_keyword(game: &mut Game, id: PermanentId, keyword: Keyword) {
     );
 }
 
-fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
+pub(super) fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
     let deck = BTreeMap::from([
         ("Gray Ogre".to_string(), 8),
         ("Lightning Bolt".to_string(), 8),

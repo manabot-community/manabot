@@ -11,7 +11,7 @@ use crate::state::{
     ability::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
-        DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+        DamageRecipientFilter, DayNight, DelayedEventRef, DelayedExpiry, DelayedFrequency, Effect,
         EffectValue, EntersUnder, EntryCounters, Except, ExileStop, ExileViewer, HistoryTurn,
         KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ManaTypeSource, ObjectClause,
         ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
@@ -337,6 +337,24 @@ fn event_player_condition_text(condition: Option<&Condition>) -> String {
             condition_text("card", condition)
         )
     })
+}
+
+fn delayed_event_description(event: DelayedEventRef<'_>) -> String {
+    match event {
+        DelayedEventRef::Dies | DelayedEventRef::DiesUnderControl(Actor::AnyPlayer) => {
+            "When that creature dies".into()
+        }
+        DelayedEventRef::DiesUnderControl(Actor::You) => {
+            "When that creature dies under your control".into()
+        }
+        DelayedEventRef::DiesUnderControl(Actor::Opponent) => {
+            "When that creature dies under an opponent's control".into()
+        }
+        DelayedEventRef::Whenever(condition) => condition_description(condition, ""),
+        DelayedEventRef::OnYourNextTurn(condition) => {
+            format!("{} on your next turn", condition_description(condition, ""))
+        }
+    }
 }
 
 pub(super) fn condition_description(condition: &TriggerCondition, attached: &str) -> String {
@@ -4186,22 +4204,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         },
         WhenYouDo { program, .. } => format!("When you do: {}", trigger_program_description_in(triggering, program)),
         CreateDelayedTrigger { event, frequency, expiry, remember, x, program, intervening_if } => format!(
-            "{}{}{}{}{} ({}), {}",
+            "{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
             x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
-            if matches!(event, DelayedEvent::Dies | DelayedEvent::DiesUnderControl(_)) { "When " } else { "" },
-            match event {
-                DelayedEvent::Dies => "that creature dies".into(),
-                DelayedEvent::DiesUnderControl(actor) => match actor {
-                    Actor::You => "that creature dies under your control".into(),
-                    Actor::Opponent => "that creature dies under an opponent's control".into(),
-                    Actor::AnyPlayer => "that creature dies".into(),
-                },
-                DelayedEvent::Whenever(condition) => condition_description(condition, ""),
-                DelayedEvent::OnYourNextTurn(condition) => {
-                    format!("{} on your next turn", condition_description(condition, ""))
-                }
-            },
+            delayed_event_description(event.as_ref()),
             match expiry {
                 DelayedExpiry::ThisTurn => " this turn",
                 DelayedExpiry::UntilYourNextTurn => " until your next turn",

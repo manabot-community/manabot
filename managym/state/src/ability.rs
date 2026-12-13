@@ -5701,6 +5701,28 @@ pub enum DelayedEvent {
     Whenever(Box<TriggerCondition>),
 }
 
+/// Printed timing and predicate shared by authored and waiting triggers.
+/// Scene programs use the same enum and variant names as the owned rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename = "DelayedEvent")]
+pub enum DelayedEventRef<'a> {
+    Dies,
+    DiesUnderControl(Actor),
+    OnYourNextTurn(&'a TriggerCondition),
+    Whenever(&'a TriggerCondition),
+}
+
+impl DelayedEvent {
+    pub fn as_ref(&self) -> DelayedEventRef<'_> {
+        match self {
+            Self::Dies => DelayedEventRef::Dies,
+            Self::DiesUnderControl(actor) => DelayedEventRef::DiesUnderControl(*actor),
+            Self::OnYourNextTurn(condition) => DelayedEventRef::OnYourNextTurn(condition),
+            Self::Whenever(condition) => DelayedEventRef::Whenever(condition),
+        }
+    }
+}
+
 /// Whether a matching event consumes the watcher, independently of resolution.
 #[derive(
     managym_state_derive::Authoring,
