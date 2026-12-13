@@ -7,7 +7,7 @@ use crate::state::{
         Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
         PlayerSelector, ValueNeeds,
     },
-    game_object::{PlayerId, Target},
+    game_object::{ObjectId, PlayerId, Target},
     mana::Colors,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -43,6 +43,34 @@ pub(super) trait ValueEnv {
 }
 
 impl Game {
+    pub(super) fn matching_entries(
+        &self,
+        controller: PlayerId,
+        source: Option<ObjectId>,
+        another: bool,
+        predicate: &CardPredicate,
+        matches: impl Fn(ObjectId) -> bool,
+    ) -> usize {
+        let turn = &self.state.turn;
+        let count = turn
+            .entered_this_turn
+            .iter()
+            .filter(|&&(object, player)| {
+                player == controller && !(another && Some(object) == source) && matches(object)
+            })
+            .count();
+        // A land may have lost its type since entry. The turn flag witnesses
+        // at least one such entry, but cannot identify a non-source land.
+        if !another
+            && turn.history[controller.0].land_entered
+            && *predicate == CardPredicate::land()
+        {
+            count.max(1)
+        } else {
+            count
+        }
+    }
+
     /// Devotion (CR 700.5): the symbols of `colors` in the mana costs of the
     /// player's permanents, read from their copiable faces. Back faces,
     /// face-down permanents and tokens that aren't copies have no mana cost.

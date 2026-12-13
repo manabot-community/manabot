@@ -1467,6 +1467,16 @@ fn scene_prices_iroh_flashback_offers_in_native_order() {
     }
 }
 
+fn green_mana_tap() -> crate::state::card::ActivatedAbilityDefinition {
+    crate::state::card::ActivatedAbilityDefinition {
+        costs: vec![crate::state::ability::PaymentCost::source(
+            crate::state::payment::How::Tapped,
+        )],
+        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        ..Default::default()
+    }
+}
+
 #[test]
 fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
     use crate::{
@@ -1491,12 +1501,21 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
         .unwrap();
     let zombie = game.create_token("token.zombie", owner).unwrap();
     let object = game.permanent_object(delver).unwrap();
+    let mut grant = green_mana_tap();
+    grant.effects[0] = Effect::AddOneColorManaValue {
+        amount: crate::state::ability::EffectValue::Fixed(2),
+        chosen_color: false,
+        creature_purposes: vec![],
+        restriction: None,
+    };
     let mut frame = EffectFrame::new(
         owner,
         vec![Effect::BecomeCopy {
             what: ObjectSelector::This,
             of: ObjectSelector::Selected,
-            exceptions: vec![],
+            exceptions: vec![crate::state::effect::CopyException::GrantActivated(
+                Box::new(grant.clone()),
+            )],
             retain_ability: false,
             duration: Some(EffectDuration::EndOfTurn),
         }],
@@ -1511,6 +1530,21 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
         game.characteristics(zombie).name
     );
     let scene = project(&game).unwrap().admit().unwrap();
+    let view = game.characteristics(delver);
+    let finalized = crate::cards::tokens::public_activation(&view.activated_abilities[0].ability);
+    assert_ne!(finalized.effects, grant.effects);
+    let observation = Observation::for_player(&game, owner);
+    let row = observation
+        .agent_permanents
+        .iter()
+        .find(|p| p.id == game.state.permanents[delver].as_ref().unwrap().id.0 as i32)
+        .unwrap();
+    assert_eq!(row.granted_mana_activations, [finalized.clone()]);
+    let tap = program(&finalized).unwrap();
+    assert!(scene
+        .nodes
+        .iter()
+        .any(|node| { matches!(&node.data, NodeData::Object(_)) && node.programs.contains(&tap) }));
     assert!(scene.nodes.iter().any(|node| {
         matches!(&node.data, NodeData::Effect(_))
             && node.programs[0].first() == Some(&TextTerm::Copy.word())
@@ -1694,7 +1728,9 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
         PaymentCost::Life(3),
         PaymentCost::Discard,
     ]);
+    let tap = green_mana_tap();
     let copy_exceptions = vec![
+        CopyException::GrantActivated(Box::new(tap.clone())),
         CopyException::SetColors([Color::Blue].into()),
         CopyException::SetName("Gray Ogre".into()),
         CopyException::SetCreatureTypes(vec!["Ally".into()]),
@@ -1794,6 +1830,11 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
         );
         assert_eq!(
             copy.programs.contains(&program(&protection).unwrap()),
+            !after_loss
+        );
+        assert_eq!(
+            copy.programs
+                .contains(&program(&crate::cards::tokens::public_activation(&tap)).unwrap()),
             !after_loss
         );
         assert!(!copy.programs.contains(&program(&printed_hexproof).unwrap()));

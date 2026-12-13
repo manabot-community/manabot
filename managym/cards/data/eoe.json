@@ -4960,7 +4960,12 @@
         "static": "CreatureRule",
         "scope": "This",
         "rule": "AttacksDespiteDefender",
-        "condition": {"if": "PermanentEnteredThisTurn", "card_type": "Artifact"}
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Artifact"}},
+          "op": "Ge",
+          "right": 1
+        }
       }
     ],
     "text_box": "Defender\nAs long as an artifact entered the battlefield under your control this turn, this creature can attack as though it didn't have defender."
@@ -9112,7 +9117,12 @@
         "cost_modifications": [
           {
             "subject": "This",
-            "condition": {"if": "AttackedThisTurn", "subtype": "Spacecraft"},
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "AttackedThisTurn", "subtype": "Spacecraft"},
+              "op": "Ge",
+              "right": 1
+            },
             "change": {"Reduce": {"amount": {"Generic": 3}}}
           }
         ],

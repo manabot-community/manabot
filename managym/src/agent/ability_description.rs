@@ -1267,9 +1267,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::UnspentManaAtLeast { count } => {
             format!("you have {count} or more unspent mana")
         }
-        Condition::AttackedThisTurn(predicate) if predicate.is_default() => {
-            "you attacked this turn".into()
-        }
         Condition::CastThisTurn { who, spell } => format!(
             "{} cast {} this turn",
             match who {
@@ -1284,14 +1281,31 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "you've cast another {} this turn",
             predicate_description(predicate, "spell")
         ),
-        Condition::PermanentEnteredThisTurn(predicate) => format!(
-            "{} entered the battlefield under your control this turn",
-            with_indefinite_article(&predicate_description(predicate, "permanent"))
-        ),
-        Condition::AttackedThisTurn(predicate) => format!(
-            "you attacked with {} this turn",
-            with_indefinite_article(&predicate_description(predicate, "creature"))
-        ),
+        Condition::Compare { .. }
+            if let Some(EffectValue::PermanentsEnteredThisTurn { predicate, another }) =
+                condition.at_least_one_value() =>
+        {
+            let noun = predicate_description(predicate, "permanent");
+            let subject = if *another {
+                format!("another {noun}")
+            } else {
+                with_indefinite_article(&noun)
+            };
+            format!("{subject} entered the battlefield under your control this turn")
+        }
+        Condition::Compare { .. }
+            if let Some(EffectValue::AttackedThisTurn(predicate)) =
+                condition.at_least_one_value() =>
+        {
+            if predicate.is_default() {
+                "you attacked this turn".into()
+            } else {
+                format!(
+                    "you attacked with {} this turn",
+                    with_indefinite_article(&predicate_description(predicate, "creature"))
+                )
+            }
+        }
         Condition::AttackedThisCombat(predicate) => format!(
             "{} attacked this combat",
             with_indefinite_article(&predicate_description(predicate, "creature"))
@@ -5852,6 +5866,33 @@ mod tests {
         ];
         for (condition, text) in cases {
             assert_eq!(condition_text("permanent", &condition), text);
+        }
+    }
+
+    #[test]
+    fn turn_entry_thresholds_keep_indefinite_articles_and_raid_wording() {
+        for (condition, expected) in [
+            (Condition::attacked_this_turn(), "you attacked this turn"),
+            (
+                Condition::attacked_with_this_turn(CardPredicate::creature()),
+                "you attacked with a creature this turn",
+            ),
+            (
+                Condition::permanent_entered_this_turn(CardPredicate::land()),
+                "a land entered the battlefield under your control this turn",
+            ),
+            (
+                Condition::at_least(
+                    EffectValue::PermanentsEnteredThisTurn {
+                        predicate: Box::new(CardPredicate::creature()),
+                        another: true,
+                    },
+                    1,
+                ),
+                "another creature entered the battlefield under your control this turn",
+            ),
+        ] {
+            assert_eq!(condition_text("permanent", &condition), expected);
         }
     }
 

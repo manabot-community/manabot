@@ -70,7 +70,12 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [
             {
               "effect": "TargetClause",
@@ -956,7 +961,12 @@
       {"effect": "DrawCards", "count": 2},
       {
         "effect": "If",
-        "condition": {"if": "AttackedThisTurn"},
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "AttackedThisTurn"},
+          "op": "Ge",
+          "right": 1
+        },
         "otherwise": [{"effect": "Discard"}]
       }
     ],
@@ -2114,7 +2124,12 @@
         "on": "This",
         "kind": "plus_one_plus_one",
         "count": 1,
-        "condition": {"if": "AttackedThisTurn"}
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "AttackedThisTurn"},
+          "op": "Ge",
+          "right": 1
+        }
       }
     ],
     "text_box": "Raid — This creature enters with a +1/+1 counter on it if you attacked this turn."
@@ -2181,7 +2196,12 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [
             {
               "effect": "DealDamage",
@@ -2268,7 +2288,12 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [
             {
               "effect": "SelectCards",
@@ -3224,7 +3249,12 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
         }
       }
@@ -3454,7 +3484,12 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [
             {
               "effect": "ForPlayer",
@@ -3923,7 +3958,12 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [{"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 1}]
         }
       }
@@ -4034,7 +4074,12 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [{"effect": "DrawCards", "count": 1}]
         }
       }
@@ -4373,7 +4418,12 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [
             {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
             {

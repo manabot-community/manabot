@@ -1,47 +1,48 @@
 //! Estimate which printed costs the visible pool and untapped sources can cover.
 
 use super::{
-    knowledge::{mana_bits, profile},
+    knowledge::{mana_bits, profile, Profile},
     value,
 };
 use crate::agent::observation::PermanentData;
-use crate::state::card::{
-    fixed_tap, ActivatedAbilityDefinition, ActivationZone, Keyword, ManaAbility,
-};
+use crate::state::card::{fixed_tap, ActivatedAbilityDefinition, ActivationZone, Keyword};
 use crate::state::mana::{Color, Mana as ManaOutput, ManaCost};
 
-fn visible_abilities(p: &PermanentData) -> (&[ManaAbility], &[ActivatedAbilityDefinition]) {
-    if p.abilities_lost {
-        return (&[], &p.remaining_activations);
+pub(super) fn printed(p: &PermanentData) -> Option<&'static Profile> {
+    if p.abilities_lost || p.face_down {
+        return None;
     }
-    let Some(prof) = profile(p.registry_key, 0) else {
-        return (&[], &[]);
-    };
-    (
-        &prof.printed.mana_abilities,
-        &prof.printed.activated_abilities,
-    )
+    profile(p.registry_key, 0)
+}
+
+fn projected(p: &PermanentData) -> &[ActivatedAbilityDefinition] {
+    if p.abilities_lost {
+        &p.remaining_activations
+    } else {
+        &p.granted_mana_activations
+    }
 }
 
 pub(super) fn battlefield_activations(
     p: &PermanentData,
-) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
-    let (_, abilities) = visible_abilities(p);
-    abilities
-        .iter()
+) -> impl Iterator<Item = &ActivatedAbilityDefinition> + Clone {
+    printed(p)
+        .into_iter()
+        .flat_map(|prof| &prof.printed.activated_abilities)
+        .chain(projected(p))
         .filter(|a| a.zone == ActivationZone::Battlefield)
 }
 
 pub(super) fn permanent_mana_colors(p: &PermanentData) -> u8 {
-    if p.abilities_lost {
-        battlefield_activations(p)
-            .filter(|ability| ability.taps_source() && ability.mana_cost.mana_value == 0)
-            .filter_map(|ability| ability.mana_choices())
-            .flatten()
-            .fold(0, |bits, mana| bits | mana_bits(&mana))
-    } else {
-        profile(p.registry_key, 0).map_or(0, |prof| prof.mana_colors)
-    }
+    let colors = printed(p).map_or(0, |prof| prof.mana_colors);
+    projected(p)
+        .iter()
+        .filter(|a| {
+            a.zone == ActivationZone::Battlefield && a.taps_source() && a.mana_cost.mana_value == 0
+        })
+        .filter_map(|ability| ability.mana_choices())
+        .flatten()
+        .fold(colors, |bits, mana| bits | mana_bits(&mana))
 }
 
 pub(super) fn can_pay_tap_cost(p: &PermanentData) -> bool {
@@ -52,7 +53,12 @@ pub(super) fn fixed_mana_output(p: &PermanentData) -> Option<ManaOutput> {
     if !can_pay_tap_cost(p) {
         return None;
     }
-    let (fixed, activations) = visible_abilities(p);
+    let fixed = printed(p).map_or(&[][..], |prof| prof.printed.mana_abilities.as_slice());
+    let activations = battlefield_activations(p);
+    // With another mana ability the heuristic must rank individual offers.
+    if !fixed.is_empty() && activations.clone().any(|a| a.is_mana_ability()) {
+        return None;
+    }
     let mana = fixed_tap(fixed, activations)?.mana;
     mana.classes().is_empty().then_some(mana)
 }

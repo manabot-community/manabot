@@ -2260,6 +2260,14 @@ impl PyPermanent {
         self.data.remaining_activated_abilities = value;
     }
     #[getter]
+    fn granted_mana_abilities(&self) -> Vec<String> {
+        self.data.granted_mana_abilities.clone()
+    }
+    #[setter]
+    fn set_granted_mana_abilities(&mut self, value: Vec<String>) {
+        self.data.granted_mana_abilities = value;
+    }
+    #[getter]
     fn abilities_lost(&self) -> bool {
         self.data.abilities_lost
     }
