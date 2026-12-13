@@ -4574,7 +4574,7 @@ fn the_eagles_are_coming_adds_kicker_once_before_applying_the_discount() {
         if kicked {
             assert!(s.choose_target(Target::Permanent(other)));
         }
-        assert_eq!(top_spell(&s).kicked, kicked);
+        assert_eq!(top_spell(&s).announced_costs.was_kicked(), kicked);
         assert_eq!(
             top_spell(&s).answers.chosen.len(),
             if kicked { 2 } else { 1 }
@@ -8544,7 +8544,11 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
         spend_colorless(&mut s);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         let spell = crate::support::inspect::top_spell(&s);
-        assert_eq!(spell.kicked, promise, "one optional additional cost");
+        assert_eq!(
+            spell.announced_costs.gift_promised().is_some(),
+            promise,
+            "one optional additional cost"
+        );
         assert_eq!(spell.answers.chosen, [Target::StackSpell(ogre)]);
         for player in [0, 1] {
             assert!(s
@@ -9048,7 +9052,7 @@ fn thranduils_decree_keeps_additional_costs_but_not_another_alternative_or_posit
     colony.set_player_mana_pool(0, "2G");
     cast_card(&mut colony, card);
     choose(&mut colony, |a| matches!(a, Action::PayCost { .. }));
-    assert!(top_spell(&colony).kicked);
+    assert!(top_spell(&colony).announced_costs.was_kicked());
     assert_cast_price(&colony, "2G", 2);
     colony.assert_life(0, 18);
     settle(&mut colony);

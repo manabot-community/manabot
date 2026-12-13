@@ -322,7 +322,11 @@ impl ZoneEntry {
     fn replacement_frame(&self, controller: PlayerId, source: ObjectId) -> EffectFrame {
         EffectFrame {
             source_identity: Some(AbilitySource::exact(source)),
-            kicked: self.spell.as_ref().is_some_and(|spell| spell.kicked),
+            announced_costs: self
+                .spell
+                .as_ref()
+                .map(|spell| spell.announced_costs.clone())
+                .unwrap_or_default(),
             x: self.spell.as_ref().map_or(0, |spell| i32::from(spell.x)),
             spent: self
                 .spell

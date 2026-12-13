@@ -3961,6 +3961,14 @@ fn conspire_replays_ninth_grant_during_bargain() {
     let mut branch = restored.fork().unwrap();
     let game = branch.fixture_game_mut();
     crate::scene::tests::check_grant_source(game, "Raiding Schemes");
+    let (object, _) = game.pending_spell_cast().unwrap();
+    let spell = game.spell_on_stack(object).unwrap();
+    assert!(spell.announced_costs.was_bargained());
+    assert!(!spell.announced_costs.was_kicked());
+    assert_eq!(spell.announced_costs.conspire_grants().count(), 1);
+    let lki = game.snapshot_spell_lki(spell);
+    assert!(lki.announced_costs.was_bargained());
+    assert!(lki.announced_costs.grants().next().is_none());
     let pending = game.decision_context(PlayerId(caster)).unwrap().pending;
     let frame = env.semantic_decision_frame().unwrap();
     let paid: Vec<_> = frame

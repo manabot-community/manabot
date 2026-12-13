@@ -1263,9 +1263,7 @@ impl Game {
             leave_stack: cast.leave_stack,
             source_definition_id,
             answers,
-            kicked: cast.kicked,
             x: cast.x,
-            replicate: cast.replicate,
             storm: 0,
             announced_costs: cast.announced_costs.clone(),
             chosen_modes: Vec::new(),
@@ -1729,7 +1727,7 @@ impl Game {
                 let lki = self.snapshot_spell_lki(&spell);
                 let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
-                    kicked: spell.kicked,
+                    announced_costs: spell.announced_costs.without_grants(),
                     payment: self.state[spell.object]
                         .is_card()
                         .then(|| lki.spent.clone()),
@@ -2408,6 +2406,7 @@ impl Game {
     pub(super) fn snapshot_spell_lki(&self, spell: &SpellOnStack) -> SpellLki {
         let object = &self.state[spell.object];
         SpellLki {
+            announced_costs: spell.announced_costs.without_grants(),
             object: spell.object,
             definition_id: object.definition_id,
             controller: spell.controller,

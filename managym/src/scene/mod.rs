@@ -609,7 +609,9 @@ impl Projection<'_> {
                         && view.restricted_by_summoning_sickness())
                     .into(),
                     is_token: (object.kind() == ObjectKind::Token).into(),
-                    kicked: cast.is_some_and(|entry| entry.kicked).into(),
+                    kicked: cast
+                        .is_some_and(|entry| entry.announced_costs.has_optional_additional_cost())
+                        .into(),
                     x: cast.map_or(0, |entry| i32::from(entry.x)).into(),
                     exhausted_abilities,
                     ..ObjectNode::default()
@@ -893,7 +895,7 @@ impl Projection<'_> {
                         stack_depth,
                         is_copy: (copy_face.is_some() || !card.is_card()).into(),
                         from_prepared: s.from_prepared.into(),
-                        kicked: s.kicked.into(),
+                        kicked: s.announced_costs.has_optional_additional_cost().into(),
                         x: s.x.into(),
                         zone: ZoneType::Stack as i32 + 1,
                         viewer_owns: (card.owner == self.viewer).into(),

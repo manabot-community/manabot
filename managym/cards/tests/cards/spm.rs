@@ -327,7 +327,7 @@ fn web_slinging_composes_with_an_optional_additional_cost() {
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     pay_rest(&mut s);
     let spell = top_spell(&s);
-    assert!(spell.kicked);
+    assert!(spell.announced_costs.has_optional_additional_cost());
     assert_eq!(spell.spent.total(), 4, "{{G}}{{W}}{{U}} plus kicker {{R}}");
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
 }
@@ -432,7 +432,7 @@ fn web_slinging_can_force_a_granted_cost_and_kicker_for_legal_targets() {
         managym::agent::action::ActionSpaceKind::PayOrNot
     );
     pay_rest(&mut s);
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert!(top_spell(&s).answers.chosen.is_empty());
     assert_eq!(top_spell(&s).spent.total(), 4);
     assert!(s.game().state.permanents[ogre].is_none());
@@ -506,7 +506,7 @@ fn web_slinging_and_sneak_keep_their_own_timing_and_return() {
         }
         pay_rest(&mut s);
         let spell = top_spell(&s);
-        assert!(!spell.kicked);
+        assert!(!spell.announced_costs.has_optional_additional_cost());
         assert_eq!(spell.sneak_defender.is_some(), !web_sling);
         let returned = if web_sling { ogre_object } else { angel_object };
         assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
@@ -596,7 +596,7 @@ fn web_slinging_leaves_other_payable_alternatives_on_decline() {
             command(&mut s, |a| matches!(a, Action::PayCost { .. }));
         }
         pay_rest(&mut s);
-        assert!(!top_spell(&s).kicked);
+        assert!(!top_spell(&s).announced_costs.has_optional_additional_cost());
         assert_eq!(
             top_spell(&s).spent.total(),
             if exile {
@@ -2962,7 +2962,9 @@ fn web_slinging_reserves_the_return_against_spell_sacrifices() {
                 .iter()
                 .any(|a| matches!(a, Action::Decline { .. })));
             pay_rest(&mut without_food);
-            assert!(!top_spell(&without_food).kicked);
+            assert!(!top_spell(&without_food)
+                .announced_costs
+                .has_optional_additional_cost());
         }
         let lantern = s.force_permanent_on_battlefield(0, "Soul-Guide Lantern");
         let lantern_object = s.game().permanent_object(lantern).unwrap();
@@ -3108,7 +3110,7 @@ fn web_slinging_filters_teamwork_taps_against_convoke() {
             |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
         );
         pay_rest(&mut s);
-        assert!(top_spell(&s).kicked);
+        assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
         assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
     }
 }

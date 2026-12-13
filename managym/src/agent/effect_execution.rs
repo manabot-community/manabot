@@ -626,7 +626,10 @@ impl<'a> Projection<'a> {
     fn copiable_spell(&mut self, copy: &CopiableSpell) {
         let spell = &copy.spell;
         self.field("X", &spell.x);
-        self.field("last known kicker", &spell.kicked);
+        self.field(
+            "last known kicker",
+            &spell.announced_costs.has_optional_additional_cost(),
+        );
         self.spell_modes(&spell.chosen_modes);
         self.division(&spell.answers.chosen, &spell.answers.divisions);
         self.field("target clauses", &spell.answers.clauses);
@@ -930,6 +933,7 @@ impl<'a> Projection<'a> {
         let visible = self.visible;
         for cost in costs.entries() {
             let (label, name, grant) = match cost {
+                AnnouncedCost::Printed { .. } => continue,
                 AnnouncedCost::Casualty(grant) => ("casualty grantor", "Casualty", grant),
                 AnnouncedCost::Conspire(grant) => ("conspire grantor", "Conspire", grant),
             };
@@ -3851,7 +3855,7 @@ mod tests {
                 context: None,
                 departed: None,
                 player: None,
-                kicked: false,
+                announced_costs: Default::default(),
                 x: 0,
                 spent: PaymentReceipt::default(),
                 chosen_modes: Vec::new(),

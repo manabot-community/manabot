@@ -502,7 +502,7 @@ fn gnarlid_colony_copies_its_kicker_on_the_stack_but_not_on_the_battlefield() {
     cast_card(&mut s, copy);
     assert!(s.choose_target(Target::StackSpell(now(&s, colony))));
     resolve_top(&mut s);
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.was_kicked());
     resolve_top(&mut s);
     let copy = s
         .battlefield_permanents_named(0, "Gnarlid Colony")

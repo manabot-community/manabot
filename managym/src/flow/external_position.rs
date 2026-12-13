@@ -152,6 +152,19 @@ struct Announced {
     modes: Vec<usize>,
 }
 
+impl Announced {
+    fn costs(
+        &self,
+        face: &crate::state::card::PrintedCharacteristics,
+    ) -> crate::state::stack_object::AnnouncedCosts {
+        if self.kicked {
+            crate::state::stack_object::AnnouncedCosts::from_legacy_kicked(Some(face))
+        } else {
+            Default::default()
+        }
+    }
+}
+
 fn valid_modes(rule: Option<&Modes>, announced: &Announced) -> bool {
     let Some(rule) = rule else {
         return announced.modes.is_empty();
@@ -865,7 +878,7 @@ impl Game {
         let mut frame = EffectFrame {
             source_identity: Some(identity),
             ability_face: Some(definition_id),
-            kicked: item.announced.kicked,
+            announced_costs: item.announced.costs(face),
             x,
             completion: FrameCompletion::Continue,
             ..EffectFrame::new(viewer, Vec::new())
@@ -1309,11 +1322,9 @@ impl Game {
                             clauses: target_req_indices,
                             divisions: Vec::new(),
                         },
-                        kicked: announced.kicked,
+                        announced_costs: announced.costs(&self.state[source]),
                         x,
-                        replicate: 0,
                         storm: 0,
-                        announced_costs: Default::default(),
                         chosen_modes: announced.modes.clone(),
                         spent: Default::default(),
                         extra_entry_counters: None,
@@ -1378,7 +1389,7 @@ impl Game {
                         context: None,
                         departed: None,
                         player: None,
-                        kicked: announced.kicked,
+                        announced_costs: announced.costs(&self.state[source]),
                         x: i32::from(x),
                         spent: Default::default(),
                         chosen_modes: index.map_or_else(Vec::new, |_| announced.modes.clone()),

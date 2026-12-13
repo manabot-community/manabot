@@ -182,8 +182,6 @@ impl SpellTargeting {
             spell.spent.cast_with(PlayKeyword::Sneak);
         }
         spell.x = self.cast.x;
-        spell.replicate = self.cast.replicate;
-        spell.kicked = self.cast.kicked;
         spell.announced_costs = self.cast.announced_costs.clone();
         spell.chosen_modes = self.chosen_modes;
         spell.answers = self.targets.answers;
@@ -268,21 +266,30 @@ impl CastChoices {
     }
 
     /// Apply the answer to an optional additional cost (CR 118.8).
-    pub(crate) fn answer_additional(self, cost: &AdditionalCost, pay: bool) -> Self {
-        match cost {
-            AdditionalCost::FlashSurcharge(_) => Self {
-                flash_surcharge: pay,
-                ..self
-            },
-            AdditionalCost::Kicker(_)
-            | AdditionalCost::Optional(_)
-            | AdditionalCost::Bargain
-            | AdditionalCost::Gift(_) => Self {
-                kicked: pay,
-                ..self
-            },
-            AdditionalCost::Pay(_) | AdditionalCost::Replicate(_) => self,
+    fn answer_additional(mut self, (slot, cost): (usize, &AdditionalCost), pay: bool) -> Self {
+        if pay {
+            self.announced_costs.record_additional(slot, cost, 1);
         }
+        self
+    }
+
+    fn printed_payments<'a>(
+        &'a self,
+        spell: &'a PrintedCharacteristics,
+    ) -> impl Iterator<Item = &'a PaymentCost> {
+        self.announced_costs.printed().flat_map(|(slot, _, count)| {
+            let payment = match spell.additional_costs.get(slot) {
+                Some(
+                    AdditionalCost::Kicker(cost)
+                    | AdditionalCost::Optional(cost)
+                    | AdditionalCost::FlashSurcharge(cost),
+                ) => Some(cost),
+                _ => None,
+            };
+            payment
+                .into_iter()
+                .flat_map(move |cost| std::iter::repeat_n(cost, usize::from(count)))
+        })
     }
 
     pub(super) fn matches_spell(
@@ -457,7 +464,7 @@ impl Game {
             self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref())?;
         let free_cast = self.free_cast_offered(player, object, &cast);
         if cast.route.is_none()
-            && !cast.flash_surcharge
+            && !cast.announced_costs.has_flash_surcharge()
             && !matches!(profile, SpellProfile::Swapped(_) | SpellProfile::FaceDown)
             && !free_cast
         {
@@ -465,12 +472,14 @@ impl Game {
         }
         let mut price = self.priority_cast_terms(object, &cast, spell, permission.as_ref());
         let fixed = free_cast
-            || (cast.flash_surcharge && self.alternative_cost_available(player, object, &cast));
+            || (cast.announced_costs.has_flash_surcharge()
+                && self.alternative_cost_available(player, object, &cast));
         if fixed {
             price.mana = self.fixed_cast_price(player, object, cast.clone());
         }
         let surcharge = match cast
-            .flash_surcharge
+            .announced_costs
+            .has_flash_surcharge()
             .then(|| spell.flash_surcharge())
             .flatten()
         {
@@ -544,16 +553,22 @@ impl Game {
         };
         // A surcharge is mandatory only when this is the permission that
         // makes casting timely. Other flash grants still allow normal payment.
-        if spell.flash_surcharge().is_some()
-            && !self.can_cast_sorceries(player)
-            && !self.has_instant_timing_with_flash(
-                player,
-                object,
-                &cast,
-                permission.is_some_and(|p| p.terms().flash),
-            )
+        if let Some((slot, cost)) = spell
+            .additional_costs
+            .iter()
+            .enumerate()
+            .find(|(_, cost)| matches!(cost, AdditionalCost::FlashSurcharge(_)))
+            .filter(|_| {
+                !self.can_cast_sorceries(player)
+                    && !self.has_instant_timing_with_flash(
+                        player,
+                        object,
+                        &cast,
+                        permission.is_some_and(|p| p.terms().flash),
+                    )
+            })
         {
-            cast.flash_surcharge = true;
+            cast.announced_costs.record_additional(slot, cost, 1);
         }
         // CR 702.190a: sneak makes a spell castable as an instant during its
         // caster's declare blockers step; the alternative cost is then forced.
@@ -954,7 +969,7 @@ impl Game {
                         terms.flash,
                     ),
                     alternative_cost: self.alternative_cost_available(player, object, &cast),
-                    flash_surcharge: cast.flash_surcharge,
+                    flash_surcharge: cast.announced_costs.has_flash_surcharge(),
                 };
                 if admitted.contains(&signature) {
                     return None;
@@ -1150,12 +1165,7 @@ impl Game {
         }
         let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
         spell.payment_costs().for_each(&mut owe);
-        if cast.kicked {
-            spell.optional_payment().into_iter().for_each(&mut owe);
-        }
-        if cast.flash_surcharge {
-            spell.flash_surcharge().into_iter().for_each(&mut owe);
-        }
+        cast.printed_payments(spell).for_each(&mut owe);
         if let Some(permission) = &permission {
             permission
                 .terms()
@@ -1164,7 +1174,7 @@ impl Game {
                 .for_each(&mut owe);
             permission.life_cost(spell).iter().for_each(&mut owe);
         }
-        if cast.kicked && spell.bargain() {
+        if cast.announced_costs.was_bargained() {
             components.extend(CostComponent::resolving_toward(
                 &PaymentCost::bargain(),
                 Toward::Bargain,
@@ -1302,9 +1312,12 @@ impl Game {
                 cost = cost.plus(&extra.with_x(cast.x));
             }
         }
-        if let Some(replicate) = card_ref.replicate() {
-            for _ in 0..cast.replicate {
-                cost = cost.plus(replicate);
+        for (slot, _, count) in cast.announced_costs.printed() {
+            if let Some(AdditionalCost::Replicate(replicate)) = card_ref.additional_costs.get(slot)
+            {
+                for _ in 0..count {
+                    cost = cost.plus(replicate);
+                }
             }
         }
         if let Some(rule) = card_ref.spell_modes() {
@@ -2208,14 +2221,19 @@ impl Game {
     /// `cast` with the announced number `n` recorded where the spell reads
     /// it: a replicate count for a replicate spell, X otherwise.
     fn announced(&self, object: ObjectId, cast: CastChoices, n: u8) -> CastChoices {
-        if cast.spell(&self.state[object]).replicate().is_some() {
-            CastChoices {
-                replicate: n,
-                ..cast
-            }
+        let mut cast = cast;
+        if let Some((slot, cost)) = cast
+            .spell(&self.state[object])
+            .additional_costs
+            .iter()
+            .enumerate()
+            .find(|(_, cost)| matches!(cost, AdditionalCost::Replicate(_)))
+        {
+            cast.announced_costs.record_additional(slot, cost, n);
         } else {
-            CastChoices { x: n, ..cast }
+            cast.x = n;
         }
+        cast
     }
 
     /// Announce X for the pending cast, then continue the pipeline.
@@ -2514,27 +2532,17 @@ impl Game {
         _player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
-    ) -> Option<&AdditionalCost> {
-        let spell = cast.spell(&self.state[object]);
-        spell
+    ) -> Option<(usize, &AdditionalCost)> {
+        cast.spell(&self.state[object])
             .additional_costs
             .iter()
-            .filter_map(|cost| Some((cost.tail_choice_rank()?, cost)))
-            .filter(|(_, cost)| Self::additional_cost_open(cost, cast))
-            .min_by_key(|(rank, _)| *rank)
-            .map(|(_, cost)| cost)
-    }
-
-    /// Whether `cost` may be offered as a yes-or-no choice now.
-    fn additional_cost_open(cost: &AdditionalCost, cast: &CastChoices) -> bool {
-        match cost {
-            AdditionalCost::FlashSurcharge(_) => !cast.flash_surcharge && !cast.resolving,
-            AdditionalCost::Kicker(_)
-            | AdditionalCost::Optional(_)
-            | AdditionalCost::Bargain
-            | AdditionalCost::Gift(_) => !cast.kicked,
-            AdditionalCost::Pay(_) | AdditionalCost::Replicate(_) => false,
-        }
+            .enumerate()
+            .filter(|(slot, cost)| {
+                cost.is_cast_choice()
+                    && !cast.announced_costs.has_printed_slot(*slot)
+                    && !(cast.resolving && matches!(cost, AdditionalCost::FlashSurcharge(_)))
+            })
+            .min_by_key(|(_, cost)| cost.tail_choice_rank())
     }
 
     /// Whether the alternative `cost` may be offered now (CR 118.9a): none
@@ -2589,7 +2597,7 @@ impl Game {
             }
             CastChoiceStep::Additional => describe(
                 self.tail_cast_cost(self.caster_of(object, cast), object, cast)
-                    .map(CastCostPrompt::Additional),
+                    .map(|(_, cost)| CastCostPrompt::Additional(cost)),
             ),
             CastChoiceStep::Casualty(index) => describe(
                 self.casualty_instances(self.caster_of(object, cast), object, cast)
@@ -2950,10 +2958,9 @@ impl Game {
     /// "waterbending {X}" (Hama).
     pub(crate) fn cast_waterbend_generic(&self, object: ObjectId, cast: &CastChoices) -> u8 {
         let card_ref = cast.spell(&self.state[object]);
-        let kicker = card_ref.optional_payment().filter(|_| cast.kicked);
         let waterbend = card_ref
             .payment_costs()
-            .chain(kicker)
+            .chain(cast.printed_payments(card_ref))
             .fold(0u8, |sum, cost| {
                 sum.saturating_add(cost.waterbend_generic(cast.x))
             });
@@ -3016,7 +3023,7 @@ impl Game {
             return ModeSelection::Complete;
         };
         let mode_legal = |mode| self.spell_mode_legal(player, object, cast, rule, mode);
-        match rule.fixed_for(cast.kicked) {
+        match rule.fixed_for(cast.announced_costs.has_optional_additional_cost()) {
             Some(fixed) if chosen.is_empty() => {
                 if fixed.into_iter().all(mode_legal) {
                     ModeSelection::Complete
@@ -3245,8 +3252,10 @@ impl Game {
     ) -> Result<(), AgentError> {
         let rule = cast.spell(&self.state[object]).spell_modes();
         let chosen_modes = if chosen_modes.is_empty() {
-            rule.and_then(|rule| rule.fixed_for(cast.kicked))
-                .unwrap_or(chosen_modes)
+            rule.and_then(|rule| {
+                rule.fixed_for(cast.announced_costs.has_optional_additional_cost())
+            })
+            .unwrap_or(chosen_modes)
         } else {
             chosen_modes
         };
@@ -4914,11 +4923,14 @@ mod alternative_cost_tests {
             let cast = CastChoices::default()
                 .choose_alternative(alternative)
                 .unwrap();
-            assert!(!cast.kicked, "{alternative:?}");
+            assert!(
+                !cast.announced_costs.has_optional_additional_cost(),
+                "{alternative:?}"
+            );
         }
         let (cast, next) = CastChoices::default().answer_alternative(2, true).unwrap();
         assert_eq!(cast.alternative, Some(CastAlternative::Cost(2)));
-        assert!(!cast.kicked);
+        assert!(!cast.announced_costs.has_optional_additional_cost());
         assert_eq!(next, CastChoiceStep::Additional);
     }
 
@@ -4938,10 +4950,38 @@ mod alternative_cost_tests {
     }
 
     #[test]
+    fn announced_costs_keep_promises_distinct_from_payment_and_replicate() {
+        use crate::state::{card::GiftKind, stack_object::AnnouncedCosts};
+        assert_eq!(std::mem::size_of::<AnnouncedCosts>(), 8);
+        let mut costs = AnnouncedCosts::NONE;
+        let replicate = AdditionalCost::Replicate(ManaCost::default().with_generic(1));
+        costs.record_additional(3, &replicate, 0);
+        assert_eq!(costs, AnnouncedCosts::NONE);
+        costs.record_additional(1, &AdditionalCost::Bargain, 1);
+        assert!(costs.was_bargained());
+        assert_eq!(costs.gift_promised(), None);
+        costs.record_additional(2, &AdditionalCost::Gift(GiftKind::Treasure), 1);
+        assert_eq!(costs.gift_promised(), Some(GiftKind::Treasure));
+        assert!(!costs.was_kicked());
+        assert!(!costs.was_optional_paid());
+        let copy = costs.without_grants();
+        costs.record_additional(3, &replicate, 3);
+        costs.record_additional(3, &replicate, 2);
+        assert_eq!(costs.replicate_count(), 2);
+        assert_eq!(copy.replicate_count(), 0);
+        costs.record_additional(3, &replicate, 0);
+        assert_eq!(copy, costs);
+    }
+
+    #[test]
     fn a_cost_marks_kicked_exactly_when_answering_yes_marks_the_cast() {
         for cost in each_additional_cost() {
-            let cast = CastChoices::default().answer_additional(&cost, true);
-            assert_eq!(cost.marks_kicked(), cast.kicked, "{cost:?}");
+            let cast = CastChoices::default().answer_additional((0, &cost), true);
+            assert_eq!(
+                cost.marks_kicked(),
+                cast.announced_costs.has_optional_additional_cost(),
+                "{cost:?}"
+            );
             assert_eq!(
                 cost.kicked_words().is_some(),
                 cost.marks_kicked(),

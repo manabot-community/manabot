@@ -10150,7 +10150,7 @@ fn grant_flashback_ruling_chooses_x_and_pays_kicker() {
     cast_card(&mut s, burst);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     target_opponent(&mut s);
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.was_kicked());
     settle(&mut s);
     s.assert_life(1, 16);
     assert_eq!(zone_of(&s, burst), Some(ZoneType::Exile));

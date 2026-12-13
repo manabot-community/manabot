@@ -173,7 +173,7 @@ impl<'a> TargetContext<'a> {
             x: i32::from(cast.x),
             triggering_amount: 0,
             spent: PaymentReceipt::none(),
-            kicked: cast.kicked,
+            kicked: cast.announced_costs.has_optional_additional_cost(),
             follows_departure: false,
             producer: TargetProducer::Spell { object, cast },
         }
@@ -186,7 +186,7 @@ impl<'a> TargetContext<'a> {
             x: trigger.x,
             triggering_amount: trigger.triggering_amount,
             spent: &trigger.spent,
-            kicked: trigger.kicked,
+            kicked: trigger.announced_costs.has_optional_additional_cost(),
             follows_departure: trigger.follows_departure,
             producer: TargetProducer::Trigger,
         }

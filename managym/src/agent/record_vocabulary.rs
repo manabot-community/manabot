@@ -940,6 +940,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
 
+    register_rules(out, &CastChoices::default());
     register_rules(
         out,
         &CastChoices {
@@ -950,12 +951,32 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             route: Some(PlayRoute::Hand),
             limited_route: true,
             from_prepared: true,
-            flash_surcharge: true,
-            kicked: true,
             alternative: Some(CastAlternative::Cost(1)),
             x: 1,
-            replicate: 1,
-            announced_costs: Default::default(),
+            announced_costs: {
+                use crate::state::stack_object::{
+                    AnnouncedCost, AnnouncedCosts, AnnouncedPrintedCost::*,
+                };
+                let mut costs = AnnouncedCosts::NONE;
+                for (slot, kind) in [
+                    Kicker,
+                    Optional,
+                    Bargain,
+                    Gift(crate::state::card::GiftKind::Treasure),
+                    FlashSurcharge,
+                    Replicate,
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    costs.record(AnnouncedCost::Printed {
+                        slot,
+                        kind,
+                        count: 2,
+                    });
+                }
+                costs
+            },
             additional_cost: Some(0),
             priced_modes: 1,
             hybrid: Some(hybrid),

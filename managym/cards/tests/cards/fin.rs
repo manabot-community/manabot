@@ -7690,7 +7690,7 @@ fn the_fire_crystal_reduces_only_generic_red_spell_costs_after_kicker_or_flashba
     target_opponent(&mut s);
     spend_colorless(&mut s);
     let spell = top_spell(&s);
-    assert!(spell.kicked);
+    assert!(spell.announced_costs.was_kicked());
     assert_eq!(
         spell.spent.total(),
         4,
@@ -8463,7 +8463,7 @@ fn gf_cerberus_copies_the_eagles_with_the_original_kicker_and_no_new_payment() {
         }
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         assert_eq!(s.game().state.stack_objects.len(), 2);
-        assert_eq!(top_spell(&s).kicked, kicked);
+        assert_eq!(top_spell(&s).announced_costs.was_kicked(), kicked);
         assert!(top_spell(&s).spent.is_empty());
         assert_eq!(s.game().state.players[0].mana_pool.total(), mana);
         resolve_top(&mut s);
