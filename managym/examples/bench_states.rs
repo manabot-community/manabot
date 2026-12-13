@@ -3124,7 +3124,10 @@ fn run(
     let actor = root.current_agent_index().unwrap();
     let obs = root.observation_for_player(actor).unwrap();
     let mut config = config(&obs);
-    if matches!(recipe.state.as_str(), "last-light" | "settle-wreckage") {
+    if matches!(
+        recipe.state.as_str(),
+        "last-light" | "settle-wreckage" | "spm-search"
+    ) {
         // The next vector step can expose the searched library.
         for player in root.player_configs() {
             let deck_size = player.deck.main.values().sum();
@@ -3148,6 +3151,14 @@ fn run(
         // Each countered creature can put a Terrasymbiosis trigger on the stack.
         config.layout.limits.stack_objects =
             config.layout.limits.stack_objects.max(3 * recipe.size + 5);
+    }
+    if recipe.state == "spm-spiders" {
+        // Two Parallel Lives quadruple the Spiders beside six permanents.
+        config.layout.limits.permanents_per_player = config
+            .layout
+            .limits
+            .permanents_per_player
+            .max(4 * recipe.size + 6);
     }
     if recipe.state == "storm-copies" {
         // The final retarget leaves N earlier casts, the triggering spell and N copies.

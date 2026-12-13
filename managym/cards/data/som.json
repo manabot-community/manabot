@@ -249,6 +249,43 @@
     "text_box": "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7."
   },
   {
+    "key": "som.skithiryx_the_blight_dragon",
+    "scryfall_id": "c930c9cc-1b64-4f36-afe2-6bf120a74ce2",
+    "name": "Skithiryx, the Blight Dragon",
+    "mana_cost": "{3}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Dragon", "Skeleton"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "infect"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "mana_cost": "{B}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"Replacement": "Regenerate"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nInfect (This creature deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)\n{B}: Skithiryx gains haste until end of turn.\n{B}{B}: Regenerate Skithiryx."
+  },
+  {
     "key": "som.steel_hellkite",
     "scryfall_id": "b126ee24-9597-4ee8-9c4d-5caed585424a",
     "name": "Steel Hellkite",

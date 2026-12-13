@@ -737,6 +737,14 @@ impl Game {
         let program = trigger.effects.projection();
         frame.program = program.tokens.clone();
         frame.program_description = program.description.clone();
+        if let DelayedTriggerEvent::Whenever(condition) = &trigger.event {
+            if let (TriggerCondition::DealsDamage { .. }, Some(body)) =
+                (condition.as_ref(), &mut frame.program_description)
+            {
+                let event = super::ability_description::condition_description(condition, "");
+                *body = format!("{event}, {body}");
+            }
+        }
         if let Some((_, predicate)) = trigger.is_mana_trigger() {
             let mut predicate_program = crate::cards::tokens::rules_tokens(
                 predicate,

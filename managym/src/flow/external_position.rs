@@ -1297,7 +1297,12 @@ impl Game {
             let object = match item.kind {
                 StackKind::Spell => {
                     let spell = &self.state[source];
-                    if !valid_modes(spell.spell_modes(), announced) {
+                    let announced_costs = announced.costs(spell);
+                    let modes_match = match spell.fixed_spell_modes(&announced_costs) {
+                        Some(fixed) => announced.modes == fixed,
+                        None => valid_modes(spell.spell_modes(), announced),
+                    };
+                    if !modes_match {
                         return Err(invalid("stack spell has unmatched modes"));
                     }
                     let requirements = spell.target_requirements_for_modes(&announced.modes);
@@ -1322,7 +1327,7 @@ impl Game {
                             clauses: target_req_indices,
                             divisions: Vec::new(),
                         },
-                        announced_costs: announced.costs(spell),
+                        announced_costs,
                         x,
                         storm: 0,
                         chosen_modes: announced.modes.clone(),

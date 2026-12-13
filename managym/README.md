@@ -1364,8 +1364,8 @@ chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
 conspire — through `CostComponent::resolving_toward`, keeping a single branch
 when no `AnyOf` component is present and avoiding allocations on plain spells.
 Card JSON `Condition::Kicked` and observation `kicked` fields use
-`AnnouncedCosts::has_optional_additional_cost()` for Kicker, Optional, Bargain
-and Gift. Keyword alternatives record their `PlayKeyword` on the payment
+`AnnouncedCosts::has_optional_additional_cost()` for Kicker, Entwine, Optional,
+Bargain and Gift. Keyword alternatives record their `PlayKeyword` on the payment
 receipt's `cast_with` (propagating through stack copies and
 `SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and project
 `cast_with` across Scene, `Experience`, and `text_observation` without setting

@@ -108,6 +108,26 @@
     "text_box": "Creatures you control get +3/+3 and gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)"
   },
   {
+    "key": "tmp.reanimate",
+    "scryfall_id": "ae1ef31c-8ca5-444c-8f39-e1d1827318f5",
+    "name": "Reanimate",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"},
+        "to": "Battlefield"
+      },
+      {
+        "effect": "LoseLife",
+        "player": "You",
+        "amount": {"value": "Property", "of": "Target", "property": "ManaValue"}
+      }
+    ],
+    "text_box": "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card's mana value."
+  },
+  {
     "key": "tmp.reflecting_pool",
     "scryfall_id": "7b633ac2-bf98-42bd-8c26-8737a7d8edc7",
     "name": "Reflecting Pool",

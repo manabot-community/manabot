@@ -6800,6 +6800,62 @@ fn turtles_forever_pools_library_and_outside_game_legends() {
     assert!(library_names.len() >= library_before - 1);
 }
 
+/// Opposition Agent controls a combined library and outside-game search.
+/// The controller may see and find cards in the library (CR 724.4).
+#[test]
+fn turtles_forever_search_under_opposition_agent_exiles_four_library_cards() {
+    use crate::support::{
+        game::{deck, Scenario},
+        inspect::offered_cards,
+        play::{resolve_top, select_card},
+    };
+    use managym::state::player::{DecklistDisclosure, ManaPayment};
+
+    let owner = PlayerId(0);
+    let chooser = PlayerId(1);
+    let mut s = Scenario::with_sideboards(
+        deck(&[
+            ("Swamp", 20),
+            ("Turtles Forever", 4),
+            ("Michelangelo, Game Master", 4),
+            ("Michelangelo, Mutant BFF", 4),
+            ("Donatello, Turtle Techie", 4),
+            ("Armaggon, Future Shark", 4),
+        ]),
+        deck(&[("Island", 40), ("Opposition Agent", 4)]),
+        deck(&[("Najeela, the Blade-Blossom", 1)]),
+        deck(&[]),
+        7,
+    );
+    s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+    s.advance_to_active_step(0, StepKind::Main);
+    s.force_permanent_on_battlefield(1, "Opposition Agent");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3W");
+    let spell = force_new_card_in_hand(&mut s, 0, "Turtles Forever");
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(chooser));
+
+    let mut found = Vec::new();
+    for _ in 0..4 {
+        let offers = offered_cards(&s);
+        assert!(offers
+            .iter()
+            .all(|&object| zone_of(&s, object) == Some(ZoneType::Library)));
+        let chosen = offers[0];
+        assert!(s.game().unseen_objects(owner, owner).contains(&chosen));
+        assert!(!s.game().unseen_objects(owner, chooser).contains(&chosen));
+        select_card(&mut s, chosen);
+        found.push(chosen);
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    for chosen in found {
+        assert_eq!(zone_of(&s, chosen), Some(ZoneType::Exile));
+    }
+    assert_eq!(s.game().state.cast_permissions.grants.len(), 4);
+}
+
 /// Declining the four-card search finds nothing and leaves the sideboard whole.
 #[test]
 fn turtles_forever_may_fail_to_find() {

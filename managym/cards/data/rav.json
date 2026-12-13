@@ -112,6 +112,25 @@
     "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nVigilance"
   },
   {
+    "key": "rav.hex",
+    "scryfall_id": "f6af730f-a86d-4b0f-a120-fb56f065351b",
+    "name": "Hex",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 6,
+          "max": 6
+        },
+        "effects": [{"effect": "Destroy", "what": "Targets"}]
+      }
+    ],
+    "text_box": "Destroy six target creatures."
+  },
+  {
     "key": "rav.last_gasp",
     "scryfall_id": "34e035b3-bd83-43a4-8f31-d2393d29cd94",
     "name": "Last Gasp",

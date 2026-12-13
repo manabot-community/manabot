@@ -687,3 +687,347 @@ fn dig_through_time_delve_exiles_at_most_its_generic_cost_and_keeps_mana_value()
     assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 8);
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
 }
+
+#[test]
+fn clever_impersonator_copies_nonland_permanents_without_targeting() {
+    use crate::support::{
+        inspect::{offered_targets, permanent_of},
+        play::resolve_top,
+    };
+    let mut s = five_color_setup(&[
+        "Clever Impersonator",
+        "Ajani, Caller of the Pride",
+        "Sol Ring",
+    ]);
+    let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    crate::support::game::set_counters(
+        &mut s,
+        ajani,
+        managym::state::permanent::CounterKind::Loyalty,
+        8,
+    );
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(1, "Forest");
+    s.set_player_mana_pool(0, "2UU");
+    let spell = cast(&mut s, "Clever Impersonator");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    assert_eq!(offered_targets(&s).len(), 2);
+    let mut declined = s.clone();
+    settle(&mut declined);
+    assert!(permanent_of(&declined, spell).is_none());
+    assert!(s.choose_target(Target::Permanent(ajani)));
+    settle(&mut s);
+    let copy = permanent_of(&s, spell).unwrap();
+    assert_eq!(
+        s.game().characteristics(copy).name,
+        "Ajani, Caller of the Pride"
+    );
+    assert_eq!(
+        crate::support::inspect::permanent(&s, copy)
+            .counters
+            .get(managym::state::permanent::CounterKind::Loyalty),
+        4
+    );
+    s.set_player_mana_pool(0, "2UU");
+    let duplicate = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(copy)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    let newest = permanent_of(&s, duplicate).unwrap();
+    assert_eq!(
+        crate::support::inspect::permanent(&s, newest)
+            .counters
+            .get(managym::state::permanent::CounterKind::Loyalty),
+        4
+    );
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ajani, Caller of the Pride")
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn clever_impersonator_copies_token_characteristics_and_copied_entry_abilities() {
+    use crate::support::{
+        inspect::{permanent_of, tapped},
+        play::resolve_top,
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Clever Impersonator", "Balamb T-Rexaur"]);
+    let token = s
+        .game_mut()
+        .create_token("token.goblin_1_1_r", PlayerId(1))
+        .unwrap();
+    let trex = s.force_permanent_on_battlefield(1, "Balamb T-Rexaur");
+    for (model, name, expected_life) in [(token, "Goblin Token", 20), (trex, "Balamb T-Rexaur", 23)]
+    {
+        s.set_player_mana_pool(0, "2UU");
+        let spell = cast(&mut s, "Clever Impersonator");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(model)));
+        settle(&mut s);
+        let copy = permanent_of(&s, spell).unwrap();
+        assert_eq!(s.game().characteristics(copy).name, name);
+        assert!(!tapped(&s, copy));
+        assert!(s
+            .game()
+            .state
+            .card_of(s.game().permanent_object(copy).unwrap())
+            .is_some());
+        s.assert_life(0, expected_life);
+    }
+}
+
+#[test]
+fn clever_impersonator_cannot_copy_a_simultaneous_entrant() {
+    use crate::support::{game::move_from_library, play::resolve_top};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Clever Impersonator",
+        "Gray Ogre",
+        "Rise of the Dark Realms",
+    ]);
+    move_from_library(&mut s, 0, "Clever Impersonator", ZoneType::Graveyard);
+    move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "7BB");
+    cast(&mut s, "Rise of the Dark Realms");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Clever Impersonator")
+        .is_empty());
+    s.assert_zone_size(0, ZoneType::Graveyard, 2);
+}
+
+#[test]
+fn clever_impersonator_copies_a_copy_and_uses_its_own_entry_choices() {
+    use crate::support::{
+        inspect::{observed, permanent_of},
+        play::{choose_mode, resolve_top},
+    };
+    let mut s = five_color_setup(&["Clever Impersonator", "Voice of All"]);
+    s.set_player_mana_pool(0, "2WW");
+    let original = cast(&mut s, "Voice of All");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    let mut model = permanent_of(&s, original).unwrap();
+    for (color, protection) in [(1, "blue"), (2, "black")] {
+        s.set_player_mana_pool(0, "2UU");
+        let spell = cast(&mut s, "Clever Impersonator");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(model)));
+        choose_mode(&mut s, color);
+        model = permanent_of(&s, spell).unwrap();
+        assert_eq!(s.game().characteristics(model).name, "Voice of All");
+        assert_eq!(observed(&s, model).protection_from, [protection]);
+    }
+}
+
+#[test]
+fn clever_impersonator_and_its_set_base_pt_copies_read_x_as_zero() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{choose_mode, resolve_top},
+    };
+    let mut s = five_color_setup(&["Clever Impersonator", "Triceraton Commander", "Saw in Half"]);
+    s.set_player_mana_pool(0, "2WW");
+    let commander_spell = cast(&mut s, "Triceraton Commander");
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let commander = permanent_of(&s, commander_spell).unwrap();
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Dinosaur Soldier Token")
+            .len(),
+        1
+    );
+
+    s.set_player_mana_pool(0, "2UU");
+    let copy_spell = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(commander)));
+    settle(&mut s);
+    let copy = permanent_of(&s, copy_spell).unwrap();
+    assert_eq!(s.game().characteristics(copy).name, "Triceraton Commander");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Dinosaur Soldier Token")
+            .len(),
+        1
+    );
+
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Saw in Half");
+    assert!(s.choose_target(Target::Permanent(commander)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Triceraton Commander")
+            .len(),
+        3
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Dinosaur Soldier Token")
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn clever_impersonator_copying_an_aura_picks_its_own_host() {
+    use crate::support::{
+        inspect::{permanent, permanent_of},
+        play::resolve_top,
+    };
+    use managym::state::game_object::AttachmentTarget;
+    let mut s = five_color_setup(&[
+        "Clever Impersonator",
+        "Pacifism",
+        "Gray Ogre",
+        "Runeclaw Bear",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    s.set_player_mana_pool(0, "1W");
+    let aura = cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let model = permanent_of(&s, aura).unwrap();
+    s.set_player_mana_pool(0, "2UU");
+    let spell = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(model)));
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    let copied_aura = permanent_of(&s, spell).unwrap();
+    assert_eq!(s.game().characteristics(copied_aura).name, "Pacifism");
+    assert!(
+        matches!(permanent(&s, copied_aura).attached_to, Some(AttachmentTarget::Permanent(id)) if Some(id) == s.game().permanent_object(bear))
+    );
+}
+
+#[test]
+fn clever_impersonator_returning_attacking_can_enter_as_a_planeswalker() {
+    use crate::support::{
+        game::{combat_priority_setup, move_from_library, set_counters},
+        inspect::{permanent, permanent_of},
+        play::{activate, attack_with, pass_until},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = combat_priority_setup(&[
+        "Clever Impersonator",
+        "Olivia, Crimson Bride",
+        "Ajani, Caller of the Pride",
+    ]);
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
+    let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 8);
+    let grave = move_from_library(&mut s, 0, "Clever Impersonator", ZoneType::Graveyard);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, olivia);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::GraveyardCard(grave)));
+    }
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ajani)));
+    let walker = permanent_of(&s, grave).unwrap();
+    assert!(permanent(&s, walker).tapped);
+    assert!(!permanent(&s, walker).attacking);
+    assert_eq!(permanent(&s, walker).counters.get(CounterKind::Loyalty), 4);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 17);
+    activate(&mut s, walker, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(olivia)));
+    }
+    settle(&mut s);
+    assert_eq!(permanent(&s, walker).counters.get(CounterKind::Loyalty), 5);
+}
+
+#[test]
+fn clever_impersonator_stays_in_exile_when_its_copied_saga_would_return_transformed() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{permanent_of, zone_of},
+        play::resolve_top,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Clever Impersonator", "The Legend of Kuruk"]);
+    let saga = s.force_permanent_on_battlefield(1, "The Legend of Kuruk");
+    s.set_player_mana_pool(0, "2UU");
+    let spell = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(saga)));
+    settle(&mut s);
+    let copy = permanent_of(&s, spell).unwrap();
+    set_counters(&mut s, copy, CounterKind::Lore, 2);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    assert!(s.game().permanent_object(saga).is_some());
+}
+
+#[test]
+fn clever_impersonator_names_its_own_creature_type_for_copied_triggers() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{choose_entry_value, enter_and_settle, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Clever Impersonator", "Roaming Throne", "Wall of Omens"]);
+    s.set_player_mana_pool(0, "4");
+    let original = cast(&mut s, "Roaming Throne");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Golem");
+    let model = permanent_of(&s, original).unwrap();
+
+    s.set_player_mana_pool(0, "2UU");
+    let spell = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(model)));
+    choose_entry_value(&mut s, "Wall");
+    let copy = permanent_of(&s, spell).unwrap();
+    assert!(s.game().characteristics(copy).has_subtype("Wall"));
+    assert!(!s.game().characteristics(model).has_subtype("Wall"));
+
+    s.set_player_mana_pool(0, "1W");
+    enter_and_settle(&mut s, "Wall of Omens");
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+}
+
+#[test]
+fn clever_impersonator_copied_entry_trigger_targets_with_its_new_controller() {
+    use crate::support::{
+        inspect::{permanent_of, zone_of},
+        play::resolve_top,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Clever Impersonator",
+        "Banisher Priest",
+        "Gray Ogre",
+        "Runeclaw Bear",
+    ]);
+    let priest = s.force_permanent_on_battlefield(1, "Banisher Priest");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let target = s.game().permanent_object(bear).unwrap();
+
+    s.set_player_mana_pool(0, "2UU");
+    let spell = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(priest)));
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    assert!(permanent_of(&s, spell).is_some());
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
+}

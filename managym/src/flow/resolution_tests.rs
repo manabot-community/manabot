@@ -4256,7 +4256,7 @@ fn library_keyword_completion_handles_empty_libraries_and_zero_counts() {
                 Entry::Spell,
                 PlayerId(0),
                 vec![if scry {
-                    Effect::Scry { count }
+                    Effect::scry(count as i32)
                 } else {
                     Effect::surveil(count as i32)
                 }],
@@ -6808,7 +6808,7 @@ fn hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unkn
         possible_worlds::{MaterializeMode, PossibleWorldSpace},
     };
     for effect in [
-        Effect::Scry { count: 3 },
+        Effect::scry(3),
         Effect::surveil(3),
         Effect::look_at_top(
             3,
@@ -10772,6 +10772,18 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
     let token = game.permanent_object(ally).unwrap();
     let life = game.state.players[controller.0].life;
     let creatures = ObjectSelector::Moved.matching(CardPredicate::creature());
+    let owned_creatures = ObjectSelector::Matching {
+        of: Box::new(ObjectSelector::Moved),
+        predicate: Box::new(CardPredicate::creature()),
+        in_zone: None,
+        owned_by: Actor::You,
+    };
+    let opponent_creatures = ObjectSelector::Matching {
+        of: Box::new(ObjectSelector::Moved),
+        predicate: Box::new(CardPredicate::creature()),
+        in_zone: None,
+        owned_by: Actor::Opponent,
+    };
     game.run_frame(super::EffectFrame::new(
         controller,
         vec![
@@ -10783,12 +10795,14 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
             },
             Effect::gain_life(creatures.clone().count()),
             Effect::gain_life(creatures.property(ObjectProperty::Toughness, Aggregate::Sum)),
+            Effect::gain_life(owned_creatures.count()),
+            Effect::gain_life(opponent_creatures.count()),
         ],
     ));
 
     assert!(game.state.live(token).is_none());
-    // Two creatures, with toughness 1 and 2. The Clue contributes to neither.
-    assert_eq!(game.state.players[controller.0].life, life + 2 + 3);
+    // Two creatures, with toughness 1 and 2, both owned by controller. The Clue contributes to neither.
+    assert_eq!(game.state.players[controller.0].life, life + 2 + 3 + 2);
 }
 
 #[test]
@@ -10802,6 +10816,7 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
         of: Box::new(ObjectSelector::Attached),
         predicate: Box::new(CardPredicate::creature()),
         in_zone: None,
+        owned_by: Actor::AnyPlayer,
     }
     .property(ObjectProperty::Power, Aggregate::Sum)
     .non_negative();
@@ -10905,6 +10920,7 @@ fn effect_value_comparison_depends_on_earlier_type_changes() {
         of: Box::new(ObjectSelector::each_you_control(CardPredicate::default())),
         predicate: Box::new(CardPredicate::card_type(CardType::Artifact)),
         in_zone: None,
+        owned_by: Actor::AnyPlayer,
     }
     .count()
     .non_negative();

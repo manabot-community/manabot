@@ -329,6 +329,64 @@
     "text_box": "Other Elves you control get +1/+1.\nWhenever you cast an Elf spell, you may pay {G}. If you do, draw a card."
   },
   {
+    "key": "dmu.leyline_binding",
+    "scryfall_id": "3c3ac3dd-35db-447f-8674-37b4680a1ef7",
+    "name": "Leyline Binding",
+    "mana_cost": "{5}{W}",
+    "types": ["Enchantment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                },
+                "property": "BasicLandTypes",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nDomain — This spell costs {1} less to cast for each basic land type among lands you control.\nWhen this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield."
+  },
+  {
     "key": "dmu.magnigoth_sentry",
     "scryfall_id": "d939d4bc-b7e8-4ee8-b904-68f0bff0fde1",
     "name": "Magnigoth Sentry",

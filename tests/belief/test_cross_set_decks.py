@@ -529,7 +529,7 @@ def test_color_only_learns_mono_color_from_eight_reveals() -> None:
     reveals = torch.from_numpy(known).float()
     remaining = residual.sum(dim=-1)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
-    for _ in range(24):
+    for _ in range(32):
         loss = rao_blackwell_loss(
             model,
             reveals,

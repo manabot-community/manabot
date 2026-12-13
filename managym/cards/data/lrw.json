@@ -308,6 +308,26 @@
     "text_box": "Changeling (This card is every creature type.)\nTarget creature gets +3/-3 and loses all creature types until end of turn."
   },
   {
+    "key": "lrw.ponder",
+    "scryfall_id": "ba6b6fc5-5077-4812-b8e9-906783dbaf67",
+    "name": "Ponder",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 3},
+        "max": 0,
+        "if_declined": [
+          {"effect": "Move", "library_end": "Top", "what": "Unselected", "to": "Library"}
+        ]
+      },
+      {"effect": "May", "effects": ["ShuffleLibrary"]},
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Look at the top three cards of your library, then put them back in any order. You may shuffle.\nDraw a card."
+  },
+  {
     "key": "lrw.silvergill_adept",
     "scryfall_id": "9e07a38a-2d88-4b01-9634-f24cbc8d96d6",
     "name": "Silvergill Adept",
