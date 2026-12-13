@@ -1,3 +1,58 @@
+<script module lang="ts">
+  import type { PlayerState } from '$lib/types';
+
+  const PLAYER_EFFECT_STATUSES: Record<string, string> = {
+    CantActivatePowerUp: "Can't power up",
+    NextCreatureCastFlash: 'Next creature has flash',
+    EachCreatureAttacksAndAvoidsController: 'Creatures must attack other players',
+    NothingCanBeCountered: "Spells and abilities can't be countered",
+    CantGainLife: "Can't gain life",
+    CantDraw: "Can't draw cards",
+    LifeTotalCantChange: "Life total can't change",
+    CastOnlyFromHand: 'Can cast spells only from hand',
+    CastOnlyAsSorcery: 'Can cast spells only at sorcery speed',
+    CantCastOrActivate: "Can't cast spells or activate abilities",
+    CantCastOrActivateNonmana: "Can't cast spells or activate nonmana abilities",
+    HandRevealed: 'Hand revealed',
+    AdditionalLandPlay: 'May play an additional land each turn',
+    CantLoseAndOpponentsCantWin: "Can't lose the game and opponents can't win",
+    DamageLifeFloor: 'Damage that would reduce life below 1 reduces it to 1 instead',
+    FirstCoinFlipWins: 'Wins the first coin flip each turn',
+    ReuseExhaustOnceEachTurn: 'May reuse an exhaust ability during their turn',
+    ExtraPowerUpActivation: 'May activate each power-up ability one more time',
+    SeesOpponentsHands: "Sees opponents’ hands",
+    DamageCantBePrevented: "Damage can't be prevented",
+    NextSpellFree: 'May cast the next matching spell without paying its mana cost',
+    NextSpellHasStorm: 'Next matching spell has storm',
+    NoMaximumHandSize: 'No maximum hand size',
+    ControlledWhileSearchingLibrary: "Controlled by the source’s controller while searching their library",
+    SearchedCardsExiled: 'Exiles each card found while searching their library',
+    ProtectionFromEverything: 'Protection from everything',
+    ProtectionFromOpponents: 'Protection from each opponent',
+    Hexproof: 'Hexproof',
+    NextSpellCost: 'Next spell costs less',
+  };
+
+  function playerEffectStatuses(player: PlayerState): string[] {
+    const counts = new Map<string, number>();
+    for (const { modification, description, color } of player.effects ?? []) {
+      if (modification === 'Hexproof' && player.hexproof) continue;
+      let status = description;
+      if (modification === 'GrantStatic' && status?.startsWith('You: ')) {
+        const rule = status.slice(5);
+        status = rule.charAt(0).toUpperCase() + rule.slice(1);
+      }
+      if (color && modification === 'KeepUnspentMana') status ??= `Keeps unspent ${color.toLowerCase()} mana`;
+      if (color && modification === 'PayLifeForMana') status ??= `May pay 2 life for each ${color.toLowerCase()} mana`;
+      status ??= PLAYER_EFFECT_STATUSES[modification];
+      if (!status) continue;
+      // Identical next-spell discounts stack. Other rules need only one line.
+      counts.set(status, modification === 'NextSpellCost' ? (counts.get(status) ?? 0) + 1 : 1);
+    }
+    return [...counts].map(([status, count]) => count > 1 ? `${status} ×${count}` : status);
+  }
+</script>
+
 <script lang="ts">
   /**
    * A player's plate: who they are, life, zones and floating mana. The plate
@@ -6,7 +61,7 @@
   import { floatingTotal, manaText, pooledManaTerms, spendPhrase, spendingText } from '$lib/mana';
   import { poolSymbols } from './payment';
   import Pips from './Pips.svelte';
-  import type { CardState, PlayerState } from '$lib/types';
+  import type { CardState } from '$lib/types';
   import { zoneCards, type ListedZone, type PlacedOffer } from './view';
 
   interface Props {
@@ -64,33 +119,8 @@
   const plain = $derived(total.map((amount, color) => Math.max(0, amount - special.reduce((sum, part) => sum + (part.mana[color] ?? 0), 0))));
   const hasPlain = $derived(plain.some(Boolean));
   const counters = $derived(Object.entries(player.counters ?? {}).map(([kind, count]) => `${count} ${kind}`).join(', '));
-  const effectStatuses = {
-    CantActivatePowerUp: "Can't power up",
-    NextCreatureCastFlash: 'Next creature has flash',
-    EachCreatureAttacksAndAvoidsController: 'Creatures must attack other players',
-    NothingCanBeCountered: "Spells and abilities can't be countered",
-  };
-  const statuses = $derived(Object.entries(effectStatuses)
-    .filter(([modification]) => player.effects?.some(effect => effect.modification === modification))
-    .map(([, status]) => status));
-  /** A player's protection is a granted static, described as "You: protection from …". */
-  const protections = $derived([...new Set((player.effects ?? []).flatMap(effect => {
-    const quality = effect.modification === 'GrantStatic' && effect.description?.match(/^You: (protection from .*)/)?.[1];
-    return quality ? [quality.charAt(0).toUpperCase() + quality.slice(1)] : [];
-  }))]);
-  /** Stacked grants (two Don & Raph triggers) share one line with a count. */
-  const grantStatuses = $derived.by(() => {
-    const counts = new Map<string, number>();
-    for (const effect of player.effects ?? []) {
-      if (effect.modification !== 'NextSpellCost') continue;
-      const status = effect.description ?? 'Next spell costs less';
-      counts.set(status, (counts.get(status) ?? 0) + 1);
-    }
-    return [...counts].map(([status, count]) => (count > 1 ? `${status} ×${count}` : status));
-  });
-  /** A damage shield on the player (New Way Forward): its own sentence, naming any chosen source. */
-  const shields = $derived((player.effects ?? []).flatMap(effect => (effect.modification === 'ModifyDamage' && effect.description ? [effect.description] : [])));
-  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...protections, ...grantStatuses, ...shields]
+  const statuses = $derived(playerEffectStatuses(player));
+  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -115,7 +145,7 @@
     {#if player.hexproof}<span class="type-caption">Hexproof</span>{/if}
     {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
-    {#each [...statuses, ...protections, ...grantStatuses, ...shields] as status, index (`${index}:${status}`)}<span class="type-caption effect-status">{status}</span>{/each}
+    {#each statuses as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
   </button>
   <ul class="zones">
     {#each zones as zone (zone.key)}

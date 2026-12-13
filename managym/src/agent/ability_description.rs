@@ -4860,18 +4860,19 @@ fn modification_sentence(
             format!("{subject} can't block{until}")
         }
         Modification::GrantStatic(ability) => match ability.as_ref() {
-            // `text_observation` strips "You: " from this form for player plates.
+            StaticAbility::Protection(quality) if subject == "You" => format!(
+                "You gain protection from {}{until}",
+                static_ability::protection_quality(*quality)
+            ),
             StaticAbility::Protection(quality) => format!(
                 "{subject}: protection from {}{until}",
                 static_ability::protection_quality(*quality)
             ),
-            ability => {
-                let gains = if subject == "You" { "gain" } else { "gains" };
-                format!(
-                    "{subject} {gains} ‘{}’{until}",
-                    static_ability_description(ability)
-                )
-            }
+            ability if subject == "You" => format!("{}{until}", static_ability_description(ability)),
+            ability => format!(
+                "{subject} gains ‘{}’{until}",
+                static_ability_description(ability)
+            ),
         },
         Modification::SwitchPt => format!("Switch {subject}'s power and toughness{until}"),
         Modification::AddSubtypes(subtypes) => format!(
@@ -5389,6 +5390,25 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn player_grants_have_one_subject_and_duration() {
+        let grant = |ability| {
+            continuous_description(
+                &ObjectSelector::you(),
+                &Modification::GrantStatic(Box::new(ability)),
+                EffectDuration::EndOfTurn,
+            )
+        };
+        assert_eq!(
+            grant(StaticAbility::Protection(SourceQuality::Everything)),
+            "You gain protection from everything until end of turn"
+        );
+        assert_eq!(
+            grant(StaticAbility::LookAtLibraryTop),
+            "You may look at the top card of your library any time until end of turn"
+        );
+    }
 
     #[test]
     fn granted_activated_abilities_read_as_printed() {

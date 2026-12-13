@@ -20236,7 +20236,7 @@ fn player_protections(s: &Scenario, player: usize, viewer: usize) -> Vec<String>
         .effects
         .iter()
         .filter_map(|effect| effect.description.clone())
-        .filter(|line| line.contains("protection from"))
+        .filter(|line| line.starts_with("Protection from "))
         .collect();
     let holder = s.game().state.players[player].id.0 as i32;
     let shared = view
@@ -20248,7 +20248,7 @@ fn player_protections(s: &Scenario, player: usize, viewer: usize) -> Vec<String>
                 .effect
                 .description
                 .as_ref()
-                .is_some_and(|line| line.contains("protection from"))
+                .is_some_and(|line| line.starts_with("Protection from "))
         })
         .flat_map(|shared| &shared.members)
         .filter(|member| member.target.object_id == Some(holder))
@@ -20257,7 +20257,7 @@ fn player_protections(s: &Scenario, player: usize, viewer: usize) -> Vec<String>
     listed
 }
 
-const FROM_OPPONENTS: &str = "You: protection from each opponent";
+const FROM_OPPONENTS: &str = "Protection from each opponent";
 
 /// Absolute Virtue's static protection is listed on its controller for both
 /// viewers, as an effect with no duration and its source's timestamp.
@@ -20340,10 +20340,7 @@ fn absolute_virtue_protection_phases_out_with_its_source() {
     s.force_permanent_on_battlefield(0, "Absolute Virtue");
     cast(&mut s, "Teferi's Protection");
     settle(&mut s);
-    assert_eq!(
-        player_protections(&s, 0, 0),
-        ["You: protection from everything"]
-    );
+    assert_eq!(player_protections(&s, 0, 0), ["Protection from everything"]);
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     assert_eq!(player_protections(&s, 0, 0), [FROM_OPPONENTS]);

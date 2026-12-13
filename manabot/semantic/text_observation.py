@@ -557,6 +557,10 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
     )
 
 
+def _play_keyword_phrase(keyword: str) -> str:
+    return "beam me up" if keyword == "BeamMeUp" else keyword.lower()
+
+
 def effect_phrase(effect: managym.ContinuousEffect) -> str:
     """What one continuous-effect record does, in the words Academy shows."""
     if effect.description:
@@ -637,6 +641,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "NextSpellCost": "the next matching spell it casts costs a different amount",
         "Skip": "skips part of a turn",
         "LifeTotalCantChange": "life total can't change",
+        "CantPhaseIn": "can't phase in",
         "CantGainLife": "can't gain life",
         "DamageCantBePrevented": "damage can't be prevented",
         "AdditionalLandPlay": "may play an additional land each turn",
@@ -1069,7 +1074,12 @@ class _Renderer:
         if relation.program_description is not None:
             details.append(f"captured program: {relation.program_description}")
         if relation.effect_execution_description is not None:
-            details.append(f"effect execution: {relation.effect_execution_description}")
+            execution = relation.effect_execution_description.removeprefix(
+                "effect execution: true; "
+            )
+            details.append(
+                f"effect execution: {execution.removeprefix('effect execution: ')}"
+            )
         for slot, reference in enumerate(relation.effect_execution_references, 1):
             # A card already placed in a pending library order is no longer
             # listed anywhere, so only its definition can name it.
@@ -1544,7 +1554,7 @@ class _Renderer:
         if permanent.kicked:
             parts.append(self.taken_cost(permanent.registry_key).taken)
         if permanent.cast_with:
-            parts.append(f"cast with {permanent.cast_with.lower()}")
+            parts.append(f"cast with {_play_keyword_phrase(permanent.cast_with)}")
         if permanent.entered_this_turn:
             parts.append("entered this turn")
         for seat in permanent.combat_damage_to_players:
@@ -1626,12 +1636,19 @@ class _Renderer:
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
             "YourNextUntapStep": "through its record controller's next untap step: ",
+            "WhileSourceTapped": "while its source remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
             "EndOfCombat": "until end of combat: ",
             "WhileYouControlAffected": "until its record controller loses control of it: ",
         }.get(effect.duration, "")
-        if effect.duration.startswith("WhileAffectedHasCounter("):
-            until = "while it has the counter: "
+        if match := re.fullmatch(r"WhileAffectedHasCounter\((\w+)\)", effect.duration):
+            kind = match[1]
+            counter = {
+                "PlusOnePlusOne": "+1/+1",
+                "MinusOneMinusOne": "-1/-1",
+            }.get(kind, re.sub(r"(?<!^)([A-Z])", r" \1", kind).lower())
+            article = "an" if counter[0] in "aeiou" else "a"
+            until = f"while it has {article} {counter} counter: "
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
             if effect.source_registry_key is not None
@@ -1642,6 +1659,8 @@ class _Renderer:
         # Here "you" is the viewer, and the line already names who it affects.
         if effect.modification == "GrantStatic":
             phrase = phrase.removeprefix("You: ").removeprefix("You ")
+            if phrase.startswith("Protection from "):
+                phrase = phrase[0].lower() + phrase[1:]
         return f"{until}{phrase}{source}"
 
     def _definitions_lines(self) -> list[str]:
@@ -1825,8 +1844,7 @@ class _Renderer:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
             beamed = item.cast_with == "BeamMeUp"
             if item.cast_with:
-                keyword = "beam me up" if beamed else item.cast_with.lower()
-                details.append(f"cast with {keyword}")
+                details.append(f"cast with {_play_keyword_phrase(item.cast_with)}")
             if item.sneak_defender is not None:
                 details.append(
                     f"enters attacking {self.name(item.sneak_defender)} if still legal"

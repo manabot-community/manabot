@@ -41,12 +41,30 @@ it('shows stacked next-spell cost grants once with a count instead of crashing o
   expect(body.match(/>the next spell costs \{1\} less ×2<\/span>/g)).toHaveLength(1);
 });
 
-it("shows a player's granted protection", () => {
+it('reads described and flag-only player rules once, including historical protection', () => {
+  const look = 'You may look at the top card of your library any time';
+  const play = 'You may play cards from the top of your library';
+  const statuses = [
+    'Protection from everything', 'Protection from each opponent', look, play,
+    "Can't cast creature spells", 'Maximum hand size is 3', "Can't gain life",
+    'Keeps unspent red mana', 'May pay 2 life for each black mana',
+  ];
   const player: PlayerState = {
     id: 1, player_index: 1, is_active: false, is_agent: false, life: 20,
     hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    hexproof: true,
     effects: [
       { modification: 'GrantStatic', duration: 'UntilYourNextTurn', description: 'You: protection from everything', timestamp: 1 },
+      { modification: 'GrantStatic', duration: 'UntilYourNextTurn', description: 'Protection from everything', timestamp: 2 },
+      { modification: 'GrantStatic', duration: 'Indefinite', description: 'Protection from each opponent', timestamp: 3 },
+      { modification: 'GrantStatic', duration: 'EndOfTurn', description: look, timestamp: 4 },
+      { modification: 'GrantStatic', duration: 'EndOfTurn', description: play, timestamp: 5 },
+      { modification: 'CantCast', duration: 'EndOfTurn', description: "Can't cast creature spells", timestamp: 6 },
+      { modification: 'MaxHandSize', duration: 'EndOfTurn', description: 'Maximum hand size is 3', timestamp: 7 },
+      { modification: 'CantGainLife', duration: 'EndOfTurn', timestamp: 8 },
+      { modification: 'KeepUnspentMana', duration: 'EndOfTurn', color: 'Red', timestamp: 9 },
+      { modification: 'PayLifeForMana', duration: 'EndOfTurn', color: 'Black', timestamp: 10 },
+      { modification: 'Hexproof', duration: 'EndOfTurn', timestamp: 11 },
     ],
   };
   const { body } = render(Plate, {
@@ -55,8 +73,10 @@ it("shows a player's granted protection", () => {
       onactivate: () => {}, onzone: () => {},
     },
   });
-  expect(body).toContain('>Protection from everything</span>');
-  expect(body).toMatch(/aria-label="[^"]*Protection from everything/);
+  expect(body).toContain(`aria-label="Opponent, 20 life, hexproof, ${statuses.join(', ')}"`);
+  for (const status of ['Hexproof', ...statuses]) {
+    expect(body.split(`>${status}</span>`)).toHaveLength(2);
+  }
 });
 
 it("shows a player's damage shield with its sentence", () => {

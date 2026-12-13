@@ -8327,6 +8327,19 @@ fn madame_web_top_card_is_private_and_a_newly_exposed_one_waits_for_the_cast() {
             .any(|o| o.zone == ZoneType::Library && o.id == s.game().state[card].id.0 as i32)
     };
     s.game_mut().scenario_refresh_priority().unwrap();
+    let view = Observation::for_player(s.game(), PlayerId(0));
+    let grants: Vec<_> = view
+        .agent
+        .effects
+        .iter()
+        .filter(|effect| effect.modification == "GrantStatic")
+        .filter_map(|effect| effect.description.as_deref())
+        .collect();
+    assert_eq!(grants.len(), 2);
+    assert!(grants.contains(&"You may look at the top card of your library any time"));
+    assert!(grants
+        .iter()
+        .any(|text| text.starts_with("You may play cards from the top of your library")));
     assert!(sees(&s, 0, shock), "the controller looks without priority");
     assert!(!sees(&s, 1, shock), "the opponent never sees it");
     s.set_player_mana_pool(0, "R");

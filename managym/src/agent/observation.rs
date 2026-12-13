@@ -881,15 +881,12 @@ impl ContinuousEffectData {
                 &crate::state::ability::ObjectSelector::This,
             );
         }
-        // A player's granted static is described by its holder, not as a
-        // permanent's ("This").
-        if matches!(effect.affected, Affected::Player(_))
-            && matches!(effect.modification, Modification::GrantStatic(_))
+        if let (Affected::Player(_), Modification::GrantStatic(ability)) =
+            (&effect.affected, &effect.modification)
         {
-            data.describe_program(
-                &effect.modification,
-                &crate::state::ability::ObjectSelector::you(),
-            );
+            data.description = Some(super::ability_description::static_ability_description(
+                ability,
+            ));
         }
         if matches!(effect.affected, Affected::NextSpell(_)) {
             let selector = crate::state::ability::ObjectSelector::NextSpellYouCast;
