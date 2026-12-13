@@ -19,6 +19,7 @@ export interface CardFace {
   keywords: string[] | null;
   power: number | null;
   toughness: number | null;
+  prototype?: { power: number; toughness: number };
 }
 
 const faces = new SvelteMap<string, CardFace | null>();

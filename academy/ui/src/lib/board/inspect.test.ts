@@ -44,6 +44,15 @@ describe('ptProvenance', () => {
     expect(ptProvenance(permanent({ power: null, toughness: null }), face)).toBeNull();
   });
 
+  it('uses the prototype base before applying counters', () => {
+    const fleshgorger = { ...face, power: 7, toughness: 5, prototype: { power: 3, toughness: 3 } };
+    const prototyped = permanent({ prototype_cost: '{1}{B}{B}', power: 4, toughness: 4, plus1_counters: 1 });
+    expect(ptProvenance(prototyped, fleshgorger)?.parts).toEqual([
+      { label: 'Prototype', power: 3, toughness: 3, base: true },
+      { label: '1 +1/+1 counter', power: 1, toughness: 1, base: false },
+    ]);
+  });
+
   it('claims no printed P/T for a token name several definitions share', () => {
     // "Beast Token" is a 3/3, a 4/4 and a 4/4 trample: the face leaves them out.
     const beasts: CardFace = { cost: '', colors: ['G'], type_line: 'Token Creature — Beast', keywords: null, power: null, toughness: null };

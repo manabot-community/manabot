@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
-from typing import Any, Literal, NamedTuple, TypedDict
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
 
 import managym
 
@@ -36,6 +36,11 @@ PRINTED_TYPE_ORDER = (
 )
 
 
+class PrintedPt(TypedDict):
+    power: int
+    toughness: int
+
+
 class CardFace(TypedDict):
     """What a printed face shows besides its name, art and rules text.
 
@@ -52,6 +57,7 @@ class CardFace(TypedDict):
     keywords: list[str] | None
     power: int | None
     toughness: int | None
+    prototype: NotRequired[PrintedPt]
 
 
 def cost_symbols(mana_cost: dict[str, Any] | None) -> str:
@@ -132,7 +138,7 @@ def face(definition: dict[str, Any]) -> CardFace:
         if "split_left" in definition
         else (definition,)
     )
-    return CardFace(
+    result = CardFace(
         cost=" // ".join(cost_symbols(half.get("mana_cost")) for half in halves),
         colors=colors(definition),
         type_line=" // ".join(type_line(half) for half in halves),
@@ -140,6 +146,11 @@ def face(definition: dict[str, Any]) -> CardFace:
         power=definition.get("power"),
         toughness=definition.get("toughness"),
     )
+    if (prototype := definition.get("prototype")) is not None:
+        power, toughness = prototype.get("power"), prototype.get("toughness")
+        if power is not None and toughness is not None:
+            result["prototype"] = PrintedPt(power=power, toughness=toughness)
+    return result
 
 
 def agreed[T](values: list[T]) -> T | None:
@@ -148,7 +159,7 @@ def agreed[T](values: list[T]) -> T | None:
 
 def shared_face(matches: list[CardFace]) -> CardFace:
     """The fields every match prints alike; the rest are `None`."""
-    return CardFace(
+    result = CardFace(
         cost=agreed([match["cost"] for match in matches]),
         colors=agreed([match["colors"] for match in matches]),
         type_line=agreed([match["type_line"] for match in matches]),
@@ -156,6 +167,9 @@ def shared_face(matches: list[CardFace]) -> CardFace:
         power=agreed([match["power"] for match in matches]),
         toughness=agreed([match["toughness"] for match in matches]),
     )
+    if (prototype := agreed([match.get("prototype") for match in matches])) is not None:
+        result["prototype"] = prototype
+    return result
 
 
 # A `key` identifies one catalog definition. `card` names a deck entry and

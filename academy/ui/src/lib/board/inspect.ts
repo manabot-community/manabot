@@ -11,7 +11,7 @@ export interface PtPart {
   label: string;
   power: number;
   toughness: number;
-  /** True for the starting value (printed or set); false for a change to it. */
+  /** True for the starting value; false for a change to it. */
   base: boolean;
 }
 
@@ -45,9 +45,13 @@ export function ptProvenance(permanent: PermanentState, face: CardFace | null): 
   const effects = [...(permanent.effects ?? [])].sort((a, b) => a.timestamp - b.timestamp);
   const parts: PtPart[] = [];
   const set = effects.filter(effect => effect.modification === 'SetBasePt').at(-1);
+  const prototype = permanent.prototype_cost != null;
+  const printed = prototype ? face?.prototype : face;
   if (set) parts.push({ label: `Set by ${effectLabel(set)}`, power: set.power ?? 0, toughness: set.toughness ?? 0, base: true });
-  else if (face?.power != null && face.toughness != null) {
-    parts.push({ label: permanent.copy_of ? `Printed (copy of ${permanent.copy_of.name})` : 'Printed', power: face.power, toughness: face.toughness, base: true });
+  else if (printed?.power != null && printed.toughness != null) {
+    const origin = prototype ? 'Prototype' : 'Printed';
+    const label = permanent.copy_of ? `${origin} (copy of ${permanent.copy_of.name})` : origin;
+    parts.push({ label, power: printed.power, toughness: printed.toughness, base: true });
   }
   const counters = permanent.plus1_counters;
   if (counters) parts.push({ label: counterTerm('+1/+1', counters), power: counters, toughness: counters, base: false });
