@@ -343,6 +343,15 @@
     "text_box": "Flying\n{1}{R}: Olivia Voldaren deals 1 damage to another target creature. That creature becomes a Vampire in addition to its other types. Put a +1/+1 counter on Olivia Voldaren.\n{3}{B}{B}: Gain control of target Vampire for as long as you control Olivia Voldaren."
   },
   {
+    "key": "isd.parallel_lives",
+    "scryfall_id": "01033dae-fec1-41f2-b7f2-cc6a43331790",
+    "name": "Parallel Lives",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "replacement_effects": [{"replace": "MultiplyTokens", "multiplier": 2}],
+    "text_box": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead."
+  },
+  {
     "key": "isd.snapcaster_mage",
     "scryfall_id": "9e5b279e-4670-4a1e-87d0-3cab7e4f9e58",
     "name": "Snapcaster Mage",

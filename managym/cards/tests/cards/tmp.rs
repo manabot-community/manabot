@@ -673,6 +673,74 @@ fn reflecting_pool_pays_with_borrowed_types() {
 }
 
 #[test]
+fn reanimate_uses_graveyard_mana_value_and_loses_life_before_entry_trigger() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::permanent_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::{
+        flow::event::GameEvent,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Reanimate", "Clone", "Balamb T-Rexaur", "Wildwood Scourge"]);
+    let trex = s.force_permanent_on_battlefield(1, "Balamb T-Rexaur");
+    let clone = move_from_library(&mut s, 1, "Clone", ZoneType::Graveyard);
+    let scourge = move_from_library(&mut s, 1, "Wildwood Scourge", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, "Reanimate");
+    let mut x = s.clone();
+    assert!(x.choose_target(Target::GraveyardCard(scourge)));
+    settle(&mut x);
+    x.assert_life(0, 19);
+    assert!(permanent_of(&x, scourge).is_none());
+    assert!(s.choose_target(Target::GraveyardCard(clone)));
+    resolve_top(&mut s);
+    s.drain_events();
+    assert!(s.choose_target(Target::Permanent(trex)));
+    let events = s.drain_events();
+    let arrival = events
+        .iter()
+        .position(|event| {
+            matches!(
+                event,
+                GameEvent::CardMoved {
+                    from: Some(ZoneType::Graveyard),
+                    to: ZoneType::Battlefield,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    let loss = events
+        .iter()
+        .position(|event| {
+            matches!(
+                event,
+                GameEvent::LifeChanged {
+                    old: 20,
+                    new: 16,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    assert!(arrival < loss);
+    s.assert_life(0, 16);
+    settle(&mut s);
+    s.assert_life(0, 19);
+
+    let mut game = five_color_setup(&["Reanimate", "Balamb T-Rexaur"]);
+    let dead = move_from_library(&mut game, 1, "Balamb T-Rexaur", ZoneType::Graveyard);
+    game.game_mut().state.players[0].life = 6;
+    game.set_player_mana_pool(0, "B");
+    cast(&mut game, "Reanimate");
+    assert!(game.choose_target(Target::GraveyardCard(dead)));
+    settle(&mut game);
+    game.assert_winner(1);
+}
+
+#[test]
 fn reflecting_pool_reads_tapped_rainbow_and_colorless_lands() {
     use crate::support::{
         game::{five_color_unfunded_setup, Scenario},

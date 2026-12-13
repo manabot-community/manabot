@@ -320,6 +320,7 @@ impl CastChoices {
             let payment = match spell.additional_costs.get(slot) {
                 Some(
                     AdditionalCost::Kicker(cost)
+                    | AdditionalCost::Entwine(cost)
                     | AdditionalCost::Optional(cost)
                     | AdditionalCost::FlashSurcharge(cost),
                 ) => Some(cost),
@@ -3085,9 +3086,9 @@ impl Game {
             return ModeSelection::Complete;
         };
         let mode_legal = |mode| self.spell_mode_legal(player, object, cast, rule, mode);
-        match rule.fixed_for(cast.announced_costs.has_optional_additional_cost()) {
-            Some(fixed) if chosen.is_empty() => {
-                if fixed.into_iter().all(mode_legal) {
+        match spell.fixed_spell_modes(&cast.announced_costs) {
+            Some(fixed) => {
+                if (chosen.is_empty() || chosen == fixed) && fixed.into_iter().all(mode_legal) {
                     ModeSelection::Complete
                 } else {
                     ModeSelection::Impossible
@@ -3312,12 +3313,12 @@ impl Game {
         cast: CastChoices,
         chosen_modes: Vec<usize>,
     ) -> Result<(), AgentError> {
-        let rule = cast.spell(&self.state[object]).spell_modes();
+        let spell = cast.spell(&self.state[object]);
+        let rule = spell.spell_modes();
         let chosen_modes = if chosen_modes.is_empty() {
-            rule.and_then(|rule| {
-                rule.fixed_for(cast.announced_costs.has_optional_additional_cost())
-            })
-            .unwrap_or(chosen_modes)
+            spell
+                .fixed_spell_modes(&cast.announced_costs)
+                .unwrap_or(chosen_modes)
         } else {
             chosen_modes
         };
@@ -5008,6 +5009,7 @@ mod alternative_cost_tests {
             AdditionalCost::Gift(crate::state::card::GiftKind::Treasure),
             AdditionalCost::FlashSurcharge(PaymentCost::Mana(mana())),
             AdditionalCost::Replicate(mana()),
+            AdditionalCost::Entwine(PaymentCost::Mana(mana())),
         ]
     }
 

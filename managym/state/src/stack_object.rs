@@ -22,6 +22,7 @@ pub enum AnnouncedPrintedCost {
     Gift(GiftKind),
     FlashSurcharge,
     Replicate,
+    Entwine,
 }
 
 fn is_one(n: &u8) -> bool {
@@ -82,6 +83,7 @@ impl AnnouncedCosts {
         let kind = match cost {
             AdditionalCost::Pay(_) => return,
             AdditionalCost::Kicker(_) => Kind::Kicker,
+            AdditionalCost::Entwine(_) => Kind::Entwine,
             AdditionalCost::Optional(_) => Kind::Optional,
             AdditionalCost::Bargain => Kind::Bargain,
             AdditionalCost::Gift(gift) => Kind::Gift(*gift),
@@ -123,6 +125,10 @@ impl AnnouncedCosts {
         self.kicker_count() > 0
     }
 
+    pub fn was_entwined(&self) -> bool {
+        self.count(AnnouncedPrintedCost::Entwine) > 0
+    }
+
     pub fn was_optional_paid(&self) -> bool {
         self.count(AnnouncedPrintedCost::Optional) > 0
     }
@@ -149,7 +155,7 @@ impl AnnouncedCosts {
     pub fn has_optional_additional_cost(&self) -> bool {
         use AnnouncedPrintedCost::*;
         self.printed()
-            .any(|(_, kind, _)| matches!(kind, Kicker | Optional | Bargain | Gift(_)))
+            .any(|(_, kind, _)| matches!(kind, Kicker | Entwine | Optional | Bargain | Gift(_)))
     }
 
     pub fn record(&mut self, cost: AnnouncedCost) {

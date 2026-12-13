@@ -376,6 +376,7 @@ class LegacyCastPermissionView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     flash: bool = Field(default=False, exclude_if=lambda value: not value)
+    any_color: bool = Field(default=False, exclude_if=lambda value: not value)
     any_mana: bool = Field(default=False, exclude_if=lambda value: not value)
     waterbend: bool = Field(default=False, exclude_if=lambda value: not value)
     foretold: bool = Field(default=False, exclude_if=lambda value: not value)

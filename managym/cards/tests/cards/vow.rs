@@ -3883,7 +3883,7 @@ fn olivias_granted_state_trigger_waits_until_suspended_resolution_finishes() {
     let grant = trigger.acquired.expect("Olivia's grant");
     // Replace only the instructions. The state event and grant still identify
     // the same ability while the new instruction leaves its source in play.
-    trigger.inline.as_mut().unwrap().body.program = vec![Effect::Scry { count: 1 }].into();
+    trigger.inline.as_mut().unwrap().body.program = vec![Effect::scry(1)].into();
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
     s.assert_exact_restore(|line| {
@@ -3994,7 +3994,7 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
             controlled_permanents_named("Gray Ogre"),
             Modification::GrantTriggered(Box::new(ability)),
         ),
-        Effect::Scry { count: 1 },
+        Effect::scry(1),
         Effect::until_end_of_turn(
             controlled_permanents_named("Gray Ogre"),
             Modification::LoseAllAbilities,

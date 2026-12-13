@@ -88,6 +88,7 @@ fn copied_faces_match_their_cards() {
         &**inset("sos.emeritus_of_truce"),
         card("lea.swords_to_plowshares")
     );
+    assert_eq!(&**inset("sos.grave_researcher"), card("tmp.reanimate"));
     let token = token_catalog()
         .iter()
         .find(|token| token.key == "token.tarmogoyf")

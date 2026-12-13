@@ -1346,6 +1346,9 @@
           "format": "uint32",
           "minimum": 0
         },
+        "any_color": {
+          "type": "boolean"
+        },
         "any_mana": {
           "type": "boolean"
         },

@@ -287,3 +287,84 @@ fn necromancy_falls_off_and_sacrifices_a_creature_with_protection() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_ne!(now(&s, ogre), graveyard);
 }
+
+#[test]
+fn relentless_assault_untaps_previous_attackers_and_adds_combat_and_main() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::tapped,
+        play::{attack_with, cast, pay_rest},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = combat_priority_setup(&["Relentless Assault", "Adeline, Resplendent Cathar"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Adeline, Resplendent Cathar");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(!tapped(&s, ogre), "vigilance");
+    let first_tokens = s.battlefield_permanents_named(0, "Human Token");
+    assert_eq!(first_tokens.len(), 1);
+    assert!(tapped(&s, first_tokens[0]));
+    assert_eq!(s.life(1), 17);
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Relentless Assault");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(
+        tapped(&s, first_tokens[0]),
+        "the token entered attacking and never attacked"
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.battlefield_permanents_named(0, "Human Token").len(), 2);
+    assert_eq!(s.life(1), 13);
+}
+
+#[test]
+fn relentless_assault_follows_the_active_players_main_phase_and_only_untaps_in_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::tapped,
+        play::{attack_with, cast_card, pay_rest},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    for in_main in [false, true] {
+        let mut s = five_color_setup(&["Relentless Assault", "Gray Ogre", "High Fae Trickster"]);
+        s.game_mut().skip_trivial = false;
+        s.force_permanent_on_battlefield(0, "High Fae Trickster");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Relentless Assault");
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        if in_main {
+            s.advance_to_active_step(1, StepKind::PostcombatMain);
+        } else {
+            s.advance_to_active_step(1, StepKind::EndOfCombat);
+        }
+        assert!(tapped(&s, ogre));
+        s.set_player_mana_pool(0, "2RR");
+        if s.action_space().player == Some(PlayerId(1)) {
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(!tapped(&s, ogre));
+        assert_eq!(
+            s.game().state.turn.additional_combats.len(),
+            usize::from(in_main)
+        );
+        if in_main {
+            s.advance_to_active_step(1, StepKind::DeclareAttackers);
+            attack_with(&mut s, ogre);
+            s.advance_to_active_step(1, StepKind::PostcombatMain);
+            assert_eq!(s.life(0), 16);
+        }
+    }
+}

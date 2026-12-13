@@ -320,6 +320,9 @@ impl Serialize for CastPermissionJson<'_> {
         if let Some(after_turn) = &value.after_turn {
             map.serialize_entry("after_turn", after_turn)?;
         }
+        if value.any_color {
+            map.serialize_entry("any_color", &true)?;
+        }
         if value.any_mana {
             map.serialize_entry("any_mana", &true)?;
         }

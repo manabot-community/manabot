@@ -1817,6 +1817,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub any_mana: bool,
     #[pyo3(get)]
+    pub any_color: bool,
+    #[pyo3(get)]
     pub waterbend: bool,
     #[pyo3(get)]
     pub foretold: bool,
@@ -1864,6 +1866,7 @@ impl From<CastPermissionData> for PyCastPermission {
             source_permanent_id: value.source_permanent_id,
             flash: value.flash,
             any_mana: value.any_mana,
+            any_color: value.any_color,
             waterbend: value.waterbend,
             foretold: value.foretold,
             follows_source_controller: value.follows_source_controller,

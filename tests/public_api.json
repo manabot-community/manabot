@@ -1578,6 +1578,9 @@
           "after_turn": {
             "kind": "attribute"
           },
+          "any_color": {
+            "kind": "attribute"
+          },
           "any_mana": {
             "kind": "attribute"
           },

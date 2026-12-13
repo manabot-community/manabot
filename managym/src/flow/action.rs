@@ -494,6 +494,7 @@ impl Game {
                             crate::state::ability::PaymentCost::BeholdChosenType { count, .. },
                         ) => Some(format!("Behold {count} creatures of a type you choose")),
                         AdditionalCost::Kicker(_)
+                        | AdditionalCost::Entwine(_)
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
                         | AdditionalCost::Replicate(_) => None,

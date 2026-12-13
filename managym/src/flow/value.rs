@@ -4,8 +4,8 @@
 use super::game::Game;
 use crate::state::{
     ability::{
-        Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
-        PlayerSelector, ValueNeeds,
+        Actor, Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector,
+        PlayerQuantity, PlayerSelector, ValueNeeds,
     },
     game_object::{ObjectId, PlayerId, Target},
     mana::Colors,
@@ -241,9 +241,16 @@ pub(super) fn selector_base(mut selector: &ObjectSelector) -> &ObjectSelector {
 pub(super) fn matches_selection(
     mut selector: &ObjectSelector,
     matches: &impl Fn(&CardPredicate) -> bool,
+    owned_by: &impl Fn(Actor) -> bool,
 ) -> bool {
-    while let ObjectSelector::Matching { of, predicate, .. } = selector {
-        if !matches(predicate) {
+    while let ObjectSelector::Matching {
+        of,
+        predicate,
+        owned_by: owner,
+        ..
+    } = selector
+    {
+        if (!owner.is_any() && !owned_by(*owner)) || !matches(predicate) {
             return false;
         }
         selector = of;
