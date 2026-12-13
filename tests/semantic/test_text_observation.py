@@ -2526,10 +2526,21 @@ def test_protection_and_hexproof_reach_both_viewer_presentations() -> None:
 
 def test_granted_mana_keeps_the_printed_land_ability() -> None:
     decision = capture_text_decision(priority_root((), ("Chromatic Lantern", "Forest")))
-    board = serialize_observation(_viewer_observation(decision))["agent"]["battlefield"]
-    forest = next(row for row in board if row["name"] == "Forest")
-    assert forest["granted_mana_abilities"] == ["{T}: Add one mana of any color"]
-    assert "remaining_activated_abilities" not in forest
+    obs = _viewer_observation(decision)
+    forest = next(
+        p for p in obs.agent_permanents if p.characteristics.name == "Forest"
+    )
+    assert forest.granted_mana_abilities == ["{T}: Add one mana of any color"]
+    assert not forest.abilities_lost
+    assert forest.remaining_activated_abilities == []
+    wire_state = DecisionInput.model_validate_json(
+        decision.capture_json
+    ).observation.viewer_state
+    wire = next(
+        row for row in wire_state["agent_permanents"] if row["id"] == forest.id
+    )
+    assert wire["granted_mana_abilities"] == ["{T}: Add one mana of any color"]
+    assert "remaining_activated_abilities" not in wire
     assert "granted mana ability {T}: Add one mana of any color" in decision.text
 
 
