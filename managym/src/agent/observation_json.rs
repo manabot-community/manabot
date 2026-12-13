@@ -1142,6 +1142,8 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub remaining_activated_abilities: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub granted_mana_abilities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hexproof_from: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub protection_from: Vec<String>,
@@ -1364,6 +1366,8 @@ impl From<WirePermanentData> for PermanentData {
             abilities_lost: w.abilities_lost,
             remaining_activated_abilities: w.remaining_activated_abilities,
             remaining_activations: Vec::new(),
+            granted_mana_abilities: w.granted_mana_abilities,
+            granted_mana_activations: Vec::new(),
             hexproof_from: w.hexproof_from,
             protection_from: w.protection_from,
             landwalk: w.landwalk,
@@ -1477,6 +1481,7 @@ impl Serialize for PermanentData {
             attacked_permanent: self.attacked_permanent,
             abilities_lost: self.abilities_lost,
             remaining_activated_abilities: self.remaining_activated_abilities.clone(),
+            granted_mana_abilities: self.granted_mana_abilities.clone(),
             hexproof_from: self.hexproof_from.clone(),
             protection_from: self.protection_from.clone(),
             landwalk: self.landwalk.clone(),

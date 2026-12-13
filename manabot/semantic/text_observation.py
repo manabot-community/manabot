@@ -1516,6 +1516,9 @@ class _Renderer:
                 )
             else:
                 parts.append("has lost all abilities")
+        elif granted := permanent.granted_mana_abilities:
+            noun = "ability" if len(granted) == 1 else "abilities"
+            parts.append(f"granted mana {noun} {' | '.join(granted)}")
         if permanent.back_face_up is not None:
             face = "back" if permanent.back_face_up else "front"
             parts.append(f"double-faced with {face} face up")

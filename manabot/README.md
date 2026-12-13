@@ -1572,7 +1572,12 @@ battlefield line replaces `has lost all abilities` with
 when more than one) — for example, `Dark Depths` under `Magus of the Moon`
 reads `has lost base abilities; remaining activated ability {T}: Add {R}`,
 while a stripped permanent with no surviving activated abilities keeps
-`has lost all abilities`. Permanent history flags render only when set —
+`has lost all abilities`. When a permanent keeps its base abilities and gains
+mana abilities (`granted_mana_abilities`), its battlefield line appends
+`granted mana ability <label>` (`abilities` joined with ` | ` when more than
+one) — for example, a `Forest` under `Chromatic Lantern` reads
+`granted mana ability {T}: Add one mana of any color`, and a creature under
+`Rok-Tahk, Budding Scientist` reads `granted mana ability {T}: Add {G}{G}`. Permanent history flags render only when set —
 `has dealt damage`, `has dealt damage this turn` (distinct from legacy
 `dealt damage this turn` for damage taken), `tapped this turn`, and
 `opponent put counters on it this turn: <kinds>` beside

@@ -2011,13 +2011,17 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
       distinct creatures you declared as attackers this turn (CR 508.1a, 508.4),
       including attackers that later left the battlefield or phased out. Omit
       predicate fields for every declared attacker (as on Search Party Captain's
-      cost reduction and Wedding Announcement's end-step `Compare` check).
+      cost reduction, Alesha's Raid `Compare` check `>= 1`, and Wedding
+      Announcement's end-step `Compare` check `>= 2`).
     - `{"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Creature"}}`
       (`EffectValue::PermanentsEnteredThisTurn`, with optional `"another": true`
       to exclude the source appearance) counts matching permanents that entered
-      under your control this turn, including ones that later left. Pair it with
-      `Condition::Compare` (`"op": "Ge"`) for thresholds such as Spider-UK's
-      end-step trigger.
+      under your control this turn, including ones that later left. Predicates
+      use current characteristics or last known information after departure.
+      A land-only `>= 1` check without `"another": true` uses the as-entered
+      land flag and includes the arriving permanent during layer evaluation.
+      For higher thresholds, the flag guarantees a minimum count of one
+      but does not track how many lands later changed type.
 
     Resolution-frame reads
     (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
@@ -2459,9 +2463,9 @@ maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames
 | --- | --- |
 | `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Set `"attachment": "This"` when the source itself is the attachment. |
 | `Compare` over `EffectValue::TurnHistory` | Compare a `TurnHistory` value against a threshold (`"op": "Ge"`) for player totals such as `NoncombatDamageTaken` (omitting `"turn"` for `ThisTurn` and `"aggregate"` for `Sum`). `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
-| `PermanentEnteredThisTurn(predicate)` | Checks whether at least one matching permanent entered under your control this turn. The land-only predicate checks whether it entered as a land; other predicates use its current characteristics or last known information after departure. For a count threshold (such as two or more creatures), use `Condition::Compare` over `EffectValue::PermanentsEnteredThisTurn`. |
+| `Compare` over `EffectValue::PermanentsEnteredThisTurn` | Use `{"if": "Compare", "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}, "op": "Ge", "right": 1}` for a land entering under your control this turn. Set `"another": true` on the value to exclude the source, or raise `"right"` for thresholds such as Spider-UK’s two creatures. |
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
-| `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Write `{"if": "AttackedThisTurn"}` (omitting default predicate fields) for unrestricted raid. For a count threshold (such as two or more attackers), use `Condition::Compare` over `EffectValue::AttackedThisTurn`. |
+| `Compare` over `EffectValue::AttackedThisTurn` | Use `{"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 1}` for unrestricted Raid (“you attacked this turn”). Add predicate fields such as `"subtype": "Spacecraft"` to the value to filter attackers. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
@@ -4895,7 +4899,11 @@ to Humble Merchant and its subtype to Citizen. Its color stays red, so there
 is no color program. Face-down objects and anonymous tokens have an empty
 printed baseline for these comparisons. `AbilitiesLost` clears printed
 abilities and `HexproofFromLost` clears printed conditional hexproof. Later
-grants appear even when they restore a printed ability.
+grants appear even when they restore a printed ability. When printed abilities
+remain intact (`abilities_lost` is `false`), mana abilities granted by
+continuous or copy effects—such as added basic land types from Energybending,
+Chromatic Lantern's any-color grant, or inherited activated abilities—also emit
+their activation programs on the permanent node.
 
 **History and folding.** Two identical Gray Ogres can fold into one node even
 if only one attacked. If a disclosed roster includes Varragoth, Bloodsky Sire,

@@ -15,7 +15,7 @@ use crate::{
         ability::{
             Ability, AbilityOrigin, Effect, EffectValue, Per, TriggerCondition, TriggerSubject,
         },
-        card::{EffectiveActivation, Keywords, Restriction},
+        card::{ActivatedAbilityDefinition, EffectiveActivation, Keywords, Restriction},
         game_object::PlayerId,
         mana::Color,
     },
@@ -80,12 +80,25 @@ fn keyword_label(ability: &Ability) -> Option<String> {
 /// The activated abilities a permanent that lost its abilities (CR 613.1f)
 /// still has: intrinsic land mana (CR 305.6) and later grants. Empty while
 /// the printed ones apply.
-pub(crate) fn remaining_activations(view: &Characteristics) -> &[EffectiveActivation] {
+fn remaining_activations(view: &Characteristics) -> &[EffectiveActivation] {
     if view.abilities_lost {
         &view.activated_abilities
     } else {
         &[]
     }
+}
+
+/// Show every survivor after ability loss, otherwise only mana grants
+/// that supplement the printed face.
+pub(crate) fn projected_activations(
+    view: &Characteristics,
+) -> impl Iterator<Item = ActivatedAbilityDefinition> + '_ {
+    view.activated_abilities
+        .iter()
+        .filter(move |a| {
+            view.abilities_lost || (a.acquired.is_some() || a.copy_granted) && a.is_mana_ability()
+        })
+        .map(|a| public_activation(&a.ability))
 }
 
 impl Game {

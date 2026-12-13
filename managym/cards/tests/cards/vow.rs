@@ -3176,6 +3176,16 @@ fn magma_pummeler_orders_its_prevention_with_a_doubler() {
     }
 }
 
+#[test]
+fn elves_keep_their_fixed_tap_after_losing_nonmana_abilities() {
+    let mut s = five_color_setup(&["Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    until_end_of_turn(&mut s, elves, Modification::LoseNonManaAbilities);
+    let row = observed(&s, elves);
+    assert_eq!(row.remaining_activated_abilities, ["{T}: Add {G}"]);
+    assert!(row.granted_mana_abilities.is_empty());
+}
+
 /// CR 607.2a: Patchwork Crawler has the activated abilities, mana
 /// abilities included, of the creature cards its own ability exiled, and
 /// they refer to the Crawler. Losing all abilities later removes them
@@ -3185,32 +3195,37 @@ fn patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled() {
     let mut s = five_color_setup(&["Patchwork Crawler", "Llanowar Elves", "Shivan Dragon"]);
     let crawler = s.force_permanent_on_battlefield(0, "Patchwork Crawler");
     let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let second = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
     let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
     let own = s.game().characteristics(crawler).activated_abilities.len();
-    for card in [elves, dragon] {
+    for card in [dragon, elves, second] {
         activate(&mut s, crawler, 0);
         drive(&mut s, Target::GraveyardCard(card));
         assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
     }
-    assert_eq!(counters(&s, crawler), 2);
+    assert_eq!(counters(&s, crawler), 3);
     let view = s.game().characteristics(crawler);
+    assert_eq!(view.activated_abilities.len(), own + 3);
+    assert!(view.mana_abilities.is_empty());
     assert_eq!(
-        view.activated_abilities.len(),
-        own + 1,
-        "Shivan Dragon's pump"
+        observed(&s, crawler).granted_mana_abilities,
+        ["{T}: Add {G}", "{T}: Add {G}"]
     );
-    assert_eq!(
-        view.mana_abilities.len(),
-        1,
-        "Llanowar Elves' {{T}}: Add {{G}}"
-    );
-    assert_eq!(view.power, 3);
+    assert_eq!(view.power, 4);
 
     // Shivan Dragon's "{R}: This creature gets +1/+0" pumps the Crawler.
+    let pump = view
+        .activated_abilities
+        .iter()
+        .enumerate()
+        .skip(own)
+        .find(|(_, ability)| !ability.is_mana_ability())
+        .unwrap()
+        .0;
     s.set_player_mana_pool(0, "R");
-    activate(&mut s, crawler, own);
+    activate(&mut s, crawler, pump);
     drive(&mut s, Target::Player(PlayerId(1)));
-    assert_eq!(s.game().characteristics(crawler).power, 4);
+    assert_eq!(s.game().characteristics(crawler).power, 5);
 
     until_end_of_turn(&mut s, crawler, Modification::LoseAllAbilities);
     let view = s.game().characteristics(crawler);
