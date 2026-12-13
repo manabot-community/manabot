@@ -712,12 +712,11 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Placement {
-        Spell,
-        Trigger,
-        Stack,
+        Program,
+        Selected,
         Resolution,
     }
-    use Placement::{Resolution, Spell, Stack, Trigger};
+    use Placement::{Program, Resolution, Selected};
 
     fn check_program_field(value: &Value, field: &str, program: Placement, name: &str) {
         for (key, child) in value.as_object().expect("program fields") {
@@ -742,20 +741,21 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
                 );
                 for (field, child) in fields {
                     match field.as_str() {
-                        "Triggered" | "WhenYouDo" | "CreateDelayedTrigger" => {
-                            check_program_field(child, "effects", Trigger, name);
+                        "Triggered"
+                        | "WhenYouDo"
+                        | "CreateDelayedTrigger"
+                        | "GrantActivated"
+                        | "AttachedHas" => {
+                            check_program_field(child, "effects", Program, name);
                         }
-                        "spell_effects" => check(child, Spell, name),
-                        "Modes" if matches!(program, Trigger | Spell) => {
-                            check_program_field(child, "modes", Stack, name);
+                        "spell_effects" => check(child, Program, name),
+                        "Modes" if program == Program => {
+                            check_program_field(child, "modes", Selected, name);
                         }
                         "activated_abilities" => {
                             for ability in child.as_array().expect("activated abilities") {
-                                check_program_field(ability, "effects", Stack, name);
+                                check_program_field(ability, "effects", Program, name);
                             }
-                        }
-                        "GrantActivated" | "AttachedHas" => {
-                            check_program_field(child, "effects", Stack, name);
                         }
                         _ => check(child, Resolution, name),
                     }
