@@ -20,6 +20,8 @@ pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWU
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
 use matcher::{CountedTaps, Demand, SupplyIndex};
 pub use preview::PaymentPreview;
+#[cfg(test)]
+pub(crate) use preview::{preview as preview_action, PaymentPreviewState};
 use profile::ActivationFacts;
 pub(super) use profile::{keywords_payment_inert, BoardArithmeticProfile};
 use smallvec::SmallVec;

@@ -534,6 +534,18 @@ impl Game {
 }
 
 #[cfg(test)]
+pub(crate) fn preview(game: &Game, index: usize) -> PaymentPreview {
+    let frame = game.semantic_decision_frame().unwrap();
+    game.payment_preview(
+        PlayerId(frame.actor as usize),
+        frame.revision,
+        &frame.fingerprint,
+        index,
+    )
+    .unwrap()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
@@ -577,12 +589,6 @@ mod tests {
                 matches!(action,
             Action::CastSpell { object, .. } if game.state[*object].name == "Ancestral Recall")
             })
-            .unwrap()
-    }
-
-    fn preview(game: &Game, index: usize) -> PaymentPreview {
-        let frame = game.semantic_decision_frame().unwrap();
-        game.payment_preview(PlayerId(0), frame.revision, &frame.fingerprint, index)
             .unwrap()
     }
 

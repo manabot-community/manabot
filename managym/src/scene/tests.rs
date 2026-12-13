@@ -10,6 +10,7 @@ use crate::{
     flow::{
         cast_permission::PlayRoute,
         event::GameEvent,
+        mana::{preview_action, PaymentPreviewState},
         proposed_event::{DiscardCause, EventBinding, EventCause},
     },
     state::{
@@ -763,6 +764,10 @@ fn scene_reads_lone_flashback_offers_and_the_announced_spell() {
 
 #[test]
 fn scene_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
+    use crate::state::{
+        payment::{How, Toward},
+        stack_object::StackObject,
+    };
     let mut game =
         priority_fixture(&["Force of Negation", "Counterspell", "Opt", "Lightning Bolt"]);
     let active = PlayerId(0);
@@ -795,10 +800,32 @@ fn scene_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
     };
     assert_eq!(hand.definition, None);
     assert_eq!(hand.count, 3.);
+    game.state
+        .mana_pool_mut(opponent)
+        .add(&Mana::parse("1UU"), None);
     step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     step_offer(
         &mut game,
         |a| matches!(a, Action::CastSpell { object, .. } if *object == force),
+    );
+    let alternatives = project(&game).unwrap().admit().unwrap();
+    assert_eq!(
+        offers(&alternatives)
+            .map(offer_mana_value)
+            .collect::<Vec<_>>(),
+        [Some(0), Some(3)]
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    let target = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::ChooseTarget { .. }))
+        .unwrap();
+    assert_eq!(
+        preview_action(&game, target).state,
+        PaymentPreviewState::NeedsChoice
     );
     step_offer(&mut game, |a| {
         matches!(
@@ -825,6 +852,14 @@ fn scene_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
         );
         let mut branch = game.clone();
         branch.step(slot).unwrap();
+        let Some(StackObject::Spell(spell)) = branch.state.stack_objects.last() else {
+            panic!("expected Force on stack")
+        };
+        assert!(spell.spent.mana().is_empty());
+        assert!(spell
+            .spent
+            .contributed(How::Exiled, Toward::Alternative)
+            .eq([branch.state.zones.zone_objects(ZoneType::Exile, opponent)[0]]));
         while !branch.state.stack_objects.is_empty() {
             step_offer(&mut branch, |a| matches!(a, Action::PassPriority { .. }));
         }
@@ -3385,6 +3420,119 @@ fn later_kicker_unlocks_both_flash_answers_without_a_creature_target() {
     let scene = project(&game).unwrap().admit().unwrap();
     let values = offers(&scene).map(offer_mana_value).collect::<Vec<_>>();
     assert_eq!(values, [Some(5), Some(4)]);
+}
+
+#[test]
+fn bargain_does_not_promise_a_gift() {
+    use crate::state::{
+        card::{AdditionalCost, GiftKind},
+        stack_object::StackObject,
+    };
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Dark Ritual", "Howling Mine", "Sol Ring"]);
+    game.scenario_force_battlefield(player, "Sol Ring", true)
+        .unwrap();
+    game.scenario_force_battlefield(player, "Howling Mine", true)
+        .unwrap();
+    let ritual = hand_card(&mut game, player, "Dark Ritual");
+    game.state[ritual].mana_cost = Some(ManaCost::default());
+    game.state[ritual].additional_costs = vec![
+        AdditionalCost::Gift(GiftKind::Treasure),
+        AdditionalCost::Bargain,
+    ];
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == ritual),
+    );
+    for (bargain, gift) in [(true, false), (false, true), (true, true)] {
+        let mut branch = game.clone();
+        for pay in [bargain, gift] {
+            step_offer(&mut branch, |a| matches!(a, Action::PayCost { .. }) == pay);
+        }
+        if bargain {
+            step_offer(&mut branch, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        let Some(StackObject::Spell(spell)) = branch.state.stack_objects.last() else {
+            panic!("expected Dark Ritual on stack")
+        };
+        assert_eq!(spell.announced_costs.was_bargained(), bargain);
+        assert_eq!(
+            spell.announced_costs.gift_promised(),
+            gift.then_some(GiftKind::Treasure)
+        );
+        assert_eq!(spell.spent.is_empty(), !bargain);
+        while !branch.stack_is_empty() {
+            step_offer(&mut branch, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        assert_eq!(
+            branch.iter_battlefield_permanents(PlayerId(1)).count(),
+            usize::from(gift)
+        );
+    }
+}
+
+#[test]
+fn scene_prices_taxed_free_cast_during_resolution() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{CastFrom, CastWindow},
+            mana::ManaRestriction,
+            stack_object::StackObject,
+        },
+    };
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Opt", "Thalia, Guardian of Thraben"]);
+    game.scenario_force_battlefield(PlayerId(1), "Thalia, Guardian of Thraben", true)
+        .unwrap();
+    let opt = hand_card(&mut game, player, "Opt");
+    let restricted = Mana::restricted_to(ManaRestriction::spell(["Lesson"]), [0, 1, 0, 0, 0, 0]);
+    game.state.mana_pool_mut(player).add(&restricted, None);
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("R"), None);
+    let mut frame = EffectFrame::new(
+        player,
+        vec![
+            Effect::MayCast(Box::new(
+                CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free(),
+            )),
+            Effect::gain_life(1),
+        ],
+    );
+    frame.selected.push(game.move_object(opt, ZoneType::Exile));
+    let life = game.state.players[0].life;
+    game.run_frame(frame);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    let offer = offers(&scene)
+        .find(|edge| {
+            matches!(
+                game.action_space().unwrap().actions[edge.offered.unwrap()],
+                Action::SelectCard { .. }
+            )
+        })
+        .unwrap();
+    let index = offer.offered.unwrap();
+    let preview = preview_action(&game, index);
+    assert_eq!(preview.state, PaymentPreviewState::Exact);
+    assert_eq!(preview.cost.as_deref(), Some("{1}"));
+    assert_eq!(
+        preview.pool_after_spending.unwrap().amounts,
+        [0, 1, 0, 0, 0, 0]
+    );
+    assert_eq!(offer_mana_value(offer), Some(1));
+
+    game.step(index).unwrap();
+    let Some(StackObject::Spell(spell)) = game.state.stack_objects.last() else {
+        panic!("expected Opt on stack")
+    };
+    assert_eq!(spell.spent.amounts(), [0, 0, 0, 1, 0, 0]);
+    assert_eq!(game.pooled_mana(player), restricted);
+    assert_eq!(game.state.players[0].life, life + 1);
+    assert!(game.state.cast_caller.is_none());
 }
 
 #[test]

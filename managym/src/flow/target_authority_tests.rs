@@ -4002,7 +4002,7 @@ fn conspire_replays_ninth_grant_during_bargain() {
 #[test]
 fn casualty_replays_ninth_grant_and_requires_the_announced_static() {
     use crate::agent::decision_surface::PublicCommitment;
-    use crate::state::stack_object::AnnouncedCost;
+    use crate::state::stack_object::{AnnouncedCost, StackObject};
 
     const SOURCE: &str = "Silverquill, the Disputant";
     const SAKASHIMA: &str = "Sakashima of a Thousand Faces";
@@ -4065,6 +4065,26 @@ fn casualty_replays_ninth_grant_and_requires_the_announced_static() {
         game.paid_casualty_grants(object, PlayerId(caster)),
         [grant.key]
     );
+
+    execute_offer(&mut env, |offer| offer.label == warning.label);
+    let paid = env.fixture_game_mut();
+    assert!(matches!(
+        paid.state.stack_objects.as_slice(),
+        [StackObject::Spell(_)]
+    ));
+    assert!(paid
+        .paid_casualty_grants(object, PlayerId(caster))
+        .is_empty());
+
+    // Both costs can name the same source. The payment warns about both losses.
+    game.announced_spell_mut(object)
+        .unwrap()
+        .announced_costs
+        .record(AnnouncedCost::Conspire(grant));
+    assert!(game.action_space().unwrap().actions.iter().any(|action| {
+        game.action_description(action)
+            .is_some_and(|text| text.contains("loses paid casualty and conspire"))
+    }));
 
     // The same object can have another static at a different slot.
     grant.key =

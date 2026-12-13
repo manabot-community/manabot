@@ -382,13 +382,15 @@ impl<'game> Projection<'game> {
                     Some(TextTerm::CastSpell.word())
                 };
                 let (mut operands, focus) = view.play_offer(*object, profile, role, None)?;
-                if !free {
-                    if let Some(cost) = game.fixed_cast_price(player, *object, cast.clone()) {
-                        append_term(
-                            &mut operands,
-                            literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
-                        );
-                    }
+                // Waiving the mana cost still leaves taxes and additional costs (CR 118.9d).
+                if let Some(cost) = game
+                    .fixed_cast_price(player, *object, cast.clone())
+                    .filter(|cost| !free || cost.mana_value != 0)
+                {
+                    append_term(
+                        &mut operands,
+                        literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
+                    );
                 }
                 if cast.leave_stack == LeaveStack::ExileInsteadOfGraveyard {
                     append_term(
