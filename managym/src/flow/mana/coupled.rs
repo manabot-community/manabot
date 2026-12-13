@@ -743,17 +743,17 @@ impl CoupledSearch<'_, '_> {
                     return None;
                 };
                 game.spend_mana_unit(player, &choice.unit, &cost);
-                return self.spend(game, choice.remaining, &mut |search, mut game| {
+                return self.spend(&mut Some(game), &choice.remaining, |search, input| {
                     if let SpendCompletion::Upfront(activation) = completion.as_ref() {
                         complete_upfront(
-                            &mut game,
+                            input.as_mut()?,
                             SuspendedResolution {
                                 frame: caller.frame.clone(),
                                 decision: (**activation).clone(),
                             },
                         )?;
                     }
-                    search.visit(game, &obligations, None)
+                    search.visit_board(input, &obligations, None)
                 });
             }
         }
@@ -903,7 +903,7 @@ impl CoupledSearch<'_, '_> {
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
         let game = input.as_ref()?;
-        let pool = game.pooled_mana(player);
+        let pool = game.state.players[player.0].mana_pool.mana();
         let mut fee_purpose: &[SpendingContext] = &[];
         if let Some(suspended) = &game.state.suspended_decision {
             if self.prefix_taps.is_some()
@@ -928,7 +928,7 @@ impl CoupledSearch<'_, '_> {
                     // another sacrifice. The other modes remain available on failure.
                     let preferred = (self.mode == SearchMode::Feasibility
                         && self.payment.graveyard.is_some())
-                    .then(|| preferred_mana_output(choices, &pool, obligations))
+                    .then(|| preferred_mana_output(choices, pool, obligations))
                     .flatten();
                     let count = choices.len();
                     return self.mana_output(input, obligations, count, preferred, producer);
@@ -1017,7 +1017,7 @@ impl CoupledSearch<'_, '_> {
         {
             return None;
         }
-        if !funding && self.closed_waterbend_shortfall(&model, profile, &pool, obligations) {
+        if !funding && self.closed_waterbend_shortfall(&model, profile, pool, obligations) {
             return None;
         }
         let loses_rules = model
@@ -1203,23 +1203,11 @@ impl CoupledSearch<'_, '_> {
             Obligation::Pay {
                 cost,
                 taps: Taps::None,
-            } => {
-                if !pool.can_pay(cost) {
-                    return None;
-                }
-                if cost.mana_value == 0 {
-                    return self
-                        .visit_board(input, tail, None)
-                        .map(|path| prepend(PaymentStep::Spend, path));
-                }
-                self.spend_inner(
-                    input,
-                    cost.clone(),
-                    &mut |search, game| search.visit(game, tail, None),
-                    &mut FastHashSet::default(),
-                )
-                .map(|path| prepend(PaymentStep::Spend, path))
-            }
+            } => self
+                .spend(input, cost, |search, board| {
+                    search.visit_board(board, tail, None)
+                })
+                .map(|path| prepend(PaymentStep::Spend, path)),
             Obligation::Pay { .. } => unreachable!("native search receives unsplit help"),
             Obligation::Choose(_) => unreachable!("the native activation owns its cost choices"),
             Obligation::PayLife(amount) => {
@@ -1410,14 +1398,14 @@ impl CoupledSearch<'_, '_> {
         } else {
             game.cost_after_delve(player, &helped.cost, helped.permissions.help)
         };
-        if game.pooled_mana(player).can_pay(&cost) {
+        if game.state.players[player.0].mana_pool.mana().can_pay(&cost) {
             let mut after_spend: Vec<_> = Obligation::life(helped.life).into_iter().collect();
             after_spend.extend_from_slice(&obligations[1..]);
-            if let Some(path) = self.spend(
-                fork_for_payment(game),
-                cost.into_owned(),
-                &mut |search, game| search.visit(game, &after_spend, None),
-            ) {
+            if let Some(path) =
+                self.spend(&mut Some(fork_for_payment(game)), &cost, |search, board| {
+                    search.visit_board(board, &after_spend, None)
+                })
+            {
                 return Some(prepend(PaymentStep::Spend, path));
             }
         }
@@ -1496,15 +1484,10 @@ impl CoupledSearch<'_, '_> {
         } else {
             // Positive fees spend on forks. Restore the unspent caller for
             // memoization and keep the funded fork for alternate outputs.
-            let path = self.spend_inner(
-                input,
-                activation.mana_cost.clone(),
-                &mut |search, mut game| {
-                    complete_upfront(&mut game, caller.clone())?;
-                    search.visit(game, obligations, None)
-                },
-                &mut FastHashSet::default(),
-            );
+            let path = self.spend(input, &activation.mana_cost, |search, board| {
+                complete_upfront(board.as_mut()?, caller.clone())?;
+                search.visit_board(board, obligations, None)
+            });
             *input.as_mut()?.state.suspended_decision_mut() = Some(caller);
             path
         };
@@ -1512,36 +1495,41 @@ impl CoupledSearch<'_, '_> {
         path.map(|path| prepend(PaymentStep::Spend, path))
     }
 
-    fn spend<F>(&mut self, game: Game, cost: ManaCost, finish: &mut F) -> Option<Vec<PaymentStep>>
+    fn spend<F>(
+        &mut self,
+        input: &mut Option<Game>,
+        cost: &ManaCost,
+        mut finish: F,
+    ) -> Option<Vec<PaymentStep>>
     where
-        F: FnMut(&mut Self, Game) -> Option<Vec<PaymentStep>>,
+        F: FnMut(&mut Self, &mut Option<Game>) -> Option<Vec<PaymentStep>>,
     {
-        self.spend_inner(&mut Some(game), cost, finish, &mut FastHashSet::default())
+        self.spend_inner(input, cost, &mut finish, &mut FastHashSet::default())
     }
 
     fn spend_inner<F>(
         &mut self,
         input: &mut Option<Game>,
-        cost: ManaCost,
+        cost: &ManaCost,
         finish: &mut F,
         visited: &mut FastHashSet<(Mana, ManaCost)>,
     ) -> Option<Vec<PaymentStep>>
     where
-        F: FnMut(&mut Self, Game) -> Option<Vec<PaymentStep>>,
+        F: FnMut(&mut Self, &mut Option<Game>) -> Option<Vec<PaymentStep>>,
     {
         if cost.mana_value == 0 {
-            return finish(self, input.take()?);
+            return finish(self, input);
         }
         let game = input.as_ref()?;
         let player = self.payment.player;
-        let pool = game.pooled_mana(player);
-        if !pool.can_pay(&cost) || !visited.insert((pool.clone(), cost.clone())) {
+        let pool = game.state.players[player.0].mana_pool.mana();
+        if !pool.can_pay(cost) || !visited.insert((pool.clone(), cost.clone())) {
             return None;
         }
-        pool.spending_choices(&cost).into_iter().find_map(|choice| {
+        pool.spending_choices(cost).into_iter().find_map(|choice| {
             let mut fork = fork_for_payment(game);
-            fork.spend_mana_unit(player, &choice.unit, &cost);
-            self.spend_inner(&mut Some(fork), choice.remaining, finish, visited)
+            fork.spend_mana_unit(player, &choice.unit, cost);
+            self.spend_inner(&mut Some(fork), &choice.remaining, finish, visited)
         })
     }
 }
