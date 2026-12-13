@@ -448,12 +448,16 @@ so do not read `SPM` and the other populations as equally filtered.
 
 `limited_format()` is the set's booster collation (`Limited.of_boosters`),
 including each set's admitted bonus-sheet cards. `corpus_input(pop)` is the
-manifest-pinned `etude.spec.Input`, and `corpus_path(pop)` resolves under
-`ETUDE_INPUTS_DIR` when set.
+manifest-pinned `etude.spec.Input` (pass a preloaded `manifest=` in loops),
+`corpus_path(pop)` resolves under `ETUDE_INPUTS_DIR` when set, and
+`pool_input_name(pop)` gives its staged input filename.
 
-Each `PoolCorpus` is plain source data (`manabot.pools` imports nothing from the
-engine or training, the file has no world field, and loading never downloads a
-fresh 17Lands dump or launches training). Each `Pool` has:
+Each `PoolCorpus` is plain source data (`manabot.pools` owns `POPULATIONS`,
+`corpus_relpath(pop)`, `LEGACY_POOL_PATHS`, and digest-verified `read_pools`
+with zero engine, Torch, or Etude imports; the file has no world field, and
+loading never downloads a fresh 17Lands dump or launches training).
+`manabot.recipes.limited_pools` re-exports those symbols alongside the engine
+and Etude builders. Each `Pool` has:
 
 | Field | Meaning |
 | --- | --- |
