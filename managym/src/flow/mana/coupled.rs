@@ -121,7 +121,7 @@ fn coupling(
     {
         PaymentCoupling::Mutator
     } else if ability.facts.reads
-        || profile.writes_non_pt
+        || profile.dynamic_writes_non_pt
         || loses_rules
         || ability.tap_source && profile.stateful_triggers
     {
@@ -1036,11 +1036,12 @@ impl CoupledSearch<'_, '_> {
                     }
                     // Try missing colors before activating more sources. Witnesses
                     // must keep the printed output order.
-                    let preferred = (self.mode == SearchMode::Feasibility)
-                        .then(|| preferred_mana_output(choices, &pool, obligations))
-                        .flatten();
-                    let count = choices.len();
-                    return self.mana_output(game, obligations, count, preferred, producer);
+                    let modes = if self.mode == SearchMode::Feasibility {
+                        feasibility_mana_outputs(&game, player, choices, &pool, obligations)
+                    } else {
+                        (0..choices.len()).collect()
+                    };
+                    return self.mana_output(game, obligations, modes, producer);
                 }
                 Decision::OrderReplacement {
                     candidates,
@@ -1255,6 +1256,33 @@ impl CoupledSearch<'_, '_> {
                 }
                 _ => false,
             };
+        let inert_board = !funding
+            && profile.inert_for_unused_mana()
+            && self.payment.graveyard.is_none()
+            && self.payment.tapped_return.is_none()
+            && self.payment.help.delve.is_none();
+        let useful_output = |ability: &ManaActivation| {
+            if !inert_board
+                || ability.facts.rule_source
+                || ability.facts.unverified_suffix
+                || ability.facts.read_source
+                || ability.life_delta > 0
+            {
+                return true;
+            }
+            ability.outputs.iter().any(|output| {
+                obligations.iter().any(|obligation| match obligation {
+                    Obligation::Pay { cost, .. } => output.usable_total(cost) > 0,
+                    Obligation::Helped(helped) => output.usable_total(&helped.cost) > 0,
+                    _ => false,
+                }) || model.sources.iter().any(|source| {
+                    source
+                        .abilities
+                        .iter()
+                        .any(|fee| fee.cost.mana_value > 0 && output.usable_total(&fee.cost) > 0)
+                })
+            })
+        };
         for (index, (source, (fixed, roles))) in model
             .sources
             .iter()
@@ -1271,7 +1299,9 @@ impl CoupledSearch<'_, '_> {
                         .abilities
                         .iter()
                         .zip(roles)
-                        .filter_map(|(ability, &role)| all_sources.then_some((role, ability.kind))),
+                        .filter_map(|(ability, &role)| {
+                            (all_sources && useful_output(ability)).then_some((role, ability.kind))
+                        }),
                 );
             let mut steps = steps
                 .filter(|(role, _)| {
@@ -1416,14 +1446,12 @@ impl CoupledSearch<'_, '_> {
         &mut self,
         mut game: Game,
         obligations: &[Obligation],
-        count: usize,
-        preferred: Option<usize>,
+        modes: Vec<usize>,
         producer: Option<&ManaProducer<'_>>,
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
-        let mut modes = preferred
-            .into_iter()
-            .chain((0..count).filter(|&mode| Some(mode) != preferred));
+        let count = modes.len();
+        let mut modes = modes.into_iter();
         let mut output = |game, mode| {
             self.after(game, obligations, PaymentCandidate::Mode(mode))
                 .map(|path| prepend(PaymentStep::Output(mode), path))
@@ -1691,6 +1719,104 @@ impl CoupledSearch<'_, '_> {
             self.spend_inner(fork, choice.remaining, finish, visited)
         })
     }
+}
+
+/// Order output modes for feasibility (missing required colors first) and
+/// collapse choices that differ only in undemanded colors or unspendable
+/// restricted classes when no payment rule reads the mana pool.
+fn feasibility_mana_outputs(
+    game: &Game,
+    player: PlayerId,
+    choices: &[Mana],
+    pool: &Mana,
+    obligations: &[Obligation],
+) -> Vec<usize> {
+    let preferred = preferred_mana_output(choices, pool, obligations);
+    let ordered = preferred
+        .into_iter()
+        .chain((0..choices.len()).filter(|&mode| Some(mode) != preferred));
+    if choices.len() <= 1 {
+        return ordered.collect();
+    }
+    let profile = game.with_layer_board(|board| board.arithmetic);
+    if profile.reads().mana || profile.dynamic_writes_non_pt {
+        return ordered.collect();
+    }
+    let mut demanded = [false; 5];
+    let mut purposes: Vec<SpendingContext> = Vec::new();
+    let mut record = |cost: &ManaCost| {
+        for (slot, &count) in demanded.iter_mut().zip(&cost.cost[..5]) {
+            if count > 0 {
+                *slot = true;
+            }
+        }
+        for (slot, &count) in demanded.iter_mut().zip(&cost.phyrexian) {
+            if count > 0 {
+                *slot = true;
+            }
+        }
+        for &[a, b] in &cost.hybrid {
+            for color in [a, b] {
+                let idx = color as usize;
+                if idx < 5 {
+                    demanded[idx] = true;
+                }
+            }
+        }
+        if !purposes.contains(&cost.purpose) {
+            purposes.push(cost.purpose.clone());
+        }
+    };
+    for obligation in obligations {
+        match obligation {
+            Obligation::Pay { cost, .. } => record(cost),
+            Obligation::Helped(helped) => record(&helped.cost),
+            _ => {}
+        }
+    }
+    game.with_layer_board(|board| {
+        for permanent in game.iter_battlefield_permanents(player) {
+            let object = game.live_permanent(permanent).object;
+            for ability in board
+                .view(permanent)
+                .activated_abilities
+                .iter()
+                .map(|effective| &**effective)
+                .chain(&game.state[object].activated_abilities)
+            {
+                if ability.is_mana_ability() && ability.mana_cost.mana_value > 0 {
+                    record(&ability.mana_cost);
+                }
+            }
+        }
+    });
+    let canonical = |amounts: &[u8; 6]| -> ([u8; 5], u16, u8) {
+        let mut kept = [0u8; 5];
+        let mut other = 0u16;
+        for i in 0..5 {
+            if demanded[i] {
+                kept[i] = amounts[i];
+            } else {
+                other += u16::from(amounts[i]);
+            }
+        }
+        (kept, other, amounts[5])
+    };
+    let mut seen = FastHashSet::default();
+    ordered
+        .filter(|&mode| {
+            let choice = &choices[mode];
+            let classes: Vec<_> = choice
+                .classes()
+                .iter()
+                .filter(|(class, amounts)| {
+                    *amounts != [0; 6] && purposes.iter().any(|p| class.allows(p))
+                })
+                .map(|(class, amounts)| (class.clone(), canonical(amounts)))
+                .collect();
+            seen.insert((canonical(&choice.mana), classes))
+        })
+        .collect()
 }
 
 /// Prefer an output that covers a required mana type the pool lacks.

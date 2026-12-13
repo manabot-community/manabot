@@ -2981,3 +2981,178 @@ fn channel_and_phyrexian_payment_can_be_chosen_in_either_order() {
         assert_eq!(game.pooled_mana(PAYER).total(), 0);
     }
 }
+
+#[test]
+fn leyline_of_the_guildpact_with_crystal_vein_publishes_full_walking_ballista_x_without_coupling() {
+    let mut game = payment_game(
+        366,
+        [
+            ("Leyline of the Guildpact", 4),
+            ("Crystal Vein", 4),
+            ("Walking Ballista", 4),
+            ("Plains", 6),
+            ("Island", 6),
+            ("Mountain", 6),
+            ("Forest", 10),
+        ],
+    );
+    game.keep_opening_hands();
+    for _ in 0..3 {
+        put(&mut game, "Leyline of the Guildpact");
+    }
+    for _ in 0..2 {
+        put(&mut game, "Crystal Vein");
+    }
+    for name in [
+        "Plains", "Plains", "Island", "Island", "Mountain", "Mountain", "Forest", "Forest",
+        "Forest",
+    ] {
+        put(&mut game, name);
+    }
+    let ballista = only_card_in_main(&mut game, PAYER, "Walking Ballista");
+    let profile = game.with_layer_board(|board| board.arithmetic);
+    assert!(profile.writes_non_pt);
+    assert!(!profile.dynamic_writes_non_pt);
+    assert!(game.payment_model(PAYER, None).coupled.is_none());
+
+    game.payment_cache.borrow_mut().coupled.searches = 0;
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, ballista).unwrap()).unwrap();
+    let x_modes: Vec<usize> = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    // 9 basic lands (1 mana each) + 2 Crystal Veins (2 mana each) = 13 mana -> X in 0..=6.
+    assert_eq!(x_modes, (0..=6).collect::<Vec<_>>());
+    assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
+}
+
+#[test]
+fn food_chain_with_leyline_publishes_exact_ballista_x_and_skips_noncreature_exiles() {
+    let mut game = payment_game(
+        367,
+        [
+            ("Leyline of the Guildpact", 2),
+            ("Food Chain", 2),
+            ("Walking Ballista", 2),
+            ("Lightning Bolt", 2),
+            ("Llanowar Elves", 4),
+            ("Gray Ogre", 4),
+            ("Plains", 8),
+            ("Forest", 16),
+        ],
+    );
+    game.keep_opening_hands();
+    put(&mut game, "Leyline of the Guildpact");
+    put(&mut game, "Food Chain");
+    for _ in 0..6 {
+        put(&mut game, "Forest");
+    }
+    put(&mut game, "Llanowar Elves"); // MV 1 -> +2 (plus tap for +1 = 3 total)
+    put(&mut game, "Gray Ogre"); // MV 3 -> +4
+    let ballista = only_card_in_main(&mut game, PAYER, "Walking Ballista");
+    game.scenario_force_card_in_hand(PAYER, "Lightning Bolt")
+        .unwrap();
+    let bolt = *game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, PAYER)
+        .iter()
+        .find(|&&id| game.state[id].name == "Lightning Bolt")
+        .unwrap();
+
+    // 6 lands + tap Llanowar Elves (1) + exile Llanowar Elves (2) + exile Gray Ogre (4) = 13 -> X in 0..=6.
+    game.scenario_refresh_priority().unwrap();
+    let mut ballista_game = game.clone();
+    ballista_game
+        .step(cast_offer(&ballista_game, ballista).unwrap())
+        .unwrap();
+    let x_modes: Vec<usize> = ballista_game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(x_modes, (0..=6).collect::<Vec<_>>());
+
+    // Tap all lands and remove Walking Ballista: Lightning Bolt (non-creature)
+    // cannot use Food Chain mana and must prove unpayability without exploring
+    // creature exiles.
+    game.move_object(ballista, ZoneType::Graveyard);
+    for perm in game.iter_battlefield_permanents(PAYER).collect::<Vec<_>>() {
+        if game.layer_view(perm).is_land() {
+            game.tap_permanent(perm, false);
+        }
+    }
+    game.payment_cache.borrow_mut().coupled.states = 0;
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, bolt).is_none());
+    assert!(
+        game.payment_cache.borrow().coupled.states <= 2,
+        "non-creature spell should not branch over Food Chain exiles (states={})",
+        game.payment_cache.borrow().coupled.states
+    );
+}
+
+#[test]
+fn food_chain_exiling_rule_source_still_restores_suppressed_mana_ability() {
+    let mut game = payment_game(
+        368,
+        [
+            ("Food Chain", 2),
+            ("Magus of the Moon", 2),
+            ("Crystal Vein", 4),
+            ("Warping Wail", 4),
+            ("Forest", 28),
+        ],
+    );
+    game.keep_opening_hands();
+    put(&mut game, "Food Chain");
+    put(&mut game, "Magus of the Moon");
+    put(&mut game, "Crystal Vein");
+    let wail = only_card_in_main(&mut game, PAYER, "Warping Wail");
+
+    // Under Magus of the Moon, Crystal Vein is only a Mountain ({R}) and cannot
+    // pay Warping Wail's {1}{C}. Exiling Magus of the Moon to Food Chain restores
+    // Crystal Vein's {T}, Sacrifice: Add {C}{C}, making Warping Wail castable.
+    game.scenario_refresh_priority().unwrap();
+    assert!(
+        cast_offer(&game, wail).is_some(),
+        "exiling Magus of the Moon to Food Chain must restore Crystal Vein's {{C}}{{C}}"
+    );
+}
+
+#[test]
+fn source_bound_control_effect_marks_source_as_payment_rule_source() {
+    use crate::state::effect::Affected;
+
+    let mut game = payment_game(369, [("Forest", 38), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let controller_source = put(&mut game, "Gray Ogre");
+    let stolen = put(&mut game, "Gray Ogre");
+    let source_object = game.permanent_object(controller_source).unwrap();
+    let stolen_object = game.permanent_object(stolen).unwrap();
+    let view = game.layer_view(controller_source);
+    assert!(!game.supplies_payment_rules(source_object, &view));
+
+    game.record_continuous(
+        Some(source_object),
+        Some(source_object),
+        PAYER,
+        [Affected::Object(stolen_object)],
+        Modification::Control,
+        EffectDuration::WhileYouControlSource,
+    );
+    let view = game.layer_view(controller_source);
+    assert!(game.supplies_payment_rules(source_object, &view));
+}
