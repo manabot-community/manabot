@@ -1263,6 +1263,10 @@ impl Game {
     }
 
     pub(crate) fn compute_player_actions(&self, player: PlayerId) -> Vec<Action> {
+        self.priority_actions(player, false)
+    }
+
+    pub(super) fn priority_actions(&self, player: PlayerId, skip_forced_pass: bool) -> Vec<Action> {
         let mode = self.mana_float_mode(player);
         let board = self.layer_board();
         let lock =
@@ -1404,7 +1408,6 @@ impl Game {
                     }),
             );
         }
-        actions.push(Action::PassPriority { player });
         match mode {
             ManaFloats::Off => {}
             ManaFloats::Usable
@@ -1418,6 +1421,12 @@ impl Game {
             }
             _ => self.append_mana_floats(player, &mut floats),
         }
+        // A float alone keeps the window open. Only a forced pass can
+        // leave the action vector unallocated.
+        if skip_forced_pass && actions.is_empty() && floats.is_empty() {
+            return actions;
+        }
+        actions.push(Action::PassPriority { player });
         actions.extend(floats);
         actions
     }
@@ -2589,6 +2598,119 @@ mod identity_tests {
 
     use super::*;
     use crate::{search_state::witness, state::player::PlayerConfig};
+
+    #[test]
+    fn priority_skips_only_a_forced_pass_after_float_filtering() {
+        use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+
+        let deck = BTreeMap::from([("Mountain".into(), 40)]);
+        let mut root = Game::new(
+            vec![
+                PlayerConfig::new("a", deck.clone()),
+                PlayerConfig::new("b", deck),
+            ],
+            490,
+            false,
+        );
+        root.keep_opening_hands();
+        let player = root.active_player();
+        let opponent = root.next_player(player);
+        let land = root
+            .scenario_force_battlefield(opponent, "Mountain", true)
+            .unwrap();
+        let object = root.permanent_object(land).unwrap();
+        for (mode, triggered, visible) in [
+            (ManaFloats::Off, false, false),
+            (ManaFloats::All, false, true),
+            (ManaFloats::Usable, false, false),
+            (ManaFloats::Usable, true, true),
+        ] {
+            let mut manual = root.clone();
+            manual.mana_floats[opponent.0] = mode;
+            if triggered {
+                manual.state[object].abilities.push(Ability::Triggered {
+                    condition: TriggerCondition::TappedForMana {
+                        subject: TriggerSubject::This,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::gain_life(1)].into(),
+                });
+            }
+            let mut automatic = manual.clone();
+            automatic.skip_trivial = true;
+            let skipped = automatic.skipped_priority_passes;
+            manual.step(0).unwrap();
+            automatic.step(0).unwrap();
+            let space = manual.action_space().unwrap();
+            assert_eq!(space.player, Some(opponent));
+            assert_eq!(space.actions[0], Action::PassPriority { player: opponent });
+            if visible {
+                assert!(matches!(
+                    space.actions.as_slice(),
+                    [_, Action::TapForMana { .. }]
+                ));
+            } else {
+                assert_eq!(space.actions.len(), 1);
+                manual.step(0).unwrap();
+            }
+            assert_eq!(
+                automatic.skipped_priority_passes - skipped,
+                usize::from(!visible)
+            );
+            assert_eq!(automatic.action_space(), manual.action_space());
+            assert_eq!(
+                automatic.state.deterministic_hash_value(),
+                manual.state.deterministic_hash_value()
+            );
+        }
+    }
+
+    #[test]
+    fn priority_keeps_pass_between_activations_and_floats() {
+        use crate::state::card::ActivatedAbilityDefinition;
+
+        let deck = BTreeMap::from([("Mountain".into(), 32), ("Sol Ring".into(), 8)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", deck.clone()),
+                PlayerConfig::new("b", deck),
+            ],
+            490,
+            true,
+        );
+        game.keep_opening_hands();
+        let player = game.active_player();
+        game.scenario_clear_hand(player);
+        game.scenario_force_card_in_hand(player, "Sol Ring")
+            .unwrap();
+        let hand = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        game.state[hand].activated_abilities = vec![ActivatedAbilityDefinition {
+            zone: ActivationZone::Hand,
+            ..Default::default()
+        }];
+        let land = game
+            .scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+        let object = game.permanent_object(land).unwrap();
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition::default()];
+        game.mana_floats[player.0] = ManaFloats::Usable;
+
+        let actions = game.priority_actions(player, true);
+        assert_eq!(actions, game.priority_action_space(player).actions);
+        assert!(
+            matches!(
+                actions.as_slice(),
+                [
+                    Action::CastSpell { .. },
+                    Action::ActivateAbility { .. },
+                    Action::ActivateCardAbility { .. },
+                    Action::PassPriority { .. },
+                    Action::TapForMana { .. },
+                ]
+            ),
+            "{actions:?}"
+        );
+    }
 
     #[test]
     fn priority_preserves_graveyard_routes_and_card_activation_order() {

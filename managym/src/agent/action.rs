@@ -275,6 +275,15 @@ pub struct ActionSpace {
 }
 
 impl ActionSpace {
+    pub(crate) fn priority(player: PlayerId, actions: Vec<Action>) -> Self {
+        Self {
+            player: Some(player),
+            kind: ActionSpaceKind::Priority,
+            actions,
+            focus: Vec::new(),
+        }
+    }
+
     pub fn game_over() -> Self {
         Self {
             player: None,
