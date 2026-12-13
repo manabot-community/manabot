@@ -2226,7 +2226,7 @@ pub(crate) fn zone_word(zone: ZoneType) -> &'static str {
     }
 }
 
-fn zone_phrase(zone: ZoneType) -> &'static str {
+pub(crate) fn zone_phrase(zone: ZoneType) -> &'static str {
     match zone {
         ZoneType::Graveyard => "a graveyard",
         ZoneType::Hand => "a hand",

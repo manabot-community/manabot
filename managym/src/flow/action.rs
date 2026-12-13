@@ -5,9 +5,10 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // Player action computation and action space construction.
 
 use crate::agent::ability_description::{
-    capitalized, cost_description, counter_description, effects_description,
-    effects_description_for, flash_surcharge_description, mana_choices_description,
-    mana_description, payment_description, pending_trigger_description, token_creation_description,
+    activated_ability_description, capitalized, cost_description, counter_description,
+    effects_description, effects_description_for, flash_surcharge_description,
+    mana_choices_description, mana_description, payment_description, pending_trigger_description,
+    token_creation_description, zone_phrase, zone_word,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -253,7 +254,7 @@ impl Game {
                             }
                             _ => match self.state.zones.zone_of(*object) {
                                 Some(zone) => {
-                                    format!("from {}", format!("{zone:?}").to_lowercase())
+                                    format!("from {}", zone_word(zone))
                                 }
                                 None => "from outside the game".into(),
                             },
@@ -291,6 +292,15 @@ impl Game {
                     face.name,
                     text_swap_label(action.spell_profile(), face)
                 ))
+            }
+            Action::ActivateCardAbility { object, ability_index, .. } => {
+                let zone = self.state.zones.zone_of(*object)?;
+                let ability = self.card_abilities(*object).nth(*ability_index)?;
+                self.card_abilities(*object)
+                    .filter(|other| other.zone.zone() == zone)
+                    .nth(1)?;
+                Some(format!("Activate {}: {}", self.observed_object_name(*object),
+                    activated_ability_description(&crate::cards::tokens::public_activation(ability))))
             }
             Action::ActivateAbility {
                 player,
@@ -334,7 +344,13 @@ impl Game {
                     ));
                 }
                 if !ability.has_grantor_cost() {
-                    return None;
+                    view.activated_abilities.iter().filter(|other| {
+                        other.loyalty_cost().is_none() && !other.is_simple_mana_tap() && !other.has_grantor_cost()
+                    }).nth(1)?;
+                    let name = self.observed_object_name(self.permanent_object(*permanent)?);
+                    return Some(format!("Activate {name}: {}", activated_ability_description(
+                        &crate::cards::tokens::public_activation(&ability.ability)
+                    )));
                 }
                 let grantor = self
                     .state
@@ -703,7 +719,7 @@ impl Game {
                             self.state
                                 .zones
                                 .zone_of(*object_id)
-                                .map_or("unknown zone".to_string(), |zone| format!("{zone:?}"))
+                                .map_or("an unknown zone", zone_phrase)
                         )),
                         Decision::DistributeCounters { kind, .. } => Some(format!(
                             "Assign a {} counter to {}",
@@ -755,6 +771,10 @@ impl Game {
                 Decision::Surveil { .. } => Some("Keep on top".into()),
                 Decision::Proliferate { .. } => Some("Finish proliferating".into()),
                 Decision::OrderReplacement { .. } => Some("Don't replace".into()),
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::Library,
+                    selected, ..
+                } => Some(if selected.is_empty() { "Find nothing" } else { "Finish searching" }.into()),
                 // Ending an entry's selection keeps what was picked.
                 Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::AsEnters(how),
