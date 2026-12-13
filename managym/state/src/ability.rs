@@ -1759,9 +1759,9 @@ impl Condition {
             Self::PaidToward(_) | Self::CastWithKeyword(_) | Self::CastFrom { .. } => {
                 read == ContextRead::SourceCastPayment
             }
-            Self::SourceTapped
-            | Self::SourceOnBattlefield
-            | Self::SourceMatches(_) => read == ContextRead::SourceLki,
+            Self::SourceTapped | Self::SourceOnBattlefield | Self::SourceMatches(_) => {
+                read == ContextRead::SourceLki
+            }
             Self::SourceSuspended
             | Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
@@ -5663,7 +5663,9 @@ pub enum Effect {
         effects: Vec<Effect>,
     },
     /// CR 702.170c–d: each exiled card becomes plotted.
-    BecomePlotted { what: ObjectSelector },
+    BecomePlotted {
+        what: ObjectSelector,
+    },
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).

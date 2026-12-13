@@ -3200,35 +3200,17 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                         }
                     }
                 }
-                if clause.accepts_zone(ZoneType::Stack) {
-                    for stacked in &game.state.stack_objects {
-                        let crate::state::stack_object::StackObject::Spell(spell) = stacked else {
-                            continue;
-                        };
-                        let object = spell.object;
-                        let owner = game.state[object].owner;
-                        if chosen.is_none_or(|seat| seat == spell.controller)
-                            && !is_source(object)
-                            && !matches!(except, Some(Except::Matching { whose, predicate })
-                                if whose.matches(controller, spell.controller, || Some(owner))
-                                    && self.card_matcher(predicate)(object))
-                            && clause
-                                .spell_predicates(
-                                    controller,
-                                    spell.controller,
-                                    owner,
-                                    Some(
-                                        spell.cast_from == Some(ZoneType::Hand)
-                                            && game.state.card_of(object).is_some(),
-                                    ),
-                                )
-                                .any(|predicate| self.card_matcher(predicate)(object))
-                            && super::value::matches_mana_value(exact, max, || {
-                                i32::from(game.object_mana_value(object))
-                            })
-                        {
-                            visit(object, None);
-                        }
+                for object in game.matching_spells(
+                    clause,
+                    controller,
+                    except.as_ref(),
+                    |player, object| chosen.is_none_or(|seat| seat == player) && !is_source(object),
+                    |object, predicate| self.card_matcher(predicate)(object),
+                ) {
+                    if super::value::matches_mana_value(exact, max, || {
+                        i32::from(game.object_mana_value(object))
+                    }) {
+                        visit(object, None);
                     }
                 }
                 if bound.is_none() {

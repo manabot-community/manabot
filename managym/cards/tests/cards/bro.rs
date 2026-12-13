@@ -1268,7 +1268,9 @@ fn fleshgorger_blink_and_reanimation_return_the_normal_face() {
     assert_eq!(reanimated.mana_cost.as_ref().unwrap().mana_value, 7);
     assert!(reanimated.colors().is_empty());
     assert_eq!(
-        s.game().characteristics(permanent_of(&s, fleshgorger).unwrap()).pt(),
+        s.game()
+            .characteristics(permanent_of(&s, fleshgorger).unwrap())
+            .pt(),
         (6, 5)
     );
 }

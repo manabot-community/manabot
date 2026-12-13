@@ -623,8 +623,13 @@ impl Projection<'_> {
                 definition,
                 vec![],
             );
-            if crate::cards::content_pack::shows_prototype(object.definition_id, object.mana_cost.as_ref()) {
-                self.nodes[node].programs.push(vec![inset_word(SpellProfile::Prototype).unwrap()]);
+            if crate::cards::content_pack::shows_prototype(
+                object.definition_id,
+                object.mana_cost.as_ref(),
+            ) {
+                self.nodes[node]
+                    .programs
+                    .push(vec![inset_word(SpellProfile::Prototype).unwrap()]);
             }
             for counter in perm.counters.iter() {
                 self.nodes[node].programs.push(program(&counter)?);

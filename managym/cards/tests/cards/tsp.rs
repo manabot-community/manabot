@@ -1446,7 +1446,9 @@ fn sacrifice_to_gargadon(s: &mut Scenario, card: ObjectId, name: &str) {
     assert_eq!(zone_of(s, victim), Some(ZoneType::Graveyard));
     assert!(matches!(
         s.game().state.stack_objects.last(),
-        Some(managym::state::stack_object::StackObject::ActivatedAbility(_))
+        Some(managym::state::stack_object::StackObject::ActivatedAbility(
+            _
+        ))
     ));
 }
 

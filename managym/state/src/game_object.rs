@@ -1107,10 +1107,12 @@ impl Object {
     pub fn mint_appearance(&mut self, from: Option<ZoneType>, to: ZoneType, entry_copy: bool) {
         debug_assert!(!entry_copy || (to == ZoneType::Battlefield && self.copy().is_some()));
         // CR 719.3b: a prototyped spell keeps its characteristics as it resolves.
-        let keeps_prototype = from == Some(ZoneType::Stack)
-            && to == ZoneType::Battlefield
-            && self.is_prototyped();
-        if !entry_copy && !keeps_prototype && (self.is_card() || from == Some(ZoneType::Battlefield)) {
+        let keeps_prototype =
+            from == Some(ZoneType::Stack) && to == ZoneType::Battlefield && self.is_prototyped();
+        if !entry_copy
+            && !keeps_prototype
+            && (self.is_card() || from == Some(ZoneType::Battlefield))
+        {
             if let Some(form) = self.form.as_deref_mut() {
                 if let Some((id, definition)) = form.backing.take() {
                     // An entry copy, meld or face-down form ends with its
