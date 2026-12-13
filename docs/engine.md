@@ -3328,15 +3328,17 @@ its trigger active — including on stack copies.
   Additive costs that apply on top of either the mana cost or a chosen
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
   `Kicker(PaymentCost)`, `Optional(PaymentCost)` (teamwork, optional
-  waterbend), `Bargain`, `Gift(GiftKind)`, `FlashSurcharge(ManaCost)`, and
-  `Replicate(ManaCost)`. Only optional additional costs (`Kicker`, `Optional`,
-  `Bargain`, `Gift`) set `kicked`; `FlashSurcharge` grants timing without
-  setting `kicked`, and `Replicate` counts replications independently of
-  announced `{X}` (CR 702.56a).
-  `StaticAbility::SpellsHaveCasualty { predicate, power }` grants casualty to
-  your spells (Silverquill, the Disputant): each instance is its own optional
-  sacrifice, never sets `kicked`, and its copy trigger fires only while the
-  granting static still functions (CR 702.153a).
+  waterbend), `Bargain`, `Gift(GiftKind)`, `FlashSurcharge(PaymentCost)`, and
+  `Replicate(ManaCost)`. `AnnouncedCosts` records which printed slots the caster
+  chose and how many times. `PaymentReceipt` records what they spent. For
+  example, a Gift promise costs nothing (CR 702.174b), and paying Bargain
+  alone never promises a Gift. Replicate counts are independent of X
+  (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
+  Kicker, Optional, Bargain and Gift together.
+  `StaticAbility::SpellsHaveCasualty { predicate, power }` grants Casualty
+  to matching spells (Silverquill, the Disputant). Like Conspire, each paid
+  instance triggers only if the same granting object and static ability
+  still match the spell at `SpellCast` (CR 702.153a).
 - **Abilities on your spells (CR 604.1, 113.6).** A
   `StaticAbility::TriggeredGrant` scoped to `SpellsYouControl` gives matching
   spells a "when you cast this spell" ability, one trigger per instance
@@ -4109,9 +4111,10 @@ of Oblivion uses the same trigger to return a creature card of any mana value.
 The trigger remembers kicker if the Cleric dies in response. Exiling and
 returning the Cleric gives it a fresh entry, so it offers no second target.
 
-A copy of a kicked permanent spell enters with the original kicker choice and
-X. A spell copy carries the objects that paid the original cost, so a Fling
-copy uses the original sacrifice. Mana spent belongs to the original spell.
+A spell copy keeps X, printed choices such as kicker, and the objects used
+to pay costs. A Fling copy uses the original sacrifice. A copied permanent
+spell carries those choices onto the battlefield. Copies omit spent mana
+and the grants that triggered Casualty or Conspire.
 A battlefield copy takes its characteristics from the permanent and starts with
 its own entry choices. [Zendikar Rising release notes](https://magic.wizards.com/en/news/feature/zendikar-rising-release-notes-2020-09-10)
 
@@ -5059,7 +5062,8 @@ the stack, all waiting and stacked triggers that refer to it share a
 `CopiableSpell` snapshot. Stack copies and reflexive triggers that carry
 the same context keep that snapshot. A resolving frame reads it from its
 stack entry. The last referring trigger releases it when it leaves, and
-`SpellLki` retains the original mana payment.
+`SpellLki` keeps the original mana payment and printed cost choices. It
+omits Casualty and Conspire grants.
 
 **Ability identity and use limits (CR 602.5b, 603).** An inherited trigger keeps
 the recipient as its source and carries the donor definition (`inherited_from`),
@@ -5326,11 +5330,10 @@ automatic payment alike; no mana ability is offered for it. People and policies 
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
 
-Scene shows the casting terms when Burst Lightning asks about kicker.
-The pay and decline offers each give the mana cost preview before targets
-are chosen. With five Mountains and no modifiers these are {4}{R} and {R}.
-The announced spell and the spell on the stack both show whether it was
-kicked, so the responding player can distinguish four damage from two.
+Scene prices each offer using the same `CastCostPrompt::answer` transition
+as casting. With five Mountains and no modifiers, Burst Lightning shows
+`{4}{R}` for paying kicker and `{R}` for declining before targets are chosen.
+The stack shows the choice so an opponent can distinguish four damage from two.
 When a temporary free-cast grant covers a spell with kicker (such as World War
 Hulk with Goblin Bushwhacker), Scene first shows the free-cast choice pricing
 `{0}` against the spell's mana cost, then follows with the kicker choice priced
@@ -5338,9 +5341,13 @@ from that selection. Alternative-cost prompts (printed or granted web-slinging,
 sneak, evoke, or conditional alternatives) use `alternative_costs`
 (`AskTerm::AlternativeCosts`), while additional-cost prompts use
 `additional_costs` (`AskTerm::AdditionalCosts`); both preserve the
-`"additional_cost"` wire stage. An answer that forces a follow-up cost shows
-the resulting price. If another choice remains, Scene quotes the current route
-only if payable. A sneaked spell and the permanent it becomes carry `cast_with = Sneak`
+`"additional_cost"` wire stage. On granted Casualty and Conspire prompts — and
+on pending spell payments while those grants are announced — Scene attaches
+`From` provenance edges to each granting permanent (for example, Silverquill,
+the Disputant or Raiding Schemes), matching the `#id` grantor labels and
+forfeiture warnings in text observations. An answer that forces a follow-up
+cost shows the resulting price. If another choice remains, Scene quotes the
+current route only if payable. A sneaked spell and the permanent it becomes carry `cast_with = Sneak`
 with `kicked = 0` across Scene, `Experience`, and text observations, so an
 opponent reading only the observation can still tell
 a sneaked Leonardo, Leader in Blue from a hard-cast one while its enters

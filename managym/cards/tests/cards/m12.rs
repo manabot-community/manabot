@@ -617,7 +617,7 @@ fn garruks_horde_casts_a_creature_for_its_full_kicked_cost() {
     cast_card(&mut s, top);
     choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
     pay_rest(&mut s);
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     settle(&mut s);
     assert_eq!(

@@ -4018,7 +4018,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .permanent
                         .spell_entry
                         .as_ref()
-                        .is_some_and(|spell| spell.kicked)
+                        .is_some_and(|spell| spell.announced_costs.has_optional_additional_cost())
                 }
                 _ => {}
             }

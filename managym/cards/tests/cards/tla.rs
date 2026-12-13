@@ -1292,7 +1292,7 @@ fn azula_spends_any_mana_on_the_cost_after_reductions_and_kicker() {
     cast_card(&mut s, roil);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(target)));
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     let drawn = hand(&s, 0).len();
     settle(&mut s);
@@ -15308,7 +15308,7 @@ fn planetarium_kicked_lesson_on_opponents_turn() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     let spell = top_spell(&s);
     assert_eq!(spell.cast_from, Some(ZoneType::Library));
-    assert!(spell.kicked);
+    assert!(spell.announced_costs.has_optional_additional_cost());
 }
 
 /// Paying {1} as Ty Lee attacks triggers a reflexive ability whose target is
@@ -21801,7 +21801,7 @@ fn aang_airbends_firebending_lesson_and_its_owner_can_still_kick_it() {
     cast_card(&mut s, lesson);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(wurm)));
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert_eq!(top_spell(&s).spent.total(), 6);
     settle(&mut s);
     assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
@@ -22134,7 +22134,10 @@ fn oracle_free_cast_windows_waive_only_the_printed_cost_and_fix_mana_x_to_zero()
                 spell.spent.mana().len(),
                 if name == "Burst Lightning" { 4 } else { 0 }
             );
-            assert_eq!(spell.kicked, name == "Burst Lightning");
+            assert_eq!(
+                spell.announced_costs.has_optional_additional_cost(),
+                name == "Burst Lightning"
+            );
             settle(&mut s);
             s.assert_life(1, if name == "Burst Lightning" { 16 } else { 20 });
         }
@@ -22311,7 +22314,7 @@ fn oracle_foretell_combines_with_additional_costs_but_not_cleave() {
     }
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     let spell = top_spell(&s);
-    assert!(spell.kicked);
+    assert!(spell.announced_costs.has_optional_additional_cost());
     assert_eq!(spell.spent.mana().len(), 3, "foretell plus kicker");
 }
 

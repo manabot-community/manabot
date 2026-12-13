@@ -1699,7 +1699,8 @@ fn loki_laufeyson_copy_keeps_teamwork_and_both_modes() {
     assert_eq!(spells.len(), 2, "the original and its copy");
     assert!(spells
         .iter()
-        .all(|spell| spell.kicked && spell.chosen_modes.len() == 2));
+        .all(|spell| spell.announced_costs.has_optional_additional_cost()
+            && spell.chosen_modes.len() == 2));
 }
 
 /// CR 608.2h: Loki's delayed copy still reads his last known power after he
@@ -10366,7 +10367,10 @@ fn world_war_hulk_free_cast_and_kicker_are_independent() {
         }
 
         let spell = top_spell(&s);
-        assert_eq!(spell.kicked, kicked.unwrap_or(false));
+        assert_eq!(
+            spell.announced_costs.has_optional_additional_cost(),
+            kicked.unwrap_or(false)
+        );
         assert_eq!(spell.spent.total(), spent);
         settle(&mut s);
         assert_eq!(
@@ -10386,7 +10390,7 @@ fn world_war_hulk_free_cast_can_pay_a_kicker_costlier_than_the_printed_cost() {
 
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert_eq!(top_spell(&s).spent.total(), 3);
 }
 

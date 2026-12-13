@@ -2312,7 +2312,7 @@ impl Observation {
                 && permanent
                     .spell_entry
                     .as_deref()
-                    .is_some_and(|entry| entry.kicked),
+                    .is_some_and(|entry| entry.announced_costs.has_optional_additional_cost()),
             entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
             combat_damage_to_players: game
                 .state

@@ -537,7 +537,7 @@ fn burst_lightning_deals_four_only_when_kicked() {
         });
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         let spell = top_spell(&s);
-        assert_eq!(spell.kicked, kicked);
+        assert_eq!(spell.announced_costs.was_kicked(), kicked);
         assert_eq!(spell.spent.total(), if kicked { 4 } else { 1 });
         assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 1);
         settle(&mut s);
@@ -639,7 +639,9 @@ fn kicked_into_the_roil_does_not_draw_if_the_target_is_gone() {
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
-    assert!(crate::support::inspect::top_spell(&s).kicked);
+    assert!(crate::support::inspect::top_spell(&s)
+        .announced_costs
+        .was_kicked());
     let opening = hand(&s, 0).len();
     let object = card_of(&s, ogre);
     move_card(&mut s, object, ZoneType::Graveyard);

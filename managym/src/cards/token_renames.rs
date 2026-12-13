@@ -8,6 +8,7 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    (Field, "flash_surcharge", None),
     (Field, "artifact_only", Some("filter")),
     // One additional-step effect names which step (CR 500.9).
     (
