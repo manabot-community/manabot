@@ -3940,6 +3940,21 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
     text
 }
 
+fn counts_collection(limit: &EffectValue, from: &ObjectSelector) -> bool {
+    match (from, limit) {
+        (_, EffectValue::Objects { of, in_zone: None }) => of.as_ref() == from,
+        (
+            ObjectSelector::Zone(ZoneType::Hand),
+            EffectValue::Player {
+                who: PlayerSelector::You,
+                quantity: PlayerQuantity::CardsInHand,
+            },
+        ) => true,
+        (ObjectSelector::LibraryTop(n), _) => n.as_ref() == limit,
+        _ => false,
+    }
+}
+
 fn card_count(triggering: TriggerText, count: &EffectValue) -> String {
     match count {
         EffectValue::Fixed(1) => "a card".into(),
@@ -4049,10 +4064,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         },
         SelectObjects { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::ZoneOf { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::DiscardCards { what: ObjectSelector::Selected }] && predicate.is_default() => {
-            let cards = match max {
-                EffectValue::Fixed(1) => "a card".to_string(),
-                max => format!("{} cards", value_description(triggering, max)),
-            };
+            let cards = card_count(triggering, max);
             match from {
                 ObjectSelector::ZoneOf { player, .. } if *player != PlayerSelector::You => {
                     format!("{} discards {cards} at random", player_description(triggering, player))
@@ -4060,25 +4072,41 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 _ => format!("Discard {cards} at random"),
             }
         },
-        SelectObjects { from, predicate, max, random: true, effects, if_declined, .. } => format!("Choose {} {} at random from {}: {}. If none: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering.selecting(max), effects), effects_description_in(triggering, if_declined)),
-        SelectObjects { from, predicate, max_mana_value, max_total_mana_value, exact_mana_value, slots, min, max, distinct_names, effects, if_declined, .. } => {
-            let predicate_text = if slots.is_empty() { predicate_description(predicate, "cards") } else { slots.iter().map(|slot| predicate_description(slot, "card")).collect::<Vec<_>>().join(" and/or ") };
-            let mv = max_mana_value.as_ref().map(|v| format!(" with mana value {} or less", value_description(triggering, v))).unwrap_or_default();
-            let mv = format!("{mv}{}", exact_mana_value.as_ref().map(|v| format!(" with mana value equal to {}", value_description(triggering, v))).unwrap_or_default());
-            let mv = format!("{mv}{}", max_total_mana_value.as_ref().map(|v| format!(" with total mana value {} or less", value_description(triggering, v))).unwrap_or_default());
-            let names = if *distinct_names { " with different names" } else { "" };
-            let wanted = format!("{}{names}{mv} from {}", predicate_text, selector_description(triggering, from));
-            let count = value_description(triggering, max);
-            let any_number = *min == 0 && match (from, max) {
-                (_, EffectValue::Objects { of, in_zone: None }) => **of == *from,
-                (ObjectSelector::Zone(ZoneType::Hand), EffectValue::Player { who: PlayerSelector::You, quantity: PlayerQuantity::CardsInHand }) => true,
-                (ObjectSelector::LibraryTop(n), limit) => n.as_ref() == limit,
-                _ => false,
+        SelectObjects { from, predicate, max_mana_value, max_total_mana_value, exact_mana_value, slots, min, max, distinct_names, random, effects, if_declined, .. } => {
+            let mut wanted = if *random {
+                match max {
+                    EffectValue::Fixed(1) => with_indefinite_article(&predicate_description(predicate, "card")),
+                    _ => format!("{} {}", value_description(triggering, max), predicate_description(predicate, "cards")),
+                }
+            } else if slots.is_empty() {
+                predicate_description(predicate, "cards")
+            } else {
+                slots.iter().map(|slot| predicate_description(slot, "card")).collect::<Vec<_>>().join(" and/or ")
             };
-            let choice = if any_number { format!("any number of {wanted}") } else if *min == SELECT_EXACTLY_MAX { format!("as many {wanted} as {count}") } else { format!("{min}–{count} {wanted}") };
+            if *distinct_names {
+                wanted.push_str(" with different names");
+            }
+            for (limit, property, comparison) in [
+                (max_mana_value, "mana value", " or less"),
+                (exact_mana_value, "mana value equal to", ""),
+                (max_total_mana_value, "total mana value", " or less"),
+            ] {
+                if let Some(limit) = limit {
+                    wanted.push_str(&format!(" with {property} {}{comparison}", value_description(triggering, limit)));
+                }
+            }
+            let source = selector_description(triggering, from);
+            let count = || value_description(triggering, max);
+            let choice = match (*random, *min) {
+                (true, _) => format!("{wanted} at random from {source}"),
+                (false, 0) if counts_collection(max, from) => format!("any number of {wanted} from {source}"),
+                (false, SELECT_EXACTLY_MAX) => format!("as many {wanted} from {source} as {}", count()),
+                (false, min) => format!("{min}–{} {wanted} from {source}", count()),
+            };
             let mut text = format!("Choose {choice}: {}", effects_description_in(triggering.selecting(max), effects));
             if !if_declined.is_empty() {
-                text.push_str(&format!(". If none chosen: {}", effects_description_in(triggering, if_declined)));
+                let declined = effects_description_in(triggering, if_declined);
+                text.push_str(&format!(". If none chosen: {declined}"));
             }
             text
         }
@@ -4132,8 +4160,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
         DiscardHand { who: PlayerSelector::You } => "Discard your hand".into(),
         DiscardHand { who } => capitalized(format!("{} discards their hand", player_description(triggering, who))),
-        Discard { who: PlayerSelector::You, count: EffectValue::Fixed(1) } => "Discard a card".into(),
-        Discard { who: PlayerSelector::You, count } => format!("Discard {} cards", value_description(triggering.targeting_only(), count)),
+        Discard { who: PlayerSelector::You, count } => format!("Discard {}", card_count(triggering.targeting_only(), count)),
         Discard { who, count: EffectValue::Fixed(1) } => format!("{} discards 1 card", capitalized(player_description(triggering, who))),
         Discard { who, count } => format!("{} discards {} cards", capitalized(player_description(triggering, who)), value_description(triggering.targeting_only(), count)),
         DiscardCards { what: ObjectSelector::Selected } if !triggering.selected_plural => "Discard the chosen card".into(),
@@ -4366,10 +4393,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
             match event {
                 DelayedEvent::Dies | DelayedEvent::DiesUnderControl(_) => {
-                    let subject = remember.as_ref().map_or_else(|| "that creature".into(), |what| match what {
-                        ObjectSelector::Moved if triggering.moved_plural => "one of them".into(),
-                        _ if plural_objects(triggering, what) => format!("one of {}", selector_description(triggering, what)),
-                        _ => selector_description(triggering, what),
+                    let subject = remember.as_ref().map_or_else(|| "that creature".into(), |what| {
+                        let name = selector_description(triggering, what);
+                        if plural_objects(triggering, what) { format!("one of {name}") } else { name }
                     });
                     let under = match event {
                         DelayedEvent::DiesUnderControl(Actor::You) => " under your control",
@@ -5868,6 +5894,21 @@ mod tests {
         }
         let meek = activated_ability_description(&face("Meek Attack").activated_abilities[0]);
         assert!(meek.contains("It gains haste"), "{meek}");
+        let tersa = face("Tersa Lightshatter");
+        let text = trigger_description(
+            Some(tersa),
+            "",
+            tersa.abilities[1].trigger_rule(),
+            None,
+            0,
+            0,
+        );
+        assert!(
+            text.contains("Choose a card at random from your graveyard"),
+            "{text}"
+        );
+        assert!(!text.contains("If none"), "{text}");
+
         let raffi = face("Commander Raffi Musiker");
         let text = trigger_description(
             Some(raffi),
