@@ -5375,7 +5375,7 @@ the Rats appear as one offer. A payment that exiles a card from hand points to
 each eligible payment card for the chooser.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
-with a nonzero `PaymentCost` (mana, waterbend taps against a generic
+with a `PaymentCost` (mana, waterbend taps against a generic
 obligation, or life) and `if_paid` / `if_declined` effect lists. Free "you
 may" instructions are not optional payments (`--test catalog` rejects a `{0}`
 mana cost): use `Effect::May` for a single optional branch or a two-branch
@@ -5393,6 +5393,13 @@ least the amount (CR 119.4) and loses the life at once, under manual and
 automatic payment alike; no mana ability is offered for it. People and policies see the same
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
+
+`PaymentCost::ObjectManaCost` reads the named object's mana cost during
+resolution (CR 608.2g). Flash names the creature that reached the battlefield,
+sets X to zero (CR 107.3g), and reduces only generic mana. The resulting
+`{0}` can still be accepted or declined. An object with no mana cost has an
+unpayable cost (CR 118.6). Flash sacrifices the creature during the same
+resolution if the cost goes unpaid.
 
 Scene prices each offer using the same `CastCostPrompt::answer` transition
 as casting. With five Mountains and no modifiers, Burst Lightning shows

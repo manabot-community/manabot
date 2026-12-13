@@ -1,5 +1,41 @@
 [
   {
+    "key": "mir.flash",
+    "scryfall_id": "63af3c26-5b1f-46f6-9aa2-036c615bf5ea",
+    "name": "Flash",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "may": true,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Moved", "in_zone": "Battlefield"},
+              "op": "Gt",
+              "right": 0
+            },
+            "then": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"cost": "ObjectManaCost", "of": "Moved", "reduce_generic": 2},
+                "if_declined": [{"effect": "Sacrifice", "what": "Moved"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "You may put a creature card from your hand onto the battlefield. If you do, sacrifice it unless you pay its mana cost reduced by {2}."
+  },
+  {
     "key": "mir.gravebane_zombie",
     "scryfall_id": "6e16f8bc-3200-4a0a-b298-c7e7b4e8376c",
     "name": "Gravebane Zombie",

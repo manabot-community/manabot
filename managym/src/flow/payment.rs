@@ -399,7 +399,7 @@ impl CostComponent {
                 .into_iter()
                 .collect(),
             // Other values are read when the resolving ability starts paying.
-            PaymentCost::LifeValue(_) => Vec::new(),
+            PaymentCost::LifeValue(_) | PaymentCost::ObjectManaCost { .. } => Vec::new(),
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardAtRandom => vec![Self::DiscardAtRandom],

@@ -37,9 +37,9 @@ use crate::{
             CastFrom, CastManaValue, CastWindow, CompareOp, Condition, ContextRead, CopyTargets,
             DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop,
             ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
-            ObjectSelector, PlayerSelector, PropertyValue, TargetClauseRef, TargetRequirement,
-            TargetSpec, TargetsTogether, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
-            ValueNeeds,
+            ObjectSelector, PaymentCost, PlayerSelector, PropertyValue, TargetClauseRef,
+            TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
+            TriggerSubject, TurnStep, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -992,6 +992,43 @@ fn selects_scoped_partition(what: &ObjectSelector) -> bool {
         ObjectSelector::Union(members) => members.iter().all(selects_scoped_partition),
         _ => false,
     }
+}
+
+/// Announce the generic sides of monocolored hybrids before discounting
+/// them (CR 118.13, 118.7a). The other hybrid symbols owe a colored pip
+/// either way and can use the ordinary mana payment matcher.
+fn object_mana_payment(cost: ManaCost, discount: u8) -> PaymentCost {
+    let cost = cost.with_x(0);
+    let hybrids = cost.monocolored_hybrid();
+    if hybrids.is_empty() {
+        return PaymentCost::Mana(cost.reduced_generic(discount));
+    }
+    let mut obligations = BTreeSet::from([[0u8; 7]]);
+    for &color in hybrids {
+        obligations = obligations
+            .into_iter()
+            .flat_map(|pips| {
+                let mut colored = pips;
+                colored[color as usize] = colored[color as usize].saturating_add(1);
+                let mut generic = pips;
+                generic[Color::Generic as usize] =
+                    generic[Color::Generic as usize].saturating_add(2);
+                [colored, generic]
+            })
+            .collect();
+    }
+    PaymentCost::AnyOf(
+        obligations
+            .into_iter()
+            .map(|pips| {
+                PaymentCost::Mana(
+                    cost.clone()
+                        .with_announced_hybrid(hybrids.len(), pips, false)
+                        .reduced_generic(discount),
+                )
+            })
+            .collect(),
+    )
 }
 
 fn select_union<T: PartialEq>(
@@ -5243,9 +5280,7 @@ impl Game {
             } => Some(
                 PaymentProgress::new(
                     frame.controller,
-                    CostComponent::resolving(
-                        &cost.with_life_read(&mut |value| self.effect_value(value, frame)),
-                    ),
+                    CostComponent::resolving(&self.bind_resolution_cost(cost, frame)),
                     if_paid.clone(),
                     if_declined.clone(),
                 )
@@ -6177,7 +6212,7 @@ impl Game {
                 let spell_controller = self.state.stack_objects[index].controller();
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
                 let x = u8::try_from(x.max(0)).unwrap_or(u8::MAX);
-                let cost = cost.with_life_read(&mut |value| self.effect_value(value, frame));
+                let cost = self.bind_resolution_cost(cost, frame);
                 let mut payment = PaymentProgress::new(
                     spell_controller,
                     CostComponent::resolving(&cost.with_x(x)),
@@ -7187,6 +7222,35 @@ impl Game {
             }
         }
         self.state.live(object)
+    }
+
+    /// Bind costs that read the resolving effect's context before offering payment.
+    fn bind_resolution_cost(&self, cost: &PaymentCost, frame: &EffectFrame) -> PaymentCost {
+        match cost {
+            PaymentCost::LifeValue(value) => {
+                PaymentCost::Life(self.effect_value(value, frame).max(0) as u32)
+            }
+            PaymentCost::ObjectManaCost { of, reduce_generic } => self
+                .select_one_or_lki(of, frame)
+                .and_then(|object| self.copiable_values_or_lki(object))
+                .and_then(|values| values.definition.printed.mana_cost.clone())
+                .map(|cost| object_mana_payment(cost, *reduce_generic))
+                // CR 118.6: an absent mana cost is unpayable.
+                .unwrap_or_else(|| PaymentCost::AnyOf(Vec::new())),
+            PaymentCost::All(parts) => PaymentCost::All(
+                parts
+                    .iter()
+                    .map(|part| self.bind_resolution_cost(part, frame))
+                    .collect(),
+            ),
+            PaymentCost::AnyOf(parts) => PaymentCost::AnyOf(
+                parts
+                    .iter()
+                    .map(|part| self.bind_resolution_cost(part, frame))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
     }
 
     /// Read the current form or the exact appearance's final values (CR 608.2h).

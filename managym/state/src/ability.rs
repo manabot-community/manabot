@@ -3318,6 +3318,12 @@ pub enum PaymentCost {
         color: Color,
         min_symbols: u16,
     },
+    /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
+    /// up to this much generic mana. Read the cost during resolution.
+    ObjectManaCost {
+        of: ObjectSelector,
+        reduce_generic: u8,
+    },
 }
 
 impl PaymentCost {
@@ -3331,6 +3337,7 @@ impl PaymentCost {
             | Self::Waterbend { .. }
             | Self::Life(_)
             | Self::GetCounters { .. }
+            | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::Discard
             | Self::DiscardMatching(_)
@@ -3409,20 +3416,6 @@ impl PaymentCost {
             predicate,
             count: 1,
             exile: true,
-        }
-    }
-
-    /// This cost with each `LifeValue` read as a fixed `Life` by `read`.
-    pub fn with_life_read(&self, read: &mut impl FnMut(&EffectValue) -> i32) -> Self {
-        match self {
-            Self::LifeValue(value) => Self::Life(u32::try_from(read(value).max(0)).unwrap_or(0)),
-            Self::All(parts) => {
-                Self::All(parts.iter().map(|part| part.with_life_read(read)).collect())
-            }
-            Self::AnyOf(parts) => {
-                Self::AnyOf(parts.iter().map(|part| part.with_life_read(read)).collect())
-            }
-            other => other.clone(),
         }
     }
 
@@ -3539,6 +3532,7 @@ impl PaymentCost {
             }),
             Self::Life(_)
             | Self::GetCounters { .. }
+            | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::Discard
             | Self::DiscardMatching(_)
@@ -6677,6 +6671,7 @@ impl PaymentCost {
     pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::LifeValue(value) => value.reads(read),
+            Self::ObjectManaCost { of, .. } => of.reads(read),
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
             Self::RemoveCounters { from: what, .. }
             | Self::Exile { what }
@@ -6727,6 +6722,7 @@ impl PaymentCost {
             Self::Waterbend { .. }
             | Self::Life(_)
             | Self::GetCounters { .. }
+            | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::Discard
             | Self::DiscardMatching(_)

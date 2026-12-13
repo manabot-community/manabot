@@ -221,3 +221,153 @@ fn maro_survives_an_empty_hand_during_balins_resolution() {
     assert_eq!(zone_of(&s, permanent_card), Some(ZoneType::Battlefield));
     assert_eq!(s.game().characteristics(maro).pt(), (1, 1));
 }
+
+#[test]
+fn flash_reduces_generic_mana_and_allows_mana_abilities_during_resolution() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::zone_of,
+        play::{cast, choose, pay_rest, resolve_top, selection_command, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{player::ManaPayment, zone::ZoneType},
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Flash", "Mai, Jaded Edge", "Thalia, Guardian of Thraben"]);
+    let creature = move_to_hand(&mut s, "Mai, Jaded Edge");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Flash");
+    pay_rest(&mut s);
+    s.game_mut().mana_payment = [ManaPayment::Manual; 2];
+    s.allow_priority_floats();
+    resolve_top(&mut s);
+    let command = selection_command(&s, creature);
+    s.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+    });
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&declined, creature), Some(ZoneType::Graveyard));
+
+    choose(&mut s, |a| matches!(a, Action::TapForMana { .. }));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn flash_offers_zero_payment_for_x_and_can_decline_the_creature() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::zone_of,
+        play::{cast, choose, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Flash", "Marketback Walker"]);
+    let creature = move_to_hand(&mut s, "Marketback Walker");
+    cast(&mut s, "Flash");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&declined, creature), Some(ZoneType::Hand));
+
+    select_card(&mut s, creature);
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, creature),
+        Some(ZoneType::Graveyard),
+        "zero toughness after Flash resolves"
+    );
+}
+
+#[test]
+fn flash_sacrifices_before_either_entry_or_death_trigger_goes_on_the_stack() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::zone_of,
+        play::{cast, choose, resolve_top, select_card, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Flash", "Aerid Konstrari"]);
+    let creature = move_to_hand(&mut s, "Aerid Konstrari");
+    let flash = cast(&mut s, "Flash");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, creature);
+    assert_eq!(zone_of(&s, flash), Some(ZoneType::Stack));
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, flash), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+}
+
+#[test]
+fn flash_cannot_pay_an_absent_mana_cost() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::zone_of,
+        play::{cast, choose, resolve_top, select_card, spend_colorless},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Flash", "Dryad Arbor"]);
+    let creature = move_to_hand(&mut s, "Dryad Arbor");
+    cast(&mut s, "Flash");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, creature);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .all(|a| matches!(a, Action::Decline { .. })));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn flash_reduces_the_generic_side_of_a_monocolored_hybrid_symbol() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::zone_of,
+        play::{cast, choose, pay_rest, resolve_top, select_card},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Flash", "Temur Tawnyback"]);
+    let creature = move_to_hand(&mut s, "Temur Tawnyback");
+    s.set_player_mana_pool(0, "5U");
+    cast(&mut s, "Flash");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, creature);
+    // The three generic halves owe {6}, which Flash reduces to the four remaining mana.
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+}

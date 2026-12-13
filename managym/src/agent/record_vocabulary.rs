@@ -764,6 +764,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Life(1),
         GetCounters { kind: counter, count: 1 },
         LifeValue(Box::new(EffectValue::Fixed(1))),
+        ObjectManaCost { of: ObjectSelector::Moved, reduce_generic: 2 },
         Discard,
         DiscardMatching(predicate()),
         Reveal(creature()),
