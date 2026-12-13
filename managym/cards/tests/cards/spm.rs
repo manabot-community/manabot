@@ -10044,7 +10044,7 @@ fn kaine_discard_enables_mayhem_and_counts_when_exiled() {
         cast(&mut s, "Scarlet Spider, Kaine");
         let mayhem = force_new_card_in_hand(&mut s, 0, "Scarlet Spider, Kaine");
         resolve_top(&mut s);
-        assert!(stack_text(&s).contains("Discard the chosen cards"));
+        assert!(stack_text(&s).contains("Discard the chosen card."));
         resolve_top(&mut s);
         select_card(&mut s, mayhem);
         settle(&mut s);
@@ -10081,7 +10081,7 @@ fn shriek_treblemaker_discard_is_a_discard() {
     let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
-    assert!(stack_text(&s).contains("Discard the chosen cards"));
+    assert!(stack_text(&s).contains("Discard the chosen card."));
     resolve_top(&mut s);
     select_card(&mut s, fodder);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -10115,7 +10115,7 @@ fn spider_gwen_discard_is_a_discard() {
     let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, gwen);
-    assert!(stack_text(&s).contains("Discard the chosen cards"));
+    assert!(stack_text(&s).contains("Discard the chosen card."));
     resolve_top(&mut s);
     select_card(&mut s, fodder);
     settle(&mut s);

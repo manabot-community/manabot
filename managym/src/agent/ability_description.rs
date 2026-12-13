@@ -50,6 +50,7 @@ struct TriggerText<'a> {
     /// unbound triggering amount reads "that many".
     amount_counted: bool,
     moved_plural: bool,
+    selected_plural: bool,
     x: Option<(&'static str, i32)>,
     /// Bit `n` set: target clause `n` may choose more than one player, so
     /// `PlayerSelector::TargetClause(n)` reads "each target player".
@@ -66,8 +67,16 @@ impl TriggerText<'_> {
             amount_counted: false,
             x: None,
             moved_plural: false,
+            selected_plural: true,
             multi_player_clauses: 0,
             active_target: None,
+        }
+    }
+
+    fn selecting(self, max: &EffectValue) -> Self {
+        Self {
+            selected_plural: *max != EffectValue::Fixed(1),
+            ..self
         }
     }
 
@@ -164,7 +173,6 @@ fn trigger_description(
             (
                 Some(condition_description(condition, attached)),
                 TriggerText {
-                    noun: triggering_noun(condition),
                     amount: triggering_amount,
                     amount_counted: matches!(
                         condition.leaf(),
@@ -174,22 +182,16 @@ fn trigger_description(
                             | TriggerCondition::Chapter { .. }
                     ),
                     x: bound_x(condition).map(|label| (label, x)),
-                    moved_plural: false,
-                    multi_player_clauses: 0,
-                    active_target: None,
+                    ..TriggerText::symbolic(triggering_noun(condition))
                 },
             )
         }
         event => (
             matches!(event, TriggerCarrier::Delayed).then(|| "delayed ability".into()),
             TriggerText {
-                noun: "permanent",
                 amount: triggering_amount,
-                amount_counted: false,
                 x: Some(("that many", x)),
-                moved_plural: false,
-                multi_player_clauses: 0,
-                active_target: None,
+                ..TriggerText::symbolic("permanent")
             },
         ),
     };
@@ -2459,23 +2461,26 @@ fn describe_selector(
         ObjectSelector::CountersPutThisWay => "the permanents you put counters on this way".into(),
         ObjectSelector::CardsThisWay => "cards moved by the latest mill or discard".into(),
         ObjectSelector::DamagedThisWay => "each permanent dealt damage this way".into(),
+        ObjectSelector::Selected if !triggering.selected_plural => "the selected card".into(),
         ObjectSelector::Selected => "the selected cards".into(),
         ObjectSelector::Unselected => "the unselected cards".into(),
         ObjectSelector::DrawnThisTurn => "cards in your hand drawn this turn".into(),
-        ObjectSelector::LibraryTop(count) if **count == EffectValue::Fixed(1) => {
-            "the top card of your library".into()
+        ObjectSelector::LibraryTop(count) | ObjectSelector::LibraryTopOf { count, .. } => {
+            let owner = match selector {
+                ObjectSelector::LibraryTopOf { player, .. } => {
+                    possessive(&player_description(triggering, player))
+                }
+                _ => "your".into(),
+            };
+            if **count == EffectValue::Fixed(1) {
+                format!("the top card of {owner} library")
+            } else {
+                format!(
+                    "the top {} cards of {owner} library",
+                    value_description(triggering.targeting_only(), count)
+                )
+            }
         }
-        ObjectSelector::LibraryTop(count) => {
-            format!(
-                "the top {} cards of your library",
-                value_description(triggering.targeting_only(), count)
-            )
-        }
-        ObjectSelector::LibraryTopOf { player, count } => format!(
-            "the top {} cards of {} library",
-            value_description(triggering.targeting_only(), count),
-            possessive(&player_description(triggering, player))
-        ),
         ObjectSelector::Paid(how) => {
             let action = match how {
                 How::Tapped => "tapped",
@@ -2637,15 +2642,14 @@ fn describe_selector(
     }
 }
 
-/// A selector as the subject of a sentence.
 fn plural_objects(triggering: TriggerText, selector: &ObjectSelector) -> bool {
     use ObjectSelector::*;
     match selector {
         LibraryTop(count) | LibraryTopOf { count, .. } => **count != EffectValue::Fixed(1),
         Moved => triggering.moved_plural,
+        Selected => triggering.selected_plural,
         ClauseTarget(_)
         | AllTargets
-        | Selected
         | Unselected
         | Union(_)
         | Matching { .. }
@@ -2664,6 +2668,7 @@ fn plural_objects(triggering: TriggerText, selector: &ObjectSelector) -> bool {
     }
 }
 
+/// A selector as the subject of a sentence.
 fn selector_subject(triggering: TriggerText, selector: &ObjectSelector) -> String {
     capitalized(match selector {
         ObjectSelector::Triggering => "It".to_string(),
@@ -3747,8 +3752,19 @@ fn effects_description_in(triggering: TriggerText, effects: &[Effect]) -> String
             }
         }
         parts.extend(effect_description(triggering, first));
-        triggering.moved_plural =
-            matches!(first, Effect::Move { what, .. } if plural_objects(triggering, what));
+        // Moved survives until another instruction replaces the resolution frame's binding.
+        match first {
+            Effect::Move { what, .. }
+            | Effect::Sacrifice { what, .. }
+            | Effect::GainControl { what, .. }
+            | Effect::Attach {
+                attachment: what, ..
+            } => {
+                triggering.moved_plural = plural_objects(triggering, what);
+            }
+            Effect::RevealHandDiscardChosen { .. } => triggering.moved_plural = false,
+            _ => {}
+        }
         remaining = rest;
     }
     if parts.is_empty() {
@@ -4044,7 +4060,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 _ => format!("Discard {cards} at random"),
             }
         },
-        SelectObjects { from, predicate, max, random: true, effects, if_declined, .. } => format!("Choose {} {} at random from {}: {}. If none: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined)),
+        SelectObjects { from, predicate, max, random: true, effects, if_declined, .. } => format!("Choose {} {} at random from {}: {}. If none: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering.selecting(max), effects), effects_description_in(triggering, if_declined)),
         SelectObjects { from, predicate, max_mana_value, max_total_mana_value, exact_mana_value, slots, min, max, distinct_names, effects, if_declined, .. } => {
             let predicate_text = if slots.is_empty() { predicate_description(predicate, "cards") } else { slots.iter().map(|slot| predicate_description(slot, "card")).collect::<Vec<_>>().join(" and/or ") };
             let mv = max_mana_value.as_ref().map(|v| format!(" with mana value {} or less", value_description(triggering, v))).unwrap_or_default();
@@ -4060,7 +4076,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 _ => false,
             };
             let choice = if any_number { format!("any number of {wanted}") } else if *min == SELECT_EXACTLY_MAX { format!("as many {wanted} as {count}") } else { format!("{min}–{count} {wanted}") };
-            let mut text = format!("Choose {choice}: {}", effects_description_in(triggering, effects));
+            let mut text = format!("Choose {choice}: {}", effects_description_in(triggering.selecting(max), effects));
             if !if_declined.is_empty() {
                 text.push_str(&format!(". If none chosen: {}", effects_description_in(triggering, if_declined)));
             }
@@ -4120,6 +4136,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Discard { who: PlayerSelector::You, count } => format!("Discard {} cards", value_description(triggering.targeting_only(), count)),
         Discard { who, count: EffectValue::Fixed(1) } => format!("{} discards 1 card", capitalized(player_description(triggering, who))),
         Discard { who, count } => format!("{} discards {} cards", capitalized(player_description(triggering, who)), value_description(triggering.targeting_only(), count)),
+        DiscardCards { what: ObjectSelector::Selected } if !triggering.selected_plural => "Discard the chosen card".into(),
         DiscardCards { what: ObjectSelector::Selected } => "Discard the chosen cards".into(),
         DiscardCards { what } => format!("Discard {}", selector_description(triggering, what)),
         Destroy { what, cant_regenerate } => format!("Destroy {}{}",selector_description(triggering, what), if *cant_regenerate { ". It can't be regenerated" } else { "" }),
@@ -4131,7 +4148,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 PlayDuration::ThroughYourNextTurn if *to_owner => "until the end of their next turn",
                 PlayDuration::ThroughYourNextTurn => "until the end of your next turn",
                 PlayDuration::UntilYourNextEndStep => "until your next end step",
+                PlayDuration::WhileInZone if !plural_objects(triggering, what) => "for as long as it remains exiled",
                 PlayDuration::WhileInZone => "for as long as they remain exiled",
+                PlayDuration::WhileInExileAfterThisTurn if !plural_objects(triggering, what) => "on a later turn while it remains exiled",
                 PlayDuration::WhileInExileAfterThisTurn => "on a later turn while they remain exiled",
                 PlayDuration::WhileControllingSource => "for as long as you control this",
                 PlayDuration::WhileSourceOnBattlefield => "for as long as this remains on the battlefield",
@@ -4183,12 +4202,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what)
         ),
         MayLookAtWhileExiled { what, viewer, condition } => format!(
-            "{} {} for as long as it remains exiled{}",
+            "{} {} for as long as {} exiled{}",
             match viewer {
                 ExileViewer::You => "You may look at",
                 ExileViewer::SourceController => "Each player who controls this permanent may look at",
             },
             selector_description(triggering, what),
+            if plural_objects(triggering, what) { "they remain" } else { "it remains" },
             condition.as_ref().map(|condition| format!(" if {}", condition_text_in(triggering, condition))).unwrap_or_default()
         ),
         ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::Owner => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
@@ -4996,6 +5016,31 @@ fn modification_sentence(
     modification: &Modification<EffectValue>,
     duration: EffectDuration,
 ) -> String {
+    let plural = plural_objects(triggering, affected);
+    let singular = !plural && subject != "You";
+    let verb = |one, many| if singular { one } else { many };
+    let gains = verb("gains", "gain");
+    let gets = verb("gets", "get");
+    let loses = verb("loses", "lose");
+    let has = verb("has", "have");
+    let becomes = verb("becomes", "become");
+    let is = verb("is", "are");
+    let isnt = verb("isn't", "aren't");
+    let doesnt = verb("doesn't", "don't");
+    let its = if plural { "their" } else { "its" };
+    let object = || {
+        if subject == "They" {
+            "them".to_owned()
+        } else {
+            subject.to_lowercase()
+        }
+    };
+    let whose = || match subject {
+        "They" => "Their".to_owned(),
+        "It" => "Its".to_owned(),
+        "You" => "Your".to_owned(),
+        _ => format!("{subject}'s"),
+    };
     let until = duration_text(duration);
     let base = |value: &EffectValue| match value {
         EffectValue::Fixed(n) => n.to_string(),
@@ -5003,7 +5048,7 @@ fn modification_sentence(
     };
     match modification {
         Modification::Copy(values) => format!(
-            "{subject} becomes a copy of {}{until}",
+            "{subject} {becomes} a copy of {}{until}",
             values.definition.name
         ),
         Modification::StateBasedActionDoesntApply(action) => {
@@ -5017,20 +5062,20 @@ fn modification_sentence(
                 state_based_action_description(*action)
             )
         }
-        Modification::SetName(name) => format!("{subject} is named {name}{until}"),
+        Modification::SetName(name) => format!("{subject} {is} named {name}{until}"),
         Modification::SetCreatureTypes(types) => {
-            format!("{subject} becomes {}{until}", types.join(" "))
+            format!("{subject} {becomes} {}{until}", types.join(" "))
         }
         Modification::RemoveTypes(types) => format!(
-            "{subject} isn't {}{until}",
+            "{subject} {isnt} {}{until}",
             types
                 .iter()
-                .map(|t| format!("a {}", card_type(*t)))
+                .map(|t| if plural { format!("{}s", card_type(*t)) } else { format!("a {}", card_type(*t)) })
                 .collect::<Vec<_>>()
                 .join(" or ")
         ),
         Modification::AddTypes(types) => format!(
-            "{subject} is also {}{until}",
+            "{subject} {is} also {}{until}",
             types
                 .iter()
                 .map(|t| card_type(*t))
@@ -5038,7 +5083,7 @@ fn modification_sentence(
                 .join(" ")
         ),
         Modification::SetTypes { types, subtypes } => format!(
-            "{subject} becomes {} — {}{until}",
+            "{subject} {becomes} {} — {}{until}",
             types
                 .iter()
                 .map(|t| card_type(*t))
@@ -5047,27 +5092,27 @@ fn modification_sentence(
             subtypes.join(" ")
         ),
         Modification::SetColors(colors) => format!(
-            "{subject} becomes {}{until}",
+            "{subject} {becomes} {}{until}",
             colors
                 .iter()
                 .map(|c| color_word(*c))
                 .collect::<Vec<_>>()
                 .join(" and ")
         ),
-        Modification::SetChosenColor => format!("{subject} becomes the chosen color{until}"),
+        Modification::SetChosenColor => format!("{subject} {becomes} the chosen color{until}"),
         Modification::AddChosenColor => {
-            format!("{subject} becomes the chosen color in addition to its other colors{until}")
+            format!("{subject} {becomes} the chosen color in addition to {its} other colors{until}")
         }
-        Modification::GrantEmbalm => format!("{subject} gains embalm{until}"),
+        Modification::GrantEmbalm => format!("{subject} {gains} embalm{until}"),
         Modification::TriggersAdditionalTime => format!(
             "If a triggered ability of {subject} triggers, that ability triggers an additional time{until}"
         ),
         Modification::AddChosenCreatureType => {
-            format!("{subject} becomes the chosen creature type{until}")
+            format!("{subject} {becomes} the chosen creature type{until}")
         }
-        Modification::NoManaCost => format!("{subject} has no mana cost{until}"),
+        Modification::NoManaCost => format!("{subject} {has} no mana cost{until}"),
         Modification::AddColors(colors) => format!(
-            "{subject} is also {}{until}",
+            "{subject} {is} also {}{until}",
             colors
                 .iter()
                 .map(|c| color_word(*c))
@@ -5076,12 +5121,12 @@ fn modification_sentence(
         ),
         Modification::GrantActivated(ability) => {
             format!(
-                "{subject} gains ‘{}’{until}",
+                "{subject} {gains} ‘{}’{until}",
                 activated_ability_description(ability)
             )
         }
         Modification::GrantTriggered(ability) => format!(
-            "{subject} gains ‘{}’{until}",
+            "{subject} {gains} ‘{}’{until}",
             triggered_ability_description(ability, "attached creature")
         ),
         Modification::GrantStatic(ability) if **ability == StaticAbility::CantBeCountered => {
@@ -5110,29 +5155,29 @@ fn modification_sentence(
             ),
             ability if subject == "You" => format!("{}{until}", static_ability_description(ability)),
             ability => format!(
-                "{subject} gains ‘{}’{until}",
+                "{subject} {gains} ‘{}’{until}",
                 static_ability_description(ability)
             ),
         },
-        Modification::SwitchPt => format!("Switch {subject}'s power and toughness{until}"),
+        Modification::SwitchPt => format!("Switch {} power and toughness{until}", whose().to_lowercase()),
         Modification::AddSubtypes(subtypes) => format!(
-            "{subject} becomes {} in addition to its other types{until}",
+            "{subject} {becomes} {} in addition to {its} other types{until}",
             subtypes.join(" ")
         ),
-        Modification::LoseLandTypes => format!("{subject} loses all land types{until}"),
+        Modification::LoseLandTypes => format!("{subject} {loses} all land types{until}"),
         Modification::BecomeCreature => {
-            format!("{subject} becomes a creature in addition to its other types{until}")
+            format!("{subject} {becomes} {} in addition to {its} other types{until}", verb("a creature", "creatures"))
         }
-        Modification::Nonlegendary => format!("{subject} isn't legendary{until}"),
-        Modification::Legendary => format!("{subject} is legendary{until}"),
+        Modification::Nonlegendary => format!("{subject} {isnt} legendary{until}"),
+        Modification::Legendary => format!("{subject} {is} legendary{until}"),
         Modification::AddKeywords(keywords) => {
-            format!("{subject} gains {}{until}", keywords_description(keywords))
+            format!("{subject} {gains} {}{until}", keywords_description(keywords))
         }
         Modification::LoseNonManaAbilities => {
-            format!("{subject} loses all abilities except mana abilities{until}")
+            format!("{subject} {loses} all abilities except mana abilities{until}")
         }
-        Modification::LoseAllAbilities => format!("{subject} loses all abilities{until}"),
-        Modification::Firebending(n) => format!("{subject} gains firebending {n}{until}"),
+        Modification::LoseAllAbilities => format!("{subject} {loses} all abilities{until}"),
+        Modification::Firebending(n) => format!("{subject} {gains} firebending {n}{until}"),
         Modification::SetBasePt { power, toughness } => {
             let stats = match (power, toughness) {
                 (Some(EffectValue::Fixed(p)), Some(EffectValue::Fixed(t))) => {
@@ -5150,25 +5195,25 @@ fn modification_sentence(
                 (None, Some(t)) => format!("base toughness equal to {}", base(t)),
                 (None, None) => "unchanged base power and toughness".to_owned(),
             };
-            format!("{subject} has {stats}{until}")
+            format!("{subject} {has} {stats}{until}")
         }
         Modification::ModifyPt { power, toughness } => {
             let (pt, explanation) = pt_description(triggering, power, toughness, true);
-            format!("{subject} gets {pt}{until}{explanation}")
+            format!("{subject} {gets} {pt}{until}{explanation}")
         }
         Modification::Restriction(kind) => match kind {
             Restriction::CantActivateNonmanaAbilities => {
-                format!("{subject}'s nonmana abilities can't be activated{until}")
+                format!("{} nonmana abilities can't be activated{until}", whose())
             }
             Restriction::CantAttackOrBlock => format!("{subject} can't attack or block{until}"),
             Restriction::DoesntUntap if duration == EffectDuration::YourNextUntapStep => {
-                format!("{subject} doesn't untap during your next untap step")
+                format!("{subject} {doesnt} untap during your next untap step")
             }
             Restriction::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
-                format!("{subject} doesn't untap during its controller's next untap step")
+                format!("{subject} {doesnt} untap during {its} controller's next untap step")
             }
             Restriction::DoesntUntap => {
-                format!("{subject} doesn't untap during its controller's untap step{until}")
+                format!("{subject} {doesnt} untap during {its} controller's untap step{until}")
             }
             Restriction::CantBecomeUntapped => format!("{subject} can't become untapped{until}"),
             Restriction::CantBeBlocked => format!("{subject} can't be blocked{until}"),
@@ -5187,12 +5232,12 @@ fn modification_sentence(
             }
             Restriction::CantBeSacrificed => format!("{subject} can't be sacrificed{until}"),
             Restriction::AttacksEachCombat => {
-                format!("{subject} attacks each combat if able{until}")
+                format!("{subject} {} each combat if able{until}", verb("attacks", "attack"))
             }
             Restriction::CantBlock => format!("{subject} can't block{until}"),
             Restriction::CantBeBeamedUp => format!("{subject} can't be beamed up{until}"),
             Restriction::CantPhaseIn => format!("Permanents can't phase in{until}"),
-            Restriction::BlocksEachCombat => format!("{subject} blocks each combat if able{until}"),
+            Restriction::BlocksEachCombat => format!("{subject} {} each combat if able{until}", verb("blocks", "block")),
             Restriction::CantAttackAlone => format!("{subject} can't attack alone{until}"),
             Restriction::CantAttack => format!("{subject} can't attack{until}"),
             Restriction::CantAttackYou => format!("{subject} can't attack you{until}"),
@@ -5200,23 +5245,23 @@ fn modification_sentence(
                 format!("{subject} can't block creatures you control{until}")
             }
             Restriction::CantActivateAbilities => {
-                format!("{subject}'s activated abilities can't be activated{until}")
+                format!("{} activated abilities can't be activated{until}", whose())
             }
             Restriction::MustBeBlocked => format!("{subject} must be blocked if able{until}"),
             Restriction::MustBeBlockedByAllAble => format!(
                 "All creatures able to block {}{until} do so",
-                subject.to_lowercase()
+                object()
             ),
         },
-        Modification::Saddled => format!("{subject} becomes saddled{until}"),
+        Modification::Saddled => format!("{subject} {becomes} saddled{until}"),
         Modification::LoseKeywords(keywords) => {
-            format!("{subject} loses {}{until}", keywords_description(keywords))
+            format!("{subject} {loses} {}{until}", keywords_description(keywords))
         }
         Modification::Replacement(replacement) => {
             continuous_replacement_description(triggering, affected, replacement, subject, until)
         }
         Modification::KeepUnspentMana(color) => format!(
-            "{subject} don't lose unspent {} mana as steps and phases end{until}",
+            "{subject} {doesnt} lose unspent {} mana as steps and phases end{until}",
             color_word(*color)
         ),
         Modification::LoyaltyAtInstantSpeed(predicate) => {
@@ -5245,7 +5290,7 @@ fn modification_sentence(
             format!("the next {spells} {subject} cast has storm{until}")
         }
         Modification::CreatureRule(rule) => {
-            format!("{subject} {}{until}", creature_rule_description(*rule, false))
+            format!("{subject} {}{until}", creature_rule_description(*rule, singular))
         }
         Modification::BlockRestriction(restriction) => match restriction.as_ref() {
             BlockRestriction::CantBeBlockedBy(predicate) => {
@@ -5287,10 +5332,10 @@ fn modification_sentence(
             format!("{subject} can't cast spells or activate abilities{until}")
         }
         Modification::HandRevealed => {
-            format!("{subject} plays with their hand revealed{until}")
+            format!("{subject} {} with their hand revealed{until}", verb("plays", "play"))
         }
         Modification::FirstCoinFlipWins => {
-            format!("The first time {subject} flips a coin each turn, they win the flip{until}")
+            format!("The first time {subject} {} a coin each turn, they win the flip{until}", verb("flips", "flip"))
         }
         Modification::ReuseExhaustOnceEachTurn => format!(
             "During their turn, {subject} may reuse an exhaust ability if they have begun none this turn{until}"
@@ -5299,13 +5344,13 @@ fn modification_sentence(
             "{subject} may activate each power-up ability of their permanents one more time{until}"
         ),
         Modification::SeesOpponentsHands => {
-            format!("{subject} sees their opponents' hands{until}")
+            format!("{subject} {} their opponents' hands{until}", verb("sees", "see"))
         }
         Modification::ControlledWhileSearchingLibrary => {
-            format!("{subject} is controlled by the source's controller while searching their library{until}")
+            format!("{subject} {is} controlled by the source's controller while searching their library{until}")
         }
         Modification::SearchedCardsExiled => format!(
-            "While {subject} is searching their library, they exile each card they find{until}"
+            "While {subject} {is} searching their library, they exile each card they find{until}"
         ),
         Modification::PayLifeForMana(color) => format!(
             "{subject} may pay 2 life for each {} mana in a cost they pay{until}",
@@ -5334,16 +5379,15 @@ fn modification_sentence(
             predicate_description(spells, "spells")
         ),
         Modification::Hexproof => {
-            let has = if subject == "You" { "have" } else { "has" };
             format!("{subject} {has} hexproof{until}")
         }
         Modification::Control => {
-            format!("You control {}{until}", subject.to_lowercase())
+            format!("You control {}{until}", object())
         }
         Modification::HasAbilitiesOfSource => {
-            format!("{subject} has all activated and triggered abilities of the chosen card")
+            format!("{subject} {has} all activated and triggered abilities of the chosen card")
         }
-        Modification::AllCreatureTypes => format!("{subject} has all creature types{until}"),
+        Modification::AllCreatureTypes => format!("{subject} {has} all creature types{until}"),
         Modification::MaxHandSize(change) => {
             let whose = match affected {
                 ObjectSelector::Players(PlayerSelector::You) => "Your".to_string(),
@@ -5362,7 +5406,7 @@ fn modification_sentence(
                 MaxHandSize::Unlimited => match affected {
                     ObjectSelector::Players(PlayerSelector::You) => format!("You have no maximum hand size{until}"),
                     ObjectSelector::This => format!("no maximum hand size{until}"),
-                    _ => format!("{subject} has no maximum hand size{until}"),
+                    _ => format!("{subject} {has} no maximum hand size{until}"),
                 },
             }
         }
@@ -5812,12 +5856,18 @@ mod tests {
                 "Seize Opportunity",
                 "You may play them until the end of your next turn",
             ),
+            (
+                "Vulcan Mind-Meld",
+                "You may look at them for as long as they remain exiled. You may play them",
+            ),
             ("Eerie Ultimatum", "any number of"),
         ] {
             let text = effects_description(&face(name).spell_effects.selected(&[0]));
             assert!(text.contains(expected), "{name}: {text}");
             assert!(!text.contains("If none chosen: Do nothing"), "{text}");
         }
+        let meek = activated_ability_description(&face("Meek Attack").activated_abilities[0]);
+        assert!(meek.contains("It gains haste"), "{meek}");
         let raffi = face("Commander Raffi Musiker");
         let text = trigger_description(
             Some(raffi),
@@ -5839,6 +5889,30 @@ mod tests {
         let text = effects_description(&effects);
         assert!(text.contains("You may play them this turn"), "{text}");
         assert!(text.ends_with("You may play it this turn"), "{text}");
+    }
+
+    #[test]
+    fn plural_moves_keep_agreement_across_continuous_effects() {
+        let text = effects_description(&[
+            Effect::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2)))),
+            Effect::ApplyContinuous {
+                affected: ObjectSelector::Moved,
+                modification: Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                duration: EffectDuration::Indefinite,
+            },
+            Effect::ApplyContinuous {
+                affected: ObjectSelector::Moved,
+                modification: Modification::ModifyPt {
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
+                },
+                duration: EffectDuration::EndOfTurn,
+            },
+        ]);
+        assert!(
+            text.contains("They gain haste. They get +1/+1 until end of turn"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -6129,6 +6203,13 @@ mod tests {
         assert_eq!(
             text(zone(PlayerSelector::EachOpponent)),
             "Exile each opponent's graveyard"
+        );
+        assert_eq!(
+            text(ObjectSelector::LibraryTopOf {
+                player: PlayerSelector::TargetClause(0),
+                count: Box::new(EffectValue::Fixed(1)),
+            }),
+            "Exile the top card of target player's library"
         );
         assert!(text(top).contains("cards of your library"));
     }
