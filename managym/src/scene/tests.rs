@@ -1466,13 +1466,20 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
         .unwrap();
     let zombie = game.create_token("token.zombie", owner).unwrap();
     let object = game.permanent_object(delver).unwrap();
+    let mut grant = green_mana_tap();
+    grant.effects[0] = Effect::AddOneColorManaValue {
+        amount: crate::state::ability::EffectValue::Fixed(2),
+        chosen_color: false,
+        creature_purposes: vec![],
+        restriction: None,
+    };
     let mut frame = EffectFrame::new(
         owner,
         vec![Effect::BecomeCopy {
             what: ObjectSelector::This,
             of: ObjectSelector::Selected,
             exceptions: vec![crate::state::effect::CopyException::GrantActivated(
-                Box::new(green_mana_tap()),
+                Box::new(grant.clone()),
             )],
             retain_ability: false,
             duration: Some(EffectDuration::EndOfTurn),
@@ -1488,7 +1495,17 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
         game.characteristics(zombie).name
     );
     let scene = project(&game).unwrap().admit().unwrap();
-    let tap = program(&crate::cards::tokens::public_activation(&green_mana_tap())).unwrap();
+    let view = game.characteristics(delver);
+    let finalized = crate::cards::tokens::public_activation(&view.activated_abilities[0].ability);
+    assert_ne!(finalized.effects, grant.effects);
+    let observation = Observation::for_player(&game, owner);
+    let row = observation
+        .agent_permanents
+        .iter()
+        .find(|p| p.id == game.state.permanents[delver].as_ref().unwrap().id.0 as i32)
+        .unwrap();
+    assert_eq!(row.granted_mana_activations, [finalized.clone()]);
+    let tap = program(&finalized).unwrap();
     assert!(scene
         .nodes
         .iter()

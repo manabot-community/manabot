@@ -3180,6 +3180,8 @@ pub struct ActivatedAbilityDefinition {
 /// announcement is serialized.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EffectiveActivation {
+    /// A Layer-1 copy exception appended this ability to the shown face.
+    pub copy_granted: bool,
     /// The Layer-6 acquiring effect that granted or inherited the ability, or
     /// `None` for printed and Layer-1 copied abilities.
     pub acquired: Option<AbilityGrant>,

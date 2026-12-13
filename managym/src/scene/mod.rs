@@ -687,11 +687,7 @@ impl Projection<'_> {
                 &activation_limits,
                 &mut self.nodes[node].programs,
             )?;
-            let copy = match game.state.effects.copy_on(perm.object) {
-                Some((values, _)) => values.copy.as_ref(),
-                None => object.copy(),
-            };
-            self.effective_characteristics(node, id, &view, shown_face, copy)?;
+            self.effective_characteristics(node, id, &view, shown_face)?;
             self.nodes[node].programs.push(fact(
                 TextTerm::EffectiveCharacteristics,
                 program(&(&view.types.types, view.keywords))?,
@@ -789,7 +785,6 @@ impl Projection<'_> {
         permanent: PermanentId,
         view: &Characteristics,
         shown: Option<&PrintedCharacteristics>,
-        copy: Option<&crate::state::effect::CopyEffect>,
     ) -> Result<(), SceneReadError> {
         let programs = &mut self.nodes[node].programs;
         if Color::bits(&view.colors) != shown.map_or(0, PrintedCharacteristics::color_bits) {
@@ -815,7 +810,7 @@ impl Projection<'_> {
         if view.abilities_lost {
             programs.push(vec![TextTerm::AbilitiesLost.word()]);
         }
-        for ability in granted_mana_activations(copy, view) {
+        for ability in granted_mana_activations(view) {
             programs.push(program(&ability)?);
         }
         for ability in remaining_activations(view) {

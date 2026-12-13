@@ -2097,7 +2097,7 @@ impl Observation {
             ..=AbilityKey::activated(permanent.object, face, usize::MAX);
         let (exhausted_abilities, power_up_activations) =
             characteristics.spent_activation_counts(permanent, face);
-        let granted_mana_activations = granted_mana_activations(object.copy(), characteristics);
+        let granted_mana_activations = granted_mana_activations(characteristics);
         let remaining_activations: Vec<_> = remaining_activations(characteristics)
             .iter()
             .map(|activation| public_activation(&activation.ability))

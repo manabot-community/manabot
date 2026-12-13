@@ -26,7 +26,7 @@ use crate::{
             CardTypes, EffectiveActivation, InheritedAbilitySource, Keyword, Keywords,
             StaticAbility, StaticScope,
         },
-        effect::Modification,
+        effect::{CopyException, Modification},
         game_object::{
             BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, PermanentId,
             PermanentLki, PlayerId, PublicId, Timestamp,
@@ -2663,6 +2663,14 @@ fn slotted(
 fn shown_activations(object: &Object) -> Vec<EffectiveActivation> {
     let mut abilities: Vec<_> = slotted(&object.activated_abilities).collect();
     if let Some(copy) = object.copy() {
+        let grants = copy
+            .exceptions
+            .iter()
+            .filter(|exception| matches!(exception, CopyException::GrantActivated(_)))
+            .count();
+        for ability in abilities.iter_mut().rev().take(grants) {
+            ability.copy_granted = true;
+        }
         for (slot, set) in copy.retained_links(abilities.len()) {
             abilities[slot].linked_set = Some(set);
         }
