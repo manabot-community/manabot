@@ -1572,7 +1572,11 @@ battlefield line replaces `has lost all abilities` with
 when more than one) — for example, `Dark Depths` under `Magus of the Moon`
 reads `has lost base abilities; remaining activated ability {T}: Add {R}`,
 while a stripped permanent with no surviving activated abilities keeps
-`has lost all abilities`.
+`has lost all abilities`. During a `"miracle"` decision stage (such as drawing
+a miracle card with Lorehold, the Historian), `pay_cost` renders as
+`Reveal for miracle ...` and `decline` as `Don't reveal ...` (omitting a
+redundant `Native description:` suffix when it matches the verb) instead of
+`"Pay the offered cost"`.
 
 Run the local response-stub proof with
 `uv run python -m manabot.verify.text_observation --out .runs/text-observation`.
