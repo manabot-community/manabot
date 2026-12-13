@@ -254,13 +254,8 @@ fn necromancy_casting_permission_determines_cleanup_sacrifice() {
             .map(|(_, option)| option.description.as_deref().unwrap())
             .collect();
         assert_eq!(terms.len(), 2, "{terms:?}");
-        assert!(terms.contains(&"Cast Necromancy from hand"), "{terms:?}");
-        assert!(
-            terms
-                .iter()
-                .any(|terms| terms.contains("sacrifice at cleanup")),
-            "{terms:?}"
-        );
+        assert_eq!(terms[0], "Cast Necromancy from hand");
+        assert!(terms[1].contains("sacrifice at cleanup"), "{terms:?}");
 
         let snapshot = s.snapshot();
         let (mut fork, recorded) = command(&mut s, |action| {

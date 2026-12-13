@@ -1762,7 +1762,7 @@ impl Game {
                 continue;
             };
             let overlapping = casts.peek().is_some();
-            for cast in std::iter::once(first).chain(casts) {
+            for cast in std::iter::once(first).chain(&mut casts) {
                 let route = overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand));
                 let spell = cast.spell(&self.state[object]);
                 let types = &spell.types;

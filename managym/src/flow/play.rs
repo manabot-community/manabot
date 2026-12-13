@@ -1031,7 +1031,7 @@ impl Game {
             });
         let compare = routes.len() > 1;
         let mut admitted = Vec::new();
-        let zone_casts = (0..routes.len()).filter_map(move |index| {
+        let mut zone_casts = (0..routes.len()).filter_map(move |index| {
             let spell = spell?;
             let route = routes[index];
             if route == PlayRoute::Hand {
@@ -1080,25 +1080,32 @@ impl Game {
             }
             Some(cast)
         });
-        zone_casts.flat_map(move |cast| {
-            if !self.can_use_flash_with_cleanup(player, object, &cast) {
-                return [Some(cast), None].into_iter().flatten();
+        // Only a spell with two timing permissions needs a second visit.
+        // Retain its route, never a second complete set of cast choices.
+        let mut pending_cleanup = None;
+        std::iter::from_fn(move || loop {
+            if let Some(route) = pending_cleanup.take() {
+                let permission = self.resolve_play_permission(object, route);
+                if let Some(cleanup) = self.priority_cast_choices(
+                    player,
+                    object,
+                    profile,
+                    route,
+                    spell?,
+                    permission.as_ref(),
+                    true,
+                ) {
+                    return Some(cleanup);
+                }
             }
-            let route = cast.route.unwrap_or(PlayRoute::Hand);
-            let permission = self.resolve_play_permission(object, route);
-            let cleanup = self.priority_cast_choices(
-                player,
-                object,
-                profile,
-                route,
-                cast.spell(card),
-                permission.as_ref(),
-                true,
-            );
-            let ordinary = self
-                .has_instant_timing(player, object, &cast)
-                .then_some(cast);
-            [ordinary, cleanup].into_iter().flatten()
+            let cast = zone_casts.next()?;
+            if !self.can_use_flash_with_cleanup(player, object, &cast) {
+                return Some(cast);
+            }
+            pending_cleanup = Some(cast.route.unwrap_or(PlayRoute::Hand));
+            if self.has_instant_timing(player, object, &cast) {
+                return Some(cast);
+            }
         })
     }
 
