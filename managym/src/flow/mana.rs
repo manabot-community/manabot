@@ -56,8 +56,8 @@ use crate::{
     },
     state::{
         ability::{
-            DelayedEvent, Effect, EffectValue, ManaTypeSource, ObjectSelector, PaymentCost,
-            PlayerSelector,
+            ContextRead, DelayedEvent, Effect, EffectValue, ManaTypeSource, ObjectSelector,
+            PaymentCost, PlayerSelector,
         },
         card::{
             fixed_tap, mana_output_choices, ActivatedAbilityDefinition, ActivationZone,
@@ -5829,11 +5829,11 @@ impl Game {
     }
 
     fn payment_reads_spent_colors(&self, payment: &Payment) -> bool {
-        use crate::cards::content_pack::{spent_mana_read, SpentManaRead};
+        use crate::cards::content_pack::spent_mana_read;
         let reads_colors = |object| {
             self.observed_source_definition(object)
                 .and_then(spent_mana_read)
-                == Some(SpentManaRead::Colors)
+                .is_some_and(|read| read.colors)
         };
         self.payment_source_object(&payment.operation)
             .is_some_and(reads_colors)
@@ -8864,19 +8864,55 @@ impl Game {
         probe
     }
 
-    /// Commit precisely the selected unit, retaining its expiry identity.
+    pub(crate) fn mana_spend_origin(
+        &self,
+        player: PlayerId,
+        choice: &ManaSpendChoice,
+    ) -> Option<ManaOrigin> {
+        self.state.players[player.0]
+            .mana_pool
+            .unit_origin(choice.pool_index?)
+    }
+
+    fn cast_reads_mana_sources(&self) -> bool {
+        let Some(Decision::ManaSpend { completion, .. }) =
+            self.state.suspended_decision.as_ref().map(|s| &s.decision)
+        else {
+            return false;
+        };
+        let SpendCompletion::Announced(payment) = completion.as_ref() else {
+            return false;
+        };
+        let Operation::Spell { object, .. } = &payment.operation else {
+            return false;
+        };
+        self.spell_on_stack(*object).is_some_and(|spell| {
+            crate::cards::content_pack::spell_face(&self.state[*object], spell.profile).is_some_and(
+                |face| {
+                    ContextRead::SpellManaSources
+                        .in_effects(face.spell_effects.in_modes(&spell.chosen_modes))
+                },
+            )
+        })
+    }
+
+    /// Commit precisely the selected unit, retaining its expiry and origin.
     fn spend_mana_unit(
         &mut self,
         player: PlayerId,
-        unit: &Mana,
+        choice: &ManaSpendChoice,
         cost: &ManaCost,
     ) -> Vec<SpentMana> {
+        let unit = &choice.unit;
         let combat_unit = unit
             .classes()
             .first()
             .is_some_and(|(class, _)| class.expiry == ManaExpiry::EndOfCombat);
         let pool = self.state.mana_pool_mut(player);
-        let spent = pool.spend(unit, &cost.purpose);
+        let spent = match choice.pool_index {
+            Some(index) => vec![pool.spend_at(index, &cost.purpose)],
+            None => pool.spend(unit, &cost.purpose),
+        };
         if !combat_unit {
             let remaining_non_combat = pool.total() - pool.expiry_total(ManaExpiry::EndOfCombat);
             if let Some(capture) = self.mana_capture(player) {
@@ -8908,7 +8944,10 @@ impl Game {
         } else {
             usize::MAX
         };
-        pool.spending_choices(cost)
+        let source_pool = (limit != 1 && self.cast_reads_mana_sources())
+            .then_some(&self.state.players[player.0].mana_pool);
+        let choices = pool
+            .spending_choices(cost)
             .into_iter()
             .filter(|choice| {
                 let mut remaining = pool.clone();
@@ -8953,7 +8992,23 @@ impl Game {
                     .is_some()
             })
             .take(limit)
-            .collect()
+            .collect::<Vec<_>>();
+        let Some(source_pool) = source_pool else {
+            return choices;
+        };
+        let mut expanded = Vec::with_capacity(choices.len());
+        for choice in choices {
+            let indices = source_pool.source_indices(&choice.unit);
+            if indices.len() <= 1 {
+                expanded.push(choice);
+            } else {
+                expanded.extend(indices.into_iter().map(|index| ManaSpendChoice {
+                    pool_index: Some(index),
+                    ..choice.clone()
+                }));
+            }
+        }
+        expanded
     }
 
     pub(crate) fn begin_mana_spend(
@@ -9006,7 +9061,7 @@ impl Game {
                     .get(index)
                     .ok_or_else(|| AgentError("illegal mana spending choice".into()))?;
                 let count_paid = !matches!(**completion, SpendCompletion::Upfront(_));
-                let receipt = self.spend_mana_unit(player, &choice.unit, &cost);
+                let receipt = self.spend_mana_unit(player, &choice, &cost);
                 if count_paid {
                     if let Some(exposure) = self.exposure_mut() {
                         exposure.paid(player, u64::from(choice.unit.total()));

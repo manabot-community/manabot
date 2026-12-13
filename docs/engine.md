@@ -3622,6 +3622,14 @@ chosen creature type and attach a `spend_effect` to the mana it produces
 `spend_effect: "SpellCantBeCountered"`. The spell's payment receipt
 carries the protection, including when the mana pays an additional cost.
 
+### Mana producers in payment receipts
+
+When a spell checks where its mana came from, its manual payment offers
+distinguish pooled units from different producers, even for the same color and
+spending class (CR 601.2h). Devour Intellect checks the paid units for a
+Treasure producer. The receipt retains the original object so a sacrificed
+Treasure still qualifies through its last known information (CR 608.2h).
+
 ### Paying life to add mana
 
 Channel's `PayLifeToAddMana` player effect permits the special action

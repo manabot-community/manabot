@@ -1268,6 +1268,9 @@ pub enum Condition {
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
     },
+    /// The resolving spell was cast with mana from a matching producer
+    /// (CR 601.2h, 106.3).
+    SpellManaFrom(CardPredicate),
 }
 
 /// "You've cast" serializes as its predicate alone, so definitions keep their
@@ -1567,6 +1570,8 @@ pub enum ContextRead {
     TriggeringEventValue,
     /// The objects that produced mana spent to cast the triggering spell.
     TriggeringSpellManaSources,
+    /// The objects that produced mana spent to cast the resolving spell.
+    SpellManaSources,
     PaidCost,
     /// What was paid to cast the trigger's source, including kicker.
     SourceCastPayment,
@@ -1597,6 +1602,7 @@ impl ContextRead {
             Self::Selected
             | Self::TriggeringObject
             | Self::TriggeringEventValue
+            | Self::SpellManaSources
             | Self::TriggeringSpellManaSources
             | Self::PaidCost
             | Self::SourceCastPayment
@@ -1749,6 +1755,10 @@ impl Condition {
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
             Self::Kicked => read == ContextRead::SourceCastPayment,
+            Self::SpellManaFrom(_) => matches!(
+                read,
+                ContextRead::SourceCastPayment | ContextRead::SpellManaSources
+            ),
             Self::TriggeringSpellManaFrom(_) => matches!(
                 read,
                 ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
@@ -1852,6 +1862,7 @@ impl Condition {
             Self::TriggeringMatches(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
             }
+            Self::SpellManaFrom(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
             Self::TriggeringSpellManaFrom(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
             }

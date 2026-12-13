@@ -4293,6 +4293,78 @@ def test_food_chain_exile_payment_reaches_text_and_scene() -> None:
     assert any("Add {R}{R}{R}{R}" in action.description for action in decision.actions)
 
 
+def test_devour_intellect_mana_sources_reach_text_scene_and_play_prompt() -> None:
+    from managym.academy.trace import academy_actions
+    from tests.fixtures.scene_nodes import offer_edges, printing
+
+    hand = ("Deadly Dispute", "Devour Intellect")
+    battlefield = ("Swamp", "Swamp", "Swamp", "Gray Ogre")
+    opposing_hand = ("Hill Giant", "Gray Ogre", "Forest")
+    deck = {name: 20 for name in set(hand + battlefield + opposing_hand)}
+    env = managym.Env(seed=23, skip_trivial=False)
+    caster = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [managym.PlayerConfig(name, deck) for name in ("a", "b")],
+            decklists="closed",
+            mana_floats=("all", "all"),
+        ),
+    )
+    opponent = 1 - caster
+    for seat, cards in ((caster, hand), (opponent, opposing_hand)):
+        env.scenario_clear_hand(seat)
+        for name in cards:
+            env.scenario_force_card_in_hand(seat, name)
+    for name in battlefield:
+        env.scenario_force_battlefield(caster, name)
+    env.scenario_refresh()
+
+    _choose(env, "(Deadly Dispute)")
+    _choose(env, "Sacrifice Gray Ogre")
+    _choose(env, "Pay the offered cost")
+    for _ in range(2):
+        _choose(env, "Pass priority")
+    _choose(env, "Treasure Token")
+    _choose(env, "Add {B}")
+    _choose(env, "Tap for mana")
+    _choose(env, "(Devour Intellect)")
+    _choose(env, "Target")
+
+    descriptions = [action.description for action in capture_text_decision(env).actions]
+    assert len(descriptions) == 2
+    assert any("from Swamp" in label for label in descriptions)
+    assert any("from Treasure" in label for label in descriptions)
+    play_labels = {
+        action["description"]
+        for action in academy_actions(env.decision_observation(), caster)
+    }
+    assert len(play_labels) == 2
+    assert any("from Swamp" in label for label in play_labels)
+    assert any("from Treasure" in label for label in play_labels)
+    assert (
+        decision_surface_view(env, caster)["decision_context"]["stage"] == "mana_spend"
+    )
+    rows = env.content_pack_manifest()["definitions"]
+    names = {row["card_def_id"]: row["registry_name"] for row in rows}
+    for card_frames in (False, True):
+        scene = _scene(env, card_frames=card_frames)
+        sources = {printing(names, scene, edge.target) for edge in offer_edges(scene)}
+        assert "Swamp" in sources
+        assert any("Treasure" in source for source in sources)
+
+    for source in ("Swamp", "Treasure"):
+        branch = env.clone_env()
+        _choose(branch, f"from {source}")
+        for _ in range(2):
+            _choose(branch, "Pass priority")
+        assert branch.current_agent_index() == (
+            caster if source == "Treasure" else opponent
+        )
+        evidence = branch.known_decklist(caster).known_main
+        expected = dict.fromkeys(opposing_hand, 1) if source == "Treasure" else {}
+        assert evidence == expected
+
+
 def test_relaxed_payment_reaches_text_continuation_and_scene() -> None:
     from manabot.semantic.learning import TOKEN_KINDS
     from managym._managym import _scene

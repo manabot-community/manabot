@@ -46,6 +46,105 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
         .is_empty());
 }
 
+/// CR 601.2h: choosing between two black mana units chooses the producer
+/// recorded on the spell. Forge and XMage both branch on the actual mana
+/// paid, and give the nonland choice to the caster only in the Treasure branch.
+#[test]
+fn devour_intellect_chooses_the_spent_source_from_either_pool_order() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{now, offered_cards, top_spell},
+        play::{cast_card, choose_mode, tap_for_mana},
+    };
+    use managym::state::{mana::Color, player::ManaPayment};
+
+    for treasure_first in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Devour Intellect", "Gray Ogre", "Hill Giant"]);
+        s.game_mut().skip_trivial = true;
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        s.allow_priority_floats();
+        let spell = force_new_card_in_hand(&mut s, 0, "Devour Intellect");
+        let land = force_new_card_in_hand(&mut s, 1, "Forest");
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        let swamp = s.force_permanent_on_battlefield(0, "Swamp");
+        s.game_mut().create_token("token.treasure", PlayerId(0));
+        let treasure = permanent_named(&s, "Treasure Token");
+        let producers = [swamp, treasure].map(|id| s.game().permanent_object(id).unwrap());
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let float_treasure = |s: &mut crate::support::game::Scenario| {
+            activate_first(s, treasure);
+            choose_mode(s, Color::Black as usize);
+        };
+        if treasure_first {
+            float_treasure(&mut s);
+            tap_for_mana(&mut s, swamp);
+        } else {
+            tap_for_mana(&mut s, swamp);
+            float_treasure(&mut s);
+        }
+        assert_ne!(zone_of(&s, producers[1]), Some(ZoneType::Battlefield));
+        cast_card(&mut s, spell);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+
+        assert_eq!(s.action_space().actions.len(), 2);
+        let payment = s.clone();
+        for spend_treasure in [false, true] {
+            let mut branch = payment.clone();
+            let mode = usize::from(spend_treasure != treasure_first);
+            use managym::decision::Command;
+
+            let frame = branch.game().semantic_decision_frame().unwrap();
+            let source_name = if spend_treasure { "Treasure" } else { "Swamp" };
+            assert!(frame.offers[mode].label.contains(source_name), "{frame:?}");
+            let paid = Command {
+                command_id: format!("devour-source-{mode}"),
+                expected_revision: frame.revision,
+                offer_id: frame.offers[mode].id.0,
+                object_preconditions: Vec::new(),
+            };
+            branch.assert_exact_restore(|s| {
+                s.game_mut().execute_semantic_command(&paid).unwrap();
+            });
+            assert_eq!(
+                top_spell(&branch).spent.mana()[0].source.unwrap().object,
+                producers[usize::from(spend_treasure)]
+            );
+            for _ in 0..2 {
+                if branch.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                    break;
+                }
+                branch.pass_priority();
+            }
+            let expected_player = if spend_treasure {
+                PlayerId(0)
+            } else {
+                PlayerId(1)
+            };
+            assert_eq!(branch.action_space().player, Some(expected_player));
+            let offered = offered_cards(&branch);
+            assert!(offered.contains(&ogre) && offered.contains(&giant));
+            assert_eq!(offered.contains(&land), !spend_treasure);
+            assert_eq!(
+                branch.game().state.players[1].known_hand.len(),
+                if spend_treasure { 3 } else { 0 }
+            );
+            let discarded = if spend_treasure { giant } else { land };
+            select_card(&mut branch, discarded);
+            assert_eq!(
+                zone_of(&branch, now(&branch, discarded)),
+                Some(ZoneType::Graveyard)
+            );
+        }
+    }
+}
+
 #[test]
 fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
     use crate::support::{

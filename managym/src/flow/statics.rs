@@ -3318,16 +3318,14 @@ impl Game {
                 }
                 common != 0
             }),
+            Condition::SpellManaFrom(predicate) => frame
+                .is_some_and(|frame| self.payment_mana_from(&frame.spent, predicate, asker)),
             Condition::TriggeringSpellManaFrom(predicate) => {
                 let Some(Target::StackSpell(spell)) = triggering_target else {
                     return false;
                 };
                 self.spell_info(spell).is_some_and(|spell| {
-                    spell.spent.mana().iter().any(|unit| {
-                        unit.source.is_some_and(|origin| {
-                            self.recorded_object_matches_predicate(origin.object, predicate, asker)
-                        })
-                    })
+                    self.payment_mana_from(&spell.spent, predicate, asker)
                 })
             }
             Condition::TriggeringSpellMatches(predicate) => matches!(
@@ -3347,6 +3345,19 @@ impl Game {
                 })
             }
         }
+    }
+
+    fn payment_mana_from(
+        &self,
+        receipt: &crate::state::payment::PaymentReceipt,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+    ) -> bool {
+        receipt
+            .mana()
+            .iter()
+            .filter_map(|unit| unit.source)
+            .any(|origin| self.recorded_object_matches_predicate(origin.object, predicate, asker))
     }
 
     pub(crate) fn permanent_is_battlefield_creature(&self, id: PermanentId) -> bool {

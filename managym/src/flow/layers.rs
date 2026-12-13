@@ -1401,6 +1401,7 @@ impl ReadSet {
             | Condition::TriggeringMatches { .. }
             | Condition::CardsThisWayMatch { .. }
             | Condition::TriggeringSpellMatches { .. }
+            | Condition::SpellManaFrom(_)
             | Condition::TriggeringSpellManaFrom { .. }
             | Condition::TargetCardExiled { .. }
             | Condition::Moved { .. }

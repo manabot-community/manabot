@@ -1690,6 +1690,9 @@ pub struct Mana {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ManaSpendChoice {
     pub unit: Mana,
+    /// CR 601.2h: the chosen pooled unit when the payment reads its source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pool_index: Option<usize>,
     pub remaining: ManaCost,
 }
 
@@ -2164,6 +2167,7 @@ impl Mana {
                     },
                 };
                 result.push(ManaSpendChoice {
+                    pool_index: None,
                     unit,
                     remaining: remaining.clone(),
                 });
@@ -2412,10 +2416,9 @@ impl serde::Serialize for PooledUnits {
 
 /// A player's mana pool: the mana and, unit for unit, where it came from.
 ///
-/// A property a rule reads belongs in `ManaClass`; the origin only names
-/// which object produced a unit. Units of one class and color are
-/// interchangeable by rule (CR 106.4), so spending takes the oldest: no
-/// choice is hidden and payment search compares `Mana` alone.
+/// `ManaClass` determines what a unit can pay for. Payment search compares
+/// `Mana` alone, while a cast that reads its producers can spend exact units
+/// by index (CR 106.4, 601.2h).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaPool {
     #[serde(flatten)]
@@ -2513,6 +2516,34 @@ impl ManaPool {
     /// The pooled unit at `index`, as one unit of `Mana`.
     pub fn unit(&self, index: usize) -> Mana {
         self.units.runs[self.units.run_at(index)].0.mana()
+    }
+
+    /// CR 601.2h: first index for each producer of a given class and color.
+    pub fn source_indices(&self, unit: &Mana) -> Vec<usize> {
+        let Some((class, amounts)) = unit
+            .amounts_by_class()
+            .find(|(_, amounts)| amounts.iter().any(|amount| *amount != 0))
+        else {
+            return Vec::new();
+        };
+        let mut sources = Vec::new();
+        let mut indices = Vec::new();
+        let mut index = 0;
+        for (pooled, count) in &self.units.runs {
+            if pooled.class.as_ref() == class
+                && amounts[usize::from(pooled.color)] != 0
+                && !sources.contains(&pooled.origin)
+            {
+                sources.push(pooled.origin);
+                indices.push(index);
+            }
+            index += usize::from(*count);
+        }
+        indices
+    }
+
+    pub fn unit_origin(&self, index: usize) -> Option<ManaOrigin> {
+        self.units.runs[self.units.run_at(index)].0.origin
     }
 
     /// Spend exactly the unit at `index` toward `purpose`, keeping its

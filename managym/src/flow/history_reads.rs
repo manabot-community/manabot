@@ -401,12 +401,13 @@ impl HistoryReads {
     }
 }
 
-/// How a definition's rules read the mana spent to cast: by color or amount.
+/// Which facts a definition reads from the mana spent to cast it.
 pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
     #[derive(Default)]
     struct Spent {
         colors: bool,
         amount: bool,
+        sources: bool,
     }
     impl Visitor for Spent {
         fn field(&mut self, owner: &'static str, field: &'static str, value: &dyn Any) {
@@ -420,19 +421,17 @@ pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
             match name {
                 "ColorsSpentToCast" | "ColorsSpent" => self.colors = true,
                 "ManaSpentToCast" => self.amount = true,
+                "SpellManaFrom" => self.sources = true,
                 _ => {}
             }
         }
     }
     let mut spent = Spent::default();
     program.walk(&mut spent);
-    if spent.colors {
-        Some(SpentManaRead::Colors)
-    } else if spent.amount {
-        Some(SpentManaRead::Amount)
-    } else {
-        None
-    }
+    (spent.colors || spent.amount || spent.sources).then_some(SpentManaRead {
+        colors: spent.colors,
+        sources: spent.sources,
+    })
 }
 
 /// Reads the facts a program's nodes ask about. Each handler downcasts one

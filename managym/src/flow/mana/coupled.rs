@@ -846,7 +846,7 @@ impl CoupledSearch<'_, '_> {
                 else {
                     return None;
                 };
-                game.spend_mana_unit(player, &choice.unit, &cost);
+                game.spend_mana_unit(player, &choice, &cost);
                 return self.spend(game, choice.remaining, &mut |search, mut game| {
                     if let SpendCompletion::Upfront(activation) = completion.as_ref() {
                         complete_upfront(
@@ -1642,7 +1642,7 @@ impl CoupledSearch<'_, '_> {
         }
         pool.spending_choices(&cost).into_iter().find_map(|choice| {
             let mut fork = fork_for_payment(&game);
-            fork.spend_mana_unit(player, &choice.unit, &cost);
+            fork.spend_mana_unit(player, &choice, &cost);
             self.spend_inner(fork, choice.remaining, finish, visited)
         })
     }

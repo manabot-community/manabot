@@ -1026,9 +1026,8 @@ impl<'a> Projection<'a> {
 
     /// What a payment took, less what the frame of `source` already says.
     /// Its mana is the amounts actually spent to cast (CR 601.2h) and the
-    /// entry counters its spend effects add, the two mana facts a rule reads;
-    /// which object produced each unit is in the text only and adds no policy
-    /// tokens. Life paid is an amount. Each object that paid otherwise is a
+    /// effects those units grant. Programs that read producers receive separate
+    /// object references. Life paid is an amount. Each object that paid otherwise is a
     /// reference, with what was done to it and the part of the cost it paid
     /// (`shown_contributions`). Departed payers carry their snapshots when the
     /// program reads the objects that paid.
@@ -1759,8 +1758,8 @@ impl<'a> Projection<'a> {
 }
 
 /// A receipt's rule-read mana facts, under the names their tokens have: the
-/// amounts by color and what the units' spend riders did. Which object
-/// produced each unit is text only and adds no policy tokens.
+/// amounts by color and what the units' spend riders did. Producers are
+/// separate object references where the program reads them.
 #[derive(Debug, Serialize)]
 pub(crate) struct ManaSpent {
     pub(crate) amounts: [u8; 6],
@@ -2151,7 +2150,7 @@ impl Game {
         Some((amount, value))
     }
 
-    pub(super) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {
+    pub(crate) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {
         match object {
             StackObject::ActivatedAbility(ability) => read.in_effects(&ability.effects),
             StackObject::TriggeredAbility(ability) => {
@@ -2219,6 +2218,11 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
+        if game.stack_object_reads(object, ContextRead::SpellManaSources) {
+            for origin in spent.mana_sources() {
+                out.object("paid source", origin.object);
+            }
+        }
         out.receipt(spent, object.source_object(), false, || {
             game.stack_object_reads(object, ContextRead::PaidCost)
         });
@@ -2352,6 +2356,14 @@ fn project_frame(
         .source()
         .and_then(|object| game.observed_source_definition(object));
     if receipt_matters(&effect.spent, source_definition, effect.source()) {
+        if source_definition
+            .and_then(crate::cards::content_pack::spent_mana_read)
+            .is_some_and(|read| read.sources)
+        {
+            for origin in effect.spent.mana_sources() {
+                out.object("paid source", origin.object);
+            }
+        }
         out.receipt(&effect.spent, effect.source(), false, || {
             frame_reads_paid_cost(effect, following)
         });
@@ -2415,6 +2427,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             for (mode, choice) in game.mana_spend_choices(*player, cost).iter().enumerate() {
                 out.field("mode", &mode);
                 out.field("spending option", &choice.unit);
+                if let Some(origin) = game.mana_spend_origin(*player, choice) {
+                    out.object("paid source", origin.object);
+                }
             }
             match completion.as_ref() {
                 SpendCompletion::Announced(payment) => {

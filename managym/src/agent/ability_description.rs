@@ -1585,6 +1585,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "all of {} share a card type",
             selector_description(triggering, of)
         ),
+        Condition::SpellManaFrom(predicate) => format!(
+            "mana from a {} was spent to cast this spell",
+            predicate_description(predicate, "permanent")
+        ),
         Condition::TriggeringSpellManaFrom(predicate) => format!(
             "mana from a {} was spent to cast it",
             predicate_description(predicate, "permanent")

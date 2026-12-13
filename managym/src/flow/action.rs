@@ -1091,7 +1091,8 @@ impl Game {
             },
             Some(Decision::ManaSpend { player, cost, .. }) => {
                 let choices = self.mana_spend_choices(*player, cost);
-                let unit = &choices.get(mode)?.unit;
+                let choice = choices.get(mode)?;
+                let unit = &choice.unit;
                 // Non-step expiry (`EndOfCombat`, `EndOfTurn`) is already written by
                 // `mana_description`; add the explicit step-end label only for step mana.
                 let expiry = if unit
@@ -1103,7 +1104,13 @@ impl Game {
                 } else {
                     " (expires at step end)"
                 };
-                Some(format!("Spend {}{expiry}", mana_description(unit)))
+                let source = choice.pool_index.map_or_else(String::new, |_| {
+                    self.mana_spend_origin(*player, choice).map_or_else(
+                        || " with no source".into(),
+                        |origin| format!(" from {}", self.observed_object_name(origin.object)),
+                    )
+                });
+                Some(format!("Spend {}{source}{expiry}", mana_description(unit)))
             }
             Some(Decision::ManaChoice { choices, .. }) => {
                 Some(format!("Add {}", mana_description(choices.get(mode)?)))

@@ -480,7 +480,7 @@ impl Game {
             let [only] = choices.as_slice() else {
                 break None;
             };
-            position.spend_mana_unit(player, &only.unit, &remaining);
+            position.spend_mana_unit(player, only, &remaining);
             remaining = only.remaining.clone();
         };
         Ok(PaymentPreview {

@@ -1722,7 +1722,7 @@ impl<'game> Projection<'game> {
                         }
                     }
                     let choices = game.mana_spend_choices(*player, cost);
-                    return self.offers(actions, |_, a| {
+                    return self.offers(actions, |view, a| {
                         let Action::ChooseMode {
                             mode,
                             player: payer,
@@ -1734,7 +1734,10 @@ impl<'game> Projection<'game> {
                             .get(*mode)
                             .filter(|_| payer == player)
                             .ok_or_else(|| unsupported(a))?;
-                        Ok((program(&choice.unit)?, None))
+                        let source = game.mana_spend_origin(*player, choice).and_then(|origin| {
+                            view.mana_producer(origin.object, answer(AnswerLabel::Context))
+                        });
+                        Ok((program(&choice.unit)?, source))
                     });
                 }
                 Decision::CastDuringResolution { offer, .. } => {

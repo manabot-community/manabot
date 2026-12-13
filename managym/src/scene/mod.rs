@@ -962,6 +962,18 @@ impl Projection<'_> {
         match item {
             StackObject::Spell(s) => {
                 self.cost_objects(node, &s.spent)?;
+                if self
+                    .game
+                    .stack_object_reads(item, crate::state::ability::ContextRead::SpellManaSources)
+                {
+                    for origin in s.spent.mana_sources() {
+                        let reference = self.game.visible_reference(origin.object, self.viewer);
+                        if reference != VisibleReference::default() {
+                            let target = self.reference_node(origin.object, reference);
+                            self.edge(node, target, answer(AnswerLabel::Context));
+                        }
+                    }
+                }
                 if let Some(defender) = s
                     .sneak_defender
                     .and_then(|d| self.game.attack_target_subject(d))
