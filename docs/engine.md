@@ -2974,14 +2974,10 @@ precombat main phase (`step_after_passes` reports `PRECOMBAT_MAIN_STEP`).
   well.
 - `{"Step": "Combat"}` skips only the beginning-of-combat step; use
   `"CombatPhases"` to skip entire combat phases.
-- When both a `"Turn"` skip record (such as Ral Zarek, Guest Lecturer) and an
-  `"ExtraTurn"` skip replacement (such as Trouble in Pairs) apply as an extra
-  turn would begin, `Decision::OrderReplacement` lets the affected player choose
-  which replacement skips that extra turn (CR 616.1): choosing `"Turn"` spends
-  one turn-skip record and keeps their next regular turn, while choosing
-  `"ExtraTurn"` skips the extra turn and leaves the turn-skip record to skip
-  their next turn. Because the chosen skip suppresses the extra turn, the
-  unchosen replacement does not also apply (CR 614.6).
+- If two skips compete for an extra turn, the affected player chooses one
+  through `Decision::OrderReplacement` (CR 616.1, 614.6). Choosing `"Turn"`
+  spends one record from Ral Zarek, Guest Lecturer. Choosing `"ExtraTurn"`
+  from Trouble in Pairs leaves that record for the next turn.
 
 [Necrodominance](../managym/cards/data/mh3.json) · [Trouble in Pairs](../managym/cards/data/mkc.json) · [Empty City Ruse](../managym/cards/data/ptk.json) · [Ral Zarek, Guest Lecturer](../managym/cards/data/sos.json)
 
@@ -3237,10 +3233,8 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   a later cast from exile.
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
-  `CastWindow.cost` accepts `PlayCost::Normal`, `OwnManaCost`,
-  `WithoutPayingManaCost`, `Mana`, and `Miracle`; catalog validation rejects
-  other `PlayCost` variants (`Sneak`, `BeamMeUp`, `GrantedBeamMeUp`,
-  `WaterbendManaValue`, `Foretell`, `PayLifeManaValue`) at build time.
+  Catalog validation limits `CastWindow.cost` to the costs available during
+  resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`, `Miracle`).
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. Scene and
   execution text read each card's live zone. For linked exile (CR 607),
   `CastFrom::ExiledWithSource { owner }` filters by owner relative to the

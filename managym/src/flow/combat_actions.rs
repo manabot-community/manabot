@@ -295,26 +295,24 @@ impl Game {
         {
             let declared = &combat.attack_targets[combat.already_attacking..];
             let needs_partner = |id| self.has_restriction(id, Restriction::CantAttackAlone);
-            let available = |declining: bool| {
-                grouped
-                    .unwrap_or(&combat.attackers_to_declare)
-                    .iter()
-                    .copied()
-                    .filter(move |&id| {
-                        id != attacker
-                            && self.has_permitted_attack(id)
-                            && (grouped.is_some()
-                                || (!self.declined_interchangeable_attacker(id)
-                                    && (!declining
-                                        || !self.interchangeable_permanents(id, attacker))))
-                    })
-            };
+            let mut partners = grouped
+                .unwrap_or(&combat.attackers_to_declare)
+                .iter()
+                .copied()
+                .filter(|&id| {
+                    id != attacker
+                        && self.has_permitted_attack(id)
+                        && (grouped.is_some() || !self.declined_interchangeable_attacker(id))
+                })
+                .peekable();
+            if declared.is_empty() && needs_partner(attacker) && partners.peek().is_none() {
+                return AttackObligation::CantAttack;
+            }
+
+            let mut remaining = partners
+                .filter(|&id| grouped.is_some() || !self.interchangeable_permanents(id, attacker));
             match declared {
                 [] => {
-                    if needs_partner(attacker) && available(false).next().is_none() {
-                        return AttackObligation::CantAttack;
-                    }
-                    let mut remaining = available(true);
                     if remaining.next().is_some_and(|waiting| {
                         needs_partner(waiting)
                             && self.must_attack(waiting)
@@ -324,7 +322,7 @@ impl Game {
                         return AttackObligation::MustAttack;
                     }
                 }
-                [(partner, _)] if needs_partner(*partner) && available(true).next().is_none() => {
+                [(partner, _)] if needs_partner(*partner) && remaining.next().is_none() => {
                     return AttackObligation::MustAttack;
                 }
                 _ => {}

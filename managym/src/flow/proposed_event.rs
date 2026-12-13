@@ -1906,7 +1906,12 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                 CandidateEffect::Declared(ReplacementEffect::ModifyLifeGain { .. })
             )
         }),
-        ProposedEvent::BeginExtraTurn { .. } => true,
+        ProposedEvent::BeginExtraTurn { .. } => candidates.iter().all(|c| {
+            matches!(
+                c.effect,
+                CandidateEffect::Declared(ReplacementEffect::Skip { .. })
+            )
+        }),
         ProposedEvent::Mill { .. } => candidates.iter().all(|c| {
             matches!(
                 c.effect,
