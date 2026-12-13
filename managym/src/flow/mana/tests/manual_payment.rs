@@ -3001,3 +3001,108 @@ fn opposing_equip_alternative_leaves_life_paying_sources_on_the_pure_solver() {
         .collect();
     assert_eq!(taps, vec![lands[1]]);
 }
+
+#[test]
+fn modal_activation_card_prices_base_and_bullet_once() {
+    use crate::state::{ability::Modes, card::ActivationZone};
+    let player = PlayerId(0);
+    for (taxed, available) in [(true, "4"), (false, "1")] {
+        let mut game = payment_game(491, [("Forest", 38), ("Gray Ogre", 2)]);
+        game.keep_opening_hands();
+        game.mana_payment[0] = ManaPayment::Auto;
+        let card = only_card_in_main(&mut game, player, "Gray Ogre");
+        let mut ability = ActivatedAbilityDefinition {
+            zone: ActivationZone::Hand,
+            costs: vec![PaymentCost::source(How::Discarded)],
+            mana_cost: ManaCost::parse("{1}"),
+            effects: Modes {
+                modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
+                costs: vec![ManaCost::parse("{2}"), ManaCost::parse("{3}")],
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        };
+        if taxed {
+            let source = game
+                .scenario_force_battlefield(player, "Gray Ogre", true)
+                .unwrap();
+            let object = game.live_permanent(source).object;
+            game.state[object].statics.push(
+                CostModification::increase(CostSubject::activated(CardPredicate::default()), 1)
+                    .into(),
+            );
+        } else {
+            ability
+                .cost_modifications
+                .push(CostModification::reduce(CostSubject::This, 2));
+        }
+        game.state[card].activated_abilities = vec![ability];
+        game.state
+            .mana_pool_mut(player)
+            .add(&Mana::parse(available), None);
+        game.scenario_refresh_priority().unwrap();
+        step_action(
+            &mut game,
+            Action::ActivateCardAbility {
+                player,
+                object: card,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+        let pick = Action::ChooseMode { player, mode: 0 };
+        assert_eq!(game.action_space().unwrap().actions, [pick.clone()]);
+        step_action(&mut game, pick).unwrap();
+        assert_eq!(game.pooled_mana(player), Mana::default());
+        assert!(
+            matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.chosen_modes == [0])
+        );
+    }
+}
+
+#[test]
+fn modal_activation_discount_applies_to_the_required_pair() {
+    use crate::state::ability::Modes;
+    let player = PlayerId(0);
+    let mut game = payment_game(492, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Auto;
+    let permanent = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.live_permanent(permanent).object;
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        cost_modifications: vec![CostModification::reduce(CostSubject::This, 1)],
+        effects: Modes {
+            modes: (1..=3).map(|n| vec![Effect::gain_life(n)]).collect(),
+            costs: ["{2}", "{1}", "{1}"].map(ManaCost::parse).to_vec(),
+            min: 2,
+            up_to: Some(EffectValue::Fixed(2)),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }];
+    game.scenario_refresh_priority().unwrap();
+    let activate = Action::ActivateAbility {
+        player,
+        permanent,
+        ability_index: 0,
+    };
+    assert!(!game.action_space().unwrap().actions.contains(&activate));
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("1"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate).unwrap();
+    for mode in [1, 2] {
+        let pick = Action::ChooseMode { player, mode };
+        assert_eq!(game.action_space().unwrap().actions, [pick.clone()]);
+        step_action(&mut game, pick).unwrap();
+    }
+    assert_eq!(game.pooled_mana(player), Mana::default());
+    assert!(
+        matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.chosen_modes == [1,2])
+    );
+}

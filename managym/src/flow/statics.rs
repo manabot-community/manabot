@@ -1773,11 +1773,13 @@ impl Game {
         for index in 0..view.activated_abilities.len() {
             let ability = &view.activated_abilities[index];
             let cost = ability.mana_cost.clone();
-            let cost = if cost.x == 0 && cost.monocolored_hybrid().is_empty() {
-                self.price_activation_cost(&board, id, ability, cost)
-            } else {
-                cost
-            };
+            let cost =
+                if cost.x == 0 && cost.monocolored_hybrid().is_empty() && !ability.has_mode_costs()
+                {
+                    self.price_activation_cost(&board, id, ability, cost)
+                } else {
+                    cost
+                };
             let output = if ability.has_dynamic_mana_output() {
                 let mut frame = EffectFrame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));

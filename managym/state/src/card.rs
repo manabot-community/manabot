@@ -2379,6 +2379,13 @@ pub fn is_mana_output(effect: &Effect) -> bool {
 }
 
 impl ActivatedAbilityDefinition {
+    /// CR 601.2f prices the total only after all additional mode costs are known.
+    pub fn has_mode_costs(&self) -> bool {
+        self.effects
+            .modes()
+            .is_some_and(|rule| !rule.costs.is_empty())
+    }
+
     /// Whether this is an ability of the given keyword kind.
     pub fn is_kind(&self, kind: ActivatedKind) -> bool {
         match kind {

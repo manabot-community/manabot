@@ -6831,11 +6831,25 @@ impl Game {
             &|announced_cost| {
                 let mut announced = ability.clone();
                 announced.mana_cost = match (source, &board) {
-                    (ActivationSource::Permanent(permanent), Some(board)) => {
+                    (ActivationSource::Permanent(permanent), Some(board))
+                        if !ability.has_mode_costs() =>
+                    {
                         self.price_activation_cost(board, permanent, ability, announced_cost)
                     }
                     _ => announced_cost,
                 };
+                if prefix.count() > 0
+                    && ability.has_mode_costs()
+                    && !self.activation_targets_available(
+                        player,
+                        source,
+                        ability_index,
+                        &announced,
+                        i32::from(x),
+                    )
+                {
+                    return None;
+                }
                 self.activation_operation_payable(player, source, ability_index, &announced, x)
                     .then(|| announced.mana_cost.clone())
             },
@@ -6861,11 +6875,8 @@ impl Game {
                 super::game::HybridAnnouncement::default(),
             );
         }
-        let card_cost = match source {
-            ActivationSource::Card(card) => Some(self.card_activation_cost(player, card, ability)),
-            ActivationSource::Permanent(_) => None,
-        };
-        let cost = card_cost.as_ref().unwrap_or(&ability.mana_cost);
+        let deferred_cost = self.deferred_activation_cost(player, source, ability);
+        let cost = deferred_cost.as_ref().unwrap_or(&ability.mana_cost);
         if ability.waterbend
             && ability.costs.is_empty()
             && cost.x == 0
@@ -6915,7 +6926,7 @@ impl Game {
             return self.can_pay_announced_activation(player, cost, &operation);
         }
         let mut ability = Cow::Borrowed(ability);
-        if let Some(cost) = card_cost {
+        if let Some(cost) = deferred_cost {
             ability.to_mut().mana_cost = cost;
         }
         let operation =

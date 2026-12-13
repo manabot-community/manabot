@@ -4,7 +4,7 @@
 // Casting is a staged pipeline driven by `PendingChoice`:
 //   free cast -> X (if any) -> optional and hybrid costs -> modes -> targets
 //   per clause -> payment.
-// Activations announce X (if any) and choose targets, then pay. Both
+// Activations announce X, hybrid choices, modes and targets, then pay. Both
 // pipelines end in `PendingChoice::Pay`; every cost, crew and waterbend
 // included, is a component of that payment (`flow/payment.rs`).
 // Activations name an `ActivationSource`: a permanent, or a card whose
@@ -3473,20 +3473,12 @@ impl Game {
             }
         }
         if hybrid.count() > 0 {
-            let announced =
-                ability
-                    .mana_cost
-                    .clone()
-                    .with_announced_hybrid(hybrid.count(), hybrid.mana, false);
+            let announced = Self::activation_cost_after_hybrid_choices(&ability, hybrid);
             ability.mana_cost = match source {
-                ActivationSource::Card(card) => {
-                    ability.mana_cost = announced;
-                    self.card_activation_cost(player, card, &ability)
+                ActivationSource::Permanent(id) if !ability.has_mode_costs() => {
+                    self.price_activation_cost(&self.layer_board(), id, &ability, announced)
                 }
-                ActivationSource::Permanent(permanent) => {
-                    let board = self.layer_board();
-                    self.price_activation_cost(&board, permanent, &ability, announced)
-                }
+                _ => announced,
             };
         }
         self.begin_activation_modes(player, source, ability_index, ability, copiable_ability, x)
@@ -4316,35 +4308,17 @@ impl Game {
                     return payable.then_some((x, Cow::Owned(counted)));
                 };
                 let mut announced = counted.unwrap_or_else(|| ability.clone());
-                let payable = match source {
-                    ActivationSource::Permanent(permanent) => {
-                        let cost = ability.mana_cost.with_x(x as u8);
-                        announced.mana_cost = if cost.monocolored_hybrid().is_empty() {
-                            self.price_activation_cost(board, permanent, ability, cost)
-                        } else {
-                            cost
-                        };
-                        self.activation_payable(player, source, ability_index, &announced, x as u8)
+                let cost = ability.mana_cost.with_x(x as u8);
+                announced.mana_cost = match source {
+                    ActivationSource::Permanent(id)
+                        if cost.monocolored_hybrid().is_empty() && !ability.has_mode_costs() =>
+                    {
+                        self.price_activation_cost(board, id, ability, cost)
                     }
-                    ActivationSource::Card(card) => {
-                        // Payability prices a card's cost itself, so it sees
-                        // the unpriced ability; the announced one is priced
-                        // once any monocolored hybrid symbols are fixed.
-                        announced.mana_cost = ability.mana_cost.with_x(x as u8);
-                        let payable = self.activation_payable(
-                            player,
-                            source,
-                            ability_index,
-                            &announced,
-                            x as u8,
-                        );
-                        if announced.mana_cost.monocolored_hybrid().is_empty() {
-                            announced.mana_cost =
-                                self.card_activation_cost(player, card, &announced);
-                        }
-                        payable
-                    }
+                    _ => cost,
                 };
+                let payable =
+                    self.activation_payable(player, source, ability_index, &announced, x as u8);
                 payable.then_some((x, Cow::Owned(announced)))
             })
             // Payability is monotone in every X but a mana value.
@@ -4481,9 +4455,7 @@ impl Game {
                 )
             });
         }
-        let mana_cost = self.card_activation_cost(player, card, ability);
-        let mut ability = Box::new(ability.clone());
-        ability.mana_cost = mana_cost;
+        let ability = Box::new(ability.clone());
         self.announce(Announcement::Ability, |game| {
             game.record_exhaust_start(player, &ability);
             game.begin_activation_modes(
@@ -4649,6 +4621,28 @@ impl Game {
         self.price_card_activation_cost(player, self.state.object_of(card), ability, cost)
     }
 
+    /// Cards and battlefield abilities with mode costs still carry their
+    /// unmodified subtotal through announcement. Quote it for a probe or payment.
+    pub(super) fn deferred_activation_cost(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability: &EffectiveActivation,
+    ) -> Option<ManaCost> {
+        match source {
+            ActivationSource::Card(card) => Some(self.card_activation_cost(player, card, ability)),
+            ActivationSource::Permanent(id) if ability.has_mode_costs() => {
+                Some(self.price_activation_cost(
+                    &self.layer_board(),
+                    id,
+                    ability,
+                    ability.mana_cost.clone(),
+                ))
+            }
+            ActivationSource::Permanent(_) => None,
+        }
+    }
+
     fn begin_activation_modes(
         &mut self,
         player: PlayerId,
@@ -4686,7 +4680,14 @@ impl Game {
         let Some(rule) = ability.effects.modes() else {
             return ModeSelection::Complete;
         };
-        self.mode_selection(player, rule, chosen, x, 0, 0, |mode| {
+        let subtotal_for = |mode: usize| {
+            let mut subtotal = Cow::Borrowed(ability);
+            if let Some(cost) = rule.costs.get(mode) {
+                subtotal.to_mut().mana_cost = ability.mana_cost.plus(cost);
+            }
+            subtotal
+        };
+        let mut selection = self.mode_selection(player, rule, chosen, x, 0, 0, |mode| {
             if let ActivationSource::Permanent(id) = source {
                 if rule.unchosen || rule.unchosen_this_turn {
                     let permanent = self.live_permanent(id);
@@ -4698,17 +4699,41 @@ impl Game {
             }
             let mut next = smallvec::SmallVec::<[usize; 4]>::from_slice(chosen);
             next.push(mode);
-            let mut priced = Cow::Borrowed(ability);
-            if let Some(cost) = rule.costs.get(mode) {
-                priced.to_mut().mana_cost = ability.mana_cost.plus(cost);
-                if !self.activation_priced_by_targets(player, &priced)
-                    && !self.activation_payable(player, source, index, &priced, x as u8)
-                {
-                    return false;
+            let mut subtotal = subtotal_for(mode);
+            if self.activation_priced_by_targets(player, ability) {
+                if let Some(cost) = self.deferred_activation_cost(player, source, &subtotal) {
+                    subtotal.to_mut().mana_cost = cost;
+                }
+            } else if !rule.costs.is_empty()
+                && !self.activation_payable(player, source, index, &subtotal, x as u8)
+            {
+                return false;
+            }
+            self.activation_selection_available(player, source, index, &subtotal, x, &next)
+        });
+        // Counting individually affordable bullets cannot prove a joint payment.
+        // Check only prefixes that still require another pick, after the shared
+        // selector has removed picks with too few remaining bullets.
+        if !rule.costs.is_empty() && rule.min > chosen.len() + 1 {
+            if let ModeSelection::Choose(actions) = &mut selection {
+                actions.retain(|action| {
+                    let Action::ChooseMode { mode, .. } = action else {
+                        return true;
+                    };
+                    let mut next = chosen.to_vec();
+                    next.push(*mode);
+                    let subtotal = subtotal_for(*mode);
+                    !matches!(
+                        self.activation_mode_selection(player, source, index, &subtotal, x, &next),
+                        ModeSelection::Impossible
+                    )
+                });
+                if actions.is_empty() {
+                    return ModeSelection::Impossible;
                 }
             }
-            self.activation_selection_available(player, source, index, &priced, x, &next)
-        })
+        }
+        selection
     }
 
     pub(super) fn activation_mode_action(&mut self, action: &Action) -> Result<(), AgentError> {
@@ -4740,7 +4765,7 @@ impl Game {
 
     fn advance_activation_modes(
         &mut self,
-        t: ActivatedTargeting,
+        mut t: ActivatedTargeting,
         declined: bool,
     ) -> Result<(), AgentError> {
         if !declined {
@@ -4761,6 +4786,9 @@ impl Game {
                 }
                 ModeSelection::Complete => {}
             }
+        }
+        if let Some(cost) = self.deferred_activation_cost(t.player, t.source, &t.ability) {
+            t.ability.mana_cost = cost;
         }
         self.finish_mode_choice(t.player, None, t.chosen_modes.len());
         if Self::unattach_division(&t.ability, &t.chosen_modes) {
