@@ -768,18 +768,18 @@ impl ChosenObjects {
     ) -> bool {
         resources.present[index]
             && match self.how {
-                How::Sacrificed => !source.owed,
+                How::Sacrificed | How::Exiled => !source.owed,
                 How::Tapped => resources.untapped[index],
-                _ => unreachable!("mana object costs tap or sacrifice"),
+                _ => unreachable!("mana object costs tap or remove permanents"),
             }
             && self.candidates.contains(&source.permanent)
     }
 
     fn after_paying(&self, index: usize, resources: &mut PaymentResources) -> Self {
         match self.how {
-            How::Sacrificed => resources.present[index] = false,
+            How::Sacrificed | How::Exiled => resources.present[index] = false,
             How::Tapped => resources.untapped[index] = false,
-            _ => unreachable!("mana object costs tap or sacrifice"),
+            _ => unreachable!("mana object costs tap or remove permanents"),
         }
         Self {
             remaining: self.remaining - 1,
@@ -924,7 +924,7 @@ impl ManaSource {
             let chosen = ability
                 .chosen
                 .iter()
-                .filter(|cost| cost.how == How::Sacrificed)
+                .filter(|cost| matches!(cost.how, How::Sacrificed | How::Exiled))
                 .flat_map(|cost| cost.candidates.iter().copied());
             source.into_iter().chain(chosen)
         })
@@ -4159,9 +4159,11 @@ impl Game {
         source: Option<ObjectId>,
         effect: &Effect,
         chosen: Option<&ValueChoice>,
+        spent: PaymentReceipt,
     ) -> Vec<Mana> {
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.bind_source(source, source);
+        frame.spent = spent;
         let output = self.current_mana_output(effect, &frame, chosen);
         mana_output_choices(output.as_ref().unwrap_or(effect))
             .expect("an announced mana ability has a mana output")
@@ -4404,7 +4406,7 @@ impl Game {
         let Decision::ManaUpfront {
             permanent,
             activation,
-            sacrifice_remaining,
+            departure_remaining,
             ..
         } = decision
         else {
@@ -4418,7 +4420,7 @@ impl Game {
         ) {
             reserve(reservation);
         }
-        for object in activation.sacrificed() {
+        for object in activation.chosen.paid_as(activation.departure_how()) {
             if let Some(chosen) = self.state.permanent_of(object) {
                 reserve(SourceReservation::owed(chosen, false, true));
             }
@@ -4426,7 +4428,7 @@ impl Game {
         for object in activation.chosen.paid_as(How::Tapped) {
             if let Some(chosen) = self.state.permanent_of(object) {
                 // The activation may tap and then sacrifice the same object.
-                reserve(if *sacrifice_remaining == 0 {
+                reserve(if *departure_remaining == 0 {
                     SourceReservation::owed(chosen, true, false)
                 } else {
                     SourceReservation::tap(chosen)
@@ -4849,7 +4851,37 @@ impl Game {
                 {
                     continue;
                 }
-                let Some(mut outputs) = mana_output_choices(output) else {
+                let chosen = self.mana_cost_choice(&board, player, permanent, ability);
+                let outputs =
+                    if let Some(exile) = chosen.as_ref().filter(|cost| cost.how == How::Exiled) {
+                        // The ordered search commits the exact choice. The supply
+                        // scan only needs distinct possible outputs across payers.
+                        let mut seen = FastHashSet::default();
+                        let outputs: Vec<_> = exile
+                            .candidates
+                            .iter()
+                            .flat_map(|&candidate| {
+                                let mut spent = PaymentReceipt::default();
+                                spent.contribute(
+                                    self.live_permanent(candidate).object,
+                                    How::Exiled,
+                                    Toward::Printed,
+                                );
+                                self.upfront_mana_outputs(
+                                    player,
+                                    Some(source.object),
+                                    output,
+                                    source.chosen.as_deref(),
+                                    spent,
+                                )
+                            })
+                            .filter(|mana| seen.insert(mana.clone()))
+                            .collect();
+                        (!outputs.is_empty()).then_some(outputs)
+                    } else {
+                        mana_output_choices(output)
+                    };
+                let Some(mut outputs) = outputs else {
                     continue;
                 };
                 let mut automatic = false;
@@ -4859,7 +4891,6 @@ impl Game {
                     scale_mana_choices(&mut outputs, *multiplier);
                     outputs = production_alternatives(outputs, bonuses);
                 }
-                let chosen = self.mana_cost_choice(&board, player, permanent, ability);
                 let remove_counters = ability.remove_counters();
                 let source_departure = ability.source_departure();
                 let life_cost = ability.life_cost();
@@ -4867,7 +4898,7 @@ impl Game {
                 // A departing permanent takes the rules it supplies.
                 let rule_source = self.supplies_payment_rules(source.object, raw)
                     || chosen.as_ref().is_some_and(|chosen| {
-                        chosen.how == How::Sacrificed
+                        matches!(chosen.how, How::Sacrificed | How::Exiled)
                             && chosen.candidates.iter().any(|&candidate| {
                                 board
                                     .get(candidate)
@@ -4905,7 +4936,10 @@ impl Game {
                                 self.life_payment_colors_on(&board, player),
                             )
                             || !is_payment_inert_mana_suffix(suffix),
-                        sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
+                        sacrifices: source_departure.is_some()
+                            || ability.sacrifice().is_some()
+                            || ability.mana_exile().is_some(),
+                        chosen_exile: ability.mana_exile().is_some(),
                         rule_source,
                         read_source: source_departure.is_some()
                             && self.mana_output_reads(&board, player, permanent),
@@ -4952,6 +4986,9 @@ impl Game {
                     .into(),
             });
         }
+        if let Some(clause) = ability.mana_exile() {
+            return Some(self.mana_exile_choice(board, player, permanent, clause));
+        }
         let sacrifice = ability.sacrifice()?;
         Some(ChosenObjects {
             how: How::Sacrificed,
@@ -4961,6 +4998,28 @@ impl Game {
                 .collect::<Vec<_>>()
                 .into(),
         })
+    }
+
+    fn mana_exile_choice(
+        &self,
+        board: &LayerBoard,
+        player: PlayerId,
+        source: PermanentId,
+        clause: &crate::state::ability::ObjectClause,
+    ) -> ChosenObjects {
+        let asker = Asker::if_present(self.permanent_object(source));
+        ChosenObjects {
+            how: How::Exiled,
+            remaining: 1,
+            candidates: self
+                .iter_battlefield_permanents(player)
+                .filter_map(|id| {
+                    self.permanent_matches_clause_on_board(id, clause, player, asker, board)
+                        .then_some(id)
+                })
+                .collect::<Vec<_>>()
+                .into(),
+        }
     }
 
     /// Permanents `player` controls that a mana ability of `source` may
@@ -5260,7 +5319,7 @@ impl Game {
                     permanent,
                     activation,
                     tap_remaining,
-                    sacrifice_remaining,
+                    departure_remaining,
                     ..
                 } => {
                     let source = self.state.permanents[*permanent].as_ref();
@@ -5270,6 +5329,7 @@ impl Game {
                             Some(source.object),
                             &activation.output,
                             source.chosen.as_deref(),
+                            activation.chosen.clone(),
                         )
                     });
                     if source.is_some() && activation.tap_source {
@@ -5290,7 +5350,7 @@ impl Game {
                             *permanent,
                             activation,
                             *tap_remaining,
-                            *sacrifice_remaining,
+                            *departure_remaining,
                         )
                         .map(Obligation::Choose),
                     );
@@ -7451,7 +7511,10 @@ impl Game {
                 permanent,
                 ability_index,
                 tap_remaining: activation.tap_cost.as_ref().map_or(0, |cost| cost.count),
-                sacrifice_remaining: activation.sacrifice.as_ref().map_or(0, |cost| cost.count),
+                departure_remaining: activation
+                    .sacrifice
+                    .as_ref()
+                    .map_or(usize::from(activation.exile.is_some()), |cost| cost.count),
                 activation,
                 resume,
             },
@@ -7523,7 +7586,7 @@ impl Game {
             decision:
                 Decision::ManaUpfront {
                     tap_remaining,
-                    sacrifice_remaining,
+                    departure_remaining,
                     activation,
                     ..
                 },
@@ -7536,8 +7599,8 @@ impl Game {
             *tap_remaining -= 1;
             How::Tapped
         } else {
-            *sacrifice_remaining -= 1;
-            How::Sacrificed
+            *departure_remaining -= 1;
+            activation.departure_how()
         };
         activation.chosen.contribute(object, how, Toward::Printed);
     }
@@ -7549,7 +7612,7 @@ impl Game {
         permanent: PermanentId,
         activation: &'a ManaUpfrontActivation,
         tap_remaining: usize,
-        sacrifice_remaining: usize,
+        departure_remaining: usize,
     ) -> impl Iterator<Item = ChosenObjects> + 'a {
         let taps = activation
             .tap_cost
@@ -7569,7 +7632,7 @@ impl Game {
         let sacrifices = activation
             .sacrifice
             .iter()
-            .filter(move |_| sacrifice_remaining > 0)
+            .filter(move |_| departure_remaining > 0)
             .map(move |cost| {
                 let candidates = self.with_layer_board(|board| {
                     self.mana_sacrifice_candidates(board, player, permanent, cost)
@@ -7581,11 +7644,20 @@ impl Game {
                 });
                 ChosenObjects {
                     how: How::Sacrificed,
-                    remaining: sacrifice_remaining,
+                    remaining: departure_remaining,
                     candidates: candidates.into(),
                 }
             });
-        taps.chain(sacrifices)
+        let exile = activation
+            .exile
+            .iter()
+            .filter(move |_| departure_remaining > 0)
+            .map(move |clause| {
+                self.with_layer_board(|board| {
+                    self.mana_exile_choice(board, player, permanent, clause)
+                })
+            });
+        taps.chain(sacrifices).chain(exile)
     }
 
     pub(super) fn mana_upfront_actions(&self, player: PlayerId) -> Vec<Action> {
@@ -7612,7 +7684,7 @@ impl Game {
         let Some(Decision::ManaUpfront {
             activation,
             tap_remaining: 0,
-            sacrifice_remaining: 0,
+            departure_remaining: 0,
             ..
         }) = self.state.suspended_decision.as_ref().map(|s| &s.decision)
         else {
@@ -7677,13 +7749,13 @@ impl Game {
             player,
             ref activation,
             tap_remaining,
-            sacrifice_remaining,
+            departure_remaining,
             ..
         } = suspended.decision
         else {
             return Ok(());
         };
-        if tap_remaining > 0 || sacrifice_remaining > 0 {
+        if tap_remaining > 0 || departure_remaining > 0 {
             return Ok(());
         }
         // With taps on, a mana-costed activation waits for the payer's taps
@@ -7750,7 +7822,7 @@ impl Game {
             Some(Decision::ManaUpfront {
                 activation,
                 tap_remaining: 0,
-                sacrifice_remaining: 0,
+                departure_remaining: 0,
                 ..
             }) if activation.mana_cost.mana_value == 0
         ) {
@@ -7851,6 +7923,11 @@ impl Game {
             source: source.map(|source| source.object),
             tapped,
             chosen: source.and_then(|source| source.chosen.clone()),
+            spent: if activation.exile.is_some() {
+                activation.chosen
+            } else {
+                PaymentReceipt::default()
+            },
             output: activation.output,
             suffix: activation.suffix,
             caller: caller.frame,
@@ -7869,12 +7946,19 @@ impl Game {
             && activation.source_departure.is_none()
             && sacrifices.is_empty()
             && activation.graveyard_exile == 0
+            && activation.exile.is_none()
         {
             self.complete_mana_output(output);
             return;
         }
         let mut costs = EffectFrame::new(player, Vec::new());
         costs.bind_source(output.source, output.source);
+        if activation.exile.is_some() {
+            costs.spent = output.spent.clone();
+            costs
+                .queue
+                .push_back(Effect::exile(ObjectSelector::Paid(How::Exiled)));
+        }
         if activation.graveyard_exile > 0 {
             let count = usize::from(activation.graveyard_exile);
             costs.queue.push_back(Effect::select_cards(
@@ -7926,6 +8010,7 @@ impl Game {
             source,
             tapped,
             chosen,
+            spent,
             output,
             suffix,
             caller,
@@ -7933,7 +8018,8 @@ impl Game {
         } = pending;
         // The choices hold the replaced mana (CR 614.1), so every consumer
         // reads what the tap actually produces.
-        let mut choices = self.upfront_mana_outputs(player, source, &output, chosen.as_deref());
+        let mut choices =
+            self.upfront_mana_outputs(player, source, &output, chosen.as_deref(), spent);
         if let Some(tapped) = &tapped {
             scale_mana_choices(&mut choices, tapped.multiplier);
         }
@@ -8752,7 +8838,7 @@ impl Game {
                 if ability.zone != ActivationZone::Battlefield
                     || ability.mana_cost.mana_value == 0
                     || !ability.mana_cost.monocolored_hybrid().is_empty()
-                    || ability.mana_choices().is_some()
+                    || ability.pays_inline()
                     || self.activation_used(permanent, ability, self.activation_limits(player))
                     || self
                         .check_unlocked_activation_terms(player, permanent.object, ability)

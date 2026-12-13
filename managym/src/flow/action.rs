@@ -664,9 +664,14 @@ impl Game {
                             Some(format!("Tap {} to pay", self.state[*object_id].name))
                         }
                         Decision::ManaUpfront {
-                            sacrifice_remaining,
+                            departure_remaining,
+                            activation,
                             ..
-                        } if *sacrifice_remaining > 0 => Some(format!("Sacrifice {name}")),
+                        } if *departure_remaining > 0 => Some(if activation.exile.is_some() {
+                            format!("Exile {name} to pay")
+                        } else {
+                            format!("Sacrifice {name}")
+                        }),
                         Decision::ChooseObject { effect, .. } => Some(format!(
                             "{} {}",
                             choice_verb(effect),
@@ -1591,7 +1596,7 @@ impl Game {
                 {
                     continue;
                 }
-                if ability.mana_choices().is_some() {
+                if ability.pays_inline() {
                     if !mode.is_off()
                         && targets_available()
                         && self.can_activate_mana_ability(player, permanent_id, ability_index)

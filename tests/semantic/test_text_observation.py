@@ -4265,6 +4265,34 @@ def test_channel_permission_and_life_payment_reach_text_and_scene() -> None:
     assert env.decision_observation().agent.life == 19
 
 
+def test_food_chain_exile_payment_reaches_text_and_scene() -> None:
+    from managym._managym import _scene
+    from tests.fixtures.scene_nodes import ask_text, offer_edges, word
+
+    env = priority_root(
+        (), ("Food Chain", "Gray Ogre", "Hill Giant"), mana_floats="all"
+    )
+    _choose(env, "(Food Chain)")
+    decision = capture_text_decision(env)
+    assert (
+        "Choose a permanent to exile to pay the mana ability's cost." in decision.text
+    )
+    assert any(
+        "Exile Gray Ogre to pay" in action.description for action in decision.actions
+    )
+    context = decision_surface_view(env, env.current_agent_index())["decision_context"]
+    assert context["stage"] == "exile_payment"
+
+    for card_frames in (False, True):
+        scene = _scene(env, card_frames=card_frames)
+        assert ask_text(scene)[0] == word("variant", "CostComponent::Exile")
+        assert len(offer_edges(scene)) == 2
+
+    _choose(env, "Exile Gray Ogre to pay")
+    decision = capture_text_decision(env)
+    assert any("Add {R}{R}{R}{R}" in action.description for action in decision.actions)
+
+
 def test_relaxed_payment_reaches_text_continuation_and_scene() -> None:
     from manabot.semantic.learning import TOKEN_KINDS
     from managym._managym import _scene

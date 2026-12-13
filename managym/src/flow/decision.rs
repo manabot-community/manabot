@@ -71,6 +71,9 @@ pub struct ManaUpfrontActivation {
     /// and sacrificed with the other costs (CR 601.2h, 605.3b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sacrifice: Option<SacrificeCost>,
+    /// CR 118.1, 605.3b: the announced cost exiles a chosen permanent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) exile: Option<Box<ObjectClause>>,
     /// Cards of the controller's graveyard exiled with the other costs.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub(crate) graveyard_exile: u8,
@@ -93,10 +96,19 @@ impl ManaUpfrontActivation {
             life: raw.life_cost().into(),
             source_departure: raw.source_departure(),
             sacrifice: raw.sacrifice().cloned(),
+            exile: raw.mana_exile().cloned().map(Box::new),
             graveyard_exile: raw.mana_graveyard_exile().unwrap_or(0),
             chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
+        }
+    }
+
+    pub(super) fn departure_how(&self) -> How {
+        if self.exile.is_some() {
+            How::Exiled
+        } else {
+            How::Sacrificed
         }
     }
 
@@ -120,6 +132,9 @@ pub struct PendingManaOutput {
     pub(crate) source: Option<ObjectId>,
     pub(crate) tapped: Option<TappedForMana>,
     pub(crate) chosen: Option<Arc<ValueChoice>>,
+    /// CR 400.7j: objects that paid for this activation, with departure identity.
+    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
+    pub(crate) spent: PaymentReceipt,
     pub(crate) output: Effect,
     pub(crate) suffix: Vec<Effect>,
     pub(crate) caller: EffectFrame,
@@ -1339,10 +1354,12 @@ pub enum Decision {
         activation: Box<ManaUpfrontActivation>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         tap_remaining: usize,
-        /// Permanents still to choose for the activation's sacrifice cost,
-        /// after its taps.
-        #[serde(skip_serializing_if = "crate::state::is_zero")]
-        sacrifice_remaining: usize,
+        /// CR 118.1: permanents still to choose for the activation's departure cost.
+        #[serde(
+            rename = "sacrifice_remaining",
+            skip_serializing_if = "crate::state::is_zero"
+        )]
+        departure_remaining: usize,
         resume: Option<Box<Decision>>,
     },
     /// A choice of mana to add during a mana production: the mana ability's
@@ -3304,10 +3321,10 @@ impl Game {
             Decision::ManaUpfront {
                 player,
                 tap_remaining,
-                sacrifice_remaining,
+                departure_remaining,
                 ..
             } => {
-                let (kind, actions) = if *tap_remaining > 0 || *sacrifice_remaining > 0 {
+                let (kind, actions) = if *tap_remaining > 0 || *departure_remaining > 0 {
                     (
                         ActionSpaceKind::LookAndSelect,
                         self.mana_chosen_cost_actions(*player, None),
@@ -4057,14 +4074,14 @@ impl Game {
                 Decision::ManaUpfront {
                     player,
                     tap_remaining: 0,
-                    sacrifice_remaining: 0,
+                    departure_remaining: 0,
                     ..
                 },
                 action,
             ) => match action {
                 Action::PayCost { .. } => return self.pay_mana_upfront(*player),
                 Action::ChooseMode { mode, .. } => {
-                    return self.pay_mana_upfront_life(*player, *mode)
+                    return self.pay_mana_upfront_life(*player, *mode);
                 }
                 _ => {}
             },
@@ -4094,7 +4111,7 @@ impl Game {
         if let (
             Decision::ManaUpfront {
                 tap_remaining,
-                sacrifice_remaining,
+                departure_remaining,
                 ..
             },
             Action::SelectCard {
@@ -4103,7 +4120,7 @@ impl Game {
             },
         ) = (&suspended.decision, action)
         {
-            if *tap_remaining > 0 || *sacrifice_remaining > 0 {
+            if *tap_remaining > 0 || *departure_remaining > 0 {
                 return self.pay_mana_chosen_cost(*player, *object_id);
             }
         }

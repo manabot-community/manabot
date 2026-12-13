@@ -1037,10 +1037,19 @@ impl Game {
                     "Choose a permanent or graveyard card to copy, or decline this copy replacement.",
                 ),
                 Decision::ManaUpfront {
-                    sacrifice_remaining,
+                    departure_remaining,
+                    tap_remaining: 0,
+                    activation,
+                    ..
+                } if *departure_remaining > 0 && activation.exile.is_some() => (
+                    "exile_payment",
+                    "Choose a permanent to exile to pay the mana ability's cost.",
+                ),
+                Decision::ManaUpfront {
+                    departure_remaining,
                     tap_remaining: 0,
                     ..
-                } if *sacrifice_remaining > 0 => (
+                } if *departure_remaining > 0 => (
                     "additional_cost",
                     "Choose a permanent to sacrifice to pay the mana ability's cost. Each selection is reserved and sacrificed with the other costs; the continuation records the unpaid count.",
                 ),

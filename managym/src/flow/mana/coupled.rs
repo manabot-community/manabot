@@ -515,6 +515,7 @@ fn upfront_mutates(
             || activation.mana_cost.has_phyrexian()
             || !super::is_payment_inert_mana_suffix(&activation.suffix),
         sacrifices: activation.source_departure.is_some() || activation.sacrifice.is_some(),
+        chosen_exile: activation.exile.is_some(),
         // A chosen sacrifice may take any candidate's rules with it.
         rule_source: activation.sacrifice.is_some()
             || activation.source_departure.is_some()
@@ -997,7 +998,7 @@ impl CoupledSearch<'_, '_> {
                     suspended.decision,
                     Decision::ManaUpfront {
                         tap_remaining: 0,
-                        sacrifice_remaining: 0,
+                        departure_remaining: 0,
                         ..
                     }
                 )
@@ -1042,7 +1043,7 @@ impl CoupledSearch<'_, '_> {
                     permanent,
                     activation,
                     tap_remaining,
-                    sacrifice_remaining,
+                    departure_remaining,
                     ..
                 } => {
                     let choice = game
@@ -1051,7 +1052,7 @@ impl CoupledSearch<'_, '_> {
                             *permanent,
                             activation,
                             *tap_remaining,
-                            *sacrifice_remaining,
+                            *departure_remaining,
                         )
                         .next();
                     if let Some(choice) = choice {
@@ -1113,10 +1114,25 @@ impl CoupledSearch<'_, '_> {
             .iter()
             .flat_map(|s| &s.abilities)
             .any(|a| a.facts.sacrifices && a.facts.rule_source);
+        // A creature can produce mana before being exiled. Keep that order
+        // available on the fork even when its own activation is otherwise pure.
+        let exile_payers: FastHashSet<_> = model
+            .sources
+            .iter()
+            .flat_map(|source| &source.abilities)
+            .filter_map(|ability| {
+                ability
+                    .chosen
+                    .as_ref()
+                    .filter(|cost| cost.how == How::Exiled)
+            })
+            .flat_map(|cost| cost.candidates.iter().copied())
+            .collect();
         let roles: Vec<_> = model
             .sources
             .iter()
             .map(|source| {
+                let can_be_exiled = exile_payers.contains(&source.permanent);
                 let tracks_return = self.payment.tapped_return.is_some();
                 let creature =
                     tracks_return && game.permanent_is_battlefield_creature(source.permanent);
@@ -1126,7 +1142,8 @@ impl CoupledSearch<'_, '_> {
                     .map(|a| {
                         // A fee can consume mana bought with life, and a life
                         // gain can fund the caller's next purchase.
-                        if life_to_mana && (a.cost.mana_value > 0 || a.life_delta > 0)
+                        if can_be_exiled
+                            || life_to_mana && (a.cost.mana_value > 0 || a.life_delta > 0)
                             || tracks_return
                                 && (a.facts.sacrifices
                                     || creature && a.tap_source
@@ -1148,7 +1165,7 @@ impl CoupledSearch<'_, '_> {
                         }
                     })
                     .collect();
-                let fixed = if profile.stateful_tap() || creature {
+                let fixed = if profile.stateful_tap() || creature || can_be_exiled {
                     PaymentCoupling::Mutator
                 } else if profile.sensitive_tap()
                     || loses_rules
@@ -1655,7 +1672,7 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
         permanent,
         activation,
         tap_remaining: 0,
-        sacrifice_remaining: 0,
+        departure_remaining: 0,
         ..
     } = &caller.decision
     else {

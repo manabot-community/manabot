@@ -1778,7 +1778,7 @@ impl Game {
             } else {
                 cost
             };
-            let output = if ability.has_dynamic_mana_output() {
+            let output = if ability.has_dynamic_mana_output() && ability.mana_exile().is_none() {
                 let mut frame = EffectFrame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
                 self.current_mana_output(&ability.effects[0], &frame, permanent.chosen.as_deref())

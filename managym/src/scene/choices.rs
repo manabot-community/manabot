@@ -751,6 +751,14 @@ impl<'game> Projection<'game> {
         if let Some(sacrifice) = &activation.sacrifice {
             costs.push(PaymentCost::Sacrifice(sacrifice.clone()));
         }
+        if let Some(clause) = &activation.exile {
+            costs.push(PaymentCost::Exile {
+                what: ObjectSelector::Chosen {
+                    clause: clause.clone(),
+                    except: None,
+                },
+            });
+        }
         let terms = ActivatedAbilityDefinition {
             mana_cost: activation.mana_cost.clone(),
             costs,
@@ -783,7 +791,7 @@ impl<'game> Projection<'game> {
             permanent,
             activation,
             tap_remaining,
-            sacrifice_remaining,
+            departure_remaining,
             resume,
             ..
         } = &suspended.decision
@@ -796,11 +804,27 @@ impl<'game> Projection<'game> {
             let tap = activation.tap_cost.as_ref().expect("counted tap cost");
             return self.tap_cost(actions, &tap.predicate, *tap_remaining, Toward::Printed);
         }
-        if *sacrifice_remaining > 0 {
+        if let Some(clause) = activation
+            .exile
+            .as_ref()
+            .filter(|_| *departure_remaining > 0)
+        {
+            self.remaining = Some(*departure_remaining as i32);
+            return self.component_offers(
+                &CostComponent::Exile {
+                    what: ObjectSelector::Chosen {
+                        clause: clause.clone(),
+                        except: None,
+                    },
+                },
+                actions,
+            );
+        }
+        if *departure_remaining > 0 {
             let cost = activation.sacrifice.as_ref().expect("chosen sacrifice");
             self.ask_term = Some(AskTerm::Sacrifice);
             self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
-            self.remaining = Some(*sacrifice_remaining as i32);
+            self.remaining = Some(*departure_remaining as i32);
             return self.offers(actions, |view, action| match action {
                 Action::SelectCard { object, .. } => Ok((
                     literal(Some(TextTerm::Sacrifice.word()), Vec::new()),

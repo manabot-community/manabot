@@ -1574,7 +1574,7 @@ mod tests {
                     },
                 )),
                 tap_remaining: 0,
-                sacrifice_remaining: 0,
+                departure_remaining: 0,
                 resume: None,
             },
             Decision::ManaChoice {

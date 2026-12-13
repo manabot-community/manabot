@@ -2651,15 +2651,17 @@ impl ActivatedAbilityDefinition {
     /// no usable mana. A counter-only activation cannot replenish counters.
     /// The payment engine pays one unrestricted "exile N cards from your
     /// graveyard" cost by count, but not other graveyard-exile costs or a
-    /// chosen tap together with a chosen sacrifice, so those activations go
-    /// on the stack.
+    /// chosen tap together with a chosen departure, so those activations
+    /// go on the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = self.effects.split_first()?;
         if self.zone != ActivationZone::Battlefield
             || !is_mana_output(output)
             || self.waterbend
             || self.loyalty_cost().is_some()
-            || self.tap_cost().is_some() && self.sacrifice().is_some()
+            || self.tap_cost().is_some()
+                && (self.sacrifice().is_some() || self.mana_exile().is_some())
+            || self.sacrifice().is_some() && self.mana_exile().is_some()
             || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
@@ -2675,9 +2677,24 @@ impl ActivatedAbilityDefinition {
             || self.is_use_limited()
             || self.tap_cost().is_some_and(|cost| cost.count > 0)
             || self.sacrifice().is_some_and(|cost| cost.count > 0)
+            || self.mana_exile().is_some()
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
         (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))
+    }
+
+    /// CR 118.1, 605.3b: the permanent chosen to exile as a mana ability cost.
+    pub fn mana_exile(&self) -> Option<&crate::ability::ObjectClause> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Exile {
+                what:
+                    ObjectSelector::Chosen {
+                        clause,
+                        except: None,
+                    },
+            } => Some(clause.as_ref()),
+            _ => None,
+        })
     }
 
     /// Whether the activation must exile selected graveyard cards.
@@ -2764,8 +2781,7 @@ impl ActivatedAbilityDefinition {
 
     /// The concrete outputs of a mana ability: a leading effect adding one of
     /// these mana. `None` for an ability that uses the stack and for a mana
-    /// ability whose output has not been finalized against the game
-    /// (`Game::characteristics` finalizes every dynamic output it returns).
+    /// ability whose output still needs a board read or a payment receipt.
     pub fn mana_choices(&self) -> Option<Vec<Mana>> {
         let (output, _) = self.mana_parts()?;
         mana_output_choices(output)
@@ -2989,6 +3005,7 @@ impl ActivatedAbilityDefinition {
             || self.add_counters().is_some()
             || self.source_leaves()
             || self.sacrifice().is_some()
+            || self.mana_exile().is_some()
             || self.discards_source()
             || self.discards_card()
             || self.chosen_tap().is_some()

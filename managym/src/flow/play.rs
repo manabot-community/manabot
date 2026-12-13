@@ -4087,7 +4087,7 @@ impl Game {
                 "its activated abilities can't be activated".into(),
             ));
         }
-        if ability.mana_choices().is_some() {
+        if ability.pays_inline() {
             return self.activate_mana_ability(player, permanent_id, ability_index);
         }
         self.check_loyalty_timing(player, permanent_id, ability)?;

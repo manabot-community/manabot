@@ -143,7 +143,7 @@ fn upfront(
         permanent: source,
         ability_index: 0,
         tap_remaining: 0,
-        sacrifice_remaining: 0,
+        departure_remaining: 0,
         activation: Box::new(activation),
         resume: resume.map(Box::new),
     }

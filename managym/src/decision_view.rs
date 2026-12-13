@@ -681,7 +681,7 @@ impl Game {
                 ability_index,
                 activation,
                 tap_remaining,
-                sacrifice_remaining,
+                departure_remaining,
                 ..
             } => {
                 suspended.source = self.target_reference(Target::Permanent(*permanent), viewer);
@@ -690,7 +690,7 @@ impl Game {
                 let remaining = if *tap_remaining > 0 {
                     *tap_remaining
                 } else {
-                    *sacrifice_remaining
+                    *departure_remaining
                 };
                 suspended.count = (remaining > 0).then_some(remaining);
                 suspended.cost = Some(activation.mana_cost.clone());

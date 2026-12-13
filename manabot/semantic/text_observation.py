@@ -114,6 +114,7 @@ _STAGES = frozenset(
         "divide",
         "announcement",
         "additional_cost",
+        "exile_payment",
         "payment",
         "mode",
         "declare_attackers",

@@ -7609,7 +7609,7 @@ impl Game {
         })
     }
 
-    fn permanent_matches_clause_on_board(
+    pub(super) fn permanent_matches_clause_on_board(
         &self,
         id: PermanentId,
         clause: &ObjectClause,
