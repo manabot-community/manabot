@@ -434,7 +434,14 @@ impl Characteristics {
 #[derive(Clone, Default)]
 struct BattlefieldTotals {
     colors: [Option<u8>; 2],
+    named_artifact: Option<Arc<NamedArtifact>>,
     matches: BTreeMap<Box<CardPredicate>, [Option<u8>; 2]>,
+}
+
+#[derive(Clone)]
+struct NamedArtifact {
+    predicate: CardPredicate,
+    present: [Option<bool>; 2],
 }
 
 /// Revision-scoped derived values. The raw board feeds explicit rules reads;
@@ -893,15 +900,18 @@ impl DerivedCache {
             self.board = None;
             self.totals = None;
         } else if let Some(totals) = self.totals.as_ref().filter(|t| !t.matches.is_empty()) {
-            // Only the color unions survive. Drop this fork's reference without
-            // copying the match table just to clear it.
+            // Colors and exact artifact names depend only on the layered board.
+            // Leave the general match table behind without copying it on forks.
             let colors = totals.colors;
-            self.totals = colors.iter().any(Option::is_some).then(|| {
-                Arc::new(BattlefieldTotals {
-                    colors,
-                    ..Default::default()
-                })
-            });
+            let named_artifact = totals.named_artifact.clone();
+            self.totals =
+                (named_artifact.is_some() || colors.iter().any(Option::is_some)).then(|| {
+                    Arc::new(BattlefieldTotals {
+                        colors,
+                        named_artifact,
+                        ..Default::default()
+                    })
+                });
         }
         self.revisions = revisions;
     }
@@ -1512,6 +1522,54 @@ impl Game {
         let colors = scan();
         self.derived.borrow_mut().totals_mut().colors[player.0] = Some(colors);
         colors
+    }
+
+    fn controls_named_artifact(
+        &self,
+        player: PlayerId,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+    ) -> bool {
+        let scan = || {
+            self.with_layer_board(|board| {
+                board
+                    .matching_permanents(self, player, predicate, asker)
+                    .next()
+                    .is_some()
+            })
+        };
+        let cached = self
+            .derived
+            .borrow_mut()
+            .at(&self.state)
+            .totals
+            .as_ref()
+            .and_then(|totals| totals.named_artifact.as_ref())
+            .filter(|entry| entry.predicate == *predicate)
+            .and_then(|entry| entry.present[player.0]);
+        if let Some(present) = cached {
+            debug_assert_eq!(present, scan(), "stale named artifact");
+            return present;
+        }
+        let present = scan();
+        // Extra restrictions can read live status or the asking source.
+        let exact = CardPredicate {
+            named: predicate.named.clone(),
+            ..CardPredicate::card_type(crate::state::card::CardType::Artifact)
+        };
+        if *predicate == exact {
+            let mut derived = self.derived.borrow_mut();
+            let slot = &mut derived.totals_mut().named_artifact;
+            let entry = match slot {
+                Some(entry) if entry.predicate == exact => entry,
+                _ => slot.insert(Arc::new(NamedArtifact {
+                    predicate: exact,
+                    present: [None; 2],
+                })),
+            };
+            Arc::make_mut(entry).present[player.0] = Some(present);
+        }
+        present
     }
 
     /// Permanents `controller` controls matching `predicate`, for costs and
@@ -2910,6 +2968,11 @@ impl Game {
                 .into_iter()
                 .any(|player| self.state.zones.size(ZoneType::Graveyard, player) >= *count),
             Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
+                if *count == 1 && predicate.named.as_deref().is_some_and(|name| !name.is_empty())
+                    && predicate.card_type == Some(crate::state::card::CardType::Artifact)
+                {
+                    return self.controls_named_artifact(controller, predicate, asker);
+                }
                 self.with_layer_board(|board| {
                     board.distinct_permanent_names(self, controller, predicate, asker, *count)
                         == *count
@@ -4533,6 +4596,50 @@ mod cache_tests {
                 .cost,
             ManaCost::parse("2R").cost,
         );
+    }
+
+    #[test]
+    fn named_artifact_follows_control_and_phasing_in_each_fork() {
+        use crate::state::card::CardType;
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Sol Ring".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 418, true);
+        game.play().unwrap();
+        let first = PlayerId(0);
+        let second = PlayerId(1);
+        let ring = game
+            .scenario_force_battlefield(first, "Sol Ring", true)
+            .unwrap();
+        let condition = |tapped| Condition::ControlsDistinctNamesAtLeast {
+            count: 1,
+            predicate: CardPredicate {
+                named: Some("Sol Ring".into()),
+                tapped,
+                ..CardPredicate::card_type(CardType::Artifact)
+            },
+        };
+        let answers = |game: &Game| {
+            [first, second].map(|p| game.check_static_condition(&condition(false), p))
+        };
+        assert_eq!(answers(&game), [true, false]);
+        assert!(!game.check_static_condition(&condition(true), first));
+        game.tap_permanent(ring, false);
+        assert!(game.check_static_condition(&condition(true), first));
+        assert_eq!(answers(&game), [true, false]);
+
+        let mut fork = game.fork_unobserved();
+        let affected = fork.affected_permanent(ring).unwrap();
+        fork.apply_continuous(
+            None,
+            second,
+            [affected],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        assert_eq!(answers(&fork), [false, true]);
+        fork.phase_out([ring]);
+        assert_eq!(answers(&fork), [false, false]);
+        assert_eq!(answers(&game), [true, false]);
     }
 
     #[test]
