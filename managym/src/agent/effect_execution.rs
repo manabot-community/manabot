@@ -913,6 +913,13 @@ impl<'a> Projection<'a> {
         }
     }
 
+    fn activation_answers(&mut self, modes: &[usize], answers: &TargetAnswers) {
+        if !modes.is_empty() {
+            self.spell_modes(modes);
+        }
+        self.division(&answers.chosen, &answers.divisions);
+    }
+
     fn division(&mut self, targets: &[Target], divisions: &[i32]) {
         if !divisions.iter().any(|&amount| amount > 0) {
             return;
@@ -992,15 +999,11 @@ impl<'a> Projection<'a> {
             Operation::Activation {
                 source,
                 ability_index,
+                chosen_modes,
                 answers,
                 x,
                 ..
             } => {
-                let TargetAnswers {
-                    chosen: targets,
-                    divisions: target_divisions,
-                    ..
-                } = answers;
                 match source {
                     ActivationSource::Permanent(id) => {
                         self.target("paid source", Target::Permanent(*id))
@@ -1011,8 +1014,8 @@ impl<'a> Projection<'a> {
                 }
                 self.field("ability", ability_index);
                 self.field("X", x);
-                self.division(targets, target_divisions);
-                for target in targets {
+                self.activation_answers(chosen_modes, answers);
+                for target in &answers.chosen {
                     self.target("target", *target);
                 }
             }
@@ -1920,7 +1923,11 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
             out.cost_grantors(&spell.announced_costs);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
-        Operation::Activation { answers, .. } => out.division(&answers.chosen, &answers.divisions),
+        Operation::Activation {
+            answers,
+            chosen_modes,
+            ..
+        } => out.activation_answers(chosen_modes, answers),
     }
     let required = payment.owed.first();
     match required {
@@ -2106,24 +2113,25 @@ impl Game {
     }
 
     fn project_announcement(&self, out: &mut Projection<'_>) -> Result<(), AgentError> {
-        match &self.pending_choice {
-            Some(PendingChoice::ChooseTargets { targeting, .. })
-                if targeting.chosen_modes.len() > 1 =>
-            {
-                out.spell_modes(&targeting.chosen_modes);
-            }
-            Some(PendingChoice::DivideAmount { parent, .. }) => {
-                if let DivisionParent::Spell(targeting) = parent.as_ref() {
-                    if targeting.chosen_modes.len() > 1 {
-                        out.spell_modes(&targeting.chosen_modes);
-                    }
-                }
-                out.division(parent.chosen(), parent.divisions());
-            }
+        let modes: &[usize] = match &self.pending_choice {
+            Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.chosen_modes,
+            Some(PendingChoice::ActivatedTarget(t)) => &t.chosen_modes,
+            Some(PendingChoice::ActivationUnattach { chosen_modes, .. }) => chosen_modes,
+            Some(PendingChoice::DivideAmount { parent, .. }) => match parent.as_ref() {
+                DivisionParent::Spell(t) => &t.chosen_modes,
+                DivisionParent::Activation(t) => &t.chosen_modes,
+                DivisionParent::Trigger { .. } => &[],
+            },
             Some(PendingChoice::Pay { payment, .. }) => {
-                project_pending_payment(out, payment)?;
+                return project_pending_payment(out, payment)
             }
-            _ => {}
+            _ => &[],
+        };
+        if modes.len() > 1 {
+            out.spell_modes(modes);
+        }
+        if let Some(PendingChoice::DivideAmount { parent, .. }) = &self.pending_choice {
+            out.division(parent.chosen(), parent.divisions());
         }
         Ok(())
     }

@@ -960,7 +960,8 @@ impl Game {
             Some(
                 PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. },
             ) => ("mode", "Choose how to pay the hybrid mana symbol."),
-            Some(PendingChoice::ActivationMode(_))=>("mode","Choose an ability mode."),Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
+            Some(PendingChoice::ActivationMode(_)) => ("mode", "Choose an ability mode."),
+            Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
             Some(PendingChoice::ActivationUnattach { .. }) => (
                 "announcement",
                 "Choose the Equipment to unattach as the cost. Its mana value is the amount to divide among the targets.",

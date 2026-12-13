@@ -5450,3 +5450,94 @@ pub(crate) fn check_grant_source(game: &Game, name: &str) {
         .count();
     assert_eq!(sources, 1);
 }
+
+#[test]
+fn modal_activation_projects_picks_targets_and_payment() {
+    use crate::state::{
+        ability::{EffectValue, Modes, PaymentCost, TargetSpec},
+        card::ActivatedAbilityDefinition,
+    };
+    let player = PlayerId(0);
+    for count in [1, 2] {
+        let mut game = priority_fixture(&["Gray Ogre", "Forest"]);
+        let source = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        hand_card(&mut game, player, "Forest");
+        hand_card(&mut game, player, "Island");
+        let object = game.state.permanents[source].as_ref().unwrap().object;
+        let effects = Modes {
+            modes: vec![
+                vec![Effect::gain_life(1)],
+                vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::target(TargetSpec::any_target()),
+                )],
+                vec![Effect::gain_life(3)],
+            ],
+            min: count,
+            up_to: Some(EffectValue::Fixed(count as i32)),
+            allow_repeat: true,
+            ..Default::default()
+        };
+        let chosen: Vec<_> = (2 - count..2).collect();
+        let selected = program(
+            &chosen
+                .iter()
+                .flat_map(|&i| &effects.modes[i])
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::Discard],
+            effects: effects.into(),
+            ..Default::default()
+        }];
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source),
+        );
+        for (index, &mode) in chosen.iter().enumerate() {
+            let scene = admitted_scene(&game, false);
+            let picks = scene.nodes[scene.ask.holder]
+                .programs
+                .iter()
+                .filter(|p| p[0] == TextTerm::ChosenMode.word())
+                .count();
+            assert_eq!(picks, index);
+            step_offer(
+                &mut game,
+                |a| matches!(a, Action::ChooseMode {mode: m, ..} if *m == mode),
+            );
+        }
+        let check = |game: &Game| {
+            let scene = admitted_scene(game, false);
+            assert!(scene
+                .nodes
+                .iter()
+                .any(|n| n.programs.first() == Some(&selected)));
+            if count > 1 {
+                assert!(game.continuation_frames(player).iter().any(|frame| {
+                    crate::agent::effect_execution::chosen_spell_modes(frame)
+                        .eq(chosen.iter().copied())
+                }));
+            }
+        };
+        check(&game);
+        step_offer(&mut game, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(1)),
+                    ..
+                }
+            )
+        });
+        assert!(matches!(
+            game.pending_choice,
+            Some(crate::flow::game::PendingChoice::Pay { .. })
+        ));
+        check(&game);
+    }
+}
