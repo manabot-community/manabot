@@ -363,6 +363,7 @@ pub(super) struct StateReads {
     pub counters: bool,
     /// The current phase and step, which move without any other write.
     pub step: bool,
+    pub stack: bool,
     /// History facts the board watches, or facts that changed.
     pub history: HistoryReads,
     pub graveyard: GraveyardReads,
@@ -377,6 +378,7 @@ impl StateReads {
         self.combat |= other.combat;
         self.speed |= other.speed;
         self.step |= other.step;
+        self.stack |= other.stack;
         self.counters |= other.counters;
         self.history.include(other.history);
         self.graveyard.merge(other.graveyard);
@@ -391,6 +393,7 @@ impl StateReads {
             || self.speed
             || self.counters
             || self.step
+            || self.stack
             || !self.history.is_empty()
             || self.graveyard.any
     }
@@ -403,6 +406,7 @@ impl StateReads {
             || (self.combat && other.combat)
             || (self.speed && other.speed)
             || (self.step && other.step)
+            || (self.stack && other.stack)
             || (self.counters && other.counters)
             || self.history.reads(other.history)
             || (self.graveyard.any && other.graveyard.any)
@@ -1083,6 +1087,7 @@ impl ReadSet {
 
     fn zone(&mut self, zone: ZoneType) -> bool {
         self.state.hand |= zone == ZoneType::Hand;
+        self.state.stack |= zone == ZoneType::Stack;
         let changes_on_delve = matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
         self.state.graveyard.any |= changes_on_delve;
         changes_on_delve
@@ -1130,6 +1135,10 @@ impl ReadSet {
                         self.fields |= CONTROL;
                     }
                     self.predicate(&branch.predicate);
+                }
+                for branch in clause.branches_in(ZoneType::Stack) {
+                    self.zone(ZoneType::Stack);
+                    self.selector_predicate(&branch.predicate, false);
                 }
                 if controller.is_none() {
                     for zone in [ZoneType::Graveyard, ZoneType::Exile] {
@@ -1625,6 +1634,7 @@ impl SourcePlan {
                 speed: true,
                 counters: true,
                 step: true,
+                stack: true,
                 history: HistoryReads::ALL,
                 graveyard: GraveyardReads {
                     any: true,
@@ -3186,6 +3196,37 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                             })
                         {
                             visit(object, Some(id));
+                        }
+                    }
+                }
+                if clause.accepts_zone(ZoneType::Stack) {
+                    for stacked in &game.state.stack_objects {
+                        let crate::state::stack_object::StackObject::Spell(spell) = stacked else {
+                            continue;
+                        };
+                        let object = spell.object;
+                        let owner = game.state[object].owner;
+                        if chosen.is_none_or(|seat| seat == spell.controller)
+                            && !is_source(object)
+                            && !matches!(except, Some(Except::Matching { whose, predicate })
+                                if whose.matches(controller, spell.controller, || Some(owner))
+                                    && self.card_matcher(predicate)(object))
+                            && clause
+                                .spell_predicates(
+                                    controller,
+                                    spell.controller,
+                                    owner,
+                                    Some(
+                                        spell.cast_from == Some(ZoneType::Hand)
+                                            && game.state.card_of(object).is_some(),
+                                    ),
+                                )
+                                .any(|predicate| self.card_matcher(predicate)(object))
+                            && super::value::matches_mana_value(exact, max, || {
+                                i32::from(game.object_mana_value(object))
+                            })
+                        {
+                            visit(object, None);
                         }
                     }
                 }
@@ -5890,4 +5931,71 @@ fn ability_writes_separate_loss_from_grants() {
         .writes(),
         0
     );
+}
+
+#[cfg(test)]
+#[test]
+fn stack_spell_count_invalidates_the_layer_board() {
+    use crate::state::{
+        ability::ObjectClause,
+        effect::{Affected, EffectDuration},
+        player::PlayerConfig,
+        stack_object::TargetAnswers,
+        zone::ZoneSet,
+    };
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let opponent = PlayerId(1);
+    let deck = BTreeMap::from([("Gray Ogre".into(), 20), ("Lightning Bolt".into(), 20)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        710,
+        true,
+    );
+    game.keep_opening_hands();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.scenario_force_card_in_hand(opponent, "Lightning Bolt")
+        .unwrap();
+    let bolt = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, opponent)
+        .iter()
+        .copied()
+        .find(|&object| game.state[object].name == "Lightning Bolt")
+        .unwrap();
+    game.push_spell_to_stack(
+        game.latest_appearance(bolt).unwrap(),
+        opponent,
+        TargetAnswers::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    let mut clause = ObjectClause::new(ZoneSet::single(ZoneType::Stack), CardPredicate::default());
+    clause.whose = Whose::controlled_by(Actor::Opponent);
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(game.permanent_object(ogre).unwrap())],
+        Modification::GrantStatic(Box::new(StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::ModifyPt {
+                power: ObjectSelector::each(clause).count(),
+                toughness: EffectValue::Fixed(0),
+            }],
+        ))),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(game.characteristics(ogre).pt(), (3, 2));
+    let spell = game.state.stack_objects_mut().pop().unwrap();
+    assert_eq!(game.characteristics(ogre).pt(), (2, 2));
+    game.push_to_stack(spell);
+    assert_eq!(game.characteristics(ogre).pt(), (3, 2));
 }

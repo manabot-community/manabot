@@ -1077,6 +1077,7 @@ const _: () = assert!(HISTORY_LOG_LEN.is_power_of_two());
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
+    pub(super) stack_revision: u32,
     /// Facts written at each of the last `HISTORY_LOG_LEN` history revisions;
     /// revision `n` lives at slot `n % HISTORY_LOG_LEN`.
     history_log: [HistoryWrite; HISTORY_LOG_LEN],
@@ -1116,6 +1117,7 @@ impl TrackedState {
         Self {
             state: self.state.clone_with_events(keep_observation_events),
             revisions: self.revisions,
+            stack_revision: self.stack_revision,
             history_log: self.history_log,
             stable_sba: self.stable_sba.clone(),
             transients_checked: self.transients_checked,
@@ -1141,6 +1143,7 @@ impl TrackedState {
         Self {
             state,
             revisions: Revisions::default(),
+            stack_revision: 0,
             history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
             stable_sba: None,
             transients_checked: false,
@@ -1379,7 +1382,8 @@ impl TrackedState {
     }
 
     pub(crate) fn stack_objects_mut(&mut self) -> &mut Vec<StackObject> {
-        self.note_turn_or_stack_write();
+        self.note_turn_write(|reads| reads.stack);
+        self.stack_revision += 1;
         &mut self.state.stack_objects
     }
 
@@ -2424,6 +2428,7 @@ impl TrackedState {
         self.log_history(HistoryWrite::ALL);
         self.revisions.hand += 1;
         self.revisions.graveyard_and_exile += 1;
+        self.stack_revision += 1;
         self.note_write();
     }
 }

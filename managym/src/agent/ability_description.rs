@@ -2469,19 +2469,21 @@ fn describe_selector(
             for branch in clause.branches() {
                 for zone in ObjectClause::BATCH_ZONES {
                     if !branch.branch_admits_zone(zone)
-                        || (controller.is_some() && zone != ZoneType::Battlefield)
+                        || (controller.is_some()
+                            && !matches!(zone, ZoneType::Battlefield | ZoneType::Stack))
                     {
                         continue;
                     }
                     let predicate = &branch.predicate;
-                    if zone == ZoneType::Battlefield {
+                    if matches!(zone, ZoneType::Battlefield | ZoneType::Stack) {
                         let other = if except.is_some() { "other " } else { "" };
                         let noun = predicate_description(
                             predicate,
-                            if collection {
-                                "permanents"
-                            } else {
-                                "permanent"
+                            match (zone, collection) {
+                                (ZoneType::Stack, true) => "spells",
+                                (ZoneType::Stack, false) => "spell",
+                                (_, true) => "permanents",
+                                (_, false) => "permanent",
                             },
                         );
                         let whose = whose_description(branch.whose, true);

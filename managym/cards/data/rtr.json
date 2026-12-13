@@ -51,6 +51,41 @@
     "text_box": "Lands you control have \"{T}: Add one mana of any color.\"\n{T}: Add one mana of any color."
   },
   {
+    "key": "rtr.counterflux",
+    "scryfall_id": "94e4b773-40a4-4272-85dd-f728ada22748",
+    "name": "Counterflux",
+    "mana_cost": "{U}{U}{R}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Overload": "{1}{U}{U}{R}"}],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {"select": "Target", "zones": ["Stack"], "whose": {"controlled_by": "Opponent"}}
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "inset": {
+      "Overload": {
+        "name": "Counterflux",
+        "mana_cost": "{U}{U}{R}",
+        "types": ["Instant"],
+        "alternative_costs": [{"Overload": "{1}{U}{U}{R}"}],
+        "spell_effects": [
+          {
+            "effect": "Counter",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Stack"], "whose": {"controlled_by": "Opponent"}}
+            }
+          }
+        ],
+        "statics": ["CantBeCountered"],
+        "text_box": "This spell can't be countered.\nCounter target spell you don't control.\nOverload {1}{U}{U}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "This spell can't be countered.\nCounter target spell you don't control.\nOverload {1}{U}{U}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
     "key": "rtr.cyclonic_rift",
     "scryfall_id": "205c4689-8b02-4d40-9274-3c1fcafa8b82",
     "name": "Cyclonic Rift",

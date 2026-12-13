@@ -2260,6 +2260,10 @@ Only `Target` checks hexproof, shroud, and protection from targeting. Choosing
 a creature, affecting each creature, or choosing a copy model can include an
 opponent's hexproof creature. Only targeting can trigger ward.
 
+`Each` can enumerate battlefield permanents, graveyard or exile cards, and
+spells on the stack, including spell copies (CR 112.1, 707.10). Stack
+abilities have their own target clause.
+
 Programs omit `whose` when any owner and controller match. `Whose` reads
 “you” as the source's controller for targets and replacement effects, the
 acting frame's controller for choices and batches, and the entering

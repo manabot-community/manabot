@@ -566,6 +566,49 @@ impl<'a> GameValueEnv<'a> {
                     }
                 }
 
+                if clause.accepts_zone(ZoneType::Stack) {
+                    for spell in game
+                        .state
+                        .stack_objects
+                        .iter()
+                        .filter_map(|stacked| match stacked {
+                            StackObject::Spell(spell) => Some(spell),
+                            _ => None,
+                        })
+                    {
+                        let object = spell.object;
+                        let owner = game.state[object].owner;
+                        if seats[spell.controller.0]
+                            && !is_excluded(object)
+                            && !matches!(except, Some(Except::Matching { whose, predicate })
+                                if whose.matches(controller, spell.controller, || Some(owner))
+                                    && self.matches(object, predicate))
+                            && clause
+                                .spell_predicates(
+                                    controller,
+                                    spell.controller,
+                                    owner,
+                                    Some(
+                                        spell.cast_from == Some(ZoneType::Hand)
+                                            && game.state.card_of(object).is_some(),
+                                    ),
+                                )
+                                .any(|predicate| self.matches(object, predicate))
+                            && super::value::matches_mana_value(exact, max, || {
+                                i32::from(game.object_mana_value(object))
+                            })
+                            && toughness.is_none_or(|limit| {
+                                matches!(
+                                    game.card_property(object, ObjectProperty::Toughness),
+                                    Some(PropertyValue::Number(value)) if value <= limit
+                                )
+                            })
+                        {
+                            visit(object, None);
+                        }
+                    }
+                }
+
                 if bound.is_none() {
                     for (zone, owner) in clause.public_zone_seats(controller) {
                         for card in game.state.zone_cards(zone, owner) {

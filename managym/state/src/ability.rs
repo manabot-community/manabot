@@ -3838,8 +3838,8 @@ pub enum ObjectSelector {
         #[serde(skip_serializing_if = "Option::is_none")]
         except: Option<Except>,
     },
-    /// Every matching permanent or public-zone card, fixed as the instruction
-    /// resolves. A bound controller narrows battlefield matches only.
+    /// Every matching permanent, graveyard or exile card, or spell (CR 112.1).
+    /// A bound controller narrows battlefield and stack matches.
     Each {
         clause: Box<ObjectClause>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -5946,8 +5946,12 @@ impl ObjectClause {
             .map(|branch| &branch.predicate)
     }
 
-    pub const BATCH_ZONES: [ZoneType; 3] =
-        [ZoneType::Battlefield, ZoneType::Graveyard, ZoneType::Exile];
+    pub const BATCH_ZONES: [ZoneType; 4] = [
+        ZoneType::Battlefield,
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+        ZoneType::Stack,
+    ];
 
     /// Zones an entering card may copy from: the battlefield and graveyards.
     pub fn only_entry_copy_zones(&self) -> bool {

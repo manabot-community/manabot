@@ -755,7 +755,7 @@ fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
         let off_battlefield = zone != ZoneType::Battlefield;
         let outside_batch = !matches!(
             zone,
-            ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Exile
+            ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Exile | ZoneType::Stack
         );
         assert_eq!(contains("/Chosen/clause"), off_battlefield, "{zone:?}");
         assert_eq!(contains("/Each/clause"), outside_batch, "{zone:?}");
