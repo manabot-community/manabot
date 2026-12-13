@@ -1116,10 +1116,27 @@ fn syr_konrad_counts_only_our_departures_when_both_graveyards_empty() {
 
 #[test]
 fn syr_konrad_ignores_reanimating_an_opponents_creature_under_our_control() {
-    let mut s = five_color_setup(&["Syr Konrad, the Grim", "Reanimate", "Runeclaw Bear"]);
-    let bear = crate::support::game::plant_in_graveyard(&mut s, 1, "Runeclaw Bear");
+    use crate::support::{game::plant_in_graveyard, play::resolve_top};
+
+    let mut s = five_color_setup(&["Syr Konrad, the Grim", "Grave Researcher", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Grave Researcher");
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Runeclaw Bear");
+    }
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    let reanimate = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let bear = plant_in_graveyard(&mut s, 1, "Runeclaw Bear");
     s.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
-    cast(&mut s, "Reanimate");
+    s.set_player_mana_pool(0, "B");
+    cast_card(&mut s, reanimate);
     assert!(s.choose_target(Target::GraveyardCard(bear)));
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
