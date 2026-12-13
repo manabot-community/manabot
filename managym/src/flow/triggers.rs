@@ -3344,11 +3344,7 @@ impl Game {
         else {
             return Vec::new();
         };
-        let cast = super::game::CastChoices {
-            profile: spell.profile,
-            ..Default::default()
-        };
-        let current = self.conspire_grants(caster, object, &cast);
+        let current = self.conspire_grants(caster, object, &Default::default());
         spell
             .announced_costs
             .conspire_grants()
@@ -3365,11 +3361,7 @@ impl Game {
         else {
             return Vec::new();
         };
-        let cast = super::game::CastChoices {
-            profile: paid.profile,
-            ..Default::default()
-        };
-        let current = self.casualty_instances(caster, spell, &cast);
+        let current = self.casualty_instances(caster, spell, &Default::default());
         paid.announced_costs
             .casualty_grants()
             .filter(|grant| current.iter().any(|instance| instance.grant == *grant))

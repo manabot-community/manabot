@@ -304,7 +304,11 @@ impl CastChoices {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
-        if self.profile.is_front() {
+        // Once announced, the stack object already shows the chosen face (CR 601.2a).
+        if self.profile.is_front()
+            || self.origin.is_some()
+            || game.state.zones.zone_of(object) == Some(ZoneType::Stack)
+        {
             return game.object_matches_predicate(object, predicate, asker);
         }
         let card = &game.state[object];

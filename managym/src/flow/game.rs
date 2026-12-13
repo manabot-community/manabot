@@ -631,9 +631,8 @@ impl HarmonizeTap {
     }
 }
 
-/// A resolving effect's stated mana cost, as symbol counts: [`CastChoices`]
-/// is `Copy` through cast enumeration, which a [`ManaCost`] is not. Hybrid and
-/// {X} symbols don't fit, and no stated cost in the catalog has one.
+/// A resolving effect's stated mana cost stored inline in [`CastChoices`].
+/// No stated cost in the catalog needs hybrid or {X} symbols.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct OfferedMana([u8; 7]);
 
