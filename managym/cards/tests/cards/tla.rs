@@ -19786,6 +19786,18 @@ fn koh_inherits(s: &mut Scenario, name: &str) -> PermanentId {
 }
 
 #[test]
+fn koh_inherits_the_fixed_mana_ability_of_llanowar_elves() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Llanowar Elves"]);
+    let koh = koh_inherits(&mut s, "Llanowar Elves");
+    assert_eq!(observed(&s, koh).granted_mana_abilities, ["{T}: Add {G}"]);
+    clear_summoning_sickness(&mut s, koh);
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, koh, 1);
+    assert!(tapped(&s, koh));
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+}
+
+#[test]
 fn koh_inherited_activation_survives_departure() {
     let mut s = five_color_setup(&["Koh, the Face Stealer", "Spectral Sailor"]);
     let koh = koh_inherits(&mut s, "Spectral Sailor");

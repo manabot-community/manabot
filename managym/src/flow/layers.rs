@@ -4424,11 +4424,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 else {
                     return;
                 };
-                let has_activated = !definition.activated_abilities.is_empty();
+                let tap = fixed_activation(
+                    &definition.mana_abilities,
+                    definition.activated_abilities.len(),
+                );
+                let has_activated = tap.is_some() || !definition.activated_abilities.is_empty();
                 let details = self.view_mut(id).details_mut();
-                details
-                    .activated_abilities
-                    .extend(slotted(&definition.activated_abilities).map(acquire));
+                details.activated_abilities.extend(
+                    slotted(&definition.activated_abilities)
+                        .chain(tap)
+                        .map(acquire),
+                );
                 details.triggered_abilities.extend(
                     definition
                         .abilities
@@ -4899,6 +4905,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 .activated_abilities
                 .retain(|ability| ability.is_mana_ability());
             details.triggered_abilities.clear();
+            self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
         }
         if !self.statics(id).is_empty() {
             let object = self.object_mut(id);
