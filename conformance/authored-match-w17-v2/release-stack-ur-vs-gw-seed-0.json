@@ -4292,28 +4292,6 @@
           "sound": null,
           "suggested_ms": 500,
           "to_revision": 19
-        },
-        {
-          "caused_by": "authored-authority.hero.12",
-          "from_revision": 18,
-          "group": 37,
-          "importance": "emphasized",
-          "kind": {
-            "kind": "resolved",
-            "stack": 4
-          },
-          "labels": {
-            "stack_keys": {
-              "4": "stx.divide_by_zero"
-            },
-            "stacks": {
-              "4": "Divide by Zero"
-            }
-          },
-          "seq": 37,
-          "sound": "spell.resolve",
-          "suggested_ms": 450,
-          "to_revision": 19
         }
       ],
       "presentation_events_by_viewer": {
@@ -4389,28 +4367,6 @@
             "sound": null,
             "suggested_ms": 500,
             "to_revision": 19
-          },
-          {
-            "caused_by": "authored-authority.hero.12",
-            "from_revision": 18,
-            "group": 37,
-            "importance": "emphasized",
-            "kind": {
-              "kind": "resolved",
-              "stack": 4
-            },
-            "labels": {
-              "stack_keys": {
-                "4": "stx.divide_by_zero"
-              },
-              "stacks": {
-                "4": "Divide by Zero"
-              }
-            },
-            "seq": 37,
-            "sound": "spell.resolve",
-            "suggested_ms": 450,
-            "to_revision": 19
           }
         ],
         "1": [
@@ -4484,28 +4440,6 @@
             "seq": 36,
             "sound": null,
             "suggested_ms": 500,
-            "to_revision": 19
-          },
-          {
-            "caused_by": null,
-            "from_revision": 18,
-            "group": 37,
-            "importance": "emphasized",
-            "kind": {
-              "kind": "resolved",
-              "stack": 4
-            },
-            "labels": {
-              "stack_keys": {
-                "4": "stx.divide_by_zero"
-              },
-              "stacks": {
-                "4": "Divide by Zero"
-              }
-            },
-            "seq": 37,
-            "sound": "spell.resolve",
-            "suggested_ms": 450,
             "to_revision": 19
           }
         ]
@@ -4600,6 +4534,28 @@
       "ordinal": 19,
       "presentation_events": [
         {
+          "caused_by": "authored-authority.hero.13",
+          "from_revision": 19,
+          "group": 37,
+          "importance": "emphasized",
+          "kind": {
+            "kind": "resolved",
+            "stack": 4
+          },
+          "labels": {
+            "stack_keys": {
+              "4": "stx.divide_by_zero"
+            },
+            "stacks": {
+              "4": "Divide by Zero"
+            }
+          },
+          "seq": 37,
+          "sound": "spell.resolve",
+          "suggested_ms": 450,
+          "to_revision": 20
+        },
+        {
           "cause": 37,
           "caused_by": "authored-authority.hero.13",
           "from_revision": 19,
@@ -4621,6 +4577,28 @@
       "presentation_events_by_viewer": {
         "0": [
           {
+            "caused_by": "authored-authority.hero.13",
+            "from_revision": 19,
+            "group": 37,
+            "importance": "emphasized",
+            "kind": {
+              "kind": "resolved",
+              "stack": 4
+            },
+            "labels": {
+              "stack_keys": {
+                "4": "stx.divide_by_zero"
+              },
+              "stacks": {
+                "4": "Divide by Zero"
+              }
+            },
+            "seq": 37,
+            "sound": "spell.resolve",
+            "suggested_ms": 450,
+            "to_revision": 20
+          },
+          {
             "cause": 37,
             "caused_by": "authored-authority.hero.13",
             "from_revision": 19,
@@ -4640,6 +4618,28 @@
           }
         ],
         "1": [
+          {
+            "caused_by": null,
+            "from_revision": 19,
+            "group": 37,
+            "importance": "emphasized",
+            "kind": {
+              "kind": "resolved",
+              "stack": 4
+            },
+            "labels": {
+              "stack_keys": {
+                "4": "stx.divide_by_zero"
+              },
+              "stacks": {
+                "4": "Divide by Zero"
+              }
+            },
+            "seq": 37,
+            "sound": "spell.resolve",
+            "suggested_ms": 450,
+            "to_revision": 20
+          },
           {
             "cause": 37,
             "caused_by": null,
@@ -5237,28 +5237,6 @@
           "sound": "spell.cast",
           "suggested_ms": 650,
           "to_revision": 24
-        },
-        {
-          "caused_by": "authored-authority.hero.14",
-          "from_revision": 23,
-          "group": 42,
-          "importance": "emphasized",
-          "kind": {
-            "kind": "resolved",
-            "stack": 83
-          },
-          "labels": {
-            "stack_keys": {
-              "83": "tla.accumulate_wisdom"
-            },
-            "stacks": {
-              "83": "Accumulate Wisdom"
-            }
-          },
-          "seq": 42,
-          "sound": "spell.resolve",
-          "suggested_ms": 450,
-          "to_revision": 24
         }
       ],
       "presentation_events_by_viewer": {
@@ -5295,28 +5273,6 @@
             "sound": "spell.cast",
             "suggested_ms": 650,
             "to_revision": 24
-          },
-          {
-            "caused_by": "authored-authority.hero.14",
-            "from_revision": 23,
-            "group": 42,
-            "importance": "emphasized",
-            "kind": {
-              "kind": "resolved",
-              "stack": 83
-            },
-            "labels": {
-              "stack_keys": {
-                "83": "tla.accumulate_wisdom"
-              },
-              "stacks": {
-                "83": "Accumulate Wisdom"
-              }
-            },
-            "seq": 42,
-            "sound": "spell.resolve",
-            "suggested_ms": 450,
-            "to_revision": 24
           }
         ],
         "1": [
@@ -5351,28 +5307,6 @@
             "seq": 41,
             "sound": "spell.cast",
             "suggested_ms": 650,
-            "to_revision": 24
-          },
-          {
-            "caused_by": null,
-            "from_revision": 23,
-            "group": 42,
-            "importance": "emphasized",
-            "kind": {
-              "kind": "resolved",
-              "stack": 83
-            },
-            "labels": {
-              "stack_keys": {
-                "83": "tla.accumulate_wisdom"
-              },
-              "stacks": {
-                "83": "Accumulate Wisdom"
-              }
-            },
-            "seq": 42,
-            "sound": "spell.resolve",
-            "suggested_ms": 450,
             "to_revision": 24
           }
         ]
@@ -5587,6 +5521,28 @@
         {
           "caused_by": "authored-authority.hero.16",
           "from_revision": 25,
+          "group": 42,
+          "importance": "emphasized",
+          "kind": {
+            "kind": "resolved",
+            "stack": 83
+          },
+          "labels": {
+            "stack_keys": {
+              "83": "tla.accumulate_wisdom"
+            },
+            "stacks": {
+              "83": "Accumulate Wisdom"
+            }
+          },
+          "seq": 42,
+          "sound": "spell.resolve",
+          "suggested_ms": 450,
+          "to_revision": 26
+        },
+        {
+          "caused_by": "authored-authority.hero.16",
+          "from_revision": 25,
           "group": 43,
           "importance": "normal",
           "kind": {
@@ -5617,6 +5573,28 @@
           {
             "caused_by": "authored-authority.hero.16",
             "from_revision": 25,
+            "group": 42,
+            "importance": "emphasized",
+            "kind": {
+              "kind": "resolved",
+              "stack": 83
+            },
+            "labels": {
+              "stack_keys": {
+                "83": "tla.accumulate_wisdom"
+              },
+              "stacks": {
+                "83": "Accumulate Wisdom"
+              }
+            },
+            "seq": 42,
+            "sound": "spell.resolve",
+            "suggested_ms": 450,
+            "to_revision": 26
+          },
+          {
+            "caused_by": "authored-authority.hero.16",
+            "from_revision": 25,
             "group": 43,
             "importance": "normal",
             "kind": {
@@ -5643,6 +5621,28 @@
           }
         ],
         "1": [
+          {
+            "caused_by": null,
+            "from_revision": 25,
+            "group": 42,
+            "importance": "emphasized",
+            "kind": {
+              "kind": "resolved",
+              "stack": 83
+            },
+            "labels": {
+              "stack_keys": {
+                "83": "tla.accumulate_wisdom"
+              },
+              "stacks": {
+                "83": "Accumulate Wisdom"
+              }
+            },
+            "seq": 42,
+            "sound": "spell.resolve",
+            "suggested_ms": 450,
+            "to_revision": 26
+          },
           {
             "caused_by": null,
             "from_revision": 25,
@@ -12303,38 +12303,6 @@
           "sound": null,
           "suggested_ms": 550,
           "to_revision": 53
-        },
-        {
-          "caused_by": null,
-          "from_revision": 52,
-          "group": 92,
-          "importance": "normal",
-          "kind": {
-            "kind": "ability_resolved",
-            "source": {
-              "entity": 121,
-              "incarnation": 3
-            },
-            "stack": 122
-          },
-          "labels": {
-            "object_keys": {
-              "121:3": "tla.water_tribe_rallier"
-            },
-            "objects": {
-              "121:3": "Water Tribe Rallier"
-            },
-            "stack_keys": {
-              "122": "tla.water_tribe_rallier"
-            },
-            "stacks": {
-              "122": "Water Tribe Rallier"
-            }
-          },
-          "seq": 92,
-          "sound": null,
-          "suggested_ms": 450,
-          "to_revision": 53
         }
       ],
       "presentation_events_by_viewer": {
@@ -12371,38 +12339,6 @@
             "sound": null,
             "suggested_ms": 550,
             "to_revision": 53
-          },
-          {
-            "caused_by": null,
-            "from_revision": 52,
-            "group": 92,
-            "importance": "normal",
-            "kind": {
-              "kind": "ability_resolved",
-              "source": {
-                "entity": 121,
-                "incarnation": 3
-              },
-              "stack": 122
-            },
-            "labels": {
-              "object_keys": {
-                "121:3": "tla.water_tribe_rallier"
-              },
-              "objects": {
-                "121:3": "Water Tribe Rallier"
-              },
-              "stack_keys": {
-                "122": "tla.water_tribe_rallier"
-              },
-              "stacks": {
-                "122": "Water Tribe Rallier"
-              }
-            },
-            "seq": 92,
-            "sound": null,
-            "suggested_ms": 450,
-            "to_revision": 53
           }
         ],
         "1": [
@@ -12437,38 +12373,6 @@
             "seq": 91,
             "sound": null,
             "suggested_ms": 550,
-            "to_revision": 53
-          },
-          {
-            "caused_by": "authority.policy.authored-authority-match.23",
-            "from_revision": 52,
-            "group": 92,
-            "importance": "normal",
-            "kind": {
-              "kind": "ability_resolved",
-              "source": {
-                "entity": 121,
-                "incarnation": 3
-              },
-              "stack": 122
-            },
-            "labels": {
-              "object_keys": {
-                "121:3": "tla.water_tribe_rallier"
-              },
-              "objects": {
-                "121:3": "Water Tribe Rallier"
-              },
-              "stack_keys": {
-                "122": "tla.water_tribe_rallier"
-              },
-              "stacks": {
-                "122": "Water Tribe Rallier"
-              }
-            },
-            "seq": 92,
-            "sound": null,
-            "suggested_ms": 450,
             "to_revision": 53
           }
         ]
@@ -12545,10 +12449,109 @@
         "verb": "choose"
       },
       "ordinal": 53,
-      "presentation_events": [],
+      "presentation_events": [
+        {
+          "caused_by": null,
+          "from_revision": 53,
+          "group": 92,
+          "importance": "normal",
+          "kind": {
+            "kind": "ability_resolved",
+            "source": {
+              "entity": 121,
+              "incarnation": 3
+            },
+            "stack": 122
+          },
+          "labels": {
+            "object_keys": {
+              "121:3": "tla.water_tribe_rallier"
+            },
+            "objects": {
+              "121:3": "Water Tribe Rallier"
+            },
+            "stack_keys": {
+              "122": "tla.water_tribe_rallier"
+            },
+            "stacks": {
+              "122": "Water Tribe Rallier"
+            }
+          },
+          "seq": 92,
+          "sound": null,
+          "suggested_ms": 450,
+          "to_revision": 54
+        }
+      ],
       "presentation_events_by_viewer": {
-        "0": [],
-        "1": []
+        "0": [
+          {
+            "caused_by": null,
+            "from_revision": 53,
+            "group": 92,
+            "importance": "normal",
+            "kind": {
+              "kind": "ability_resolved",
+              "source": {
+                "entity": 121,
+                "incarnation": 3
+              },
+              "stack": 122
+            },
+            "labels": {
+              "object_keys": {
+                "121:3": "tla.water_tribe_rallier"
+              },
+              "objects": {
+                "121:3": "Water Tribe Rallier"
+              },
+              "stack_keys": {
+                "122": "tla.water_tribe_rallier"
+              },
+              "stacks": {
+                "122": "Water Tribe Rallier"
+              }
+            },
+            "seq": 92,
+            "sound": null,
+            "suggested_ms": 450,
+            "to_revision": 54
+          }
+        ],
+        "1": [
+          {
+            "caused_by": "authority.policy.authored-authority-match.24",
+            "from_revision": 53,
+            "group": 92,
+            "importance": "normal",
+            "kind": {
+              "kind": "ability_resolved",
+              "source": {
+                "entity": 121,
+                "incarnation": 3
+              },
+              "stack": 122
+            },
+            "labels": {
+              "object_keys": {
+                "121:3": "tla.water_tribe_rallier"
+              },
+              "objects": {
+                "121:3": "Water Tribe Rallier"
+              },
+              "stack_keys": {
+                "122": "tla.water_tribe_rallier"
+              },
+              "stacks": {
+                "122": "Water Tribe Rallier"
+              }
+            },
+            "seq": 92,
+            "sound": null,
+            "suggested_ms": 450,
+            "to_revision": 54
+          }
+        ]
       },
       "prompt_family": "LOOK_AND_SELECT",
       "prompt_id": 54,
@@ -14623,38 +14626,6 @@
           "sound": null,
           "suggested_ms": 450,
           "to_revision": 66
-        },
-        {
-          "caused_by": "authored-authority.hero.38",
-          "from_revision": 65,
-          "group": 110,
-          "importance": "normal",
-          "kind": {
-            "kind": "ability_resolved",
-            "source": {
-              "entity": 121,
-              "incarnation": 3
-            },
-            "stack": 129
-          },
-          "labels": {
-            "object_keys": {
-              "121:3": "tla.water_tribe_rallier"
-            },
-            "objects": {
-              "121:3": "Water Tribe Rallier"
-            },
-            "stack_keys": {
-              "129": "tla.water_tribe_rallier"
-            },
-            "stacks": {
-              "129": "Water Tribe Rallier"
-            }
-          },
-          "seq": 110,
-          "sound": null,
-          "suggested_ms": 450,
-          "to_revision": 66
         }
       ],
       "presentation_events_by_viewer": {
@@ -14778,38 +14749,6 @@
             "sound": null,
             "suggested_ms": 450,
             "to_revision": 66
-          },
-          {
-            "caused_by": "authored-authority.hero.38",
-            "from_revision": 65,
-            "group": 110,
-            "importance": "normal",
-            "kind": {
-              "kind": "ability_resolved",
-              "source": {
-                "entity": 121,
-                "incarnation": 3
-              },
-              "stack": 129
-            },
-            "labels": {
-              "object_keys": {
-                "121:3": "tla.water_tribe_rallier"
-              },
-              "objects": {
-                "121:3": "Water Tribe Rallier"
-              },
-              "stack_keys": {
-                "129": "tla.water_tribe_rallier"
-              },
-              "stacks": {
-                "129": "Water Tribe Rallier"
-              }
-            },
-            "seq": 110,
-            "sound": null,
-            "suggested_ms": 450,
-            "to_revision": 66
           }
         ],
         "1": [
@@ -14917,38 +14856,6 @@
               "player": 0
             },
             "seq": 109,
-            "sound": null,
-            "suggested_ms": 450,
-            "to_revision": 66
-          },
-          {
-            "caused_by": null,
-            "from_revision": 65,
-            "group": 110,
-            "importance": "normal",
-            "kind": {
-              "kind": "ability_resolved",
-              "source": {
-                "entity": 121,
-                "incarnation": 3
-              },
-              "stack": 129
-            },
-            "labels": {
-              "object_keys": {
-                "121:3": "tla.water_tribe_rallier"
-              },
-              "objects": {
-                "121:3": "Water Tribe Rallier"
-              },
-              "stack_keys": {
-                "129": "tla.water_tribe_rallier"
-              },
-              "stacks": {
-                "129": "Water Tribe Rallier"
-              }
-            },
-            "seq": 110,
             "sound": null,
             "suggested_ms": 450,
             "to_revision": 66
@@ -15064,6 +14971,38 @@
       "ordinal": 66,
       "presentation_events": [
         {
+          "caused_by": null,
+          "from_revision": 66,
+          "group": 110,
+          "importance": "normal",
+          "kind": {
+            "kind": "ability_resolved",
+            "source": {
+              "entity": 121,
+              "incarnation": 3
+            },
+            "stack": 129
+          },
+          "labels": {
+            "object_keys": {
+              "121:3": "tla.water_tribe_rallier"
+            },
+            "objects": {
+              "121:3": "Water Tribe Rallier"
+            },
+            "stack_keys": {
+              "129": "tla.water_tribe_rallier"
+            },
+            "stacks": {
+              "129": "Water Tribe Rallier"
+            }
+          },
+          "seq": 110,
+          "sound": null,
+          "suggested_ms": 450,
+          "to_revision": 67
+        },
+        {
           "cause": 110,
           "caused_by": null,
           "from_revision": 66,
@@ -15100,6 +15039,38 @@
       "presentation_events_by_viewer": {
         "0": [
           {
+            "caused_by": null,
+            "from_revision": 66,
+            "group": 110,
+            "importance": "normal",
+            "kind": {
+              "kind": "ability_resolved",
+              "source": {
+                "entity": 121,
+                "incarnation": 3
+              },
+              "stack": 129
+            },
+            "labels": {
+              "object_keys": {
+                "121:3": "tla.water_tribe_rallier"
+              },
+              "objects": {
+                "121:3": "Water Tribe Rallier"
+              },
+              "stack_keys": {
+                "129": "tla.water_tribe_rallier"
+              },
+              "stacks": {
+                "129": "Water Tribe Rallier"
+              }
+            },
+            "seq": 110,
+            "sound": null,
+            "suggested_ms": 450,
+            "to_revision": 67
+          },
+          {
             "cause": 110,
             "caused_by": null,
             "from_revision": 66,
@@ -15134,6 +15105,38 @@
           }
         ],
         "1": [
+          {
+            "caused_by": "authority.policy.authored-authority-match.28",
+            "from_revision": 66,
+            "group": 110,
+            "importance": "normal",
+            "kind": {
+              "kind": "ability_resolved",
+              "source": {
+                "entity": 121,
+                "incarnation": 3
+              },
+              "stack": 129
+            },
+            "labels": {
+              "object_keys": {
+                "121:3": "tla.water_tribe_rallier"
+              },
+              "objects": {
+                "121:3": "Water Tribe Rallier"
+              },
+              "stack_keys": {
+                "129": "tla.water_tribe_rallier"
+              },
+              "stacks": {
+                "129": "Water Tribe Rallier"
+              }
+            },
+            "seq": 110,
+            "sound": null,
+            "suggested_ms": 450,
+            "to_revision": 67
+          },
           {
             "cause": 110,
             "caused_by": "authority.policy.authored-authority-match.28",
@@ -20490,38 +20493,6 @@
           "sound": null,
           "suggested_ms": 550,
           "to_revision": 90
-        },
-        {
-          "caused_by": null,
-          "from_revision": 89,
-          "group": 145,
-          "importance": "normal",
-          "kind": {
-            "kind": "ability_resolved",
-            "source": {
-              "entity": 121,
-              "incarnation": 3
-            },
-            "stack": 136
-          },
-          "labels": {
-            "object_keys": {
-              "121:3": "tla.water_tribe_rallier"
-            },
-            "objects": {
-              "121:3": "Water Tribe Rallier"
-            },
-            "stack_keys": {
-              "136": "tla.water_tribe_rallier"
-            },
-            "stacks": {
-              "136": "Water Tribe Rallier"
-            }
-          },
-          "seq": 145,
-          "sound": null,
-          "suggested_ms": 450,
-          "to_revision": 90
         }
       ],
       "presentation_events_by_viewer": {
@@ -20558,38 +20529,6 @@
             "sound": null,
             "suggested_ms": 550,
             "to_revision": 90
-          },
-          {
-            "caused_by": null,
-            "from_revision": 89,
-            "group": 145,
-            "importance": "normal",
-            "kind": {
-              "kind": "ability_resolved",
-              "source": {
-                "entity": 121,
-                "incarnation": 3
-              },
-              "stack": 136
-            },
-            "labels": {
-              "object_keys": {
-                "121:3": "tla.water_tribe_rallier"
-              },
-              "objects": {
-                "121:3": "Water Tribe Rallier"
-              },
-              "stack_keys": {
-                "136": "tla.water_tribe_rallier"
-              },
-              "stacks": {
-                "136": "Water Tribe Rallier"
-              }
-            },
-            "seq": 145,
-            "sound": null,
-            "suggested_ms": 450,
-            "to_revision": 90
           }
         ],
         "1": [
@@ -20624,38 +20563,6 @@
             "seq": 144,
             "sound": null,
             "suggested_ms": 550,
-            "to_revision": 90
-          },
-          {
-            "caused_by": "authority.policy.authored-authority-match.39",
-            "from_revision": 89,
-            "group": 145,
-            "importance": "normal",
-            "kind": {
-              "kind": "ability_resolved",
-              "source": {
-                "entity": 121,
-                "incarnation": 3
-              },
-              "stack": 136
-            },
-            "labels": {
-              "object_keys": {
-                "121:3": "tla.water_tribe_rallier"
-              },
-              "objects": {
-                "121:3": "Water Tribe Rallier"
-              },
-              "stack_keys": {
-                "136": "tla.water_tribe_rallier"
-              },
-              "stacks": {
-                "136": "Water Tribe Rallier"
-              }
-            },
-            "seq": 145,
-            "sound": null,
-            "suggested_ms": 450,
             "to_revision": 90
           }
         ]
@@ -20738,6 +20645,38 @@
         {
           "caused_by": null,
           "from_revision": 90,
+          "group": 145,
+          "importance": "normal",
+          "kind": {
+            "kind": "ability_resolved",
+            "source": {
+              "entity": 121,
+              "incarnation": 3
+            },
+            "stack": 136
+          },
+          "labels": {
+            "object_keys": {
+              "121:3": "tla.water_tribe_rallier"
+            },
+            "objects": {
+              "121:3": "Water Tribe Rallier"
+            },
+            "stack_keys": {
+              "136": "tla.water_tribe_rallier"
+            },
+            "stacks": {
+              "136": "Water Tribe Rallier"
+            }
+          },
+          "seq": 145,
+          "sound": null,
+          "suggested_ms": 450,
+          "to_revision": 91
+        },
+        {
+          "caused_by": null,
+          "from_revision": 90,
           "group": 146,
           "importance": "normal",
           "kind": {
@@ -20756,6 +20695,38 @@
           {
             "caused_by": null,
             "from_revision": 90,
+            "group": 145,
+            "importance": "normal",
+            "kind": {
+              "kind": "ability_resolved",
+              "source": {
+                "entity": 121,
+                "incarnation": 3
+              },
+              "stack": 136
+            },
+            "labels": {
+              "object_keys": {
+                "121:3": "tla.water_tribe_rallier"
+              },
+              "objects": {
+                "121:3": "Water Tribe Rallier"
+              },
+              "stack_keys": {
+                "136": "tla.water_tribe_rallier"
+              },
+              "stacks": {
+                "136": "Water Tribe Rallier"
+              }
+            },
+            "seq": 145,
+            "sound": null,
+            "suggested_ms": 450,
+            "to_revision": 91
+          },
+          {
+            "caused_by": null,
+            "from_revision": 90,
             "group": 146,
             "importance": "normal",
             "kind": {
@@ -20770,6 +20741,38 @@
           }
         ],
         "1": [
+          {
+            "caused_by": "authority.policy.authored-authority-match.40",
+            "from_revision": 90,
+            "group": 145,
+            "importance": "normal",
+            "kind": {
+              "kind": "ability_resolved",
+              "source": {
+                "entity": 121,
+                "incarnation": 3
+              },
+              "stack": 136
+            },
+            "labels": {
+              "object_keys": {
+                "121:3": "tla.water_tribe_rallier"
+              },
+              "objects": {
+                "121:3": "Water Tribe Rallier"
+              },
+              "stack_keys": {
+                "136": "tla.water_tribe_rallier"
+              },
+              "stacks": {
+                "136": "Water Tribe Rallier"
+              }
+            },
+            "seq": 145,
+            "sound": null,
+            "suggested_ms": 450,
+            "to_revision": 91
+          },
           {
             "caused_by": "authority.policy.authored-authority-match.40",
             "from_revision": 90,
@@ -30475,28 +30478,6 @@
           "sound": null,
           "suggested_ms": 0,
           "to_revision": 132
-        },
-        {
-          "caused_by": "authored-authority.hero.71",
-          "from_revision": 131,
-          "group": 217,
-          "importance": "emphasized",
-          "kind": {
-            "kind": "resolved",
-            "stack": 5
-          },
-          "labels": {
-            "stack_keys": {
-              "5": "stx.divide_by_zero"
-            },
-            "stacks": {
-              "5": "Divide by Zero"
-            }
-          },
-          "seq": 217,
-          "sound": "spell.resolve",
-          "suggested_ms": 450,
-          "to_revision": 132
         }
       ],
       "presentation_events_by_viewer": {
@@ -30514,28 +30495,6 @@
             "sound": null,
             "suggested_ms": 0,
             "to_revision": 132
-          },
-          {
-            "caused_by": "authored-authority.hero.71",
-            "from_revision": 131,
-            "group": 217,
-            "importance": "emphasized",
-            "kind": {
-              "kind": "resolved",
-              "stack": 5
-            },
-            "labels": {
-              "stack_keys": {
-                "5": "stx.divide_by_zero"
-              },
-              "stacks": {
-                "5": "Divide by Zero"
-              }
-            },
-            "seq": 217,
-            "sound": "spell.resolve",
-            "suggested_ms": 450,
-            "to_revision": 132
           }
         ],
         "1": [
@@ -30551,28 +30510,6 @@
             "seq": 216,
             "sound": null,
             "suggested_ms": 0,
-            "to_revision": 132
-          },
-          {
-            "caused_by": null,
-            "from_revision": 131,
-            "group": 217,
-            "importance": "emphasized",
-            "kind": {
-              "kind": "resolved",
-              "stack": 5
-            },
-            "labels": {
-              "stack_keys": {
-                "5": "stx.divide_by_zero"
-              },
-              "stacks": {
-                "5": "Divide by Zero"
-              }
-            },
-            "seq": 217,
-            "sound": "spell.resolve",
-            "suggested_ms": 450,
             "to_revision": 132
           }
         ]
@@ -30679,6 +30616,28 @@
       "ordinal": 132,
       "presentation_events": [
         {
+          "caused_by": "authored-authority.hero.72",
+          "from_revision": 132,
+          "group": 217,
+          "importance": "emphasized",
+          "kind": {
+            "kind": "resolved",
+            "stack": 5
+          },
+          "labels": {
+            "stack_keys": {
+              "5": "stx.divide_by_zero"
+            },
+            "stacks": {
+              "5": "Divide by Zero"
+            }
+          },
+          "seq": 217,
+          "sound": "spell.resolve",
+          "suggested_ms": 450,
+          "to_revision": 133
+        },
+        {
           "cause": 217,
           "caused_by": "authored-authority.hero.72",
           "from_revision": 132,
@@ -30738,6 +30697,28 @@
       "presentation_events_by_viewer": {
         "0": [
           {
+            "caused_by": "authored-authority.hero.72",
+            "from_revision": 132,
+            "group": 217,
+            "importance": "emphasized",
+            "kind": {
+              "kind": "resolved",
+              "stack": 5
+            },
+            "labels": {
+              "stack_keys": {
+                "5": "stx.divide_by_zero"
+              },
+              "stacks": {
+                "5": "Divide by Zero"
+              }
+            },
+            "seq": 217,
+            "sound": "spell.resolve",
+            "suggested_ms": 450,
+            "to_revision": 133
+          },
+          {
             "cause": 217,
             "caused_by": "authored-authority.hero.72",
             "from_revision": 132,
@@ -30795,6 +30776,28 @@
           }
         ],
         "1": [
+          {
+            "caused_by": null,
+            "from_revision": 132,
+            "group": 217,
+            "importance": "emphasized",
+            "kind": {
+              "kind": "resolved",
+              "stack": 5
+            },
+            "labels": {
+              "stack_keys": {
+                "5": "stx.divide_by_zero"
+              },
+              "stacks": {
+                "5": "Divide by Zero"
+              }
+            },
+            "seq": 217,
+            "sound": "spell.resolve",
+            "suggested_ms": 450,
+            "to_revision": 133
+          },
           {
             "cause": 217,
             "caused_by": null,

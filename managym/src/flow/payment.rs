@@ -1154,6 +1154,19 @@ pub struct PaymentProgress {
     pub exiles_countered: bool,
 }
 
+pub(super) fn miracle_cast_cost(program: &Program) -> Option<&ManaCost> {
+    let Program::Effects(effects) = program else {
+        return None;
+    };
+    let [Effect::MayCast(window)] = effects.as_slice() else {
+        return None;
+    };
+    match &window.cost {
+        PlayCost::Miracle(cost) => Some(cost),
+        _ => None,
+    }
+}
+
 impl PaymentProgress {
     pub fn new(
         player: PlayerId,
@@ -1196,20 +1209,10 @@ impl PaymentProgress {
     /// accepting it reveals a card just drawn so it may be cast for that cost.
     pub(crate) fn miracle_cost(&self) -> Option<&ManaCost> {
         self.if_paid.iter().find_map(|effect| {
-            let Effect::WhenYouDo {
-                program: Program::Effects(effects),
-                ..
-            } = effect
-            else {
+            let Effect::WhenYouDo { program, .. } = effect else {
                 return None;
             };
-            match effects.as_slice() {
-                [Effect::MayCast(window)] => match &window.cost {
-                    PlayCost::Miracle(cost) => Some(cost),
-                    _ => None,
-                },
-                _ => None,
-            }
+            miracle_cast_cost(program)
         })
     }
 

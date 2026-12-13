@@ -485,13 +485,17 @@ fn flashback_nodes(scene: &Scene) -> impl Iterator<Item = &Node> {
 
 /// CR 702.94a: the ask is about the miracle cost, and accepting is not a payment.
 #[test]
-fn scene_asks_a_miracle_reveal_as_a_miracle() {
+fn miracle_reveals_only_the_drawn_copy_until_it_leaves_hand() {
     let player = PlayerId(0);
     let mut names = vec!["Lorehold, the Historian"];
     names.extend(["Lightning Bolt"; 20]);
     let mut game = priority_fixture(&names);
     game.scenario_force_battlefield(player, "Lorehold, the Historian", true)
         .unwrap();
+    let second = hand_card(&mut game, player, "Lightning Bolt");
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("R"), None);
     let bolt = (game
         .state
         .zones
@@ -513,6 +517,45 @@ fn scene_asks_a_miracle_reveal_as_a_miracle() {
     assert!(!ask.contains(&AskTerm::MayPay.word()));
     let paid = TextTerm::PayCost.word();
     assert!(offers(&scene).all(|offer| !offer.literal.contains(&paid)));
+
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    let revealed = game
+        .state
+        .stack_objects
+        .last()
+        .unwrap()
+        .source_object()
+        .unwrap();
+    let viewer = PlayerId(1);
+    for (object, still_revealed) in [(second, true), (revealed, false)] {
+        let mut branch = game.clone();
+        step_offer(
+            &mut branch,
+            |a| matches!(a, Action::CastSpell { object: cast, .. } if *cast == object),
+        );
+        step_offer(&mut branch, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(_),
+                    ..
+                }
+            )
+        });
+        assert!(branch.state.players[0].known_hand.is_empty());
+        let scene = project_for_player(&branch, viewer, 64, false)
+            .unwrap()
+            .admit()
+            .unwrap();
+        let source_in_hand = scene.edges.iter().any(|edge| {
+            edge.kind == variant("Edge::Source") && matches!(&scene.nodes[edge.target].data, NodeData::Object(card) if card.zone == ZoneType::Hand as i32 + 1)
+        });
+        assert_eq!(source_in_hand, still_revealed);
+        assert_eq!(
+            branch.known_decklist(viewer).unwrap().known_main["Lightning Bolt"],
+            if still_revealed { 2 } else { 1 }
+        );
+    }
 }
 
 #[test]

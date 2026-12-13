@@ -168,6 +168,8 @@ pub struct PermanentData<D: Detail> {
     /// Counter kinds (`CounterKind` names in snake case) this permanent's
     /// controller put on this appearance this turn (CR 122.6, 400.7).
     pub counters_put_this_turn: Vec<String>,
+    /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
+    pub opponent_counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     pub attached_to: Option<i32>,
@@ -215,6 +217,12 @@ pub struct PermanentData<D: Detail> {
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
     pub dealt_damage_this_turn: bool,
+    /// It has dealt damage since entering, when tracked by the match.
+    pub has_dealt_damage: bool,
+    /// It dealt damage as a source this turn.
+    pub has_dealt_damage_this_turn: bool,
+    /// It became tapped this turn.
+    pub tapped_this_turn: bool,
     pub entered_this_turn: bool,
     pub attacked_this_turn: bool,
     /// It was cast with an optional additional cost paid (kicker; CR 400.7d

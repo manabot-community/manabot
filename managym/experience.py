@@ -672,6 +672,11 @@ class LegacyPermanentView(ProtocolModel):
         exclude_if=lambda value: not value,
         description="Counter kinds its controller put on it this turn (CR 122.6).",
     )
+    opponent_counters_put_this_turn: list[str] = Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        description="Counter kinds its controller's opponent put on it this turn (CR 122.6).",
+    )
     attached_to: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -736,6 +741,11 @@ class LegacyPermanentView(ProtocolModel):
     dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    has_dealt_damage: bool = Field(default=False, exclude_if=lambda value: not value)
+    has_dealt_damage_this_turn: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
+    tapped_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -906,8 +916,7 @@ class StackEntryView(ProtocolModel):
     source_permanent: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    # An ability's source while that exact appearance is in a public zone,
-    # a spell on the stack included: the `id` the board draws for it.
+    # Board ID of the exact public source, including a revealed miracle in hand.
     source_object: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -1145,6 +1154,19 @@ class DrewPresentation(ProtocolModel):
     object: ObjectRenderId | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
+class CoinFlippedPresentation(ProtocolModel):
+    kind: Literal["coin_flipped"]
+    player: UInt8
+    results: list[bool]
+
+
+class TurnsSkippedPresentation(ProtocolModel):
+    kind: Literal["turns_skipped"]
+    player: UInt8
+    count: UInt32
+    scheduled: bool
+
+
 class MillSkippedPresentation(ProtocolModel):
     kind: Literal["mill_skipped"]
     player: UInt8
@@ -1278,6 +1300,8 @@ PresentationKind: TypeAlias = Annotated[
     | TurnStartedPresentation
     | LandPlayedPresentation
     | DrewPresentation
+    | CoinFlippedPresentation
+    | TurnsSkippedPresentation
     | MillSkippedPresentation
     | MilledPresentation
     | DiscardedPresentation
@@ -1323,6 +1347,8 @@ class PresentationLabels(ProtocolModel):
     stacks: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     object_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     stack_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    object_face_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    stack_face_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
 
 class PresentationEvent(ProtocolModel):
