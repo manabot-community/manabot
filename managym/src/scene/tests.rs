@@ -14,7 +14,7 @@ use crate::{
         proposed_event::{DiscardCause, EventBinding, EventCause},
     },
     state::{
-        ability::{Aggregate, DayNight, Effect, ObjectProperty, ObjectSelector},
+        ability::{Aggregate, DayNight, Effect, ObjectProperty, ObjectSelector, TargetSpec},
         card::{CardDefId, CardTypes, Keyword, Keywords, Restriction},
         effect::EffectDuration,
         game_object::{ObjectId, PermanentId},
@@ -5515,18 +5515,25 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
         .description
         .as_deref()
         .unwrap()
-        .starts_with("Scavenge Gray Ogre"));
+        .contains("Scavenge Gray Ogre ({2}{R}, Exile: Put 2 +1/+1 counters"));
     assert_eq!(action.focus.as_slice(), &[game.state[ogre].id.0 as i32]);
 
-    let expected = program(&public_activation(&ActivatedAbilityDefinition::scavenge(
-        ManaCost::parse("{2}{R}"),
-    )))
-    .unwrap();
+    let mut activation = ActivatedAbilityDefinition::scavenge(ManaCost::parse("{2}{R}"));
+    activation.effects = vec![Effect::PutCounters {
+        on: ObjectSelector::target(TargetSpec::creature()),
+        kind: CounterKind::PlusOnePlusOne,
+        amount: 2.into(),
+    }];
+    let expected = program(&public_activation(&activation)).unwrap();
     for card_frames in [false, true] {
         let scene = admitted_scene(&game, card_frames);
         let offer = offers(&scene)
             .find(|edge| edge.offered == Some(slot))
             .unwrap();
+        assert_eq!(
+            scene.nodes[offer.target].definition,
+            Some(game.state[ogre].definition_id.0),
+        );
         assert!(offer.literal.ends_with(&expected));
     }
 }

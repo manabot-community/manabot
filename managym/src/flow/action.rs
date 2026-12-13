@@ -70,12 +70,12 @@ impl Game {
             } => {
                 let card = self.state.card_of(*object)?;
                 let ability = self.card_ability_in_zone(*player, card, *ability_index)?;
-                ability.restrictions.scavenge.then(|| {
+                ability.scavenge.then(|| {
                     format!(
                         "Scavenge {} ({}, Exile: Put {} +1/+1 counters on target creature)",
                         self.observed_object_name(*object),
                         cost_description(&self.card_activation_cost(*player, card, &ability)),
-                        self.object_pt(*object).0.max(0),
+                        self.scavenge_amount(*object),
                     )
                 })
             }

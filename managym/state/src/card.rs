@@ -2441,22 +2441,29 @@ impl ActivatedAbilityDefinition {
 
     /// Scavenge (CR 702.97a). Exile this card to put counters on a creature.
     pub fn scavenge(mana_cost: ManaCost) -> Self {
-        use crate::ability::{Aggregate, ObjectProperty, TargetSpec};
+        use crate::ability::{Aggregate, ObjectProperty};
         Self {
             zone: ActivationZone::Graveyard,
             mana_cost,
             costs: vec![PaymentCost::source(How::Exiled)],
-            restrictions: ActivationRestrictions {
-                scavenge: true,
-                ..ActivationRestrictions::sorcery()
-            },
-            effects: vec![Effect::PutCounters {
-                on: ObjectSelector::target(TargetSpec::creature()),
-                kind: crate::permanent::CounterKind::PlusOnePlusOne,
-                amount: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
-            }],
+            scavenge: true,
+            restrictions: ActivationRestrictions::sorcery(),
+            effects: Self::scavenge_effects(
+                ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+            ),
             ..Default::default()
         }
+    }
+
+    /// The Scavenge instruction (CR 702.97a), with the source's power
+    /// expressed symbolically before activation and fixed at payment.
+    #[doc(hidden)]
+    pub fn scavenge_effects(power: EffectValue) -> Vec<Effect> {
+        vec![Effect::PutCounters {
+            on: ObjectSelector::target(TargetSpec::creature()),
+            kind: CounterKind::PlusOnePlusOne,
+            amount: power,
+        }]
     }
 
     /// Cycling (CR 702.29a). Discard this card to draw a card.
@@ -3197,14 +3204,17 @@ pub struct ActivatedAbilityDefinition {
     /// order `Game::cost_components` pays them in.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<PaymentCost>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub cost_modifications: Vec<CostModification>,
+    #[serde(skip_serializing_if = "<[CostModification]>::is_empty")]
+    pub cost_modifications: Box<[CostModification]>,
     /// Omitted for battlefield abilities so existing definition digests hold.
     #[serde(skip_serializing_if = "is_battlefield")]
     pub zone: ActivationZone,
     /// This activation is cycling or a typecycling variant (CR 702.29).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cycling: bool,
+    /// This activation is Scavenge (CR 702.97a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub scavenge: bool,
     /// This activation is a ninjutsu ability (CR 702.49a): it returns an
     /// unblocked attacker you control and puts its source onto the battlefield
     /// attacking the same defender.
@@ -3340,9 +3350,6 @@ pub struct ActivationRestrictions {
     /// object may activate it only once.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub power_up: bool,
-    /// Scavenge fixes the card's graveyard power as the exile cost is paid (CR 702.97a).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub scavenge: bool,
 }
 
 impl ActivationRestrictions {

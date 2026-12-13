@@ -2285,7 +2285,8 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
             cost_modifications: vec![CostModification::reduce(
                 CostSubject::activated(CardPredicate::default()),
                 1,
-            )],
+            )]
+            .into_boxed_slice(),
             ..Default::default()
         }],
         ..Default::default()

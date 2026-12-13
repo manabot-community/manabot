@@ -4713,6 +4713,12 @@ impl Game {
         Some(ability)
     }
 
+    /// The counter amount Scavenge will use if this graveyard appearance
+    /// pays now (CR 702.97a, 107.1b).
+    pub(crate) fn scavenge_amount(&self, object: ObjectId) -> i32 {
+        self.object_pt(object).0.max(0)
+    }
+
     pub(crate) fn card_activation_cost(
         &self,
         player: PlayerId,
@@ -4925,13 +4931,10 @@ impl Game {
         }
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
-        if ability.restrictions.scavenge {
-            // CR 702.97a: use power as it last existed in the graveyard.
-            // Read before the exile payment changes the zone and any CDA inputs.
-            let [Effect::PutCounters { amount, .. }] = ability.effects.as_mut_slice() else {
-                return Err(AgentError("invalid scavenge effect".into()));
-            };
-            *amount = self.object_pt(object).0.max(0).into();
+        if ability.scavenge {
+            // Read before exile changes the graveyard and any CDA inputs.
+            ability.effects =
+                ActivatedAbilityDefinition::scavenge_effects(self.scavenge_amount(object).into());
         }
         Ok(ActivatedAbilityOnStack {
             answers: TargetAnswers::default(),

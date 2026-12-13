@@ -2339,10 +2339,15 @@ impl<'game> Projection<'game> {
                         player,
                     } => {
                         let card = game.state.card_of(*object).ok_or_else(|| unsupported(a))?;
-                        let ability = game
+                        let mut ability = game
                             .card_ability_in_zone(*player, card, *ability_index)
                             .ok_or_else(|| unsupported(a))?;
                         let cost = game.card_activation_cost(*player, card, &ability);
+                        if ability.scavenge {
+                            ability.to_mut().effects = ActivatedAbilityDefinition::scavenge_effects(
+                                game.scavenge_amount(*object).into(),
+                            );
+                        }
                         Ok((
                             literal(
                                 Some(TextTerm::ActivateAbility.word()),

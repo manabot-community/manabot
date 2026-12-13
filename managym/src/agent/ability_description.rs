@@ -4661,6 +4661,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         cost_modifications,
         zone,
         cycling,
+        scavenge,
         ninjutsu,
         equip,
         mana_cost,
@@ -4680,7 +4681,6 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         once_each_turn,
         exhaust,
         power_up,
-        scavenge,
     } = restrictions;
 
     let prefix: String = [
@@ -5471,7 +5471,8 @@ mod tests {
             cost_modifications: vec![CostModification::reduce(
                 CostSubject::This,
                 EffectValue::Fixed(1),
-            )],
+            )]
+            .into_boxed_slice(),
             mana_cost: ManaCost::parse("{3}"),
             waterbend: true,
             x_min: 1,

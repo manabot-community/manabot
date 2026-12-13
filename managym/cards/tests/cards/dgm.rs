@@ -1071,7 +1071,10 @@ fn varolz_regenerates_by_sacrificing_another_creature() {
 
 #[test]
 fn varolz_scavenge_respects_activation_reductions_and_keeps_both_costs() {
-    use crate::support::{game::plant_in_graveyard, inspect::offer_labels};
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{counters, offer_labels},
+    };
     use managym::state::{
         card::{ActivatedAbilityDefinition, StaticAbility},
         cost_modification::{CostModification, CostSubject},
@@ -1140,6 +1143,12 @@ fn varolz_scavenge_respects_activation_reductions_and_keeps_both_costs() {
     );
     assert!(s.choose_target(managym::state::game_object::Target::Permanent(varolz)));
     assert_eq!(zone_of(&s, goyf), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     resolve_top(&mut s);
+    assert_eq!(
+        counters(&s, varolz),
+        1,
+        "the printed ability kept graveyard power"
+    );
     assert!(offered(&s).is_empty());
 }
