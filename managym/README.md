@@ -2639,9 +2639,16 @@ players as targets. The chosen player draws three cards when the spell resolves.
 
 Each offered block or decline can still complete a legal declaration satisfying
 the greatest possible number of requirements (CR 509.1b–c). Blocking a creature
-with menace commits at least two blockers. During attacker selection both
-viewers can see the attackers
-chosen so far. Raid becomes true for the attacking player when a nonempty
+with menace commits at least two blockers.
+
+A creature that can't attack alone needs a legal partner (CR 508.1c–d).
+If Pet Sehlat must attack and Storm, Windrider
+stops Wind Drake, a lone Gray Ogre gets `must_attack=True`. With two identical
+Ogres, a grouped plan can name either one. Sequential offers rule out both
+copies on a decline, so the first Ogre must attack.
+
+During attacker selection both viewers can see the attackers chosen so far.
+Raid becomes true for the attacking player when a nonempty
 declaration finishes and lasts through the turn, even if those creatures leave.
 Linden triggers for each white attacker her controller declares. With two white attackers
 and an ability that doubles her triggers, each attacker accounts for two

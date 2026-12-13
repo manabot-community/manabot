@@ -163,3 +163,29 @@ fn the_starting_player_skips_the_first_draw_step_from_either_seat() {
         assert!(!game.skips(PlayerId(1 - starting.0), draw));
     }
 }
+
+#[test]
+fn sourceless_skips_consume_the_extra_turn_and_leave_the_next_turn_skip() {
+    let mut game = necrodominance_game();
+    let player = PlayerId(1);
+    for what in [Skipped::Turn, Skipped::ExtraTurn] {
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Player(player)],
+            Modification::replacement(ReplacementEffect::Skip {
+                who: Actor::You,
+                what,
+            }),
+            EffectDuration::Indefinite,
+        );
+    }
+    game.state
+        .turn
+        .extra_turns
+        .push(crate::flow::turn::ExtraTurn::plain(player));
+    pass_until(&mut game, |game| game.state.turn.turn_number > 1);
+    assert_eq!(game.active_player(), PlayerId(0));
+    assert!(game.state.turn.extra_turns.is_empty());
+    assert_eq!(game.turn_skip_records(player), 0);
+}

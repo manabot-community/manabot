@@ -396,6 +396,24 @@ pub enum PlayCost {
 }
 
 impl PlayCost {
+    /// Costs that CastOffer::cast_choices can apply during resolution.
+    #[cfg(feature = "authoring")]
+    pub(crate) fn supported_in_cast_window(&self) -> bool {
+        match self {
+            Self::Normal
+            | Self::OwnManaCost
+            | Self::WithoutPayingManaCost
+            | Self::Mana(_)
+            | Self::Miracle(_) => true,
+            Self::Sneak(_)
+            | Self::BeamMeUp(_)
+            | Self::GrantedBeamMeUp
+            | Self::WaterbendManaValue
+            | Self::Foretell
+            | Self::PayLifeManaValue => false,
+        }
+    }
+
     pub fn is_alternative(&self) -> bool {
         *self != Self::Normal
     }

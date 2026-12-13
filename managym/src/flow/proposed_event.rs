@@ -579,6 +579,10 @@ pub(crate) enum ProposedEvent {
         player: PlayerId,
         count: i32,
     },
+    /// CR 616.1, when two different skips compete for the next extra turn.
+    BeginExtraTurn {
+        player: PlayerId,
+    },
 }
 
 impl ProposedEvent {
@@ -761,6 +765,16 @@ impl serde::Serialize for ProposedEvent {
                     serializer.serialize_struct_variant("ProposedEvent", 9, "Connive", 2)?;
                 variant.serialize_field("conniver", &RecordedExact(&Some(*conniver)))?;
                 variant.serialize_field("controller", controller)?;
+                variant.end()
+            }
+            Self::BeginExtraTurn { player } => {
+                let mut variant = serializer.serialize_struct_variant(
+                    "ProposedEvent",
+                    11,
+                    "BeginExtraTurn",
+                    1,
+                )?;
+                variant.serialize_field("player", player)?;
                 variant.end()
             }
             Self::Mill { player, count } => {
@@ -1027,6 +1041,14 @@ impl ReplacementCandidate {
             ),
             // `functioning_replacements` hands out the wrapped replacement.
             ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
+            ReplacementEffect::Skip {
+                what: Skipped::Turn,
+                ..
+            } => "Skip your next turn".into(),
+            ReplacementEffect::Skip {
+                what: Skipped::ExtraTurn,
+                ..
+            } => "Skip that extra turn".into(),
             ReplacementEffect::Skip { .. } => "Skip it".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!(
@@ -1758,6 +1780,7 @@ fn matching_records<'a>(
 /// leaves the same event and the same replacements applicable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DuplicateFoldKey {
+    Skip(Skipped),
     PreventAll,
     Regenerate,
     Double,
@@ -1786,6 +1809,9 @@ fn duplicate_fold_key(
 ) -> Option<DuplicateFoldKey> {
     use DamageTransform::*;
     match (event, effect) {
+        (ProposedEvent::BeginExtraTurn { .. }, ReplacementEffect::Skip { what, .. }) => {
+            Some(DuplicateFoldKey::Skip(*what))
+        }
         // CR 701.19a: any one shield saves it and leaves the others unspent.
         (ProposedEvent::Destroy { .. }, ReplacementEffect::Regenerate) => {
             Some(DuplicateFoldKey::Regenerate)
@@ -1905,6 +1931,12 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
             matches!(
                 c.effect,
                 CandidateEffect::Declared(ReplacementEffect::ModifyLifeGain { .. })
+            )
+        }),
+        ProposedEvent::BeginExtraTurn { .. } => candidates.iter().all(|c| {
+            matches!(
+                c.effect,
+                CandidateEffect::Declared(ReplacementEffect::Skip { .. })
             )
         }),
         ProposedEvent::Mill { .. } => candidates.iter().all(|c| {
@@ -2789,6 +2821,12 @@ impl Game {
                     .cloned(),
             );
             if pending.suppressed {
+                if let ProposedEvent::BeginExtraTurn { player } = event {
+                    self.skip_extra_turn(*player);
+                    if let Some(timestamp) = pending.applied.last().and_then(|id| id.effect) {
+                        self.spend_turn_skip_record(*player, timestamp);
+                    }
+                }
                 results.push(EventResult::default());
                 continue;
             }
@@ -3847,6 +3885,7 @@ impl Game {
             ProposedEvent::LifeChange { player, .. }
             | ProposedEvent::PlayerCounterChange { player, .. }
             | ProposedEvent::Draw { player, .. }
+            | ProposedEvent::BeginExtraTurn { player }
             | ProposedEvent::Mill { player, .. } => *player,
             ProposedEvent::Connive { controller, .. } => *controller,
             ProposedEvent::Destroy { target, .. }
@@ -4002,6 +4041,12 @@ impl Game {
             ProposedEvent::Connive { controller, .. } => {
                 self.state.players.get(controller.0).is_some()
             }
+            ProposedEvent::BeginExtraTurn { player } => self
+                .state
+                .turn
+                .extra_turns
+                .last()
+                .is_some_and(|turn| turn.player == *player),
             // CR 701.17b, 614.7: a player cannot mill an empty library.
             ProposedEvent::Mill { player, count } => {
                 *count > 0
@@ -4351,6 +4396,25 @@ impl Game {
         })
     }
 
+    fn extra_turn_skip_replacements(&self, player: PlayerId) -> Vec<ReplacementCandidate> {
+        let mut skips: Vec<_> = self
+            .matching_replacements(None, |_, you, effect| {
+                effect.skips(you, player, Skipped::ExtraTurn)
+            })
+            .collect();
+        for you in [PlayerId(0), PlayerId(1)] {
+            skips.extend(matching_records(
+                self.player_effects(you),
+                |record| Some((record.source_object?, you)),
+                |_, you, effect| {
+                    effect.skips(you, player, Skipped::Turn)
+                        || effect.skips(you, player, Skipped::ExtraTurn)
+                },
+            ));
+        }
+        skips
+    }
+
     fn collect_replacements(
         &self,
         event: &ProposedEvent,
@@ -4377,6 +4441,7 @@ impl Game {
                 })
                 .collect()
             }
+            ProposedEvent::BeginExtraTurn { player } => self.extra_turn_skip_replacements(*player),
             ProposedEvent::Mill { player, count } if *count > 0 => self
                 .matching_replacements(None, |_, controller, effect| {
                     matches!(effect, ReplacementEffect::ModifyMill { who, .. }
@@ -5185,6 +5250,9 @@ impl Game {
             return;
         }
         match (&mut pending.event, effect) {
+            (ProposedEvent::BeginExtraTurn { .. }, ReplacementEffect::Skip { .. }) => {
+                pending.suppressed = true;
+            }
             (ProposedEvent::Destroy { .. }, ReplacementEffect::Regenerate) => {
                 pending.regeneration = identity.effect;
                 pending.suppressed = true;
@@ -5703,6 +5771,12 @@ impl Game {
                 return EventResult::from_transition(self.commit_draw(player, draw_step));
             }
             ProposedEvent::Connive { .. } => true,
+            // Only competing mandatory skips propose this event. If neither
+            // has a source to offer, skip the extra turn without spending a record.
+            ProposedEvent::BeginExtraTurn { player } => {
+                self.skip_extra_turn(player);
+                false
+            }
             ProposedEvent::Mill { .. } => unreachable!("mill expands into graveyard moves"),
         };
         result

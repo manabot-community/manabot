@@ -2382,14 +2382,18 @@ another player:
 ```
 
 ```jsonc
-// Dispossess: infers one opponent target from `player`; if that target is
-// absent on resolution, no card-naming prompt opens and nothing happens.
+// Dispossess: infers one opponent target from `player` and restricts the
+// prompt to artifact card names via `NameFilter`; if that target is absent on
+// resolution, no card-naming prompt opens and nothing happens.
 {
   "effect": "NameAndExileFromTargetPlayer",
   "player": {"Target": {"players": "Opponent"}},
-  "artifact_only": true
+  "filter": "ArtifactOnly"
 }
 ```
+
+`"filter"` on `NameAndExileFromTargetPlayer` uses `NameFilter` (`"Any"` omitted
+by default, `"ArtifactOnly"`, `"Nonland"`, or `"Land"`).
 
 Single-player verbs (`RevealHandDiscardChosen`, `ExileLinked`,
 `NameAndExileFromTargetPlayer`, `SearchAndExileNamed`, `GainControl`, and
@@ -2953,10 +2957,11 @@ can draw the game before the current spell finishes resolving (CR 104.4b).
 ### Skip replacements
 
 `ReplacementEffect::Skip { who, what }` skips a step (`{"Step": <TurnStep>}`),
-every combat phase (`"CombatPhases"`), or an extra turn (`"ExtraTurn"`) for a
-matching player (CR 614.1b, 614.10, 500.11). Printed skip abilities live in
-`replacement_effects`; spell and ability skip effects wrap the same
-`ReplacementEffect::Skip` in `Modification::Replacement` on the affected player:
+every combat phase (`"CombatPhases"`), an extra turn (`"ExtraTurn"`), or a whole
+turn (`"Turn"`) for a matching player (CR 614.1b, 614.10, 500.11). Printed skip
+abilities live in `replacement_effects`; spell and ability skip effects wrap the
+same `ReplacementEffect::Skip` in `Modification::Replacement` on the affected
+player:
 
 ```jsonc
 // Necrodominance: "Skip your draw step."
@@ -2991,8 +2996,12 @@ precombat main phase (`step_after_passes` reports `PRECOMBAT_MAIN_STEP`).
   well.
 - `{"Step": "Combat"}` skips only the beginning-of-combat step; use
   `"CombatPhases"` to skip entire combat phases.
+- If two skips compete for an extra turn, the affected player chooses one
+  through `Decision::OrderReplacement` (CR 616.1, 614.6). Choosing `"Turn"`
+  spends one record from Ral Zarek, Guest Lecturer. Choosing `"ExtraTurn"`
+  from Trouble in Pairs leaves that record for the next turn.
 
-[Necrodominance](../managym/cards/data/mh3.json) · [Trouble in Pairs](../managym/cards/data/mkc.json) · [Empty City Ruse](../managym/cards/data/ptk.json)
+[Necrodominance](../managym/cards/data/mh3.json) · [Trouble in Pairs](../managym/cards/data/mkc.json) · [Empty City Ruse](../managym/cards/data/ptk.json) · [Ral Zarek, Guest Lecturer](../managym/cards/data/sos.json)
 
 ### Duplicate replacement folding
 
@@ -3022,6 +3031,7 @@ cards from a mill 2.
 | `ProposedEvent::CreateTokens` | Equal `MultiplyTokens` candidates. | Every eligible candidate must be `MultiplyTokens`, `AddTokens`, or a mandatory `ReplaceTokenCreation` naming a registered token; keyed on `multiplier.max(0)`. `AddTokens` and `ReplaceTokenCreation` never fold. |
 | `ProposedEvent::CounterChange`, battlefield `ProposedEvent::ZoneMove` | Equal `ModifyCounters` candidates (on entry, after non-counter entry replacements finish per CR 616.1g). | Every eligible candidate must be `ModifyCounters`; keyed on `(multiplier, additional)` when one counter kind is affected. On `CounterChange` from a cost or turn action, round 1 still folds equal `effects_only: false` copies: applying one marks the event replaced so round 2 collects any newly applicable `effects_only: true` replacement (such as Doubling Season) alongside the remaining copy. On a `ZoneMove` placing more than one positive counter kind, `kind: Option<CounterKind>` joins the key so a wildcard modifier (`kind: None`) stays separate from a single-kind modifier (`kind: Some(k)`). |
 | `ProposedEvent::Mill` | Equal `ModifyMill` candidates. | Every eligible candidate must be `ModifyMill`; keyed on `(multiplier, additional)`. |
+| `ProposedEvent::BeginExtraTurn` | Equal `Skip` kinds (`Skipped::Turn` or `Skipped::ExtraTurn`). | Every eligible candidate must be `Skip`; keyed on `Skipped`, so multiple turn-skip records or multiple extra-turn skips present one choice per kind. |
 
 Distinct parameters (such as `+1` with `+2`, or `*2` with `*3`) and all other
 replacement variants stay unfolded. Differential conformance inspects every raw
@@ -3248,6 +3258,8 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   a later cast from exile.
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
+  Catalog validation limits `CastWindow.cost` to the costs available during
+  resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`, `Miracle`).
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. Scene and
   execution text read each card's live zone. For linked exile (CR 607),
   `CastFrom::ExiledWithSource { owner }` filters by owner relative to the

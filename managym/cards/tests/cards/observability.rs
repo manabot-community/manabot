@@ -1643,7 +1643,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::NameAndExileFromTargetPlayer {
             player: PlayerSelector::target(TargetSpec::opponent()),
             count: Some(4),
-            artifact_only: false,
+            filter: Default::default(),
         },
         Effect::SearchAndExileNamed {
             player: PlayerSelector::TargetController,

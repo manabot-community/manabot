@@ -2360,6 +2360,50 @@ fn two_leaders_keep_a_departed_conniver_in_the_scene() {
 }
 
 #[test]
+fn extra_turn_skip_order_projects_in_scene_and_text() {
+    use crate::{
+        flow::turn::ExtraTurn,
+        state::{
+            ability::Actor,
+            card::{ReplacementEffect, Skipped},
+            effect::{Affected, Modification},
+        },
+    };
+    let mut game = priority_fixture(&["Trouble in Pairs", "Ral Zarek, Guest Lecturer"]);
+    game.scenario_force_battlefield(PlayerId(0), "Trouble in Pairs", true)
+        .unwrap();
+    let ral = game
+        .scenario_force_battlefield(PlayerId(0), "Ral Zarek, Guest Lecturer", true)
+        .unwrap();
+    let opponent = PlayerId(1);
+    game.apply_continuous(
+        game.permanent_object(ral),
+        PlayerId(0),
+        [Affected::Player(opponent)],
+        Modification::replacement(ReplacementEffect::Skip {
+            who: Actor::You,
+            what: Skipped::Turn,
+        }),
+        EffectDuration::Indefinite,
+    );
+    game.state.turn.extra_turns.push(ExtraTurn::plain(opponent));
+    game.process_game_events();
+    while game.state.suspended_decision.is_none() && game.state.turn.turn_number == 1 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(ask_text(&scene).contains(&EventWord::BeginExtraTurn.word()));
+    assert_eq!(offers(&scene).count(), 2);
+    let mut frames = game.continuation_frames(opponent);
+    game.project_effect_execution(opponent, &mut frames, true)
+        .unwrap();
+    assert!(frames
+        .iter()
+        .flat_map(|frame| &frame.effect_execution_summary)
+        .any(|line| line == "Pending: player 1 begins an extra turn."));
+}
+
+#[test]
 fn mill_replacement_order_projects_in_scene() {
     use crate::{
         flow::decision::EffectFrame,
