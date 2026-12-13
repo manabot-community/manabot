@@ -55,6 +55,7 @@ impl Ability {
             condition: TriggerCondition::Draws {
                 who: Actor::You,
                 nth: Some(2),
+                player_condition: None,
             },
             intervening_if: None,
             program: effects.into(),
@@ -75,6 +76,7 @@ impl Ability {
             condition: TriggerCondition::GainsLife {
                 who: Actor::You,
                 nth: None,
+                player_condition: None,
             },
             intervening_if: None,
             program: vec![effect].into(),
@@ -549,9 +551,7 @@ pub enum TriggerCondition {
     /// use the first matching alternative's bindings and trigger once.
     AnyOf(Vec<TriggerCondition>),
     /// The entering source must have been cast, rather than created or returned.
-    WasCast {
-        condition: Box<TriggerCondition>,
-    },
+    WasCast { condition: Box<TriggerCondition> },
     /// "[Subject] enters, if it entered or was cast from [zone]": it moved
     /// to the battlefield from that zone, or the spell it was (CR 400.7d)
     /// was cast from there.
@@ -562,14 +562,10 @@ pub enum TriggerCondition {
     /// "Whenever you create [a token]": the entering object came into being
     /// as a token (CR 111.1), rather than a card or a resolving spell copy
     /// that becomes a token as it enters (CR 111.12, 608.3f).
-    WasCreated {
-        condition: Box<TriggerCondition>,
-    },
+    WasCreated { condition: Box<TriggerCondition> },
     /// "Whenever [subject] is sacrificed" (CR 701.21): once per sacrificed
     /// permanent, matched as it last existed on the battlefield.
-    Sacrificed {
-        subject: TriggerSubject,
-    },
+    Sacrificed { subject: TriggerSubject },
     /// "Whenever [subject] exploits a [sacrificed]" (CR 702.110b): its
     /// exploit ability's controller sacrificed a `sacrificed` creature as
     /// that ability resolved, with `subject` still on the battlefield.
@@ -587,14 +583,10 @@ pub enum TriggerCondition {
     },
     /// "Whenever [subject] trains" (CR 702.149c): a resolving training
     /// ability put one or more +1/+1 counters on it.
-    Trains {
-        subject: TriggerSubject,
-    },
+    Trains { subject: TriggerSubject },
     /// Trigger at most once per exact source incarnation (or grant clock) each
     /// turn, regardless of wrapper order or trigger doublers.
-    OnceEachTurn {
-        condition: Box<TriggerCondition>,
-    },
+    OnceEachTurn { condition: Box<TriggerCondition> },
     /// "When [condition]": a state trigger (CR 603.8) of a battlefield
     /// source, asked of its source rather than an event ("When there are
     /// four or more page counters on Mazemind Tome"). It triggers whenever
@@ -615,9 +607,7 @@ pub enum TriggerCondition {
     /// "Whenever a player casts a [predicate] spell that targets only this
     /// [permanent]": every target of the spell is this permanent. The spell
     /// is the context and its caster "that player".
-    SpellTargetsOnlyThis {
-        predicate: CardPredicate,
-    },
+    SpellTargetsOnlyThis { predicate: CardPredicate },
     /// "When [subject] enters the battlefield": once for each matching
     /// permanent (`Object`), or once for one or more matching permanents that
     /// enter simultaneously (`Batch`, CR 603.2c).
@@ -711,9 +701,7 @@ pub enum TriggerCondition {
     /// The inner cast trigger only for a prepared spell: one cast from a
     /// prepared copy ("whenever you cast a prepared spell"). Stack copies
     /// retain prepare-spell identity but do not fire cast triggers.
-    Prepared {
-        condition: Box<TriggerCondition>,
-    },
+    Prepared { condition: Box<TriggerCondition> },
     /// "Whenever [subject] becomes tapped."
     BecomesTapped {
         subject: TriggerSubject,
@@ -732,13 +720,9 @@ pub enum TriggerCondition {
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
     /// (CR 122.1d) is no untapping.
-    BecomesUntapped {
-        subject: TriggerSubject,
-    },
+    BecomesUntapped { subject: TriggerSubject },
     /// "Whenever [subject] is tapped for mana."
-    TappedForMana {
-        subject: TriggerSubject,
-    },
+    TappedForMana { subject: TriggerSubject },
     /// "Whenever [subject] becomes the target of a [spell] [or ability]
     /// [`by`] control[s]." Ward (CR 702.21) is the opponent's spell or
     /// ability form. `spell` restricts the targeting object to a spell
@@ -770,17 +754,12 @@ pub enum TriggerCondition {
     /// A Saga's chapter ability (CR 715.2b): triggers as lore counters put
     /// on this Saga bring their number from below `chapter` to at least it.
     /// Abilities printed "I, II" are one ability per chapter.
-    Chapter {
-        chapter: u8,
-    },
+    Chapter { chapter: u8 },
     /// "When this Class becomes level N" (CR 717.2a): the source's level
     /// reaches `level`.
     BecomesClassLevel(u8),
     /// Triggers once when a placement crosses this count on the source.
-    NthCounter {
-        kind: CounterKind,
-        nth: u8,
-    },
+    NthCounter { kind: CounterKind, nth: u8 },
     /// "When the last [kind] counter is removed from [subject]": a removal
     /// that leaves none of a kind that had some (CR 702.63a).
     LastCounterRemoved {
@@ -855,10 +834,18 @@ pub enum TriggerCondition {
     Draws {
         who: Actor,
         nth: Option<u32>,
+        /// Event-time restriction on the player who performed the action (CR 603.2).
+        /// "You" within this condition refers to that player.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        player_condition: Option<Box<Condition>>,
     },
     GainsLife {
         who: Actor,
         nth: Option<u32>,
+        /// Event-time restriction on the player who performed the action (CR 603.2).
+        /// "You" within this condition refers to that player.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        player_condition: Option<Box<Condition>>,
     },
     /// "Whenever [who] activates a loyalty ability" (CR 606); with
     /// `min_counters_removed`, only an activation whose cost removed at
@@ -889,9 +876,7 @@ pub enum TriggerCondition {
     /// leaves the total unchanged is no event. The life actually lost is the
     /// trigger's amount (`EffectValue::TriggeringAmount`, "that much") and
     /// the loser is "that player".
-    LosesLife {
-        who: Actor,
-    },
+    LosesLife { who: Actor },
     /// "At the beginning of [whose] [step]": `whose` is asked of the active
     /// player, who is "that player".
     ///
@@ -939,9 +924,7 @@ pub enum TriggerCondition {
     /// "Whenever one or more cards are put into exile from [from]": once for
     /// each simultaneous move, looking back to the sources before it (CR
     /// 603.10a). Tokens are not cards.
-    PutIntoExile {
-        from: ZoneSet,
-    },
+    PutIntoExile { from: ZoneSet },
     /// "Whenever [subject] deals combat damage to [to]" (CR 510.2), with
     /// prevented damage excluded. `to` is a player matching that actor, or
     /// `None` for any recipient ("deals combat damage"); then each creature
@@ -987,9 +970,7 @@ pub enum TriggerCondition {
     /// played or a spell cast (on its cast, CR 601.2i) from exile while it
     /// is linked to this exact object's ability. A later incarnation of the
     /// source has no link (CR 400.7).
-    PlaysExiledWithThis {
-        who: Actor,
-    },
+    PlaysExiledWithThis { who: Actor },
     /// "Whenever [who] play[s] a [predicate] land" (CR 305.1): the land play
     /// special action, not a land put onto the battlefield by an effect. The
     /// land is the triggering object as it entered; the player who played it
@@ -1007,9 +988,7 @@ pub enum TriggerCondition {
     /// The inner condition, for an ability that functions only while its
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
     /// the ability's source is that graveyard object.
-    InGraveyard {
-        condition: Box<TriggerCondition>,
-    },
+    InGraveyard { condition: Box<TriggerCondition> },
     /// The inner condition only while `holds` is true for the ability's
     /// controller as the event happens ("attacks while saddled", "during
     /// your turn"). A possession gate ("as long as ..., has [ability]") is a
@@ -1084,14 +1063,6 @@ pub enum Condition {
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
-    /// "if a [quality] entered the battlefield under your control this
-    /// turn": a land-only test uses its type as it entered. Other predicates
-    /// read current characteristics or last known information once it leaves.
-    PermanentEnteredThisTurn(CardPredicate),
-    /// "if you attacked with a [quality] this turn" (raid with any attacker
-    /// for the default predicate). Only declared attackers count (CR 508.4).
-    /// Reads the attacker's last known information once it leaves.
-    AttackedThisTurn(CardPredicate),
     /// "if a [quality] attacked this combat": only objects declared as
     /// attackers in the current combat phase count, even once removed from
     /// combat (CR 508.4). Reads last known information once they leave.
@@ -1653,7 +1624,40 @@ impl Condition {
     }
 
     pub fn attacked_this_turn() -> Self {
-        Self::AttackedThisTurn(CardPredicate::default())
+        Self::attacked_with_this_turn(CardPredicate::default())
+    }
+
+    pub fn attacked_with_this_turn(predicate: CardPredicate) -> Self {
+        Self::at_least(EffectValue::AttackedThisTurn(Box::new(predicate)), 1)
+    }
+
+    pub fn permanent_entered_this_turn(predicate: CardPredicate) -> Self {
+        Self::at_least(
+            EffectValue::PermanentsEnteredThisTurn {
+                predicate: Box::new(predicate),
+                another: false,
+            },
+            1,
+        )
+    }
+
+    pub fn at_least_one_value(&self) -> Option<&EffectValue> {
+        match self {
+            Self::Compare {
+                left,
+                op: CompareOp::Ge,
+                right,
+            } if matches!(**right, EffectValue::Fixed(1)) => Some(left),
+            _ => None,
+        }
+    }
+
+    pub fn is_default_attacked_this_turn(&self) -> bool {
+        matches!(self.at_least_one_value(), Some(EffectValue::AttackedThisTurn(p)) if p.is_default())
+    }
+
+    pub fn is_land_entered_this_turn(&self) -> bool {
+        matches!(self.at_least_one_value(), Some(EffectValue::PermanentsEnteredThisTurn { predicate, another: false }) if **predicate == CardPredicate::land())
     }
 
     pub fn target_matches(predicate: CardPredicate) -> Self {
@@ -1783,8 +1787,6 @@ impl Condition {
             | Self::UnspentManaAtLeast { .. }
             | Self::HasEnduringStory
             | Self::HasMaxSpeed
-            | Self::PermanentEnteredThisTurn(_)
-            | Self::AttackedThisTurn(_)
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
             | Self::PermanentLeftThisTurn { .. }
@@ -1874,8 +1876,6 @@ impl Condition {
             | Self::CastThisTurn {
                 spell: predicate, ..
             }
-            | Self::PermanentEnteredThisTurn(predicate)
-            | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisCombat(predicate)
             | Self::AttackingYou(predicate)
             | Self::DealtCombatDamageBy {
@@ -2091,6 +2091,9 @@ pub enum DamageRecipientFilter {
     Permanent(Box<TriggerSubject>),
     /// The player the source Aura enchants (CR 303.4, 702.5d).
     EnchantedPlayer,
+    /// "a player or planeswalker" (CR 120.2): a player `Actor` names, or a
+    /// planeswalker that player controls.
+    PlayerOrPlaneswalker(Actor),
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,
@@ -3802,6 +3805,10 @@ pub enum ObjectSelector {
         /// leaves out a card a replacement exiled instead (CR 614.6).
         #[serde(skip_serializing_if = "Option::is_none")]
         in_zone: Option<ZoneType>,
+        /// Only objects this player owns ("the cards you shuffled in this
+        /// way", CR 108.3), read where `you` is the resolving player.
+        #[serde(skip_serializing_if = "Actor::is_any")]
+        owned_by: Actor,
     },
     /// Cards the resolving player owns in a zone. Hidden selection retains
     /// the zone provenance across sampled worlds.
@@ -3944,6 +3951,7 @@ impl ObjectSelector {
             of: Box::new(self),
             predicate: Box::new(predicate),
             in_zone: None,
+            owned_by: Actor::AnyPlayer,
         }
     }
 
@@ -4928,8 +4936,8 @@ pub enum Effect {
         player: PlayerSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
-        #[serde(default, skip_serializing_if = "crate::is_zero")]
-        artifact_only: bool,
+        #[serde(default, skip_serializing_if = "crate::card::NameFilter::is_any")]
+        filter: crate::card::NameFilter,
     },
     /// The named search continuation after choosing a name.
     ExileNamed {
@@ -5390,7 +5398,8 @@ pub enum Effect {
     },
     /// Scry `count` (CR 701.22), with arbitrary top and bottom ordering.
     Scry {
-        count: usize,
+        #[serde(serialize_with = "serialize_fixed_as_count")]
+        count: EffectValue,
     },
     ManifestDread,
     /// The controller privately splits their library prefix, or reveals it
@@ -6875,12 +6884,17 @@ impl TargetRequirement {
 
     /// The most targets this requirement allows with X announced as `x`.
     pub fn max_for(&self, x: i32, kicked: bool) -> usize {
-        if let Some(max) = self.up_to_if_kicked.filter(|_| kicked) {
+        let max = if let Some(max) = self.up_to_if_kicked.filter(|_| kicked) {
             max
         } else if self.max_x {
-            usize::try_from(x).unwrap_or(0)
+            return usize::try_from(x).unwrap_or(0);
         } else {
             self.max
+        };
+        if max == Self::ANY_NUMBER {
+            usize::MAX
+        } else {
+            max
         }
     }
 
@@ -7194,6 +7208,7 @@ impl Effect {
             | Self::Earthbend { count: amount, .. }
             | Self::Amass { count: amount, .. }
             | Self::Endure { count: amount, .. }
+            | Self::Scry { count: amount }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
             | Self::Repeat { count: amount, .. } => f(amount),
@@ -7272,7 +7287,6 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::ChangeSpeed { .. }
             | Self::OnNthResolutionThisTurn { .. }
-            | Self::Scry { .. }
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
             | Self::Proliferate
@@ -9051,6 +9065,13 @@ fn serialize_fixed_as_count<S: serde::Serializer>(
 }
 
 impl Effect {
+    /// Scry a fixed number of cards (CR 701.22).
+    pub fn scry(count: i32) -> Self {
+        Effect::Scry {
+            count: EffectValue::Fixed(count),
+        }
+    }
+
     /// Surveil a fixed number of cards (CR 701.25).
     pub fn surveil(count: i32) -> Self {
         Effect::Surveil {
@@ -9786,7 +9807,7 @@ mod tests {
             Effect::NameAndExileFromTargetPlayer {
                 player: target.clone(),
                 count: None,
-                artifact_only: false,
+                filter: Default::default(),
             },
             Effect::ExileNamed {
                 name: "Gray Ogre".into(),

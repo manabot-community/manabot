@@ -4,6 +4,7 @@ use std::any::Any;
 
 use super::{Authoring, AuthoringError, Fields, Json, Object, Path};
 use crate::{
+    ability::CastWindow,
     card::{
         CardDefinition, EmblemDefinition, MeldResultDefinition, PrintedCharacteristics,
         StaticAbility, StaticContinuous, StaticScope, TokenDefinition,
@@ -154,6 +155,8 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
                 (effect.characteristic_defining
                     && (effect.scope != StaticScope::This || effect.condition.is_some()))
                 .then_some("a characteristic-defining ability applies to This, without a condition")
+            } else if let Some(window) = node.downcast_ref::<CastWindow>() {
+                (!window.cost.supported_in_cast_window()).then_some("unsupported CastWindow cost")
             } else if let Some(mana) = node.downcast_ref::<Mana>() {
                 mana.classes
                     .as_ref()

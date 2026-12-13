@@ -612,6 +612,20 @@ fn kinnan_puts_a_non_human_creature_from_the_top_five_onto_the_battlefield() {
     assert_eq!(library_top(&s, 0), top[5]);
 }
 
+#[test]
+fn kinnan_doubles_mana_from_a_sacrificed_nontoken_artifact() {
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy", "Omni-Cheese Pizza"]);
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let pizza = s.force_permanent_on_battlefield(0, "Omni-Cheese Pizza");
+    let card = card_of(&s, pizza);
+    s.set_player_mana_pool(0, "1");
+    s.allow_priority_floats();
+    activate(&mut s, pizza, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
+
 /// Kinnan also doubles a Treasure's mana, which is sacrificed as it is tapped
 /// (CR 106.12): the second mana matches the color the Treasure produced.
 #[test]
@@ -813,6 +827,39 @@ fn emergent_ultimatum_shuffles_the_opponents_pick_and_casts_the_rest_free() {
         s.step_action(cast.unwrap_or(0));
     }
     assert!(cast_count >= 2);
+}
+
+#[test]
+fn genesis_ultimatum_selects_a_modal_front_from_a_short_library() {
+    use crate::support::game::pin_top;
+
+    let mut s = five_color_setup(&[
+        "Genesis Ultimatum",
+        "Bruce Banner",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let top = pin_top(
+        &mut s,
+        &["Bruce Banner", "Forest", "Gray Ogre", "Hill Giant"],
+    );
+    let spell = cast(&mut s, "Genesis Ultimatum");
+    for id in library(&s, 0) {
+        if !top.contains(&id) {
+            move_card(&mut s, id, ZoneType::Exile);
+        }
+    }
+    resolve_top(&mut s);
+    for &id in &top[..3] {
+        select_card(&mut s, id);
+    }
+    settle(&mut s);
+    for name in ["Bruce Banner", "Forest", "Gray Ogre"] {
+        assert_eq!(s.battlefield_permanents_named(0, name).len(), 1);
+    }
+    assert_eq!(zone_of(&s, top[3]), Some(ZoneType::Hand));
+    assert!(library(&s, 0).is_empty());
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
 
 #[test]

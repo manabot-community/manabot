@@ -15,14 +15,19 @@ Read when the change touches engine rules, action offers, payments, observations
   anything else is a play change to explain, including twins that stop folding.
   `touch` a `git archive` base tree before building it: archive mtimes make Cargo
   reuse newer artifacts, and both wheels run the same engine.
-- To set up a controlled live board, place permanents with `Env.edit_game_state`.
-  From a fresh deal, reset `managym.Env(seed=…)` with a `GameSetup` and play legal
-  offers until the interaction appears. Use `submit_response` with two external
-  seats and `Env.step(index)` to advance a built-in heuristic opponent. Read full
-  offer text with `capture_text_decision(env).actions[i].description`.
+- Reset `managym.Env(seed=…)` with a `GameSetup` and play legal offers from the
+  opening hand. For two external seats, call
+  `capture_text_decision(env)`, select an entry from `decision.actions`, and
+  call `submit_response(env, decision, action.reference)`. The acting seat is
+  `env.current_agent_index()`. Play land and pass priority when waiting for an
+  interaction. Print the seed, selected action descriptions, and competing
+  offers at the decision under review. Use `env.decision()` and `env.preview`
+  to inspect and validate grouped plans.
 - To resume a live choice, save `env.snapshot().to_replay_json()` under ignored
   `.runs/` and reopen it with `GameSnapshot.from_replay_json(raw).restore()`.
-  Record `env.state_digest()` before and after the next choice on both envs.
+  Capture fresh offers on the restored env and compare the state digests
+  before and after submitting the same choice. Keep the original capture to
+  verify a second submission to the original env is rejected as stale.
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render
   `manabot.semantic.text_observation.capture_text_decision` at every decision:

@@ -1490,7 +1490,7 @@ fn public_facts_private_scry_order_is_invariant() {
     root.enable_public_facts();
     let pair = [false, true].map(|reverse| {
         let mut game = root.rollback_snapshot();
-        let mut frame = EffectFrame::new(player, vec![Effect::Scry { count: 2 }]);
+        let mut frame = EffectFrame::new(player, vec![Effect::scry(2)]);
         frame.completion = FrameCompletion::Continue;
         game.run_frame(frame);
         for _ in 0..2 {
@@ -1518,7 +1518,7 @@ fn public_facts_private_scry_order_is_invariant() {
     assert_eq!(pair[0], pair[1]);
 
     let mut branch = root.rollback_snapshot();
-    branch.run_frame(EffectFrame::new(player, vec![Effect::Scry { count: 2 }]));
+    branch.run_frame(EffectFrame::new(player, vec![Effect::scry(2)]));
     for to_bottom in [true, false] {
         branch.publish_action_space(branch.suspended_decision_action_space().unwrap());
         choose(

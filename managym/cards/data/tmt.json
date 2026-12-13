@@ -1928,7 +1928,14 @@
         "static": "Restriction",
         "scope": "This",
         "kind": "CantBeBlocked",
-        "unless": {"Not": {"if": "PermanentEnteredThisTurn", "card_type": "Artifact"}}
+        "unless": {
+          "Not": {
+            "if": "Compare",
+            "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Artifact"}},
+            "op": "Ge",
+            "right": 1
+          }
+        }
       }
     ],
     "text_box": "This creature can't be blocked if an artifact entered the battlefield under your control this turn.\n{U}, Sacrifice this creature: Counter target spell that targets an artifact or creature you control."
@@ -7396,6 +7403,16 @@
         "may": true,
         "distinct_names": true,
         "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Selected"},
+              "op": "Eq",
+              "right": 0
+            },
+            "then": ["ShuffleLibrary"]
+          },
           {
             "effect": "OpponentChoosesRevealed",
             "from": "Selected",

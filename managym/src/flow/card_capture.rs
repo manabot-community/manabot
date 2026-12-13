@@ -485,7 +485,7 @@ mod tests {
                     clauses: indices,
                     divisions: Vec::new(),
                 },
-                Default::default(),
+                &Default::default(),
             )
             .unwrap()
             .into_id();

@@ -440,3 +440,87 @@ fn sundering_growth_populates_a_token_copy_of_a_creature_and_it_enters_normally(
         token_counters
     );
 }
+
+#[test]
+fn rest_in_peace_exiles_both_graveyards_and_itself_before_the_destroy_spell() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::permanent_of,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Rest in Peace", "Disenchant", "Gray Ogre"]);
+    for seat in 0..2 {
+        move_from_library(&mut s, seat, "Gray Ogre", ZoneType::Graveyard);
+    }
+    s.set_player_mana_pool(0, "1W");
+    let spell = cast(&mut s, "Rest in Peace");
+    settle(&mut s);
+    for seat in 0..2 {
+        s.assert_zone_size(seat, ZoneType::Graveyard, 0);
+        s.assert_zone_size(seat, ZoneType::Exile, 1);
+    }
+    let rip = permanent_of(&s, spell).unwrap();
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(rip)));
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 2);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}
+
+#[test]
+fn rest_in_peace_replaces_token_death_and_card_death() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Rest in Peace", "Day of Judgment", "Solemn Simulacrum"]);
+    s.force_permanent_on_battlefield(0, "Solemn Simulacrum");
+    let token = s
+        .game_mut()
+        .create_token("token.goblin_1_1_r", PlayerId(1))
+        .unwrap();
+    let token_object = s.game().permanent_object(token).unwrap();
+    s.force_permanent_on_battlefield(0, "Rest in Peace");
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Day of Judgment");
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Exile, 2);
+    s.assert_zone_size(1, ZoneType::Graveyard, 0);
+    s.assert_zone_size(1, ZoneType::Exile, 0);
+    assert!(s.drain_events().iter().any(|event| matches!(
+        event,
+        managym::flow::event::GameEvent::CardMoved {
+            departed: Some(object), from: Some(ZoneType::Battlefield), to: ZoneType::Exile, ..
+        } if *object == token_object
+    )));
+}
+
+#[test]
+fn rest_in_peace_preserves_discard_triggers_and_card_characteristics() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Rest in Peace",
+        "Thrill of Possibility",
+        "Gray Ogre",
+        "Bone Miser",
+    ]);
+    s.force_permanent_on_battlefield(1, "Rest in Peace");
+    s.force_permanent_on_battlefield(0, "Bone Miser");
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Hand);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Thrill of Possibility");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Exile, 2);
+}

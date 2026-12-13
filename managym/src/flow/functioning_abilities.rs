@@ -647,6 +647,7 @@ mod tests {
             condition: TriggerCondition::Draws {
                 who: Actor::You,
                 nth: None,
+                player_condition: None,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
@@ -991,6 +992,7 @@ mod tests {
             condition: Box::new(TriggerCondition::Draws {
                 who: Actor::You,
                 nth: None,
+                player_condition: None,
             }),
         };
         let gy_bf = game

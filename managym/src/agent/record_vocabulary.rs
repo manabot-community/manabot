@@ -352,9 +352,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
                 DamageTransform, EntryCopyScope, EntryScope, EntryUnless, GraveyardMover, Keywords,
-                LoyaltyCost, ReplacementEffect, ReplacementZone, Restriction, SacrificeCost,
-                SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
-                TransformAction, ValueChoiceKind,
+                LoyaltyCost, PreventionCounterAmount, PreventionCounterRecipient,
+                ReplacementEffect, ReplacementZone, Restriction, SacrificeCost, SpellProfile,
+                StateBasedAction, StaticAbility, StaticScope, TapCost, TransformAction,
+                ValueChoiceKind,
             },
             cost_modification::{CostModification, CostSubject},
             effect::{CopyEffect, CopyException, EffectDuration, Modification},
@@ -491,7 +492,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
     register_rules::<CastAlternative>(out, &CastAlternative::TextSwap(TextSwap::Overload));
-    witnesses!(out, CastChoiceStep; Alternative(0), Additional, Casualty(0), Conspire(0));
+    witnesses!(out, CastChoiceStep; Alternative(0), Additional(0), Casualty(0), Conspire(0));
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, Swapped(TextSwap::Cleave));
     register_rules::<SpellProfile>(out, &SpellProfile::Swapped(TextSwap::Overload));
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
@@ -616,11 +617,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, DamageRecipientFilter;
         Player(Actor::You),
+        PlayerOrPlaneswalker(Actor::You),
         This,
         Any,
         Permanent(Box::new(TriggerSubject::This)),
         EnchantedPlayer,
     );
+    witnesses!(out, PreventionCounterRecipient; DamagedPermanent, PreventionSource);
+    witnesses!(out, PreventionCounterAmount; PreventedDamage, Fixed(1));
     witnesses!(out, DamageTransform;
         Double,
         Triple,
@@ -630,9 +634,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         RedirectToSource,
         PreventAndRemoveCounters { kind: counter, then: vec![] },
         HealPriorDamage,
-        PreventAndAddCounters { kind: counter },
+        PreventAndAddCounters {
+            kind: counter,
+            recipient: PreventionCounterRecipient::DamagedPermanent,
+            amount: PreventionCounterAmount::PreventedDamage,
+        },
         RedirectToAttached,
         PreventNext { then: vec![] },
+        PreventAndRetaliate,
     );
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
@@ -673,7 +682,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Damage { result: Some(1) },
         Deaths,
         Combat,
-        Shuffle { player },
+        Shuffle { players: vec![player] },
         Bending { player, kind: Bending::Earth },
         Created { attacking: true },
         Amass,
@@ -852,7 +861,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
-            SeesOpponentsHands, PayLifeForMana,
+            SeesOpponentsHands, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
             CantLoseAndOpponentsCantWin, DamageLifeFloor,
             LoseLandTypes, Hexproof, Control,
             HasAbilitiesOfSource, AllCreatureTypes,
@@ -940,6 +949,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
 
+    register_rules(out, &CastChoices::default());
     register_rules(
         out,
         &CastChoices {
@@ -950,13 +960,33 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             route: Some(PlayRoute::Hand),
             limited_route: true,
             from_prepared: true,
-            flash_surcharge: true,
-            kicked: true,
             alternative: Some(CastAlternative::Cost(1)),
             x: 1,
-            replicate: 1,
-            casualty: 1,
-            conspire: 1,
+            announced_costs: {
+                use crate::state::stack_object::{
+                    AnnouncedCost, AnnouncedCosts, AnnouncedPrintedCost::*,
+                };
+                let mut costs = AnnouncedCosts::NONE;
+                for (slot, kind) in [
+                    Kicker,
+                    Optional,
+                    Bargain,
+                    Gift(crate::state::card::GiftKind::Treasure),
+                    FlashSurcharge,
+                    Replicate,
+                    Entwine,
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    costs.record(AnnouncedCost::Printed {
+                        slot,
+                        kind,
+                        count: 2,
+                    });
+                }
+                costs
+            },
             additional_cost: Some(0),
             priced_modes: 1,
             hybrid: Some(hybrid),
@@ -994,6 +1024,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &PlayGrantExtension {
+            any_color: true,
             prepared: true,
             face_down: true,
             condition: Some(&condition_text("permanent", &Condition::YourTurn)),

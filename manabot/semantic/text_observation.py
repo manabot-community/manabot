@@ -645,6 +645,8 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
         "ExtraPowerUpActivation": "may activate each power-up ability one more time",
         "SeesOpponentsHands": "sees their opponents' hands",
+        "ControlledWhileSearchingLibrary": "is controlled by the source's controller while searching their library",
+        "SearchedCardsExiled": "exiles each card they find while searching their library",
         "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
         "SpendAnyManaToCast": "may spend mana as though it were any type to cast certain spells",
         "CastOnlyFromHand": "can cast spells only from their hand",
@@ -873,6 +875,7 @@ class _Renderer:
         )
         if simple_choice_tap:
             kind = "tap_for_mana"
+        description = action.description
         if kind == "declare_attacker":
             if action.declared is None or len(focus) not in (1, 2):
                 raise TextEncodingError("attack declaration missing")
@@ -911,6 +914,9 @@ class _Renderer:
                 "learn_take_lesson": "Take Lesson",
                 "learn_discard": "Discard for Learn",
             }[kind]
+            if self.capture.continuation.stage == "miracle" and description:
+                # The native verb describes the reveal, not a payment.
+                verb, description = description, None
             label = verb + (" " + ", ".join(focus) if focus else "")
         # Attack/block verbs already express participation. Keep other declared
         # values and every present selector; omit absent optional metadata.
@@ -926,8 +932,8 @@ class _Renderer:
             details.append(f"trigger context R{action.continuation_index + 1}")
         if details:
             label += "; " + "; ".join(details)
-        if action.description:
-            label += f". Native description: {action.description}"
+        if description:
+            label += f". Native description: {description}"
         return label
 
     def relation(self, index: int, relation: managym.ContinuationFrame) -> str:
@@ -1370,6 +1376,8 @@ class _Renderer:
             terms.append("as though it had flash")
         if permission.any_mana:
             terms.append("spending mana of any type")
+        if permission.any_color:
+            terms.append("spending mana as though it were mana of any color")
         if permission.waterbend:
             terms.append("generic may be paid by waterbending")
         if permission.prepared:
@@ -1512,6 +1520,9 @@ class _Renderer:
                 )
             else:
                 parts.append("has lost all abilities")
+        elif granted := permanent.granted_mana_abilities:
+            noun = "ability" if len(granted) == 1 else "abilities"
+            parts.append(f"granted mana {noun} {' | '.join(granted)}")
         if permanent.back_face_up is not None:
             face = "back" if permanent.back_face_up else "front"
             parts.append(f"double-faced with {face} face up")

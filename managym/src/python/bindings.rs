@@ -1817,6 +1817,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub any_mana: bool,
     #[pyo3(get)]
+    pub any_color: bool,
+    #[pyo3(get)]
     pub waterbend: bool,
     #[pyo3(get)]
     pub foretold: bool,
@@ -1864,6 +1866,7 @@ impl From<CastPermissionData> for PyCastPermission {
             source_permanent_id: value.source_permanent_id,
             flash: value.flash,
             any_mana: value.any_mana,
+            any_color: value.any_color,
             waterbend: value.waterbend,
             foretold: value.foretold,
             follows_source_controller: value.follows_source_controller,
@@ -2258,6 +2261,14 @@ impl PyPermanent {
     #[setter]
     fn set_remaining_activated_abilities(&mut self, value: Vec<String>) {
         self.data.remaining_activated_abilities = value;
+    }
+    #[getter]
+    fn granted_mana_abilities(&self) -> Vec<String> {
+        self.data.granted_mana_abilities.clone()
+    }
+    #[setter]
+    fn set_granted_mana_abilities(&mut self, value: Vec<String>) {
+        self.data.granted_mana_abilities = value;
     }
     #[getter]
     fn abilities_lost(&self) -> bool {

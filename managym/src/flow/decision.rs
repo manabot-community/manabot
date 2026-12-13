@@ -375,8 +375,11 @@ pub struct EffectFrame {
     /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub triggering_modes: u8,
-    /// Kicker choice of the resolving spell or the spell that became the trigger source.
-    pub kicked: bool,
+    #[serde(
+        flatten,
+        serialize_with = "crate::state::stack_object::AnnouncedCosts::serialize_choices"
+    )]
+    pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
     /// What was paid to cast the resolving spell, to cast the permanent whose
@@ -629,7 +632,7 @@ impl EffectFrame {
             resolutions_this_turn: 0,
             triggering_amount: 0,
             triggering_modes: 0,
-            kicked: false,
+            announced_costs: Default::default(),
             x: 0,
             spent: Default::default(),
             excess_damage: 0,
@@ -697,7 +700,7 @@ impl EffectFrame {
             resolutions_this_turn: self.resolutions_this_turn,
             triggering_amount: self.triggering_amount,
             triggering_modes: self.triggering_modes,
-            kicked: self.kicked,
+            announced_costs: self.announced_costs.clone(),
             x: self.x,
             spent: self.spent.clone(),
             targets: self.targets.clone(),
@@ -1579,6 +1582,19 @@ pub(crate) enum DecisionBranch {
 }
 
 impl Decision {
+    /// The player searching their own library (CR 701.23).
+    pub(crate) fn own_library_searcher(&self) -> Option<PlayerId> {
+        match self {
+            Self::SearchNamed { player, owner, .. } if player == owner => Some(*player),
+            Self::SelectObjects {
+                player,
+                from: Some(SelectionDomain::Zone(source)),
+                ..
+            } if source.owner == *player && source.zone == ZoneType::Library => Some(*player),
+            _ => None,
+        }
+    }
+
     /// Work moved out of the resolution queue while this decision is pending.
     /// Saved decisions in a mana caller chain list their own instructions.
     pub(crate) fn instructions(&self) -> impl Iterator<Item = (DecisionBranch, &[Effect])> {
@@ -1813,7 +1829,7 @@ impl Decision {
 }
 
 /// Front-face resolution casts use the published card-selection action.
-fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: CastChoices) -> Action {
+fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: &CastChoices) -> Action {
     if cast.profile.is_front() {
         Action::SelectCard { player, object }
     } else {
@@ -2206,8 +2222,8 @@ impl Game {
             .as_ref()
             .is_some_and(|suspended| {
                 suspended.decisions().any(|decision| {
-                    matches!(decision, Decision::SearchNamed { player, owner: searched, .. }
-                    if self.shares_information(viewer, *player) && *searched == owner)
+                    matches!(decision, Decision::SearchNamed { owner: searched, .. }
+                    if *searched == owner && self.can_inspect_selection(viewer, decision))
                 })
             })
     }
@@ -2398,6 +2414,7 @@ impl Game {
     }
 
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
+        let mut followup_watch = None;
         while !self.is_game_over() {
             self.refresh_control();
             self.refresh_visible_cards();
@@ -2419,8 +2436,16 @@ impl Game {
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
                         // results are already its own.
-                        if !followups.is_empty() {
-                            frame.batch = Some(self.event_batch(EventBinding::None, followups));
+                        if followups.is_empty() {
+                            followup_watch = None;
+                        } else if let Some(next) =
+                            self.followup_batch(followups, &mut followup_watch)
+                        {
+                            debug_assert!(frame.batch.is_none());
+                            frame.batch = Some(next);
+                        }
+                        if self.is_game_over() {
+                            return Ok(());
                         }
                         // CR 401.4: cards discarded onto one library together
                         // are ordered by their owner.
@@ -2676,7 +2701,7 @@ impl Game {
                             };
                             let (to, entry) = if self.state[object].types.is_permanent() {
                                 let spell = SpellEntry {
-                                    kicked: frame.kicked,
+                                    announced_costs: frame.announced_costs.clone(),
                                     x: frame.x.try_into().expect("spell X fits in cast units"),
                                     payment: self.state[object]
                                         .is_card()
@@ -2734,7 +2759,7 @@ impl Game {
                             };
                             let binding = if profile == SpellProfile::Omen {
                                 EventBinding::Shuffle {
-                                    player: self.state[object].owner,
+                                    players: vec![self.state[object].owner],
                                 }
                             } else {
                                 EventBinding::None
@@ -2930,7 +2955,11 @@ impl Game {
                 }
                 self.record_bending(player, kind);
             }
-            EventBinding::Shuffle { player } => self.shuffle_library(player),
+            EventBinding::Shuffle { players } => {
+                for player in players {
+                    self.shuffle_library(player);
+                }
+            }
             EventBinding::Created { .. } => frame.created = moved.collect(),
             // The Army creation may have been replaced by something else
             // (CR 701.47a): without an Army there is nothing to choose.
@@ -3544,7 +3573,7 @@ impl Game {
                     .collect();
                 let actions = candidates
                     .into_iter()
-                    .map(|(object, cast)| resolution_cast_action(*player, object, cast))
+                    .map(|(object, cast)| resolution_cast_action(*player, object, &cast))
                     .chain(lands.into_iter().map(|(object, profile)| Action::PlayLand {
                         player: *player,
                         object,
@@ -4086,6 +4115,7 @@ impl Game {
                 return Err(AgentError("not an available selection candidate".into()));
             }
         }
+        let searcher = suspended.decision.own_library_searcher();
         match (&mut suspended.decision, action) {
             (Decision::EnterAttacking { defenders, .. }, Action::ChooseTarget { target, .. })
                 if let Some(defender) = defenders
@@ -4389,10 +4419,14 @@ impl Game {
                 }
                 let moved = self
                     .latest_appearance(*object_id)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile));
-                if moved.is_none() {
+                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                    .map(|moved| moved.arrival.into_id());
+                let Some(moved) = moved else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("named-search card did not move".into()));
+                };
+                if let Some(player) = searcher.and_then(|p| self.searched_exile_grantee(p)) {
+                    self.grant_searched_exile_play(player, moved);
                 }
                 if let Some(remaining) = remaining {
                     *remaining -= 1;
@@ -5116,7 +5150,7 @@ impl Game {
                 let Some((object_id, cast)) = self
                     .resolution_cast_candidates(player, offer)
                     .into_iter()
-                    .find(|&(object, cast)| {
+                    .find(|&(object, ref cast)| {
                         resolution_cast_action(player, object, cast) == *action
                     })
                 else {
@@ -5778,7 +5812,7 @@ impl Game {
                     && cast.matches_spell(self, object, &offer.predicate, Asker::SourceNotKept);
                 if eligible
                     && self
-                        .castable_mana_value(player, object, cast, prohibitions)
+                        .castable_mana_value(player, object, &cast, prohibitions)
                         .is_some()
                 {
                     candidates.push((object, cast));
@@ -6008,11 +6042,31 @@ impl Game {
         groups
     }
 
+    /// The player allowed to play cards found by this search (CR 614.1a).
+    fn searched_exile_grantee(&self, searcher: PlayerId) -> Option<PlayerId> {
+        self.player_has(
+            searcher,
+            &crate::state::effect::Modification::SearchedCardsExiled,
+        )
+        .then(|| self.next_player(searcher))
+    }
+
+    fn grant_searched_exile_play(&mut self, player: PlayerId, exiled: ObjectId) {
+        let terms = PlayTerms {
+            play_lands: true,
+            spending: Some(crate::state::mana::ManaSpending::AnyColor),
+            ..PlayTerms::default()
+        };
+        let grant = self.bind_play_grant(exiled, player, PlayDuration::WhileInZone, terms);
+        self.state.cast_permissions_mut().grant(grant);
+    }
+
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
+        let searcher = suspended.decision.own_library_searcher();
         let Decision::SelectObjects {
             origin,
             pool,
-            selected,
+            mut selected,
             from,
             effects,
             if_declined,
@@ -6043,12 +6097,20 @@ impl Game {
             self.continue_resolution(frame, next);
             return;
         }
+        let mut frame = suspended.frame;
+        // A replacement can remove the found cards from the resolving
+        // instructions without making the search a failure to find.
         let effects = if selected.is_empty() {
             if_declined
         } else {
+            if let Some(player) = searcher.and_then(|p| self.searched_exile_grantee(p)) {
+                for card in selected.drain(..) {
+                    let exiled = self.move_object(card, ZoneType::Exile);
+                    self.grant_searched_exile_play(player, exiled);
+                }
+            }
             effects
         };
-        let mut frame = suspended.frame;
         let from = from.as_ref().and_then(SelectionDomain::whole_zone).cloned();
         frame.select_scope(selected, unselected, from, effects);
         frame.selected_library_top = library_top;

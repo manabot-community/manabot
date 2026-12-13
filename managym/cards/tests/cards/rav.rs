@@ -531,6 +531,7 @@ fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
             condition: TriggerCondition::Draws {
                 who: Actor::You,
                 nth: None,
+                player_condition: None,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(10)].into(),
@@ -899,4 +900,38 @@ fn privileged_position_grants_hexproof_to_other_permanents_only() {
     assert!(keywords(&s, ogre).has(Keyword::Hexproof));
     assert!(!keywords(&s, position).has(Keyword::Hexproof));
     assert!(!keywords(&s, theirs).has(Keyword::Hexproof));
+}
+
+#[test]
+fn hex_requires_six_distinct_creatures_and_destroys_legal_survivors() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::{can_cast, offered_targets},
+        play::settle,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Hex", "Gray Ogre"]);
+    let spell = move_to_hand(&mut s, "Hex");
+    let mut creatures: Vec<_> = (0..5)
+        .map(|index| s.force_permanent_on_battlefield(index % 2, "Gray Ogre"))
+        .collect();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, spell));
+    creatures.push(s.force_permanent_on_battlefield(1, "Gray Ogre"));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    for (i, id) in creatures.iter().enumerate() {
+        assert!(s.choose_target(Target::Permanent(*id)));
+        if i < 5 {
+            assert!(!offered_targets(&s).contains(&Target::Permanent(*id)));
+        }
+    }
+    pay_rest(&mut s);
+    let removed = card_of(&s, creatures[0]);
+    move_card(&mut s, removed, ZoneType::Hand);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 3);
 }

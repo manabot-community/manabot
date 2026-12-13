@@ -491,76 +491,120 @@ pub enum ActivationSource {
 /// What a caster announces while casting a spell (CR 601.2b) that changes
 /// its total cost or resolution. Serialized flat; `x` and `alternative` are omitted
 /// when unset so ordinary casts keep their shape.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CastChoices {
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub leave_stack: crate::state::permission::LeaveStack,
-    #[serde(rename = "adventure", skip_serializing_if = "SpellProfile::is_front")]
     pub profile: SpellProfile,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub route: Option<crate::flow::cast_permission::PlayRoute>,
     /// The announced permission spends a turn allowance when the play commits.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub limited_route: bool,
     /// Cast from a prepared copy: a prepared spell (Codie), regardless of
     /// which permission supplies its casting cost.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
-    /// The caster chose or needed the printed permission to cast with flash.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub flash_surcharge: bool,
-    /// The optional additional cost (kicker, or a waterbend additional cost)
-    /// is paid (CR 702.33).
-    pub kicked: bool,
+    pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// The alternative cost that replaces the mana cost, if any. One slot,
     /// so a second alternative is refused by construction (CR 118.9a); it
     /// composes with optional additional costs (CR 118.9d).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub alternative: Option<CastAlternative>,
     /// The announced value of X (CR 107.3, 601.2b).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: u8,
-    /// How many times the replicate cost is paid (CR 702.56a), announced at
-    /// the same boundary as X.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub replicate: u8,
-    /// Which casualty instances are paid (CR 702.153a), one bit each in the
-    /// order `Game::casualty_instances` lists them.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub casualty: u8,
-    /// How many instances of conspire are paid (CR 702.78a).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub conspire: usize,
     /// The creature a harmonize cast taps (CR 702.180b).
-    #[serde(skip_serializing_if = "HarmonizeTap::is_unchosen")]
     pub harmonize: HarmonizeTap,
     /// The selected additional-cost branch, if the spell offered a choice.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
     /// The chosen modes that add their own cost, one bit per printed bullet:
     /// one for tiered (CR 702.183), one or more for spree (CR 702.172a,
     /// 700.2h).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub priced_modes: u8,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub hybrid: Option<HybridAnnouncement>,
     /// Mana of this kind may pay for the spell, whatever its source (CR 609.4b):
     /// a resolving effect's offer ("mana of any type can be spent to cast it").
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub spending: Option<crate::state::mana::ManaSpending>,
     /// Cast as a resolving effect directs, paid or free: timing and zone
     /// permissions don't apply (CR 608.2g), so no flash surcharge is owed.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub resolving: bool,
     /// Where the spell was when it was announced (CR 601.2a), recorded as
     /// it moves to the stack. Zone permissions, alternative costs and
     /// exile links read this, never the spell's current zone. Not
     /// serialized: the stack entry's `cast_from` already shows the zone.
-    #[serde(skip)]
     pub origin: Option<CastOrigin>,
     /// The keyword the offering window records the cast with (CR 702.62a).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub window_keyword: Option<crate::state::permission::PlayKeyword>,
+}
+
+// The learning encoder requires a struct. Serde flatten would turn the
+// whole cast into a map when selecting the canonical cost field.
+impl serde::Serialize for CastChoices {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let Self {
+            leave_stack,
+            profile,
+            route,
+            limited_route,
+            from_prepared,
+            announced_costs,
+            alternative,
+            x,
+            harmonize,
+            additional_cost,
+            priced_modes,
+            hybrid,
+            spending,
+            resolving,
+            origin: _,
+            window_keyword,
+        } = self;
+        let mut fields = serializer.serialize_struct("CastChoices", 15)?;
+        if !crate::state::is_zero(leave_stack) {
+            fields.serialize_field("leave_stack", leave_stack)?;
+        }
+        if !profile.is_front() {
+            fields.serialize_field("adventure", profile)?;
+        }
+        if route.is_some() {
+            fields.serialize_field("route", route)?;
+        }
+        if *limited_route {
+            fields.serialize_field("limited_route", limited_route)?;
+        }
+        if *from_prepared {
+            fields.serialize_field("from_prepared", from_prepared)?;
+        }
+        if announced_costs.is_empty() {
+            fields.serialize_field("kicked", &false)?;
+        } else {
+            fields.serialize_field("announced_costs", announced_costs)?;
+        }
+        if alternative.is_some() {
+            fields.serialize_field("alternative", alternative)?;
+        }
+        if *x != 0 {
+            fields.serialize_field("x", x)?;
+        }
+        if !harmonize.is_unchosen() {
+            fields.serialize_field("harmonize", harmonize)?;
+        }
+        if additional_cost.is_some() {
+            fields.serialize_field("additional_cost", additional_cost)?;
+        }
+        if *priced_modes != 0 {
+            fields.serialize_field("priced_modes", priced_modes)?;
+        }
+        if hybrid.is_some() {
+            fields.serialize_field("hybrid", hybrid)?;
+        }
+        if spending.is_some() {
+            fields.serialize_field("spending", spending)?;
+        }
+        if *resolving {
+            fields.serialize_field("resolving", resolving)?;
+        }
+        if window_keyword.is_some() {
+            fields.serialize_field("window_keyword", window_keyword)?;
+        }
+        fields.end()
+    }
 }
 
 /// "You may tap an untapped creature you control" as a harmonize spell is
@@ -588,9 +632,8 @@ impl HarmonizeTap {
     }
 }
 
-/// A resolving effect's stated mana cost, as symbol counts: [`CastChoices`]
-/// is `Copy` through cast enumeration, which a [`ManaCost`] is not. Hybrid and
-/// {X} symbols don't fit, and no stated cost in the catalog has one.
+/// A resolving effect's stated mana cost stored inline in [`CastChoices`].
+/// No stated cost in the catalog needs hybrid or {X} symbols.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct OfferedMana([u8; 7]);
 
@@ -641,8 +684,8 @@ pub enum CastAlternative {
 pub enum CastChoiceStep {
     /// The alternative cost at this index of `Game::alternative_costs`.
     Alternative(usize),
-    /// The spell's optional additional cost, once alternatives are settled.
-    Additional,
+    /// Index in (choice rank, printed slot) order, including closed choices.
+    Additional(usize),
     /// The casualty instance at this index of `Game::casualty_instances`,
     /// once the printed costs are settled (CR 702.153a).
     Casualty(usize),
@@ -651,8 +694,8 @@ pub enum CastChoiceStep {
 }
 
 impl CastChoiceStep {
-    pub(crate) fn is_additional(&self) -> bool {
-        matches!(self, Self::Additional)
+    pub(crate) fn is_first_additional(&self) -> bool {
+        matches!(self, Self::Additional(0))
     }
 }
 
@@ -857,7 +900,7 @@ pub enum PendingChoice {
         object: ObjectId,
         #[serde(flatten)]
         cast: CastChoices,
-        #[serde(skip_serializing_if = "CastChoiceStep::is_additional")]
+        #[serde(skip_serializing_if = "CastChoiceStep::is_first_additional")]
         step: CastChoiceStep,
     },
     AdditionalCost {
@@ -2025,6 +2068,11 @@ impl TrackedState {
     pub(crate) fn add_additional_step(&mut self, step: crate::state::ability::AdditionalStep) {
         self.note_turn_or_stack_write();
         *self.state.turn.additional_steps_mut(step) += 1;
+    }
+
+    pub(super) fn pop_extra_turn(&mut self) {
+        self.note_turn_or_stack_write();
+        self.state.turn.extra_turns.pop();
     }
 
     pub(crate) fn push_extra_turn(&mut self, turn: crate::flow::turn::ExtraTurn) {

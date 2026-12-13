@@ -563,10 +563,13 @@ fn akromas_will_first_mode_grants_flying_vigilance_and_double_strike() {
     use managym::state::card::Keyword;
     let mut s = crate::support::game::five_color_setup(&["Akroma's Will", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+    assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
     cast_owned(&mut s, "Akroma's Will");
     choose_mode(&mut s, 0);
     spend_colorless(&mut s);
     settle(&mut s);
+    assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
     for keyword in [Keyword::Flying, Keyword::Vigilance, Keyword::DoubleStrike] {
         assert!(keywords(&s, ogre).has(keyword));
     }
@@ -584,4 +587,316 @@ fn jeskas_will_exile_mode_exiles_the_top_three_cards() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
     assert_eq!(s.zone_size(0, ZoneType::Exile), 3);
+}
+
+/// Opposition Agent (CR 701.23, 614.1a): its controller chooses what the
+/// searching opponent finds; the card is exiled and playable by the controller.
+#[test]
+fn opposition_agent_chooses_and_exiles_what_an_opponent_finds() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library_card, offered_cards},
+        play::{cast, castable, pass_until, resolve_top, select_card},
+    };
+    use managym::{
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::{
+            effect::{Affected, EffectDuration, Modification},
+            player::{DecklistDisclosure, ManaPayment},
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Idyllic Tutor", "Bitterblossom", "Opposition Agent"]);
+    s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let agent = s.force_permanent_on_battlefield(1, "Opposition Agent");
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Idyllic Tutor");
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let found = library_card(&s, 0, "Bitterblossom");
+    assert!(offered_cards(&s).contains(&found));
+    let owner = PlayerId(0);
+    let chooser = PlayerId(1);
+    assert!(s.game().unseen_objects(owner, owner).contains(&found));
+    assert!(!s.game().unseen_objects(owner, chooser).contains(&found));
+    let owner_id = s.game().state.players[owner.0].id.0 as i32;
+    let visible = |s: &Scenario, viewer| {
+        let observation = Observation::for_player(s.game(), viewer);
+        observation
+            .agent_cards
+            .iter()
+            .chain(&observation.opponent_cards)
+            .any(|card| card.owner_id == owner_id && card.zone == ZoneType::Library)
+    };
+    assert!(!visible(&s, owner));
+    assert!(visible(&s, chooser));
+    let snapshot = s.snapshot();
+    let known = s.game().known_decklist(chooser).unwrap();
+    s.restore(&snapshot);
+    assert_eq!(s.game().known_decklist(chooser).unwrap(), known);
+    assert!(!s.game().unseen_objects(owner, chooser).contains(&found));
+    assert!(!s.game().decision_offer_subjects(PlayerId(1)).is_empty());
+    assert!(s.game().decision_offer_subjects(PlayerId(0)).is_empty());
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert!(!visible(&s, chooser));
+    let unseen = library_card(&s, 0, "Bitterblossom");
+    assert!(s.game().unseen_objects(owner, chooser).contains(&unseen));
+    let found = now(&s, found);
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Exile));
+    assert_eq!(s.game().decision_controller(PlayerId(0)), PlayerId(0));
+
+    // The Agent's new controller does not inherit the permission it granted.
+    let agent_object = s.game().permanent_object(agent).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        owner,
+        [Affected::Object(agent_object)],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(
+        s.game().state.permanents[agent]
+            .as_ref()
+            .unwrap()
+            .controller,
+        owner
+    );
+    s.set_player_mana_pool(0, "1B");
+    assert!(!castable(&mut s, found));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "2U");
+    assert!(castable(&mut s, found));
+    cast_card(&mut s, found);
+    resolve_top(&mut s);
+    let returned = now(&s, found);
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Battlefield));
+    let permanent = permanent_of(&s, returned).unwrap();
+    assert_eq!(
+        s.game().state.permanents[permanent]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
+    let exiled_again = s.game_mut().move_object(returned, ZoneType::Exile);
+    assert_ne!(exiled_again, found);
+    s.set_player_mana_pool(1, "2U");
+    assert!(!castable(&mut s, exiled_again));
+}
+
+/// Opposition Agent controls only the opponent's search of their own library:
+/// a Bribery search of the Agent controller's library stays with its caster
+/// and the creature enters the battlefield instead of being exiled.
+#[test]
+fn opposition_agent_does_not_touch_bribery_searching_its_controllers_library() {
+    use crate::support::{
+        inspect::{library_card, offered_cards},
+        play::{cast, resolve_top, select_card, spend_colorless, target_opponent},
+    };
+
+    let mut s = five_color_setup(&["Bribery", "Cloudblazer", "Opposition Agent"]);
+    s.force_permanent_on_battlefield(1, "Opposition Agent");
+    let creature = library_card(&s, 1, "Cloudblazer");
+    cast(&mut s, "Bribery");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(offered_cards(&s).contains(&creature));
+    select_card(&mut s, creature);
+    settle(&mut s);
+    let creature = now(&s, creature);
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+}
+
+/// An optional search ("you may search") is still the opponent's search, so
+/// the Agent's controller makes the pick once the opponent accepts.
+#[test]
+fn opposition_agent_picks_for_an_optional_search_and_exiles_the_find() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{cast, choose_mode, pass_until, resolve_top, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Transit Mage", "Wreck Remover", "Opposition Agent"]);
+    s.force_permanent_on_battlefield(1, "Opposition Agent");
+    cast(&mut s, "Transit Mage");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let found = offered_cards(&s)[0];
+    select_card(&mut s, found);
+    settle(&mut s);
+    let found = now(&s, found);
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Exile));
+    assert!(s
+        .game()
+        .state
+        .cast_permissions
+        .grants
+        .iter()
+        .any(|grant| grant.object == found && grant.player == PlayerId(1)));
+}
+
+#[test]
+fn opposition_agent_controls_named_searches_of_the_searchers_own_library() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{library_card, offered_cards},
+        play::{cast, castable, resolve_top, select_card},
+    };
+    use managym::flow::{decision::Decision, turn::StepKind};
+
+    let caster = PlayerId(0);
+    let agent_controller = PlayerId(1);
+    for owner in [caster, agent_controller] {
+        let own_library = owner == caster;
+        let mut s = five_color_setup(&["Lobotomy", "Gray Ogre", "Hill Giant", "Opposition Agent"]);
+        s.force_permanent_on_battlefield(agent_controller.0, "Opposition Agent");
+        let hand_match = move_from_library(&mut s, owner.0, "Gray Ogre", ZoneType::Hand);
+        move_from_library(&mut s, owner.0, "Hill Giant", ZoneType::Hand);
+        let library_match = library_card(&s, owner.0, "Gray Ogre");
+        s.set_player_mana_pool(caster.0, "2UB");
+        cast(&mut s, "Lobotomy");
+        assert!(s.choose_target(Target::Player(owner)));
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(caster));
+        select_card(&mut s, hand_match);
+
+        let pending = s.game().state.suspended_decision.as_ref().unwrap();
+        assert!(matches!(pending.decision, Decision::SearchNamed { .. }));
+        let chooser = if own_library {
+            agent_controller
+        } else {
+            caster
+        };
+        assert_eq!(s.action_space().player, Some(chooser));
+        assert!(offered_cards(&s).contains(&library_match));
+        select_card(&mut s, library_match);
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        settle(&mut s);
+        let exiled = now(&s, library_match);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+
+        s.advance_to_active_step(agent_controller.0, StepKind::Main);
+        s.set_player_mana_pool(agent_controller.0, "3U");
+        assert_eq!(castable(&mut s, exiled), own_library);
+    }
+}
+
+fn opposition_agent_grim_tutor(s: &mut Scenario, name: &str) -> ObjectId {
+    use crate::support::{
+        inspect::library_card,
+        play::{cast, resolve_top, select_card},
+    };
+
+    s.force_permanent_on_battlefield(1, "Opposition Agent");
+    s.set_player_mana_pool(0, "1BB");
+    cast(s, "Grim Tutor");
+    spend_colorless(s);
+    resolve_top(s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::Decline { .. })));
+    let found = library_card(s, 0, name);
+    select_card(s, found);
+    settle(s);
+    assert_eq!(zone_of(s, found), Some(ZoneType::Exile));
+    now(s, found)
+}
+
+#[test]
+fn opposition_agent_grants_a_land_play_subject_to_turn_and_remaining_plays() {
+    use crate::support::{game::five_color_unfunded_setup, play::play_land_as};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&["Grim Tutor", "Opposition Agent"]);
+    let land = opposition_agent_grim_tutor(&mut s, "Island");
+    let can_play = |s: &Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::PlayLand { object, .. } if *object == land))
+    };
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(!can_play(&s));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(can_play(&s));
+    let mut spent = s.clone();
+    play_land_as(&mut spent, 1, "Swamp");
+    assert!(!can_play(&spent));
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == land),
+    );
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn opposition_agent_preserves_mandatory_and_alternative_cast_costs() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    use managym::state::player::ManaPayment;
+
+    let setup = || {
+        five_color_unfunded_setup(&[
+            "Grim Tutor",
+            "Opposition Agent",
+            "Culling the Weak",
+            "Force of Will",
+            "Counterspell",
+            "Gray Ogre",
+        ])
+    };
+    let mut s = setup();
+    let culling = opposition_agent_grim_tutor(&mut s, "Culling the Weak");
+    let agent = s.battlefield_permanents_named(1, "Opposition Agent")[0];
+    let agent_card = crate::support::inspect::card_of(&s, agent);
+    s.game_mut().move_object(agent_card, ZoneType::Graveyard);
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    s.pass_priority();
+    s.set_player_mana_pool(1, "U");
+    assert!(!castable(&mut s, culling));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, culling));
+    cast_card(&mut s, culling);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+
+    let mut s = setup();
+    let force = opposition_agent_grim_tutor(&mut s, "Force of Will");
+    clear_hand(&mut s, 1);
+    let blue = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "2R");
+    let ogre = crate::support::play::cast(&mut s, "Gray Ogre");
+    s.pass_priority();
+    assert!(castable(&mut s, force));
+    cast_card(&mut s, force);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::PayCost { .. }))
+    {
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    }
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    assert_eq!(zone_of(&s, blue), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }

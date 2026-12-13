@@ -46,7 +46,9 @@ use crate::{
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
-        stack_object::{ConspireGrant, CopiableSpell, Departed, SpellLki, StackObject},
+        stack_object::{
+            AnnouncedCost, AnnouncedCosts, CopiableSpell, Departed, SpellLki, StackObject,
+        },
     },
 };
 
@@ -163,6 +165,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "discard from hand",
     "draw",
     "mill",
+    "begin extra turn",
     "discards remaining",
     "effect execution",
     "end batch",
@@ -324,6 +327,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "still to connive",
     "cast with",
     "conspire grantor",
+    "casualty grantor",
 ];
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -623,7 +627,10 @@ impl<'a> Projection<'a> {
     fn copiable_spell(&mut self, copy: &CopiableSpell) {
         let spell = &copy.spell;
         self.field("X", &spell.x);
-        self.field("last known kicker", &spell.kicked);
+        self.field(
+            "last known kicker",
+            &spell.announced_costs.has_optional_additional_cost(),
+        );
         self.spell_modes(&spell.chosen_modes);
         self.division(&spell.answers.chosen, &spell.answers.divisions);
         self.field("target clauses", &spell.answers.clauses);
@@ -923,13 +930,18 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn conspire_grantors(&mut self, grants: &[ConspireGrant]) {
+    fn cost_grantors(&mut self, costs: &AnnouncedCosts) {
         let visible = self.visible;
-        for grant in grants {
-            self.object("conspire grantor", grant.source);
+        for cost in costs.entries() {
+            let (label, name, grant) = match cost {
+                AnnouncedCost::Printed { .. } => continue,
+                AnnouncedCost::Casualty(grant) => ("casualty grantor", "Casualty", grant),
+                AnnouncedCost::Conspire(grant) => ("conspire grantor", "Conspire", grant),
+            };
+            self.object(label, grant.source);
             self.summary(|| {
                 let source = Self::focus_label(visible, grant.source);
-                format!("Conspire from {source}.")
+                format!("{name} from {source}.")
             });
         }
     }
@@ -939,7 +951,7 @@ impl<'a> Projection<'a> {
             Operation::Spell { object, cast, .. } => {
                 let spell = self.visible.game.announced_spell(*object)?;
                 self.object_id("paid spell", *object);
-                self.conspire_grantors(&spell.conspire);
+                self.cost_grantors(&spell.announced_costs);
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
                 // viewer-safe object reference, including when it left to pay a cost.
@@ -957,7 +969,8 @@ impl<'a> Projection<'a> {
                         route: None,
                         harmonize,
                         x: spell.x,
-                        ..*cast
+                        announced_costs: cast.announced_costs.without_grants(),
+                        ..cast.clone()
                     },
                 );
                 if let Some(crate::flow::cast_permission::PlayRoute::Static {
@@ -1395,6 +1408,12 @@ impl<'a> Projection<'a> {
                         format!("{} draws a card{step}", player.note())
                     });
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
+                }
+                ProposedEvent::BeginExtraTurn { player } => {
+                    self.field_with_note("begin extra turn", player, || {
+                        format!("{} begins an extra turn", player.note())
+                    });
+                    self.summary(|| format!("Pending: player {} begins an extra turn.", player.0));
                 }
                 ProposedEvent::Mill { player, count } => {
                     self.field_with_note("mill", &(player, count), || {
@@ -1896,7 +1915,7 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
     match &payment.operation {
         Operation::Spell { object, .. } => {
             let spell = out.visible.game.announced_spell(*object)?;
-            out.conspire_grantors(&spell.conspire);
+            out.cost_grantors(&spell.announced_costs);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
         Operation::Activation { answers, .. } => out.division(&answers.chosen, &answers.divisions),
@@ -3843,7 +3862,7 @@ mod tests {
                 context: None,
                 departed: None,
                 player: None,
-                kicked: false,
+                announced_costs: Default::default(),
                 x: 0,
                 spent: PaymentReceipt::default(),
                 chosen_modes: Vec::new(),
@@ -4014,7 +4033,7 @@ mod tests {
             let mut game = mountain_game(0);
             game.keep_opening_hands();
             let effects = vec![
-                Effect::Scry { count: 1 },
+                Effect::scry(1),
                 Effect::ExileNamed {
                     name: name.into(),
                     player: crate::state::ability::PlayerSelector::EachOpponent,

@@ -812,8 +812,18 @@
           "condition": {"when": "BeginningOf", "step": "End"},
           "intervening_if": {
             "AnyOf": [
-              {"if": "AttackedThisTurn", "subtype": "Hero"},
-              {"if": "PermanentEnteredThisTurn", "subtype": "Hero"}
+              {
+                "if": "Compare",
+                "left": {"value": "AttackedThisTurn", "subtype": "Hero"},
+                "op": "Ge",
+                "right": 1
+              },
+              {
+                "if": "Compare",
+                "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"subtype": "Hero"}},
+                "op": "Ge",
+                "right": 1
+              }
             ]
           },
           "program": [{"effect": "DrawCards", "count": 1}]
@@ -4923,7 +4933,12 @@
       {
         "Triggered": {
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
-          "intervening_if": {"if": "PermanentEnteredThisTurn", "card_type": "Artifact"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Artifact"}},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [{"effect": "DrawCards", "count": 1}]
         }
       }

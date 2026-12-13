@@ -217,3 +217,37 @@ fn ravenous_tyrannosaurus_excess_is_split_before_fiery_emancipation_triples() {
     assert!(s.game().state.permanents[wall].is_none());
     assert_eq!(s.game().state.players[1].life, before - 3);
 }
+
+#[test]
+fn dont_move_destroys_mana_creatures_until_your_next_turn() {
+    use crate::support::{
+        inspect::{card_of, tapped, zone_of},
+        play::tap_for_mana,
+    };
+    use managym::state::{mana::Mana, zone::ZoneType};
+
+    for (active, step, destroyed) in [
+        (0, StepKind::PostcombatMain, true),
+        (1, StepKind::Upkeep, true),
+        (0, StepKind::Upkeep, false),
+    ] {
+        let mut s = cohort(&["Don't Move", "Llanowar Elves"]);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let card = card_of(&s, elves);
+        clear_summoning_sickness(&mut s, elves);
+        cast(&mut s, "Don't Move");
+        s.advance_to_active_step(active, step);
+        if active == 1 {
+            s.pass_priority();
+        }
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, elves);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+        settle(&mut s);
+        if destroyed {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        } else {
+            assert!(tapped(&s, elves));
+        }
+    }
+}

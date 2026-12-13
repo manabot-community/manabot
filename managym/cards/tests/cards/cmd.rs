@@ -61,7 +61,7 @@ fn flusterstorm_each_copy_asks_for_its_own_payment() {
     let bolt = cast(&mut s, "Lightning Bolt");
     s.choose_target(Target::Player(managym::state::game_object::PlayerId(1)));
     spend_colorless(&mut s);
-    cast(&mut s, "Flusterstorm");
+    let storm = cast(&mut s, "Flusterstorm");
     let spell = now(&s, bolt);
     s.choose_target(Target::StackSpell(spell));
     spend_colorless(&mut s);
@@ -77,6 +77,9 @@ fn flusterstorm_each_copy_asks_for_its_own_payment() {
     choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     settle(&mut s);
     s.assert_life(1, 20);
+    for card in [bolt, storm] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
 }
 
 /// Pass priority until a resolving spell asks for something.

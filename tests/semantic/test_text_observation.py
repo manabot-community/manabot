@@ -1340,6 +1340,36 @@ def test_steel_hellkite_announces_x_and_shows_its_combat_hit_on_the_stack() -> N
         assert row[column("stack", "combat_damage_to_me")] == (viewer == 1)
 
 
+def test_miracle_offers_reveal_instead_of_payment() -> None:
+    # Seed 23 draws two Bolts with Divination. Only the first gets a reveal.
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {
+        "Lightning Bolt": 50,
+        "Mountain": 4,
+        "Lorehold, the Historian": 4,
+        "Divination": 4,
+        "Island": 4,
+    }
+    setup = managym.GameSetup([managym.PlayerConfig(name, deck) for name in ("a", "b")])
+    assert reset_to_first_main(env, setup) == 0
+    env.scenario_clear_hand(0)
+    for name in ("Lorehold, the Historian", *("Island",) * 3, *("Mountain",) * 3):
+        env.scenario_force_battlefield(0, name, ready=True)
+    env.scenario_force_card_in_hand(0, "Divination")
+    env.scenario_refresh()
+    _choose(env, "Cast C1 (Divination)")
+    _choose(env, "Pay the offered cost")
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")
+
+    decision = capture_text_decision(env)
+    assert {action.description for action in decision.actions} == {
+        "Reveal for miracle C1 (Lightning Bolt)",
+        "Don't reveal C1 (Lightning Bolt)",
+    }
+    assert "Pay the offered cost" not in decision.text
+
+
 def test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast() -> None:
     """Text and Academy show two prepare spells, but only the original spent mana."""
     env = priority_root(
@@ -1910,6 +1940,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "granted_firebending": "firebending",
         "blocking": "blocking",
         "abilities_lost": "has lost all abilities, or has lost base abilities",
+        "granted_mana_abilities": "granted mana ability",
         "remaining_activated_abilities": "remaining activated ability",
         "face_down": "face down",
         "back_face_up": "double-faced with front or back face up",
@@ -1941,6 +1972,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "source_permanent_id": "while they control / permission follows controller of <source>",
         "flash": "as though it had flash",
         "any_mana": "spending mana of any type",
+        "any_color": "spending mana as though it were mana of any color",
         "waterbend": "generic may be paid by waterbending",
         "foretold": "foretold, face down",
         "follows_source_controller": "permission follows the controller of <source>",
@@ -2521,6 +2553,26 @@ def test_protection_and_hexproof_reach_both_viewer_presentations() -> None:
     assert any("Knight of Grace" in choice for choice in choices)
     assert sum("Crystal Barricade" in choice for choice in choices) == 2
     assert all("Progenitus" not in choice for choice in choices)
+
+
+def test_granted_mana_keeps_the_printed_land_ability() -> None:
+    decision = capture_text_decision(priority_root((), ("Chromatic Lantern", "Forest")))
+    obs = _viewer_observation(decision)
+    forest = next(
+        p for p in obs.agent_permanents if p.characteristics.name == "Forest"
+    )
+    assert forest.granted_mana_abilities == ["{T}: Add one mana of any color"]
+    assert not forest.abilities_lost
+    assert forest.remaining_activated_abilities == []
+    wire_state = DecisionInput.model_validate_json(
+        decision.capture_json
+    ).observation.viewer_state
+    wire = next(
+        row for row in wire_state["agent_permanents"] if row["id"] == forest.id
+    )
+    assert wire["granted_mana_abilities"] == ["{T}: Add one mana of any color"]
+    assert "remaining_activated_abilities" not in wire
+    assert "granted mana ability {T}: Add one mana of any color" in decision.text
 
 
 def test_stripped_permanents_keep_their_remaining_activated_ability() -> None:
@@ -5535,3 +5587,54 @@ def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
     submit_response(env, asked, pick.reference)
     shielded = _advance_quietly(env, lambda d: "Effect 1:" in d.text)
     assert "The next time Mountain would deal damage to that player" in shielded.text
+
+
+def test_opposition_agent_search_and_exile_permission_reach_scene_and_text() -> None:
+    from manabot.verify.scene_modes import choose
+    from managym._managym import _scene
+    from tests.fixtures.scene_nodes import answer, definition_names, resolve, word
+
+    env = priority_root(
+        ("Idyllic Tutor",),
+        ("Plains",) * 3,
+        opponent=("Opposition Agent", "Bitterblossom"),
+    )
+    searcher = env.current_agent_index()
+    choose(env, "(Idyllic Tutor)")
+    resolve(env)
+    assert env.current_agent_index() == 1 - searcher
+    capture = capture_text_decision(env)
+    assert (
+        "You control your opponents while they're searching their libraries."
+        in capture.text
+    )
+    assert (
+        "While an opponent is searching their library, they exile each card"
+        in capture.text
+    )
+    search = _scene(env)
+    pick = choose(env, "Select Bitterblossom")
+    assert any(edge.offered == pick for edge in search.edges)
+    capture = capture_text_decision(env)
+    assert "may be played from exile by Opponent" in capture.text
+    assert "spending mana as though it were mana of any color" in capture.text
+    assert render_decision(capture.capture_json).text == capture.text
+    scene = _scene(env)
+    [grant] = [edge for edge in scene.edges if answer(edge, "grantee")]
+    assert (
+        definition_names(env)[scene.nodes[grant.source].definition] == "Bitterblossom"
+    )
+    assert grant.target != scene.ask.holder
+    board = serialize_observation(env.observation_for_player(searcher))
+    [exiled] = [
+        card
+        for seat in ("agent", "opponent")
+        for card in board[seat]["exile"]
+        if card["name"] == "Bitterblossom"
+    ]
+    assert exiled["cast_permission"]["any_color"]
+    assert "any_mana" not in exiled["cast_permission"]
+    assert any(
+        word("field", "any_color") in program
+        for program in scene.nodes[grant.source].programs
+    )
