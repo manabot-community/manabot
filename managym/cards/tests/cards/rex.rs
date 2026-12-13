@@ -240,6 +240,7 @@ fn dont_move_destroys_mana_creatures_until_your_next_turn() {
         if active == 1 {
             s.pass_priority();
         }
+        s.allow_priority_floats();
         tap_for_mana(&mut s, elves);
         assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
         settle(&mut s);
