@@ -615,10 +615,14 @@ fn assert_cached_failure(
     let root = search.payment.game;
     let counts = || root.payment_cache.borrow().coupled.clone();
     let before = counts();
+    #[cfg(feature = "benchmark")]
+    let forks = crate::benchmark_payments::snapshot().coupled_forks;
     assert!(search
         .visit(game.fork_unobserved(), owed, producer)
         .is_none());
     let after = counts();
+    #[cfg(feature = "benchmark")]
+    assert_eq!(crate::benchmark_payments::snapshot().coupled_forks, forks);
     assert_eq!(after.states, before.states);
     assert_eq!(after.source_models, before.source_models);
     assert_eq!(after.memo_hits, before.memo_hits + 1);
@@ -670,6 +674,30 @@ fn failed_producer_remembers_the_replayed_output_choice() {
 }
 
 #[test]
+fn successful_life_payment_freezes_only_failed_branches() {
+    let (mut game, source, _) = board();
+    game.scenario_force_battlefield(PLAYER, "Llanowar Elves", true)
+        .unwrap();
+    // Needing a tapped creature keeps the pure solver from paying life.
+    let mut payment = announced(&game, source, CostStage::ManaAbilities);
+    payment.owed.push(tapped_return_cost(1, false));
+    let root = model(&game, game.announced_tapped_return(&payment));
+    let mut search = search(root.coupled.as_deref().unwrap());
+    let owed = [
+        Obligation::PayLife(1.into()),
+        Obligation::mana(ManaCost::parse("G")),
+    ];
+    let mut input = Some(game.fork_unobserved());
+    let before = memo::FREEZES.get();
+    assert!(search.visit_board(&mut input, &owed, None).is_some());
+    assert_eq!(
+        input.unwrap().state.players[PLAYER.0].life,
+        game.state.players[PLAYER.0].life - 1
+    );
+    assert_eq!(memo::FREEZES.get() - before, search.failed.len());
+}
+
+#[test]
 fn failed_life_payment_remembers_each_unchanged_obligation_tail() {
     let (game, _, _) = board();
     let root = model(&game, None);
@@ -684,4 +712,7 @@ fn failed_life_payment_remembers_each_unchanged_obligation_tail() {
     for start in 0..3 {
         assert_cached_failure(&mut search, &game, &owed[start..], None);
     }
+    let mut paid = game.fork_unobserved();
+    paid.change_life(PLAYER, -1);
+    assert_cached_failure(&mut search, &paid, &owed[3..], None);
 }

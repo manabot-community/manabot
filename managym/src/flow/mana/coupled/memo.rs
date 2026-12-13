@@ -6,8 +6,7 @@ use std::hash::{Hash, Hasher};
 /// Between native transitions, rules can read these payment resources. Keep
 /// the continuation for equality, but hash the structural board and pool so
 /// fork ids and event order never enter the memo hash.
-#[derive(Clone)]
-pub(super) struct CoupledMemoKey {
+struct CoupledMemoKey {
     permanents: Vec<Option<Permanent>>,
     /// Once-each-turn abilities already used this turn.
     ability_uses: crate::flow::turn::TurnAbilityCounts,
@@ -84,8 +83,15 @@ impl MemoScratch {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static FREEZES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Probe<'_> {
     fn freeze(&self) -> CoupledMemoKey {
+        #[cfg(test)]
+        FREEZES.with(|count| count.set(count.get() + 1));
         let state = &self.game.state;
         let mut permanents = state.permanents.0.clone();
         for permanent in permanents.iter_mut().flatten() {
@@ -215,34 +221,9 @@ impl CoupledMemoTable {
         (!self.failures.contains(hash, &probe)).then_some(hash)
     }
 
-    pub(super) fn snapshot(
-        &mut self,
-        game: &Game,
-        player: PlayerId,
-        obligations: &[Obligation],
-        prefix: Option<usize>,
-    ) -> CoupledMemoKey {
-        self.scratch
-            .probe(game, player, obligations, prefix)
-            .freeze()
-    }
-
-    pub(super) fn insert(&mut self, hash: u64, key: CoupledMemoKey) -> usize {
-        self.failures.insert(hash, key)
-    }
-
-    pub(super) fn record_tail_parent(
-        &mut self,
-        hash: u64,
-        index: usize,
-        obligations: &[Obligation],
-    ) {
-        let child = &self.failures.records[index].0;
-        if child.obligations.len() < obligations.len() {
-            let mut parent = child.clone();
-            parent.obligations = obligations.to_vec();
-            self.failures.insert(hash, parent);
-        }
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.failures.records.len()
     }
 
     pub(super) fn record(
@@ -262,11 +243,10 @@ impl CoupledMemoTable {
 }
 
 impl Failures {
-    fn insert(&mut self, hash: u64, key: CoupledMemoKey) -> usize {
+    fn insert(&mut self, hash: u64, key: CoupledMemoKey) {
         let index = self.records.len();
         let previous = self.heads.insert(hash, index);
         self.records.push((key, previous));
-        index
     }
 
     fn contains(&mut self, hash: u64, probe: &Probe<'_>) -> bool {

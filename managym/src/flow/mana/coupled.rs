@@ -1,6 +1,7 @@
 //! Exact payment transitions when an activation changes what another step reads.
 
 use super::*;
+use crate::flow::history_reads::PlayerHistoryFact;
 use crate::flow::interchangeable::Representatives;
 use crate::flow::payment::{GraveyardExile, LifePayment, TapPayment};
 use crate::state::card::Restriction;
@@ -516,13 +517,6 @@ fn upfront_mutates(
 mod memo;
 use memo::CoupledMemoTable;
 
-/// Exile and zero-mana spends share their board with the remaining costs.
-/// A life payment can consume that board before those visits unwind.
-struct SearchBoard {
-    game: Option<Game>,
-    before_life: Option<usize>,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SearchMode {
     Witness,
@@ -768,10 +762,20 @@ impl CoupledSearch<'_, '_> {
 
     fn visit(
         &mut self,
-        mut game: Game,
+        game: Game,
         obligations: &[Obligation],
         producer: Option<&ManaProducer<'_>>,
     ) -> Option<Vec<PaymentStep>> {
+        self.visit_board(&mut Some(game), obligations, producer)
+    }
+
+    fn visit_board(
+        &mut self,
+        input: &mut Option<Game>,
+        obligations: &[Obligation],
+        producer: Option<&ManaProducer<'_>>,
+    ) -> Option<Vec<PaymentStep>> {
+        let game = input.as_mut()?;
         if game.is_game_over() {
             return None;
         }
@@ -781,23 +785,6 @@ impl CoupledSearch<'_, '_> {
         ) {
             *game.state.suspended_decision_mut() = None;
         }
-        self.visit_board(
-            &mut SearchBoard {
-                game: Some(game),
-                before_life: None,
-            },
-            obligations,
-            producer,
-        )
-    }
-
-    fn visit_board(
-        &mut self,
-        board: &mut SearchBoard,
-        obligations: &[Obligation],
-        producer: Option<&ManaProducer<'_>>,
-    ) -> Option<Vec<PaymentStep>> {
-        let game = board.game.as_ref()?;
         let prefix = self.prefix_taps;
         let Some(hash) = self
             .failed
@@ -818,13 +805,11 @@ impl CoupledSearch<'_, '_> {
         {
             self.payment.game.payment_cache.borrow_mut().coupled.states += 1;
         }
-        let result = self.expand(board, obligations, producer, hash);
+        let result = self.expand(input, obligations, producer);
         if result.is_none() {
-            if let Some(game) = &board.game {
+            if let Some(game) = input.as_ref() {
                 self.failed
                     .record(hash, game, self.payment.player, obligations, prefix);
-            } else if let Some(index) = board.before_life {
-                self.failed.record_tail_parent(hash, index, obligations);
             }
         }
         result
@@ -912,13 +897,11 @@ impl CoupledSearch<'_, '_> {
 
     fn expand(
         &mut self,
-        board: &mut SearchBoard,
+        input: &mut Option<Game>,
         obligations: &[Obligation],
         producer: Option<&ManaProducer<'_>>,
-        hash: u64,
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
-        let input = &mut board.game;
         let game = input.as_ref()?;
         let pool = game.pooled_mana(player);
         let mut fee_purpose: &[SpendingContext] = &[];
@@ -1226,7 +1209,7 @@ impl CoupledSearch<'_, '_> {
                 }
                 if cost.mana_value == 0 {
                     return self
-                        .visit_board(board, tail, None)
+                        .visit_board(input, tail, None)
                         .map(|path| prepend(PaymentStep::Spend, path));
                 }
                 self.spend_inner(
@@ -1244,18 +1227,24 @@ impl CoupledSearch<'_, '_> {
                     return None;
                 }
                 game.life_budget(player).pay(amount.amount)?;
-                let key = self
-                    .failed
-                    .snapshot(game, player, obligations, self.prefix_taps);
-                let mut game = input.take()?;
+                // Life loss changes only these two memo fields. On failure
+                // this fork only unwinds through Exile and zero-cost tails,
+                // which need the pre-payment values for their own records.
+                let life = game.state.players[player.0].life;
+                let lost = game.state.turn.history[player.0].life_lost;
+                let game = input.as_mut()?;
                 game.change_life(player, -(amount.amount as i32));
-                let result = self.visit(game, tail, None);
+                let result = self.visit_board(input, tail, None);
                 if result.is_none() {
-                    board.before_life = Some(self.failed.insert(hash, key));
+                    let state = &mut input.as_mut()?.state;
+                    *state.life_mut(player)? = life;
+                    state
+                        .record_player(player, PlayerHistoryFact::LifeLost)
+                        .life_lost = lost;
                 }
                 result
             }
-            Obligation::Exile(_) => self.visit_board(board, tail, None),
+            Obligation::Exile(_) => self.visit_board(input, tail, None),
             Obligation::Output { .. } => unreachable!("the native activation owns its output"),
         }
     }
