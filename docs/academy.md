@@ -659,8 +659,8 @@ cards down face-up over their back row without shifting the battlefield. A
 plate at the left of each half shows the player, life, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
 hands is on), active player-level effects (flag statuses such as `Next creature
-has flash`, `Can't power up`, or `Can't gain life`; counted spell-cost
-reductions; and described player rules such as `Protection from each opponent`
+has flash`, `Can't power up`, or `Can't gain life`; counts for stacked spell-cost
+reductions, damage modifiers, and extra land plays; and described player rules such as `Protection from each opponent`
 from Absolute Virtue, `Protection from everything`, or granted permissions from
 Gwenom, Remorseless, all also read in the plate's accessible label), and floating
 mana as mana symbols, with any restriction or expiry written under them and

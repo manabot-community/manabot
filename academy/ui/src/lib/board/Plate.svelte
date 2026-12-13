@@ -46,8 +46,9 @@
       if (color && modification === 'PayLifeForMana') status ??= `May pay 2 life for each ${color.toLowerCase()} mana`;
       status ??= PLAYER_EFFECT_STATUSES[modification];
       if (!status) continue;
-      // Identical next-spell discounts stack. Other rules need only one line.
-      counts.set(status, modification === 'NextSpellCost' ? (counts.get(status) ?? 0) + 1 : 1);
+      const stacks = modification === 'NextSpellCost' || modification === 'ModifyDamage'
+        || modification === 'AdditionalLandPlay';
+      counts.set(status, stacks ? (counts.get(status) ?? 0) + 1 : 1);
     }
     return [...counts].map(([status, count]) => count > 1 ? `${status} ×${count}` : status);
   }

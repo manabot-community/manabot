@@ -25,8 +25,12 @@ it('reads each active player effect visibly and in the target name', () => {
     .toContain('aria-label="You, 20 life"');
 });
 
-it('shows stacked next-spell cost grants once with a count instead of crashing on a duplicate key', () => {
-  const grant = { modification: 'NextSpellCost', duration: 'EndOfTurn', description: 'the next spell costs {1} less' };
+it.each([
+  ['NextSpellCost', 'the next spell costs {1} less', 'the next spell costs {1} less'],
+  ['ModifyDamage', 'Prevent the next damage', 'Prevent the next damage'],
+  ['AdditionalLandPlay', undefined, 'May play an additional land each turn'],
+] as const)('counts stacked %s effects visibly and in the target name', (modification, description, status) => {
+  const grant = { modification, duration: 'EndOfTurn', description };
   const player: PlayerState = {
     id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
     hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
@@ -38,7 +42,8 @@ it('shows stacked next-spell cost grants once with a count instead of crashing o
       onactivate: () => {}, onzone: () => {},
     },
   });
-  expect(body.match(/>the next spell costs \{1\} less ×2<\/span>/g)).toHaveLength(1);
+  expect(body.split(`>${status} ×2</span>`)).toHaveLength(2);
+  expect(body).toContain(`aria-label="You, 20 life, ${status} ×2"`);
 });
 
 it('reads described and flag-only player rules once, including historical protection', () => {
