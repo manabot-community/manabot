@@ -4949,8 +4949,8 @@ pub enum Effect {
         player: PlayerSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
-        #[serde(default, skip_serializing_if = "crate::is_zero")]
-        artifact_only: bool,
+        #[serde(default, skip_serializing_if = "crate::card::NameFilter::is_any")]
+        filter: crate::card::NameFilter,
     },
     /// The named search continuation after choosing a name.
     ExileNamed {
@@ -9807,7 +9807,7 @@ mod tests {
             Effect::NameAndExileFromTargetPlayer {
                 player: target.clone(),
                 count: None,
-                artifact_only: false,
+                filter: Default::default(),
             },
             Effect::ExileNamed {
                 name: "Gray Ogre".into(),

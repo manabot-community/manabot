@@ -873,6 +873,7 @@ class _Renderer:
         )
         if simple_choice_tap:
             kind = "tap_for_mana"
+        description = action.description
         if kind == "declare_attacker":
             if action.declared is None or len(focus) not in (1, 2):
                 raise TextEncodingError("attack declaration missing")
@@ -911,6 +912,9 @@ class _Renderer:
                 "learn_take_lesson": "Take Lesson",
                 "learn_discard": "Discard for Learn",
             }[kind]
+            if self.capture.continuation.stage == "miracle" and description:
+                # The native verb describes the reveal, not a payment.
+                verb, description = description, None
             label = verb + (" " + ", ".join(focus) if focus else "")
         # Attack/block verbs already express participation. Keep other declared
         # values and every present selector; omit absent optional metadata.
@@ -926,8 +930,8 @@ class _Renderer:
             details.append(f"trigger context R{action.continuation_index + 1}")
         if details:
             label += "; " + "; ".join(details)
-        if action.description:
-            label += f". Native description: {action.description}"
+        if description:
+            label += f". Native description: {description}"
         return label
 
     def relation(self, index: int, relation: managym.ContinuationFrame) -> str:

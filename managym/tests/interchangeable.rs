@@ -3455,3 +3455,259 @@ fn many_targets_with_distinct_counters_fold_like_the_pairwise_predicate() {
         assert!(tokens.iter().position(|&t| t == rep) < tokens.iter().position(|&t| t == alias));
     }
 }
+
+fn sehlat_declaration(names: &[&str], forced: bool, skip: bool) -> (Game, PermanentId) {
+    let ajani = "Ajani, Caller of the Pride";
+    let storm = "Storm, Windrider";
+    let entries = [
+        ("Mountain", 24),
+        ("Gray Ogre", 8),
+        ("Pet Sehlat", 8),
+        ("Wind Drake", 8),
+        (storm, 8),
+        (ajani, 8),
+    ];
+    let mut game = position(&[], &entries, "Mountain");
+    game.skip_trivial = skip;
+    let player = PlayerId(0);
+    let mut pet = None;
+    for &name in names {
+        let id = game.scenario_force_battlefield(player, name, true).unwrap();
+        if name == "Pet Sehlat" {
+            pet = Some(id);
+        }
+    }
+    let pet = pet.unwrap();
+    if forced {
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Object(game.permanent_object(pet).unwrap())],
+            Modification::Restriction(Restriction::AttacksEachCombat),
+            EffectDuration::EndOfTurn,
+        );
+    }
+    if names.contains(&"Wind Drake") {
+        game.scenario_force_battlefield(PlayerId(1), storm, true)
+            .unwrap();
+    } else {
+        let walker = game
+            .scenario_force_battlefield(PlayerId(1), ajani, true)
+            .unwrap();
+        game.state.permanents[walker]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::Loyalty, 4);
+    }
+    game.scenario_refresh_priority().unwrap();
+    advance_to_step(
+        &mut game,
+        player,
+        managym::flow::turn::StepKind::DeclareAttackers,
+    );
+    (game, pet)
+}
+
+#[test]
+fn cant_attack_alone_ignores_restricted_partners_in_every_order() {
+    use managym::flow::decision_group::{DecisionChoice, DecisionSpec};
+    let (p, o, d) = ("Pet Sehlat", "Gray Ogre", "Wind Drake");
+    for names in [
+        &[p, o, d][..],
+        &[p, d, o],
+        &[o, p, d],
+        &[o, d, p],
+        &[d, o, p],
+        &[d, p, o],
+        &[p, d],
+        &[d, p],
+    ] {
+        let (game, pet) = sehlat_declaration(names, true, false);
+        let decision = game.decision(Some(PlayerId(0))).unwrap();
+        let DecisionSpec::DeclareAttackers { declarable, .. } = decision.spec else {
+            panic!()
+        };
+        let paired = names.contains(&o);
+        for item in &declarable {
+            assert_eq!(
+                item.must_attack,
+                paired && item.label != d,
+                "{names:?} {item:?}"
+            );
+        }
+        if paired {
+            let choice = DecisionChoice::DeclareAttackers {
+                attackers: vec![render_perm(&game, pet).into()],
+            };
+            let refusal = game
+                .preview(Some(&decision.address), &choice)
+                .unwrap()
+                .refused
+                .unwrap();
+            assert_eq!(refusal.reason, "Gray Ogre must attack.");
+        }
+        let mut leaves = Vec::new();
+        explore_declaration_leaves(&game, ActionSpaceKind::DeclareAttacker, &mut leaves);
+        assert_eq!(leaves.len(), 1, "{names:?}");
+        assert_eq!(
+            declared_attacker_count(&leaves[0], game.state.observation_events.len()),
+            if paired { 2 } else { 0 }
+        );
+    }
+}
+
+#[test]
+fn cant_attack_alone_identical_partners_keep_one_path_per_count_and_target_sequence() {
+    use managym::flow::decision_group::{DecisionChoice, DecisionSpec};
+    let (p, o) = ("Pet Sehlat", "Gray Ogre");
+    for (names, forced) in [
+        ([o, o, p], false),
+        ([o, o, p], true),
+        ([p, o, o], true),
+        ([o, p, o], true),
+    ] {
+        for skip in [true, false] {
+            let (mut game, pet) = sehlat_declaration(&names, forced, skip);
+            if !forced {
+                step_matching(
+                    &mut game,
+                    |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == pet),
+                );
+            }
+            let decision = game.decision(Some(PlayerId(0))).unwrap();
+            let DecisionSpec::DeclareAttackers { declarable, .. } = decision.spec else {
+                panic!()
+            };
+            let partners: Vec<_> = declarable
+                .iter()
+                .filter(|a| a.item != render_perm(&game, pet))
+                .collect();
+            assert_eq!(partners.len(), 2);
+            assert!(partners.iter().all(|a| !a.must_attack));
+            let mut leaves = Vec::new();
+            explore_declaration_leaves(&game, ActionSpaceKind::DeclareAttacker, &mut leaves);
+            // One or two Ogres, each with two targets. A pending Pet also has two.
+            assert_eq!(
+                leaves.len(),
+                if forced { 12 } else { 6 },
+                "{names:?} {skip}"
+            );
+            let mut attackers = vec![partners[1].item.into()];
+            if forced {
+                attackers.push(render_perm(&game, pet).into());
+            }
+            let choice = DecisionChoice::DeclareAttackers { attackers };
+            let preview = game.preview(Some(&decision.address), &choice).unwrap();
+            assert!(preview.refused.is_none(), "{preview:?}");
+            let result = game.submit(Some(&decision.address), &choice).unwrap();
+            assert!(result.complete && result.refused.is_none());
+        }
+    }
+}
+
+#[test]
+fn cant_attack_alone_forced_partner_command_survives_cold_restore() {
+    use managym::{agent::env::GameSnapshot, decision::Command, flow::state_edit::GameStateEdit};
+    let ajani = "Ajani, Caller of the Pride";
+    let mut env = Env::new(487, false, false);
+    env.reset(GameSetup::from(vec![
+        PlayerConfig::new(
+            "attacker",
+            deck(&[
+                ("Mountain", 20),
+                ("Wind Drake", 4),
+                ("Gray Ogre", 8),
+                ("Pet Sehlat", 8),
+            ]),
+        ),
+        PlayerConfig::new("defender", deck(&[("Plains", 36), (ajani, 4)])),
+    ]))
+    .unwrap();
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    for (player, name) in [
+        (0, "Gray Ogre"),
+        (0, "Gray Ogre"),
+        (0, "Wind Drake"),
+        (0, "Pet Sehlat"),
+        (1, ajani),
+    ] {
+        env.edit_game_state([GameStateEdit::MoveToBattlefield {
+            player,
+            name: name.into(),
+            zone: None,
+            controller: None,
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        }])
+        .unwrap();
+    }
+    loop {
+        let obs = env.decision_observation().unwrap();
+        if obs.action_space.action_space_type == ActionSpaceKind::DeclareAttacker {
+            break;
+        }
+        let pass = obs
+            .action_space
+            .actions
+            .iter()
+            .position(|a| a.action_type == ActionType::PriorityPassPriority)
+            .unwrap();
+        env.step(pass as i64).unwrap();
+    }
+    // Pet attacks the player. The optional Drake prompt issues defender
+    // addresses for all remaining attackers, including the first Ogre.
+    env.step(0).unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+
+    let address = frame
+        .object_candidates
+        .iter()
+        .find(|candidate| candidate.role == 1 && candidate.candidate_id == 1)
+        .expect("Ajani for the first Ogre");
+    // Decline the Drake. The forced Ogre prompt has no decline and thus
+    // issues no new addresses. Replay must retain the earlier binding.
+    env.step(1).unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    assert_eq!(frame.offers.len(), 2);
+    let attack_ajani = frame
+        .offers
+        .iter()
+        .find(|offer| offer.label.contains(ajani))
+        .unwrap();
+    let command = Command {
+        command_id: "partner-attacks-ajani".into(),
+        expected_revision: frame.revision,
+        offer_id: attack_ajani.id.0,
+        object_preconditions: vec![address.clone()],
+    };
+    let recorded = serde_json::to_string(&command).unwrap();
+    let replay = env.snapshot().unwrap().to_replay_json().unwrap();
+    let mut restored = GameSnapshot::from_replay_json(&replay)
+        .unwrap()
+        .restore(RestoreOptions::default())
+        .unwrap();
+    env.execute_semantic_command(&command).unwrap();
+    restored
+        .execute_semantic_command(&serde_json::from_str(&recorded).unwrap())
+        .unwrap();
+    assert_eq!(
+        restored.state_digest().unwrap(),
+        env.state_digest().unwrap()
+    );
+}
+
+#[test]
+fn cant_attack_alone_preview_explains_auto_declared_partner() {
+    use managym::flow::decision_group::DecisionChoice;
+    let (mut game, pet) =
+        sehlat_declaration(&["Gray Ogre", "Wind Drake", "Pet Sehlat"], false, true);
+    let decision = game.decision(Some(PlayerId(0))).unwrap();
+    let alone = DecisionChoice::DeclareAttackers {
+        attackers: vec![render_perm(&game, pet).into()],
+    };
+    let preview = game.preview(Some(&decision.address), &alone).unwrap();
+    assert_eq!(preview.refused.unwrap().reason, "Gray Ogre must attack.");
+    assert!(game.submit(Some(&decision.address), &alone).is_err());
+}

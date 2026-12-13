@@ -530,6 +530,12 @@ impl Game {
             .sum()
     }
 
+    pub(super) fn spend_turn_skip_record(&mut self, player: PlayerId, timestamp: Timestamp) {
+        self.state.effects.retain(|record| {
+            record.timestamp != timestamp || !held_skip(record, player, Skipped::Turn)
+        });
+    }
+
     /// End one record for each turn `player` skipped, oldest first.
     pub(super) fn spend_turn_skips(&mut self, player: PlayerId, mut spent: u32) {
         if spent == 0 {

@@ -54,11 +54,13 @@ impl DecisionGroupKind for DeclarationKind {
         } else {
             let suppressed = game.interchangeable_with_any_permanent(declined, &order);
             order
-                .into_iter()
+                .iter()
+                .copied()
                 .zip(suppressed)
                 .filter_map(|(creature, is_suppressed)| {
                     let keep = !is_suppressed
-                        || (*self == DeclarationKind::Attackers && game.must_attack(creature));
+                        || (*self == DeclarationKind::Attackers
+                            && game.attacker_must_attack_in_declaration(creature, &order));
                     keep.then_some(creature)
                 })
                 .collect()
@@ -84,7 +86,8 @@ impl DecisionGroupKind for DeclarationKind {
                             item: game.permanent_render_id(*creature),
                             label: game.permanent_label(*creature),
                             can_attack: can_attack.clone(),
-                            must_attack: game.must_attack(*creature),
+                            must_attack: game
+                                .attacker_must_attack_in_declaration(*creature, &active_order),
                         })
                         .collect(),
                     committed: game.declared_attackers(),
@@ -351,7 +354,7 @@ impl DecisionGroupKind for DeclarationKind {
         live: &Game,
         position: &Game,
         obs_events_from: usize,
-        _spec: &DecisionSpec,
+        spec: &DecisionSpec,
         _choice: &DecisionChoice,
         progress: &Self::Progress,
     ) -> (DecisionOutcome, Option<DecisionRefusal>) {
@@ -362,7 +365,7 @@ impl DecisionGroupKind for DeclarationKind {
                 DecisionOutcome::DeclareAttackers {
                     attackers: declared_attackers,
                 },
-            ) => live.undeclared_attackers(normalizer.planned(), declared_attackers),
+            ) => live.undeclared_attackers(spec, normalizer.planned(), declared_attackers),
             (
                 CombatProgress::Blockers { normalizer, .. },
                 DecisionOutcome::DeclareBlockers {
@@ -614,6 +617,7 @@ impl Game {
     /// normalized plan (e.g., a forced attack on a skipped creature).
     fn undeclared_attackers(
         &self,
+        spec: &DecisionSpec,
         working_attackers: &[PlannedAttackEntry],
         declared_attackers: &[PlannedAttack],
     ) -> Option<DecisionRefusal> {
@@ -628,17 +632,16 @@ impl Game {
         planned.sort_by_key(|a| (a.creature.entity, a.creature.incarnation));
         declared.sort_by_key(|a| (a.creature.entity, a.creature.incarnation));
         (planned != declared).then(|| {
-            let creature = planned
-                .iter()
-                .find(|id| !declared_attackers.contains(id))
-                .or_else(|| declared_attackers.iter().find(|id| !planned.contains(id)))
-                .copied()
+            let mut omitted = declared.iter().filter(|entry| !planned.contains(entry));
+            let forced = omitted.clone().find(|entry| {
+                matches!(spec, DecisionSpec::DeclareAttackers { declarable, .. }
+                    if declarable.iter().any(|item| item.item == entry.creature && item.must_attack))
+            });
+            let creature = forced.or_else(|| omitted.next())
+                .or_else(|| planned.iter().find(|entry| !declared.contains(entry)))
                 .expect("differing attacker sets");
             let label = self.permanent_render_label(creature.creature);
-            let must_attack = self
-                .permanent_by_render_id(creature.creature)
-                .is_some_and(|attacker| self.must_attack(attacker));
-            let reason = if must_attack && !planned.contains(&creature) {
+            let reason = if !planned.contains(creature) {
                 format!("{label} must attack.")
             } else {
                 format!("The engine would not declare {label} as planned.")

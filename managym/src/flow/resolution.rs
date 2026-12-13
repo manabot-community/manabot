@@ -5659,16 +5659,12 @@ impl Game {
             Effect::NameAndExileFromTargetPlayer {
                 player,
                 count,
-                artifact_only,
+                filter,
             } => {
                 self.selected_player(player, frame)?;
                 let names = default_content_pack().name_candidates();
                 Some(Decision::NameCard {
-                    scope: if *artifact_only {
-                        names.scope(crate::state::card::NameFilter::ArtifactOnly)
-                    } else {
-                        names.root()
-                    },
+                    scope: names.scope(*filter),
                     names,
                     player: frame.controller,
                     after: super::decision::AfterNaming::Exile {

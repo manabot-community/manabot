@@ -1585,6 +1585,9 @@ one) — for example, a `Forest` under `Chromatic Lantern` reads
 only in prior damage dealt (such as Karakyk Guardian under ability loss) or
 opponent-placed counters (such as Stalwart Successor) produce distinct text.
 
+During a miracle reveal, the text agent shows the native choices
+`Reveal for miracle` and `Don't reveal` followed by the drawn card.
+
 Run the local response-stub proof with
 `uv run python -m manabot.verify.text_observation --out .runs/text-observation`.
 It retains native inputs, prompts, bindings, malformed/stale checks and execution

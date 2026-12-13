@@ -286,7 +286,7 @@ fn single_player_verbs_do_nothing_unless_the_selector_names_one_player() {
                 Effect::NameAndExileFromTargetPlayer {
                     player: player.clone(),
                     count: None,
-                    artifact_only: false,
+                    filter: Default::default(),
                 },
                 Effect::RevealHandDiscardChosen {
                     player,
