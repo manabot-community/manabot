@@ -318,114 +318,55 @@
     "scryfall_id": "1d52e527-3835-4350-8c01-0f2d5d623b9c",
     "name": "Jegantha, the Wellspring",
     "mana_cost": "{4}{R/G}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Elemental",
-      "Elk"
-    ],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Elk"],
     "power": 5,
     "toughness": 5,
     "mana_abilities": [
-      {
-        "mana": {
-          "mana": "",
-          "classes": [
-            [
-              {
-                "restriction": "CannotPayGeneric"
-              },
-              "{W}{U}{B}{R}{G}"
-            ]
-          ]
-        }
-      }
+      {"mana": {"mana": "", "classes": [[{"restriction": "CannotPayGeneric"}, "{W}{U}{B}{R}{G}"]]}}
     ],
-    "text_box": "Companion — No card in your starting deck has more than one of the same mana symbol in its mana cost. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\n{T}: Add {W}{U}{B}{R}{G}. This mana can't be spent to pay generic mana costs.",
-    "statics": [
-      {
-        "Companion": "NoRepeatedManaSymbols"
-      }
-    ]
+    "statics": [{"Companion": "NoRepeatedManaSymbols"}],
+    "text_box": "Companion — No card in your starting deck has more than one of the same mana symbol in its mana cost. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\n{T}: Add {W}{U}{B}{R}{G}. This mana can't be spent to pay generic mana costs."
   },
   {
     "key": "iko.kaheera_the_orphanguard",
     "scryfall_id": "d4ebed0b-8060-4a7b-a060-5cfcd2172b16",
     "name": "Kaheera, the Orphanguard",
     "mana_cost": "{1}{G/W}{G/W}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Cat",
-      "Beast"
-    ],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Beast"],
     "power": 3,
     "toughness": 2,
-    "keywords": [
-      "vigilance"
-    ],
+    "keywords": ["vigilance"],
     "statics": [
       {
         "Companion": {
-          "CreaturesMatchSubtypes": [
-            "Cat",
-            "Elemental",
-            "Nightmare",
-            "Dinosaur",
-            "Beast"
-          ]
+          "CreaturesMatchSubtypes": ["Cat", "Elemental", "Nightmare", "Dinosaur", "Beast"]
         }
       },
       {
         "static": "Continuous",
         "scope": {
           "Matching": {
-            "whose": {
-              "controlled_by": "You"
-            },
+            "whose": {"controlled_by": "You"},
             "predicate": {
-              "card_type": "Creature",
               "any_of": [
-                {
-                  "subtype": "Cat"
-                },
-                {
-                  "subtype": "Elemental"
-                },
-                {
-                  "subtype": "Nightmare"
-                },
-                {
-                  "subtype": "Dinosaur"
-                },
-                {
-                  "subtype": "Beast"
-                }
-              ]
+                {"subtype": "Cat"},
+                {"subtype": "Elemental"},
+                {"subtype": "Nightmare"},
+                {"subtype": "Dinosaur"},
+                {"subtype": "Beast"}
+              ],
+              "card_type": "Creature"
             },
             "another": true
           }
         },
         "modifications": [
-          {
-            "ModifyPt": {
-              "power": 1,
-              "toughness": 1
-            }
-          },
-          {
-            "AddKeywords": [
-              "vigilance"
-            ]
-          }
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["vigilance"]}
         ]
       }
     ],
@@ -485,48 +426,25 @@
     "scryfall_id": "5ad36fb2-c44e-4085-ba0d-54277841ad3a",
     "name": "Lurrus of the Dream-Den",
     "mana_cost": "{1}{W/B}{W/B}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Cat",
-      "Nightmare"
-    ],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Nightmare"],
     "power": 3,
     "toughness": 2,
-    "keywords": [
-      "lifelink"
-    ],
+    "keywords": ["lifelink"],
     "statics": [
-      {
-        "Companion": {
-          "PermanentMaxManaValue": 2
-        }
-      },
+      {"Companion": {"PermanentMaxManaValue": 2}},
       {
         "static": "PlayPermission",
-        "from": {
-          "scope": "Zone",
-          "zone": "Graveyard",
-          "owner": "You"
-        },
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
         "who": "You",
         "limit": "OnceEachTurn",
         "terms": {
-          "own_turn_only": true,
-          "max_mana_value": 2,
           "predicate": {
-            "card_types_any": [
-              "Artifact",
-              "Battle",
-              "Creature",
-              "Enchantment",
-              "Planeswalker"
-            ]
-          }
+            "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"]
+          },
+          "max_mana_value": 2,
+          "own_turn_only": true
         }
       }
     ],
@@ -537,52 +455,26 @@
     "scryfall_id": "451507de-9c42-43ee-b9ba-1f69e9aa29d2",
     "name": "Obosh, the Preypiercer",
     "mana_cost": "{3}{B/R}{B/R}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Hellion",
-      "Horror"
-    ],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Hellion", "Horror"],
     "power": 3,
     "toughness": 5,
+    "statics": [{"Companion": {"NonlandsHaveParity": "Odd"}}],
     "replacement_effects": [
       {
         "replace": "ModifyDamage",
         "source": {
           "Matching": {
-            "whose": {
-              "controlled_by": "You"
-            },
-            "predicate": {
-              "none_of": [
-                {
-                  "even_mana_value": true
-                }
-              ]
-            }
+            "whose": {"controlled_by": "You"},
+            "predicate": {"none_of": [{"even_mana_value": true}]}
           }
         },
-        "recipient": {
-          "Matching": {
-            "players": "AnyPlayer",
-            "permanents": {}
-          }
-        },
+        "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
         "transform": "Double"
       }
     ],
-    "text_box": "Companion — Your starting deck contains only cards with odd mana values and land cards. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nIf a source you control with an odd mana value would deal damage to a permanent or player, it deals double that damage to that permanent or player instead.",
-    "statics": [
-      {
-        "Companion": {
-          "NonlandsHaveParity": "Odd"
-        }
-      }
-    ]
+    "text_box": "Companion — Your starting deck contains only cards with odd mana values and land cards. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nIf a source you control with an odd mana value would deal damage to a permanent or player, it deals double that damage to that permanent or player instead."
   },
   {
     "key": "iko.reconnaissance_mission",
@@ -645,45 +537,24 @@
     "scryfall_id": "75ac31e0-ac70-4ee6-b2b1-cc445ffa1da9",
     "name": "Umori, the Collector",
     "mana_cost": "{2}{B/G}{B/G}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Ooze"
-    ],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ooze"],
     "power": 4,
     "toughness": 5,
     "statics": [
-      {
-        "Companion": "NonlandsShareCardType"
-      },
+      {"Companion": "NonlandsShareCardType"},
       {
         "static": "CostModification",
         "subject": {
           "subject": "Spells",
-          "predicate": {
-            "source_relation": "ChosenCardType"
-          },
+          "predicate": {"source_relation": "ChosenCardType"},
           "origin": "Any"
         },
-        "change": {
-          "Reduce": {
-            "amount": {
-              "Generic": 1
-            }
-          }
-        }
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
       }
     ],
-    "replacement_effects": [
-      {
-        "replace": "AsEntersChoose",
-        "kind": "CardType"
-      }
-    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CardType"}],
     "text_box": "Companion — Each nonland card in your starting deck shares a card type. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nAs Umori enters, choose a card type.\nSpells you cast of the chosen type cost {1} less to cast."
   },
   {
@@ -812,65 +683,31 @@
     "scryfall_id": "1bd8e61c-2ee8-4243-a848-7008810db8a0",
     "name": "Zirda, the Dawnwaker",
     "mana_cost": "{1}{R/W}{R/W}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Elemental",
-      "Fox"
-    ],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Fox"],
     "power": 3,
     "toughness": 3,
-    "statics": [
-      {
-        "Companion": "PermanentsHaveActivatedAbility"
-      },
-      {
-        "static": "CostModification",
-        "subject": {
-          "subject": "Activated",
-          "non_mana": true,
-          "any_zone": true
-        },
-        "change": {
-          "Reduce": {
-            "amount": {
-              "Generic": 2
-            },
-            "minimum_mana": 1
-          }
-        }
-      }
-    ],
     "activated_abilities": [
       {
-        "costs": [
-          {
-            "cost": "Object",
-            "what": "This",
-            "how": "Tapped"
-          }
-        ],
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{1}",
         "effects": [
           {
             "effect": "ApplyContinuous",
-            "affected": {
-              "select": "Target",
-              "zones": [
-                "Battlefield"
-              ],
-              "card_type": "Creature"
-            },
-            "modification": {
-              "Restriction": "CantBlock"
-            },
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"Restriction": "CantBlock"},
             "duration": "EndOfTurn"
           }
         ]
+      }
+    ],
+    "statics": [
+      {"Companion": "PermanentsHaveActivatedAbility"},
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Activated", "non_mana": true, "any_zone": true},
+        "change": {"Reduce": {"amount": {"Generic": 2}, "minimum_mana": 1}}
       }
     ],
     "text_box": "Companion — Each permanent card in your starting deck has an activated ability. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nAbilities you activate that aren't mana abilities cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana.\n{1}, {T}: Target creature can't block this turn."
