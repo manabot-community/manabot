@@ -1717,20 +1717,22 @@ impl Game {
 
     /// Counter an activated or triggered ability: it is removed from the
     /// stack and does nothing (CR 701.6b).
-    pub(crate) fn counter_ability(&mut self, id: PublicId, by: Option<ObjectId>) -> bool {
+    pub(crate) fn counter_ability(
+        &mut self,
+        id: PublicId,
+        by: Option<ObjectId>,
+    ) -> Option<StackObject> {
         if !self.counters_can_happen() {
-            return false;
+            return None;
         }
-        let Some(ability) = self.remove_stack_ability(id) else {
-            return false;
-        };
+        let ability = self.remove_stack_ability(id)?;
         self.emit(GameEvent::AbilityCountered {
             ability: id,
             source_object: ability.source_object(),
             controller: ability.controller(),
             by,
         });
-        true
+        Some(ability)
     }
 
     /// Counter each counterable spell (CR 701.6a). Remember which spells this
@@ -2830,6 +2832,9 @@ impl Game {
     fn continuous_affected(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<Affected> {
         match (what, frame.context) {
             (ObjectSelector::NextSpellYouCast, _) => vec![Affected::NextSpell(frame.controller)],
+            (ObjectSelector::NextSpellOfType(kind), _) => {
+                vec![Affected::NextSpellOfType(frame.controller, *kind)]
+            }
             // "When you next cast a creature spell ... it gains haste."
             (ObjectSelector::Triggering, Some(Target::StackSpell(spell))) => self
                 .spell_on_stack(spell)
@@ -3058,7 +3063,9 @@ impl Game {
                                 let env = GameValueEnv {
                                     affected_object: match recipient {
                                         Affected::Object(object) => Some(object),
-                                        Affected::Player(_) | Affected::NextSpell(_) => None,
+                                        Affected::Player(_)
+                                        | Affected::NextSpell(_)
+                                        | Affected::NextSpellOfType(_, _) => None,
                                     },
                                     ..GameValueEnv::resolving(self, frame)
                                 };
@@ -5011,7 +5018,7 @@ impl Game {
                 let damage = |source, affected, amount| ProposedEvent::Damage {
                     source,
                     target: match affected {
-                        Affected::NextSpell(_) => {
+                        Affected::NextSpell(_) | Affected::NextSpellOfType(_, _) => {
                             unreachable!("damage selects only present recipients")
                         }
                         Affected::Player(player) => ProposedDamageTarget::Player(player),
@@ -5188,6 +5195,7 @@ impl Game {
                 let by = frame.source();
                 let mut spells = Vec::new();
                 frame.countered = 0;
+                frame.countered_ability_sources.clear();
                 for target in self.select_stack_targets(what, frame) {
                     match target {
                         Target::StackAbility(ability) => {
@@ -5195,7 +5203,16 @@ impl Game {
                                 let controller = self.state.stack_objects[index].controller();
                                 frame.countered_abilities.push((ability, controller));
                             }
-                            frame.countered += i32::from(self.counter_ability(ability, by));
+                            if let Some(countered) = self.counter_ability(ability, by) {
+                                if let Some(source) = countered.source_object() {
+                                    if self.lookup_current_permanent(source).is_ok()
+                                        && !frame.countered_ability_sources.contains(&source)
+                                    {
+                                        frame.countered_ability_sources.push(source);
+                                    }
+                                }
+                                frame.countered += 1;
+                            }
                         }
                         Target::StackSpell(object) => spells.push(object),
                         _ => {}
@@ -6769,6 +6786,7 @@ impl Game {
     pub(crate) fn select(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<ObjectId> {
         match what {
             ObjectSelector::This => self.source_objects(frame),
+            ObjectSelector::CounteredAbilitySources => frame.countered_ability_sources.clone(),
             targets @ (ObjectSelector::Target(_)
             | ObjectSelector::Targets
             | ObjectSelector::ClauseTarget(_)
@@ -7009,6 +7027,7 @@ impl Game {
             }
             ObjectSelector::Players(_)
             | ObjectSelector::NextSpellYouCast
+            | ObjectSelector::NextSpellOfType(_)
             | ObjectSelector::Affected => Vec::new(),
             ObjectSelector::Chosen { .. } => {
                 debug_assert!(frame.chosen.is_some(), "a Chosen selector is chosen first");

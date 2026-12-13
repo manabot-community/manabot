@@ -1413,3 +1413,222 @@ fn teferi_suspend_is_not_offered_while_a_split_second_spell_is_on_the_stack() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(suspend_offer(&s).is_some());
 }
+
+const GARGADON: &str = "Greater Gargadon";
+
+fn gargadon_offer(s: &Scenario, card: ObjectId) -> bool {
+    s.action_space().actions.iter().any(|action| {
+        matches!(action, Action::ActivateCardAbility { object, .. } if *object == now(s, card))
+    })
+}
+
+fn gargadon_setup() -> (Scenario, ObjectId) {
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[GARGADON, "Trickbind", "Savannah Lions", "Sol Ring"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let card = move_to_hand(&mut s, GARGADON);
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.set_player_mana_pool(0, "5RRUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, card)
+}
+
+fn sacrifice_to_gargadon(s: &mut Scenario, card: ObjectId, name: &str) {
+    use crate::support::play::activate_card;
+
+    let permanent = permanent_named(s, name);
+    let victim = card_of(s, permanent);
+    activate_card(s, card, 0);
+    crate::support::play::select_card(s, victim);
+    assert_eq!(zone_of(s, victim), Some(ZoneType::Graveyard));
+    assert!(matches!(
+        s.game().state.stack_objects.last(),
+        Some(managym::state::stack_object::StackObject::ActivatedAbility(_))
+    ));
+}
+
+#[test]
+fn greater_gargadon_only_accepts_sacrifices_while_suspended_and_casts_with_haste() {
+    use crate::support::play::{resolve_top, select_card};
+    use managym::state::card::Keyword;
+
+    let (mut s, card) = gargadon_setup();
+    assert!(!gargadon_offer(&s, card));
+    let mut otherwise_exiled = s.clone();
+    move_card(&mut otherwise_exiled, card, ZoneType::Exile);
+    otherwise_exiled
+        .game_mut()
+        .scenario_refresh_priority()
+        .unwrap();
+    assert!(!gargadon_offer(&otherwise_exiled, card));
+
+    suspend(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(time_counters(&s, card), 10);
+    let current = now(&s, card);
+    s.game_mut()
+        .state
+        .object_counters
+        .get_mut(&current)
+        .unwrap()
+        .change(CounterKind::Time, -7);
+    for (remaining, name) in [(2, "Sol Ring"), (1, "Savannah Lions"), (0, "Mountain")] {
+        sacrifice_to_gargadon(&mut s, card, name);
+        resolve_top(&mut s);
+        assert_eq!(time_counters(&s, card), remaining);
+    }
+    assert!(!gargadon_offer(&s, card));
+    resolve_top(&mut s);
+    // The final counter's trigger offers the creature as an optional free cast.
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&declined, card), Some(ZoneType::Exile));
+    assert!(!gargadon_offer(&declined, card));
+
+    select_card(&mut s, current);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    let creature = permanent_named(&s, GARGADON);
+    assert!(crate::support::inspect::keywords(&s, creature).has(Keyword::Haste));
+    assert!(!gargadon_offer(&s, card));
+}
+
+#[test]
+fn trickbind_counters_both_suspend_triggers_without_locking_an_exiled_card() {
+    use crate::support::play::{cast, resolve_top};
+
+    let (mut s, card) = gargadon_setup();
+    suspend(&mut s);
+    reach_a_trigger(&mut s);
+    let upkeep = top_ability(&s);
+    s.set_player_mana_pool(0, "4UU");
+    cast(&mut s, "Trickbind");
+    assert!(s.choose_target(upkeep));
+    resolve_top(&mut s);
+    assert_eq!(time_counters(&s, card), 10);
+    assert!(gargadon_offer(&s, card));
+
+    let current = now(&s, card);
+    s.game_mut()
+        .state
+        .object_counters
+        .get_mut(&current)
+        .unwrap()
+        .change(CounterKind::Time, -9);
+    sacrifice_to_gargadon(&mut s, card, "Sol Ring");
+    resolve_top(&mut s);
+    let last_counter = top_ability(&s);
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Trickbind");
+    assert!(s.choose_target(last_counter));
+    settle(&mut s);
+    assert_eq!(time_counters(&s, card), 0);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!gargadon_offer(&s, card));
+}
+
+#[test]
+fn trickbind_locks_the_exact_permanent_including_its_mana_ability_until_cleanup() {
+    use crate::support::play::{activate, cast, resolve_top};
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Devoted Druid", "Trickbind", "Consider", "Sol Ring"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let druid = s.force_permanent_on_battlefield(0, "Devoted Druid");
+    clear_summoning_sickness(&mut s, druid);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let consider = move_to_hand(&mut s, "Consider");
+    s.allow_priority_floats();
+    activate(&mut s, druid, 0);
+    let ability = top_ability(&s);
+    cast(&mut s, "Trickbind");
+    assert!(s.choose_target(ability));
+    assert!(!castable(&mut s, consider));
+    tap_for_mana(&mut s, ring);
+    resolve_top(&mut s);
+    assert!(castable(&mut s, consider));
+    let has_mana_offer = |s: &Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == druid))
+    };
+    assert!(!has_mana_offer(&s));
+    assert!(!s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == druid)
+    }));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(has_mana_offer(&s));
+}
+
+#[test]
+fn trickbind_blocks_its_cascade_cast_window_but_cascade_still_returns_the_cards() {
+    use crate::support::{game::pin_top, play::resolve_top};
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Trickbind", "Devoted Druid", "Consider", "Volcanic Torrent"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let druid = s.force_permanent_on_battlefield(0, "Devoted Druid");
+    let trickbind = move_to_hand(&mut s, "Trickbind");
+    let [land, hit] = pin_top(&mut s, &["Island", "Consider"]).try_into().unwrap();
+    let torrent = move_to_hand(&mut s, "Volcanic Torrent");
+    s.game_mut().state[trickbind].abilities = s.game().state[torrent].abilities.clone();
+    crate::support::play::activate(&mut s, druid, 0);
+    let ability = top_ability(&s);
+    cast_card(&mut s, trickbind);
+    assert!(s.choose_target(ability));
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    for card in [land, hit] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    }
+    settle(&mut s);
+}
+
+#[test]
+fn trickbind_counters_storm_while_morph_remains_a_special_action() {
+    use crate::support::play::{cast, cast_profile, resolve_top};
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Trickbind",
+        "Empty the Warrens",
+        "Grim Haruspex",
+        "Consider",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let haruspex = move_to_hand(&mut s, "Grim Haruspex");
+    cast_profile(&mut s, haruspex, SpellProfile::FaceDown);
+    settle(&mut s);
+    let warrens = cast(&mut s, "Empty the Warrens");
+    let storm = top_ability(&s);
+    cast(&mut s, "Trickbind");
+    assert!(s.choose_target(storm));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        3,
+        "the original stays on the stack"
+    );
+    choose(&mut s, |a| matches!(a, Action::TurnFaceUp { .. }));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        3,
+        "turning face up uses no stack"
+    );
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let consider = move_to_hand(&mut s, "Consider");
+    s.set_player_mana_pool(0, "15BBRRUU");
+    assert!(
+        castable(&mut s, consider),
+        "priority reopens before the original resolves"
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, warrens), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+}

@@ -572,6 +572,8 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::ZoneOf { .. } => "ObjectSelector::ZoneOf",
         ObjectSelector::Union(_) => "ObjectSelector::Union",
         ObjectSelector::Players(_) => "ObjectSelector::Players",
+        ObjectSelector::NextSpellOfType(_) => "ObjectSelector::NextSpellOfType",
+        ObjectSelector::CounteredAbilitySources => "ObjectSelector::CounteredAbilitySources",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
         ObjectSelector::Chosen { .. } => "ObjectSelector::Chosen",
         ObjectSelector::Each { .. } => "ObjectSelector::Each",
@@ -634,6 +636,8 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::Union(vec![ObjectSelector::This, ObjectSelector::Selected]),
         ObjectSelector::Players(PlayerSelector::You),
         ObjectSelector::NextSpellYouCast,
+        ObjectSelector::NextSpellOfType(CardType::Creature),
+        ObjectSelector::CounteredAbilitySources,
         ObjectSelector::another_chosen(CardPredicate::creature()),
         ObjectSelector::Each {
             clause: Box::new(ObjectClause::creature_you_control()),
@@ -2171,6 +2175,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceClassLevel(_) => "Condition::SourceClassLevel",
         Condition::SourceClassLevelAtLeast(_) => "Condition::SourceClassLevelAtLeast",
         Condition::SourceChosenAnchorWord(_) => "Condition::SourceChosenAnchorWord",
+        Condition::SourceSuspended => "Condition::SourceSuspended",
         Condition::SourceOnBattlefield => "Condition::SourceOnBattlefield",
         Condition::RememberedAttackersAtYou(_) => "Condition::RememberedAttackersAtYou",
     }
@@ -2290,6 +2295,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::CountersPut,
         Condition::SourceChosenAnchorWord("Abzan".into()),
         Condition::SourceOnBattlefield,
+        Condition::SourceSuspended,
         Condition::RememberedAttackersAtYou(2),
     ]
 }

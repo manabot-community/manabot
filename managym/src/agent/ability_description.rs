@@ -1530,6 +1530,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::SourceUnprepared => "this is unprepared".into(),
         Condition::SourceHarnessed => "this is harnessed".into(),
         Condition::SourceTapped => "this is tapped".into(),
+        Condition::SourceSuspended => "this card is suspended".into(),
         Condition::SourceOnBattlefield => "this is on the battlefield".into(),
         Condition::SourceAttackingAlone => "it's attacking alone".into(),
         Condition::SourceAttacking => "it's attacking".into(),
@@ -2415,6 +2416,12 @@ fn describe_selector(
             .collect::<Vec<_>>()
             .join(if collection { " or " } else { " and " }),
         ObjectSelector::Players(who) => player_description(triggering, who),
+        ObjectSelector::NextSpellOfType(kind) => {
+            format!("the next {} spell you cast", card_type(*kind))
+        }
+        ObjectSelector::CounteredAbilitySources => {
+            "the sources of abilities countered this way".into()
+        }
         ObjectSelector::NextSpellYouCast => "the next spell you cast".into(),
         ObjectSelector::Chosen { clause, except } => {
             let choices = clause
@@ -5048,9 +5055,13 @@ fn modification_sentence(
                 EffectDuration::EndOfTurn => " this turn",
                 _ => until,
             };
-            format!(
-                "the next creature card {subject} play{this_turn} can be played as though it had flash"
-            )
+            if matches!(affected, ObjectSelector::NextSpellOfType(_)) {
+                format!("{subject}{this_turn} can be cast as though it had flash")
+            } else {
+                format!(
+                    "the next creature card {subject} play{this_turn} can be played as though it had flash"
+                )
+            }
         }
         Modification::CantActivatePowerUp => {
             format!("{subject} can't activate power-up abilities{until}")

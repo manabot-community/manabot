@@ -1268,6 +1268,8 @@ pub enum Condition {
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
     },
+    /// CR 702.62b: this card is suspended.
+    SourceSuspended,
 }
 
 /// "You've cast" serializes as its predicate alone, so definitions keep their
@@ -1757,10 +1759,11 @@ impl Condition {
             Self::PaidToward(_) | Self::CastWithKeyword(_) | Self::CastFrom { .. } => {
                 read == ContextRead::SourceCastPayment
             }
-            Self::SourceTapped | Self::SourceOnBattlefield | Self::SourceMatches(_) => {
-                read == ContextRead::SourceLki
-            }
-            Self::OwnsMeldPair { .. }
+            Self::SourceTapped
+            | Self::SourceOnBattlefield
+            | Self::SourceMatches(_) => read == ContextRead::SourceLki,
+            Self::SourceSuspended
+            | Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
             | Self::SourceDealtDamage
             | Self::SourceDamagedCreatureThisTurn
@@ -1833,6 +1836,7 @@ impl Condition {
             | Self::SourceHarnessed
             | Self::SourceTapped
             | Self::SourceOnBattlefield
+            | Self::SourceSuspended
             | Self::SourceAttackingAlone
             | Self::SourceAttacking
             | Self::SourceSaddled
@@ -3861,6 +3865,10 @@ pub enum ObjectSelector {
     /// `ClauseTarget` for targeted players so the verb reads the target slots
     /// directly, including any divided amounts.
     Players(PlayerSelector),
+    /// CR 601.3b, 611.2c: the next spell you cast with this type.
+    NextSpellOfType(crate::card::CardType),
+    /// CR 113.7a: sources of abilities countered by the preceding instruction.
+    CounteredAbilitySources,
 }
 
 /// A player binding that further restricts the controller of an `Each` match.
@@ -4150,6 +4158,8 @@ impl ObjectSelector {
             | Self::LibraryTop(_)
             | Self::Paid(_)
             | Self::Zone(_)
+            | Self::NextSpellOfType(_)
+            | Self::CounteredAbilitySources
             | Self::NextSpellYouCast
             | Self::Players(_)
             | Self::Chosen { .. }
@@ -6598,6 +6608,8 @@ impl ObjectSelector {
             | Self::Paid(_)
             | Self::OutsideGame
             | Self::DamagedThisWay
+            | Self::NextSpellOfType(_)
+            | Self::CounteredAbilitySources
             | Self::NextSpellYouCast => Needs::FRAME,
         }
     }
@@ -6657,6 +6669,8 @@ impl ObjectSelector {
             | Self::DrawnThisTurn
             | Self::Zone(_)
             | Self::OutsideGame
+            | Self::NextSpellOfType(_)
+            | Self::CounteredAbilitySources
             | Self::NextSpellYouCast
             | Self::Stack { .. }
             | Self::Affected => false,

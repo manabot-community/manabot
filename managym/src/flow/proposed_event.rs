@@ -624,7 +624,7 @@ impl ProposedEvent {
                 delta: count,
                 by,
             }),
-            Affected::NextSpell(_) => None,
+            Affected::NextSpell(_) | Affected::NextSpellOfType(_, _) => None,
         }
     }
 }

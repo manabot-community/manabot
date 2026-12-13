@@ -727,7 +727,9 @@ impl Projection<'_> {
         for effect in game.state.effects.iter() {
             let affected = match effect.affected {
                 Affected::Object(object) => self.cards.get(&object).copied(),
-                Affected::Player(seat) | Affected::NextSpell(seat) => {
+                Affected::Player(seat)
+                | Affected::NextSpell(seat)
+                | Affected::NextSpellOfType(seat, _) => {
                     self.targets.get(&Target::Player(seat)).copied()
                 }
             };
@@ -770,10 +772,8 @@ impl Projection<'_> {
                 ))?,
                 modification => program(&(modification, effect.duration))?,
             };
-            if matches!(effect.affected, Affected::NextSpell(_)) {
-                text.extend(program(
-                    &crate::state::ability::ObjectSelector::NextSpellYouCast,
-                )?);
+            if let Some(selector) = effect.affected.next_spell_selector() {
+                text.extend(program(&selector)?);
             }
             let node = self.node(
                 NodeData::Effect(EffectNode {

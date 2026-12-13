@@ -1488,7 +1488,7 @@ impl Game {
         if crate::cards::content_pack::spell_face(&self.state[object], profile)
             .is_some_and(|face| face.types.is_creature())
         {
-            self.end_next_creature_cast_flash(player);
+            self.end_next_creature_cast_flash(player, true);
         }
         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
             self.emit_trigger_event(GameEvent::ExiledCardPlayed {
@@ -3915,7 +3915,7 @@ impl Game {
             },
         );
         if cast.spell(&self.state[object]).types.is_creature() {
-            self.end_next_creature_cast_flash(player);
+            self.end_next_creature_cast_flash(player, false);
         }
         // Discounts match when the cost is fixed. Free-cast grants expire on
         // the next matching cast, even when the player paid its mana cost.
@@ -3937,7 +3937,8 @@ impl Game {
             self.end_until_source_cast_from_exile(origin.object);
         }
         if self.state.effects.awaits_spell(player) {
-            self.state.effects.bind_next_spell(player, object);
+            let types = cast.spell(&self.state[object]).types;
+            self.state.effects.bind_next_spell(player, object, types);
         }
         let permission = self.cast_play_permission(object, &cast);
         let warped = cast.alternative == Some(CastAlternative::Warp);

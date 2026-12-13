@@ -130,9 +130,9 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
             .source_object
             .and_then(|object| EffectObject::source(game, object, record.duration));
         let target = match record.affected {
-            Affected::Player(player) | Affected::NextSpell(player) => {
-                EffectObject::player(game, player)
-            }
+            Affected::Player(player)
+            | Affected::NextSpell(player)
+            | Affected::NextSpellOfType(player, _) => EffectObject::player(game, player),
             Affected::Object(object) => EffectObject::object(game, object),
         };
         let membership = EffectMembership { target, order };

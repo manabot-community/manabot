@@ -503,7 +503,7 @@ impl<'a> ReferenceCensus<'a> {
                 source_object,
             } = effect;
             match affected {
-                Affected::Player(_) | Affected::NextSpell(_) => {}
+                Affected::Player(_) | Affected::NextSpell(_) | Affected::NextSpellOfType(_, _) => {}
                 Affected::Object(object) => self.mark_object(*object),
             }
             self.mark_opt_object(*source_object);
@@ -1537,6 +1537,7 @@ impl<'a> ReferenceCensus<'a> {
             counters_moved: _,
             countered: _,
             countered_abilities: _,
+            countered_ability_sources,
             applied_replacements,
             this_way,
             // A subset of `this_way`, marked with it.
@@ -1606,7 +1607,11 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_object(source.object());
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
-        for &object in this_way.iter().chain(damaged) {
+        for &object in this_way
+            .iter()
+            .chain(damaged)
+            .chain(countered_ability_sources)
+        {
             self.mark_object(object);
         }
         for &object in selected {

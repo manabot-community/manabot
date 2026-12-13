@@ -410,6 +410,12 @@ pub struct EffectFrame {
     /// stack, so "its controller" still finds them (CR 608.2h).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub countered_abilities: Vec<(PublicId, PlayerId)>,
+    /// Exact permanent sources of abilities countered by the latest instruction (CR 113.7a).
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    pub countered_ability_sources: Vec<ObjectId>,
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
@@ -642,6 +648,7 @@ impl EffectFrame {
             counters_moved: 0,
             countered: 0,
             countered_abilities: Vec::new(),
+            countered_ability_sources: Vec::new(),
             applied_replacements: None,
             chosen_value: None,
             accepting: [false; 2],
@@ -6179,7 +6186,7 @@ impl Game {
                     };
                     &permanent.counters
                 }
-                Affected::NextSpell(_) => continue,
+                Affected::NextSpell(_) | Affected::NextSpellOfType(_, _) => continue,
             };
             events.extend(
                 counters

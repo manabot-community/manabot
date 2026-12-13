@@ -1399,6 +1399,7 @@ impl ReadSet {
             | Condition::TargetMatches { .. }
             | Condition::AllTargetsLegal { .. }
             | Condition::MovedMatching { .. }
+            | Condition::SourceSuspended
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
             | Condition::SourceSaddled { .. }

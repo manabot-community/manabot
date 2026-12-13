@@ -2887,7 +2887,8 @@ impl Game {
                                 self.check_source_condition(condition, player, flash.source)
                             })
                     }))
-            || (spell.types.is_creature() && self.has_next_creature_cast_flash(player))
+            || (spell.types.is_creature()
+                && self.has_next_creature_cast_flash(player, spell.types.is_land()))
             || spell.flash_if().is_some_and(|condition| {
                 self.object_ability_functions(
                     object,
@@ -3272,6 +3273,7 @@ impl Game {
                 source_permanent().is_some_and(|permanent| permanent.attacking)
             }
             Condition::SourceOnBattlefield => source_permanent().is_some(),
+            Condition::SourceSuspended => source.is_some_and(|object| self.is_suspended(object)),
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)
                 .or_else(|| {

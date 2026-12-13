@@ -908,8 +908,7 @@ impl ContinuousEffectData {
                 &crate::state::ability::ObjectSelector::you(),
             );
         }
-        if matches!(effect.affected, Affected::NextSpell(_)) {
-            let selector = crate::state::ability::ObjectSelector::NextSpellYouCast;
+        if let Some(selector) = effect.affected.next_spell_selector() {
             let mut program = crate::cards::tokens::rules_tokens(&selector, default_content_pack())
                 .expect("registered spell selector");
             program.append(&mut data.program);
@@ -1161,7 +1160,7 @@ impl ContinuousEffectData {
             .effects
             .iter()
             .filter(|effect| {
-                matches!(effect.affected, Affected::Player(id) | Affected::NextSpell(id) if id == player)
+                matches!(effect.affected, Affected::Player(id) | Affected::NextSpell(id) | Affected::NextSpellOfType(id, _) if id == player)
             })
             .map(|effect| Self::observed(game, effect))
             .collect();
