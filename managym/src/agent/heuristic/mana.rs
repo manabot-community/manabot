@@ -1,14 +1,14 @@
 //! Estimate which printed costs the visible pool and untapped sources can cover.
 
 use super::{
-    knowledge::{mana_bits, profile},
+    knowledge::{mana_bits, profile, Profile},
     value,
 };
 use crate::agent::observation::PermanentData;
 use crate::state::card::{fixed_tap, ActivatedAbilityDefinition, ActivationZone, Keyword};
 use crate::state::mana::{Color, Mana as ManaOutput, ManaCost};
 
-fn printed(p: &PermanentData) -> Option<&'static super::knowledge::Profile> {
+pub(super) fn printed(p: &PermanentData) -> Option<&'static Profile> {
     if p.abilities_lost || p.face_down {
         return None;
     }
@@ -25,7 +25,7 @@ fn projected(p: &PermanentData) -> &[ActivatedAbilityDefinition] {
 
 pub(super) fn battlefield_activations(
     p: &PermanentData,
-) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
+) -> impl Iterator<Item = &ActivatedAbilityDefinition> + Clone {
     printed(p)
         .into_iter()
         .flat_map(|prof| &prof.printed.activated_abilities)
@@ -54,9 +54,9 @@ pub(super) fn fixed_mana_output(p: &PermanentData) -> Option<ManaOutput> {
         return None;
     }
     let fixed = printed(p).map_or(&[][..], |prof| prof.printed.mana_abilities.as_slice());
-    let mut activations = battlefield_activations(p);
-    // fixed_tap sums fixed outputs before inspecting alternative taps.
-    if !fixed.is_empty() && activations.any(|a| a.is_mana_ability()) {
+    let activations = battlefield_activations(p);
+    // With another mana ability the heuristic must rank individual offers.
+    if !fixed.is_empty() && activations.clone().any(|a| a.is_mana_ability()) {
         return None;
     }
     let mana = fixed_tap(fixed, activations)?.mana;

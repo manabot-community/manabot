@@ -814,26 +814,25 @@ begun during that seat's turn; skipped ones never begin (CR 500.11). With the
 `additional_end_steps` player column beside `additional_combats`, they show
 whether Genji Glove's and Y'shtola Rhul's first-of-turn conditions still
 hold. Pending additional upkeep steps (CR 500.9) have no column, since v11 is
-frozen; the observation, Scene and text projections carry them. Likewise, when
-a permanent has `abilities_lost` set (CR 613.1f),
-`Permanent.remaining_activated_abilities` lists the labels of any surviving
-effective activated abilities (`["{T}: Add {R}"]` on a nonbasic land under
-Magus of the Moon), omitted from JSON when empty and deserializing to `[]` on
-historical captures; Scene projects each surviving activation as an ability program beside
-`AbilitiesLost`, and frozen v11 policy inputs exclude the field. When a permanent
-keeps its printed abilities (`abilities_lost` is `false`) and gains mana
-abilities from a continuous or copy effect—such as added basic land types from
-Energybending, Chromatic Lantern (`["{T}: Add one mana of any color"]`),
-Rok-Tahk, Budding Scientist (`["{T}: Add {G}{G}"]`), or inherited activated
-abilities—`Permanent.granted_mana_abilities` lists those granted mana ability
-labels, omitted from JSON when empty and deserializing to `[]` on historical
-captures. When `abilities_lost` is `true`, `granted_mana_abilities` is empty and
-`remaining_activated_abilities` carries every surviving effective activated
-ability. Scene projects each granted mana activation as an ability program on
-the permanent node, the built-in heuristic reads the live granted activations
-for mana production and valuation, and frozen v11 policy inputs exclude the
-field. The same boundary
-applies to four permanent history fields. `has_dealt_damage` tracks source
+frozen; the observation, Scene and text projections carry them.
+
+A permanent reports activated abilities in two mutually exclusive lists.
+
+- With `abilities_lost` set (CR 613.1f), `remaining_activated_abilities` lists
+  every surviving activation, such as `["{T}: Add {R}"]` on a nonbasic land
+  under Magus of the Moon. Scene also emits `AbilitiesLost`.
+- Otherwise, `granted_mana_abilities` lists mana abilities added by continuous
+  or copy effects, including inherited abilities and intrinsic taps from added
+  basic land types. A Forest under Chromatic Lantern lists
+  `["{T}: Add one mana of any color"]` alongside its printed tap.
+
+JSON omits empty lists and reads missing fields as `[]`. Scene emits the
+activation programs on the permanent node. The built-in heuristic uses the
+live activations for mana production and valuation. Frozen v11 policy inputs
+exclude both fields.
+
+The same boundary applies to four permanent history fields.
+`has_dealt_damage` tracks source
 damage when the match reads `HistoryReads::SOURCE_DAMAGE`, even during ability
 loss. `has_dealt_damage_this_turn` distinguishes dealing damage from taking it
 (`dealt_damage_this_turn`). `tapped_this_turn` records becoming tapped.

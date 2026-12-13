@@ -2016,13 +2016,12 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     - `{"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Creature"}}`
       (`EffectValue::PermanentsEnteredThisTurn`, with optional `"another": true`
       to exclude the source appearance) counts matching permanents that entered
-      under your control this turn, including ones that later left. For the
-      land-only predicate without `"another": true`, it checks whether a
-      permanent entered as a land (including the entering permanent during layer
-      evaluation); other predicates evaluate current characteristics or last
-      known information after departure. Pair it with `Condition::Compare`
-      (`"op": "Ge"`) for both single-entry (`>= 1`) and count thresholds (such
-      as Spider-UK's end-step trigger `>= 2`).
+      under your control this turn, including ones that later left. Predicates
+      use current characteristics or last known information after departure.
+      A land-only `>= 1` check without `"another": true` uses the as-entered
+      land flag and includes the arriving permanent during layer evaluation.
+      For higher thresholds, the flag guarantees a minimum count of one
+      but does not track how many lands later changed type.
 
     Resolution-frame reads
     (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
@@ -2460,9 +2459,9 @@ maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames
 | --- | --- |
 | `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Set `"attachment": "This"` when the source itself is the attachment. |
 | `Compare` over `EffectValue::TurnHistory` | Compare a `TurnHistory` value against a threshold (`"op": "Ge"`) for player totals such as `NoncombatDamageTaken` (omitting `"turn"` for `ThisTurn` and `"aggregate"` for `Sum`). `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
-| `Compare` over `EffectValue::PermanentsEnteredThisTurn` | Checks how many matching permanents entered under your control this turn. Write `{"if": "Compare", "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}, "op": "Ge", "right": 1}` to check whether a land entered under your control this turn (evaluating as-entered land status, including the arriving permanent during layer evaluation, on the O(1) turn-history fast path). Other predicates use current characteristics or last known information after departure; set `"another": true` to exclude the source appearance, or raise `"right"` for count thresholds (such as two or more creatures). |
+| `Compare` over `EffectValue::PermanentsEnteredThisTurn` | Use `{"if": "Compare", "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}, "op": "Ge", "right": 1}` for a land entering under your control this turn. Set `"another": true` on the value to exclude the source, or raise `"right"` for thresholds such as Spider-UK’s two creatures. |
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
-| `Compare` over `EffectValue::AttackedThisTurn` | Checks how many distinct matching attackers you declared this turn. Write `{"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 1}` for unrestricted Raid (preserving the O(1) turn-history fast path and `"you attacked this turn"` description). Add `CardPredicate` fields (such as `"subtype": "Spacecraft"`) to filter attackers or raise `"right"` for count thresholds (such as two or more attackers). |
+| `Compare` over `EffectValue::AttackedThisTurn` | Use `{"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 1}` for unrestricted Raid (“you attacked this turn”). Add predicate fields such as `"subtype": "Spacecraft"` to the value to filter attackers. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)

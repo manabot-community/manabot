@@ -4495,21 +4495,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             activated.extend(
                                 shown_activations(face)
                                     .into_iter()
+                                    // Each donor's additive output is one independent tap.
+                                    .chain(fixed_activation(
+                                        &face.mana_abilities,
+                                        face.activated_abilities.len(),
+                                    ))
                                     .filter(|ability| ability.zone == ActivationZone::Battlefield)
                                     .map(|mut ability| {
                                         ability.acquired = set;
                                         ability
                                     }),
                             );
-                            // Outputs on one donor add together. Each donor
-                            // supplies a separate tap with its own ability key.
-                            if let Some(mut tap) = fixed_activation(
-                                &face.mana_abilities,
-                                face.activated_abilities.len(),
-                            ) {
-                                tap.acquired = set;
-                                activated.push(tap);
-                            }
                         },
                     );
                 }

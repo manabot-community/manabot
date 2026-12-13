@@ -80,7 +80,7 @@ fn keyword_label(ability: &Ability) -> Option<String> {
 /// The activated abilities a permanent that lost its abilities (CR 613.1f)
 /// still has: intrinsic land mana (CR 305.6) and later grants. Empty while
 /// the printed ones apply.
-pub(crate) fn remaining_activations(view: &Characteristics) -> &[EffectiveActivation] {
+fn remaining_activations(view: &Characteristics) -> &[EffectiveActivation] {
     if view.abilities_lost {
         &view.activated_abilities
     } else {
@@ -88,17 +88,17 @@ pub(crate) fn remaining_activations(view: &Characteristics) -> &[EffectiveActiva
     }
 }
 
-/// Additional mana choices alongside the printed face. After ability loss
-/// the entire surviving list belongs to remaining_activations instead.
-pub(crate) fn granted_mana_activations(view: &Characteristics) -> Vec<ActivatedAbilityDefinition> {
-    if view.abilities_lost {
-        return Vec::new();
-    }
+/// Show every survivor after ability loss, otherwise only mana grants
+/// that supplement the printed face.
+pub(crate) fn projected_activations(
+    view: &Characteristics,
+) -> impl Iterator<Item = ActivatedAbilityDefinition> + '_ {
     view.activated_abilities
         .iter()
-        .filter(|a| (a.acquired.is_some() || a.copy_granted) && a.is_mana_ability())
+        .filter(move |a| {
+            view.abilities_lost || (a.acquired.is_some() || a.copy_granted) && a.is_mana_ability()
+        })
         .map(|a| public_activation(&a.ability))
-        .collect()
 }
 
 impl Game {
