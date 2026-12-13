@@ -844,6 +844,7 @@ fn retched_wretch_returns_once_and_loses_its_ability() {
     set_counters(&mut s, returned, CounterKind::MinusOneMinusOne, 2);
     s.pass_priority();
     resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
     assert!(s
         .battlefield_permanents_named(0, "Retched Wretch")
         .is_empty());
@@ -1681,13 +1682,13 @@ fn dose_of_dawnglow_blights_outside_your_own_main_phase() {
     use crate::support::game::plant_in_graveyard;
     use managym::flow::turn::StepKind;
 
-    // Your main phase (no blight), your combat (blight 2), the opponent's main (blight 2).
-    for (phase, expected) in [("main", 0), ("combat", 2), ("opponent", 2)] {
+    for (phase, expected) in [("main", 0), ("upkeep", 2), ("combat", 2), ("opponent", 2)] {
         let mut s = five_color_setup(&["Dose of Dawnglow", "Hill Giant", "Serra Angel"]);
-        let giant = s.force_permanent_on_battlefield(0, "Serra Angel");
-        let ogre = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
         let dose = force_new_card_in_hand(&mut s, 0, "Dose of Dawnglow");
         match phase {
+            "upkeep" => s.advance_to_active_step(0, StepKind::Upkeep),
             "combat" => s.advance_to_step(StepKind::BeginningOfCombat),
             "opponent" => {
                 s.advance_to_active_step(1, StepKind::Main);
@@ -1702,11 +1703,20 @@ fn dose_of_dawnglow_blights_outside_your_own_main_phase() {
         cast_card(&mut s, dose);
         s.step_action(0); // the graveyard's only creature card
         spend_colorless(&mut s);
+        if expected > 0 {
+            resolve_top(&mut s);
+            let holder = card_of(&s, angel);
+            select_card(&mut s, holder);
+        }
         resolve_everything(&mut s);
-        let blighted = counters_of(&s, giant, CounterKind::MinusOneMinusOne)
-            + crate::support::inspect::permanent_of(&s, ogre)
-                .map_or(0, |id| counters_of(&s, id, CounterKind::MinusOneMinusOne));
-        assert_eq!(blighted, expected, "{phase}");
+        assert!(crate::support::inspect::permanent_of(&s, giant).is_some());
+        assert_eq!(
+            counters_of(&s, angel, CounterKind::MinusOneMinusOne),
+            expected,
+            "{phase}"
+        );
+        let size = 4 - expected;
+        assert_eq!(pt_of(&s, angel), (size, size));
     }
 }
 
@@ -5608,6 +5618,28 @@ fn moonshadow_loses_one_counter_per_batch_of_permanent_cards() {
     assert!(s.game().state.pending_triggers.is_empty());
 }
 
+#[test]
+fn moonshadow_counts_death_mill_and_discard_as_three_batches() {
+    let mut s = five_color_setup(&["Moonshadow", "Gray Ogre", "Scarblade Scout"]);
+    let shadow = enter_and_settle(&mut s, "Moonshadow");
+    let shadow = s.game().state.permanent_of(shadow).unwrap();
+    let counters = |s: &Scenario| counters_of(s, shadow, CounterKind::MinusOneMinusOne);
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+    assert_eq!(counters(&s), 5);
+
+    let milled = pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Scarblade Scout");
+    assert_eq!(counters(&s), 4);
+
+    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    move_and_settle(&mut s, discarded, ZoneType::Graveyard);
+    assert_eq!(counters(&s), 3);
+    for card in [ogre, milled[0], milled[1], discarded] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
+
 /// The card is drawn only if a creature entered under your control this turn,
 /// and not at all when the target is gone (ruling: illegal target).
 #[test]
@@ -5815,6 +5847,17 @@ fn swat_away_is_cheaper_only_while_a_creature_is_attacking_you() {
         s.set_player_mana_pool(0, "UU");
         assert_eq!(castable(&mut s, swat), at_player);
         if at_player {
+            let mut combat = s.clone();
+            let card = card_of(&combat, ogre);
+            cast_card(&mut combat, swat);
+            assert!(combat.choose_target(Target::Permanent(ogre)));
+            resolve_top(&mut combat);
+            assert_eq!(combat.action_space().player, Some(PlayerId(1)));
+            choose_mode(&mut combat, 0);
+            assert_eq!(library_top(&combat, 1), now(&combat, card));
+            combat.advance_to_step(StepKind::End);
+            combat.assert_life(0, 20);
+
             // An attacker that leaves stops attacking you (CR 506.4).
             let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
             move_and_settle(&mut s, object, ZoneType::Graveyard);
@@ -7019,13 +7062,35 @@ fn morningtides_light_exiles_and_returns_creatures_tapped() {
 
 #[test]
 fn morningtides_light_returns_an_opponents_creature_to_its_owner() {
-    let mut s = five_color_setup(&["Morningtide's Light", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Morningtide's Light",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let giant = own(&mut s, "Hill Giant");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    cast_owned(&mut s, "Morningtide's Light");
-    s.choose_target(Target::Permanent(ogre));
+    let light = force_new_card_in_hand(&mut s, 0, "Morningtide's Light");
+    cast_card(&mut s, light);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     resolve_everything(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    choose_and_pay(&mut s, you());
+    resolve_everything(&mut s);
+    s.assert_life(0, 20);
     resolve_end_step(&mut s);
+    assert_eq!(zone_of(&s, now(&s, light)), Some(ZoneType::Exile));
+    assert!(tapped(
+        &s,
+        s.battlefield_permanents_named(0, "Hill Giant")[0]
+    ));
+    assert!(tapped(
+        &s,
+        s.battlefield_permanents_named(1, "Gray Ogre")[0]
+    ));
     assert_eq!(on_battlefield(&s, 0, "Gray Ogre"), 0);
     assert_eq!(on_battlefield(&s, 1, "Gray Ogre"), 1);
 }
@@ -7333,13 +7398,17 @@ fn kinscaer_sentry_puts_a_creature_into_the_attack() {
 #[test]
 fn lluwen_stacks_a_milled_card_and_grows_worms() {
     let mut s = five_color_setup(&["Lluwen, Imperfect Naturalist", "Hill Giant"]);
+    let other = own(&mut s, "Hill Giant");
     let top = pin_top(&mut s, &["Hill Giant", "Forest", "Forest", "Forest"]);
     let lluwen = enter_battlefield(&mut s, "Lluwen, Imperfect Naturalist");
     to_choice(&mut s);
-    assert_eq!(offered_cards(&s).len(), 4);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 4);
+    assert!(!offered.contains(&card_of(&s, other)));
+    assert!(top.iter().all(|&id| offered.contains(&now(&s, id))));
     select_card(&mut s, top[0]);
     resolve_everything(&mut s);
-    assert_eq!(card_name(&s, library_top(&s, 0)), "Hill Giant");
+    assert_eq!(library_top(&s, 0), now(&s, top[0]));
 
     clear_summoning_sickness(&mut s, lluwen);
     clear_hand(&mut s, 0);
@@ -9326,24 +9395,40 @@ fn end_blaze_epiphany_exiles_cards_equal_to_the_dead_creatures_power() {
 /// instant exiled this way is castable by you with any mana.
 #[test]
 fn taster_of_wares_takes_a_revealed_instant() {
-    let mut s = five_color_setup(&["Taster of Wares", "Lightning Bolt", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Taster of Wares",
+        "Lightning Bolt",
+        "Hill Giant",
+        "Raging Goblin",
+    ]);
+    own(&mut s, "Raging Goblin");
+    own(&mut s, "Raging Goblin");
     clear_hand(&mut s, 1);
     let bolt_card = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
-    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    let hidden = force_new_card_in_hand(&mut s, 1, "Swamp");
     enter_until_target(&mut s, "Taster of Wares");
     target_opponent(&mut s);
     resolve_top(&mut s);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    select_card(&mut s, giant);
     select_card(&mut s, bolt_card);
+    select_card(&mut s, forest);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
-    assert_eq!(offered_cards(&s), vec![bolt_card]);
+    let revealed = offered_cards(&s);
+    assert_eq!(revealed.len(), 3);
+    assert!(!revealed.contains(&hidden));
     select_card(&mut s, bolt_card);
     resolve_everything(&mut s);
     let exiled = now(&s, bolt_card);
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
     s.set_player_mana_pool(0, "G");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, exiled), "green mana pays the red cost");
+    cast_card(&mut s, exiled);
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    s.assert_life(1, 17);
 }
 
 #[test]
@@ -9396,6 +9481,28 @@ fn dawnhand_dissident_casts_only_your_exiled_creatures_for_counters() {
     resolve_everything(&mut s);
     assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 1);
     assert_eq!(counters_of(&s, wall, CounterKind::MinusOneMinusOne), 1);
+}
+
+#[test]
+fn maralen_casts_the_creature_face_of_an_exiled_modal_double_faced_card() {
+    let mut s = five_color_unfunded_setup(&[
+        "Maralen, Fae Ascendant",
+        "Llanowar Elves",
+        "Glasspool Mimic",
+    ]);
+    own(&mut s, "Maralen, Fae Ascendant");
+    let elf = own(&mut s, "Llanowar Elves");
+    let top = pin_library_top(&mut s, 1, &["Glasspool Mimic", "Forest"]);
+    enter_until_target(&mut s, "Llanowar Elves");
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    let mimic = now(&s, top[0]);
+    assert_eq!(zone_of(&s, mimic), Some(ZoneType::Exile));
+    cast_card(&mut s, mimic);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(elf)));
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Llanowar Elves"), 3);
 }
 
 #[test]

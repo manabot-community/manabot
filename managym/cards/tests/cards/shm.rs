@@ -392,18 +392,19 @@ fn devoted_druid_untaps_by_taking_a_minus_one_counter() {
     use crate::support::{
         game::ready,
         inspect::{counters_of, tapped},
-        play::{activate, settle},
+        play::{activate, choose, settle},
     };
     use managym::state::permanent::CounterKind;
 
     let mut s = five_color_setup(&["Devoted Druid"]);
     let druid = s.force_permanent_on_battlefield(0, "Devoted Druid");
     ready(&mut s, "Devoted Druid");
-    s.game_mut().state.permanents[druid]
-        .as_mut()
-        .unwrap()
-        .tapped = true;
-    s.game_mut().scenario_refresh_priority().unwrap();
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |action| matches!(action, managym::agent::action::Action::TapForMana { permanent, .. } if *permanent == druid),
+    );
+    assert!(tapped(&s, druid));
     activate(&mut s, druid, 0);
     settle(&mut s);
     assert!(!tapped(&s, druid));
@@ -952,5 +953,50 @@ fn painters_servant_makes_a_spell_a_source_of_the_chosen_color_for_protection() 
             offered_targets(&s).contains(&Target::Permanent(ogre)),
             !painted
         );
+    }
+}
+
+#[test]
+fn painters_servant_colors_both_players_cards_until_it_leaves() {
+    use crate::support::{
+        game::{move_from_library, pin_library_top},
+        inspect::card_of,
+    };
+    use managym::state::{game_object::PlayerId, mana::Color, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Painter's Servant", "Melek, Izzet Paragon", "Gray Ogre"]);
+    let ogres = [0, 1].map(|player| {
+        s.force_permanent_on_battlefield(player, "Melek, Izzet Paragon");
+        let ogre = s.force_permanent_on_battlefield(player, "Gray Ogre");
+        move_from_library(&mut s, player, "Gray Ogre", ZoneType::Hand);
+        move_from_library(&mut s, player, "Gray Ogre", ZoneType::Graveyard);
+        pin_library_top(&mut s, player, &["Gray Ogre"]);
+        ogre
+    });
+    let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+    set_chosen_color(&mut s, servant, Color::Blue);
+    for painted in [true, false] {
+        if !painted {
+            let object = card_of(&s, servant);
+            s.game_mut().move_object(object, ZoneType::Graveyard);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for (player, ogre) in ogres.iter().enumerate() {
+            let colors = s.game().characteristics(*ogre).colors.clone();
+            assert!(colors.contains(&Color::Red));
+            assert_eq!(colors.contains(&Color::Blue), painted);
+            let seen = Observation::for_player(s.game(), PlayerId(player));
+            for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Library] {
+                let card = seen
+                    .agent_cards
+                    .iter()
+                    .find(|c| c.name == "Gray Ogre" && c.zone == zone)
+                    .unwrap();
+                assert_eq!(
+                    card.colors,
+                    painted.then(|| vec!["Blue".to_string(), "Red".to_string()])
+                );
+            }
+        }
     }
 }

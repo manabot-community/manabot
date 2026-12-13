@@ -1317,9 +1317,35 @@ fn risen_reef_with_an_empty_library_does_nothing() {
     assert!(library(&s, 0).is_empty());
 }
 
-/// Each Elemental entering triggers every Reef already on the battlefield, so
-/// a second Reef entering triggers both (XMage
-/// `croakingCounterPartCountsForTrigger`): one trigger, then two.
+#[test]
+fn risen_reef_frog_copy_triggers_for_itself_then_both_see_an_elemental() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        play::{cast, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+
+    let mut s =
+        five_color_unfunded_setup(&["Risen Reef", "Croaking Counterpart", "Fire Elemental"]);
+    let reef = s.force_permanent_on_battlefield(0, "Risen Reef");
+    let lands = pin_top(&mut s, &["Mountain"; 3]);
+    s.set_player_mana_pool(0, "1GU");
+    cast(&mut s, "Croaking Counterpart");
+    assert!(s.choose_target(Target::Permanent(reef)));
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, lands[0]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
+    s.set_player_mana_pool(0, "3RR");
+    cast(&mut s, "Fire Elemental");
+    for &land in &lands[1..] {
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, land);
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 3);
+}
+
 #[test]
 fn risen_reef_triggers_for_each_elemental_that_enters() {
     use crate::support::{

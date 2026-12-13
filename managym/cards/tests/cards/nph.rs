@@ -22,13 +22,20 @@ fn dismember_gives_a_creature_minus_five_minus_five() {
 
 #[test]
 fn triumph_of_the_hordes_pumps_and_grants_trample_and_infect_to_your_creatures() {
-    let mut s = five_color_setup(&["Triumph of the Hordes", "Gray Ogre", "Craw Wurm"]);
+    let mut s = five_color_setup(&[
+        "Triumph of the Hordes",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Sol Ring",
+    ]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
     clear_summoning_sickness(&mut s, ogre);
     cast_owned(&mut s, "Triumph of the Hordes");
     spend_colorless(&mut s);
     settle(&mut s);
+    assert!(!s.game().characteristics(ring).keywords.has(Keyword::Infect));
     let mine = s.game().characteristics(ogre);
     assert_eq!(mine.pt(), (3, 3));
     assert!(mine.keywords.has(Keyword::Infect) && mine.keywords.has(Keyword::Trample));

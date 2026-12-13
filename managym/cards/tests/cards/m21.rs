@@ -714,6 +714,19 @@ fn fiery_emancipation_triples_damage_from_sources_you_control() {
     }
 }
 
+#[test]
+fn fiery_emancipation_triples_shock_damage_to_a_planeswalker() {
+    let mut s = five_color_setup(&["Fiery Emancipation", "Chandra, Torch of Defiance", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+    let chandra = s.force_permanent_on_battlefield(1, "Chandra, Torch of Defiance");
+    let card = card_of(&s, chandra);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Permanent(chandra)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
 /// Damage from an opponent's sources is not tripled.
 #[test]
 fn fiery_emancipation_leaves_opposing_damage_alone() {

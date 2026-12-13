@@ -611,12 +611,19 @@ fn paradox_haze_twice_adds_two_upkeeps_and_never_a_third() {
 /// step still comes once.
 #[test]
 fn paradox_haze_upkeep_triggers_fire_in_every_upkeep() {
-    let mut s = five_color_setup(&["Paradox Haze", "Phyrexian Arena"]);
+    let mut s = five_color_setup(&[
+        "Paradox Haze",
+        "Phyrexian Arena",
+        "Quark, Humble Proprietor",
+    ]);
     enchant_with_haze(&mut s, 0);
     s.force_permanent_on_battlefield(0, "Phyrexian Arena");
+    s.force_permanent_on_battlefield(0, "Quark, Humble Proprietor");
     s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     let hand = s.zone_size(0, ZoneType::Hand);
     s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
     // Two Arena triggers and one draw step.
     s.assert_life(0, 18);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3);
@@ -807,7 +814,11 @@ fn paradox_haze_does_not_trigger_for_a_skipped_upkeep() {
 /// and gives its own additional upkeep.
 #[test]
 fn paradox_haze_copied_adds_two_upkeeps() {
-    let mut s = five_color_setup(&["Paradox Haze", "Extravagant Replication"]);
+    let mut s = five_color_setup(&[
+        "Paradox Haze",
+        "Extravagant Replication",
+        "Quark, Humble Proprietor",
+    ]);
     enchant_with_haze(&mut s, 0);
     let replication = s.force_permanent_on_battlefield(0, "Extravagant Replication");
     s.advance_to_active_step(1, StepKind::Main);
@@ -821,9 +832,14 @@ fn paradox_haze_copied_adds_two_upkeeps() {
     assert_eq!(s.battlefield_permanents_named(0, "Paradox Haze").len(), 2);
     let replication = card_of(&s, replication);
     move_card(&mut s, replication, ZoneType::Graveyard);
+    // Start counting after the copy has attached and the current upkeeps are over.
+    s.advance_to_active_step(0, StepKind::Main);
+    s.force_permanent_on_battlefield(0, "Quark, Humble Proprietor");
     s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     let (steps, _) = haze_upkeeps(&mut s, 0);
     assert_eq!(steps, 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
 }
 
 // Suspend (CR 702.62) through Living End.

@@ -864,3 +864,16 @@ fn thada_adel_searches_without_an_artifact_and_unplayed_cards_stay_exiled() {
         }
     }
 }
+
+#[test]
+fn natures_claim_gains_life_even_when_indestructible_prevents_destruction() {
+    let mut s = five_color_setup(&["Nature's Claim", "Captain America's Shield"]);
+    let shield = s.force_permanent_on_battlefield(0, "Captain America's Shield");
+    let claim = crate::support::play::cast(&mut s, "Nature's Claim");
+    assert!(s.choose_target(Target::Permanent(shield)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, claim), Some(ZoneType::Graveyard));
+    assert!(s.game().state.permanents[shield].is_some());
+    s.assert_life(0, 24);
+    s.assert_life(1, 20);
+}

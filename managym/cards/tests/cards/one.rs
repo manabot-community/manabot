@@ -358,43 +358,50 @@ fn atraxa_grand_unifier_fills_each_card_type_once_with_overlapping_cards() {
     use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
     use managym::state::zone::ZoneType;
 
-    let mut s = five_color_setup(&[
-        "Atraxa, Grand Unifier",
-        "Arcbound Ravager",
-        "Gray Ogre",
-        "Gray Ogre",
-        "Nameless Inversion",
-        "Lightning Bolt",
-        "Forest",
-    ]);
-    let top = pin_top(
-        &mut s,
+    // Pick in order. The last card in each case must have no slot left.
+    let cases: &[&[&str]] = &[
+        &["Mountain", "Gray Ogre", "Forest"],
         &[
             "Arcbound Ravager",
-            "Gray Ogre",
             "Gray Ogre",
             "Nameless Inversion",
             "Lightning Bolt",
             "Forest",
+            "Gray Ogre",
         ],
-    );
-    cast(&mut s, "Atraxa, Grand Unifier");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    resolve_top(&mut s);
-    for card in [top[0], top[1], top[3], top[4], top[5]] {
-        assert!(offered_cards(&s).contains(&card), "{card:?} offered");
-        select_card(&mut s, card);
+        // Arbor must fill Land to leave both Artifact and Creature available.
+        &[
+            "Dryad Arbor",
+            "Arcbound Ravager",
+            "Three Tree Mascot",
+            "Ice Cream Kitty",
+        ],
+    ];
+    for &revealed in cases {
+        let mut deck = revealed.to_vec();
+        deck.push("Atraxa, Grand Unifier");
+        let mut s = five_color_setup(&deck);
+        let top = pin_top(&mut s, revealed);
+        let (&excluded, picks) = top.split_last().unwrap();
+        cast(&mut s, "Atraxa, Grand Unifier");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        for &card in picks {
+            assert!(
+                offered_cards(&s).contains(&card),
+                "{card:?} offered for {revealed:?}"
+            );
+            select_card(&mut s, card);
+        }
+        assert!(!offered_cards(&s).contains(&excluded));
+        settle(&mut s);
+        for &card in picks {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+            assert!(hand(&s, 0).contains(&now(&s, card)));
+        }
+        assert_eq!(zone_of(&s, excluded), Some(ZoneType::Library));
     }
-    // Creature, Artifact, Instant, Kindred and Land are filled; the second
-    // Gray Ogre has no slot left.
-    assert!(!offered_cards(&s).contains(&top[2]));
-    settle(&mut s);
-    for card in [top[0], top[1], top[3], top[4], top[5]] {
-        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
-        assert!(hand(&s, 0).contains(&now(&s, card)));
-    }
-    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
 }
 
 /// Drivnod, Carnage Dominus: a creature dying makes a triggered ability of a
@@ -578,4 +585,50 @@ fn drivnod_doubles_put_into_graveyard_triggers() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(counters_of(&s, board, CounterKind::Omen), before - 2);
+}
+
+#[test]
+fn drivnod_doubles_a_batch_of_deaths_even_when_it_dies_too() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::{flow::event::GameEvent, state::game_object::PlayerId};
+
+    for (spell, cost, survives) in [("Pyroclasm", "1R", true), ("Day of Judgment", "2WW", false)] {
+        let mut s = five_color_setup(&[
+            "Drivnod, Carnage Dominus",
+            "Great Fierce Bee",
+            "Gray Ogre",
+            spell,
+        ]);
+        let drivnod = s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+        s.force_permanent_on_battlefield(0, "Great Fierce Bee");
+        let ogres = [0, 1].map(|player| s.force_permanent_on_battlefield(player, "Gray Ogre"));
+        s.set_player_mana_pool(0, cost);
+        cast(&mut s, spell);
+        settle(&mut s);
+        for ogre in ogres {
+            assert!(s.game().state.permanents[ogre].is_none());
+        }
+        assert_eq!(s.game().state.permanents[drivnod].is_some(), survives);
+        let scries = s
+            .game()
+            .state
+            .events
+            .iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    GameEvent::Scried {
+                        player: PlayerId(0)
+                    }
+                )
+            })
+            .count();
+        assert_eq!(
+            scries, 2,
+            "one Bee trigger plus one additional trigger for {spell}"
+        );
+    }
 }

@@ -513,9 +513,12 @@
           "condition": {
             "when": "EntersTheBattlefield",
             "subject": {
-              "Matching": {
-                "whose": {"controlled_by": "You"},
-                "predicate": {"subtype": "Elemental"}
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"subtype": "Elemental"},
+                  "another": true
+                }
               }
             }
           },

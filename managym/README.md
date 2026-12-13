@@ -694,25 +694,41 @@ card's rows by `source_file`) and describe the behavior in a one-line
   for engine-specific assertions such as XMage turn rollback or Forge
   cache/serialization checks.
 
-The offline guard checks row order, source uniqueness, status fields, test
-references, and that every engine has at least one tested row.
-[Ledger guard](tests/rules/external_scenarios_ledger.rs)
-After adding a card batch, `scripts/external_census.py` checks that every
-`@Test` in whole-file scope has a row and that no row is stale. It prints
-each missing `(engine, source_file, source_test)`, each XMage or Forge row
-whose test no longer exists at the pin and each `needs` slug that is now a
-catalog card, and exits nonzero if any are listed. It is stdlib only and not part of
-CI. Its first run makes gitignored sparse checkouts at the pinned commits under
-`.cache/external/` (network once) and later runs read them offline. Selected
-topic-file and Phase rows stay curated by hand.
-
-Run these from the repository root:
+After adding a card batch, run the census from the repository root:
 
 ```bash
-# Check the ledger, then its whole-file coverage at the pins.
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests -E 'test(external_scenarios)' --test-threads 2
 uv run --no-project python scripts/external_census.py
+```
+
+A clean run exits 0 and ends with:
+
+```text
+missing ledger rows: 0
+stale ledger rows: 0
+```
+
+Add a classification to `external_scenarios.jsonl` for each missing `@Test`
+in whole-file scope. Stale diagnostics identify external test references
+absent at the pin and `needs` slugs that now match a catalog card in either
+ledger. Revisit those classifications using the available cards. External
+diagnostics identify the engine, source file and method. CR example diagnostics
+identify the rule and example number. Missing or malformed ledger files also
+fail the run.
+
+The census uses only the Python standard library and runs locally. The first
+run fetches pinned sparse checkouts under `.cache/external/`. Later runs reuse
+the cache and expand older Forge checkouts to include `forge-game` for
+curated references. Whole-file discovery still uses the existing suite
+directories. Selected topic-file and Phase rows stay curated by hand.
+
+The offline Rust guards check row order, source uniqueness, status fields and
+registered test references. The external guard also requires a tested row for
+each engine. [External ledger guard](tests/rules/external_scenarios_ledger.rs)
+
+```bash
+# Check both ledgers offline.
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(cr_examples_ledger_is_valid) | test(external_scenarios_ledger_is_valid)' --test-threads 2
 
 # Run all active rules witnesses, or count ledger rows by rule section, engine and status.
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -732,18 +748,6 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --run-ignored only --test-threads 2
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   -p managym-cards --test hob --run-ignored only --test-threads 2
-```
-
-The census prints:
-
-```text
-catalog: 1838 non-basic cards
-whole-file scope: 92 files, 391 tests (xmage 301, forge 90)
-cards with dedicated XMage files: 71 (3.9%)
-dedicated XMage subjects with only out-of-scope rows: 4
-whole-file ledger rows: 59 needs, 51 out-of-scope, 281 tested
-missing ledger rows: 0
-stale ledger rows: 0
 ```
 
 ### Oracle rulings ledger

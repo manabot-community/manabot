@@ -584,18 +584,27 @@ fn heartbeat_of_spring_does_not_copy_mana_spending_restrictions() {
 
 #[test]
 fn glimpse_of_nature_draws_for_each_creature_spell_cast_this_turn() {
-    let mut s = five_color_setup(&["Glimpse of Nature", "Gray Ogre"]);
-    crate::support::play::cast_owned(&mut s, "Glimpse of Nature");
-    spend_colorless(&mut s);
+    let mut s = five_color_setup(&["Glimpse of Nature", "Gray Ogre", "Spectral Sailor"]);
+    let glimpse = cast(&mut s, "Glimpse of Nature");
     settle(&mut s);
-    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
-    cast(&mut s, "Gray Ogre");
-    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, glimpse), Some(ZoneType::Graveyard));
+
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "4RR");
+    for _ in 0..2 {
+        cast(&mut s, "Gray Ogre");
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    let sailor = force_new_card_in_hand(&mut s, 1, "Spectral Sailor");
+    s.set_player_mana_pool(1, "U");
+    s.pass_priority();
+    cast_card(&mut s, sailor);
     settle(&mut s);
-    assert_eq!(
-        s.zone_size(0, managym::state::zone::ZoneType::Hand),
-        hand + 1
-    );
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    assert_eq!(zone_of(&s, sailor), Some(ZoneType::Battlefield));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
 }
 
 fn land_play_offered(s: &Scenario) -> bool {

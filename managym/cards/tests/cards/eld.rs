@@ -1091,6 +1091,59 @@ fn syr_konrad_counts_deaths_graveyard_entries_and_departures_separately() {
     check(&mut s, 0, "Konrad's own death");
 }
 
+#[test]
+fn syr_konrad_counts_only_our_departures_when_both_graveyards_empty() {
+    use crate::support::{game::plant_in_graveyard, play::spend_colorless};
+
+    let mut s = five_color_setup(&[
+        "Syr Konrad, the Grim",
+        "Lantern of the Lost",
+        "Runeclaw Bear",
+    ]);
+    for player in [0, 0, 1] {
+        plant_in_graveyard(&mut s, player, "Runeclaw Bear");
+    }
+    s.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
+    let lantern = s.force_permanent_on_battlefield(0, "Lantern of the Lost");
+    activate(&mut s, lantern, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for player in [0, 1] {
+        assert_eq!(s.zone_size(player, ZoneType::Graveyard), 0);
+    }
+    assert_eq!((s.life(0), s.life(1)), (20, 18));
+}
+
+#[test]
+fn syr_konrad_ignores_reanimating_an_opponents_creature_under_our_control() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_top};
+
+    let mut s = five_color_setup(&["Syr Konrad, the Grim", "Grave Researcher", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Grave Researcher");
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Runeclaw Bear");
+    }
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    let reanimate = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let bear = plant_in_graveyard(&mut s, 1, "Runeclaw Bear");
+    s.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
+    s.set_player_mana_pool(0, "B");
+    cast_card(&mut s, reanimate);
+    assert!(s.choose_target(Target::GraveyardCard(bear)));
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+    assert_eq!((s.life(0), s.life(1)), (18, 20));
+}
+
 /// Kenrith's first ability affects only creatures on the battlefield when it
 /// resolves.
 #[test]
@@ -1272,6 +1325,68 @@ fn torbran_adds_two_to_red_damage_against_opponents_only() {
     assert_eq!(s.life(0), 18, "no bonus to yourself");
 }
 
+#[test]
+fn torbran_boosts_both_bolts_and_his_own_combat_damage() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::card_of,
+        play::{attack_with, bolt},
+    };
+
+    let mut s = five_color_setup(&[
+        "Torbran, Thane of Red Fell",
+        "Lightning Bolt",
+        "Giant Spider",
+    ]);
+    let torbran = s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    clear_summoning_sickness(&mut s, torbran);
+    let spider = s.force_permanent_on_battlefield(1, "Giant Spider");
+    let victim = card_of(&s, spider);
+    let first = put_in_hand(&mut s, 0, "Lightning Bolt");
+    bolt_player(&mut s, first, 1);
+    assert_eq!(s.life(1), 15);
+    bolt(&mut s, spider);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, torbran);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!((s.life(0), s.life(1)), (20, 11));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+}
+
+#[test]
+fn torbran_boosts_his_controllers_attacker_but_not_the_opposing_planeswalker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield, pin_top},
+        play::attack_with,
+    };
+
+    let mut s = five_color_setup(&[
+        "Chandra, Torch of Defiance",
+        "Torbran, Thane of Red Fell",
+        "Shivan Dragon",
+    ]);
+    let chandra = enter_battlefield(&mut s, "Chandra, Torch of Defiance");
+    s.force_permanent_on_battlefield(1, "Torbran, Thane of Red Fell");
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    clear_summoning_sickness(&mut s, dragon);
+    pin_top(&mut s, &["Mountain"]);
+    activate(&mut s, chandra, 0);
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, dragon);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.life(0), 13);
+    activate(&mut s, chandra, 2);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Shivan Dragon"), [dragon]);
+    assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 2);
+}
+
 /// Torbran, Thane of Red Fell [2019-10-04]: divided damage is divided first and
 /// then each amount gets +2.
 #[test]
@@ -1363,33 +1478,37 @@ fn torbran_with_shadowspear_tramples_over_a_blocker_for_seven() {
 /// your next turn, and allows an extra land this turn.
 #[test]
 fn escape_to_the_wilds_exiles_five_and_allows_an_extra_land() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::can_play_land,
-        play::{cast, settle},
-    };
-    use managym::state::zone::ZoneType;
+    use crate::support::{game::pin_top, inspect::can_play_land, play::play_land};
 
-    let mut s = five_color_setup(&[
-        "Escape to the Wilds",
-        "Forest",
-        "Forest",
-        "Forest",
-        "Forest",
-        "Forest",
-        "Forest",
-    ]);
+    let mut s = five_color_setup(&["Escape to the Wilds", "Lightning Bolt"]);
+    let escape = move_to_hand(&mut s, "Escape to the Wilds");
+    let bolt = pin_top(&mut s, &["Lightning Bolt"])[0];
     let before = s.zone_size(0, ZoneType::Library);
-    cast(&mut s, "Escape to the Wilds");
+    cast_card(&mut s, escape);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Exile), 5);
-    assert_eq!(s.zone_size(0, ZoneType::Library), before - 6);
-    let first = crate::support::game::force_new_card_in_hand(&mut s, 0, "Forest");
-    let second = crate::support::game::force_new_card_in_hand(&mut s, 0, "Forest");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_play_land(&s, first));
-    crate::support::play::play_land(&mut s, "Forest");
-    assert!(can_play_land(&s, second), "an additional land this turn");
+    assert_eq!(s.zone_size(0, ZoneType::Library), before - 5);
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Forest");
+    let third = put_in_hand(&mut s, 0, "Forest");
+    assert!(!can_play_land(&s, third));
+
+    for (player, step, allowed) in [
+        (1, StepKind::PostcombatMain, true),
+        (0, StepKind::End, true),
+        (0, StepKind::Main, false),
+    ] {
+        s.advance_to_active_step(player, step);
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if player == 1 {
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(can_cast(&s, bolt), allowed, "{step:?}");
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 5);
 }
 
 /// Escape to the Wilds grants permission to play the exiled cards, not a new

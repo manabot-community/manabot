@@ -700,6 +700,9 @@ fn dauthi_voidwalker_exiles_opponent_cards_with_void_counters_and_plays_one_free
     activate(&mut s, walker, 0);
     settle(&mut s);
     assert!(castable(&mut s, exiled));
+    cast_card(&mut s, exiled);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
 
 /// Ruling 2021-06-18: tokens still die under Dauthi Voidwalker.
@@ -854,6 +857,40 @@ fn dauthi_voidwalker_play_permission_keeps_sorcery_timing() {
         !castable(&mut s, ogre),
         "a spell on the stack blocks sorcery-speed casting"
     );
+}
+
+#[test]
+fn dauthi_voidwalker_recasts_a_countered_bolt_against_its_owner() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::now,
+        play::{activate, cast, settle, target_opponent},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Lightning Bolt", "Counterspell"]);
+    let walker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    clear_summoning_sickness(&mut s, walker);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.set_player_mana_pool(0, "UU");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+    cast(&mut s, "Counterspell");
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 17);
 }
 
 /// XMage #13089: Dauthi Voidwalker's replacement functions only on the

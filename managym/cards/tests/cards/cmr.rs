@@ -563,10 +563,13 @@ fn akromas_will_first_mode_grants_flying_vigilance_and_double_strike() {
     use managym::state::card::Keyword;
     let mut s = crate::support::game::five_color_setup(&["Akroma's Will", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+    assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
     cast_owned(&mut s, "Akroma's Will");
     choose_mode(&mut s, 0);
     spend_colorless(&mut s);
     settle(&mut s);
+    assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
     for keyword in [Keyword::Flying, Keyword::Vigilance, Keyword::DoubleStrike] {
         assert!(keywords(&s, ogre).has(keyword));
     }

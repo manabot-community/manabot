@@ -2746,20 +2746,38 @@ fn howlsquad_heavy_token_has_haste_and_must_attack() {
 /// to a player" is one batch: two flyers connecting draw one card, not two.
 #[test]
 fn mu_yanling_draws_once_for_a_batch_of_flyers() {
-    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
-    use managym::{flow::turn::StepKind, state::zone::ZoneType};
-    let mut s =
-        crate::support::game::five_color_unfunded_setup(&["Mu Yanling, Wind Rider", "Wind Drake"]);
-    put_onto_battlefield(&mut s, 0, "Mu Yanling, Wind Rider");
-    let first = s.force_permanent_on_battlefield(0, "Wind Drake");
-    let second = s.force_permanent_on_battlefield(0, "Wind Drake");
-    clear_summoning_sickness(&mut s, first);
-    clear_summoning_sickness(&mut s, second);
+    use crate::support::play::{attack_with_group, enter_and_settle};
+    use managym::state::{card::Keyword, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Mu Yanling, Wind Rider", "Wind Drake", OGRE]);
+    enter_and_settle(&mut s, "Mu Yanling, Wind Rider");
+    let vehicles = s.battlefield_permanents_named(0, "Vehicle Token");
+    assert_eq!(vehicles.len(), 1);
+    let vehicle = vehicles[0];
+    assert!(s
+        .game()
+        .characteristics(vehicle)
+        .keywords
+        .has(Keyword::Flying));
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, vehicle, 0);
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(vehicle)
+        .keywords
+        .has(Keyword::Flying));
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let ogre = s.force_permanent_on_battlefield(0, OGRE);
+    let attackers = [vehicle, drake, ogre];
+    for attacker in attackers {
+        clear_summoning_sickness(&mut s, attacker);
+    }
     let before = s.zone_size(0, ZoneType::Hand);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with_group(&mut s, &[first, second]);
+    attack_with_group(&mut s, &attackers);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
-    assert_eq!(s.life(1), 20 - 4);
+    assert_eq!(s.life(1), 20 - 7);
     assert_eq!(
         s.zone_size(0, ZoneType::Hand),
         before + 1,
@@ -3429,18 +3447,6 @@ mod activation_costs {
                 "{fodder_name}"
             );
         }
-    }
-
-    #[test]
-    fn mu_yanling_makes_a_flying_vehicle_token() {
-        let mut s = crate::support::game::five_color_setup(&["Mu Yanling, Wind Rider"]);
-        crate::support::play::enter_and_settle(&mut s, "Mu Yanling, Wind Rider");
-        let token = s.battlefield_permanents_named(0, "Vehicle Token");
-        assert_eq!(token.len(), 1);
-        assert!(
-            keywords(&s, token[0]).has(Keyword::Flying),
-            "Vehicles you control have flying"
-        );
     }
 
     #[test]
@@ -7502,14 +7508,36 @@ fn ketramose_ignores_tokens_other_zones_and_the_opponents_turn() {
 
 #[test]
 fn ketramose_triggers_for_an_exile_cost_before_the_ability_resolves() {
-    let mut s = five_color_setup(&[KETRAMOSE, "Feldon's Cane"]);
-    put_onto_battlefield(&mut s, 0, KETRAMOSE);
-    let cane = put_onto_battlefield(&mut s, 0, "Feldon's Cane");
-    activate(&mut s, cane, 0);
-    // The trigger sits above the ability its cost paid for.
-    assert_eq!(s.game().state.stack_objects.len(), 2);
+    use crate::support::play::{enter_until_target, resolve_top, spend_colorless};
+
+    let mut s = five_color_setup(&[KETRAMOSE, "Lantern of the Lost", OGRE, "Ephemerate"]);
+    let ketramose = put_onto_battlefield(&mut s, 0, KETRAMOSE);
+    let first = move_from_library(&mut s, 1, OGRE, ZoneType::Graveyard);
+    for player in [0, 1] {
+        move_from_library(&mut s, player, OGRE, ZoneType::Graveyard);
+    }
+    enter_until_target(&mut s, "Lantern of the Lost");
+    assert!(s.choose_target(Target::GraveyardCard(first)));
     settle(&mut s);
     assert_eq!(s.life(0), 19);
+
+    let lantern = crate::support::inspect::permanent_named(&s, "Lantern of the Lost");
+    activate(&mut s, lantern, 0);
+    spend_colorless(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(s.life(0), 18);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+    settle(&mut s);
+    assert_eq!(s.life(0), 17);
+    for player in [0, 1] {
+        assert_eq!(s.zone_size(player, ZoneType::Graveyard), 0);
+    }
+
+    cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ketramose)));
+    settle(&mut s);
+    assert_eq!(s.life(0), 16);
 }
 
 /// Exiled as the cost that beholds it, Ketramose still sees itself leave
@@ -7893,6 +7921,11 @@ fn lifecraft_engine_makes_a_later_animated_vehicle_the_chosen_type() {
     let theirs = put_onto_battlefield(&mut s, 1, OGRE);
     until_end_of_turn(&mut s, unit, Modification::BecomeCreature);
     until_end_of_turn(&mut s, engine, Modification::BecomeCreature);
+    let animated = s.game().characteristics(unit);
+    assert!(animated.is_creature());
+    for kind in ["Vehicle", "Ogre"] {
+        assert!(animated.subtypes.iter().any(|subtype| subtype == kind));
+    }
     assert_eq!(power_toughness(&s, unit), (4, 4));
     assert_eq!(power_toughness(&s, ogre), (3, 3));
     assert_eq!(power_toughness(&s, theirs), (2, 2));
