@@ -2090,6 +2090,8 @@ impl DirectTap<'_> {
 /// Unreserved sources and their lazily built supply indices for one player.
 #[derive(Debug)]
 pub(super) struct ScannedSources {
+    /// Only battlefield changes, source status and new rules can change this scan.
+    pub(super) fixed_only: bool,
     sources: Arc<Vec<ManaSource>>,
     tap_ceiling: Option<u64>,
     /// Every activation's facts, for asking whether any of them can mutate
@@ -2100,7 +2102,7 @@ pub(super) struct ScannedSources {
 }
 
 impl ScannedSources {
-    fn new(sources: Vec<ManaSource>) -> Self {
+    fn new(sources: Vec<ManaSource>, fixed_only: bool) -> Self {
         // A permanent can contribute its best mana output or one help tap.
         // A non-tapping activation can produce more, even on a tapped source.
         let tap_ceiling = sources.iter().try_fold(0, |total, source| {
@@ -2124,6 +2126,7 @@ impl ScannedSources {
             });
         Self {
             activation_facts,
+            fixed_only,
             sources: Arc::new(sources),
             tap_ceiling,
             supply: OnceLock::new(),
@@ -4644,12 +4647,12 @@ impl Game {
         if let Some(scan) = slot.get() {
             debug_assert_eq!(
                 *scan.sources,
-                self.payment_sources(player),
+                *self.payment_sources(player).sources,
                 "stale payment sources"
             );
             return scan;
         }
-        slot.get_or_init(|| Arc::new(ScannedSources::new(self.payment_sources(player))))
+        slot.get_or_init(|| Arc::new(self.payment_sources(player)))
     }
 
     /// Resolve the fixed life suffixes through the actual event path,
@@ -4706,7 +4709,7 @@ impl Game {
 
     /// Every permanent `player` controls as a mana source, before any
     /// reservation: a function of the game alone.
-    fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
+    fn payment_sources(&self, player: PlayerId) -> ScannedSources {
         let limits = LazyCell::new(|| self.activation_limits(player));
         let board = self.layer_board();
         let may_trigger = !self.state.delayed_triggers.is_empty()
@@ -4723,6 +4726,11 @@ impl Game {
         let restricted = self.state.effects.has_restriction(kind) || board.has_restriction(kind);
         let locked =
             self.activation_lock(player, Some(&board)) == super::effects::ActivationLock::All;
+        let mut fixed_only = !may_trigger
+            && multipliers.is_none()
+            && !restricted
+            && !locked
+            && board.has_stable_activation_rules(player);
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
         for permanent in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent) else {
@@ -4782,6 +4790,9 @@ impl Game {
                 let Some((output, suffix)) = ability.mana_parts() else {
                     continue;
                 };
+                // Even an unavailable activation can become legal on a step,
+                // stack or history change without changing the layer board.
+                fixed_only = false;
                 let tap_source = ability.taps_source();
                 if (tap_source && !*can_tap)
                     || self
@@ -4864,7 +4875,7 @@ impl Game {
             }
             sources.push(mana_source);
         }
-        sources
+        ScannedSources::new(sources, fixed_only)
     }
 
     /// What a mana ability's chosen tap or sacrifice cost may pick on this

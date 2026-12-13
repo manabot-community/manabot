@@ -2466,6 +2466,37 @@ fn spent_mana_ability_stays_spent_after_losing_nonmana_abilities() {
 }
 
 #[test]
+fn fixed_sources_survive_step_and_opponent_tap_in_a_fork() {
+    let mut game = payment_game(490, [("Mountain", 40)]);
+    game.keep_opening_hands();
+    let player = PlayerId(0);
+    let opponent = PlayerId(1);
+    let mountain = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let forest = game
+        .scenario_force_battlefield(opponent, "Forest", true)
+        .unwrap();
+    let scan = game.shared_payment_sources(player);
+    let other = game.shared_payment_sources(opponent);
+    let mut fork = game.fork_unobserved();
+    fork.state.advance_step_from(0, &mut Default::default());
+    fork.state.begin_combat();
+    fork.state.finish_combat();
+    *fork.state.life_mut(player).unwrap() -= 1;
+    assert!(fork.state.tap(forest));
+    assert!(std::ptr::eq(scan, fork.shared_payment_sources(player)));
+    assert!(!std::ptr::eq(other, fork.shared_payment_sources(opponent)));
+    let red = |game: &Game| game.can_pay_with_mana_abilities(player, &ManaCost::parse("R"), None);
+    assert!(red(&fork));
+    assert!(fork.state.tap(mountain));
+    assert!(!red(&fork));
+    assert!(red(&game));
+    assert!(fork.state.untap(mountain));
+    assert!(red(&fork));
+}
+
+#[test]
 fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     use crate::flow::turn::PhaseKind;
 
@@ -2492,7 +2523,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     let blue = |game: &Game| {
         assert_eq!(
             *game.shared_payment_sources(player).sources,
-            game.payment_sources(player)
+            *game.payment_sources(player).sources
         );
         game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None)
     };

@@ -1161,7 +1161,30 @@ impl TrackedState {
         if self.stable_sba == Some(SbaReads::TurnOrStack) {
             self.stable_sba = None;
         }
-        self.note_payment_write();
+        self.note_dynamic_payment_write();
+    }
+
+    /// Combat, damage and life affect state-based actions but leave fixed
+    /// mana production and source status alone.
+    fn note_combat_or_life_write(&mut self) {
+        self.stable_sba = None;
+        self.note_dynamic_payment_write();
+    }
+
+    fn note_dynamic_payment_write(&mut self) {
+        for slot in &mut self.payment_sources {
+            if slot.get().is_some_and(|scan| !scan.fixed_only) {
+                slot.take();
+            }
+        }
+        self.note_decision_write();
+    }
+
+    fn note_source_write(&mut self, id: PermanentId) {
+        self.note_turn_or_stack_write();
+        if let Some(source) = self.state.permanents.get(id.0).and_then(Option::as_ref) {
+            self.payment_sources[source.controller.0].take();
+        }
     }
 
     #[inline(always)]
@@ -1369,7 +1392,7 @@ impl TrackedState {
     }
 
     fn note_combat_write(&mut self) {
-        self.note_write();
+        self.note_combat_or_life_write();
         self.revisions.tapped_and_combat += 1;
     }
 
@@ -1388,14 +1411,14 @@ impl TrackedState {
     // Cached rules read the phase from the turn and combat facts from the
     // record. An absent record and a fresh one supply the same facts.
     pub(super) fn begin_combat(&mut self) {
-        self.note_write();
+        self.note_combat_or_life_write();
         if self.state.combat.replace(Box::default()).is_some() {
             self.revisions.tapped_and_combat += 1;
         }
     }
 
     pub(super) fn finish_combat(&mut self) {
-        self.note_write();
+        self.note_combat_or_life_write();
         // Removed attackers and orphaned blockers can outlive the attack rows.
         let mut changed = self
             .state
@@ -1540,7 +1563,7 @@ impl TrackedState {
     }
 
     pub(crate) fn life_mut(&mut self, player: PlayerId) -> Option<&mut i32> {
-        self.note_write();
+        self.note_combat_or_life_write();
         self.revisions.life += 1;
         self.state
             .players
@@ -1563,7 +1586,7 @@ impl TrackedState {
         old: i32,
         new: i32,
     ) -> Option<u32> {
-        self.note_write();
+        self.note_combat_or_life_write();
         if new == old {
             return None;
         }
@@ -1652,7 +1675,7 @@ impl TrackedState {
 
     /// Returns whether the permanent was untapped.
     pub(crate) fn tap(&mut self, permanent_id: PermanentId) -> bool {
-        self.note_turn_or_stack_write();
+        self.note_source_write(permanent_id);
         self.revisions.tapped_and_combat += 1;
         match self.permanent_untracked(permanent_id) {
             Some(permanent) if !permanent.tapped => {
@@ -1666,7 +1689,7 @@ impl TrackedState {
     /// Untap (CR 122.1d): a removed stun counter advances `counters`.
     /// Returns whether the permanent went from tapped to untapped.
     pub(crate) fn untap(&mut self, permanent_id: PermanentId) -> bool {
-        self.note_turn_or_stack_write();
+        self.note_source_write(permanent_id);
         self.revisions.tapped_and_combat += 1;
         let Some(permanent) = self.permanent_untracked(permanent_id) else {
             return false;
@@ -1682,7 +1705,7 @@ impl TrackedState {
 
     /// Direct tap-state edit without a rules untap or a stun-counter spend.
     pub(super) fn set_tapped(&mut self, permanent: PermanentId, tapped: bool) {
-        self.note_turn_or_stack_write();
+        self.note_source_write(permanent);
         self.revisions.tapped_and_combat += 1;
         self.permanent_untracked(permanent)
             .expect("live permanent")
@@ -1748,7 +1771,7 @@ impl TrackedState {
     }
 
     pub(super) fn set_damage(&mut self, permanent: PermanentId, damage: i32) {
-        self.note_write();
+        self.note_combat_or_life_write();
         let permanent = self.permanent_untracked(permanent).expect("live permanent");
         permanent.damage = damage;
         if damage == 0 {
@@ -2087,7 +2110,7 @@ impl TrackedState {
     }
 
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
-        self.note_write();
+        self.note_combat_or_life_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             let first = amount > 0 && !permanent.history.taken_this_turn();
             permanent.take_damage(amount);
@@ -2103,7 +2126,7 @@ impl TrackedState {
     /// CR 120.3d: wither and infect damage mark nothing, but the creature was still
     /// dealt damage (and deathtouch damage) this turn.
     pub(crate) fn mark_wither_damage(&mut self, permanent_id: PermanentId, deathtouch: bool) {
-        self.note_write();
+        self.note_combat_or_life_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             let first = permanent.history.record_taken();
             if deathtouch {
@@ -2125,7 +2148,7 @@ impl TrackedState {
             }
         }
         if cleared {
-            self.note_write();
+            self.note_combat_or_life_write();
         }
     }
 
@@ -2181,14 +2204,14 @@ impl TrackedState {
     }
 
     pub(crate) fn clear_damage(&mut self, permanent_id: PermanentId) {
-        self.note_write();
+        self.note_combat_or_life_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.clear_damage();
         }
     }
 
     pub(crate) fn clear_summoning_sickness(&mut self, permanent_id: PermanentId) {
-        self.note_turn_or_stack_write();
+        self.note_source_write(permanent_id);
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.without_continuous_control = false;
         }

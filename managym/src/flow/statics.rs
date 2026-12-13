@@ -800,6 +800,15 @@ impl LayerBoard {
                 .any(|rules| rules.has_activation_price_modifiers())
     }
 
+    /// A fixed tap can still depend on a conditional player rule, a haste
+    /// grant, or a layer that reads changing game state.
+    pub(super) fn has_stable_activation_rules(&self, player: PlayerId) -> bool {
+        !self.reads.any()
+            && !self.needs_finalization_for(player)
+            && self.player_modifications[player.0].is_empty()
+            && self.play_rules[player.0].activation_haste.is_empty()
+    }
+
     #[inline]
     fn needs_finalization_for(&self, player: PlayerId) -> bool {
         self.dynamic_activations || self.play_rules[player.0].has_activation_price_modifiers()
