@@ -222,7 +222,7 @@ pub(super) fn matches_selection(
         ..
     } = selector
     {
-        if !owned_by(*owner) || !matches(predicate) {
+        if (!owner.is_any() && !owned_by(*owner)) || !matches(predicate) {
             return false;
         }
         selector = of;

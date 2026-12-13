@@ -10772,6 +10772,18 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
     let token = game.permanent_object(ally).unwrap();
     let life = game.state.players[controller.0].life;
     let creatures = ObjectSelector::Moved.matching(CardPredicate::creature());
+    let owned_creatures = ObjectSelector::Matching {
+        of: Box::new(ObjectSelector::Moved),
+        predicate: Box::new(CardPredicate::creature()),
+        in_zone: None,
+        owned_by: Actor::You,
+    };
+    let opponent_creatures = ObjectSelector::Matching {
+        of: Box::new(ObjectSelector::Moved),
+        predicate: Box::new(CardPredicate::creature()),
+        in_zone: None,
+        owned_by: Actor::Opponent,
+    };
     game.run_frame(super::EffectFrame::new(
         controller,
         vec![
@@ -10783,12 +10795,14 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
             },
             Effect::gain_life(creatures.clone().count()),
             Effect::gain_life(creatures.property(ObjectProperty::Toughness, Aggregate::Sum)),
+            Effect::gain_life(owned_creatures.count()),
+            Effect::gain_life(opponent_creatures.count()),
         ],
     ));
 
     assert!(game.state.live(token).is_none());
-    // Two creatures, with toughness 1 and 2. The Clue contributes to neither.
-    assert_eq!(game.state.players[controller.0].life, life + 2 + 3);
+    // Two creatures, with toughness 1 and 2, both owned by controller. The Clue contributes to neither.
+    assert_eq!(game.state.players[controller.0].life, life + 2 + 3 + 2);
 }
 
 #[test]

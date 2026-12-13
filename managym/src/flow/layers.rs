@@ -3070,7 +3070,10 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     Some(id) => eval.matches(id, predicate, self.source),
                     None => self.card_matcher(predicate)(object),
                 },
-                &|owner| owner.includes(self.controller, game.state[object].owner),
+                &|owner| {
+                    game.object_owner(object)
+                        .is_some_and(|object_owner| owner.includes(self.controller, object_owner))
+                },
             ) {
                 visit(object, id);
             }

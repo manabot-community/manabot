@@ -380,7 +380,9 @@ impl<'a> GameValueEnv<'a> {
     }
 
     fn owned_by(&self, object: ObjectId, owner: Actor) -> bool {
-        owner.includes(self.controller, self.game.state[object].owner)
+        self.game
+            .object_owner(object)
+            .is_some_and(|object_owner| owner.includes(self.controller, object_owner))
     }
 
     fn source_permanent(&self) -> Option<PermanentId> {
@@ -414,7 +416,7 @@ impl<'a> GameValueEnv<'a> {
             if super::value::matches_selection(
                 of,
                 &|predicate| self.game.lki_matches_predicate(lki, predicate, self.asker),
-                &|owner| self.owned_by(lki.object, owner),
+                &|owner| owner.includes(self.controller, lki.owner),
             ) {
                 visit(lki.object, Some(lki));
             }
@@ -6814,7 +6816,9 @@ impl Game {
                 .filter(|object| {
                     in_zone.is_none_or(|zone| self.state.zones.zone_of(*object) == Some(zone))
                         && (owned_by.is_any()
-                            || owned_by.includes(frame.controller, self.state[*object].owner))
+                            || self
+                                .object_owner(*object)
+                                .is_some_and(|owner| owned_by.includes(frame.controller, owner)))
                         && self.object_matches_predicate(*object, predicate, Asker::Frame(frame))
                 })
                 .collect(),
