@@ -241,3 +241,22 @@ it('keeps a mana grant and its duration in Inspect without using a land chip', (
   expect(board(land)).toEqual([]);
   expect(badgesOf(land).map(badgeReading)).toContain('{T}: Add {U} · Mana grant, until end of turn');
 });
+
+it('shortens chosen types without confusing chosen and effective colors on narrow tiles', () => {
+  const fitted = (chosen: string) => fitBadges(board(creature({ chosen, colors: ['Blue'] })),
+    [8, 8], text => text.length).rows.flat().map(chip => chip.label);
+  expect(fitted('creature type Goblin')).toEqual(['Goblin', 'Blue']);
+  expect(fitted('color Blue')).toEqual(['Blue', '+1']);
+});
+
+it.each([
+  ['Khans', ['Khans']],
+  ['Dragons', ['Dragons']],
+  ['color Blue', ['Chosen: Blue', 'Blue']],
+] as const)('fits %s on the board with a full hover reading', (chosen, labels) => {
+  const colors = chosen === 'color Blue' ? ['Blue'] : undefined;
+  const badges = badgesOf(creature({ chosen, colors }));
+  const chips = fitBadges(badges, [140, 140], text => chipWidth(text, '12px system-ui')).rows.flat();
+  expect(chips.map(chip => chip.label)).toEqual(labels);
+  expect(badgeReading(chips[0].badge!)).toBe(`chosen ${chosen}`);
+});

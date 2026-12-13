@@ -82,3 +82,19 @@ it('names the mana grant in Inspect and speech without crowding the land tile', 
   expect(board.match(/aria-label="(Forest[^"]*)"/)?.[1]).toContain(`${label} · ${source}`);
   expect(board).not.toContain('class="chip ability');
 });
+
+it.each([
+  ['Outpost Siege', 'Khans'],
+  ['Outpost Siege', 'Dragons'],
+  ["Painter's Servant", 'color Blue'],
+])('reads the choice on %s in Inspect and the accessible name (%s)', (name, chosen) => {
+  const colors = chosen === 'color Blue' ? ['Blue'] : undefined;
+  const props = { name, permanent: { ...permanent, name, chosen, colors } };
+  const board = render(BoardCard, { props: { ...props, width: 64 } }).body;
+  const accessible = board.match(/aria-label="([^"]*)"/)?.[1];
+  const inspection = render(Inspect, { props: { ...props, text: '' } }).body;
+  for (const reading of [accessible, inspection]) {
+    expect(reading).toContain(`chosen ${chosen}`);
+    if (colors) expect(reading).toContain('Colors: Blue');
+  }
+});

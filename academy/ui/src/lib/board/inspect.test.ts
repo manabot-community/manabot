@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CardState, PermanentState } from '$lib/types';
 import type { CardFace } from '$lib/card-faces.svelte';
-import { cardTurnTerms, counterTerms, inspected, labelText, offeredCards, permissionTerms, ptProvenance, signed, subjectInspection } from './inspect';
+import { cardTurnTerms, counterTerms, effectLabel, inspected, labelText, offeredCards, permissionTerms, ptProvenance, signed, subjectInspection } from './inspect';
 
 const face: CardFace = { cost: '{G}{W}', colors: ['G', 'W'], type_line: 'Creature — Human Soldier Ally', keywords: ['trample'], power: 1, toughness: 1 };
 function permanent(extra: Partial<PermanentState>): PermanentState {
@@ -210,4 +210,17 @@ it.each([
     from_battlefield_this_turn: battlefield,
     discarded_this_turn: discarded,
   })).toEqual(expected);
+});
+
+it.each([
+  ['WhileSourceTapped', 'while its source remains tapped'],
+  ['UntilEndOfYourNextTurn', 'until the end of your next turn'],
+  ['UntilSourceCastFromExile', 'until its source card is cast from exile'],
+  ['ControllersNextUntapStep', "through its controller's next untap step"],
+  ['WhileYouControlAffected', "until the effect's controller loses control of it"],
+  ['WhileAffectedHasCounter(Blight)', 'while it has a blight counter'],
+  ['WhileAffectedHasCounter(Oil)', 'while it has an oil counter'],
+  ['WhileAffectedHasCounter(PlusOnePlusOne)', 'while it has a +1/+1 counter'],
+])('explains %s alongside the effect source', (duration, reading) => {
+  expect(effectLabel({ source: 'Aura', modification: 'CantBlock', duration, timestamp: 1 })).toBe(`Aura, ${reading}`);
 });

@@ -192,6 +192,16 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   for (const name of p.designations ?? []) {
     badges.push({ kind: 'status', label: name.charAt(0).toUpperCase() + name.slice(1) });
   }
+  if (p.chosen) {
+    const value = p.chosen.replace(/^(color|creature type|card name|card type|basic land type|number|opponent) /, '');
+    const anchor = value === p.chosen;
+    badges.push({
+      kind: 'status',
+      label: anchor ? value : `Chosen: ${value}`,
+      shortLabel: anchor || p.chosen.startsWith('color ') || p.colors?.includes(value) ? undefined : value,
+      detail: `chosen ${p.chosen}`,
+    });
+  }
   if (p.colors != null) {
     const colors = p.colors;
     const sources = new Set(p.color_sources);
@@ -224,7 +234,6 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     p.entry_controller_id !== undefined && p.entry_controller_id !== p.controller_id
       && `entered under ${enteredUnder ?? `player #${p.entry_controller_id}'s`} control`,
     p.attacking && 'attacking',
-    p.chosen && `chosen ${p.chosen}`,
     p.blocking !== undefined && `blocking ${blocks ?? 'an attacker'}`,
     p.has_dealt_damage && 'has dealt damage',
     p.has_dealt_damage_this_turn && 'has dealt damage this turn',
