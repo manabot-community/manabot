@@ -1921,3 +1921,33 @@ fn channel_can_float_mana_while_a_split_second_spell_is_on_the_stack() {
     s.assert_life(0, 19);
     assert_eq!(zone_of(&s, grace), Some(ZoneType::Stack));
 }
+
+#[test]
+fn mana_vault_checks_its_tap_state_in_the_draw_step_after_optional_upkeep_untap() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::tapped};
+    for (untap, retap) in [(false, false), (true, false), (true, true)] {
+        let mut s = five_color_unfunded_setup(&["Mana Vault"]);
+        let vault = s.force_permanent_on_battlefield(0, "Mana Vault");
+        s.allow_priority_floats();
+        crate::support::play::choose(
+            &mut s,
+            |action| matches!(action, managym::agent::action::Action::TapForMana { permanent, .. } if *permanent == vault),
+        );
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(tapped(&s, vault));
+        s.set_player_mana_pool(0, "4");
+        resolve_top(&mut s);
+        assert!(s.take_action_by_type(if untap {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        settle(&mut s);
+        if retap {
+            crate::support::play::tap_for_mana(&mut s, vault);
+        }
+        s.advance_to_active_step(0, StepKind::Draw);
+        settle(&mut s);
+        assert_eq!(s.life(0), if untap && !retap { 20 } else { 19 });
+    }
+}

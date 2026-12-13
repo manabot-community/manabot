@@ -55,6 +55,31 @@
     "text_box": "Draw a card. Until end of turn, target creature gains trample and gets +1/+0 for each card you've drawn this turn. (A creature with trample can deal excess combat damage to the player or planeswalker it's attacking.)"
   },
   {
+    "key": "mh1.force_of_despair",
+    "scryfall_id": "8f497b0d-4448-4201-bd55-c147da1a216d",
+    "name": "Force of Despair",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"cost": "ExileFromHand", "colors_any": ["Black"]},
+          "condition": {"Not": "YourTurn"}
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "entered_this_turn": true, "card_type": "Creature"}
+        }
+      }
+    ],
+    "text_box": "If it's not your turn, you may exile a black card from your hand rather than pay this spell's mana cost.\nDestroy all creatures that entered this turn."
+  },
+  {
     "key": "mh1.force_of_negation",
     "scryfall_id": "e9be371c-c688-44ad-ab71-bd4c9f242d58",
     "name": "Force of Negation",

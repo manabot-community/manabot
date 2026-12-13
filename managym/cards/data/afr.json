@@ -138,6 +138,28 @@
     "text_box": "At the beginning of your end step, exile up to one target artifact or creature you control, then return that card to the battlefield under its owner's control."
   },
   {
+    "key": "afr.treasure_vault",
+    "scryfall_id": "a0931eb3-b403-4b1a-ad46-a7b0a51bb9a4",
+    "name": "Treasure Vault",
+    "types": ["Land", "Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{X}{X}",
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": "X"}]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{X}{X}, {T}, Sacrifice this land: Create X Treasure tokens."
+  },
+  {
     "key": "afr.unexpected_windfall",
     "scryfall_id": "bae6a5fb-39f5-4cf8-85f7-661cb4570507",
     "name": "Unexpected Windfall",

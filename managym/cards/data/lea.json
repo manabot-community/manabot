@@ -366,6 +366,43 @@
     "text_box": "Other Merfolk get +1/+1 and have islandwalk. (They can't be blocked as long as defending player controls an Island.)"
   },
   {
+    "key": "lea.mana_vault",
+    "scryfall_id": "19499cb7-eccb-4e69-af32-6002d447a160",
+    "name": "Mana Vault",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{4}"},
+              "if_paid": [{"effect": "Untap", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Draw", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}{C}{C}"}]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "DoesntUntap"}],
+    "text_box": "This artifact doesn't untap during your untap step.\nAt the beginning of your upkeep, you may pay {4}. If you do, untap this artifact.\nAt the beginning of your draw step, if this artifact is tapped, it deals 1 damage to you.\n{T}: Add {C}{C}{C}."
+  },
+  {
     "key": "lea.mind_twist",
     "scryfall_id": "eee9e106-a248-49d2-b8c8-6bbcd56ce739",
     "name": "Mind Twist",

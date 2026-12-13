@@ -371,3 +371,25 @@ fn flash_reduces_the_generic_side_of_a_monocolored_hybrid_symbol() {
     pay_rest(&mut s);
     assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn crystal_vein_can_pay_two_colorless_by_sacrificing_itself() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, choose, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Crystal Vein", "Grim Monolith"]);
+    let vein = s.force_permanent_on_battlefield(0, "Crystal Vein");
+    let card = card_of(&s, vein);
+    let monolith = force_new_card_in_hand(&mut s, 0, "Grim Monolith");
+    cast_card(&mut s, monolith);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 1, .. } if *permanent == vein),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Grim Monolith").len(), 1);
+}

@@ -513,3 +513,21 @@ fn unexpected_windfall_countered_spell_keeps_the_discard_paid() {
         .battlefield_permanents_named(0, "Treasure Token")
         .is_empty());
 }
+
+#[test]
+fn treasure_vault_pays_twice_x_and_sacrifices_the_land_for_x_treasures() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::card_of,
+        play::{activate, choose_mode},
+    };
+    let mut s = five_color_unfunded_setup(&["Treasure Vault"]);
+    let vault = s.force_permanent_on_battlefield(0, "Treasure Vault");
+    let card = card_of(&s, vault);
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, vault, 1);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+}

@@ -1,3 +1,4 @@
 afr.deadly_dispute
-afr.unexpected_windfall
 afr.devour_intellect
+afr.treasure_vault
+afr.unexpected_windfall

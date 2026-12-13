@@ -1389,3 +1389,40 @@ fn kayas_guile_adds_entwine_before_adjusting_the_free_cast_price() {
         assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 3);
     }
 }
+
+#[test]
+fn force_of_despair_exiles_a_black_card_only_off_turn_and_destroys_recent_creatures() {
+    use crate::support::{
+        game::put_onto_battlefield,
+        inspect::card_of,
+        play::{cast_card, castable, select_card},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Force of Despair", "Dark Ritual", "Gray Ogre", "Mutavault"]);
+    let old = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let force = force_new_card_in_hand(&mut s, 0, "Force of Despair");
+    let ritual = force_new_card_in_hand(&mut s, 0, "Dark Ritual");
+    assert!(!castable(&mut s, force));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let new = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    let recent = card_of(&s, new);
+    let land = put_onto_battlefield(&mut s, 1, "Mutavault");
+    let animated = card_of(&s, land);
+    s.set_player_mana_pool(1, "1");
+    activate(&mut s, land, 0);
+    settle(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, force);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        select_card(&mut s, ritual);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ritual)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, recent), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, animated), Some(ZoneType::Graveyard));
+    assert!(s.game().state.permanents[old].is_some());
+}

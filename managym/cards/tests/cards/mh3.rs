@@ -812,3 +812,46 @@ fn marionette_apprentice_sees_other_permanents_in_its_own_destruction_batch() {
         .is_empty());
     s.assert_life(1, 16);
 }
+
+#[test]
+fn furnace_hellkite_counts_artifact_lands_and_keeps_its_red_pips() {
+    use crate::support::{
+        game::five_color_unfunded_setup, inspect::observed, play::castable_with_pool,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Furnace Hellkite", "Treasure Vault", "Colossus Hammer"]);
+    s.force_permanent_on_battlefield(0, "Treasure Vault");
+    s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let hellkite = force_new_card_in_hand(&mut s, 0, "Furnace Hellkite");
+    assert!(!castable_with_pool(&mut s, "4R", hellkite));
+    assert!(castable_with_pool(&mut s, "3RR", hellkite));
+    cast_card(&mut s, hellkite);
+    settle(&mut s);
+    let dragon = permanent_named(&s, "Furnace Hellkite");
+    let starting_power = observed(&s, dragon).power;
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, dragon, 0);
+    settle(&mut s);
+    assert_eq!(observed(&s, dragon).power, starting_power + 1);
+}
+
+#[test]
+fn warren_soultrader_pays_life_and_sacrifices_another_creature() {
+    use crate::support::play::select_card;
+    let mut s = five_color_setup(&["Warren Soultrader", "Gray Ogre"]);
+    let trader = s.force_permanent_on_battlefield(0, "Warren Soultrader");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    activate(&mut s, trader, 0);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        select_card(&mut s, card);
+    }
+    assert_eq!(s.life(0), 19);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
