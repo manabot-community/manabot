@@ -611,6 +611,15 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &ObjectSelector::chosen(creature()));
     register_rules(
         out,
+        &Effect::WhenYouDo {
+            per_created_token: Some("token.soldier".into()),
+            intervening_if: Some(Box::new(Condition::Always)),
+            x: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
+    );
+    register_rules(
+        out,
         &ObjectSelector::each_controlled_by(BoundController::TargetPlayer, creature()),
     );
     witnesses!(out, ManaRestriction;

@@ -4184,7 +4184,17 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 format!("Change the target of {what}")
             }
         },
-        WhenYouDo { program, .. } => format!("When you do: {}", trigger_program_description_in(triggering, program)),
+        WhenYouDo { per_created_token, intervening_if, program, .. } => {
+            let event = per_created_token.as_ref().map_or_else(
+                || "When you do".into(),
+                |token| format!("For each {} created this way", default_content_pack().token_noun(token)),
+            );
+            let condition = intervening_if.as_deref().map_or_else(
+                String::new,
+                |condition| format!(", if {}", condition_text_in(triggering, condition)),
+            );
+            format!("{event}{condition}: {}", trigger_program_description_in(triggering, program))
+        },
         CreateDelayedTrigger { event, frequency, expiry, remember, x, program, intervening_if } => format!(
             "{}{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),

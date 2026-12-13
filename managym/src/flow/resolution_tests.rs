@@ -246,6 +246,8 @@ fn reflexive_trigger_does_not_inherit_follows_departure() {
         program: vec![
             Effect::gain_life(ObjectSelector::This.count()),
             Effect::WhenYouDo {
+                per_created_token: None,
+                intervening_if: None,
                 x: None,
                 program: vec![Effect::exile(ObjectSelector::This)].into(),
             },
@@ -404,6 +406,8 @@ fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
         Entry::Triggered,
         player,
         vec![Effect::WhenYouDo {
+            per_created_token: None,
+            intervening_if: None,
             x: None,
             program: vec![Effect::CopyTriggeringObject].into(),
         }],
@@ -11735,4 +11739,259 @@ fn milled_cards_bind_this_way_and_a_zeroed_mill_stays_zero() {
     }
     // -2 first leaves nothing for +4 to revive (CR 614.7); +4 first leaves 4.
     assert_eq!(returned, std::collections::BTreeSet::from([0, 4]));
+}
+
+#[test]
+fn reflexive_trigger_counts_committed_matching_tokens_and_rechecks_its_condition() {
+    use crate::state::{
+        ability::{Condition, PlayerSelector},
+        card::{ReplacementEffect, TokenReplacement},
+        mana::Color,
+    };
+
+    let token = "token.golem_3_3";
+    for (replacement, has_red, keeps_red, expected) in [
+        (None, true, true, 1),
+        (
+            Some(ReplacementEffect::MultiplyTokens {
+                controlled_by: Actor::You,
+                multiplier: 2,
+            }),
+            true,
+            true,
+            2,
+        ),
+        (
+            Some(ReplacementEffect::ReplaceTokenCreation {
+                with: TokenReplacement::Token("token.flying_spirit".into()),
+                optional: false,
+                predicate: CardPredicate::default(),
+            }),
+            true,
+            true,
+            0,
+        ),
+        (None, true, false, 1),
+        (None, false, false, 0),
+    ] {
+        let mut game = preparation_position(&["Gray Ogre", "Hill Giant"]);
+        let player = game.active_player();
+        let red = has_red.then(|| {
+            let giant = game
+                .scenario_force_battlefield(player, "Hill Giant", true)
+                .unwrap();
+            let object = game.permanent_object(giant).unwrap();
+            game.state[object].replacement_effects = replacement.into_iter().collect();
+            object
+        });
+        let intervening_if = Condition::at_least(
+            ObjectSelector::each_other_you_control(CardPredicate {
+                colors_any: vec![Color::Red],
+                ..Default::default()
+            })
+            .count(),
+            1,
+        );
+        stack(
+            &mut game,
+            Entry::Triggered,
+            player,
+            vec![
+                Effect::create_tokens(token, 1),
+                Effect::WhenYouDo {
+                    per_created_token: Some(token.into()),
+                    intervening_if: Some(Box::new(intervening_if)),
+                    x: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: Box::new(TargetRequirement::one(TargetSpec::player())),
+                        effects: vec![Effect::GainLife {
+                            who: PlayerSelector::TargetClause(0),
+                            amount: 1.into(),
+                        }],
+                    }]
+                    .into(),
+                },
+            ],
+            vec![],
+            vec![],
+        );
+        let opponent = PlayerId(1 - player.0);
+        let life = [player, opponent].map(|seat| game.state.players[seat.0].life);
+        game.resolve_top_of_stack();
+        for target in [player, opponent].into_iter().take(expected) {
+            let mut offers = game.flush_triggers().unwrap();
+            if let Action::ChooseTrigger { trigger_id, .. } = offers.actions[0] {
+                game.choose_trigger(player, trigger_id).unwrap();
+                offers = game.flush_triggers().unwrap();
+            }
+            assert!(offers.actions.contains(&Action::ChooseTarget {
+                player,
+                target: Target::Player(target),
+            }));
+            game.trigger_target_action(player, Some(Target::Player(target)))
+                .unwrap();
+        }
+        assert!(game.flush_triggers().is_none());
+        assert_eq!(game.state.stack_objects.len(), expected);
+        if let Some(red) = red.filter(|_| !keeps_red) {
+            game.move_object(red, ZoneType::Graveyard);
+        }
+        for _ in 0..expected {
+            game.resolve_top_of_stack();
+        }
+        assert_eq!(
+            [player, opponent].map(|seat| game.state.players[seat.0].life),
+            [
+                life[0] + i32::from(keeps_red && expected >= 1),
+                life[1] + i32::from(keeps_red && expected == 2)
+            ]
+        );
+    }
+}
+
+#[test]
+fn cast_target_exclusion_survives_redirecting_the_spell() {
+    use crate::{
+        flow::{decision::Decision, retarget::Retargeted},
+        state::ability::{
+            Ability, CopyTargets, Except, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+        },
+    };
+
+    let mut game = preparation_position(&["Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let trigger_controller = game.active_player();
+    let caster = PlayerId(1 - trigger_controller.0);
+    let source = game
+        .scenario_force_battlefield(trigger_controller, "Gray Ogre", true)
+        .unwrap();
+    let original_target = game
+        .scenario_force_battlefield(caster, "Gray Ogre", true)
+        .unwrap();
+    let other = game
+        .scenario_force_battlefield(caster, "Hill Giant", true)
+        .unwrap();
+    let source_object = game.permanent_object(source).unwrap();
+    let mut recipients = ObjectSelector::each(ObjectClause::creature());
+    let ObjectSelector::Each { except, .. } = &mut recipients else {
+        unreachable!()
+    };
+    *except = Some(Except::Remembered);
+    game.state[source_object].abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::Casts {
+            who: Actor::AnyPlayer,
+            predicate: CardPredicate::card_type(CardType::Instant),
+            targets: SpellTargetFilter::Matches {
+                quantifier: SpellTargetQuantifier::Only,
+                player: None,
+                permanent: Some(TriggerSubject::matching(
+                    Actor::AnyPlayer,
+                    CardPredicate::creature(),
+                    false,
+                )),
+            },
+            owner: Default::default(),
+            nth: None,
+            cast_from: None,
+            cast_outside_hand: false,
+            not_owned_by_caster: false,
+            modal: false,
+        },
+        intervening_if: None,
+        program: vec![Effect::ForPlayer {
+            player: PlayerSelector::TriggeringPlayer,
+            effects: vec![Effect::CopySpell {
+                what: ObjectSelector::Triggering,
+                exceptions: vec![],
+                targets: CopyTargets::Each(recipients),
+            }],
+        }]
+        .into(),
+    }];
+    let bolt = game
+        .state
+        .latest_objects()
+        .find(|(_, object)| object.owner == caster && object.name == "Lightning Bolt")
+        .unwrap()
+        .0;
+    let original_target = Target::Permanent(original_target);
+    let spell = game
+        .push_spell_to_stack(
+            game.latest_appearance(bolt).unwrap(),
+            caster,
+            TargetAnswers {
+                chosen: vec![original_target],
+                clauses: vec![0],
+                divisions: vec![],
+            },
+            &Default::default(),
+        )
+        .unwrap()
+        .id();
+    game.emit(GameEvent::SpellCast {
+        object_id: spell,
+        caster,
+        targets: vec![original_target],
+        spend_before: 0,
+        spend_after: 0,
+    });
+    game.process_game_events();
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(game.state.stack_objects.len(), 2);
+    assert!(game
+        .next_retarget(
+            caster,
+            Retargeted::Stack(Target::StackSpell(spell)),
+            vec![Target::Permanent(other)],
+            true,
+        )
+        .is_none());
+    assert_eq!(
+        game.spell_on_stack(spell).unwrap().answers.chosen,
+        vec![Target::Permanent(other)]
+    );
+    game.resolve_top_of_stack();
+    let Some(Decision::OrderSpellCopies {
+        player, recipients, ..
+    }) = game
+        .state
+        .suspended_decision
+        .as_ref()
+        .map(|suspended| &suspended.decision)
+    else {
+        panic!("expected the caster to order copies for both other creatures");
+    };
+    assert_eq!(*player, caster);
+    assert_eq!(recipients.len(), 2);
+    assert!(recipients.contains(&source_object));
+    let other_object = game.permanent_object(other).unwrap();
+    assert!(recipients.contains(&other_object));
+    for object in [other_object, source_object] {
+        game.execute_decision_action(&Action::SelectCard {
+            player: caster,
+            object,
+        })
+        .unwrap();
+    }
+    let spells: Vec<_> = game
+        .state
+        .stack_objects
+        .iter()
+        .map(|entry| {
+            let StackObject::Spell(spell) = entry else {
+                panic!("expected the original spell and its copies");
+            };
+            assert_eq!(spell.controller, caster);
+            spell.answers.chosen[0]
+        })
+        .collect();
+    assert_eq!(
+        spells,
+        [
+            Target::Permanent(other),
+            Target::Permanent(source),
+            Target::Permanent(other)
+        ]
+    );
+    game.process_game_events();
+    assert!(game.state.pending_triggers.is_empty());
 }

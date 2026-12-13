@@ -5289,33 +5289,71 @@ impl Game {
                 )
                 .decision(),
             ),
-            Effect::WhenYouDo { x, program } => {
+            Effect::WhenYouDo {
+                per_created_token,
+                intervening_if,
+                x,
+                program,
+            } => {
                 let source = frame.source_identity?;
+                if let Some(condition) = intervening_if {
+                    if !self.check_intervening_if(
+                        condition,
+                        frame.controller,
+                        source.reference()?,
+                        frame.context,
+                    ) {
+                        return None;
+                    }
+                }
+                let count = match per_created_token {
+                    Some(key) => {
+                        let definition = default_content_pack().token_id(key)?;
+                        frame
+                            .created
+                            .iter()
+                            .filter(|&&object| {
+                                self.state.live(object).is_some()
+                                    && self.state[object].kind() == ObjectKind::Token
+                                    && self.state[object].definition_id.catalog_id()
+                                        == Some(definition)
+                            })
+                            .count()
+                    }
+                    None => 1,
+                };
+                if count == 0 {
+                    return None;
+                }
+
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
                 let departed = self.frame_departed(frame).cloned();
-                // A spell's reflexive trigger has its card as its source.
-                let trigger = self.enqueue_inline_trigger(
-                    source,
-                    frame.controller,
-                    InlineTrigger::new(TriggerCarrier::Reflexive, program.clone()),
-                    frame.context,
-                );
-                // CR 400.7e, 603.12: the reflexive trigger can follow a
-                // departure caused by the instruction it reacts to, not one
-                // that fired the enclosing ability.
-                trigger.follows_departure = source.reference().is_some_and(|source| {
+                // CR 400.7e, 603.12: the trigger can follow a departure
+                // caused by the instruction it reacts to.
+                let follows_departure = source.reference().is_some_and(|source| {
                     frame
                         .moved_from
                         .iter()
                         .any(|departure| departure.object == source)
                 });
-                trigger.remembered = frame.remembered.clone();
-                trigger.departed = departed;
-                trigger.announced_costs = frame.announced_costs.clone();
-                trigger.x = x;
-                trigger.spent = frame.spent.clone();
-                trigger.player = frame.triggering_player;
-                trigger.acquired = frame.acquired;
+                let mut inline = InlineTrigger::new(TriggerCarrier::Reflexive, program.clone());
+                inline.body.intervening_if = intervening_if.as_deref().cloned();
+                for inline in std::iter::repeat_n(inline, count) {
+                    let trigger = self.enqueue_inline_trigger(
+                        source,
+                        frame.controller,
+                        inline,
+                        frame.context,
+                    );
+                    trigger.follows_departure = follows_departure;
+                    trigger.remembered = frame.remembered.clone();
+                    trigger.departed = departed.clone();
+                    trigger.announced_costs = frame.announced_costs.clone();
+                    trigger.x = x;
+                    trigger.spent = frame.spent.clone();
+                    trigger.player = frame.triggering_player;
+                    trigger.acquired = frame.acquired;
+                }
                 None
             }
             Effect::MayOnceEachTurn { effects } => {
@@ -5436,7 +5474,13 @@ impl Game {
                 // gone, so the token isn't created (CR 303.4g).
                 let attached_to = match attach_to {
                     None => None,
-                    Some(host) => Some(self.attach_host(host, frame)?),
+                    Some(host) => {
+                        let Some(host) = self.attach_host(host, frame) else {
+                            frame.created.clear();
+                            return None;
+                        };
+                        Some(host)
+                    }
                 };
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
                     (

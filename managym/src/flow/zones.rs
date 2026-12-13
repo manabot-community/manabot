@@ -574,6 +574,8 @@ impl Game {
                                 what: ObjectSelector::This,
                             },
                             Effect::WhenYouDo {
+                                per_created_token: None,
+                                intervening_if: None,
                                 x: None,
                                 program: vec![Effect::MayCast(Box::new(cast))].into(),
                             },

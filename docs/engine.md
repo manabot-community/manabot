@@ -2506,6 +2506,12 @@ trigger can exile that same card if Desecrator dies in response. Its reflexive
 trigger does not inherit the death trigger's binding. A second zone change ends
 the link to the first arrival.
 
+Use `WhenYouDo.per_created_token` after a token creation to trigger once per
+matching token in the committed result. A replacement can increase the number
+of matching tokens or substitute a different token. Each occurrence declares
+its own targets. An `intervening_if` condition must hold after creation and
+again when each trigger resolves (CR 603.4, 603.12).
+
 Use `Paid` for an exile cost and `Moved` or `Remembered` for an earlier
 instruction (CR 400.7j). Reading a property of `This`, such as power, can
 still use last known information after departure (CR 608.2h).
@@ -2692,6 +2698,12 @@ back from empty targets, so its triggering-object read is visible to
 `Effect::reads()` and a declined optional spell target never falls back to
 trigger context.
 [Spell Pierce definition](../managym/cards/data/zen.json) · [It'll Quench Ya! definition](../managym/cards/data/tla.json)
+
+A cast trigger using `Except::Remembered` can exclude the exact objects the
+cast targeted. `CopyTargets::Each` checks the selected recipients against
+every target slot and lets the copy controller order the legal copies
+(CR 707.10d). Changes to the original spell's targets leave the cast
+occurrence's remembered objects intact.
 
 The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
 

@@ -1545,6 +1545,8 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::MayOnceEachTurn { effects: draw() },
         Effect::WhenYouDo {
+            per_created_token: Some("token.soldier".into()),
+            intervening_if: Some(Box::new(Condition::Always)),
             x: None,
             program: draw().into(),
         },

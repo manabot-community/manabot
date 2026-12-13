@@ -5166,6 +5166,13 @@ pub enum Effect {
     /// triggers where it appears, so it only runs if the instruction before
     /// it happened; its targets are chosen as it is put on the stack.
     WhenYouDo {
+        /// CR 603.12: trigger once per token of this definition actually
+        /// created by the preceding instruction, after replacements.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        per_created_token: Option<String>,
+        /// CR 603.4: checked when the occurrence fires and when it resolves.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        intervening_if: Option<Box<Condition>>,
         /// A reflexive trigger can capture an instruction result for its own X.
         #[serde(skip_serializing_if = "Option::is_none")]
         x: Option<Box<EffectValue>>,
@@ -7027,10 +7034,18 @@ impl Effect {
             // The reflexive program resolves later with its own selection;
             // it keeps this resolution's other context, and an announced X
             // only when it captures none of its own.
-            Self::WhenYouDo { x, program } => {
+            Self::WhenYouDo {
+                x,
+                program,
+                intervening_if,
+                ..
+            } => {
                 read != ContextRead::Selected
                     && !(read == ContextRead::AnnouncedX && x.is_some())
-                    && program.reads(read)
+                    && (program.reads(read)
+                        || intervening_if
+                            .as_deref()
+                            .is_some_and(|condition| condition.reads(read)))
             }
             // Deferred programs run later from this source.
             Self::CreateDelayedTrigger {
@@ -9710,6 +9725,8 @@ mod tests {
                 if_declined: vec![],
             },
             Effect::WhenYouDo {
+                per_created_token: None,
+                intervening_if: None,
                 x: Some(Box::new(x())),
                 program: vec![].into(),
             },
@@ -10134,6 +10151,8 @@ mod tests {
 
         // A reflexive trigger keeps its program's reads but not the selection.
         let when_you_do = |x| Effect::WhenYouDo {
+            per_created_token: None,
+            intervening_if: None,
             x,
             program: Program::Effects(vec![Effect::until_end_of_turn(
                 ObjectSelector::Selected,

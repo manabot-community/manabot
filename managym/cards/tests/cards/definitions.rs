@@ -1676,6 +1676,8 @@ fn rejects_invalid_target_provenance() {
         &[Effect::If {
             condition: Box::new(Condition::Always),
             then: vec![Effect::WhenYouDo {
+                per_created_token: None,
+                intervening_if: None,
                 x: None,
                 program: vec![clause(vec![damage(ObjectSelector::ClauseTarget(0))])].into(),
             }],
@@ -1706,7 +1708,12 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
     audit.program(
         &[
             Effect::declare_target(target),
-            Effect::WhenYouDo { x: None, program },
+            Effect::WhenYouDo {
+                per_created_token: None,
+                intervening_if: None,
+                x: None,
+                program,
+            },
         ],
         "/fixture",
     );

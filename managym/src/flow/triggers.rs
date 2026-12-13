@@ -1512,8 +1512,11 @@ impl Game {
                         }) {
                             return;
                         }
-                        let remembered =
-                            self.member_remembered(&member, rule.reads(ContextRead::Remembered));
+                        let remembered = self.member_remembered(
+                            &member,
+                            event,
+                            rule.reads(ContextRead::Remembered),
+                        );
                         // CR 603.2d doubles each occurrence; a once-per-turn limit caps it at one.
                         let count = *copies.get_or_insert_with(|| {
                             1 + self.additional_trigger_times(source, condition, owner, event)
@@ -2298,6 +2301,7 @@ impl Game {
     fn member_remembered(
         &self,
         member: &TriggerMember,
+        event: &GameEvent,
         reads_remembered: bool,
     ) -> Vec<ObjectBinding> {
         if !reads_remembered {
@@ -2311,6 +2315,22 @@ impl Game {
                     .collect()
             }
             TriggerMember::Cards(cards) => cards.clone(),
+            // CR 603.2, 707.10d: remember the cast occurrence, even if the
+            // live spell is later redirected.
+            TriggerMember::Event => {
+                let GameEvent::SpellCast { targets, .. } = event else {
+                    return Vec::new();
+                };
+                let mut objects = Vec::new();
+                for target in targets {
+                    if let Some(object) = self.target_object(*target) {
+                        if !objects.contains(&object) {
+                            objects.push(object);
+                        }
+                    }
+                }
+                objects
+            }
             _ => return Vec::new(),
         };
         objects
@@ -2845,7 +2865,11 @@ impl Game {
                                     &member,
                                     event,
                                 ),
-                                remembered: self.member_remembered(&member, reads_remembered),
+                                remembered: self.member_remembered(
+                                    &member,
+                                    event,
+                                    reads_remembered,
+                                ),
                                 player: self.event_player(leaf, event, &member),
                                 amount: event_amount(event, &member),
                                 follows_departure: trigger.source_ref().is_some_and(|source| {
