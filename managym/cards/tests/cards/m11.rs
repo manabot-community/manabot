@@ -819,3 +819,21 @@ fn five_color_unfunded_setup_for_ritual() -> Scenario {
     s.set_player_mana_pool(0, "1R");
     s
 }
+
+#[test]
+fn leyline_of_anticipation_allows_spells_on_the_opponents_turn() {
+    use crate::support::{inspect::can_cast, play::cast_card};
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Leyline of Anticipation", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Leyline of Anticipation");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    s.pass_priority();
+    assert!(can_cast(&s, ogre));
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}

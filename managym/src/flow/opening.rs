@@ -5,10 +5,12 @@ use crate::{
     flow::{
         game::{Game, GameProcedure},
         proposed_event::ZoneEntry,
+        trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
+        ability::{DelayedExpiry, DelayedFrequency, Program, TriggerCondition},
         card::StaticAbility,
-        game_object::{ObjectId, PlayerId},
+        game_object::{AbilitySource, ObjectId, PlayerId},
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -30,17 +32,22 @@ pub(crate) enum OpeningChoice {
     Mulligan,
     Bottom(ObjectId),
     Enter(ObjectId),
+    Reveal(ObjectId),
     Exile(ObjectId),
     Finish,
 }
 
-#[derive(Clone, Copy, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct OpeningHands {
     pub(crate) kept: [bool; 2],
     pub(crate) mulligans: [u8; 2],
     seat: u8,
     pub(crate) stage: Stage,
     bottomed: u8,
+    /// CR 103.6: each opening-hand card may supply its action once.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub(crate) revealed: Option<Box<Vec<ObjectId>>>,
 }
 
 impl OpeningHands {
@@ -98,19 +105,22 @@ impl OpeningHands {
                 "opening_bottom",
                 "Choose cards for the bottom of your library, deepest first.",
             ),
-            Stage::Enter => (
-                "opening_entry",
-                "Choose a card to begin on the battlefield, or finish.",
-            ),
+            Stage::Enter => ("opening_entry", "Take an opening-hand action, or finish."),
             Stage::Exile => ("opening_exile", "Exile a card from your hand."),
         }
     }
-    pub(crate) fn choice(&self, action: &Action) -> Option<OpeningChoice> {
+    pub(crate) fn choice(&self, game: &Game, action: &Action) -> Option<OpeningChoice> {
         Some(match (self.stage, action) {
             (Stage::Declare, Action::ChooseMode { mode: 0, .. }) => OpeningChoice::Keep,
             (Stage::Declare, Action::ChooseMode { mode: 1, .. }) => OpeningChoice::Mulligan,
             (Stage::Bottom, Action::SelectCard { object, .. }) => OpeningChoice::Bottom(*object),
-            (Stage::Enter, Action::SelectCard { object, .. }) => OpeningChoice::Enter(*object),
+            (Stage::Enter, Action::SelectCard { object, .. }) => {
+                if game.opening_reveal(*object).is_some() {
+                    OpeningChoice::Reveal(*object)
+                } else {
+                    OpeningChoice::Enter(*object)
+                }
+            }
             (Stage::Enter, Action::Decline { .. }) => OpeningChoice::Finish,
             (Stage::Exile, Action::SelectCard { object, .. }) => OpeningChoice::Exile(*object),
             _ => return None,
@@ -118,7 +128,7 @@ impl OpeningHands {
     }
 
     pub(crate) fn action_description(&self, game: &Game, action: &Action) -> Option<String> {
-        Some(match self.choice(action)? {
+        Some(match self.choice(game, action)? {
             OpeningChoice::Keep => "Keep hand".into(),
             OpeningChoice::Mulligan => "Mulligan".into(),
             OpeningChoice::Bottom(object) => {
@@ -126,6 +136,9 @@ impl OpeningHands {
             }
             OpeningChoice::Enter(object) => {
                 format!("Begin with {} on the battlefield", game.state[object].name)
+            }
+            OpeningChoice::Reveal(object) => {
+                format!("Reveal {} from your opening hand", game.state[object].name)
             }
             OpeningChoice::Exile(object) => format!("Exile {}", game.state[object].name),
             OpeningChoice::Finish => "Finish opening-hand actions".into(),
@@ -196,16 +209,33 @@ impl Game {
             })
     }
 
-    fn opening_entries(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+    fn opening_reveal(&self, object: ObjectId) -> Option<(&TriggerCondition, &Program)> {
+        self.functioning_object_statics(object)
+            .find_map(|ability| match ability {
+                StaticAbility::OpeningHandReveal { when, program } => Some((&**when, program)),
+                _ => None,
+            })
+    }
+
+    fn opening_card_actions<'a>(
+        &'a self,
+        opening: &'a OpeningHands,
+        player: PlayerId,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
         self.state
             .zones
             .zone_objects(ZoneType::Hand, player)
             .iter()
             .copied()
             .filter(move |&id| {
-                self.opening_terms(id).is_some_and(|(not_starting, ..)| {
-                    !not_starting || player != self.active_player()
-                })
+                (self.opening_reveal(id).is_some()
+                    && opening
+                        .revealed
+                        .as_ref()
+                        .is_none_or(|revealed| !revealed.contains(&id)))
+                    || self.opening_terms(id).is_some_and(|(not_starting, ..)| {
+                        !not_starting || player != self.active_player()
+                    })
             })
     }
 
@@ -222,7 +252,7 @@ impl Game {
             ),
             Stage::Enter => {
                 let actions = self
-                    .opening_entries(player)
+                    .opening_card_actions(opening, player)
                     .map(|object| Action::SelectCard { player, object })
                     .chain([Action::Decline { player }])
                     .collect();
@@ -250,11 +280,15 @@ impl Game {
     }
 
     pub(crate) fn choose_opening(&mut self, action: &Action) -> Result<(), AgentError> {
-        let mut opening = *self.state.opening().expect("opening decision");
+        let mut opening = self
+            .state
+            .opening()
+            .cloned()
+            .ok_or_else(|| AgentError("missing opening-hand decision".into()))?;
         let seat = usize::from(opening.seat);
         let player = PlayerId(seat);
         let choice = opening
-            .choice(action)
+            .choice(self, action)
             .ok_or_else(|| AgentError("invalid opening-hand choice".into()))?;
         match choice {
             OpeningChoice::Keep | OpeningChoice::Mulligan => {
@@ -302,6 +336,42 @@ impl Game {
                     .zone_objects(ZoneType::Hand, player)
                     .is_empty();
             }
+            OpeningChoice::Reveal(object) => {
+                let (when, program) = self.opening_reveal(object).ok_or_else(|| {
+                    AgentError("card can't be revealed from the opening hand".into())
+                })?;
+                let trigger = DelayedTrigger {
+                    remembered: Vec::new(),
+                    departed: None,
+                    event: DelayedTriggerEvent::Whenever(Box::new(when.clone())),
+                    controller: player,
+                    source_identity: AbilitySource::exact(object),
+                    effects: DelayedEffects::new(program.clone()),
+                    frequency: DelayedFrequency::Once,
+                    expiry: DelayedExpiry::Never,
+                    x: 0,
+                };
+                let revealed = opening.revealed.get_or_insert_with(Default::default);
+                revealed.push(object);
+                self.reveal_hand_cards(player, &[object]);
+                let definition = self.state[object].definition_id;
+                let count = revealed
+                    .iter()
+                    .filter(|&&card| {
+                        self.state
+                            .zones
+                            .zone_objects(ZoneType::Hand, player)
+                            .contains(card)
+                            && self.state[card].definition_id == definition
+                    })
+                    .count() as u32;
+                let known = self.state.players[player.0].known_hand[&definition];
+                if count > known {
+                    self.set_known_hand_count(player, definition, count);
+                    self.remember_decklist(player, &[]);
+                }
+                self.add_delayed_trigger(trigger);
+            }
             OpeningChoice::Enter(object) => {
                 let (_, counter, exile_from_hand) = self
                     .opening_terms(object)
@@ -335,7 +405,7 @@ impl Game {
             }
             while opening.seat < 2
                 && self
-                    .opening_entries(PlayerId(usize::from(opening.seat)))
+                    .opening_card_actions(&opening, PlayerId(usize::from(opening.seat)))
                     .next()
                     .is_none()
             {

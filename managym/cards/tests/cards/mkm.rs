@@ -267,3 +267,42 @@ fn pick_your_poison_flying_mode_only_takes_a_flyer() {
     assert!(s.battlefield_permanents_named(1, "Wind Drake").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+#[test]
+fn leyline_of_the_guildpact_adds_basic_types_without_replacing_land_characteristics() {
+    let leyline = "Leyline of the Guildpact";
+    let land_name = "Minamo, School at Water's Edge";
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        leyline,
+        land_name,
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let land = s.force_permanent_on_battlefield(0, land_name);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other_land = s.force_permanent_on_battlefield(1, land_name);
+    let before = s.game().characteristics(land);
+    let before_activations = before.activated_abilities.len();
+    assert!(before.subtypes.is_empty());
+    s.force_permanent_on_battlefield(0, leyline);
+    let after = s.game().characteristics(land);
+    for subtype in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        assert!(after.subtypes.iter().any(|value| value == subtype));
+    }
+    assert_eq!(after.activated_abilities.len(), before_activations + 1);
+    assert_eq!(after.name, land_name);
+    assert!(after.is_legendary);
+    assert_eq!(
+        s.game().state[card_of(&s, land)].supertypes,
+        s.game().state[card_of(&s, other_land)].supertypes
+    );
+    assert!(s.game().characteristics(other_land).subtypes.is_empty());
+    assert_eq!(s.game().characteristics(ogre).colors.len(), 5);
+
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    cast_owned(&mut s, "Lightning Bolt");
+    crate::support::play::target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    assert!(crate::support::inspect::tapped(&s, land));
+}

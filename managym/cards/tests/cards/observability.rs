@@ -2317,6 +2317,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
     match ability {
         StaticAbility::HasChosenCreatureType => witnessed("StaticAbility::HasChosenCreatureType", Seen::Via("effective subtype and entry choice fact"), "Adaptive Automaton", "m12", "entry_choice_adaptive_automaton"),
         StaticAbility::HasChosenBasicLandType => witnessed("StaticAbility::HasChosenBasicLandType", Seen::Via("effective subtype and entry choice fact"), "Multiversal Passage", "spm", "multiversal_passage_is_the_chosen_type_and_asks_before_the_life_payment"),
+        StaticAbility::OpeningHandReveal { .. } => witnessed(
+            "StaticAbility::OpeningHandReveal",
+            Seen::Actions("revealing a retained opening card creates a public delayed trigger"),
+            "Chancellor of the Dross",
+            "nph",
+            "opening_hand_actions_follow_mulligans_and_starting_player_order",
+        ),
         StaticAbility::BeginOnBattlefield => witnessed("StaticAbility::BeginOnBattlefield", Seen::Actions("retained opening card can enter"), "Leyline Axe", "fdn", "leyline_axe_moves_its_grants_when_equipped_again"),
         StaticAbility::BeginOnBattlefieldWith { .. } => witnessed("StaticAbility::BeginOnBattlefieldWith", Seen::Actions("retained opening card can enter, then the exile it owes"), "Gemstone Caverns", "tsp", "beginning_with_caverns_puts_a_luck_counter_on_it_and_exiles_a_card"),
         StaticAbility::AnyNumberInDeck => witnessed(
@@ -2737,6 +2744,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::HasChosenCreatureType,
         StaticAbility::HasChosenBasicLandType,
         StaticAbility::BeginOnBattlefield,
+        StaticAbility::OpeningHandReveal {
+            when: Box::new(TriggerCondition::beginning_of(
+                TurnStep::Upkeep,
+                Actor::AnyPlayer,
+            )),
+            program: vec![Effect::gain_life(1)].into(),
+        },
         StaticAbility::AnyNumberInDeck,
         StaticAbility::Continuous(managym::state::card::StaticContinuous {
             scope: StaticScope::This,
@@ -2775,7 +2789,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Protection(managym::state::card::SourceQuality::Everything),
         StaticAbility::Landwalk(CardPredicate::subtype("Island")),
         StaticAbility::controller_has(Modification::Hexproof),
-        StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
+        StaticAbility::SpellsCantBeCountered(managym::state::card::UncounterableSpells {
+            who: Actor::You,
+            predicate: CardPredicate::instant_or_sorcery(),
+        }),
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
         StaticAbility::FlashIf(Condition::YourTurn),

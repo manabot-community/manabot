@@ -3582,6 +3582,38 @@ pub enum InheritedAbilitySource {
     Graveyard(crate::ability::Actor),
 }
 
+/// CR 701.6: matching spells controlled by these players can't be countered.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    crate::walk::Walk,
+)]
+pub struct UncounterableSpells {
+    #[author(default = Actor::You)]
+    pub who: Actor,
+    #[author(flatten)]
+    pub predicate: CardPredicate,
+}
+
+impl serde::Serialize for UncounterableSpells {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+
+        // Controller-only protection recorded the predicate directly.
+        if self.who.is_you() {
+            return self.predicate.serialize(serializer);
+        }
+        let mut state = serializer.serialize_struct("UncounterableSpells", 2)?;
+        state.serialize_field("who", &self.who)?;
+        state.serialize_field("predicate", &self.predicate)?;
+        state.end()
+    }
+}
+
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(
     managym_state_derive::Authoring,
@@ -3604,6 +3636,11 @@ pub enum StaticAbility {
     /// "This land is the chosen type" (CR 305.7): the entry-chosen basic land type.
     HasChosenBasicLandType,
     BeginOnBattlefield,
+    /// CR 103.6b: revealing this opening-hand card creates a delayed trigger.
+    OpeningHandReveal {
+        when: Box<crate::ability::TriggerCondition>,
+        program: Program,
+    },
     /// `BeginOnBattlefield` with the card's own terms (CR 103.6a).
     BeginOnBattlefieldWith {
         /// "...and you're not the starting player".
@@ -3637,7 +3674,7 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
-    SpellsCantBeCountered(CardPredicate),
+    SpellsCantBeCountered(UncounterableSpells),
     /// One continuous effect whose parts may apply in different layers.
     Continuous(StaticContinuous),
     PlayPermission(Arc<StaticPlay>),

@@ -217,6 +217,22 @@
     "text_box": "Flying\nWhenever a player casts an instant or sorcery spell that targets only this creature, that player copies that spell for each other creature they control that the spell could target. Each copy targets a different one of those creatures."
   },
   {
+    "key": "emn.providence",
+    "scryfall_id": "2e5edd8d-8e10-4414-a326-95a672dfcff7",
+    "name": "Providence",
+    "mana_cost": "{5}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "SetLifeTotal", "amount": 26}],
+    "statics": [
+      {
+        "static": "OpeningHandReveal",
+        "when": {"when": "BeginningOf", "step": "Upkeep"},
+        "program": [{"effect": "SetLifeTotal", "amount": 26}]
+      }
+    ],
+    "text_box": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, your life total becomes 26.\nYour life total becomes 26."
+  },
+  {
     "key": "emn.splendid_reclamation",
     "scryfall_id": "7e17e172-3a46-4957-b711-edc53f70a284",
     "name": "Splendid Reclamation",

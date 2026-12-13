@@ -1706,13 +1706,15 @@ impl Game {
         // granted static, so it covers spells cast afterwards too.
         let granted = self.player_effects(spell.controller).any(|effect| {
             matches!(&effect.modification, Modification::GrantStatic(ability)
-                if matches!(&**ability, StaticAbility::SpellsCantBeCountered(predicate)
-                    if self.object_matches_predicate(object, predicate, Asker::Rules)))
+                if matches!(&**ability, StaticAbility::SpellsCantBeCountered(protection)
+                    if protection.who.includes(spell.controller, spell.controller)
+                        && self.object_matches_predicate(object, &protection.predicate, Asker::Rules)))
         });
         !granted
-            && !self.has_functioning_static(Some(spell.controller), |source, ability| {
-                matches!(ability, StaticAbility::SpellsCantBeCountered(predicate)
-                    if self.object_matches_predicate(object, predicate, Asker::Source(source.object)))
+            && !self.has_functioning_static(None, |source, ability| {
+                matches!(ability, StaticAbility::SpellsCantBeCountered(protection)
+                    if protection.who.includes(source.controller, spell.controller)
+                        && self.object_matches_predicate(object, &protection.predicate, Asker::Source(source.object)))
             })
     }
 

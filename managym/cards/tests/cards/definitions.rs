@@ -155,6 +155,7 @@ fn walk_values(
                     (_, "statics" | "replacement_effects" | "triggered_mana_abilities") => {
                         Needs::default()
                     }
+                    ("OpeningHandReveal", "program") => Needs::RESOLUTION,
                     // A delayed trigger checks its condition with the frame
                     // that created it (`EffectFrame::for_delayed_check`).
                     ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
@@ -433,7 +434,10 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
     definition
         .statics
         .push(StaticAbility::SpellsCantBeCountered(
-            CardPredicate::namesake(),
+            managym::state::card::UncounterableSpells {
+                who: Actor::You,
+                predicate: CardPredicate::namesake(),
+            },
         ));
     assert!(misplaced_source_relations(&definition).is_empty());
 }

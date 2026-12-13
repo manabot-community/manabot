@@ -16,6 +16,101 @@
     "text_box": "Destroy target permanent. Its controller creates a 3/3 green Beast creature token."
   },
   {
+    "key": "nph.chancellor_of_the_annex",
+    "scryfall_id": "be1b482a-badb-4b9a-ab63-2e7944826aa0",
+    "name": "Chancellor of the Annex",
+    "mana_cost": "{4}{W}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Angel"],
+    "power": 5,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent"},
+          "program": [
+            {"effect": "CounterUnlessPays", "what": "Triggering", "cost": {"Mana": "{1}"}}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "OpeningHandReveal",
+        "when": {"when": "Casts", "who": "Opponent"},
+        "program": [{"effect": "CounterUnlessPays", "what": "Triggering", "cost": {"Mana": "{1}"}}]
+      }
+    ],
+    "text_box": "You may reveal this card from your opening hand. If you do, when each opponent casts their first spell of the game, counter that spell unless that player pays {1}.\nFlying\nWhenever an opponent casts a spell, counter it unless that player pays {1}."
+  },
+  {
+    "key": "nph.chancellor_of_the_dross",
+    "scryfall_id": "eec6d85e-6263-44b4-a91f-d51585c561c2",
+    "name": "Chancellor of the Dross",
+    "mana_cost": "{4}{B}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Vampire"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying", "lifelink"],
+    "statics": [
+      {
+        "static": "OpeningHandReveal",
+        "when": {"when": "BeginningOf", "step": "Upkeep"},
+        "program": [
+          {"effect": "LoseLife", "player": "EachOpponent", "amount": 3},
+          {"effect": "GainLife", "amount": "LifeLostThisWay"}
+        ]
+      }
+    ],
+    "text_box": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, each opponent loses 3 life, then you gain life equal to the life lost this way.\nFlying, lifelink"
+  },
+  {
+    "key": "nph.chancellor_of_the_forge",
+    "scryfall_id": "dd3520a7-a55f-4c00-b4f1-c1c154adfc8f",
+    "name": "Chancellor of the Forge",
+    "mana_cost": "{4}{R}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Giant"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.phyrexian_goblin_1_1_r_haste",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "OpeningHandReveal",
+        "when": {"when": "BeginningOf", "step": "Upkeep"},
+        "program": [
+          {"effect": "CreateToken", "token": "token.phyrexian_goblin_1_1_r_haste", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, create a 1/1 red Phyrexian Goblin creature token with haste.\nWhen this creature enters, create X 1/1 red Phyrexian Goblin creature tokens with haste, where X is the number of creatures you control."
+  },
+  {
     "key": "nph.dismember",
     "scryfall_id": "064dfdeb-485f-473e-9fa0-8fdb7638cdc6",
     "name": "Dismember",

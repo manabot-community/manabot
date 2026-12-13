@@ -66,6 +66,34 @@
     "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n{T}, Sacrifice this land: Target creature with power 2 or less can't be blocked this turn."
   },
   {
+    "key": "mkm.leyline_of_the_guildpact",
+    "scryfall_id": "bf6e59be-f959-4f4a-8c2d-b7c441e88135",
+    "name": "Leyline of the Guildpact",
+    "mana_cost": "{G/W}{G/U}{B/G}{R/G}",
+    "types": ["Enchantment"],
+    "statics": [
+      "BeginOnBattlefield",
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"none_of": [{"card_type": "Land"}]}
+          }
+        },
+        "modifications": [{"SetColors": ["White", "Blue", "Black", "Red", "Green"]}]
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+        },
+        "modifications": [{"AddSubtypes": ["Plains", "Island", "Swamp", "Mountain", "Forest"]}]
+      }
+    ],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nEach nonland permanent you control is all colors.\nLands you control are every basic land type in addition to their other types."
+  },
+  {
     "key": "mkm.make_your_move",
     "scryfall_id": "73475d29-2673-4614-86d3-404232426aa8",
     "name": "Make Your Move",

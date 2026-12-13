@@ -736,3 +736,46 @@ fn mirrorwing_dragon_copies_repeated_targets_only_to_creatures_legal_for_every_s
         }
     }
 }
+
+#[test]
+fn providence_revealed_twice_sets_life_to_twenty_six() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::{choose, choose_mode},
+    };
+    use managym::agent::action::Action;
+    use managym::state::zone::ZoneType;
+
+    let mut s = Scenario::opening(deck(&[("Providence", 2)]), deck(&[("Mountain", 8)]), 7);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    for _ in 0..2 {
+        choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(s.life(0), 26);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+}
+
+#[test]
+fn providence_gains_or_loses_the_difference() {
+    use managym::state::game_object::PlayerId;
+
+    for starting_life in [4, 40] {
+        let mut s = five_color_setup(&["Providence"]);
+        s.game_mut().scenario_set_life(PlayerId(0), starting_life);
+        cast(&mut s, "Providence");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(0), 26);
+        let turn = &s.game().state.turn;
+        assert_eq!(
+            turn.history[0].life_gained,
+            (26_i32 - starting_life).max(0) as u32
+        );
+        assert_eq!(
+            turn.history[0].life_lost,
+            (starting_life - 26_i32).max(0) as u32
+        );
+    }
+}

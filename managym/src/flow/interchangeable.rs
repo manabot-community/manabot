@@ -345,11 +345,12 @@ impl<'a> ReferenceCensus<'a> {
             }
         }
 
-        // Procedure holds no object ids (OpeningHands is counts/stage, Finished is outcome).
-        match procedure {
-            GameProcedure::OpeningHands(_)
-            | GameProcedure::Playing
-            | GameProcedure::Finished(_) => {}
+        if let GameProcedure::OpeningHands(opening) = procedure {
+            if let Some(revealed) = &opening.revealed {
+                for &object in revealed.iter() {
+                    self.mark_object(object);
+                }
+            }
         }
 
         // PriorityState holds no object ids.

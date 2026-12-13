@@ -88,10 +88,20 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             );
             while_condition(condition.as_ref(), sentence)
         }
-        StaticAbility::SpellsCantBeCountered(predicate) => format!(
-            "{} you control can't be countered",
-            capitalized(predicate_description(predicate, "spells"))
-        ),
+        StaticAbility::OpeningHandReveal { .. } => {
+            "You may reveal this card from your opening hand".into()
+        }
+        StaticAbility::SpellsCantBeCountered(protection) => {
+            let controller = match protection.who {
+                Actor::You => " you control",
+                Actor::Opponent => " your opponents control",
+                Actor::AnyPlayer => "",
+            };
+            format!(
+                "{}{controller} can't be countered",
+                capitalized(predicate_description(&protection.predicate, "spells"))
+            )
+        }
         StaticAbility::Continuous(StaticContinuous {
             scope,
             condition,

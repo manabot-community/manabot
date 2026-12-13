@@ -1898,6 +1898,13 @@ impl<N> Operation<N> {
             Self::Modify(m) => match m {
                 Modification::Control => CONTROL,
                 Modification::SetName(_) => NAME,
+                Modification::AddSubtypes(types)
+                    if types
+                        .iter()
+                        .any(|name| crate::state::subtype::is_basic_land_type(name)) =>
+                {
+                    SUBTYPES | ABILITIES
+                }
                 Modification::SetCreatureTypes(_)
                 | Modification::AddSubtypes(_)
                 | Modification::AddChosenCreatureType
@@ -4593,6 +4600,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let any_new = types.iter().any(|subtype| !view.subtypes.contains(subtype));
                     if gained.is_some() || any_new {
                         let details = self.view_mut(id).details_mut();
+                        let gained_mana_ability = gained.is_some();
                         details.activated_abilities.extend(gained);
                         for subtype in types {
                             if !details.subtypes.contains(subtype) {
@@ -4601,6 +4609,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             }
                         }
                         self.object_mut(id).dirty |= DIRTY_TYPES;
+                        if gained_mana_ability {
+                            self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
+                        }
                     }
                 }
                 Modification::AddTypes(types) => {
@@ -4934,6 +4945,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::HasChosenBasicLandType
         | StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
+        | StaticAbility::OpeningHandReveal { .. }
         | StaticAbility::AnyNumberInDeck
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)

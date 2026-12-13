@@ -181,6 +181,7 @@ impl BoardArithmeticProfile {
             // payment. Combat, untap and ordinary triggers wait for priority.
             BeginOnBattlefield
             | BeginOnBattlefieldWith { .. }
+            | OpeningHandReveal { .. }
             | AnyNumberInDeck
             | HexproofFrom(_)
             | AbilitiesCantTarget(_)

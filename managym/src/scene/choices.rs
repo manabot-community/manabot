@@ -1289,19 +1289,24 @@ impl<'game> Projection<'game> {
                 OpeningStage::Exile => Some(AskTerm::ExileFromHand),
             };
             return self.offers(actions, |view, action| {
-                let (role, focus) =
-                    match opening.choice(action).ok_or_else(|| unsupported(action))? {
-                        OpeningChoice::Keep => (Some(TextTerm::Kept.word()), None),
-                        OpeningChoice::Mulligan => (Some(TextTerm::Mulligan.word()), None),
-                        OpeningChoice::Bottom(card) => {
-                            (Some(TextTerm::Bottom.word()), Some(view.card(card)?))
-                        }
-                        OpeningChoice::Enter(card) => {
-                            (Some(TextTerm::Battlefield.word()), Some(view.card(card)?))
-                        }
-                        OpeningChoice::Exile(card) => (None, Some(view.card(card)?)),
-                        OpeningChoice::Finish => (Some(TextTerm::Decline.word()), None),
-                    };
+                let (role, focus) = match opening
+                    .choice(game, action)
+                    .ok_or_else(|| unsupported(action))?
+                {
+                    OpeningChoice::Keep => (Some(TextTerm::Kept.word()), None),
+                    OpeningChoice::Mulligan => (Some(TextTerm::Mulligan.word()), None),
+                    OpeningChoice::Bottom(card) => {
+                        (Some(TextTerm::Bottom.word()), Some(view.card(card)?))
+                    }
+                    OpeningChoice::Enter(card) => {
+                        (Some(TextTerm::Battlefield.word()), Some(view.card(card)?))
+                    }
+                    OpeningChoice::Reveal(card) => {
+                        (Some(TextTerm::Revealed.word()), Some(view.card(card)?))
+                    }
+                    OpeningChoice::Exile(card) => (None, Some(view.card(card)?)),
+                    OpeningChoice::Finish => (Some(TextTerm::Decline.word()), None),
+                };
                 Ok((literal(role, Vec::new()), focus))
             });
         }

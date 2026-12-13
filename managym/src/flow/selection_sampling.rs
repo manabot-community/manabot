@@ -920,7 +920,8 @@ impl Game {
     /// Objects outside public zones that every player sees: prospective
     /// face-up battlefield entries awaiting replacement choices, cards a
     /// pending decision has revealed to all (`Decision::publicly_revealed`)
-    /// and hand cards revealed for a stacked spell or miracle trigger.
+    /// and hand cards revealed for an opening-hand action, a stacked spell,
+    /// or a miracle trigger.
     /// Every viewer's projection and both samplers
     /// read this one rule; neither sampler may exchange them.
     pub(crate) fn pending_public_objects(&self) -> Vec<ObjectId> {
@@ -931,6 +932,14 @@ impl Game {
             .iter()
             .flat_map(|suspended| suspended.decisions())
             .flat_map(|decision| decision.publicly_revealed().iter().copied());
+        let opening_reveals = self
+            .state
+            .opening()
+            .and_then(|opening| opening.revealed.as_deref())
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Hand));
         let miracles = self
             .state
             .stack_objects
@@ -939,6 +948,7 @@ impl Game {
         self.live_sorted(
             entries
                 .chain(revealed)
+                .chain(opening_reveals)
                 .chain(self.beheld_hand_objects())
                 .chain(miracles),
         )
