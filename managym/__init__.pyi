@@ -1413,6 +1413,8 @@ class CopyEffect:
 
 class Permanent:
     @property
+    def prototype_mana_cost(self) -> ManaCost | None: ...
+    @property
     def mana_value(self) -> int: ...
     characteristics: ObservationCharacteristics
     # Underlying object identity; live/normalized observations always have it.
@@ -1550,6 +1552,8 @@ class StackTarget:
     card_id: int | None
 
 class StackObject:
+    @property
+    def prototype_mana_cost(self) -> ManaCost | None: ...
     combat_damage_to_players: list[int]
     mana_spent: int
     source_power: int | None

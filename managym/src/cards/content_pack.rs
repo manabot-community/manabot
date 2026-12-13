@@ -176,7 +176,17 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
         .flatten()
 }
 
+/// Whether the visible face has a prototype card's alternative mana cost.
+#[doc(hidden)]
+pub fn shows_prototype(id: CardDefId, cost: Option<&crate::state::mana::ManaCost>) -> bool {
+    default_content_pack()
+        .definition(id)
+        .and_then(|row| row.printed.inset_definition(SpellProfile::Prototype))
+        .is_some_and(|prototype| prototype.mana_cost.as_ref() == cost)
+}
+
 /// The printed face used to announce, pay for or stack `object` under `profile`.
+///
 /// Reads the front or inset face directly without touching the global catalog
 /// unless `profile` selects a back face.
 #[inline]
@@ -622,6 +632,7 @@ impl ContentPack {
             | SpellProfile::Swapped(_)
             | SpellProfile::SplitLeft
             | SpellProfile::SplitRight
+            | SpellProfile::Prototype
             | SpellProfile::FaceDown => printing
                 .inset_definition(profile)
                 .map_or(printing, |spell| &**spell),

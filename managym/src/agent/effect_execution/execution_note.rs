@@ -235,6 +235,7 @@ impl ExecutionNote for SpellProfile {
             SpellProfile::FaceDown => "face down",
             SpellProfile::SplitLeft => "left half",
             SpellProfile::SplitRight => "right half",
+            SpellProfile::Prototype => "prototype",
         }
         .into()
     }

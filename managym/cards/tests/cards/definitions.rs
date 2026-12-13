@@ -2928,6 +2928,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         8,
         &[
             "All-Out Assault",
+            "Animate Dead",
             "Captain Howler, Sea Scourge",
             "Casey Jones, Vigilante",
             "Dalkovan Encampment",
@@ -2944,6 +2945,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Lyra, Tolarian Archangel",
             "Mana Sculpt",
             "Mysterio, Master of Illusion",
+            "Necromancy",
             "Pit Automaton",
             "Roads Go Ever, Ever On",
             "Stolen Uniform",

@@ -515,6 +515,7 @@ class LegacyCardView(ProtocolModel):
     colors: list[str] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    prototype_cost: str | None = None
     color_sources: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -599,6 +600,7 @@ class LegacyPermanentView(ProtocolModel):
     colors: list[str] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    prototype_cost: str | None = None
     color_sources: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

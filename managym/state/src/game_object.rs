@@ -1106,7 +1106,11 @@ impl Object {
     /// physical printing.
     pub fn mint_appearance(&mut self, from: Option<ZoneType>, to: ZoneType, entry_copy: bool) {
         debug_assert!(!entry_copy || (to == ZoneType::Battlefield && self.copy().is_some()));
-        if !entry_copy && (self.is_card() || from == Some(ZoneType::Battlefield)) {
+        // CR 718.3b: a prototyped spell keeps its characteristics as it resolves.
+        let keeps_prototype = from == Some(ZoneType::Stack)
+            && to == ZoneType::Battlefield
+            && self.is_prototyped();
+        if !entry_copy && !keeps_prototype && (self.is_card() || from == Some(ZoneType::Battlefield)) {
             if let Some(form) = self.form.as_deref_mut() {
                 if let Some((id, definition)) = form.backing.take() {
                     // An entry copy, meld or face-down form ends with its
@@ -1299,10 +1303,17 @@ impl Object {
         }
     }
 
+    /// Whether the current appearance uses its prototype characteristics (CR 718.3b).
+    fn is_prototyped(&self) -> bool {
+        self.backing()
+            .and_then(|(_, printed)| printed.inset_definition(SpellProfile::Prototype))
+            .is_some_and(|prototype| Arc::ptr_eq(prototype, &self.definition))
+    }
+
     /// The shared characteristics used to announce, pay for and stack a spell.
     #[inline]
     pub fn front_or_inset(&self, profile: SpellProfile) -> Option<&Arc<PrintedCharacteristics>> {
-        if profile.is_front() {
+        if profile.is_front() || (profile == SpellProfile::Prototype && self.is_prototyped()) {
             Some(&self.definition)
         } else {
             self.inset_definition(profile)

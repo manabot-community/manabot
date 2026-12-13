@@ -3297,6 +3297,13 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 
 ### Spell costs
 
+A prototype card has two announcement profiles (CR 718). The prototype
+profile supplies its mana cost, color, power, and toughness. It can take a
+separate alternative cost if the cast permits one. Its characteristics carry
+onto the battlefield and into copiable values. When the card leaves the
+battlefield or leaves the stack without resolving, its normal characteristics
+return.
+
 `PrintedCharacteristics` keeps the three Comprehensive Rules cost categories in
 separate fields, all sharing `PaymentCost` for non-mana payment elements.
 [Cost types](../managym/state/src/card.rs) · [Payment costs](../managym/state/src/ability.rs)

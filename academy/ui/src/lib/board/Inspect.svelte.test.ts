@@ -69,3 +69,20 @@ it.each([
   expect(inspection).toContain(`>${term}</p>`);
   expect(tray.match(/aria-label="Forest[^"]*"/)?.[0]).toContain(term.toLowerCase());
 });
+
+it('shows a prototype’s active cost and characteristics in the stack preview and battlefield inspection', () => {
+  const name = 'Phyrexian Fleshgorger';
+  const active = { name, power: 3, toughness: 3, colors: ['Black'], prototype_cost: '{1}{B}{B}' };
+  const spell = { ...card, ...active, zone: 'STACK', mana_value: 3, types: {
+    ...card.types, is_land: false, is_creature: true, is_artifact: true,
+  } };
+  const creature = { ...permanent, ...active, base_power: 3, base_toughness: 3 };
+  const board = render(BoardCard, { props: { name, card: spell, width: 64 } }).body;
+  expect(board).toContain('title="{1}{B}{B}"');
+  for (const subject of [{ card: spell }, { permanent: creature }]) {
+    const inspection = render(Inspect, { props: { name, text: '', ...subject } }).body;
+    expect(inspection).toContain('title="{1}{B}{B}"');
+    expect(inspection).toContain('>3/3</b>');
+    expect(inspection).toContain('Colors: Black');
+  }
+});

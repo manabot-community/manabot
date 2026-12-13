@@ -1911,6 +1911,15 @@ impl PyPermanent {
     fn mana_value(&self) -> u8 {
         self.data.mana_value()
     }
+    #[getter]
+    fn prototype_mana_cost(&self) -> Option<PyManaCost> {
+        let cost = &self.data.characteristics.mana_cost;
+        crate::cards::content_pack::shows_prototype(
+            crate::state::card::CardDefId(self.data.registry_key as u32),
+            Some(cost),
+        )
+        .then(|| cost.clone().into())
+    }
     /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
     #[getter]
     fn colors(&self) -> Option<Vec<String>> {
@@ -2868,6 +2877,16 @@ impl PyStackObject {
     #[getter]
     fn effective_mana_value(&self) -> Option<u8> {
         self.data.effective_mana_value()
+    }
+    #[getter]
+    fn prototype_mana_cost(&self) -> Option<PyManaCost> {
+        let spell = self.data.spell.as_ref()?;
+        let cost = &spell.characteristics.mana_cost;
+        crate::cards::content_pack::shows_prototype(
+            crate::state::card::CardDefId(self.data.source_card_registry_key as u32),
+            Some(cost),
+        )
+        .then(|| cost.clone().into())
     }
     #[getter]
     fn chosen_creature_type(&self) -> Option<String> {

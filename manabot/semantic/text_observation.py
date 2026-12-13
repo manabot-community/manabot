@@ -368,6 +368,7 @@ _SPELL_PROFILES = {
     5: "face-down spell",
     6: "right half",
     7: "left half",
+    8: "prototype",
 }
 
 

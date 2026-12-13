@@ -267,7 +267,7 @@ impl Game {
                 Some(format!(
                     "{verb} {}{} {terms}",
                     card.name,
-                    text_swap_label(action.spell_profile(), card)
+                    spell_profile_label(action.spell_profile(), card)
                 ))
             }
             Action::CastSpell {
@@ -292,7 +292,7 @@ impl Game {
                 Some(format!(
                     "{verb} {}{}",
                     face.name,
-                    text_swap_label(action.spell_profile(), face)
+                    spell_profile_label(action.spell_profile(), face)
                 ))
             }
             Action::ActivateAbility {
@@ -2585,7 +2585,12 @@ fn face_down_label(card: &PrintedCharacteristics) -> String {
 
 /// A cast with changed text keeps the card's name (CR 702.96a, 702.148a), so
 /// its offer names the cost that selects that text.
-fn text_swap_label(profile: SpellProfile, face: &PrintedCharacteristics) -> String {
+fn spell_profile_label(profile: SpellProfile, face: &PrintedCharacteristics) -> String {
+    if profile == SpellProfile::Prototype {
+        if let Some(cost) = &face.mana_cost {
+            return format!(" (prototype {})", cost_description(cost));
+        }
+    }
     if let SpellProfile::Swapped(keyword) = profile {
         if let Some(cost) = face.text_swap_cost(keyword) {
             return format!(

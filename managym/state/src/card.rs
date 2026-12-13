@@ -4467,6 +4467,8 @@ pub enum SpellProfile {
     SplitLeft,
     /// A split card’s right half (CR 709.3).
     SplitRight,
+    /// Cast using the prototype characteristics (CR 718.3a).
+    Prototype,
 }
 
 impl SpellProfile {
@@ -4491,11 +4493,12 @@ impl serde::Serialize for SpellProfile {
             Self::FaceDown => serializer.serialize_unit_variant("SpellProfile", 5, "FaceDown"),
             Self::SplitLeft => serializer.serialize_unit_variant("SpellProfile", 7, "SplitLeft"),
             Self::SplitRight => serializer.serialize_unit_variant("SpellProfile", 8, "SplitRight"),
+            Self::Prototype => serializer.serialize_unit_variant("SpellProfile", 9, "Prototype"),
         }
     }
 }
 
-/// The second spell printed on a physical card.
+/// Additional spell characteristics printed on a physical card.
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -4521,6 +4524,8 @@ pub enum InsetSpell {
         left: Arc<PrintedCharacteristics>,
         right: Arc<PrintedCharacteristics>,
     },
+    /// Alternative characteristics of a prototype card (CR 718.2).
+    Prototype(Arc<PrintedCharacteristics>),
 }
 
 impl InsetSpell {
@@ -4529,6 +4534,7 @@ impl InsetSpell {
         match self {
             Self::Adventure(_) => Some(SpellProfile::Adventure),
             Self::Omen(_) => Some(SpellProfile::Omen),
+            Self::Prototype(_) => Some(SpellProfile::Prototype),
             Self::Cleave(_) => Some(SpellProfile::Swapped(TextSwap::Cleave)),
             Self::Overload(_) => Some(SpellProfile::Swapped(TextSwap::Overload)),
             Self::Prepared(_) | Self::Split { .. } => None,
@@ -4541,7 +4547,8 @@ impl InsetSpell {
             | Self::Omen(program)
             | Self::Prepared(program)
             | Self::Cleave(program)
-            | Self::Overload(program) => program,
+            | Self::Overload(program)
+            | Self::Prototype(program) => program,
             Self::Split { right, .. } => right,
         }
     }
@@ -4773,6 +4780,8 @@ struct DefinitionWire<'a> {
     split_left: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     split_right: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prototype: Option<&'a PrintedCharacteristics>,
     name: &'a String,
     mana_cost: &'a Option<ManaCost>,
     types: &'a CardTypes,
@@ -4995,6 +5004,9 @@ impl PrintedCharacteristics {
                 .map(Arc::as_ref),
             split_right: self
                 .inset_definition(SpellProfile::SplitRight)
+                .map(Arc::as_ref),
+            prototype: self
+                .inset_definition(SpellProfile::Prototype)
                 .map(Arc::as_ref),
             name: &self.name,
             mana_cost: &self.mana_cost,

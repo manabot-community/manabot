@@ -1009,3 +1009,266 @@ fn combat_damage_to_an_opponent_lets_its_controller_pay_one_life_to_draw() {
         "paying 1 life drew a card"
     );
 }
+
+#[test]
+fn fleshgorger_prototype_resolves_and_resets_on_zone_change() {
+    use crate::support::{
+        game::{move_card, move_to_hand, until_end_of_turn},
+        inspect::{now, permanent_of},
+        play::{cast_profiles, command, settle},
+    };
+    use managym::state::{
+        card::SpellProfile, effect::Modification, mana::Color, player::ManaPayment,
+    };
+
+    for (profile, value, pt, color) in [
+        (SpellProfile::Front, 7, (7, 5), None),
+        (SpellProfile::Prototype, 3, (3, 3), Some(Color::Black)),
+    ] {
+        let mut s = five_color_setup(&["Phyrexian Fleshgorger"]);
+        let card = move_to_hand(&mut s, "Phyrexian Fleshgorger");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        assert_eq!(
+            cast_profiles(&mut s, card),
+            [SpellProfile::Front, SpellProfile::Prototype]
+        );
+        s.game_mut().skip_trivial = true;
+        assert_eq!(
+            cast_profiles(&mut s, card),
+            [SpellProfile::Front, SpellProfile::Prototype]
+        );
+        s.game_mut().skip_trivial = false;
+        let offers = crate::support::inspect::offer_labels(&s);
+        assert!(offers
+            .iter()
+            .any(|label| label.contains("prototype {1}{B}{B}")));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let root = s.snapshot();
+        let (mut fork, chosen) = command(&mut s, |action| {
+            matches!(
+                action,
+                managym::agent::action::Action::CastSpell { object, profile: offered, .. }
+                    if *object == card && *offered == profile
+            )
+        });
+        fork.restore(&root);
+        fork.game_mut().execute_semantic_command(&chosen).unwrap();
+        assert_eq!(
+            managym::search_state::witness(s.game()),
+            managym::search_state::witness(fork.game())
+        );
+        let spell = now(&s, card);
+        let obs = managym::agent::observation::Observation::new(s.game(), []);
+        let stacked = obs.stack_objects.last().unwrap();
+        assert_eq!(stacked.effective_mana_value(), Some(value));
+        if profile == SpellProfile::Prototype {
+            assert_eq!(
+                stacked.colors.as_deref(),
+                Some(["Black".to_owned()].as_slice())
+            );
+        }
+        let object = &s.game().state[spell];
+        assert_eq!(object.name, "Phyrexian Fleshgorger");
+        assert!(object.types.is_creature());
+        assert!(object.keywords.has(Keyword::Menace));
+        assert!(object.keywords.has(Keyword::Lifelink));
+        assert_eq!((object.power, object.toughness), (Some(pt.0), Some(pt.1)));
+        assert_eq!(object.mana_cost.as_ref().unwrap().mana_value, value);
+        assert_eq!(
+            object.colors().iter().copied().collect::<Vec<_>>(),
+            color.into_iter().collect::<Vec<_>>()
+        );
+        settle(&mut s);
+        settle(&mut fork);
+        assert_eq!(
+            managym::search_state::witness(s.game()),
+            managym::search_state::witness(fork.game())
+        );
+
+        let id = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(id).pt(), pt);
+        until_end_of_turn(&mut s, id, Modification::LoseAllAbilities);
+        assert_eq!(s.game().characteristics(id).pt(), pt);
+
+        let exile = move_card(&mut s, card, ZoneType::Exile);
+        let returned = move_card(&mut s, exile, ZoneType::Battlefield);
+        assert_eq!(
+            s.game()
+                .characteristics(permanent_of(&s, returned).unwrap())
+                .pt(),
+            (7, 5)
+        );
+        let grave = move_card(&mut s, returned, ZoneType::Graveyard);
+        let object = &s.game().state[grave];
+        assert_eq!(object.mana_cost.as_ref().unwrap().mana_value, 7);
+        assert!(object.colors().is_empty());
+    }
+}
+
+#[test]
+fn fleshgorger_permissions_test_the_selected_prototype_and_compose_with_free_casting() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::permanent_of,
+        play::{cast_profile, cast_profiles, settle},
+    };
+    use managym::{
+        flow::cast_permission::PlayGrant,
+        state::{
+            card::SpellProfile,
+            mana::Color,
+            permission::{PlayCost, PlayDuration, PlayTerms},
+            predicate::CardPredicate,
+        },
+    };
+
+    for (zone, black_only) in [(ZoneType::Graveyard, false), (ZoneType::Exile, true)] {
+        let mut s = five_color_unfunded_setup(&["Phyrexian Fleshgorger"]);
+        let card = move_from_library(&mut s, 0, "Phyrexian Fleshgorger", zone);
+        s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+            card,
+            PlayerId(0),
+            PlayDuration::WhileInZone,
+            PlayTerms {
+                cost: PlayCost::WithoutPayingManaCost,
+                predicate: CardPredicate {
+                    colors_any: if black_only {
+                        vec![Color::Black]
+                    } else {
+                        vec![]
+                    },
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ));
+        let profiles = cast_profiles(&mut s, card);
+        if black_only {
+            assert_eq!(profiles, [SpellProfile::Prototype]);
+        } else {
+            assert_eq!(profiles, [SpellProfile::Front, SpellProfile::Prototype]);
+        }
+        cast_profile(&mut s, card, SpellProfile::Prototype);
+        settle(&mut s);
+        assert_eq!(
+            s.game()
+                .characteristics(permanent_of(&s, card).unwrap())
+                .pt(),
+            (3, 3)
+        );
+    }
+}
+
+#[test]
+fn fleshgorger_ward_reads_current_power_or_departure_lki_when_it_resolves() {
+    use crate::support::{
+        game::{move_card, move_from_library, until_end_of_turn},
+        play::{cast_card, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{effect::Modification, player::ManaPayment},
+    };
+
+    for leaves in [false, true] {
+        let mut s = five_color_setup(&["Phyrexian Fleshgorger", "Lightning Bolt"]);
+        let fleshgorger = s.force_permanent_on_battlefield(1, "Phyrexian Fleshgorger");
+        let object = crate::support::inspect::card_of(&s, fleshgorger);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let bolt = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Hand);
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(fleshgorger)));
+        until_end_of_turn(
+            &mut s,
+            fleshgorger,
+            Modification::ModifyPt {
+                power: 2,
+                toughness: 0,
+            },
+        );
+        if leaves {
+            move_card(&mut s, object, ZoneType::Exile);
+        }
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+        settle(&mut s);
+        s.assert_life(0, 11);
+    }
+}
+
+#[test]
+fn fleshgorger_spell_copy_resolves_as_a_prototyped_token() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{card_of, now},
+        play::{cast_profile, settle, target_opponent},
+    };
+    use managym::state::{card::SpellProfile, mana::Color, player::ManaPayment};
+
+    let mut s = five_color_setup(&[
+        "Phyrexian Fleshgorger",
+        "Taigam, Master Opportunist",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Taigam, Master Opportunist");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+
+    let card = move_to_hand(&mut s, "Phyrexian Fleshgorger");
+    cast_profile(&mut s, card, SpellProfile::Prototype);
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.game().state[now(&s, card)].power, Some(7));
+    let token = permanent_named(&s, "Phyrexian Fleshgorger");
+    let copy = &s.game().state[card_of(&s, token)];
+    assert!(!copy.is_card());
+    assert_eq!(s.game().characteristics(token).pt(), (3, 3));
+    assert!(copy.colors().contains(&Color::Black));
+    assert_eq!(copy.mana_cost.as_ref().unwrap().mana_value, 3);
+}
+
+#[test]
+fn fleshgorger_blink_and_reanimation_return_the_normal_face() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::{now, permanent_of},
+        play::{cast_profile, choose_mode, settle},
+    };
+    use managym::state::{card::SpellProfile, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Phyrexian Fleshgorger", "Charming Prince", "Animate Dead"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let fleshgorger = move_to_hand(&mut s, "Phyrexian Fleshgorger");
+    cast_profile(&mut s, fleshgorger, SpellProfile::Prototype);
+    settle(&mut s);
+    let small = permanent_of(&s, fleshgorger).unwrap();
+
+    cast(&mut s, "Charming Prince");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(small)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, fleshgorger), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let large = permanent_of(&s, fleshgorger).unwrap();
+    assert_ne!(small, large);
+    assert_eq!(s.game().characteristics(large).pt(), (7, 5));
+
+    let grave = move_card(&mut s, fleshgorger, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1B");
+    cast(&mut s, "Animate Dead");
+    assert!(s.choose_target(Target::GraveyardCard(grave)));
+    settle(&mut s);
+    let reanimated = &s.game().state[now(&s, fleshgorger)];
+    assert_eq!(reanimated.mana_cost.as_ref().unwrap().mana_value, 7);
+    assert!(reanimated.colors().is_empty());
+    assert_eq!(
+        s.game().characteristics(permanent_of(&s, fleshgorger).unwrap()).pt(),
+        (6, 5)
+    );
+}

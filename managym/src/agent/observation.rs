@@ -662,6 +662,7 @@ pub fn spell_profile_code(profile: SpellProfile) -> u8 {
         SpellProfile::FaceDown => 5,
         SpellProfile::SplitRight => 6,
         SpellProfile::SplitLeft => 7,
+        SpellProfile::Prototype => 8,
     }
 }
 
@@ -2132,6 +2133,10 @@ impl Observation {
             (Vec::new(), activations)
         };
         let changed_colors = Color::bits(&characteristics.colors) != object.color_bits();
+        let shows_prototype = crate::cards::content_pack::shows_prototype(
+            object.definition_id,
+            object.mana_cost.as_ref(),
+        );
         let mut counters_put_this_turn = Vec::new();
         let mut opponent_counters_put_this_turn = Vec::new();
         for (by, kind) in game.state.turn.counters_put_entries(permanent.object) {
@@ -2161,7 +2166,7 @@ impl Observation {
             } else {
                 Vec::new()
             },
-            colors: changed_colors.then(|| {
+            colors: (changed_colors || shows_prototype).then(|| {
                 characteristics
                     .colors
                     .iter()
@@ -2553,7 +2558,10 @@ impl Observation {
         };
         let (colors, color_sources) = match stack_object {
             StackObject::Spell(spell) => {
-                let bits = game.color_override_bits(spell.object, game.global_added_colors());
+                let mut bits = game.color_override_bits(spell.object, game.global_added_colors());
+                if spell.profile == SpellProfile::Prototype {
+                    bits |= game.state[spell.object].color_bits();
+                }
                 Self::off_board_colors(game, spell.object, bits)
             }
             _ => (None, Vec::new()),

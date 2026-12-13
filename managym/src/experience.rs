@@ -356,6 +356,9 @@ pub struct LegacyCardView {
     /// The creature type an emblem was created with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_creature_type: Option<String>,
+    /// The mana cost of an active prototype face (CR 718.3b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prototype_cost: Option<String>,
     /// Effective colors when a global effect adds one (CR 613.1e).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
@@ -567,6 +570,9 @@ pub struct LegacyPermanentView {
     pub is_token: Option<bool>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exile_if_dies_this_turn: bool,
+    /// The mana cost of an active prototype face (CR 718.3b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prototype_cost: Option<String>,
     /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,

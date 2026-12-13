@@ -17,6 +17,8 @@ export interface CardPreview {
 }
 
 export interface CardState {
+  /** Mana cost of the active prototype characteristics. */
+  prototype_cost?: string | null;
   printed_loyalty?: number | null;
   text_box?: string;
   id: number;
@@ -159,6 +161,8 @@ export interface RestrictionView {
 }
 
 export interface PermanentState {
+  /** Mana cost of the active prototype characteristics. */
+  prototype_cost?: string | null;
   /** Effective colors when a layer changes the copiable colors. An empty list means colorless. */
   colors?: string[] | null;
   color_sources?: string[];

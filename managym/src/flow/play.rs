@@ -892,7 +892,7 @@ impl Game {
             PlayFace::Any => !transforming_back,
             PlayFace::FrontOnly => matches!(
                 profile,
-                SpellProfile::Front | SpellProfile::SplitLeft | SpellProfile::SplitRight
+                SpellProfile::Front | SpellProfile::SplitLeft | SpellProfile::SplitRight | SpellProfile::Prototype
             ),
             PlayFace::TransformedBack => transforming_back,
         };
