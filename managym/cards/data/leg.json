@@ -107,5 +107,29 @@
       }
     ],
     "text_box": "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library."
+  },
+  {
+    "key": "leg.winds_of_change",
+    "scryfall_id": "186fd917-8d65-4de5-8546-a32a5f6d3bab",
+    "name": "Winds of Change",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "ShuffleIntoLibrary", "player": "EachPlayer", "what": {"Zone": "Hand"}},
+      {
+        "effect": "ForPlayer",
+        "player": "EachPlayer",
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": {
+              "value": "Objects",
+              "of": {"select": "Matching", "of": "Moved", "owned_by": "You"}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Each player shuffles the cards from their hand into their library, then draws that many cards."
   }
 ]

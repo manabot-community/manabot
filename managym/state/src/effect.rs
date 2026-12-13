@@ -273,6 +273,13 @@ pub enum Modification<N = i32> {
     ExtraPowerUpActivation,
     /// The affected player sees their opponents' hands (CR 402.3).
     SeesOpponentsHands,
+    /// The source's controller makes the choices for the affected player
+    /// while they search their own library (CR 701.23, CR 724).
+    ControlledWhileSearchingLibrary,
+    /// Cards the affected player finds while searching their own library are
+    /// exiled instead (CR 614.1a); the source's controller may play them
+    /// while they remain exiled, spending mana as though of any color.
+    SearchedCardsExiled,
     /// Each pip of this color in a cost the affected player pays may cost two life.
     PayLifeForMana(Color),
     /// The affected player may spend mana as though it were mana of any type
@@ -362,6 +369,8 @@ impl<N> Modification<N> {
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
             | Self::SeesOpponentsHands
+            | Self::ControlledWhileSearchingLibrary
+            | Self::SearchedCardsExiled
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
             | Self::SetChosenColor
@@ -495,6 +504,8 @@ impl<N> Modification<N> {
             Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
             Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,
             Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
+            Self::ControlledWhileSearchingLibrary => Modification::ControlledWhileSearchingLibrary,
+            Self::SearchedCardsExiled => Modification::SearchedCardsExiled,
             Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
             Self::SpendAnyManaToCast(spells) => Modification::SpendAnyManaToCast(spells.clone()),
             Self::Hexproof => Modification::Hexproof,

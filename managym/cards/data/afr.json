@@ -116,6 +116,19 @@
     "text_box": "At the beginning of your end step, exile up to one target artifact or creature you control, then return that card to the battlefield under its owner's control."
   },
   {
+    "key": "afr.unexpected_windfall",
+    "scryfall_id": "bae6a5fb-39f5-4cf8-85f7-661cb4570507",
+    "name": "Unexpected Windfall",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": "Discard"}],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "CreateToken", "token": "token.treasure", "count": 2}
+    ],
+    "text_box": "As an additional cost to cast this spell, discard a card.\nDraw two cards and create two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "afr.vampire_spawn",
     "scryfall_id": "b8975c72-b2ec-4c5f-86a4-4e1e3bb41c15",
     "name": "Vampire Spawn",

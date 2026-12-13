@@ -82,6 +82,45 @@
     "text_box": "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)"
   },
   {
+    "key": "m12.hunters_insight",
+    "scryfall_id": "e4044a9f-43bd-4c32-9d53-29a27ad9be80",
+    "name": "Hunter's Insight",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {
+              "Whenever": {
+                "when": "DealsDamage",
+                "kind": "Combat",
+                "source": "Remembered",
+                "to": {"PlayerOrPlaneswalker": "AnyPlayer"}
+              }
+            },
+            "frequency": "EachMatch",
+            "expiry": "ThisTurn",
+            "remember": "Target",
+            "program": [{"effect": "DrawCards", "count": "TriggeringAmount"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose target creature you control. Whenever that creature deals combat damage to a player or planeswalker this turn, draw that many cards."
+  },
+  {
     "key": "m12.jade_mage",
     "scryfall_id": "32d6c8d3-04a1-4b35-b7d1-18bed82beaf4",
     "name": "Jade Mage",

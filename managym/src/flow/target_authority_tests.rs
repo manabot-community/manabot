@@ -3734,6 +3734,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         present: true,
         set: Some(AbilitySet::Printed(game.state[source].definition_id)),
         entry_filter: Default::default(),
+        remembered: &[],
     };
     assert!(game.trigger_condition_fires(&condition, owner, &event));
 }

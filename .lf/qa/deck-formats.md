@@ -45,11 +45,16 @@ Read when the change touches deck formats or deck building (`managym/src/format/
   unknown or uppercase codes raise `ValueError`; negative seed/count raise
   `OverflowError`. Each set opens in milliseconds and every sealed pool builds
   under both `Limited()` and `Limited.of_boosters([set])`.
+  For SPM, open the same seed as a 24-pack draft and six-pack Arena sealed
+  pool. Merge the first six `.cards` dictionaries by adding counts and
+  compare to the sealed pool. Build to 40 via `Limited.build` and `select`,
+  check `issues(deck, pool=pool)`, then import the deck into Academy as
+  one `count name` line per card.
 - Collation tables: `refresh_collation.py --set <set>` then
   `python -m scripts.cards.validate_collation --table --set <set>`. A set whose
   pin and sources are unchanged regenerates byte-identical; an older pin only
   restamps `source`, so restore it. `--refresh --set <set>` needs the 17Lands
   CSV (cached in `.cache/17lands/`) and leaves other fixture samples alone.
-  `spm` `five_color_commons` is expected to fail.
+  SPM's `five_color_commons` is a documented departure in the tolerance test.
 - The guide's blocks build on each other; concatenate a block with the earlier
   ones it uses names from.

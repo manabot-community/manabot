@@ -346,6 +346,8 @@ impl BoardArithmeticProfile {
             | CantCastOrActivateNonmana
             | HandRevealed
             | SeesOpponentsHands
+            | ControlledWhileSearchingLibrary
+            | SearchedCardsExiled
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
             | DamageLifeFloor

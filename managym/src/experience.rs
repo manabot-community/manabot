@@ -393,6 +393,8 @@ pub struct LegacyCastPermissionView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub any_mana: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub any_color: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waterbend: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub foretold: bool,

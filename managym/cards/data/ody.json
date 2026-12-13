@@ -201,6 +201,26 @@
     "text_box": "{T}: Add {C}.\n{T}: Add one mana of any color. This land deals 3 damage to you."
   },
   {
+    "key": "ody.traumatize",
+    "scryfall_id": "4cad8762-ff91-4971-84be-f643c7795679",
+    "name": "Traumatize",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "MillCards",
+        "player": {"Target": {"players": "AnyPlayer"}},
+        "count": {
+          "value": "Arithmetic",
+          "op": "DivDown",
+          "left": {"value": "Player", "who": "Target", "quantity": "CardsInLibrary"},
+          "right": 2
+        }
+      }
+    ],
+    "text_box": "Target player mills half their library, rounded down."
+  },
+  {
     "key": "ody.zombify",
     "scryfall_id": "513a2a6f-9ae6-42cb-b75f-6b45fc35f36e",
     "name": "Zombify",

@@ -352,9 +352,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
                 DamageTransform, EntryCopyScope, EntryScope, EntryUnless, GraveyardMover, Keywords,
-                LoyaltyCost, ReplacementEffect, ReplacementZone, Restriction, SacrificeCost,
-                SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
-                TransformAction, ValueChoiceKind,
+                LoyaltyCost, PreventionCounterAmount, PreventionCounterRecipient,
+                ReplacementEffect, ReplacementZone, Restriction, SacrificeCost, SpellProfile,
+                StateBasedAction, StaticAbility, StaticScope, TapCost, TransformAction,
+                ValueChoiceKind,
             },
             cost_modification::{CostModification, CostSubject},
             effect::{CopyEffect, CopyException, EffectDuration, Modification},
@@ -616,11 +617,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, DamageRecipientFilter;
         Player(Actor::You),
+        PlayerOrPlaneswalker(Actor::You),
         This,
         Any,
         Permanent(Box::new(TriggerSubject::This)),
         EnchantedPlayer,
     );
+    witnesses!(out, PreventionCounterRecipient; DamagedPermanent, PreventionSource);
+    witnesses!(out, PreventionCounterAmount; PreventedDamage, Fixed(1));
     witnesses!(out, DamageTransform;
         Double,
         Triple,
@@ -630,9 +634,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         RedirectToSource,
         PreventAndRemoveCounters { kind: counter, then: vec![] },
         HealPriorDamage,
-        PreventAndAddCounters { kind: counter },
+        PreventAndAddCounters {
+            kind: counter,
+            recipient: PreventionCounterRecipient::DamagedPermanent,
+            amount: PreventionCounterAmount::PreventedDamage,
+        },
         RedirectToAttached,
         PreventNext { then: vec![] },
+        PreventAndRetaliate,
     );
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
@@ -673,7 +682,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Damage { result: Some(1) },
         Deaths,
         Combat,
-        Shuffle { player },
+        Shuffle { players: vec![player] },
         Bending { player, kind: Bending::Earth },
         Created { attacking: true },
         Amass,
@@ -852,7 +861,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
-            SeesOpponentsHands, PayLifeForMana,
+            SeesOpponentsHands, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
             CantLoseAndOpponentsCantWin, DamageLifeFloor,
             LoseLandTypes, Hexproof, Control,
             HasAbilitiesOfSource, AllCreatureTypes,
@@ -965,6 +974,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Gift(crate::state::card::GiftKind::Treasure),
                     FlashSurcharge,
                     Replicate,
+                    Entwine,
                 ]
                 .into_iter()
                 .enumerate()
@@ -1014,6 +1024,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &PlayGrantExtension {
+            any_color: true,
             prepared: true,
             face_down: true,
             condition: Some(&condition_text("permanent", &Condition::YourTurn)),
