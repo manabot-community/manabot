@@ -5533,6 +5533,9 @@ pub enum Effect {
         /// mana only to cast Elf spells and activate abilities of Elf sources".
         #[serde(skip_serializing_if = "Option::is_none")]
         restriction: Option<crate::mana::ManaRestriction>,
+        /// Additional effect when this mana is spent (CR 106.6).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        spend_effect: Option<crate::mana::SpendEffect>,
     },
 
     /// "Add X mana in any combination of [colors]" (CR 106.1, 605.1a), X

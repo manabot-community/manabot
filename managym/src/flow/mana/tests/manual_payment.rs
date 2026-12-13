@@ -2095,6 +2095,7 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         let amount = ObjectSelector::each_you_control(CardPredicate::creature()).count();
         let output = if chosen_color {
             Effect::AddOneColorManaValue {
+                spend_effect: None,
                 amount,
                 chosen_color: true,
                 restriction: None,

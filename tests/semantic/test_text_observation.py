@@ -2525,7 +2525,7 @@ def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:
         in text
     )
     assert (
-        "Of the mana above: G 1; only for creature spells; puts a +1/+1 counter on a "
+        "Of the mana above: G 1; only for creature spells; spend effect: a +1/+1 counter on a "
         "non-Human creature spell it casts; expires at step end."
     ) in text
     assert "Combat mana:" not in text

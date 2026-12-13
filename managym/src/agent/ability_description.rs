@@ -3125,7 +3125,10 @@ fn describe_mana_classes(mana: &Mana, text: &mut String) {
             }
         }
         if let Some(effect) = &class.effect {
-            text.push_str(&format!(" (puts {})", spend_effect_description(effect)));
+            text.push_str(&format!(
+                " (spend effect: {})",
+                spend_effect_description(effect)
+            ));
         }
     }
 }
@@ -3539,8 +3542,7 @@ pub(crate) fn append_phyrexian_symbols(text: &mut String, counts: [u8; 5], any: 
     }
 }
 
-/// What spending a unit of mana adds, as the object of "puts": "a +1/+1
-/// counter on a non-Human creature spell it casts".
+/// The effect recorded for a unit of mana when it is spent (CR 106.6).
 pub(crate) fn spend_effect_description(effect: &SpendEffect) -> String {
     match effect {
         SpendEffect::CreatureEntersWithPlusOneCounter { without_subtype } => {
@@ -3551,6 +3553,7 @@ pub(crate) fn spend_effect_description(effect: &SpendEffect) -> String {
             keyword.printed(),
             predicate_description(spell, "spell").trim()
         ),
+        SpendEffect::SpellCantBeCountered => "the spell can't be countered".into(),
         SpendEffect::CopySpell { spell } => format!(
             "a copy of {} it casts on the stack",
             predicate_description(spell, "spell").trim()
@@ -4349,7 +4352,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
         CounterUnlessPays { what, cost, x, exile_if, if_paid } => format!("Counter {} unless its controller pays {}{}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_deref()), if if_paid.is_empty() { String::new() } else { format!(". If they do, {}", effects_description(if_paid)) }),
         Earthbend { count, what } => { let count = value_description(triggering.targeting_only(), count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
-        AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction } => {
+        AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction, spend_effect } => {
             let color = if *chosen_color { "the chosen color" } else { "any one color" };
             let mut description = format!("Add X mana of {color}, where X is {}", value_description(triggering, amount));
             if !creature_purposes.is_empty() {
@@ -4363,6 +4366,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             if let Some(restriction) = restriction {
                 description.push_str(&format!("; spend only on {}", restriction.describe()));
+            }
+            if let Some(effect) = spend_effect {
+                description.push_str(&format!(". When spent, {}", spend_effect_description(effect)));
             }
             description
         },

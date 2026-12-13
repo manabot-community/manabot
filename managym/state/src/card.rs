@@ -2201,10 +2201,11 @@ pub fn materialize_one_color_mana(
     chosen_color: bool,
     creature_purposes: &[crate::mana::CreatureManaPurpose],
     restriction: Option<&crate::mana::ManaRestriction>,
+    spend_effect: Option<&crate::mana::SpendEffect>,
     chosen: Option<&crate::permanent::ValueChoice>,
 ) -> Effect {
     use crate::{
-        mana::{ManaRestriction, SpendPredicate},
+        mana::{ManaClass, ManaRestriction, SpendPredicate},
         permanent::ValueChoice,
     };
     let amount = amount.max(0) as usize;
@@ -2241,13 +2242,20 @@ pub fn materialize_one_color_mana(
     let output = |color: Color| {
         let mut amounts = [0; 6];
         amounts[color as usize] = amount.min(u8::MAX as usize) as u8;
-        match &restriction {
-            Some(r) => Mana::restricted_to(r.clone(), amounts),
-            None => Mana {
+        if restriction.is_none() && spend_effect.is_none() {
+            return Mana {
                 mana: amounts,
-                ..Default::default()
-            },
+                ..Mana::default()
+            };
         }
+        Mana::of_class(
+            ManaClass {
+                restriction: restriction.clone(),
+                effect: spend_effect.cloned(),
+                ..ManaClass::default()
+            },
+            amounts,
+        )
     };
     if chosen_color {
         Effect::add_mana(match chosen {
@@ -2737,6 +2745,7 @@ impl ActivatedAbilityDefinition {
                 chosen_color,
                 creature_purposes,
                 restriction,
+                spend_effect,
             },
             _,
         )) = self.mana_parts()
@@ -2748,6 +2757,7 @@ impl ActivatedAbilityDefinition {
             *chosen_color,
             creature_purposes,
             restriction.as_ref(),
+            spend_effect.as_ref(),
             chosen,
         );
     }

@@ -3616,6 +3616,12 @@ Use `"CannotPayGeneric"` for mana that can pay specific mana symbols only
 half of a monocolored hybrid symbol. A spending permission can relax the
 colors accepted by a symbol while preserving its nongeneric requirement.
 
+`AddOneColorManaValue` can bind a spending restriction to the source's
+chosen creature type and attach a `spend_effect` to the mana it produces
+(CR 106.6). Cavern of Souls uses `creature_purposes: ["Cast"]` with
+`spend_effect: "SpellCantBeCountered"`. The spell's payment receipt
+carries the protection, including when the mana pays an additional cost.
+
 ### Phyrexian mana and life-for-mana substitution
 
 `ManaCost` strings accept monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,

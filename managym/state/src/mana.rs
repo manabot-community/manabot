@@ -626,6 +626,8 @@ pub enum SpendEffect {
     /// triggered ability of the object that produced the mana, one for each
     /// such unit spent.
     CopySpell { spell: Arc<CardPredicate> },
+    /// The spell this mana was spent to cast can't be countered (CR 106.6).
+    SpellCantBeCountered,
 }
 
 impl SpendEffect {
@@ -641,6 +643,7 @@ impl SpendEffect {
             return false;
         };
         match self {
+            Self::SpellCantBeCountered => true,
             Self::CreatureEntersWithPlusOneCounter { without_subtype } => {
                 spell.0.types.is_creature() && !spell.0.has_subtype(without_subtype)
             }

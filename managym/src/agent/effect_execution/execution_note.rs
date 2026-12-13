@@ -339,6 +339,7 @@ impl ExecutionNote for ManaSpent {
             entry_counters,
             gains,
             copies,
+            cant_be_countered,
         } = self;
         let mut text = mana_description(&Mana {
             mana: *amounts,
@@ -351,6 +352,9 @@ impl ExecutionNote for ManaSpent {
         }
         for keyword in gains {
             text.push_str(&format!("; gains {}", keyword.printed()));
+        }
+        if *cant_be_countered {
+            text.push_str("; the spell can't be countered");
         }
         if *copies > 0 {
             text.push_str(&format!("; copied {copies} time(s)"));

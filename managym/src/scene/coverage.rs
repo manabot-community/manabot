@@ -351,6 +351,7 @@ fn every_object_history_bit_maps_to_a_scene_fact() {
                 entry_counters: 1,
                 gains: vec![Keyword::Haste],
                 copies: 1,
+                cant_be_countered: true,
             })
             .unwrap(),
             _ => panic!("unmapped object history bit {name}"),

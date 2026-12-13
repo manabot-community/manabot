@@ -616,6 +616,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             spell: creature().into(), keyword: Keyword::Haste,
         },
         CopySpell { spell: creature().into() },
+        SpellCantBeCountered,
     );
     witnesses!(out, DamageRecipientFilter;
         Player(Actor::You),
@@ -1021,6 +1022,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             entry_counters: 1,
             gains: vec![Keyword::Haste],
             copies: 1,
+            cant_be_countered: true,
         },
     );
     register_rules(

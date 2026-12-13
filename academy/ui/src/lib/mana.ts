@@ -14,7 +14,7 @@ export function manaText(amounts: number[]): string {
 
 /** What sets a class of pooled mana apart, after its amount: "only for Lesson spells, normally expires at step end". */
 export function pooledManaTerms(pool: PooledManaView): string {
-  const sets = [pool.restriction && spendPhrase(pool.restriction), pool.effect && `that puts ${pool.effect}`].filter(Boolean).join(' ');
+  const sets = [pool.restriction && spendPhrase(pool.restriction), pool.effect && `spend effect: ${pool.effect}`].filter(Boolean).join(', ');
   const expiry = pool.expiry === 'end_of_turn'
     ? 'at end of turn'
     : (pool.expiry === 'end_of_combat' || pool.combat)

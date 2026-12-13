@@ -129,3 +129,154 @@ fn craterhoof_behemoth_pumps_by_the_creature_count_and_grants_trample() {
         assert!(!keywords(&s, creature).has(Keyword::Trample));
     }
 }
+
+#[test]
+fn cavern_of_souls_only_protects_spells_that_spend_its_restricted_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand},
+        inspect::{now, permanent_named, top_spell, zone_of},
+        play::{
+            activate, cast_card, castable, choose, choose_entry_value, choose_mode, pay_rest,
+            resolve_top,
+        },
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+        },
+        state::{
+            game_object::{PlayerId, Target},
+            mana::SpendEffect,
+            zone::ZoneType,
+        },
+    };
+
+    for protected in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Cavern of Souls",
+            "Gray Ogre",
+            "Llanowar Elves",
+            "Counterspell",
+        ]);
+        let land = move_to_hand(&mut s, "Cavern of Souls");
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+        );
+        choose_entry_value(&mut s, "Ogre");
+        let cavern = permanent_named(&s, "Cavern of Souls");
+        let elf = move_to_hand(&mut s, "Llanowar Elves");
+        assert!(!castable(&mut s, elf));
+        s.allow_priority_floats();
+        if protected {
+            activate(&mut s, cavern, 0);
+            choose_mode(&mut s, 3);
+            let observation = Observation::for_player(s.game(), PlayerId(1));
+            assert_eq!(
+                observation.opponent.pooled_mana_classes[0]
+                    .effect
+                    .as_deref(),
+                Some("the spell can't be countered"),
+            );
+        } else {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == cavern),
+            );
+        }
+
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        // Keep the floated Cavern mana and add the rest with actual lands.
+        s.force_permanent_on_battlefield(0, "Mountain");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        s.set_player_mana_pool(1, "UU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, ogre);
+        pay_rest(&mut s);
+        let spell = top_spell(&s);
+        assert_eq!(
+            spell
+                .spent
+                .mana()
+                .iter()
+                .any(|unit| { matches!(unit.effect, Some(SpendEffect::SpellCantBeCountered)) }),
+            protected
+        );
+        let object = spell.object;
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::StackSpell(object)));
+        }
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        if protected {
+            assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Stack));
+            resolve_top(&mut s);
+        }
+        assert_eq!(
+            zone_of(&s, now(&s, ogre)),
+            Some(if protected {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+    }
+}
+
+#[test]
+fn cavern_of_souls_protects_a_free_creature_spell_when_its_mana_pays_kicker() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand},
+        inspect::{top_spell, zone_of},
+        play::{cast_card, choose, choose_entry_value, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::cast_permission::PlayRoute,
+        state::{game_object::Target, mana::SpendEffect, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Cavern of Souls",
+        "Goblin Bushwhacker",
+        "Omniscience",
+        "Counterspell",
+    ]);
+    let land = move_to_hand(&mut s, "Cavern of Souls");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+    );
+    choose_entry_value(&mut s, "Goblin");
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let bushwhacker = move_to_hand(&mut s, "Goblin Bushwhacker");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(&mut s, |a| {
+        matches!(a, Action::CastSpell { object, route: Some(route), .. }
+        if *object == bushwhacker && *route != PlayRoute::Hand)
+    });
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    let spell = top_spell(&s);
+    assert!(spell.announced_costs.has_optional_additional_cost());
+    assert!(matches!(
+        spell.spent.mana(),
+        [unit] if matches!(unit.effect, Some(SpendEffect::SpellCantBeCountered))
+    ));
+    let object = spell.object;
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(object)));
+    }
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Stack));
+    settle(&mut s);
+}

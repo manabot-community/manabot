@@ -106,7 +106,7 @@ def test_animal_attendant_mana_and_cast_receipt_reach_input_and_text() -> None:
     ]
     _assert_encodes(env, obs)
     assert (
-        "Of the mana above: G 1; puts a +1/+1 counter on a non-Human creature spell it casts; expires at step end."
+        "Of the mana above: G 1; spend effect: a +1/+1 counter on a non-Human creature spell it casts; expires at step end."
         in capture_text_decision(env).text
     )
 

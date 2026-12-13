@@ -1691,6 +1691,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::target(TargetSpec::spell_or_ability_with_single_target()),
         },
         Effect::AddOneColorManaValue {
+            spend_effect: None,
             chosen_color: false,
             restriction: None,
             creature_purposes: vec![],

@@ -1503,6 +1503,7 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
     let object = game.permanent_object(delver).unwrap();
     let mut grant = green_mana_tap();
     grant.effects[0] = Effect::AddOneColorManaValue {
+        spend_effect: None,
         amount: crate::state::ability::EffectValue::Fixed(2),
         chosen_color: false,
         creature_purposes: vec![],

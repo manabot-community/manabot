@@ -1186,7 +1186,7 @@ class _Renderer:
                         if pooled.restriction
                         else ""
                     )
-                    + (f"; puts {pooled.effect}" if pooled.effect else "")
+                    + (f"; spend effect: {pooled.effect}" if pooled.effect else "")
                     + expiry_text
                 )
             for source, kind in player.spent_graveyard_types:

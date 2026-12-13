@@ -1694,7 +1694,7 @@ impl Game {
         let Some(spell) = self.spell_on_stack(object) else {
             return false;
         };
-        if !self.counters_can_happen() {
+        if !self.counters_can_happen() || spell.spent.spell_cant_be_countered() {
             return false;
         }
         if self

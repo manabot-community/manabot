@@ -1129,6 +1129,9 @@ impl<'a> Projection<'a> {
                     keyword.printed()
                 ));
             }
+            if facts.cant_be_countered {
+                text.push_str("; the spell can't be countered");
+            }
             if facts.copies > 0 {
                 text.push_str(&format!("; that mana copies it {} time(s)", facts.copies));
             }
@@ -1766,6 +1769,8 @@ pub(crate) struct ManaSpent {
     pub(crate) gains: Vec<crate::state::card::Keyword>,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub(crate) copies: u8,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) cant_be_countered: bool,
 }
 
 impl ManaSpent {
@@ -1775,6 +1780,7 @@ impl ManaSpent {
             entry_counters: spent.entry_counters(),
             gains: spent.keywords_gained().iter().collect(),
             copies: spent.copy_triggers().count() as u8,
+            cant_be_countered: spent.spell_cant_be_countered(),
         }
     }
 }
