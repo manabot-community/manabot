@@ -847,12 +847,23 @@ impl Game {
         self.pending_trigger_rule(trigger)?.modes()
     }
 
+    fn restricted_trigger_key(&self, trigger: &PendingTrigger, rule: &Modes) -> Option<AbilityKey> {
+        if !rule.unchosen && !rule.unchosen_this_turn {
+            return None;
+        }
+        trigger.source_ref()?;
+        let face = trigger
+            .inline
+            .is_none()
+            .then(|| self.pending_trigger_definition(trigger));
+        trigger.occurrence.ability_key(face)
+    }
+
     fn trigger_mode_selection(&self, trigger: &PendingTrigger, rule: &Modes) -> ModeSelection {
-        let source = trigger
-            .source_ref()
-            .filter(|_| rule.unchosen || rule.unchosen_this_turn)
-            .and_then(|object| self.lookup_current_permanent(object).ok())
-            .and_then(|id| self.state.permanents[id].as_ref());
+        let source = self.restricted_trigger_key(trigger, rule).and_then(|key| {
+            let id = self.lookup_current_permanent(key.source).ok()?;
+            Some((self.state.permanents[id].as_ref()?, (key.set, key.slot)))
+        });
         self.mode_selection(
             trigger.controller,
             rule,
@@ -861,7 +872,8 @@ impl Game {
             trigger.triggering_amount,
             trigger.triggering_modes,
             |index| {
-                !source.is_some_and(|permanent| permanent.has_chosen_mode(index))
+                !source
+                    .is_some_and(|(permanent, identity)| permanent.has_chosen_mode(identity, index))
                     && self.trigger_mode_targets_available(
                         trigger,
                         &effect_target_clauses(&rule.modes[index]),
@@ -886,16 +898,17 @@ impl Game {
         {
             return Err(AgentError("illegal trigger mode".into()));
         }
-        let source = trigger
-            .source_ref()
-            .filter(|_| rule.unchosen || rule.unchosen_this_turn);
+        let key = self.restricted_trigger_key(trigger, rule);
         let this_turn = rule.unchosen_this_turn;
-        let placing = self.placing_trigger_mut().expect("validated trigger");
-        placing.chosen_modes.push(mode);
-        if let Some(permanent) =
-            source.and_then(|object| self.lookup_current_permanent(object).ok())
-        {
-            self.state.record_chosen_mode(permanent, mode, this_turn);
+        self.placing_trigger_mut()
+            .expect("validated trigger")
+            .chosen_modes
+            .push(mode);
+        if let Some(key) = key {
+            if let Ok(permanent) = self.lookup_current_permanent(key.source) {
+                self.state
+                    .record_chosen_mode(permanent, (key.set, key.slot), mode, this_turn);
+            }
         }
         Ok(())
     }

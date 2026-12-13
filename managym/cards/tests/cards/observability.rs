@@ -189,8 +189,6 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         phased_out: _,
         designations: _,
         class_level: _,
-        chosen_modes: _,
-        chosen_modes_this_turn: _,
         without_continuous_control: _,
         damage: _,
         deathtouch_damage: _,
@@ -201,7 +199,7 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         attacking: _,
         spell_entry: _,
         attached_to: _,
-        spent_abilities: _,
+        ability_history: _,
         loyalty_activated_this_turn: _,
         keyword_counter_timestamps: _,
     } = permanent;
@@ -253,7 +251,10 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
             Seen::Transient("its own entering trigger captures the spell's choices and payment"),
         ),
         ("attached_to", Seen::Permanent(permanent::ATTACHED_TO)),
-        ("spent_abilities", Seen::Fact(FactKind::UsedAbility)),
+        (
+            "ability_history.spent_abilities",
+            Seen::Fact(FactKind::UsedAbility),
+        ),
         (
             "loyalty_activated_this_turn",
             Seen::Permanent(permanent::LOYALTY_ACTIVATED_THIS_TURN),
@@ -6401,11 +6402,16 @@ fn mai(exhausted: bool) -> (Scenario, PermanentId) {
     let mut s = five_color_unfunded_setup(&["Mai, Jaded Edge"]);
     let mai = s.force_permanent_on_battlefield(1, "Mai, Jaded Edge");
     if exhausted {
-        let face = s.game().state[card_of(&s, mai)].definition_id;
+        let object = &s.game().state[card_of(&s, mai)];
+        let face = object.definition_id;
+        let ability = object.activated_abilities[0].clone();
         s.game_mut().state.permanents[mai]
             .as_mut()
             .unwrap()
-            .spent_abilities = Box::new([(AbilitySet::Printed(face), AbilitySlot::Activated(0))]);
+            .record_activation(
+                (AbilitySet::Printed(face), AbilitySlot::Activated(0)),
+                &ability,
+            );
     }
     (s, mai)
 }

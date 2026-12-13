@@ -1781,12 +1781,13 @@ impl TrackedState {
     pub(super) fn record_chosen_mode(
         &mut self,
         permanent: PermanentId,
+        identity: (AbilitySet, AbilitySlot),
         mode: usize,
         this_turn: bool,
     ) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
-            permanent.record_chosen_mode(mode, this_turn);
+            permanent.record_chosen_mode(identity, mode, this_turn);
         }
     }
 

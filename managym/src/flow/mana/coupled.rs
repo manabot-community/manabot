@@ -555,12 +555,8 @@ impl CoupledMemoKey {
         });
         let mut arrivals = state.turn.graveyard_arrivals.to_vec();
         arrivals.sort_unstable();
-        let mut permanents = state.permanents.0.clone();
-        for permanent in permanents.iter_mut().flatten() {
-            permanent.spent_abilities.sort_unstable();
-        }
         Self {
-            permanents,
+            permanents: state.permanents.0.clone(),
             ability_uses: state.turn.ability_uses_this_turn.clone(),
             life: [state.players[0].life, state.players[1].life],
             history: state.turn.history,
@@ -586,7 +582,7 @@ impl std::hash::Hash for CoupledMemoKey {
                 for counter in p.counters.iter() {
                     counter.hash(hash);
                 }
-                p.spent_abilities.hash(hash);
+                p.ability_history.hash(hash);
             }
         }
         for (key, count) in self.ability_uses.iter() {

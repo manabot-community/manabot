@@ -379,8 +379,6 @@ impl<'a> ReferenceCensus<'a> {
                     phased_out: _,
                     designations: _,
                     class_level: _,
-                    chosen_modes: _,
-                    chosen_modes_this_turn: _,
                     without_continuous_control: _,
                     damage: _,
                     deathtouch_damage: _,
@@ -392,11 +390,11 @@ impl<'a> ReferenceCensus<'a> {
                     attacking: _,
                     spell_entry: _, // vouched as history for settled permanents
                     attached_to,
-                    spent_abilities,
+                    ability_history,
                     loyalty_activated_this_turn: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
-                for &(set, _) in spent_abilities.iter() {
+                for set in ability_history.iter().flat_map(|h| h.ability_sets()) {
                     self.mark_ability_set(set);
                 }
                 if let Some(ValueChoice::Objects(objects)) = chosen.as_deref() {
@@ -2296,8 +2294,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         phased_out,
         designations,
         class_level,
-        chosen_modes,
-        chosen_modes_this_turn,
         without_continuous_control: _, // checked with layered characteristics
         damage,
         deathtouch_damage,
@@ -2309,7 +2305,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         attacking,
         spell_entry,
         attached_to,
-        spent_abilities,
+        ability_history,
         loyalty_activated_this_turn,
     } = left;
     let Permanent {
@@ -2324,8 +2320,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         phased_out: r_phased_out,
         designations: r_designations,
         class_level: r_class_level,
-        chosen_modes: r_chosen_modes,
-        chosen_modes_this_turn: r_chosen_modes_this_turn,
         without_continuous_control: _,
         damage: r_damage,
         deathtouch_damage: r_deathtouch,
@@ -2337,7 +2331,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         attacking: r_attacking,
         spell_entry: r_spell_entry,
         attached_to: r_attached_to,
-        spent_abilities: r_spent,
+        ability_history: r_ability_history,
         loyalty_activated_this_turn: r_loyalty_activated,
     } = right;
 
@@ -2355,8 +2349,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && phased_out == r_phased_out
         && designations == r_designations
         && class_level == r_class_level
-        && chosen_modes == r_chosen_modes
-        && chosen_modes_this_turn == r_chosen_modes_this_turn
         && damage == r_damage
         && deathtouch_damage == r_deathtouch
         && counters == r_counters
@@ -2364,7 +2356,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && settled_spell_entry_key(spell_entry.as_deref())
             == settled_spell_entry_key(r_spell_entry.as_deref())
         && attached_to == r_attached_to
-        && spent_abilities == r_spent
+        && ability_history == r_ability_history
         && loyalty_activated_this_turn == r_loyalty_activated
 }
 
@@ -3410,8 +3402,6 @@ impl Game {
             phased_out,
             designations,
             class_level,
-            chosen_modes,
-            chosen_modes_this_turn,
             without_continuous_control: _,
             damage,
             deathtouch_damage,
@@ -3423,7 +3413,7 @@ impl Game {
             attacking,
             spell_entry,
             attached_to,
-            spent_abilities,
+            ability_history,
             loyalty_activated_this_turn,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
@@ -3440,17 +3430,12 @@ impl Game {
             | u64::from(has_settled_entry) << 8
             | u64::from(*phased_out) << 9;
         hasher.word(flags);
-        hasher.word(
-            u64::from(designations.bits()) << 24
-                | u64::from(*class_level) << 16
-                | u64::from(*chosen_modes) << 8
-                | u64::from(*chosen_modes_this_turn),
-        );
+        hasher.word(u64::from(designations.bits()) << 24 | u64::from(*class_level) << 16);
         hasher.word(u64::from(obj.definition_id.0));
         hasher.word((obj.owner.0 as u64) << 32 | controller.0 as u64);
         std::hash::Hash::hash(&obj.kind(), &mut hasher);
         hasher.word(u64::from(*transforms) << 32 | u64::from(*damage as u32));
-        hasher.word(spent_abilities.len() as u64);
+        std::hash::Hash::hash(ability_history, &mut hasher);
         for (kind, count) in counters.iter() {
             std::hash::Hash::hash(&kind, &mut hasher);
             hasher.word(u64::from(count as u32));

@@ -401,7 +401,7 @@ impl Characteristics {
     ) -> (i32, u32) {
         let mut exhaust = 0usize;
         let mut power_up = 0usize;
-        for &identity in &permanent.spent_abilities {
+        for &identity in permanent.spent_abilities() {
             let found = self.activated_abilities.iter().find(|ability| {
                 let key = AbilityKey::for_activation(permanent.object, face, ability);
                 (key.set, key.slot) == identity
