@@ -1080,6 +1080,20 @@ impl Game {
             }
             Some(cast)
         });
+        // CR 117.1a, 603.7a: the spell's cleanup permission applies outside
+        // sorcery timing, independently of any other route granting flash.
+        let cleanup = spell.is_some_and(|face| {
+            !self.can_cast_sorceries(player)
+                && face
+                    .statics
+                    .iter()
+                    .any(|ability| matches!(ability, StaticAbility::FlashWithCleanupSacrifice))
+                && self.object_ability_functions(
+                    object,
+                    crate::flow::functioning_abilities::FunctionZones::Casting,
+                )
+                && !self.casts_only_as_sorcery(player)
+        });
         // Only a spell with two timing permissions needs a second visit.
         // Retain its route, never a second complete set of cast choices.
         let mut pending_cleanup = None;
@@ -1099,7 +1113,7 @@ impl Game {
                 }
             }
             let cast = zone_casts.next()?;
-            if !self.can_use_flash_with_cleanup(player, object, &cast) {
+            if !cleanup {
                 return Some(cast);
             }
             pending_cleanup = Some(cast.route.unwrap_or(PlayRoute::Hand));

@@ -2825,33 +2825,6 @@ impl Game {
             || self.has_instant_timing_without_cleanup(player, object, cast, granted_flash)
     }
 
-    fn has_flash_with_cleanup(
-        &self,
-        object: ObjectId,
-        cast: &crate::flow::game::CastChoices,
-    ) -> bool {
-        cast.spell(&self.state[object])
-            .statics
-            .contains(&StaticAbility::FlashWithCleanupSacrifice)
-            && self.object_ability_functions(
-                object,
-                crate::flow::functioning_abilities::FunctionZones::Casting,
-            )
-    }
-
-    /// CR 117.1a, 603.7a: using the spell's flash permission outside sorcery
-    /// timing gives the cast a cleanup obligation, even if another effect grants flash.
-    pub(super) fn can_use_flash_with_cleanup(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: &crate::flow::game::CastChoices,
-    ) -> bool {
-        self.has_flash_with_cleanup(object, cast)
-            && !self.can_cast_sorceries(player)
-            && !self.casts_only_as_sorcery(player)
-    }
-
     fn has_instant_timing_without_cleanup(
         &self,
         player: PlayerId,

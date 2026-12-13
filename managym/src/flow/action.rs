@@ -1339,11 +1339,13 @@ impl Game {
         // Collect card activations during the same visit as casts. Their
         // public action indices follow every cast and battlefield activation.
         let mut card_activations = Vec::new();
+        let mut plots = Vec::new();
+        let sorcery_timing = self.can_cast_sorceries(player);
         for zone in [ZoneType::Hand, ZoneType::Graveyard] {
             let scavenge_grants = if zone == ZoneType::Graveyard
                 && rules.scavenge_grants > 0
                 && !locked
-                && self.can_cast_sorceries(player)
+                && sorcery_timing
             {
                 rules.scavenge_grants
             } else {
@@ -1359,6 +1361,10 @@ impl Game {
                 if holder != player && !zone_permission {
                     continue;
                 }
+                let plot_window = zone == ZoneType::Hand
+                    && holder == player
+                    && sorcery_timing
+                    && self.state.priority.holder == player;
                 for card in self.state.zone_cards(zone, holder) {
                     let object = self.state.object_of(card);
                     let definition = &self.state[object];
@@ -1370,6 +1376,13 @@ impl Game {
                             .any(|play| play.from.places().contains(&PlayScope::ThisCard(zone)))
                     {
                         self.priority_actions_for_object(player, object, locked, rules, &mut offer);
+                    }
+                    if plot_window
+                        && definition
+                            .plot()
+                            .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                    {
+                        plots.push(Action::Plot { player, object });
                     }
                     if holder == player
                         && ((scavenge_grants > 0 && definition.types.is_creature())
@@ -1441,17 +1454,7 @@ impl Game {
                     object: self.state.object_of(card),
                 }),
         );
-        if self.can_cast_sorceries(player) {
-            actions.extend(
-                self.state
-                    .zones
-                    .zone_objects(ZoneType::Hand, player)
-                    .iter()
-                    .copied()
-                    .filter(|object| self.can_plot(player, *object))
-                    .map(|object| Action::Plot { player, object }),
-            );
-        }
+        actions.extend(plots);
         debug_assert!(
             self.pool_morph_or_suspend
                 || self

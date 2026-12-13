@@ -742,6 +742,35 @@ fn next_main(s: &mut Scenario) {
 /// CR 702.170a–b and d. Replay the special action from a cold root, then
 /// cast the face-up card for free on the owner's next turn.
 #[test]
+fn foretell_precedes_payable_plots_even_when_plot_is_first_in_hand() {
+    let mut s = five_color_unfunded_setup(&["Slickshot Show-Off", "Sozin's Comet"]);
+    let bird = in_hand(&mut s, 0, "Slickshot Show-Off");
+    let comet = in_hand(&mut s, 0, "Sozin's Comet");
+    for mana in ["2", "1R"] {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offers: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::Foretell { object, .. } if *object == comet => Some(*object),
+                Action::Plot { object, .. } if *object == bird => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            offers,
+            if mana == "2" {
+                vec![comet]
+            } else {
+                vec![comet, bird]
+            }
+        );
+    }
+}
+
+#[test]
 fn slickshot_show_off_plot_is_public_and_uses_no_stack() {
     use crate::support::{inspect::offer_labels, play::command};
 
