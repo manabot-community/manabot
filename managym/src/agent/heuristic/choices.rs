@@ -376,7 +376,11 @@ pub(super) fn source_reluctance(p: &PermanentData) -> Reluctance {
     } else if !p.card_types.is_land {
         Reluctance::Permanent
     } else {
-        let prof = profile(p.registry_key, 0);
+        let prof = if p.face_down {
+            None
+        } else {
+            profile(p.registry_key, 0)
+        };
         let is_basic = prof.is_some_and(|prof| {
             prof.printed
                 .supertypes

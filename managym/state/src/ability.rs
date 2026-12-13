@@ -1084,14 +1084,6 @@ pub enum Condition {
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
-    /// "if a [quality] entered the battlefield under your control this
-    /// turn": a land-only test uses its type as it entered. Other predicates
-    /// read current characteristics or last known information once it leaves.
-    PermanentEnteredThisTurn(CardPredicate),
-    /// "if you attacked with a [quality] this turn" (raid with any attacker
-    /// for the default predicate). Only declared attackers count (CR 508.4).
-    /// Reads the attacker's last known information once it leaves.
-    AttackedThisTurn(CardPredicate),
     /// "if a [quality] attacked this combat": only objects declared as
     /// attackers in the current combat phase count, even once removed from
     /// combat (CR 508.4). Reads last known information once they leave.
@@ -1653,7 +1645,40 @@ impl Condition {
     }
 
     pub fn attacked_this_turn() -> Self {
-        Self::AttackedThisTurn(CardPredicate::default())
+        Self::attacked_with_this_turn(CardPredicate::default())
+    }
+
+    pub fn attacked_with_this_turn(predicate: CardPredicate) -> Self {
+        Self::at_least(EffectValue::AttackedThisTurn(Box::new(predicate)), 1)
+    }
+
+    pub fn permanent_entered_this_turn(predicate: CardPredicate) -> Self {
+        Self::at_least(
+            EffectValue::PermanentsEnteredThisTurn {
+                predicate: Box::new(predicate),
+                another: false,
+            },
+            1,
+        )
+    }
+
+    pub fn at_least_one_value(&self) -> Option<&EffectValue> {
+        match self {
+            Self::Compare {
+                left,
+                op: CompareOp::Ge,
+                right,
+            } if matches!(**right, EffectValue::Fixed(1)) => Some(left),
+            _ => None,
+        }
+    }
+
+    pub fn is_default_attacked_this_turn(&self) -> bool {
+        matches!(self.at_least_one_value(), Some(EffectValue::AttackedThisTurn(p)) if p.is_default())
+    }
+
+    pub fn is_land_entered_this_turn(&self) -> bool {
+        matches!(self.at_least_one_value(), Some(EffectValue::PermanentsEnteredThisTurn { predicate, another: false }) if **predicate == CardPredicate::land())
     }
 
     pub fn target_matches(predicate: CardPredicate) -> Self {
@@ -1783,8 +1808,6 @@ impl Condition {
             | Self::UnspentManaAtLeast { .. }
             | Self::HasEnduringStory
             | Self::HasMaxSpeed
-            | Self::PermanentEnteredThisTurn(_)
-            | Self::AttackedThisTurn(_)
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
             | Self::PermanentLeftThisTurn { .. }
@@ -1874,8 +1897,6 @@ impl Condition {
             | Self::CastThisTurn {
                 spell: predicate, ..
             }
-            | Self::PermanentEnteredThisTurn(predicate)
-            | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisCombat(predicate)
             | Self::AttackingYou(predicate)
             | Self::DealtCombatDamageBy {

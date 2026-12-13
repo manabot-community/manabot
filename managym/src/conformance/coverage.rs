@@ -1800,8 +1800,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         {
             visit_condition(condition, &mut |condition| {
                 if is_intervening {
-                    if matches!(condition, Condition::AttackedThisTurn(predicate) if predicate.is_default())
-                    {
+                    if condition.is_default_attacked_this_turn() {
                         needs.push(Need::Raid);
                     }
                     life_gained |= matches!(condition,

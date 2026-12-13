@@ -4,7 +4,7 @@ use permanent::{Detail, ScalarDetail};
 
 use crate::cards::names::NameOption;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
-use crate::permanent_details::remaining_activations;
+use crate::permanent_details::projected_activations;
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::{LeaveStack, PlayKeyword};
@@ -13,7 +13,6 @@ use crate::{
     agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     agent::observation_encoder::representable,
     cards::content_pack::default_content_pack,
-    cards::tokens::public_activation,
     flow::{
         cast_permission::PlayRoute,
         decision::Decision,
@@ -2097,10 +2096,12 @@ impl Observation {
             ..=AbilityKey::activated(permanent.object, face, usize::MAX);
         let (exhausted_abilities, power_up_activations) =
             characteristics.spent_activation_counts(permanent, face);
-        let remaining_activations: Vec<_> = remaining_activations(characteristics)
-            .iter()
-            .map(|activation| public_activation(&activation.ability))
-            .collect();
+        let activations = projected_activations(characteristics).collect();
+        let (remaining_activations, granted_mana_activations) = if characteristics.abilities_lost {
+            (activations, Vec::new())
+        } else {
+            (Vec::new(), activations)
+        };
         let changed_colors = Color::bits(&characteristics.colors) != object.color_bits();
         let mut counters_put_this_turn = Vec::new();
         let mut opponent_counters_put_this_turn = Vec::new();
@@ -2296,6 +2297,11 @@ impl Observation {
                 .map(activated_ability_description)
                 .collect(),
             remaining_activations,
+            granted_mana_abilities: granted_mana_activations
+                .iter()
+                .map(activated_ability_description)
+                .collect(),
+            granted_mana_activations,
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
             has_dealt_damage: permanent.history.dealt_damage(),

@@ -1170,6 +1170,68 @@ fn mana_fixture(names: &[&str]) -> (Env, PlayerId) {
 }
 
 #[test]
+fn granted_mana_adds_colors_without_double_counting_the_land() {
+    use crate::state::mana::Color;
+    let (mut env, player) = mana_fixture(&["Chromatic Lantern", "Forest"]);
+    let game = env.fixture_game_mut();
+    for name in ["Chromatic Lantern", "Forest"] {
+        game.scenario_force_battlefield(player, name, true).unwrap();
+    }
+    game.refresh_priority_actions(player);
+    let obs = env.observation_for_player(player.0).unwrap();
+    let rebuilt: Observation = serde_json::from_str(&obs.to_json()).unwrap();
+    let forest = |obs: &Observation| {
+        obs.agent_permanents
+            .iter()
+            .position(|p| p.card_types.is_land)
+            .unwrap()
+    };
+    let land = &obs.agent_permanents[forest(&obs)];
+    let wire = &rebuilt.agent_permanents[forest(&rebuilt)];
+    assert_eq!(
+        land.granted_mana_abilities,
+        ["{T}: Add one mana of any color"]
+    );
+    assert_eq!(wire.granted_mana_abilities, land.granted_mana_abilities);
+    assert!(wire.granted_mana_activations.is_empty());
+    let visible = mana::Mana::visible([0; 6], std::slice::from_ref(land));
+    assert_eq!(visible.total, 1);
+    assert_eq!(visible.color_capacity(Color::Red), 1);
+    assert!(mana::fixed_mana_output(land).is_none());
+}
+
+#[test]
+fn granted_mana_on_a_face_down_card_hides_printed_output() {
+    use crate::state::{
+        ability::PaymentCost,
+        card::ActivatedAbilityDefinition,
+        mana::{Color, Mana},
+        payment::How,
+    };
+    let mut p = PermanentData {
+        registry_key: definition("Forest"),
+        face_down: true,
+        ..Default::default()
+    };
+    assert_eq!(mana::permanent_mana_colors(&p), 0);
+    let before = super::value::permanent(&p);
+    p.granted_mana_activations.push(ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::add_mana(Mana::parse("U"))],
+        ..Default::default()
+    });
+    assert_eq!(mana::permanent_mana_colors(&p), Color::Blue.bit());
+    assert_eq!(mana::fixed_mana_output(&p), Some(Mana::parse("U")));
+    assert!(super::value::permanent(&p) > before);
+    p.face_down = false;
+    assert_eq!(
+        mana::permanent_mana_colors(&p),
+        Color::Green.bit() | Color::Blue.bit()
+    );
+    assert!(mana::fixed_mana_output(&p).is_none());
+}
+
+#[test]
 fn heuristic_surviving_mana_casts_with_magus_of_the_moon() {
     use crate::state::mana::Color;
 
