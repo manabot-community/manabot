@@ -385,7 +385,11 @@ impl ExecutionNote for CastChoices {
         } = self;
         let mut facts = Vec::new();
         if let Some(keyword) = window_keyword {
-            facts.push(format!("cast with {}", keyword.note()));
+            if *keyword == PlayKeyword::Plot {
+                facts.push("cast from exile as a plotted card".into());
+            } else {
+                facts.push(format!("cast with {}", keyword.note()));
+            }
         }
         if !profile.is_front() {
             facts.push(format!("{} face", profile.note()));

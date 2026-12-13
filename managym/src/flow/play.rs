@@ -493,7 +493,6 @@ impl Game {
     }
 
     /// A price fixed by this offer that differs from the focused printing.
-    #[cfg(any(feature = "python", test))]
     pub(crate) fn priority_cast_price(
         &self,
         player: PlayerId,
@@ -522,6 +521,8 @@ impl Game {
                 && self.alternative_cost_available(player, object, &cast));
         if fixed {
             price.mana = self.fixed_cast_price(player, object, cast.clone());
+        } else if permission.as_ref().and_then(PlayPermission::keyword) == Some(PlayKeyword::Plot) {
+            price.mana = self.effective_spell_cost(player, object, &cast, None);
         }
         let surcharge = match cast
             .announced_costs
@@ -892,7 +893,10 @@ impl Game {
             PlayFace::Any => !transforming_back,
             PlayFace::FrontOnly => matches!(
                 profile,
-                SpellProfile::Front | SpellProfile::SplitLeft | SpellProfile::SplitRight | SpellProfile::Prototype
+                SpellProfile::Front
+                    | SpellProfile::SplitLeft
+                    | SpellProfile::SplitRight
+                    | SpellProfile::Prototype
             ),
             PlayFace::TransformedBack => transforming_back,
         };
@@ -939,7 +943,8 @@ impl Game {
             PlayPermission::Grant(_) => (Asker::SourceNotKept, player),
         };
         let terms = permission.terms();
-        (!terms.own_turn_only || self.active_player() == player)
+        (!terms.sorcery_only || self.can_cast_sorceries(player))
+            && (!terms.own_turn_only || self.active_player() == player)
             // CR 702.190a: a granted sneak needs its timing and a creature to return.
             && (permission.keyword() != Some(PlayKeyword::Sneak) || self.can_sneak(player))
             && self.play_terms_permit_face(object, profile, face, terms, asker)
@@ -2376,7 +2381,6 @@ impl Game {
 
     /// Quote the casting cost only when the remaining announcements cannot
     /// change it.
-    #[cfg(any(feature = "python", test))]
     pub(crate) fn fixed_cast_price(
         &self,
         player: PlayerId,

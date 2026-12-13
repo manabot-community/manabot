@@ -726,3 +726,278 @@ fn final_showdown_chooses_the_creature_on_resolution_and_keeps_the_later_ability
     assert!(keywords(&s, mine).has(Keyword::Indestructible));
     assert!(!keywords(&s, flier).has(Keyword::Flying));
 }
+
+fn next_main(s: &mut Scenario) {
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| {
+            s.game().state.turn.turn_number > turn
+                && s.active_player() == 0
+                && s.current_step() == managym::flow::turn::StepKind::Main
+        },
+        "failed to return to player zero's main phase".into(),
+    );
+}
+
+/// CR 702.170a–b and d. Replay the special action from a cold root, then
+/// cast the face-up card for free on the owner's next turn.
+#[test]
+fn slickshot_show_off_plot_is_public_and_uses_no_stack() {
+    use crate::support::{inspect::offer_labels, play::command};
+
+    let mut s = five_color_unfunded_setup(&["Slickshot Show-Off", "Lightning Bolt"]);
+    let card = in_hand(&mut s, 0, "Slickshot Show-Off");
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offer_labels(&s).iter().any(|label| label.contains("Plot")));
+    let snapshot = s.snapshot();
+    let (mut fork, recorded) = command(
+        &mut s,
+        |action| matches!(action, Action::Plot { object, .. } if *object == card),
+    );
+    fork.restore(&snapshot);
+    fork.game_mut().execute_semantic_command(&recorded).unwrap();
+    assert_eq!(
+        managym::search_state::witness(s.game()),
+        managym::search_state::witness(fork.game())
+    );
+
+    assert_eq!(pool(&s, 0), 0);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, card));
+    let observation = managym::possible_worlds::viewer_observation(s.game(), PlayerId(1));
+    assert!(observation.to_string().contains("\"plotted\":true"));
+
+    next_main(&mut s);
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+
+    s.set_player_mana_pool(0, "R");
+    let bolt = in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    let permanent = crate::support::inspect::permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().characteristics(permanent).power, 3);
+}
+
+/// Resolve the real ETB against an already-cast spell, with the opponent
+/// taking priority and casting Aven Interrupter in response.
+fn aven_interrupt(s: &mut Scenario, spell: Target) {
+    s.pass_priority();
+    let aven = in_hand(s, 1, "Aven Interrupter");
+    cast_card(s, aven);
+    spend_colorless(s);
+    crate::support::play::resolve_top(s);
+    target(s, &[spell]);
+    crate::support::play::resolve_top(s);
+}
+
+fn plot_with_aven(s: &mut Scenario, name: &str) -> ObjectId {
+    let card = cast(s, name);
+    target(s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(s);
+    let spell = s.game().state.stack_objects.last().unwrap().as_target();
+    aven_interrupt(s, spell);
+    assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+    card
+}
+
+/// The original uncounterable Bolt never resolves. The plotted card's
+/// second casting has new targets, sorcery timing, and the opponent's tax.
+#[test]
+fn aven_interrupter_plots_uncounterable_spell_and_taxes_its_recast() {
+    let mut s = five_color_setup(&["Veil of Summer", "Lightning Bolt", "Aven Interrupter"]);
+    cast(&mut s, "Veil of Summer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    let bolt = plot_with_aven(&mut s, "Lightning Bolt");
+    assert_eq!(s.life(1), 20);
+    assert!(!castable(&mut s, bolt));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    s.set_player_mana_pool(0, "2");
+    assert!(
+        !castable(&mut s, bolt),
+        "an instant still needs main-phase priority"
+    );
+    s.advance_to_step(managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "1");
+    assert!(!castable(&mut s, bolt));
+    s.set_player_mana_pool(0, "2");
+    assert!(castable(&mut s, bolt));
+    assert!(crate::support::inspect::offer_labels(&s)
+        .iter()
+        .any(|label| label == "Cast Lightning Bolt from exile (plotted) for {2}"));
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(0))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1), pool(&s, 0)), (17, 20, 0));
+}
+
+/// CR 704.5e. A spell copy can be exiled but it never becomes a plotted card.
+#[test]
+fn aven_interrupter_exiles_spell_copy_without_plotting_it() {
+    let mut s = five_color_setup(&["Divination", "Return the Favor", "Aven Interrupter"]);
+    let divination = cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    let original = s.game().state.stack_objects.last().unwrap().as_target();
+    cast(&mut s, "Return the Favor");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[original]);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    let copy = s.game().state.stack_objects.last().unwrap().as_target();
+    assert_ne!(copy, original);
+    aven_interrupt(&mut s, copy);
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Stack));
+    assert!(s.game().state.cast_permissions.grants.is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+}
+
+/// Flashback takes the same tax, while ordinary casting from hand does not.
+#[test]
+fn aven_interrupter_taxes_graveyard_but_not_hand() {
+    let mut s = five_color_unfunded_setup(&["Think Twice", "Aven Interrupter"]);
+    s.force_permanent_on_battlefield(1, "Aven Interrupter");
+    let draw = in_hand(&mut s, 0, "Think Twice");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, draw);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "3U");
+    assert!(!castable(&mut s, draw));
+    s.set_player_mana_pool(0, "4U");
+    cast_card(&mut s, draw);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Exile));
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// A plotted free cast still has to pay a selected mandatory Spree mode,
+/// in addition to Aven's tax. It can't reuse the original cast's modes.
+#[test]
+fn plotted_spree_pays_additional_costs_and_chooses_modes_again() {
+    let mut s = five_color_setup(&["Requisition Raid", "Sol Ring", "Aven Interrupter"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast(&mut s, "Requisition Raid");
+    choose_modes(&mut s, &[2]);
+    target(&mut s, &[Target::Player(PlayerId(0))]);
+    spend_colorless(&mut s);
+    let spell = s.game().state.stack_objects.last().unwrap().as_target();
+    let raid = crate::support::inspect::stack_spell_card(&s, "Requisition Raid");
+    aven_interrupt(&mut s, spell);
+    next_main(&mut s);
+    s.set_player_mana_pool(0, "2");
+    assert!(!castable(&mut s, raid));
+    s.set_player_mana_pool(0, "3");
+    cast_card(&mut s, raid);
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// CR 107.3b. The plot permission announces zero even with mana available
+/// and even though the original casting paid for X.
+#[test]
+fn plotted_x_spell_announces_zero() {
+    let mut s = five_color_setup(&["Mind Twist", "Aven Interrupter"]);
+    let twist = cast(&mut s, "Mind Twist");
+    crate::support::play::choose_mode(&mut s, 1);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).x, 1);
+    let spell = s.game().state.stack_objects.last().unwrap().as_target();
+    aven_interrupt(&mut s, spell);
+    next_main(&mut s);
+    s.set_player_mana_pool(0, "10B");
+    cast_card(&mut s, twist);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).x, 0);
+    assert_eq!(pool(&s, 0), 9);
+}
+
+/// Plot offers ordinary spell faces. It cannot play a land, cast an
+/// aftermath half from exile, or stack an overload cost onto its free cast.
+#[test]
+fn plotted_cards_offer_only_legal_spell_faces() {
+    use crate::support::game::move_card;
+    use managym::{
+        flow::cast_permission::PlayGrant,
+        state::permission::{PlayCost, PlayDuration, PlayKeyword, PlayTerms},
+    };
+
+    for (name, expected) in [
+        (
+            "Giant Killer",
+            &[SpellProfile::Front, SpellProfile::Adventure][..],
+        ),
+        ("Glasspool Mimic", &[SpellProfile::Front][..]),
+        ("Consign // Oblivion", &[SpellProfile::SplitLeft][..]),
+        ("Cyclonic Rift", &[SpellProfile::Front][..]),
+        (
+            "Phyrexian Fleshgorger",
+            &[SpellProfile::Front, SpellProfile::Prototype][..],
+        ),
+    ] {
+        let mut s = five_color_setup(&[name, "Serra Angel"]);
+        s.force_permanent_on_battlefield(1, "Serra Angel");
+        let card = in_hand(&mut s, 0, name);
+        let exiled = move_card(&mut s, card, ZoneType::Exile);
+        let turn = s.game().state.turn.turn_number;
+        s.game_mut().state.cast_permissions.grant(PlayGrant {
+            granted_turn: Some(turn),
+            keyword: Some(PlayKeyword::Plot),
+            ..PlayGrant::new(
+                exiled,
+                PlayerId(0),
+                PlayDuration::WhileInExileAfterThisTurn,
+                PlayTerms {
+                    cost: PlayCost::WithoutPayingManaCost,
+                    sorcery_only: true,
+                    ..PlayTerms::default()
+                },
+            )
+        });
+        assert!(cast_profiles(&mut s, exiled).is_empty());
+        next_main(&mut s);
+        assert_eq!(cast_profiles(&mut s, exiled), expected, "{name}");
+        assert!(s.action_space().actions.iter().all(|action| {
+            !matches!(action, Action::PlayLand { object, .. } if *object == exiled)
+        }));
+    }
+}
+
+/// A plotted spell can still be kicked. Only the kicker and Aven's tax
+/// are due, even when the owner has no mana of the spell's printed color.
+#[test]
+fn plotted_spell_can_pay_optional_kicker() {
+    let mut s = five_color_setup(&["Burst Lightning", "Aven Interrupter"]);
+    let burst = cast(&mut s, "Burst Lightning");
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    let spell = s.game().state.stack_objects.last().unwrap().as_target();
+    aven_interrupt(&mut s, spell);
+    next_main(&mut s);
+
+    s.set_player_mana_pool(0, "6");
+    cast_card(&mut s, burst);
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert!(top_spell(&s).announced_costs.was_kicked());
+    settle(&mut s);
+    assert_eq!((s.life(1), pool(&s, 0)), (16, 0));
+}

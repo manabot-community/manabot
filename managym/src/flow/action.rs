@@ -109,7 +109,7 @@ impl Game {
                     self.state[*object].name, self.state[source].name, self.state[source].id.0
                 ))
             }
-            Action::CastSpell { object, .. } | Action::PlayLand { object, .. }
+            Action::CastSpell { object, player, .. } | Action::PlayLand { object, player, .. }
                 if let Some(route) = self.resolved_play_route(action) =>
             {
                 use crate::flow::cast_permission::PlayRoute;
@@ -126,13 +126,18 @@ impl Game {
                     ),
                     PlayRoute::Grant(key) => {
                         let grant = self.grant_by_key(*object, *key)?;
-                        let price = if matches!(action.spell_profile(), SpellProfile::Swapped(_)) {
+                        let price = if grant.is_keyword(PlayKeyword::Plot) {
+                            self.priority_cast_price(*player, *object, action.spell_profile(), Some(route))
+                                .and_then(|price| price.mana)
+                        } else if matches!(action.spell_profile(), SpellProfile::Swapped(_)) {
                             None // The text-swap label already names its cost.
                         } else {
                             grant.cast_cost(card)
                         };
                         let route = if grant.is_keyword(PlayKeyword::Foretold) {
                             "using foretell".to_string()
+                        } else if grant.is_keyword(PlayKeyword::Plot) {
+                            "from exile (plotted)".to_string()
                         } else if grant.until
                             == crate::state::permission::PlayDuration::WhileInExileAfterThisTurn
                         {
@@ -415,6 +420,7 @@ impl Game {
                     .collect::<Vec<_>>()
                     .join(" or ")
             )),
+            Action::Plot { object, .. } => Some(format!("Plot {} {}", self.state[*object].name, cost_description(self.state[*object].plot()?))),
             Action::Foretell {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
@@ -1394,6 +1400,17 @@ impl Game {
                     object: self.state.object_of(card),
                 }),
         );
+        if self.can_cast_sorceries(player) {
+            actions.extend(
+                self.state
+                    .zones
+                    .zone_objects(ZoneType::Hand, player)
+                    .iter()
+                    .copied()
+                    .filter(|object| self.can_plot(player, *object))
+                    .map(|object| Action::Plot { player, object }),
+            );
+        }
         debug_assert!(
             self.pool_morph_or_suspend
                 || self
@@ -1462,7 +1479,7 @@ impl Game {
                 .turn_up_mana_costs(object)
                 .iter()
                 .any(|cost| cost.mana_value > 0),
-            Action::Foretell { .. } => true,
+            Action::Foretell { .. } | Action::Plot { .. } => true,
             Action::Suspend { .. } => true,
             _ => false,
         }
@@ -2299,6 +2316,7 @@ impl Game {
                     Ok(())
                 })
             }
+            Action::Plot { player, object } => self.plot(*player, *object),
             Action::Suspend { player, object } => self.suspend(*player, self.chosen_card(*object)?),
             Action::Foretell { player, object } => {
                 if self.state.priority.holder != *player {

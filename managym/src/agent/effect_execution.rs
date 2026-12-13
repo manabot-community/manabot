@@ -2435,7 +2435,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.once_each_turn(payment.spends);
                 }
 
-                SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
+                SpendCompletion::Foretell(card)
+                | SpendCompletion::Suspend(card)
+                | SpendCompletion::Plot(card) => {
                     out.object_id("cast from hand", game.state.object_of(*card))
                 }
                 SpendCompletion::Upfront(_) => {}

@@ -292,6 +292,7 @@ impl Game {
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
                     | Action::Foretell { .. }
+                    | Action::Plot { .. }
                     | Action::Suspend { .. } => "source",
                     Action::DeclareAttacker {
                         attack: Some(_), ..

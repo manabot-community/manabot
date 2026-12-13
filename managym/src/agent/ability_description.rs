@@ -3983,7 +3983,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 PlayDuration::UntilAnotherExiledWithSource => "until you exile another card with this",
             };
             let condition = terms.condition.as_ref().map(|c| format!(" if {}", condition_text_in(triggering, c))).unwrap_or_default();
-            if terms.leave_stack == LeaveStack::Exile {
+            if *keyword == Some(PlayKeyword::Plot) {
+                format!("{} becomes plotted", selector_description(triggering, what))
+            } else if terms.leave_stack == LeaveStack::Exile {
                 let keyword = if *keyword == Some(PlayKeyword::Harmonize) { "harmonize" } else { "flashback" };
                 format!("{} gains {keyword} at its mana cost {window}{condition}", selector_description(triggering, what))
             } else {
@@ -4537,6 +4539,7 @@ fn spell_cost_description(
         CastOrigin::Any => String::new(),
         CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
         CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
+        CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
     };
     let condition = modifier
         .condition
@@ -5368,6 +5371,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Dash => "dash",
         PlayKeyword::Suspend => "suspend",
         PlayKeyword::Aftermath => "aftermath",
+        PlayKeyword::Plot => "plot",
         PlayKeyword::Harmonize => "harmonize",
         PlayKeyword::BeamMeUp => "beam me up",
     }

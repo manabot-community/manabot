@@ -1822,6 +1822,8 @@ pub struct PyCastPermission {
     pub waterbend: bool,
     #[pyo3(get)]
     pub foretold: bool,
+    /// Exiled face up and plotted (CR 702.170).
+    pub plotted: bool,
     #[pyo3(get)]
     pub follows_source_controller: bool,
     #[pyo3(get)]
@@ -1869,6 +1871,7 @@ impl From<CastPermissionData> for PyCastPermission {
             any_color: value.any_color,
             waterbend: value.waterbend,
             foretold: value.foretold,
+            plotted: value.plotted,
             follows_source_controller: value.follows_source_controller,
             flashback: value.flashback,
             harmonize: value.harmonize,

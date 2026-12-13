@@ -71,6 +71,7 @@ export interface CastPermission {
   any_color?: boolean;
   waterbend?: boolean;
   foretold?: boolean;
+  plotted?: boolean;
   flashback?: boolean;
   harmonize?: boolean;
   follows_source_controller?: boolean;

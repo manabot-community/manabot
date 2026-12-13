@@ -1307,6 +1307,8 @@ class _Renderer:
                 )
             if card.x is not None:
                 optional += f"; announced X {card.x}"
+            if any(permission.plotted for permission in card.cast_permissions):
+                optional += "; plotted, cast only as a sorcery on a later turn"
             if card.from_battlefield_this_turn:
                 optional += "; put into the graveyard from the battlefield this turn"
             elif card.put_into_graveyard_this_turn:

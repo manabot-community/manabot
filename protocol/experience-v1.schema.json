@@ -1426,6 +1426,10 @@
           "format": "uint32",
           "minimum": 0
         },
+        "plotted": {
+          "description": "Exiled face up and plotted (CR 702.170).",
+          "type": "boolean"
+        },
         "prepared": {
           "type": "boolean"
         },

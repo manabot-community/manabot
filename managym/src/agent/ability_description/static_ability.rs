@@ -164,6 +164,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "You can't cast this spell unless {}",
             condition_text("spell", condition)
         ),
+        StaticAbility::Plot(cost) => format!("Plot {}", cost_description(cost)),
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
         StaticAbility::Suspend { time, cost } => {
@@ -497,6 +498,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
                 CastOrigin::Any => String::new(),
                 CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
                 CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
+                CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
             };
             let spells = predicate_description(predicate, "spells");
             let cast = agree(*who, "cast", "casts");
@@ -577,6 +579,7 @@ fn play_permission_description(play: &StaticPlay) -> String {
         cost_increase: _,
         lands_enter_tapped: _,
         warped: _,
+        sorcery_only: _,
     } = terms;
     let verb = if *play_lands { "play" } else { "cast" };
     let noun = if *play_lands { "cards" } else { "spells" };
@@ -723,7 +726,9 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
             cost_description(increase)
         ));
     }
-    if *own_turn_only {
+    if terms.sorcery_only {
+        text.push_str(". Only as a sorcery");
+    } else if *own_turn_only {
         text.push_str(". Only during your turn");
     }
 }

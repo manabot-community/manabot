@@ -713,6 +713,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 cost_increase: Some(ManaCost::parse("{1}")),
                 lands_enter_tapped: true,
                 warped: true,
+                sorcery_only: true,
             }),
         },
         Milled,
@@ -1042,6 +1043,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             cost_increase: Some(&ManaCost::parse("{1}")),
             lands_enter_tapped: true,
             warped: true,
+            plotted: true,
             harmonize: true,
         },
     );

@@ -1014,6 +1014,8 @@ pub enum SpendCompletion {
     Resolution(PaymentProgress),
     Foretell(CardId),
     Suspend(CardId),
+    /// Payment of the plot cost (CR 702.170a).
+    Plot(CardId),
 }
 
 /// What a `ManaChoice` adds mana for.

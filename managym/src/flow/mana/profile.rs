@@ -196,6 +196,7 @@ impl BoardArithmeticProfile {
             | FlashWithCleanupSacrifice
             | CastOnlyIf(_)
             | Foretell(_)
+            | Plot(_)
             | Morph(_)
             | Suspend { .. }
             | Ward(_)

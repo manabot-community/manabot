@@ -3846,6 +3846,8 @@ pub enum StaticAbility {
     Morph(ManaCost),
     /// CR 601.3b: flash permission that requires sacrifice at the next cleanup.
     FlashWithCleanupSacrifice,
+    /// Plot this card from hand for this cost (CR 702.170a).
+    Plot(ManaCost),
 }
 
 /// A state-based action a static ability can exempt permanents from.
@@ -5401,6 +5403,13 @@ impl PrintedCharacteristics {
     pub fn suspend(&self) -> Option<(u8, &ManaCost)> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Suspend { time, cost } => Some((*time, cost)),
+            _ => None,
+        })
+    }
+
+    pub fn plot(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Plot(cost) => Some(cost),
             _ => None,
         })
     }

@@ -2441,6 +2441,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "sos",
             "lorehold_miracle_reveals_before_the_second_draw_and_casts_for_two",
         ),
+        StaticAbility::Plot(_) => witnessed(
+            "StaticAbility::Plot",
+            Seen::Actions("plotting is offered from hand and is public in exile"),
+            "Slickshot Show-Off",
+            "otj",
+            "slickshot_show_off_plot_is_public_and_uses_no_stack",
+        ),
         StaticAbility::Foretell(_) => witnessed(
             "StaticAbility::Foretell",
             Seen::Actions("foretelling is offered from hand; then the foretold permission columns"),
@@ -2801,6 +2808,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::FlashIf(Condition::YourTurn),
         StaticAbility::FlashWithCleanupSacrifice,
         StaticAbility::Foretell(ManaCost::parse("{2}")),
+        StaticAbility::Plot(ManaCost::parse("{1}{R}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
         StaticAbility::Suspend {
@@ -4786,6 +4794,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         one_of => [FactOccurrence(FactKind::EffectProgram)],
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
+        plotted => [Excluded("v11 policy inputs are frozen")],
         through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],
         cost_increase => [FactOccurrence(FactKind::EffectProgram)],
         lands_enter_tapped => [FactOccurrence(FactKind::EffectProgram)],
@@ -8121,6 +8130,7 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
         ("Dwarven Mauler", &["CostTarget::This"]),
         ("Warrior's Blades", &["CostTarget::Matching"]),
         ("Thalia, the Survivor", &["CostChange::Increase"]),
+        ("Aven Interrupter", &["CastOrigin::GraveyardOrExile"]),
         (
             "Kíli the Resourceful",
             &["CostChange::Alternative", "TurnCount::EquipActivations"],

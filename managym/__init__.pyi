@@ -1284,6 +1284,7 @@ class CastPermission:
     any_color: bool
     waterbend: bool
     foretold: bool
+    plotted: bool
     flashback: bool
     follows_source_controller: bool
     harmonize: bool

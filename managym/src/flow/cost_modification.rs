@@ -277,6 +277,10 @@ impl Game {
             CastOrigin::Any => true,
             CastOrigin::OutsideHand => self.casting_zone(object) != Some(ZoneType::Hand),
             CastOrigin::Graveyard => self.casting_zone(object) == Some(ZoneType::Graveyard),
+            CastOrigin::GraveyardOrExile => matches!(
+                self.casting_zone(object),
+                Some(ZoneType::Graveyard | ZoneType::Exile)
+            ),
         };
         from_origin
             && cast.matches_spell(self, object, predicate, Asker::if_present(source))

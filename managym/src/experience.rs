@@ -401,6 +401,9 @@ pub struct LegacyCastPermissionView {
     pub waterbend: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub foretold: bool,
+    /// Exiled face up and plotted (CR 702.170).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plotted: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub follows_source_controller: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

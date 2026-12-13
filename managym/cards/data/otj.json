@@ -1,5 +1,43 @@
 [
   {
+    "key": "otj.aven_interrupter",
+    "scryfall_id": "d3ca43a4-d194-440f-8099-f1fa103a108d",
+    "name": "Aven Interrupter",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"select": "Target", "zones": ["Stack"]}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "WhileInExileAfterThisTurn",
+              "terms": {"cost": "WithoutPayingManaCost", "sorcery_only": true},
+              "to_owner": true,
+              "keyword": "Plot"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "origin": "GraveyardOrExile"},
+        "who": "Opponent",
+        "change": {"Increase": {"Mana": "{2}"}}
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen this creature enters, exile target spell. It becomes plotted. (Its owner may cast it as a sorcery on a later turn without paying its mana cost.)\nSpells your opponents cast from graveyards or from exile cost {2} more to cast."
+  },
+  {
     "key": "otj.bristly_bill_spine_sower",
     "scryfall_id": "52eef0d6-24b7-40b7-8403-e8e863d0cd55",
     "name": "Bristly Bill, Spine Sower",
@@ -259,6 +297,38 @@
       }
     ],
     "text_box": "Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying."
+  },
+  {
+    "key": "otj.slickshot_show_off",
+    "scryfall_id": "7054012b-4f9d-44a0-aaf9-7fd3bddc7b2d",
+    "name": "Slickshot Show-Off",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Wizard"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["flying", "haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Plot": "{1}{R}"}],
+    "text_box": "Flying, haste\nWhenever you cast a noncreature spell, this creature gets +2/+0 until end of turn.\nPlot {1}{R} (You may pay {1}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
     "key": "otj.three_steps_ahead",

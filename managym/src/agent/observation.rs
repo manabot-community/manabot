@@ -310,6 +310,8 @@ pub struct CastPermissionData {
     /// Foretold: face down, so only its owner sees the card or this permission.
     #[serde(default)]
     pub foretold: bool,
+    /// Exiled face up and plotted (CR 702.170).
+    pub plotted: bool,
     #[serde(default)]
     pub on_adventure: bool,
     /// This exact exiled copy stays prepared while linked to its source.
@@ -3232,6 +3234,7 @@ impl Observation {
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
             | Action::Foretell { object, .. }
+            | Action::Plot { object, .. }
             | Action::Suspend { object, .. }
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }

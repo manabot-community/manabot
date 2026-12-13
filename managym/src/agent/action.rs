@@ -161,6 +161,12 @@ pub enum Action {
         player: PlayerId,
         permanent: PermanentId,
     },
+    /// Plot this card from hand as a special action (CR 116.2k, 702.170a).
+    Plot {
+        player: PlayerId,
+        #[serde(rename = "card", serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+    },
 }
 
 impl Action {
@@ -182,6 +188,7 @@ impl Action {
             | Action::ActivateCardAbility { player, .. }
             | Action::TurnFaceUp { player, .. }
             | Action::Foretell { player, .. }
+            | Action::Plot { player, .. }
             | Action::Suspend { player, .. }
             | Action::PassPriority { player, .. }
             | Action::DeclareAttacker { player, .. }
@@ -216,7 +223,8 @@ impl Action {
             | Action::ActivateCardAbility { .. }
             | Action::Suspend { .. }
             | Action::TurnFaceUp { .. }
-            | Action::Foretell { .. } => ActionType::PriorityActivateAbility,
+            | Action::Foretell { .. }
+            | Action::Plot { .. } => ActionType::PriorityActivateAbility,
             Action::PassPriority { .. } => ActionType::PriorityPassPriority,
             Action::DeclareAttacker { .. } => ActionType::DeclareAttacker,
             Action::DeclareBlocker { .. } => ActionType::DeclareBlocker,

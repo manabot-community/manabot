@@ -144,6 +144,7 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     if (grant.pay_life) rest.push('paying life equal to its mana value instead of its mana cost');
     if (grant.put_lore_counter_on_source) rest.push('a lore counter was put on its source this turn');
     if (grant.foretold) rest.push('foretold, face down');
+    if (grant.plotted) rest.push('plotted, during their main phase with an empty stack');
     if (grant.face_down) rest.push('face down, seen only while it may be played');
     if (grant.prepared) rest.push('as a prepared copy kept while linked to its source');
     if (grant.condition) rest.push(`only if ${grant.condition}`);

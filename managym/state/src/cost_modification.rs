@@ -289,6 +289,8 @@ pub enum CastOrigin {
     Any,
     OutsideHand,
     Graveyard,
+    /// A spell cast from either zone (CR 601.2a, 601.2f).
+    GraveyardOrExile,
 }
 
 // Cost modifications live in shared statics or ability lists. Keep the

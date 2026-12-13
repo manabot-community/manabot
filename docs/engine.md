@@ -3188,6 +3188,12 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 }
 ```
 
+- **Plot.** A player with priority in their main phase and an empty stack can
+  pay a card's printed plot cost to exile it face up without using the stack
+  (CR 116.2k, 702.170). An effect can plot an exiled card with an owner grant
+  using `WhileInExileAfterThisTurn`, `WithoutPayingManaCost`, and
+  `sorcery_only`. Additional costs and cost increases apply when the owner
+  casts it. [Aven Interrupter](../managym/cards/data/otj.json)
 - **Owner grants.** `"to_owner": true` on `GrantPlay` permits each card's
   owner instead of the resolving player, and turn-based durations count that
   owner's turns. [Suspend Aggression](../managym/cards/data/sos.json)

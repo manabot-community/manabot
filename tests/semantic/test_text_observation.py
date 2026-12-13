@@ -1975,6 +1975,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "any_color": "spending mana as though it were mana of any color",
         "waterbend": "generic may be paid by waterbending",
         "foretold": "foretold, face down",
+        "plotted": "plotted, cast only as a sorcery on a later turn",
         "follows_source_controller": "permission follows the controller of <source>",
         "flashback": "with flashback, exiling the spell when it leaves the stack",
         "harmonize": "with harmonize, optionally tapping a creature to reduce it, "

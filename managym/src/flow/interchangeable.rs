@@ -2016,9 +2016,9 @@ impl<'a> ReferenceCensus<'a> {
                     SpendCompletion::Announced(payment) => self.walk_payment(payment),
                     SpendCompletion::Upfront(inner) => self.walk_decision(inner, false),
                     SpendCompletion::Resolution(progress) => self.walk_payment_progress(progress),
-                    SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
-                        self.mark_card(*card)
-                    }
+                    SpendCompletion::Foretell(card)
+                    | SpendCompletion::Suspend(card)
+                    | SpendCompletion::Plot(card) => self.mark_card(*card),
                 }
             }
             Decision::ManaUpfront {
@@ -2746,6 +2746,9 @@ enum ActionShell {
         player: PlayerId,
         ability_index: usize,
     },
+    Plot {
+        player: PlayerId,
+    },
     Foretell {
         player: PlayerId,
     },
@@ -2849,6 +2852,10 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
         )),
         Action::Suspend { player, object } => Some((
             ActionShell::Suspend { player },
+            FoldSubject::ZoneCard(object, Some(ZoneType::Hand)),
+        )),
+        Action::Plot { player, object } => Some((
+            ActionShell::Plot { player },
             FoldSubject::ZoneCard(object, Some(ZoneType::Hand)),
         )),
         Action::Foretell { player, object } => Some((

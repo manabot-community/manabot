@@ -359,6 +359,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.foretold {
             map.serialize_entry("foretold", &true)?;
         }
+        if value.plotted {
+            map.serialize_entry("plotted", &true)?;
+        }
         if value.own_turn_only {
             map.serialize_entry("own_turn_only", &true)?;
         }
