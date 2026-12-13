@@ -992,10 +992,10 @@ fn graveyard_shortfall_offers_only_sources_whose_sacrifice_can_finish_payment() 
 
 #[test]
 fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
-    for needs_hexproof in [false, true] {
+    for (needs_hexproof, fixed) in [(false, false), (true, false), (true, true)] {
         let mut game = payment_game(
             545,
-            [("Paradise Druid", 1), ("Gray Ogre", 3), ("Forest", 36)],
+            [("Paradise Druid", 1), ("Gray Ogre", 4), ("Forest", 35)],
         );
         game.keep_opening_hands();
         let druid = put(&mut game, "Paradise Druid");
@@ -1003,6 +1003,20 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         let reader = put(&mut game, "Gray Ogre");
         let other_object = game.live_permanent(other).object;
         let druid_object = game.live_permanent(druid).object;
+        let extra = fixed.then(|| {
+            let extra = put(&mut game, "Gray Ogre");
+            for object in [
+                druid_object,
+                other_object,
+                game.live_permanent(extra).object,
+            ] {
+                game.state[object].activated_abilities.clear();
+                game.state[object].mana_abilities = vec![ManaAbility {
+                    mana: Mana::parse("B"),
+                }];
+            }
+            extra
+        });
         game.state[other_object].activated_abilities =
             game.state[druid_object].activated_abilities.clone();
         let object = game.live_permanent(reader).object;
@@ -1026,7 +1040,7 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
             ..Default::default()
         }];
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-        game.state[spell].mana_cost = Some(ManaCost::parse("2BB"));
+        game.state[spell].mana_cost = Some(ManaCost::parse(if fixed { "2BBB" } else { "2BB" }));
         game.scenario_refresh_priority().unwrap();
         game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
@@ -1037,6 +1051,20 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         }
         // Tapping the Druid first switches off the two mana needed from the
         // third creature.
+        if let Some(extra) = extra {
+            // Check before publication folds interchangeable permanents.
+            let (_, payment, _) = game.paying().unwrap();
+            let taps: Vec<_> = game
+                .compute_announced_mana_actions(PAYER, payment, None)
+                .into_iter()
+                .filter(|a| matches!(a, Action::TapForMana { .. }))
+                .collect();
+            assert_eq!(taps, [tap(other), tap(extra)]);
+            step_action(&mut game, tap(other)).unwrap();
+            assert!(!offer(&game, &tap(druid)));
+            assert!(offer(&game, &tap(extra)));
+            continue;
+        }
         assert!(!offer(&game, &activate(druid, 0)));
         step_action(&mut game, activate(other, 0)).unwrap();
         choose_mana(&mut game, "B");

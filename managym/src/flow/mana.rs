@@ -6232,22 +6232,23 @@ impl Game {
                 return PaymentTaps::Determined(Vec::new());
             }
             let obligations = obligations();
+            let mut classes = SourceClassCache::new(model, &obligations, &[]);
             let actions = model
                 .sources
                 .iter()
-                .filter_map(|source| {
+                .enumerate()
+                .filter_map(|(index, source)| {
                     let output = source.fixed.as_ref()?;
-                    model
-                        .fixed_tap_payable(
-                            source.permanent,
+                    let permanent = source.permanent;
+                    let payable = classes.transition_payable(self, index, (), || {
+                        model.fixed_tap_payable(
+                            permanent,
                             output,
                             pool.clone(),
                             obligations.clone(),
                         )
-                        .then_some(Action::TapForMana {
-                            player,
-                            permanent: source.permanent,
-                        })
+                    });
+                    payable.then_some(Action::TapForMana { player, permanent })
                 })
                 .collect();
             return PaymentTaps::Choose(actions);
@@ -7609,13 +7610,7 @@ impl Game {
                     return probe();
                 };
                 let value = self.object_mana_value(source.object);
-                if let Some(payable) = classes.transition(self, index, value) {
-                    debug_assert_eq!(payable, probe());
-                    return payable;
-                }
-                let payable = probe();
-                classes.insert(index, value, payable);
-                payable
+                classes.transition_payable(self, index, value, probe)
             })
             .map(|(_, source)| Action::SelectCard {
                 player,

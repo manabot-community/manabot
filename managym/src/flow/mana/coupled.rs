@@ -664,7 +664,7 @@ struct CoupledSearch<'a, 'game> {
 impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
     /// On a fork the next step can change a land's type or restore a suppressed
     /// static. Entry turn, summoning sickness and static timestamps still matter.
-    pub(super) fn transition(&mut self, game: &Game, index: usize, key: K) -> Option<V> {
+    fn transition(&mut self, game: &Game, index: usize, key: K) -> Option<V> {
         self.get_matching(index, key, |other, source| {
             let a = game.live_permanent(other.permanent);
             let b = game.live_permanent(source.permanent);
@@ -674,6 +674,25 @@ impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
                 && game.copiable_printed(source.object).statics.is_empty()
                 && game.interchangeable_permanents(other.permanent, source.permanent)
         })
+    }
+}
+
+impl<K: Copy + Eq> SourceClassCache<'_, bool, K> {
+    /// Share the feasibility probe within a menu, keeping each source's action.
+    pub(super) fn transition_payable(
+        &mut self,
+        game: &Game,
+        index: usize,
+        key: K,
+        probe: impl Fn() -> bool,
+    ) -> bool {
+        if let Some(payable) = self.transition(game, index, key) {
+            debug_assert_eq!(payable, probe());
+            return payable;
+        }
+        let payable = probe();
+        self.insert(index, key, payable);
+        payable
     }
 }
 
