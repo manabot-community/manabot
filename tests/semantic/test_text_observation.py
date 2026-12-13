@@ -4294,20 +4294,25 @@ def test_food_chain_exile_payment_reaches_text_and_scene() -> None:
 
 
 @pytest.mark.parametrize(
-    ("spell", "smaug", "treasure_first"),
+    ("spell", "smaug", "treasure_first", "decklists"),
     [
-        ("Devour Intellect", False, True),
-        ("Duress", True, True),
-        ("Duress", True, False),
+        ("Devour Intellect", False, True, "closed"),
+        ("Duress", False, True, "open"),
+        ("Duress", False, False, "open"),
+        ("Duress", False, True, "closed"),
+        ("Duress", False, False, "closed"),
+        ("Duress", True, True, "closed"),
+        ("Duress", True, False, "closed"),
     ],
 )
 def test_cast_mana_sources_reach_text_scene_and_play_prompt(
-    spell: str, smaug: bool, treasure_first: bool
+    spell: str, smaug: bool, treasure_first: bool, decklists: Literal["open", "closed"]
 ) -> None:
     from managym.academy.trace import academy_actions
     from tests.fixtures.scene_nodes import offer_edges, printing
 
-    hand = ("Deadly Dispute", spell)
+    followup = spell == "Duress" and not smaug
+    hand = ("Deadly Dispute", spell) + (("Devour Intellect",) if followup else ())
     battlefield = ("Swamp", "Swamp", "Swamp", "Gray Ogre")
     if smaug:
         battlefield += ("Smaug, Wicked Worm",)
@@ -4318,7 +4323,7 @@ def test_cast_mana_sources_reach_text_scene_and_play_prompt(
         env,
         managym.GameSetup(
             [managym.PlayerConfig(name, deck) for name in ("a", "b")],
-            decklists="closed",
+            decklists=decklists,
             mana_floats=("all", "all"),
         ),
     )
@@ -4353,6 +4358,10 @@ def test_cast_mana_sources_reach_text_scene_and_play_prompt(
         _choose(env, "Tap for mana")
     _choose(env, f"({spell})")
     _choose(env, "Target")
+
+    if decklists == "closed":
+        assert not decision_surface_view(env, caster)["opponent"]["hand"]
+        assert env.known_decklist(caster).known_main == {}
 
     descriptions = [action.description for action in capture_text_decision(env).actions]
     assert len(descriptions) == 2
@@ -4402,12 +4411,28 @@ def test_cast_mana_sources_reach_text_scene_and_play_prompt(
                 19 if source == "Treasure" else 20
             )
             continue
+        if followup:
+            _choose(branch, "(Devour Intellect)")
+            _choose(branch, "Target")
+            if any(
+                "Pay the offered cost" in action.description
+                for action in capture_text_decision(branch).actions
+            ):
+                _choose(branch, "Pay the offered cost")
+            for _ in range(2):
+                _choose(branch, "Pass priority")
+        treasure_paid_devour = (source == "Treasure") != followup
         assert branch.current_agent_index() == (
-            caster if source == "Treasure" else opponent
+            caster if treasure_paid_devour else opponent
         )
-        evidence = branch.known_decklist(caster).known_main
-        expected = dict.fromkeys(opposing_hand, 1) if source == "Treasure" else {}
-        assert evidence == expected
+        if decklists == "closed":
+            evidence = branch.known_decklist(caster).known_main
+            expected = (
+                dict.fromkeys(opposing_hand, 1)
+                if followup or treasure_paid_devour
+                else {}
+            )
+            assert evidence == expected
 
 
 def test_relaxed_payment_reaches_text_continuation_and_scene() -> None:

@@ -2206,6 +2206,14 @@ Tapping Kyoshi Village toward `{1}{G}` with a Plains and a Forest left keeps
 the color modal, because `{G}` leaves a choice between Plains and Forest while
 `{W}` forces Forest.
 
+When the pool contains black mana from a Swamp and a sacrificed Treasure,
+a manual payment can offer **Spend {B} from Swamp** and **Spend {B} from
+Treasure**. In an open-decklist game, these producer choices appear when a
+card in the game can read where spent mana came from. Closed-decklist games
+keep the choices independent of hidden cards. Spending the Swamp's mana on
+Duress can leave the Treasure's mana for Devour Intellect. Equivalent copies
+of a producer share an offer.
+
 - **When a manual payment skips.** A pending mana payment completes
   automatically when no non-simple mana ability, help action (convoke,
   improvise, delve, waterbend), life-payment offer (Phyrexian pip or

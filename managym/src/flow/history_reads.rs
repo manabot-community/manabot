@@ -242,6 +242,7 @@ object_history_bits! {
     MANA_SPENT = 14,
     SOURCE_DAMAGE = 15,
     DRAWN = 16,
+    MANA_SOURCES = 17,
 }
 
 impl HistoryReads {
@@ -562,6 +563,8 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         let reads = match name {
             "Expend" => Player::ManaSpentCasting.bit(ThisTurn),
             "ManaSpentToCast" => HistoryReads::MANA_SPENT,
+            "SpellManaFrom" => HistoryReads::MANA_SPENT.union(HistoryReads::MANA_SOURCES),
+            "TriggeringSpellManaFrom" => HistoryReads::MANA_SOURCES,
             "CastThisTurn" | "CastAnotherThisTurn" | "FirstSpellOfGame" => {
                 Player::SpellsCast.bit(ThisTurn)
             }
@@ -664,6 +667,8 @@ mod tests {
             (HistoryReads::MANA_SPENT, "tle.uncle_s_musings"),
             (HistoryReads::MANA_SPENT, "fin.the_emperor_of_palamecia"),
             (HistoryReads::MANA_SPENT, "sos.magmablood_archaic"),
+            (HistoryReads::MANA_SOURCES, "afr.devour_intellect"),
+            (HistoryReads::MANA_SOURCES, "hob.smaug_wicked_worm"),
         ];
         let pack = default_content_pack();
         for (fact, key) in cases {
@@ -674,10 +679,10 @@ mod tests {
             let reads = HistoryReads::definition(id);
             assert_ne!(reads, HistoryReads::ALL, "{key} fell back to all reads");
             assert!(reads.reads(fact), "{key} is missing history bit {fact:?}");
-            if fact == HistoryReads::MANA_SPENT {
+            if matches!(fact, HistoryReads::MANA_SPENT | HistoryReads::MANA_SOURCES) {
                 assert!(
                     HistoryReads::program(definition).reads(fact),
-                    "{key}'s own rules should read mana spent"
+                    "{key}'s own rules should read {fact:?}"
                 );
             }
         }

@@ -2966,6 +2966,37 @@ impl Game {
         true
     }
 
+    /// CR 106.3 and 601.2h: compare the live or last-known characteristics of
+    /// producers without the reference census, which names pooled origins.
+    pub(super) fn equivalent_mana_producers(&self, left: ObjectId, right: ObjectId) -> bool {
+        if left == right {
+            return true;
+        }
+        match (
+            self.state.permanent_of(left),
+            self.state.permanent_of(right),
+        ) {
+            (Some(left_id), Some(right_id)) => {
+                self.same_object_pair_cheap(true, left, right)
+                    && self.foldable_permanent_view(left_id).is_some_and(|view| {
+                        self.post_census_permanents_equivalent(left_id, &view, right_id)
+                    })
+            }
+            (None, None) if self.state.live(left).is_none() && self.state.live(right).is_none() => {
+                let (Some(left), Some(right)) = (self.object_lki(left), self.object_lki(right))
+                else {
+                    return false;
+                };
+                let mut comparable = left.clone();
+                comparable.object = right.object;
+                comparable.permanent = right.permanent;
+                comparable.presentation_id = right.presentation_id;
+                comparable == *right
+            }
+            _ => false,
+        }
+    }
+
     /// Whether two battlefield permanents are currently game-indistinguishable.
     pub(crate) fn interchangeable_permanents(&self, a: PermanentId, b: PermanentId) -> bool {
         if a == b {

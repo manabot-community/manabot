@@ -15,6 +15,7 @@ mod matcher;
 mod preview;
 mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
+use super::history_reads::HistoryReads;
 use super::layers::{ReadSet, StateReads};
 use crate::cards::content_pack::default_content_pack;
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
@@ -56,8 +57,8 @@ use crate::{
     },
     state::{
         ability::{
-            ContextRead, DelayedEvent, Effect, EffectValue, ManaTypeSource, ObjectSelector,
-            PaymentCost, PlayerSelector,
+            DelayedEvent, Effect, EffectValue, ManaTypeSource, ObjectSelector, PaymentCost,
+            PlayerSelector,
         },
         card::{
             fixed_tap, mana_output_choices, ActivatedAbilityDefinition, ActivationZone,
@@ -8870,28 +8871,6 @@ impl Game {
             .unit_origin(choice.pool_index?)
     }
 
-    fn cast_reads_mana_sources(&self) -> bool {
-        let Some(Decision::ManaSpend { completion, .. }) =
-            self.state.suspended_decision.as_ref().map(|s| &s.decision)
-        else {
-            return false;
-        };
-        let SpendCompletion::Announced(payment) = completion.as_ref() else {
-            return false;
-        };
-        let Operation::Spell { object, .. } = &payment.operation else {
-            return false;
-        };
-        self.spell_on_stack(*object).is_some_and(|spell| {
-            crate::cards::content_pack::spell_face(&self.state[*object], spell.profile).is_some_and(
-                |face| {
-                    ContextRead::SpellManaSources
-                        .in_effects(face.spell_effects.in_modes(&spell.chosen_modes))
-                },
-            ) || self.cast_triggers_read_mana_sources()
-        })
-    }
-
     /// Commit precisely the selected unit, retaining its expiry and origin.
     fn spend_mana_unit(
         &mut self,
@@ -8940,7 +8919,7 @@ impl Game {
         } else {
             usize::MAX
         };
-        let source_pool = (limit != 1 && self.cast_reads_mana_sources())
+        let source_pool = (limit != 1 && self.history_reads().reads(HistoryReads::MANA_SOURCES))
             .then_some(&self.state.players[player.0].mana_pool);
         let choices = pool
             .spending_choices(cost)
@@ -8995,13 +8974,33 @@ impl Game {
         let mut expanded = Vec::with_capacity(choices.len());
         for choice in choices {
             let indices = source_pool.source_indices(&choice.unit);
-            if indices.len() <= 1 {
+            let mut representatives: Vec<(_, Option<ManaOrigin>)> = Vec::new();
+            for index in indices {
+                let origin = source_pool.unit_origin(index);
+                if !representatives
+                    .iter()
+                    .any(|&(_, prior)| match (origin, prior) {
+                        (Some(origin), Some(prior)) => {
+                            origin.definition == prior.definition
+                                && self.equivalent_mana_producers(origin.object, prior.object)
+                        }
+                        _ => origin == prior,
+                    })
+                {
+                    representatives.push((index, origin));
+                }
+            }
+            if representatives.len() <= 1 {
                 expanded.push(choice);
             } else {
-                expanded.extend(indices.into_iter().map(|index| ManaSpendChoice {
-                    pool_index: Some(index),
-                    ..choice.clone()
-                }));
+                expanded.extend(
+                    representatives
+                        .into_iter()
+                        .map(|(index, _)| ManaSpendChoice {
+                            pool_index: Some(index),
+                            ..choice.clone()
+                        }),
+                );
             }
         }
         expanded

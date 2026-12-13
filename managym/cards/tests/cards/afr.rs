@@ -145,6 +145,68 @@ fn devour_intellect_chooses_the_spent_source_from_either_pool_order() {
     }
 }
 
+/// CR 601.2h and 608.2h: a pool can contain mana from many copies of each
+/// producer, including sacrificed tokens whose characteristics survive in LKI.
+#[test]
+fn devour_intellect_folds_equivalent_pooled_producers() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
+        play::{cast_card, choose_mode, tap_for_mana},
+    };
+    use managym::state::{mana::Color, permanent::CounterKind, player::ManaPayment};
+
+    for countered_swamp in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Devour Intellect", "Gray Ogre"]);
+        s.game_mut().skip_trivial = true;
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        s.allow_priority_floats();
+        let spell = force_new_card_in_hand(&mut s, 0, "Devour Intellect");
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let swamps = (0..8)
+            .map(|_| s.force_permanent_on_battlefield(0, "Swamp"))
+            .collect::<Vec<_>>();
+        if countered_swamp {
+            set_counters(&mut s, swamps[0], CounterKind::PlusOnePlusOne, 1);
+        }
+        for _ in 0..8 {
+            s.game_mut().create_token("token.treasure", PlayerId(0));
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for swamp in swamps {
+            tap_for_mana(&mut s, swamp);
+        }
+        for _ in 0..8 {
+            let treasure = permanent_named(&s, "Treasure Token");
+            activate_first(&mut s, treasure);
+            choose_mode(&mut s, Color::Black as usize);
+        }
+        cast_card(&mut s, spell);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+
+        let frame = s.game().semantic_decision_frame().unwrap();
+        assert_eq!(
+            frame.offers.len(),
+            2 + usize::from(countered_swamp),
+            "{frame:?}"
+        );
+        assert_eq!(
+            frame
+                .offers
+                .iter()
+                .filter(|offer| offer.label.contains("Treasure"))
+                .count(),
+            1,
+            "{frame:?}"
+        );
+    }
+}
+
 #[test]
 fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
     use crate::support::{
