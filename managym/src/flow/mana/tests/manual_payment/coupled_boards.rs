@@ -2778,6 +2778,55 @@ fn coupled_waterbend_fixed_tap_previews_as_needs_choice() {
 }
 
 #[test]
+fn channel_x_and_pinned_payments_match_exact_witnesses() {
+    use crate::flow::mana::{ManaActivationKind, Obligation, PaymentCandidate, SourcePolicy};
+    use crate::state::effect::Affected;
+
+    let mut game = payment_game(365, [("Forest", 40)]);
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    game.scenario_set_life(PAYER, 7);
+    for modification in [
+        Modification::PayLifeToAddMana,
+        Modification::LifeTotalCantChange,
+    ] {
+        let locked = modification == Modification::LifeTotalCantChange;
+        game.apply_continuous(
+            None,
+            PAYER,
+            [Affected::Player(PAYER)],
+            modification,
+            EffectDuration::EndOfTurn,
+        );
+        let model = game.payment_model(PAYER, None);
+        let coupled = model.coupled.as_ref().unwrap();
+        let pool = game.pooled_mana(PAYER);
+        for x in 0..=5 {
+            let owed = vec![Obligation::mana(ManaCost::parse("{X}{X}").with_x(x))];
+            let exact = |step| {
+                coupled
+                    .plan(pool.clone(), owed.clone(), SourcePolicy::All, step)
+                    .is_some()
+            };
+            assert_eq!(exact(None), x == 0 || !locked && x <= 4);
+            assert_eq!(
+                coupled.payable(pool.clone(), owed.clone(), SourcePolicy::All),
+                exact(None)
+            );
+            for step in [
+                PaymentCandidate::PayLifeToAddMana,
+                PaymentCandidate::Produce((forest, ManaActivationKind::FixedTap)),
+            ] {
+                assert_eq!(
+                    coupled.payable_after(pool.clone(), owed.clone(), step.clone()),
+                    exact(Some(step))
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn channel_funds_a_mana_fee_before_the_saved_caller() {
     use crate::state::effect::Affected;
 

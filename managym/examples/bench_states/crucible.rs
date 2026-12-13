@@ -10,7 +10,7 @@ use managym::state::{
 };
 
 pub(super) const STATES: &[State] = &[
-    State::sized("channel-ballista-x", "Walking Ballista after Channel with a Treasure Vault and 2N+12 life", &[4, 8, 12]),
+    State::new("channel-ballista-x", "Walking Ballista after Channel with a Treasure Vault and 2N+12 life"),
     State::new("flash-hybrid-payment", "Flash selecting Karn, Gilded Guardian with N lands"),
     State::new("food-chain-wide", "Food Chain funds Shivan Dragon from N creatures of mixed mana values"),
     State::new("improvise-treasures", "Two improvise spells beside N artifacts, alternating Treasures and Equipment"),

@@ -1311,7 +1311,30 @@ impl CoupledSearch<'_, '_> {
                 }
                 _ => 0,
             };
-            if u16::from(pool.mana[Color::Colorless as usize]) < needed + fee {
+            let pooled = u16::from(pool.mana[Color::Colorless as usize]);
+            if pooled < needed + fee {
+                // With stable rules each life buys one unrestricted {C}. Prove
+                // only this suffix, never spend life or synthesize a witness.
+                if self.mode == SearchMode::Feasibility
+                    && !funding
+                    && !life_mutates
+                    && !profile.reads().mana
+                    && self.payment.graveyard.is_none()
+                    && self.payment.tapped_return.is_none()
+                    && pool.classes.is_none()
+                    && model.life.can_pay(u32::from(needed - pooled))
+                    && matches!(obligations, [Obligation::Pay { cost, taps: Taps::None }]
+                        if !cost.has_phyrexian() && colorless.can_pay(cost))
+                {
+                    debug_assert!(self
+                        .after(
+                            fork_for_payment(&game),
+                            obligations,
+                            PaymentCandidate::PayLifeToAddMana,
+                        )
+                        .is_some());
+                    return Some(Vec::new());
+                }
                 if let Some(path) = self.after(
                     fork_for_payment(&game),
                     obligations,
