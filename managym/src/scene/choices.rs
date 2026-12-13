@@ -1925,49 +1925,47 @@ impl<'game> Projection<'game> {
                 _,
             ) => {
                 self.announce(*object)?;
-                game.describe_cast_cost(*object, cast, *step, |prompt| {
-                    let prompt = prompt
-                        .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
-                    self.ask_term = Some(match prompt {
-                        CastCostPrompt::Alternative(_) => AskTerm::AlternativeCosts,
-                        CastCostPrompt::Additional(_)
-                        | CastCostPrompt::Casualty(_)
-                        | CastCostPrompt::Conspire(_) => AskTerm::AdditionalCosts,
-                    });
-                    self.ask_text = match prompt {
-                        CastCostPrompt::Alternative(cost) => program(&[cost])?,
-                        CastCostPrompt::Additional(cost) => program(&[cost])?,
-                        CastCostPrompt::Casualty(instance) => {
-                            let card = self.card(instance.grant.source)?;
-                            self.context.push((answer(AnswerLabel::From), card));
-                            program(&[crate::state::ability::PaymentCost::Sacrifice(
-                                instance.cost(),
-                            )])?
-                        }
-                        CastCostPrompt::Conspire(source) => {
-                            let card = self.card(source)?;
-                            self.context.push((answer(AnswerLabel::From), card));
-                            program(&Toward::Conspire)?
-                        }
+                let prompt = game
+                    .cast_cost_prompt(*player, *object, cast, *step)
+                    .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
+                self.ask_term = Some(match prompt {
+                    CastCostPrompt::Alternative(_, _) => AskTerm::AlternativeCosts,
+                    CastCostPrompt::Additional(_, _, _)
+                    | CastCostPrompt::Casualty(_, _)
+                    | CastCostPrompt::Conspire(_, _) => AskTerm::AdditionalCosts,
+                });
+                self.ask_text = match &prompt {
+                    CastCostPrompt::Alternative(_, cost) => program(&[cost])?,
+                    CastCostPrompt::Additional(_, _, cost) => program(&[cost])?,
+                    CastCostPrompt::Casualty(_, instance) => {
+                        let card = self.card(instance.grant.source)?;
+                        self.context.push((answer(AnswerLabel::From), card));
+                        program(&[crate::state::ability::PaymentCost::Sacrifice(
+                            instance.cost(),
+                        )])?
+                    }
+                    CastCostPrompt::Conspire(_, grant) => {
+                        let card = self.card(grant.source)?;
+                        self.context.push((answer(AnswerLabel::From), card));
+                        program(&Toward::Conspire)?
+                    }
+                };
+                self.offers(actions, |_, action| {
+                    let pay = match action {
+                        Action::PayCost { .. } => true,
+                        Action::Decline { .. } => false,
+                        _ => return Err(unsupported(action)),
                     };
-                    self.offers(actions, |_, action| {
-                        let pay = match action {
-                            Action::PayCost { .. } => true,
-                            Action::Decline { .. } => false,
-                            _ => return Err(unsupported(action)),
-                        };
-                        let role = Some(if pay {
-                            TextTerm::PayCost.word()
-                        } else {
-                            TextTerm::Decline.word()
-                        });
-                        let (choice, next) = game
-                            .answer_cast_cost_choice(*player, *object, cast, *step, pay)
-                            .map_err(|_| unsupported(action))?;
-                        let cost = game.cast_price_after_choices(*player, *object, choice, next);
-                        let mana = cost.as_ref().map(pips).transpose()?.unwrap_or_default();
-                        Ok((literal(role, mana), None))
-                    })
+                    let role = Some(if pay {
+                        TextTerm::PayCost.word()
+                    } else {
+                        TextTerm::Decline.word()
+                    });
+                    let (choice, next) =
+                        prompt.answer(cast, pay).map_err(|_| unsupported(action))?;
+                    let cost = game.cast_price_after_choices(*player, *object, choice, next);
+                    let mana = cost.as_ref().map(pips).transpose()?.unwrap_or_default();
+                    Ok((literal(role, mana), None))
                 })
             }
             (Some(PendingChoice::HarmonizeTap { object, .. }), _) => {

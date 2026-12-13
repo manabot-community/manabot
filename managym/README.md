@@ -1336,35 +1336,18 @@ that have one (CR 118.9a). `CastChoices` enforces that exclusivity with one
 `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
-announcement order, deduplicated by value (CR 118.9a, 601.2b). Both casting
-flow (`flow/play.rs`) and Scene offer pricing (`scene/choices.rs`) advance
-`PendingChoice::CastCostChoice` through one pure transition,
-`Game::answer_cast_cost_choice`, across four indexed stages:
-`Alternative(usize)`, `Additional(usize)`, `Casualty(usize)`, and
-`Conspire(usize)`. Accepting any alternative skips all remaining alternatives
-and moves straight to `CastChoiceStep::Additional(0)`, while declining moves to
-the next alternative and then to additional costs over the base mana cost;
-choice-eligible printed additional costs settle in deterministic
-`(tail_choice_rank, slot)` order so multi-additional-cost spells (such as
-`FlashSurcharge` + `Kicker` or `Bargain` + `Gift`) resolve each open payable
-choice independently.
+announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
+alternative skips the rest. Printed choices follow in `(tail_choice_rank, slot)`
+order, then Casualty and Conspire. `Game::cast_cost_prompt` resolves the current
+index once. Both Scene and casting use `CastCostPrompt::answer` to get the
+updated choices and next step.
 
-`AnnouncedCosts` separates **announced cast-cost occurrences** from actual
-expenditure (`PaymentReceipt`): it stores a compact copy-on-write list of typed
-entries — `AnnouncedCost::Printed { slot, kind, count }` (`Kicker`, `Optional`,
-`Bargain`, `Gift(GiftKind)`, `FlashSurcharge`, `Replicate`, with zero-count
-entries omitted) plus `AnnouncedCost::Casualty(CostGrant)` and
-`AnnouncedCost::Conspire(CostGrant)` — allocating nothing when empty.
-Zero-priced options, Gift promises (CR 702.174b), and spell copies carry
-announced occurrences without fabricating expenditure in `PaymentReceipt`. Live
-`CastChoices` and `SpellOnStack` retain `CostGrant { source, key }` provenance
-for `SpellCast` triggers (unbounded for both Casualty and Conspire, verifying
-exact surviving grant + `matches_spell`), forfeiture warnings, and Scene `From`
-edges; post-cast and copiable boundaries (`prepare_copy`,
-`retain_departed_spell`, `start_paradigm`, `SpellLki`, `SpellEntry`,
-`EffectFrame`, `PendingTrigger`, and `TriggeredAbilityOnStack`) strip
-cast-trigger grants via `AnnouncedCosts::without_grants()` alongside
-`PaymentReceipt::without_mana()`.
+`AnnouncedCosts` records printed slots, kinds and counts separately from
+`PaymentReceipt`. A Gift promise costs nothing. The empty list allocates
+nothing. During casting, Casualty and Conspire also record the granting
+object and static ability so the engine can verify each grant at `SpellCast`.
+Copies, last known information and permanent entry keep the printed choices
+via `without_grants()`.
 
 `AlternativeCost` answers `mana()`, `nonmana()`, `condition()`, and
 `keyword()` (matching `PlayCost::nonmana()` for permission-granted alternatives
@@ -1376,15 +1359,9 @@ chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
 `AnnouncedCosts::printed()`, and matched `CostGrant` entries for casualty and
 conspire — through `CostComponent::resolving_toward`, keeping a single branch
 when no `AnyOf` component is present and avoiding allocations on plain spells.
-Engine rules read exact typed predicates on `AnnouncedCosts` (`was_kicked`,
-`was_optional_paid`, `was_bargained`, `gift_promised`, `has_flash_surcharge`,
-`replicate_count`, `casualty_grants`, `conspire_grants`), while card JSON
-`Condition::Kicked` and wire/observation `kicked` fields read
-`AnnouncedCosts::has_optional_additional_cost()` (true only for `Kicker`,
-`Optional`, `Bargain`, or `Gift` — never `FlashSurcharge`, `Replicate`,
-`Casualty`, `Conspire`, or any alternative cost). Replicate tracks its
-replication count in `AnnouncedCosts` separately from announced `{X}`
-(CR 702.56a). Keyword alternatives record their `PlayKeyword` on the payment
+Card JSON `Condition::Kicked` and observation `kicked` fields use
+`AnnouncedCosts::has_optional_additional_cost()` for Kicker, Optional, Bargain
+and Gift. Keyword alternatives record their `PlayKeyword` on the payment
 receipt's `cast_with` (propagating through stack copies and
 `SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and project
 `cast_with` across Scene, `Experience`, and `text_observation` without setting

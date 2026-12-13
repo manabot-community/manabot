@@ -109,13 +109,48 @@ impl CasualtyInstance {
 }
 
 /// The cost a pending cast cost choice asks about.
-#[derive(Clone, Copy)]
 pub(crate) enum CastCostPrompt<'a> {
-    Alternative(&'a AlternativeCost),
-    Additional(&'a AdditionalCost),
-    Casualty(CasualtyInstance),
-    /// One more instance of conspire (CR 702.78a).
-    Conspire(ObjectId),
+    Alternative(usize, AlternativeCost),
+    Additional(usize, usize, &'a AdditionalCost),
+    Casualty(usize, CasualtyInstance),
+    Conspire(usize, CostGrant),
+}
+
+impl CastCostPrompt<'_> {
+    pub(crate) fn answer(
+        &self,
+        cast: &CastChoices,
+        pay: bool,
+    ) -> Result<(CastChoices, CastChoiceStep), AgentError> {
+        let (answered, next) = match *self {
+            Self::Alternative(index, _) => return cast.clone().answer_alternative(index, pay),
+            Self::Additional(index, slot, cost) => (
+                if pay {
+                    cast.with_additional((slot, cost))
+                } else {
+                    cast.clone()
+                },
+                CastChoiceStep::Additional(index + 1),
+            ),
+            Self::Casualty(index, instance) => (
+                if pay {
+                    cast.with_grant(AnnouncedCost::Casualty(instance.grant))
+                } else {
+                    cast.clone()
+                },
+                CastChoiceStep::Casualty(index + 1),
+            ),
+            Self::Conspire(index, grant) => (
+                if pay {
+                    cast.with_grant(AnnouncedCost::Conspire(grant))
+                } else {
+                    cast.clone()
+                },
+                CastChoiceStep::Conspire(index + 1),
+            ),
+        };
+        Ok((answered, next))
+    }
 }
 
 /// The parts of one offered cast that an unlimited permission can change.
@@ -245,7 +280,7 @@ impl CastChoices {
     /// Apply the answer to the alternative cost at `index`. Taking it
     /// settles alternatives (CR 118.9a); declining offers the next one
     /// (CR 601.2b). A second alternative is an error, never a silent no-op.
-    pub(crate) fn answer_alternative(
+    fn answer_alternative(
         self,
         index: usize,
         pay: bool,
@@ -270,12 +305,10 @@ impl CastChoices {
             && !(self.resolving && matches!(cost, AdditionalCost::FlashSurcharge(_)))
     }
 
-    /// Apply the answer to an optional additional cost (CR 118.8).
-    fn answer_additional(mut self, (slot, cost): (usize, &AdditionalCost), pay: bool) -> Self {
-        if pay {
-            self.announced_costs.record_additional(slot, cost, 1);
-        }
-        self
+    fn with_additional(&self, (slot, cost): (usize, &AdditionalCost)) -> Self {
+        let mut answered = self.clone();
+        answered.announced_costs.record_additional(slot, cost, 1);
+        answered
     }
 
     fn printed_payments<'a>(
@@ -2398,7 +2431,7 @@ impl Game {
             if !cast.additional_open(option) {
                 continue;
             }
-            let paid = cast.clone().answer_additional(option, true);
+            let paid = cast.with_additional(option);
             if self
                 .cast_tail_cost_from(player, object, &paid, index + 1)
                 .is_none()
@@ -2554,7 +2587,7 @@ impl Game {
                     if !cast.additional_open(option) {
                         return None;
                     }
-                    let paid = cast.clone().answer_additional(option, true);
+                    let paid = cast.with_additional(option);
                     self.cast_tail_cost_from(player, object, &paid, index + 1)
                 })
         })
@@ -2574,18 +2607,6 @@ impl Game {
             .collect();
         choices.sort_unstable_by_key(|(slot, cost)| (cost.tail_choice_rank(), *slot));
         choices
-    }
-
-    fn additional_at(
-        &self,
-        object: ObjectId,
-        cast: &CastChoices,
-        index: usize,
-    ) -> Option<(usize, &AdditionalCost)> {
-        self.choice_additional_costs(object, cast)
-            .get(index)
-            .copied()
-            .filter(|&option| cast.additional_open(option))
     }
 
     /// Whether the alternative `cost` may be offered now (CR 118.9a): none
@@ -2626,34 +2647,37 @@ impl Game {
     }
 
     /// The cost the pending cost choice asks about at `step`.
-    pub(crate) fn describe_cast_cost<T>(
+    pub(crate) fn cast_cost_prompt(
         &self,
+        player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
         step: CastChoiceStep,
-        describe: impl FnOnce(Option<CastCostPrompt<'_>>) -> T,
-    ) -> T {
-        match step {
+    ) -> Option<CastCostPrompt<'_>> {
+        Some(match step {
             CastChoiceStep::Alternative(index) => {
-                let alternative = self.alternative_costs(object, cast).into_iter().nth(index);
-                describe(alternative.as_ref().map(CastCostPrompt::Alternative))
+                let cost = self
+                    .alternative_costs(object, cast)
+                    .into_iter()
+                    .nth(index)?;
+                CastCostPrompt::Alternative(index, cost)
             }
-            CastChoiceStep::Additional(index) => describe(
-                self.additional_at(object, cast, index)
-                    .map(|(_, cost)| CastCostPrompt::Additional(cost)),
-            ),
-            CastChoiceStep::Casualty(index) => describe(
-                self.casualty_instances(self.caster_of(object, cast), object, cast)
+            CastChoiceStep::Additional(index) => {
+                let &(slot, cost) = self
+                    .choice_additional_costs(object, cast)
                     .get(index)
-                    .copied()
-                    .map(CastCostPrompt::Casualty),
-            ),
-            CastChoiceStep::Conspire(index) => describe(
-                self.conspire_grants(self.caster_of(object, cast), object, cast)
-                    .get(index)
-                    .map(|grant| CastCostPrompt::Conspire(grant.source)),
-            ),
-        }
+                    .filter(|&&option| cast.additional_open(option))?;
+                CastCostPrompt::Additional(index, slot, cost)
+            }
+            CastChoiceStep::Casualty(index) => {
+                let instance = *self.casualty_instances(player, object, cast).get(index)?;
+                CastCostPrompt::Casualty(index, instance)
+            }
+            CastChoiceStep::Conspire(index) => {
+                let grant = *self.conspire_grants(player, object, cast).get(index)?;
+                CastCostPrompt::Conspire(index, grant)
+            }
+        })
     }
 
     /// The free-cast grants on `player` that cover this spell.
@@ -2925,54 +2949,6 @@ impl Game {
             .is_some()
     }
 
-    pub(crate) fn answer_cast_cost_choice(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: &CastChoices,
-        step: CastChoiceStep,
-        pay: bool,
-    ) -> Result<(CastChoices, CastChoiceStep), AgentError> {
-        let mut answered = cast.clone();
-        let next = match step {
-            CastChoiceStep::Alternative(index) => return answered.answer_alternative(index, pay),
-            CastChoiceStep::Additional(index) => {
-                let cost = self
-                    .additional_at(object, cast, index)
-                    .ok_or_else(|| AgentError("no optional cost to choose".into()))?;
-                answered = answered.answer_additional(cost, pay);
-                CastChoiceStep::Additional(index + 1)
-            }
-            CastChoiceStep::Casualty(index) => {
-                let instance = self
-                    .casualty_instances(player, object, cast)
-                    .get(index)
-                    .copied()
-                    .ok_or_else(|| AgentError("missing casualty grant".into()))?;
-                if pay {
-                    answered
-                        .announced_costs
-                        .record(AnnouncedCost::Casualty(instance.grant));
-                }
-                CastChoiceStep::Casualty(index + 1)
-            }
-            CastChoiceStep::Conspire(index) => {
-                let grant = self
-                    .conspire_grants(player, object, cast)
-                    .get(index)
-                    .copied()
-                    .ok_or_else(|| AgentError("missing conspire grant".into()))?;
-                if pay {
-                    answered
-                        .announced_costs
-                        .record(AnnouncedCost::Conspire(grant));
-                }
-                CastChoiceStep::Conspire(index + 1)
-            }
-        };
-        Ok((answered, next))
-    }
-
     pub(crate) fn cast_cost_choice_action(
         &mut self,
         player: PlayerId,
@@ -2991,7 +2967,10 @@ impl Game {
             return Err(AgentError("wrong player for cast cost choice".into()));
         }
         let object = *object;
-        let (answered, next) = self.answer_cast_cost_choice(player, object, cast, *step, pay)?;
+        let (answered, next) = self
+            .cast_cost_prompt(player, object, cast, *step)
+            .ok_or_else(|| AgentError("missing cast cost".into()))?
+            .answer(cast, pay)?;
         self.pending_choice = None;
         self.begin_cast_cost_choice(player, object, answered, next)
     }
@@ -5020,7 +4999,7 @@ mod alternative_cost_tests {
     #[test]
     fn a_cost_marks_kicked_exactly_when_answering_yes_marks_the_cast() {
         for cost in each_additional_cost() {
-            let cast = CastChoices::default().answer_additional((0, &cost), true);
+            let cast = CastChoices::default().with_additional((0, &cost));
             assert_eq!(
                 cost.marks_kicked(),
                 cast.announced_costs.has_optional_additional_cost(),

@@ -432,9 +432,9 @@ impl Game {
                     Some("Cast without paying its mana cost".into())
                 }
                 Some(PendingChoice::CastCostChoice {
-                    object, cast, step, ..
-                }) => self.describe_cast_cost(*object, cast, *step, |prompt| match prompt? {
-                    CastCostPrompt::Alternative(cost) => Some(match cost {
+                    player, object, cast, step
+                }) => match self.cast_cost_prompt(*player, *object, cast, *step).as_ref()? {
+                    CastCostPrompt::Alternative(_, cost) => Some(match cost {
                         cost @ AlternativeCost::Pay { .. } if cost.exile_from_hand().is_some() => {
                             match cost.life() {
                                 0 => "Exile a card from your hand instead of paying the mana cost".into(),
@@ -461,14 +461,14 @@ impl Game {
                         ),
                         AlternativeCost::Cleave(_) | AlternativeCost::Overload(_) => return None,
                     }),
-                    CastCostPrompt::Casualty(instance) => Some(format!(
+                    CastCostPrompt::Casualty(_, instance) => Some(format!(
                         "Casualty {}: sacrifice a creature with power {} or greater (from {} #{})",
                         instance.power, instance.power, self.observed_object_name(instance.grant.source), self.observed_object_id(instance.grant.source).0
                     )),
-                    CastCostPrompt::Conspire(source) => Some(format!(
-                        "Conspire with {} #{}", self.observed_object_name(source), self.observed_object_id(source).0
+                    CastCostPrompt::Conspire(_, grant) => Some(format!(
+                        "Conspire with {} #{}", self.observed_object_name(grant.source), self.observed_object_id(grant.source).0
                     )),
-                    CastCostPrompt::Additional(cost) => match cost {
+                    CastCostPrompt::Additional(_, _, cost) => match cost {
                         AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }
@@ -495,7 +495,7 @@ impl Game {
                         | AdditionalCost::Pay(_)
                         | AdditionalCost::Replicate(_) => None,
                     },
-                }),
+                },
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                     CostComponent::TapPower { toward, .. } => Some(
                         match toward {
@@ -742,11 +742,9 @@ impl Game {
             Action::Decline { .. }
                 if matches!(
                     &self.pending_choice,
-                    Some(PendingChoice::CastCostChoice { object, cast, step, .. })
-                        if self.describe_cast_cost(*object, cast, *step, |prompt| {
-                            matches!(prompt, Some(CastCostPrompt::Alternative(cost))
-                                if cost.exile_from_hand().is_some())
-                        })
+                    Some(PendingChoice::CastCostChoice { player, object, cast, step })
+                        if matches!(self.cast_cost_prompt(*player, *object, cast, *step),
+                            Some(CastCostPrompt::Alternative(_, cost)) if cost.exile_from_hand().is_some())
                 ) =>
             {
                 Some("Pay the mana cost".into())
