@@ -4136,8 +4136,7 @@ pub enum AdditionalCost {
     #[serde(serialize_with = "serialize_mana_bare")]
     FlashSurcharge(PaymentCost),
     /// Replicate (CR 702.56): an optional cost paid any number of times,
-    /// announced like X (stored on `CastChoices.replicate` / `SpellOnStack.replicate`,
-    /// independent of announced X). When the
+    /// announced independently of X in AnnouncedCosts. When the
     /// spell is cast, a trigger copies it once per payment; each copy may
     /// take new targets. Payments add to the total cost, not the mana value.
     Replicate(ManaCost),
@@ -4973,8 +4972,7 @@ impl GiftKind {
 
 impl AdditionalCost {
     /// Precedence among the yes-or-no additional costs one spell may offer
-    /// (CR 601.2b): lower asks first. An answer sets
-    /// `CastChoices.kicked`, except the flash surcharge. `None` for costs
+    /// (CR 601.2b): lower asks first. `None` for costs
     /// that are not a choice.
     pub fn tail_choice_rank(&self) -> Option<u8> {
         match self {
@@ -5111,15 +5109,6 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The optional additional cost a kicked cast pays: kicker (mana or
-    /// otherwise), "you may blight 1", an optional waterbend, or teamwork.
-    pub fn optional_payment(&self) -> Option<&PaymentCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(cost) | AdditionalCost::Optional(cost) => Some(cost),
-            _ => None,
-        })
-    }
-
     /// Whether the spell offers any yes-or-no cost choice.
     pub fn has_cast_choice(&self) -> bool {
         self.additional_costs
@@ -5130,10 +5119,15 @@ impl PrintedCharacteristics {
     /// The cost a catalog reader names when it sees `kicked`: the first
     /// cost that sets the bit, by [`AdditionalCost::tail_choice_rank`].
     pub fn kicked_cost(&self) -> Option<&AdditionalCost> {
+        self.kicked_cost_slot().map(|(_, cost)| cost)
+    }
+
+    pub fn kicked_cost_slot(&self) -> Option<(usize, &AdditionalCost)> {
         self.additional_costs
             .iter()
-            .filter(|cost| cost.marks_kicked())
-            .min_by_key(|cost| cost.tail_choice_rank())
+            .enumerate()
+            .filter(|(_, cost)| cost.marks_kicked())
+            .min_by_key(|(_, cost)| cost.tail_choice_rank())
     }
 
     pub fn flash_surcharge(&self) -> Option<&PaymentCost> {
@@ -5149,11 +5143,6 @@ impl PrintedCharacteristics {
             AdditionalCost::Gift(gift) => Some(*gift),
             _ => None,
         })
-    }
-
-    /// Whether the spell has bargain.
-    pub fn bargain(&self) -> bool {
-        self.additional_costs.contains(&AdditionalCost::Bargain)
     }
 
     /// The sneak cost (CR 702.190a), paid rather than the mana cost.

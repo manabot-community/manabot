@@ -375,8 +375,11 @@ pub struct EffectFrame {
     /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub triggering_modes: u8,
-    /// Kicker choice of the resolving spell or the spell that became the trigger source.
-    pub kicked: bool,
+    #[serde(
+        flatten,
+        serialize_with = "crate::state::stack_object::AnnouncedCosts::serialize_choices"
+    )]
+    pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
     /// What was paid to cast the resolving spell, to cast the permanent whose
@@ -629,7 +632,7 @@ impl EffectFrame {
             resolutions_this_turn: 0,
             triggering_amount: 0,
             triggering_modes: 0,
-            kicked: false,
+            announced_costs: Default::default(),
             x: 0,
             spent: Default::default(),
             excess_damage: 0,
@@ -697,7 +700,7 @@ impl EffectFrame {
             resolutions_this_turn: self.resolutions_this_turn,
             triggering_amount: self.triggering_amount,
             triggering_modes: self.triggering_modes,
-            kicked: self.kicked,
+            announced_costs: self.announced_costs.clone(),
             x: self.x,
             spent: self.spent.clone(),
             targets: self.targets.clone(),
@@ -1813,7 +1816,7 @@ impl Decision {
 }
 
 /// Front-face resolution casts use the published card-selection action.
-fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: CastChoices) -> Action {
+fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: &CastChoices) -> Action {
     if cast.profile.is_front() {
         Action::SelectCard { player, object }
     } else {
@@ -2676,7 +2679,7 @@ impl Game {
                             };
                             let (to, entry) = if self.state[object].types.is_permanent() {
                                 let spell = SpellEntry {
-                                    kicked: frame.kicked,
+                                    announced_costs: frame.announced_costs.clone(),
                                     x: frame.x.try_into().expect("spell X fits in cast units"),
                                     payment: self.state[object]
                                         .is_card()
@@ -3544,7 +3547,7 @@ impl Game {
                     .collect();
                 let actions = candidates
                     .into_iter()
-                    .map(|(object, cast)| resolution_cast_action(*player, object, cast))
+                    .map(|(object, cast)| resolution_cast_action(*player, object, &cast))
                     .chain(lands.into_iter().map(|(object, profile)| Action::PlayLand {
                         player: *player,
                         object,
@@ -5116,7 +5119,7 @@ impl Game {
                 let Some((object_id, cast)) = self
                     .resolution_cast_candidates(player, offer)
                     .into_iter()
-                    .find(|&(object, cast)| {
+                    .find(|&(object, ref cast)| {
                         resolution_cast_action(player, object, cast) == *action
                     })
                 else {
@@ -5778,7 +5781,7 @@ impl Game {
                     && cast.matches_spell(self, object, &offer.predicate, Asker::SourceNotKept);
                 if eligible
                     && self
-                        .castable_mana_value(player, object, cast, prohibitions)
+                        .castable_mana_value(player, object, &cast, prohibitions)
                         .is_some()
                 {
                     candidates.push((object, cast));

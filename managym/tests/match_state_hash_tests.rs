@@ -378,12 +378,9 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         controller: PlayerId(0),
         source_definition_id: CardDefId(7),
         answers: Default::default(),
-        kicked: false,
         x: 0,
-        replicate: 0,
         storm: 0,
-        casualty: Vec::new(),
-        conspire: Vec::new(),
+        announced_costs: Default::default(),
         spent: Default::default(),
         extra_entry_counters: None,
         chosen_modes: Vec::new(),
@@ -397,6 +394,17 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
     assert_eq!(stack_object.source_card_registry_key(), Some(PublicId(7)));
 
     let serialized = serde_json::to_value(&spell).expect("stack spell serializes");
+    assert_eq!(serialized["kicked"], false);
+    assert!(serialized.get("announced_costs").is_none());
+    spell
+        .announced_costs
+        .record_additional(2, &managym::state::card::AdditionalCost::Bargain, 1);
+    let bargained = serde_json::to_value(&spell).unwrap();
+    assert!(bargained.get("kicked").is_none());
+    assert_eq!(
+        bargained["announced_costs"],
+        serde_json::json!([{"Printed":{"slot":2,"kind":"Bargain"}}])
+    );
     assert_eq!(serialized.get("mode"), Some(&serde_json::Value::Null));
     spell.chosen_modes.push(2);
     assert_eq!(serde_json::to_value(&spell).unwrap()["mode"], 2);
@@ -602,7 +610,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         context: None,
         departed: None,
         player: None,
-        kicked: false,
+        announced_costs: Default::default(),
         x: 0,
         spent: Default::default(),
         chosen_modes: Vec::new(),

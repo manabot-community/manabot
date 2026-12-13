@@ -996,7 +996,7 @@ fn twin_token_runs_entry_instead_of_copying_old_choices() {
     let colony = cast(&mut s, "Gnarlid Colony");
     choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
     spend_colorless(&mut s);
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     settle(&mut s);
     let colony = permanent_of(&s, colony).unwrap();
     assert_eq!(counters_of(&s, colony, CounterKind::PlusOnePlusOne), 2);
@@ -1383,7 +1383,7 @@ fn training_grounds_reduces_waterbend_activations_but_not_spell_kicker() {
     cast_card(&mut s, revival);
     spend_colorless(&mut s);
     assert!(
-        !top_spell(&s).kicked,
+        !top_spell(&s).announced_costs.has_optional_additional_cost(),
         "four generic mana and a Koi cannot pay an unreduced {{1}}+{{6}}"
     );
 }

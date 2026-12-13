@@ -1227,7 +1227,7 @@ impl Game {
         appearance: LatestAppearance,
         controller: PlayerId,
         answers: TargetAnswers,
-        cast: CastChoices,
+        cast: &CastChoices,
     ) -> Option<LatestAppearance> {
         let prior = appearance.id();
         let cast_from = self.cast_origin_zone(prior, cast);
@@ -1263,12 +1263,9 @@ impl Game {
             leave_stack: cast.leave_stack,
             source_definition_id,
             answers,
-            kicked: cast.kicked,
             x: cast.x,
-            replicate: cast.replicate,
             storm: 0,
-            casualty: Vec::new(),
-            conspire: Vec::new(),
+            announced_costs: cast.announced_costs.clone(),
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,
@@ -1730,7 +1727,7 @@ impl Game {
                 let lki = self.snapshot_spell_lki(&spell);
                 let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
-                    kicked: spell.kicked,
+                    announced_costs: spell.announced_costs.without_grants(),
                     payment: self.state[spell.object]
                         .is_card()
                         .then(|| lki.spent.clone()),
@@ -2365,6 +2362,7 @@ impl Game {
             Departed::Spell(CopiableSpell {
                 values: game.copiable_values(object),
                 spell: SpellOnStack {
+                    announced_costs: spell.announced_costs.without_grants(),
                     spent: spell.spent.without_mana(),
                     extra_entry_counters: None,
                     ..spell
@@ -2406,6 +2404,7 @@ impl Game {
     pub(super) fn snapshot_spell_lki(&self, spell: &SpellOnStack) -> SpellLki {
         let object = &self.state[spell.object];
         SpellLki {
+            announced_costs: spell.announced_costs.without_grants(),
             object: spell.object,
             definition_id: object.definition_id,
             controller: spell.controller,

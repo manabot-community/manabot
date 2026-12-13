@@ -722,13 +722,9 @@ impl<'a> ReferenceCensus<'a> {
             route,
             limited_route: _,
             from_prepared: _,
-            flash_surcharge: _,
-            kicked: _,
             alternative: _,
             x: _,
-            replicate: _,
-            casualty: _,
-            conspire: _,
+            announced_costs,
             harmonize,
             additional_cost: _,
             priced_modes: _,
@@ -740,6 +736,9 @@ impl<'a> ReferenceCensus<'a> {
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);
+        }
+        for grant in announced_costs.grants() {
+            self.mark_object(grant.source);
         }
         self.mark_opt_object(harmonize.creature());
     }
@@ -807,12 +806,9 @@ impl<'a> ReferenceCensus<'a> {
             controller: _,
             source_definition_id: _,
             answers,
-            kicked: _,
             x: _,
-            replicate: _,
             storm: _,
-            casualty,
-            conspire,
+            announced_costs,
             chosen_modes: _,
             spent,
             extra_entry_counters: _,
@@ -826,11 +822,8 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
-        for grant in conspire {
+        for grant in announced_costs.grants() {
             self.mark_object(grant.source);
-        }
-        for &grantor in casualty {
-            self.mark_object(grantor);
         }
     }
 
@@ -884,7 +877,7 @@ impl<'a> ReferenceCensus<'a> {
             context,
             departed,
             player: _,
-            kicked: _,
+            announced_costs: _,
             x: _,
             spent,
             chosen_modes: _,
@@ -966,7 +959,7 @@ impl<'a> ReferenceCensus<'a> {
             context,
             departed,
             player: _,
-            kicked: _,
+            announced_costs: _,
             x: _,
             spent,
             attacker,
@@ -1526,7 +1519,7 @@ impl<'a> ReferenceCensus<'a> {
             resolutions_this_turn: _,
             triggering_amount: _,
             triggering_modes: _,
-            kicked: _,
+            announced_costs: _,
             x: _,
             spent,
             excess_damage: _,
@@ -1853,7 +1846,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         if let Some(spell) = spell.as_deref() {
             let SpellEntry {
-                kicked: _,
+                announced_costs: _,
                 x: _,
                 payment,
                 cast_from: _,
@@ -2288,26 +2281,32 @@ impl<'a> ReferenceCensus<'a> {
     }
 }
 
-/// Settled permanent `spell_entry` summary: whether it was paid, whether it
-/// was kicked, its announced X, and the zone it was cast from.
+/// Settled permanent `spell_entry` summary: whether it was paid, its
+/// announced costs, its announced X, and the zone it was cast from.
 fn settled_spell_entry_key(
     entry: Option<&SpellEntry>,
 ) -> (
     bool,
-    bool,
+    &[crate::state::stack_object::AnnouncedCost],
     u8,
     Option<ZoneType>,
     Option<crate::state::permission::PlayKeyword>,
 ) {
     match entry {
-        None => (false, false, 0, None, None),
+        None => (false, &[], 0, None, None),
         Some(SpellEntry {
-            kicked,
+            announced_costs,
             x,
             payment,
             cast_from,
             cast_keyword,
-        }) => (payment.is_some(), *kicked, *x, *cast_from, *cast_keyword),
+        }) => (
+            payment.is_some(),
+            announced_costs.entries(),
+            *x,
+            *cast_from,
+            *cast_keyword,
+        ),
     }
 }
 
@@ -3457,7 +3456,7 @@ impl Game {
             loyalty_activated_this_turn,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
-        let has_settled_entry = settled_entry != (false, false, 0, None, None);
+        let has_settled_entry = settled_entry != (false, &[], 0, None, None);
         let mut hasher = FnvHasher(FnvHasher::OFFSET);
         let flags = u64::from(*tapped)
             | u64::from(*attacking) << 1

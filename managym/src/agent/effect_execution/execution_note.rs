@@ -367,13 +367,9 @@ impl ExecutionNote for CastChoices {
             route,
             limited_route,
             from_prepared,
-            flash_surcharge,
-            kicked,
             alternative,
             x,
-            replicate,
-            casualty,
-            conspire,
+            announced_costs,
             harmonize,
             additional_cost,
             priced_modes,
@@ -397,8 +393,14 @@ impl ExecutionNote for CastChoices {
         for (set, words) in [
             (*limited_route, "uses a limited permission"),
             (*from_prepared, "a prepared copy"),
-            (*flash_surcharge, "paying extra for flash"),
-            (*kicked, "kicked"),
+            (
+                announced_costs.has_flash_surcharge(),
+                "paying extra for flash",
+            ),
+            (announced_costs.was_kicked(), "kicked"),
+            (announced_costs.was_bargained(), "bargained"),
+            (announced_costs.gift_promised().is_some(), "gift promised"),
+            (announced_costs.was_optional_paid(), "optional cost paid"),
             (*resolving, "cast during resolution"),
         ] {
             if set {
@@ -423,9 +425,9 @@ impl ExecutionNote for CastChoices {
         }
         for (count, name) in [
             (usize::from(*x), "X ="),
-            (usize::from(*replicate), "replicated"),
-            (casualty.count_ones() as usize, "casualty"),
-            (*conspire, "conspired"),
+            (usize::from(announced_costs.replicate_count()), "replicated"),
+            (announced_costs.casualty_grants().count(), "casualty"),
+            (announced_costs.conspire_grants().count(), "conspired"),
         ] {
             if count > 0 {
                 facts.push(format!("{name} {count}"));
