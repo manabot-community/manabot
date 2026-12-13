@@ -828,14 +828,12 @@ impl Game {
 
             let player = self.state.priority.holder;
             self.capture_priority_mana(player);
-            let space = self.priority_action_space(player);
-            if self.skip_trivial && space.actions.len() == 1 {
-                self.skipped_priority_passes += 1;
-                self.pass_priority(player);
-                continue;
+            let actions = self.priority_actions(player, self.skip_trivial);
+            if !actions.is_empty() {
+                return Some(ActionSpace::priority(player, actions));
             }
-
-            return Some(space);
+            self.skipped_priority_passes += 1;
+            self.pass_priority(player);
         }
     }
 
