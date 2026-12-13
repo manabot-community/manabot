@@ -33,10 +33,10 @@ LIMITED_SCOPES = {
     "bonus": "Limited (bonus sheet)",
 }
 # Sets whose Limited target is closed; collation and trophy-corpus checks fail on
-# these sets. In-progress sets (e.g. fin, msh) report that status as
+# these sets. In-progress sets report that status as
 # informational unless explicitly claimed with --close <set>.
 CLOSED_LIMITED_SETS = frozenset(
-    {"dft", "ecl", "eoe", "fdn", "fin", "fra", "hob", "msh", "sos", "tdm", "tla", "tmt", "vow"}
+    {"dft", "ecl", "eoe", "fdn", "fin", "fra", "hob", "msh", "sos", "spm", "tdm", "tla", "tmt", "vow"}
 )
 
 

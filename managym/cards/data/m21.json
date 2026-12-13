@@ -244,6 +244,50 @@
     "text_box": "{T}, Put a page counter on this artifact: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{2}, {T}, Put a page counter on this artifact: Draw a card.\nWhen there are four or more page counters on this artifact, exile it. If you do, you gain 4 life."
   },
   {
+    "key": "m21.nine_lives",
+    "scryfall_id": "e70b7a73-484e-48f1-944c-3d38866cdc20",
+    "name": "Nine Lives",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Enchantment"],
+    "keywords": ["hexproof"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "State": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "incarnation"}},
+              "op": "Ge",
+              "right": 9
+            }
+          },
+          "program": [{"effect": "Move", "what": "This", "to": "Exile"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": ["LoseGame"]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {}},
+        "recipient": {"Matching": {"players": "You"}},
+        "transform": {
+          "PreventAndAddCounters": {
+            "kind": "incarnation",
+            "recipient": "PreventionSource",
+            "amount": {"Fixed": 1}
+          }
+        }
+      }
+    ],
+    "text_box": "Hexproof\nIf a source would deal damage to you, prevent that damage and put an incarnation counter on this enchantment.\nWhen there are nine or more incarnation counters on this enchantment, exile it.\nWhen this enchantment leaves the battlefield, you lose the game."
+  },
+  {
     "key": "m21.primal_might",
     "scryfall_id": "1cd8cee8-7ea0-4037-8a3b-39334dc064fb",
     "name": "Primal Might",

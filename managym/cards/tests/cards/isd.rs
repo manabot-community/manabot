@@ -932,3 +932,90 @@ fn laboratory_maniac_neither_wins_nor_loses_when_the_opponent_cast_angels_grace(
     assert!(!s.game().is_game_over());
     assert_eq!(s.game().winner_index(), None);
 }
+
+#[test]
+fn parallel_lives_multiplies_only_its_controllers_tokens() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        play::{cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Parallel Lives", "Dragon Fodder"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Parallel Lives");
+    }
+    for (seat, expected) in [(0, 8), (1, 2)] {
+        s.set_player_mana_pool(seat, "1R");
+        let alarm = move_from_library(&mut s, seat, "Dragon Fodder", ZoneType::Hand);
+        cast_card(&mut s, alarm);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(seat, "Goblin Token").len(),
+            expected
+        );
+        if seat == 0 {
+            s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        }
+    }
+}
+
+#[test]
+fn parallel_lives_copies_tapped_and_attacking_entry_instructions() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::tapped,
+        play::{attack_with, pass_until, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = combat_priority_setup(&["Parallel Lives", "Dalkovan Packbeasts"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Parallel Lives");
+    }
+    let attacker = s.force_permanent_on_battlefield(0, "Dalkovan Packbeasts");
+    clear_summoning_sickness(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, attacker);
+    resolve_top(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Warrior Token");
+    assert_eq!(tokens.len(), 24);
+    for token in tokens {
+        assert!(tapped(&s, token));
+        assert!(s
+            .game()
+            .state
+            .combat
+            .as_ref()
+            .unwrap()
+            .defender(token)
+            .is_some());
+    }
+}
+
+#[test]
+fn parallel_lives_does_not_double_a_resolving_permanent_spell_copy() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::{attack_with, cast, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = combat_priority_setup(&[
+        "Parallel Lives",
+        "Fire Lord Azula",
+        "Invasion Reinforcements",
+    ]);
+    s.force_permanent_on_battlefield(0, "Parallel Lives");
+    let azula = s.force_permanent_on_battlefield(0, "Fire Lord Azula");
+    clear_summoning_sickness(&mut s, azula);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, azula);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Invasion Reinforcements");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Invasion Reinforcements")
+            .len(),
+        2
+    );
+}

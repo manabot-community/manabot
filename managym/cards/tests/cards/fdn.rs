@@ -3743,6 +3743,7 @@ fn conqueror_drain_loop(
             condition: TriggerCondition::GainsLife {
                 who: Actor::You,
                 nth: None,
+                player_condition: None,
             },
             program: [Effect::LoseLife {
                 player: PlayerSelector::EachOpponent,
@@ -4018,6 +4019,7 @@ fn conqueror_gain_chain(
             condition: TriggerCondition::GainsLife {
                 who: Actor::You,
                 nth: None,
+                player_condition: None,
             },
             program: effects.into(),
         },

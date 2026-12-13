@@ -142,6 +142,8 @@ pub enum CounterKind {
     /// No rules meaning of its own; Dauthi Voidwalker puts it on the cards it
     /// exiles and plays one that has it.
     Void,
+    /// CR 122.1: no rules meaning of its own; Nine Lives counts it.
+    Incarnation,
 }
 
 impl CounterKind {
@@ -208,6 +210,7 @@ impl CounterKind {
             CounterKind::Peace => "peace",
             CounterKind::Point => "point",
             CounterKind::Void => "void",
+            CounterKind::Incarnation => "incarnation",
         }
     }
 
@@ -246,7 +249,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 60] = [
+    pub const ALL: [CounterKind; 61] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -307,6 +310,7 @@ impl CounterKind {
         CounterKind::Peace,
         CounterKind::Point,
         CounterKind::Void,
+        CounterKind::Incarnation,
     ];
 }
 

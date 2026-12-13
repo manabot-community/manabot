@@ -351,3 +351,37 @@ fn hull_breach_combined_mode_destroys_both() {
         .battlefield_permanents_named(1, "Bastion of Remembrance")
         .is_empty());
 }
+
+#[test]
+fn terminate_ignores_skithiryx_regeneration_shield() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate_named, cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Skithiryx, the Blight Dragon", "Terminate"]);
+    let dragon = s.force_permanent_on_battlefield(0, "Skithiryx, the Blight Dragon");
+    s.set_player_mana_pool(0, "BBBR");
+    activate_named(&mut s, "Skithiryx, the Blight Dragon", 1);
+    settle(&mut s);
+    cast(&mut s, "Terminate");
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 2);
+}
+
+#[test]
+fn terminate_leaves_indestructible_creatures_on_the_battlefield() {
+    use crate::support::play::cast;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Darksteel Colossus", "Terminate"]);
+    let colossus = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+    s.set_player_mana_pool(0, "BR");
+    cast(&mut s, "Terminate");
+    assert!(s.choose_target(Target::Permanent(colossus)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Darksteel Colossus"),
+        [colossus]
+    );
+}

@@ -1071,6 +1071,38 @@ impl Restriction {
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
     Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum PreventionCounterRecipient {
+    DamagedPermanent,
+    PreventionSource,
+}
+
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum PreventionCounterAmount {
+    PreventedDamage,
+    Fixed(u32),
+}
+
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
     Debug,
     PartialEq,
     Eq,
@@ -1105,11 +1137,12 @@ pub enum DamageTransform {
     /// so it still applies when damage can't be prevented). Applies only to
     /// damage that is actually dealt (more than zero).
     HealPriorDamage,
-    /// "Prevent that damage and put that many `kind` counters on it"
-    /// (CR 615.1a): applicable to damage dealt to a permanent, and the
-    /// counters are put as the damage's simultaneous event commits.
+    /// Prevent damage and put counters on a permanent (CR 615.1a, 615.5).
+    /// A fixed amount still applies when damage can't be prevented (CR 615.12).
     PreventAndAddCounters {
         kind: CounterKind,
+        recipient: PreventionCounterRecipient,
+        amount: PreventionCounterAmount,
     },
     /// "If damage would be dealt to you, it's dealt to the creature this
     /// Aura enchants instead" (CR 614.9): a redirection that survives
@@ -1123,6 +1156,12 @@ pub enum DamageTransform {
     PreventNext {
         then: Vec<Effect>,
     },
+    /// "Prevent all damage that sources would deal to [recipient]. This deals
+    /// that much damage to the source, or to its controller if it isn't a
+    /// creature" (CR 615.1, 615.5): the damage is dealt inline with the
+    /// prevention, once per prevented event, by the replacement's source.
+    /// Nothing is dealt when the damage can't be prevented (CR 615.12).
+    PreventAndRetaliate,
 }
 
 impl DamageTransform {
@@ -1138,6 +1177,7 @@ impl DamageTransform {
             | Self::PreventAll
             | Self::PreventAndRemoveCounters { .. }
             | Self::PreventAndAddCounters { .. }
+            | Self::PreventAndRetaliate
             | Self::PreventNext { .. } => true,
             Self::Double
             | Self::Triple
@@ -1146,6 +1186,24 @@ impl DamageTransform {
             | Self::RedirectToAttached
             | Self::HealPriorDamage => false,
         }
+    }
+}
+
+impl DamageTransform {
+    /// A prevention whose non-prevention side effect still applies while
+    /// damage can't be prevented (CR 615.12): a shield counter comes off and
+    /// an incarnation counter goes on, though the damage is dealt anyway.
+    pub fn applies_when_unpreventable(&self) -> bool {
+        matches!(
+            self,
+            Self::PreventAndRemoveCounters {
+                kind: CounterKind::Shield,
+                ..
+            } | Self::PreventAndAddCounters {
+                amount: PreventionCounterAmount::Fixed(_),
+                ..
+            }
+        )
     }
 }
 
@@ -1193,20 +1251,6 @@ impl ReplacementEffect {
             Self::ModifyDamage { transform, .. } => transform.prevents(),
             _ => false,
         }
-    }
-
-    /// Whether this is a shield counter's damage prevention (CR 122.1c).
-    pub fn removes_shield_counter(&self) -> bool {
-        matches!(
-            self,
-            Self::ModifyDamage {
-                transform: DamageTransform::PreventAndRemoveCounters {
-                    kind: CounterKind::Shield,
-                    ..
-                },
-                ..
-            }
-        )
     }
 }
 
@@ -4127,6 +4171,11 @@ pub enum AdditionalCost {
     /// kickers serialize as the bare mana cost.
     #[serde(serialize_with = "serialize_mana_bare")]
     Kicker(PaymentCost),
+    /// Entwine (CR 702.42): an optional mana cost that chooses every mode of
+    /// a modal spell. Paying it marks the cast like any optional additional
+    /// cost.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Entwine(PaymentCost),
     /// "As an additional cost to cast this spell, you may [cost]" that is not
     /// kicker (e.g. "you may blight 1", "you may waterbend {4}", teamwork's
     /// `PaymentCost::teamwork`): chosen like kicker, which marks the spell
@@ -4985,7 +5034,7 @@ impl AdditionalCost {
             }) => Some(5),
             Self::Bargain => Some(6),
             Self::Gift(_) => Some(7),
-            Self::Kicker(_) | Self::Optional(_) => Some(8),
+            Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Pay(_) | Self::Replicate(_) => None,
         }
     }
@@ -5001,6 +5050,7 @@ impl AdditionalCost {
         match self {
             Self::Pay(cost)
             | Self::Kicker(cost)
+            | Self::Entwine(cost)
             | Self::Optional(cost)
             | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
@@ -5013,7 +5063,11 @@ impl AdditionalCost {
     /// never an alternative cost.
     pub fn marks_kicked(&self) -> bool {
         match self {
-            Self::Kicker(_) | Self::Optional(_) | Self::Bargain | Self::Gift(_) => true,
+            Self::Kicker(_)
+            | Self::Entwine(_)
+            | Self::Optional(_)
+            | Self::Bargain
+            | Self::Gift(_) => true,
             Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => false,
         }
     }
@@ -5024,6 +5078,7 @@ impl AdditionalCost {
     pub fn kicked_words(&self) -> Option<(&'static str, &'static str)> {
         Some(match self {
             Self::Kicker(_) => ("kicked", "kicker"),
+            Self::Entwine(_) => ("entwined", "entwine"),
             Self::Optional(PaymentCost::TapPower {
                 toward: Toward::Teamwork,
                 ..
@@ -5053,6 +5108,18 @@ impl PrintedCharacteristics {
     /// Modes are announced before targets (CR 601.2b-c).
     pub fn spell_modes(&self) -> Option<&Modes> {
         self.spell_effects.modes()
+    }
+
+    /// CR 702.42a: paying entwine selects all modes in printed order.
+    pub fn fixed_spell_modes(
+        &self,
+        costs: &crate::stack_object::AnnouncedCosts,
+    ) -> Option<Vec<usize>> {
+        let rule = self.spell_modes()?;
+        if costs.was_entwined() {
+            return Some((0..rule.modes.len()).collect());
+        }
+        rule.fixed_for(costs.has_optional_additional_cost())
     }
 
     pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
@@ -5095,7 +5162,8 @@ impl PrintedCharacteristics {
     /// a mana kicker, or the generic mana of an optional waterbend.
     pub fn optional_cost(&self) -> Option<Cow<'_, ManaCost>> {
         self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(PaymentCost::Mana(kicker)) => Some(Cow::Borrowed(kicker)),
+            AdditionalCost::Kicker(PaymentCost::Mana(kicker))
+            | AdditionalCost::Entwine(PaymentCost::Mana(kicker)) => Some(Cow::Borrowed(kicker)),
             AdditionalCost::Optional(PaymentCost::Waterbend { generic, x: 0 }) => {
                 Some(Cow::Owned(ManaCost::default().with_generic(*generic)))
             }

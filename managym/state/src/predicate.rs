@@ -298,6 +298,11 @@ pub struct CardPredicate {
     /// "attacking": all currently attacking permanents, including those put in attacking.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacking: bool,
+    /// "attacking you" (CR 506.3, 508.1b): attacking the asking source's
+    /// controller itself, not a planeswalker or battle they control.
+    /// Battlefield-only; needs a source with a controller.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attacking_you: bool,
     /// "tapped": only permanents are tapped.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tapped: bool,
@@ -482,6 +487,7 @@ impl CardPredicate {
                 token: false,
                 with_counter: None,
                 attacking: false,
+                attacking_you: false,
                 tapped: false,
                 entered_this_turn: false,
                 from_battlefield_this_turn: false,
@@ -708,6 +714,7 @@ impl CardPredicate {
         self.source_relation.is_some()
             || self.counter_put_by_you_this_turn.is_some()
             || self.crewed_source_this_turn
+            || self.attacking_you
             || self.any_child(Self::reads_source)
     }
 
@@ -893,6 +900,7 @@ impl CardPredicate {
             p.with_counter.is_none_or(&has_counter)
                 && p.counters != CounterPresence::Present
                 && !p.attacking
+                && !p.attacking_you
                 && !p.attacking_alone
                 && !p.blocking
                 && !p.blocked

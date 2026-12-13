@@ -651,7 +651,7 @@ fn scene_offers_warp_exile_recast_only_on_a_later_turn() {
         .find_map(|row| row.cast_permissions.first())
         .unwrap();
     assert_eq!(grant.after_turn, Some(first_turn));
-    let terms = program(&PlayGrantTerms::of(grant, obs.agent.id)).unwrap();
+    let terms = program(&PlayGrantTerms::of(grant, obs.agent.id, true)).unwrap();
     assert!(scene
         .nodes
         .iter()
@@ -4355,6 +4355,7 @@ fn scene_binds_each_graveyard_grant_to_its_own_program() {
             program(&PlayGrantTerms::of(
                 &data,
                 game.state.players[player.0].id.0 as i32,
+                true,
             ))
             .unwrap(),
         );

@@ -1,6 +1,7 @@
 // identity.rs
 // Exact rules-object identity plus player/game-over helpers.
 
+use super::statics::BoardFeature;
 #[cfg(any(test, feature = "python"))]
 use std::collections::BTreeMap;
 
@@ -10,9 +11,10 @@ use crate::agent::observation::visit_visible_cards;
 use crate::{
     agent::action::ActionSpace,
     cards::content_pack::default_content_pack,
-    flow::{event::ObjectEventRef, game::Game},
+    flow::{decision::Decision, event::ObjectEventRef, game::Game},
     state::{
         card::{CardDefId, ObjectDefinition, SpellProfile},
+        effect::Modification,
         game_object::{
             BattlefieldFacts, ObjectId, ObjectLookupError, PermanentId, PermanentLki, PlayerId,
             PublicId,
@@ -522,13 +524,42 @@ impl Game {
 
     /// Who chooses for `player`. Actions and costs still belong to `player`.
     pub fn decision_controller(&self, player: PlayerId) -> PlayerId {
-        self.state
-            .turn
-            .player_controls
-            .iter()
-            .rev()
-            .find(|control| control.player == player && control.active)
-            .map_or(player, |control| control.controller)
+        self.search_controller(player).unwrap_or_else(|| {
+            self.state
+                .turn
+                .player_controls
+                .iter()
+                .rev()
+                .find(|control| control.player == player && control.active)
+                .map_or(player, |control| control.controller)
+        })
+    }
+
+    /// The opponent entitled to control an own-library search (CR 724).
+    pub(super) fn library_search_controller(&self, player: PlayerId) -> Option<PlayerId> {
+        (self.may_have_board_feature(BoardFeature::SearchControl)
+            && self.player_has(player, &Modification::ControlledWhileSearchingLibrary))
+        .then(|| self.next_player(player))
+    }
+
+    fn search_controller(&self, player: PlayerId) -> Option<PlayerId> {
+        let suspended = self.state.suspended_decision.as_ref()?;
+        let controller = self.library_search_controller(player)?;
+        suspended
+            .decisions()
+            .any(|decision| decision.own_library_searcher() == Some(player))
+            .then_some(controller)
+    }
+
+    /// Controlling a search grants the controller its private inspection.
+    pub(crate) fn can_inspect_selection(&self, viewer: PlayerId, decision: &Decision) -> bool {
+        match decision
+            .own_library_searcher()
+            .and_then(|searcher| self.library_search_controller(searcher))
+        {
+            Some(controller) => viewer == controller,
+            None => self.shares_information(viewer, decision.player()),
+        }
     }
 
     pub(crate) fn action_space_chooser(&self, space: &ActionSpace) -> Option<PlayerId> {
@@ -586,6 +617,16 @@ mod tests {
         let players =
             ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 20)].into()));
         Game::new(Vec::from(players), 400_007, false)
+    }
+
+    #[test]
+    fn deciding_outside_resolution_leaves_board_features_cold() {
+        let mut game = game();
+        game.state.invalidate_all();
+        for player in [PlayerId(0), PlayerId(1)] {
+            assert_eq!(game.decision_controller(player), player);
+        }
+        assert!(game.state.board_features.get().is_none());
     }
 
     #[test]

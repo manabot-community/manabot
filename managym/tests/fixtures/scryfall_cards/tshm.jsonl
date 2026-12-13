@@ -1,2 +1,3 @@
 {"id":"1a85fe9d-ef18-46c4-88b0-cf2e222e30e4","set":"tshm","layout":"token","name":"Rat","type_line":"Token Creature — Rat","mana_cost":"","colors":["B"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
 {"id":"49180301-f72f-48ca-8be1-df295e89cdd7","set":"tshm","layout":"token","name":"Elf Warrior","type_line":"Token Creature — Elf Warrior","mana_cost":"","colors":["G","W"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"7df0de51-8d05-475a-832e-de8a0f60849e","set":"tshm","layout":"token","name":"Spider","type_line":"Token Creature — Spider","mana_cost":"","colors":["G"],"power":"1","toughness":"2","oracle_text":"Reach","keywords":["Reach"]}

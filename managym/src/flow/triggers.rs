@@ -150,15 +150,25 @@ impl BatchEntryFilter {
 }
 
 /// The object whose trigger is matched against an event: its controller,
-/// whether it was present for the event, and the ability set the trigger
-/// belongs to (CR 607.5), when it has one a linked exile could share.
+/// whether it was present for the event, the ability set for linked exile
+/// (CR 607.5), and any objects a delayed trigger captured (CR 603.7c).
 #[derive(Clone, Copy)]
-struct TriggerOwner {
+struct TriggerOwner<'a> {
     object: ObjectId,
     controller: PlayerId,
     present: bool,
     set: Option<AbilitySet>,
     entry_filter: BatchEntryFilter,
+    remembered: &'a [ObjectBinding],
+}
+
+impl TriggerOwner<'_> {
+    /// CR 603.7c, 400.7: a capture names an appearance, even after it departs.
+    fn remembers(self, object: ObjectId) -> bool {
+        self.remembered
+            .iter()
+            .any(|binding| binding.object == object)
+    }
 }
 
 /// The event member bound by a per-object ability, or the matching members
@@ -1474,6 +1484,7 @@ impl Game {
                         acquired => acquired,
                     }),
                     entry_filter,
+                    remembered: &[],
                 };
                 self.collect_occurrences(
                     leaf,
@@ -1747,7 +1758,7 @@ impl Game {
         &self,
         condition: &TriggerCondition,
         event: &GameEvent,
-        owner: TriggerOwner,
+        owner: TriggerOwner<'_>,
         training_attackers: &mut Option<BTreeSet<PermanentId>>,
         emit: &mut dyn FnMut(&TriggerCondition, TriggerMember, Option<FactId>),
     ) {
@@ -2101,7 +2112,7 @@ impl Game {
                 GameEvent::CombatDamageToPlayers { hits },
             ) => {
                 for hit in hits {
-                    if self.hit_matches(hit, subject, *to, source_object, source_controller) {
+                    if self.hit_matches(hit, subject, *to, owner) {
                         emit(condition, TriggerMember::CombatHit(*hit), None);
                     }
                 }
@@ -2118,7 +2129,7 @@ impl Game {
             ) => {
                 let mut batches: Vec<CombatPlayerHit> = Vec::new();
                 for hit in hits {
-                    if !self.hit_matches(hit, subject, *to, source_object, source_controller) {
+                    if !self.hit_matches(hit, subject, *to, owner) {
                         continue;
                     }
                     match batches.iter_mut().find(|b| b.recipient == hit.recipient) {
@@ -2139,12 +2150,7 @@ impl Game {
                 GameEvent::CombatDamageTotals { dealt },
             ) => {
                 for &(dealer, amount) in dealt {
-                    if self.subject_matches_damage_source(
-                        subject,
-                        source_object,
-                        source_controller,
-                        dealer,
-                    ) {
+                    if self.subject_matches_damage_source(subject, owner, dealer) {
                         emit(condition, TriggerMember::CombatTotal(dealer, amount), None);
                     }
                 }
@@ -2232,7 +2238,7 @@ impl Game {
     fn batch_member_fires(
         &self,
         condition: &TriggerCondition,
-        owner: TriggerOwner,
+        owner: TriggerOwner<'_>,
         member: &GameEvent,
     ) -> bool {
         let filter = owner.entry_filter;
@@ -2264,7 +2270,7 @@ impl Game {
     fn entry_causes_trigger(
         &self,
         condition: &TriggerCondition,
-        owner: TriggerOwner,
+        owner: TriggerOwner<'_>,
         event: &GameEvent,
         member: &GameEvent,
     ) -> bool {
@@ -2285,52 +2291,6 @@ impl Game {
                 .iter()
                 .any(|inner| self.entry_causes_trigger(inner, owner, event, member)),
             leaf => self.batch_member_fires(leaf, owner, member),
-        }
-    }
-
-    /// Whether a `Remembered` subject's event is about one of the objects the
-    /// delayed trigger captured; any other condition is unrestricted.
-    fn concerns_remembered(
-        condition: &TriggerCondition,
-        event: &GameEvent,
-        member: &TriggerMember,
-        remembered: &[ObjectBinding],
-    ) -> bool {
-        let captured = |object: ObjectId| remembered.iter().any(|binding| binding.object == object);
-        match (condition, event, member) {
-            (
-                TriggerCondition::ControlChanged {
-                    subject: TriggerSubject::Remembered,
-                    ..
-                },
-                GameEvent::ControlChanged { object, .. },
-                _,
-            ) => captured(*object),
-            (
-                TriggerCondition::ControlChanged {
-                    subject: TriggerSubject::Remembered,
-                    ..
-                },
-                _,
-                _,
-            ) => false,
-            (
-                TriggerCondition::DealsCombatDamage {
-                    subject: TriggerSubject::Remembered,
-                    ..
-                },
-                _,
-                TriggerMember::CombatHit(hit),
-            ) => captured(hit.source),
-            (
-                TriggerCondition::DealsCombatDamage {
-                    subject: TriggerSubject::Remembered,
-                    ..
-                },
-                _,
-                _,
-            ) => false,
-            _ => true,
         }
     }
 
@@ -2553,7 +2513,7 @@ impl Game {
         &self,
         source: &TriggerSourceSnapshot,
         condition: &TriggerCondition,
-        owner: TriggerOwner,
+        owner: TriggerOwner<'_>,
         event: &GameEvent,
     ) -> usize {
         self.additional_trigger_counts(source).for_event(
@@ -2571,7 +2531,7 @@ impl Game {
         &self,
         source: &TriggerSourceSnapshot,
         condition: &TriggerCondition,
-        owner: TriggerOwner,
+        owner: TriggerOwner<'_>,
         event: &GameEvent,
     ) -> usize {
         use crate::state::card::AdditionalTriggerEvent;
@@ -2871,13 +2831,10 @@ impl Game {
                             present: true,
                             set: None,
                             entry_filter,
+                            remembered: &trigger.remembered,
                         },
                         training_attackers,
                         &mut |leaf, member, cause| {
-                            if !Self::concerns_remembered(leaf, event, &member, &trigger.remembered)
-                            {
-                                return;
-                            }
                             fired.push(FiredDelayedTrigger {
                                 cause,
                                 trigger: trigger.clone(),
@@ -3486,6 +3443,7 @@ impl Game {
                             present: source_present,
                             set: Some(Self::printed_set(self.state[object].definition_id)),
                             entry_filter,
+                            remembered: &[],
                         },
                         training_attackers,
                         &mut |_, _, cause| {
@@ -3959,7 +3917,7 @@ impl Game {
     fn trigger_condition_fires(
         &self,
         condition: &TriggerCondition,
-        owner: TriggerOwner,
+        owner: TriggerOwner<'_>,
         event: &GameEvent,
     ) -> bool {
         let TriggerOwner {
@@ -4078,12 +4036,7 @@ impl Game {
                 GameEvent::PermanentDealtDamage { object, combat, .. },
             ) => {
                 kind.includes(*combat)
-                    && self.subject_matches_damage_source(
-                        subject,
-                        source_object,
-                        source_controller,
-                        *object,
-                    )
+                    && self.subject_matches_damage_source(subject, owner, *object)
             }
             (
                 TriggerCondition::PlaysExiledWithThis { who },
@@ -4138,20 +4091,23 @@ impl Game {
             (
                 TriggerCondition::ControlChanged { subject, from, to },
                 GameEvent::ControlChanged {
+                    object,
                     permanent,
                     from: was,
                     to: now,
-                    ..
                 },
             ) => {
                 from.includes(source_controller, *was)
                     && to.includes(source_controller, *now)
-                    && self.subject_matches_permanent(
-                        subject,
-                        source_object,
-                        source_controller,
-                        *permanent,
-                    )
+                    && match subject {
+                        TriggerSubject::Remembered => owner.remembers(*object),
+                        _ => self.subject_matches_permanent(
+                            subject,
+                            source_object,
+                            source_controller,
+                            *permanent,
+                        ),
+                    }
             }
             (
                 TriggerCondition::CrewsOrSaddles {
@@ -4228,20 +4184,15 @@ impl Game {
                 GameEvent::CombatDamageToPlayers { hits },
             ) => hits
                 .iter()
-                .any(|hit| self.hit_matches(hit, subject, *to, source_object, source_controller)),
+                .any(|hit| self.hit_matches(hit, subject, *to, owner)),
             (
                 TriggerCondition::DealsCombatDamage {
                     subject, to: None, ..
                 },
                 GameEvent::CombatDamageTotals { dealt },
-            ) => dealt.iter().any(|(dealer, _)| {
-                self.subject_matches_damage_source(
-                    subject,
-                    source_object,
-                    source_controller,
-                    *dealer,
-                )
-            }),
+            ) => dealt
+                .iter()
+                .any(|(dealer, _)| self.subject_matches_damage_source(subject, owner, *dealer)),
             (
                 TriggerCondition::BecomesTapped {
                     subject,
@@ -4586,7 +4537,11 @@ impl Game {
                     })
             }
             (
-                TriggerCondition::GainsLife { who, nth },
+                TriggerCondition::GainsLife {
+                    who,
+                    nth,
+                    player_condition,
+                },
                 GameEvent::LifeChanged {
                     player,
                     gain_ordinal,
@@ -4596,6 +4551,9 @@ impl Game {
                 *gain_ordinal > 0
                     && who.includes(source_controller, *player)
                     && nth.is_none_or(|n| n == *gain_ordinal)
+                    && player_condition.as_ref().is_none_or(|condition| {
+                        self.check_source_condition(condition, *player, source_object)
+                    })
             }
             (
                 TriggerCondition::DealsDamage {
@@ -4619,9 +4577,26 @@ impl Game {
                         || min_amount.is_none_or(|min| *amount as u32 >= min))
                     && match (to, target) {
                         (DamageRecipientFilter::Any, _) => true,
-                        (DamageRecipientFilter::Player(actor), DamageTarget::Player(player)) => {
-                            actor.includes(source_controller, *player)
-                        }
+                        (
+                            DamageRecipientFilter::Player(actor)
+                            | DamageRecipientFilter::PlayerOrPlaneswalker(actor),
+                            DamageTarget::Player(player),
+                        ) => actor.includes(source_controller, *player),
+                        (
+                            DamageRecipientFilter::PlayerOrPlaneswalker(actor),
+                            DamageTarget::Permanent(id),
+                        ) => self.state.permanents[*id].as_ref().map_or_else(
+                            || {
+                                self.departed_permanent_lki(*id).is_some_and(|lki| {
+                                    actor.includes(source_controller, lki.controller)
+                                        && lki.battlefield.types.is_planeswalker()
+                                })
+                            },
+                            |permanent| {
+                                actor.includes(source_controller, permanent.controller)
+                                    && self.characteristics(*id).types.is_planeswalker()
+                            },
+                        ),
                         (DamageRecipientFilter::EnchantedPlayer, DamageTarget::Player(player)) => {
                             self.enchanted_player(source_object) == Some(*player)
                         }
@@ -4641,12 +4616,7 @@ impl Game {
                         }
                         _ => false,
                     }
-                    && self.subject_matches_damage_source(
-                        source,
-                        source_object,
-                        source_controller,
-                        *damage_source,
-                    )
+                    && self.subject_matches_damage_source(source, owner, *damage_source)
             }
             (
                 TriggerCondition::LosesLife { who },
@@ -4655,13 +4625,21 @@ impl Game {
                 },
             ) => new < old && who.includes(source_controller, *player),
             (
-                TriggerCondition::Draws { who, nth },
+                TriggerCondition::Draws {
+                    who,
+                    nth,
+                    player_condition,
+                },
                 GameEvent::CardDrawn {
                     player,
                     nth_this_turn,
                 },
             ) => {
-                who.includes(source_controller, *player) && nth.is_none_or(|n| n == *nth_this_turn)
+                who.includes(source_controller, *player)
+                    && nth.is_none_or(|n| n == *nth_this_turn)
+                    && player_condition.as_ref().is_none_or(|condition| {
+                        self.check_source_condition(condition, *player, source_object)
+                    })
             }
             (
                 TriggerCondition::ActivatesLoyaltyAbility {
@@ -4814,14 +4792,15 @@ impl Game {
         hit: &CombatPlayerHit,
         subject: &TriggerSubject,
         to: Actor,
-        source: ObjectId,
-        controller: PlayerId,
+        owner: TriggerOwner<'_>,
     ) -> bool {
-        to.includes(controller, hit.recipient)
-            && self
-                .state
-                .permanent_of(hit.source)
-                .is_some_and(|id| self.subject_matches_permanent(subject, source, controller, id))
+        to.includes(owner.controller, hit.recipient)
+            && match subject {
+                TriggerSubject::Remembered => owner.remembers(hit.source),
+                _ => self.state.permanent_of(hit.source).is_some_and(|id| {
+                    self.subject_matches_permanent(subject, owner.object, owner.controller, id)
+                }),
+            }
     }
 
     fn subject_matches_moved_object(
@@ -4986,19 +4965,18 @@ impl Game {
     fn subject_matches_damage_source(
         &self,
         subject: &TriggerSubject,
-        source_object: ObjectId,
-        source_controller: PlayerId,
+        owner: TriggerOwner<'_>,
         damage_source: ObjectId,
     ) -> bool {
+        let TriggerOwner {
+            object: source_object,
+            controller: source_controller,
+            ..
+        } = owner;
         match subject {
             TriggerSubject::ThisOr(other) => {
                 damage_source == source_object
-                    || self.subject_matches_damage_source(
-                        other,
-                        source_object,
-                        source_controller,
-                        damage_source,
-                    )
+                    || self.subject_matches_damage_source(other, owner, damage_source)
             }
             TriggerSubject::This => damage_source == source_object,
             TriggerSubject::Matching {
@@ -5016,8 +4994,8 @@ impl Game {
                     )
             }
             TriggerSubject::GreatestPower(_) => false,
+            TriggerSubject::Remembered => owner.remembers(damage_source),
             TriggerSubject::Attached
-            | TriggerSubject::Remembered
             | TriggerSubject::ChosenBySource
             | TriggerSubject::CreatureDamagedByThis
             | TriggerSubject::CrewedByThis { .. } => self
