@@ -1403,6 +1403,8 @@ class _Renderer:
         for permanent in state.agent_permanents + state.opponent_permanents:
             characteristics = permanent.characteristics
             optional = ""
+            if prototype := permanent.prototype_mana_cost:
+                optional += f"; prototyped for {_mana(prototype)}"
             if permanent.blocked:
                 optional += "; blocked"
             if (
@@ -1836,6 +1838,8 @@ class _Renderer:
                 details.append(
                     f"enters attacking {self.name(item.sneak_defender)} if still legal"
                 )
+            if prototype := item.prototype_mana_cost:
+                details.append(f"prototyped for {_mana(prototype)}")
             if item.flash_cleanup_sacrifice:
                 details.append("sacrifice at the beginning of the next cleanup step")
             if item.from_prepared:

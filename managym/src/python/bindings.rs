@@ -1823,6 +1823,7 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub foretold: bool,
     /// Exiled face up and plotted (CR 702.170).
+    #[pyo3(get)]
     pub plotted: bool,
     #[pyo3(get)]
     pub follows_source_controller: bool,

@@ -1921,6 +1921,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "counters": "<kind> counters",
         "effects": "effect",
         "copy": "copy of D<n>, except ...",
+        "prototype_mana_cost": "prototyped for <mana>",
         "timestamp": "effects are listed in timestamp order; a permanent's "
         "static abilities apply in its battlefield order",
         "attached_to": "attached to",
@@ -2039,6 +2040,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "x": "X =",
         "granted_keywords": "granted keywords",
         "kicked": "kicked",
+        "prototype_mana_cost": "prototyped for <mana>",
         "sneak_defender": "enters attacking",
         "from_prepared": "prepare spell",
         "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
