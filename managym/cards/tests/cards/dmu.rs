@@ -883,3 +883,99 @@ fn sheoldred_drains_an_opponent_for_each_card_they_draw() {
     assert_eq!(s.life(1), 20 - 2 * 2, "two draws, -2 each");
     assert_eq!(s.life(0), 20 + 2 * 2, "two draws, +2 each");
 }
+
+#[test]
+fn leyline_binding_returns_its_exiled_card_and_checks_the_sources_appearance() {
+    crate::support::cards::assert_linked_exile_departure("Leyline Binding", false, 0);
+}
+
+#[test]
+fn leyline_binding_counts_distinct_land_types_without_changing_mana_value() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::top_spell,
+        play::{cast_card, castable, pay_rest},
+    };
+    let mut s = five_color_unfunded_setup(&["Leyline Binding"]);
+    let binding = move_to_hand(&mut s, "Leyline Binding");
+    for (domain, land) in ["Island", "Swamp", "Mountain", "Forest", "Plains"]
+        .into_iter()
+        .enumerate()
+    {
+        s.set_player_mana_pool(0, &format!("{}W", 4 - domain));
+        assert!(!castable(&mut s, binding));
+        let land = s.force_permanent_on_battlefield(0, land);
+        s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+        assert!(castable(&mut s, binding));
+        if domain == 0 {
+            let duplicate = s.force_permanent_on_battlefield(0, "Island");
+            s.game_mut().state.permanents[duplicate]
+                .as_mut()
+                .unwrap()
+                .tapped = true;
+            s.set_player_mana_pool(0, "3W");
+            assert!(!castable(&mut s, binding));
+        }
+    }
+    s.set_player_mana_pool(0, "W");
+    assert!(castable(&mut s, binding));
+    cast_card(&mut s, binding);
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    let spell = top_spell(&s).object;
+    assert_eq!(s.game().state[spell].mana_value_with_x(0), 6);
+}
+
+#[test]
+fn leyline_binding_exile_clears_counters_and_attachments_and_cannot_return_a_token() {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters},
+        inspect::{card_of, counters, permanent, permanent_of, zone_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{
+        game_object::{AttachmentTarget, PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Leyline Binding", "Gray Ogre", "Rancor", "Colossus Hammer"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    let aura = s.force_permanent_on_battlefield(1, "Rancor");
+    let aura_card = card_of(&s, aura);
+    let equipment = s.force_permanent_on_battlefield(1, "Colossus Hammer");
+    for attachment in [aura, equipment] {
+        s.game_mut().state.permanents[attachment]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(object));
+    }
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    let binding = enter_until_target(&mut s, "Leyline Binding");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    assert_eq!(
+        zone_of(&s, aura_card),
+        Some(ZoneType::Hand),
+        "Rancor's graveyard trigger"
+    );
+    assert!(permanent(&s, equipment).attached_to.is_none());
+    move_card(&mut s, binding, ZoneType::Hand);
+    let returned = permanent_of(&s, object).unwrap();
+    assert_eq!(counters(&s, returned), 0);
+
+    let mut s = five_color_setup(&["Leyline Binding"]);
+    let token = s
+        .game_mut()
+        .create_token("token.knight_3_3_w", PlayerId(1))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let binding = enter_until_target(&mut s, "Leyline Binding");
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    move_card(&mut s, binding, ZoneType::Hand);
+    assert!(s.battlefield_permanents_named(1, "Knight Token").is_empty());
+}

@@ -450,6 +450,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::ReuseExhaustOnceEachTurn),
         (true, Modification::ExtraPowerUpActivation),
         (true, Modification::SeesOpponentsHands),
+        (true, Modification::ControlledWhileSearchingLibrary),
+        (true, Modification::SearchedCardsExiled),
         (true, Modification::PayLifeForMana(Color::Black)),
         (true, Modification::SpendAnyManaToCast(Box::default())),
         (true, Modification::CantLoseAndOpponentsCantWin),
@@ -614,6 +616,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
             of: Box::new(ObjectSelector::CardsThisWay),
             predicate: Box::new(CardPredicate::creature()),
             in_zone: None,
+            owned_by: Actor::AnyPlayer,
         },
         ObjectSelector::Zone(ZoneType::Hand),
         ObjectSelector::OutsideGame,
@@ -1396,7 +1399,7 @@ fn effect_witnesses() -> Vec<Effect> {
             n: 2,
             effect: Box::new(Effect::draw_cards(EffectValue::Fixed(1))),
         },
-        Effect::Scry { count: 1 },
+        Effect::scry(1),
         Effect::ManifestDread,
         Effect::SeparatePiles {
             look: 5,
@@ -1866,6 +1869,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::GainsLife {
             who: Actor::You,
             nth: Some(1),
+            player_condition: None,
         },
         TriggerCondition::LosesLife {
             who: Actor::Opponent,
@@ -1891,6 +1895,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::Draws {
             who: Actor::AnyPlayer,
             nth: None,
+            player_condition: None,
         },
         TriggerCondition::ActivatesLoyaltyAbility {
             who: Actor::You,
@@ -2066,6 +2071,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             condition: Box::new(TriggerCondition::Draws {
                 who: Actor::You,
                 nth: Some(2),
+                player_condition: None,
             }),
         },
         TriggerCondition::YourAttackingCreatureTriggers,
@@ -2627,6 +2633,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "tla",
             "firebending_lesson_kicked_deals_five",
         ),
+        AdditionalCost::Entwine(_) => witnessed(
+            "AdditionalCost::Entwine",
+            Seen::Actions("the cast offers the entwine cost and paying it chooses every mode"),
+            "Savage Beating",
+            "dst",
+            "savage_beating_entwined_chooses_both_modes",
+        ),
         AdditionalCost::Optional(PaymentCost::Waterbend { .. }) => witnessed(
             "AdditionalCost::Optional",
             Seen::Card(card::KICKER_COST),
@@ -2893,6 +2906,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             attached_to_source: false,
         })),
         AdditionalCost::kicker(ManaCost::parse("{4}")),
+        AdditionalCost::Entwine(PaymentCost::Mana(ManaCost::parse("{1}{R}"))),
         AdditionalCost::FlashSurcharge(PaymentCost::Mana(ManaCost::parse("{2}"))),
         AdditionalCost::Optional(PaymentCost::waterbend(6)),
         AdditionalCost::Optional(PaymentCost::Blight(1)),
@@ -3138,7 +3152,11 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
     let mut conditions = Vec::new();
     let mut expected = Vec::new();
     for who in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
-        conditions.push(TriggerCondition::Draws { who, nth: None });
+        conditions.push(TriggerCondition::Draws {
+            who,
+            nth: None,
+            player_condition: None,
+        });
         expected.push(format!("Actor::{who:?}"));
     }
     for step in steps {
@@ -3319,7 +3337,7 @@ fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
     let modal = TriggerRuleBody {
         intervening_if: Some(Condition::attacked_this_turn()),
         program: Program::from(Modes {
-            modes: vec![effects, vec![Effect::Scry { count: 1 }]],
+            modes: vec![effects, vec![Effect::scry(1)]],
             ..Default::default()
         }),
     };
@@ -4742,6 +4760,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         source_permanent_id => [column(Card, card::PERMISSION_HAS_SOURCE)],
         flash => [column(Card, card::PERMISSION_FLASH)],
         any_mana => [column(Card, card::PERMISSION_ANY_MANA)],
+        any_color => [Excluded("v11 policy inputs are frozen")],
         waterbend => [column(Card, card::PERMISSION_WATERBEND)],
         flashback => [FactOccurrence(FactKind::EffectProgram)],
         follows_source_controller => [FactOccurrence(FactKind::EffectProgram)],
@@ -8141,6 +8160,27 @@ fn player_control_card_costs_and_trigger_threshold_reach_learning_tokens() {
         name_value("TriggerCondition::NthCounter")
     )));
     assert!(cube.contains(&(TokenKind::Variant, name_value("Effect::WhenYouDo"))));
+}
+
+#[test]
+fn wedding_ring_event_player_conditions_reach_learning_tokens() {
+    let ring = tokens_of(&card_definition("Wedding Ring"));
+    let restriction = (TokenKind::Field, name_value("player_condition"));
+    assert_eq!(
+        ring.iter().filter(|token| **token == restriction).count(),
+        2
+    );
+    for name in [
+        "Condition::YourTurn",
+        "Condition::ControlsDistinctNamesAtLeast",
+    ] {
+        let token = (TokenKind::Variant, name_value(name));
+        assert_eq!(
+            ring.iter().filter(|entry| **entry == token).count(),
+            2,
+            "{name}"
+        );
+    }
 }
 
 #[test]

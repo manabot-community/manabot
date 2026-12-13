@@ -175,8 +175,8 @@ fn walk_values(
                     ) => Needs::SOURCE,
                     (
                         _,
-                        "active_if" | "holds" | "CostModification" | "cost_modifications"
-                        | "TypeGrant" | "SetsLandType",
+                        "active_if" | "holds" | "player_condition" | "CostModification"
+                        | "cost_modifications" | "TypeGrant" | "SetsLandType",
                     ) => Needs::SOURCE,
                     ("CostModification", "change")
                         if fields.get("subject").is_some_and(|subject| {
@@ -218,6 +218,7 @@ fn walk_values(
                     | "intervening_if"
                     | "active_if"
                     | "holds"
+                    | "player_condition"
                     | "State"
                     | "unless"
                     | "Condition"
@@ -2936,6 +2937,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Flitterwing Nuisance",
             "Full Throttle",
             "Garruk, Curse Breaker",
+            "Hunter's Insight",
             "Jace, Reality Sculptor",
             "Kavaron Harrier",
             "Lyra, Tolarian Archangel",

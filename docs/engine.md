@@ -1709,11 +1709,12 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   The ability description and learning tokens use the same template for
   each event.
 - Delayed triggers (`Effect::CreateDelayedTrigger`) reuse `TriggerCondition`
-  through `DelayedEvent::Whenever` for step, cast, death, and mana-tap events,
-  keeping `"Dies"` only for exact-object death watchers on the captured
-  permanent (such as Searing Blood). For example, Cityscape Leveler's unearth
-  ([`managym/cards/data/bro.json`](../managym/cards/data/bro.json)) watches
-  the next end step and exiles the captured object:
+  through `DelayedEvent::Whenever` for step, cast, death, mana-tap, and damage
+  events. A damage condition with `source: Remembered` matches the exact
+  captured appearance, including a source that left after dealing damage.
+  Use `"Dies"` for exact-object death watchers such as Searing Blood.
+  Cityscape Leveler's unearth watches the next end step and exiles the captured
+  object. [Cityscape Leveler definition](../managym/cards/data/bro.json)
 
   ```json
   {
@@ -2452,8 +2453,8 @@ another player:
 by default, `"ArtifactOnly"`, `"Nonland"`, or `"Land"`).
 
 Single-player verbs (`RevealHandDiscardChosen`, `ExileLinked`,
-`NameAndExileFromTargetPlayer`, `SearchAndExileNamed`, `ShuffleIntoLibrary`,
-`GainControl`, and `ExchangeLifeTotals`) act only when the selector resolves to
+`NameAndExileFromTargetPlayer`, `SearchAndExileNamed`, `GainControl`, and
+`ExchangeLifeTotals`) act only when the selector resolves to
 one player; an empty or multi-player selection does nothing. Multi-player verbs
 act in APNAP order: `EachPlayerChooses` takes `PlayerSelector::EachPlayer` for
 every player (omitted in serialized tokens) and rotates the controller first
@@ -2462,6 +2463,14 @@ self-mill (`"You"` is the default). For
 Overture, the same opponent selector identifies both who mills and whose
 library determines the count.
 [Dispossess definition](../managym/cards/data/akh.json) · [Overture definition](../managym/cards/data/fin.json)
+
+For multiple players, `ShuffleIntoLibrary` evaluates the object selector from
+each selected player's perspective, moves the cards in one batch, then shuffles
+each selected library in APNAP order. A selected player still shuffles when no
+cards were moved into their library. The next instruction can use
+`ObjectSelector::Matching` with `owned_by` to count each player's share of
+`Moved`, as Winds of Change does.
+[Winds of Change definition](../managym/cards/data/leg.json)
 
 Use `Effect::MillCards` for keyword mill (CR 701.17a). Consuming Aberration
 uses `ForPlayer` to run `RevealUntil` for each opponent (CR 701.20a). Its
@@ -2511,6 +2520,10 @@ row. Likewise, `TriggerCondition::ActiveIf` and
 maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames.rs)
 
 ### Conditions
+
+The optional `player_condition` on `Draws` and `GainsLife` is checked
+when the event happens. Within it, “you” refers to the player who drew the
+card or gained the life. The ability still belongs to its source controller.
 
 | Condition | Rules meaning |
 | --- | --- |
@@ -2989,6 +3002,15 @@ it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
+`PreventAndAddCounters` specifies the counter recipient and quantity. Anti-Venom
+puts counters equal to the damage prevented on the damaged permanent. Nine Lives
+puts one counter on the prevention source even when damage can't be prevented
+(CR 615.12). Counter placement goes through its own replacement checks.
+Comeuppance proposes its retaliation as a separate damage event (CR 615.5).
+If opposing effects keep generating mandatory retaliation, the event pipeline
+can draw the game before the current spell finishes resolving (CR 104.4b).
+[Anti-Venom](../managym/cards/data/spm.json) · [Nine Lives](../managym/cards/data/m21.json) · [Comeuppance](../managym/cards/data/c14.json)
+
 ### Skip replacements
 
 `ReplacementEffect::Skip { who, what }` skips a step (`{"Step": <TurnStep>}`),
@@ -3227,6 +3249,9 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   A paid Warp cast schedules exile for the exact permanent it becomes. If that
   trigger exiles the permanent, the card's owner can cast that exile appearance
   on a later turn. The exile permission does not itself set an alternative cost.
+- **Mana spending (CR 609.4b).** `AnyColor` relaxes colored symbols and
+  still requires colorless mana for `{C}`. `AnyType` also relaxes `{C}`.
+  Observations expose these grant terms as `any_color` and `any_mana`.
 - **Overlapping permissions.** For one face, unlimited statics that grant the
   same cost, timing, mana spending and stack departure share an offer. The
   first qualifying static supplies the route. Omnipresence and Omniscience
@@ -3384,14 +3409,15 @@ its trigger active — including on stack copies.
 - **Additional costs (`additional_costs: Vec<AdditionalCost>`, CR 118.8).**
   Additive costs that apply on top of either the mana cost or a chosen
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
-  `Kicker(PaymentCost)`, `Optional(PaymentCost)` (teamwork, optional
-  waterbend), `Bargain`, `Gift(GiftKind)`, `FlashSurcharge(PaymentCost)`, and
-  `Replicate(ManaCost)`. `AnnouncedCosts` records which printed slots the caster
+  `Kicker(PaymentCost)`, `Entwine(PaymentCost)`, `Optional(PaymentCost)`
+  (teamwork, optional waterbend), `Bargain`, `Gift(GiftKind)`,
+  `FlashSurcharge(PaymentCost)`, and `Replicate(ManaCost)`. `AnnouncedCosts` records which printed slots the caster
   chose and how many times. `PaymentReceipt` records what they spent. For
   example, a Gift promise costs nothing (CR 702.174b), and paying Bargain
   alone never promises a Gift. Replicate counts are independent of X
   (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
-  Kicker, Optional, Bargain and Gift together.
+  Kicker, Entwine, Optional, Bargain and Gift together. Paying Entwine
+  selects every mode in printed order (CR 702.42a).
   `StaticAbility::SpellsHaveCasualty { predicate, power }` grants Casualty
   to matching spells (Silverquill, the Disputant). Like Conspire, each paid
   instance triggers only if the same granting object and static ability

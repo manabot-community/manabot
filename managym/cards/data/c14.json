@@ -1,5 +1,34 @@
 [
   {
+    "key": "c14.comeuppance",
+    "scryfall_id": "92d59c06-41f7-4009-9157-70ba90cc978b",
+    "name": "Comeuppance",
+    "mana_cost": "{3}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {"whose": {"controlled_by": "Opponent"}}},
+            "recipient": {
+              "Matching": {
+                "players": "You",
+                "whose": {"controlled_by": "You"},
+                "permanents": {"card_type": "Planeswalker"}
+              }
+            },
+            "transform": "PreventAndRetaliate"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Prevent all damage that would be dealt to you and planeswalkers you control this turn by sources you don't control. If damage from a creature source is prevented this way, Comeuppance deals that much damage to that creature. If damage from a noncreature source is prevented this way, Comeuppance deals that much damage to the source's controller."
+  },
+  {
     "key": "c14.dualcaster_mage",
     "scryfall_id": "0b80c8a0-0870-4836-bee1-f4a805d119d6",
     "name": "Dualcaster Mage",

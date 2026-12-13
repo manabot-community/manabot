@@ -40,5 +40,68 @@
       }
     ],
     "text_box": "Attacking Vampires you control have deathtouch and lifelink. (Any amount of damage they deal to a creature is enough to destroy it. Damage dealt by those creatures also causes their controller to gain that much life.)\nWhenever a Vampire you control dies, you may pay 2 life. If you do, draw a card."
+  },
+  {
+    "key": "voc.wedding_ring",
+    "scryfall_id": "7f0b1400-0608-47fd-9c73-b7730bcf6b7f",
+    "name": "Wedding Ring",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "effects": [{"effect": "CreateTokenCopy", "of": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Draws",
+            "who": "Opponent",
+            "player_condition": {
+              "AllOf": [
+                "YourTurn",
+                {
+                  "if": "ControlsDistinctNamesAtLeast",
+                  "count": 1,
+                  "predicate": {"named": "Wedding Ring", "card_type": "Artifact"}
+                }
+              ]
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "GainsLife",
+            "who": "Opponent",
+            "player_condition": {
+              "AllOf": [
+                "YourTurn",
+                {
+                  "if": "ControlsDistinctNamesAtLeast",
+                  "count": 1,
+                  "predicate": {"named": "Wedding Ring", "card_type": "Artifact"}
+                }
+              ]
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": "TriggeringAmount"}]
+        }
+      }
+    ],
+    "text_box": "When this artifact enters, if it was cast, target opponent creates a token that's a copy of it.\nWhenever an opponent who controls an artifact named Wedding Ring draws a card during their turn, you draw a card.\nWhenever an opponent who controls an artifact named Wedding Ring gains life during their turn, you gain that much life."
   }
 ]

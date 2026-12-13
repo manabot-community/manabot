@@ -863,3 +863,28 @@ fn seize_the_day_cast_outside_a_main_phase_only_untaps() {
     assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
     assert!(s.game().state.turn.additional_combats.is_empty());
 }
+
+#[test]
+fn traumatize_mills_half_rounded_down_including_zero() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::library,
+        play::{cast, pay_rest, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+
+    for size in [1, 4, 5] {
+        let mut s = five_color_setup(&["Traumatize", "Gray Ogre"]);
+        for card in library(&s, 1).into_iter().skip(size) {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+        let hand_size = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Traumatize");
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), size / 2);
+        assert_eq!(s.zone_size(1, ZoneType::Library), size - size / 2);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand_size);
+    }
+}

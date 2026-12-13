@@ -12,5 +12,85 @@
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "replacement_effects": [{"replace": "MultiplyTokens", "multiplier": 2}],
     "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nIf one or more tokens would be created under your control, twice that many of those tokens are created instead."
+  },
+  {
+    "key": "c21.alibou_ancient_witness",
+    "scryfall_id": "fd2fc2d4-c4fb-4dcb-93fa-aaf8c1182f15",
+    "name": "Alibou, Ancient Witness",
+    "mana_cost": "{3}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 4,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "tapped": true,
+                    "card_type": "Artifact"
+                  }
+                }
+              },
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            },
+            {
+              "effect": "Scry",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "tapped": true,
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]},
+            "another": true
+          }
+        },
+        "keywords": ["haste"]
+      }
+    ],
+    "text_box": "Other artifact creatures you control have haste.\nWhenever one or more artifact creatures you control attack, Alibou deals X damage to any target and you scry X, where X is the number of tapped artifacts you control."
   }
 ]

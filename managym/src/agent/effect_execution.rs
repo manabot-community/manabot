@@ -4023,7 +4023,7 @@ mod tests {
             let mut game = mountain_game(0);
             game.keep_opening_hands();
             let effects = vec![
-                Effect::Scry { count: 1 },
+                Effect::scry(1),
                 Effect::ExileNamed {
                     name: name.into(),
                     player: crate::state::ability::PlayerSelector::EachOpponent,

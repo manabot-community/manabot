@@ -352,23 +352,37 @@ impl<'a> GameValueEnv<'a> {
         printing: &PrintedCharacteristics,
         mana_value: u8,
     ) -> bool {
-        super::value::matches_selection(of, &|predicate| {
-            predicate.matches_printing_with_source(
-                |_| false,
-                printing,
-                ObjectKind::Card,
-                mana_value,
-                (printing.power.unwrap_or(0), printing.toughness.unwrap_or(0)),
-                None,
-                false,
-                None,
-                0,
-            )
-        })
+        super::value::matches_selection(
+            of,
+            &|predicate| {
+                predicate.matches_printing_with_source(
+                    |_| false,
+                    printing,
+                    ObjectKind::Card,
+                    mana_value,
+                    (printing.power.unwrap_or(0), printing.toughness.unwrap_or(0)),
+                    None,
+                    false,
+                    None,
+                    0,
+                )
+            },
+            &|owner| owner.is_any(),
+        )
     }
 
-    fn matches_affected_object(&self, of: &ObjectSelector, object: ObjectId) -> bool {
-        super::value::matches_selection(of, &|predicate| self.matches(object, predicate))
+    fn matches_object_selector(&self, of: &ObjectSelector, object: ObjectId) -> bool {
+        super::value::matches_selection(
+            of,
+            &|predicate| self.matches(object, predicate),
+            &|owner| self.owned_by(object, owner),
+        )
+    }
+
+    fn owned_by(&self, object: ObjectId, owner: Actor) -> bool {
+        self.game
+            .object_owner(object)
+            .is_some_and(|object_owner| owner.includes(self.controller, object_owner))
     }
 
     fn source_permanent(&self) -> Option<PermanentId> {
@@ -399,9 +413,11 @@ impl<'a> GameValueEnv<'a> {
             if let Some(partner) = lki.meld_partner {
                 departed_slots.insert(partner.slot());
             }
-            if super::value::matches_selection(of, &|predicate| {
-                self.game.lki_matches_predicate(lki, predicate, self.asker)
-            }) {
+            if super::value::matches_selection(
+                of,
+                &|predicate| self.game.lki_matches_predicate(lki, predicate, self.asker),
+                &|owner| owner.includes(self.controller, lki.owner),
+            ) {
                 visit(lki.object, Some(lki));
             }
         }
@@ -410,8 +426,7 @@ impl<'a> GameValueEnv<'a> {
             .iter()
             .filter_map(|id| self.game.state.live(*id))
         {
-            if !departed_slots.contains(&object.slot())
-                && super::value::matches_selection(of, &|predicate| self.matches(object, predicate))
+            if !departed_slots.contains(&object.slot()) && self.matches_object_selector(of, object)
             {
                 visit(object, None);
             }
@@ -427,7 +442,7 @@ impl<'a> GameValueEnv<'a> {
         let game = self.game;
         let base = super::value::selector_base(of);
         let mut visit = |object, view: Option<(PermanentId, &super::statics::Characteristics)>| {
-            if super::value::matches_selection(of, &|predicate| self.matches(object, predicate)) {
+            if self.matches_object_selector(of, object) {
                 visit(object, view);
             }
         };
@@ -646,7 +661,7 @@ impl ValueEnv for GameValueEnv<'_> {
             if let Some(object) = self.affected_object {
                 return Some(
                     aggregate.properties(
-                        self.matches_affected_object(of, object)
+                        self.matches_object_selector(of, object)
                             .then(|| live_or_lki(object))
                             .flatten()
                             .into_iter(),
@@ -822,7 +837,7 @@ impl ValueEnv for GameValueEnv<'_> {
             if let Some(object) = self.affected_object {
                 return Some(i32::from(
                     zone.is_none_or(|zone| self.game.state.zones.zone_of(object) == Some(zone))
-                        && self.matches_affected_object(of, object),
+                        && self.matches_object_selector(of, object),
                 ));
             }
             let (printing, mana_value) = self.affected_printing()?;
@@ -3911,6 +3926,22 @@ impl Game {
                     predicate.min_mana_value = Some(exact);
                     predicate.max_mana_value = Some(exact);
                 }
+                let outside = *from == ObjectSelector::OutsideGame;
+                // A search of the library and outside the game (CR 400.11)
+                // pools both; outside-game cards match by printing.
+                let searches_both = matches!(
+                    from,
+                    ObjectSelector::Union(members)
+                        if members.contains(&ObjectSelector::OutsideGame)
+                            && members.contains(&ObjectSelector::Zone(ZoneType::Library))
+                );
+                let library = ObjectSelector::Zone(ZoneType::Library);
+                // CR 724.4: controlling a player gives no access to cards
+                // that player owns outside the game.
+                let controlled_search =
+                    searches_both && self.library_search_controller(frame.controller).is_some();
+                let from = if controlled_search { &library } else { from };
+                let searches_both = searches_both && !controlled_search;
                 // A selection from a zone or from milled cards chooses cards, so
                 // a transient token there is not a candidate. Other selectors
                 // name objects: "create a token, then attach this to it" selects
@@ -3922,15 +3953,6 @@ impl Game {
                         | ObjectSelector::CardsThisWay
                         | ObjectSelector::LibraryTop(_)
                         | ObjectSelector::LibraryTopOf { .. }
-                );
-                let outside = *from == ObjectSelector::OutsideGame;
-                // A search of the library and outside the game (CR 400.11)
-                // pools both; outside-game cards match by printing.
-                let searches_both = matches!(
-                    from,
-                    ObjectSelector::Union(members)
-                        if members.contains(&ObjectSelector::OutsideGame)
-                            && members.contains(&ObjectSelector::Zone(ZoneType::Library))
                 );
                 let outside_pool = if outside || searches_both {
                     self.outside_game_candidates(frame.controller, &predicate, Asker::Frame(frame))
@@ -5041,12 +5063,26 @@ impl Game {
                 None
             }
             Effect::ShuffleIntoLibrary { player, what } => {
-                let owner = self.selected_player(player, frame)?;
-                let events = self.select(what, frame).into_iter().map(|object| {
+                let players: Vec<PlayerId> = self.selected_players(player, frame).collect();
+                if players.is_empty() {
+                    return None;
+                }
+                // CR 608.2f: with several players, each reads `what` as
+                // themselves ("their hand"), then all moves are one batch.
+                let (controller, resolving) = (frame.controller, frame.resolving_controller);
+                let mut objects = Vec::new();
+                for &each in &players {
+                    if players.len() > 1 {
+                        frame.resolve_for(each);
+                    }
+                    objects.extend(self.select(what, frame));
+                }
+                frame.controller = controller;
+                frame.resolving_controller = resolving;
+                let events = objects.into_iter().map(|object| {
                     self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
                 });
-                frame.batch =
-                    Some(self.event_batch(EventBinding::Shuffle { player: owner }, events));
+                frame.batch = Some(self.event_batch(EventBinding::Shuffle { players }, events));
                 None
             }
             Effect::ShuffleLibrary => {
@@ -5961,26 +5997,25 @@ impl Game {
                 None
             }
             Effect::Scry { count } => {
-                if *count > 0 {
-                    frame.complete_with_event(GameEvent::Scried {
-                        player: frame.controller,
-                    });
-                }
-                let remaining = self.library_top_objects(frame.controller, *count);
-                if remaining.is_empty() {
-                    if *count > 0 {
-                        self.record_public_choice(
-                            frame.controller,
-                            crate::agent::public_facts::PublicChoice::Scried,
-                            0,
-                            0,
-                        );
-                    }
+                let count = self.effect_value(count, frame);
+                if count <= 0 {
                     return None;
                 }
-                self.remember_library_objects(frame.controller, &remaining);
+                let player = frame.controller;
+                frame.complete_with_event(GameEvent::Scried { player });
+                let remaining = self.library_top_objects(player, count as usize);
+                if remaining.is_empty() {
+                    self.record_public_choice(
+                        player,
+                        crate::agent::public_facts::PublicChoice::Scried,
+                        0,
+                        0,
+                    );
+                    return None;
+                }
+                self.remember_library_objects(player, &remaining);
                 Some(Decision::Scry {
-                    player: frame.controller,
+                    player,
                     looked: remaining.clone(),
                     remaining,
                     top: Vec::new(),
@@ -6764,11 +6799,16 @@ impl Game {
                 of,
                 predicate,
                 in_zone,
+                owned_by,
             } => self
                 .select(of, frame)
                 .into_iter()
                 .filter(|object| {
                     in_zone.is_none_or(|zone| self.state.zones.zone_of(*object) == Some(zone))
+                        && (owned_by.is_any()
+                            || self
+                                .object_owner(*object)
+                                .is_some_and(|owner| owned_by.includes(frame.controller, owner)))
                         && self.object_matches_predicate(*object, predicate, Asker::Frame(frame))
                 })
                 .collect(),

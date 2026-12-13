@@ -1095,6 +1095,7 @@ impl ReadSet {
                 of,
                 predicate,
                 in_zone,
+                owned_by: _,
             } => {
                 let changes_on_delve =
                     self.selector(of) | in_zone.is_some_and(|zone| self.zone(zone));
@@ -3080,10 +3081,17 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
         let eval = self.eval;
         let game = eval.input.game();
         let mut visit = |object, id| {
-            if super::value::matches_selection(of, &|predicate| match id {
-                Some(id) => eval.matches(id, predicate, self.source),
-                None => self.card_matcher(predicate)(object),
-            }) {
+            if super::value::matches_selection(
+                of,
+                &|predicate| match id {
+                    Some(id) => eval.matches(id, predicate, self.source),
+                    None => self.card_matcher(predicate)(object),
+                },
+                &|owner| {
+                    game.object_owner(object)
+                        .is_some_and(|object_owner| owner.includes(self.controller, object_owner))
+                },
+            ) {
                 visit(object, id);
             }
         };
@@ -5411,6 +5419,13 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn attacking_player(&self, player: PlayerId) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.attacking_player(*id, player),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
     fn attacking_alone(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.is_attacking_alone(*id),
@@ -5533,6 +5548,10 @@ impl CharacteristicView<'_> {
                 && p.with_counter
                     .is_none_or(|kind| self.counters.get(kind) > 0)
                 && (!p.attacking || self.attacking)
+                && (!p.attacking_you
+                    || source
+                        .and_then(|source| source.controller)
+                        .is_some_and(|you| self.derived.attacking_player(you)))
                 && (!p.attacked_this_turn
                     || matches!(self.derived, DerivedStatus::Live { game, object, .. }
                     if game.state.turn.attack_count(object) > 0))

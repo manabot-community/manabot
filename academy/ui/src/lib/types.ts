@@ -66,6 +66,7 @@ export interface CastPermission {
   source_permanent_id?: number;
   flash?: boolean;
   any_mana?: boolean;
+  any_color?: boolean;
   waterbend?: boolean;
   foretold?: boolean;
   flashback?: boolean;

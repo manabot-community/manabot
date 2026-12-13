@@ -301,6 +301,9 @@ pub struct CastPermissionData {
     pub flash: bool,
     #[serde(default)]
     pub any_mana: bool,
+    /// CR 609.4: mana may be spent as though it were mana of any color.
+    #[serde(default)]
+    pub any_color: bool,
     /// The cost's generic may be paid by waterbending.
     #[serde(default)]
     pub waterbend: bool,
@@ -754,7 +757,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 101] = [
+pub const MODIFICATION_NAMES: [&str; 103] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -856,6 +859,8 @@ pub const MODIFICATION_NAMES: [&str; 101] = [
     "DamageLifeFloor",
     "CantCastOrActivate",
     "HandRevealed",
+    "ControlledWhileSearchingLibrary",
+    "SearchedCardsExiled",
 ];
 
 impl ContinuousEffectData {
@@ -1086,6 +1091,8 @@ impl ContinuousEffectData {
             | Modification::ReuseExhaustOnceEachTurn
             | Modification::ExtraPowerUpActivation
             | Modification::SeesOpponentsHands
+            | Modification::ControlledWhileSearchingLibrary
+            | Modification::SearchedCardsExiled
             | Modification::CantLoseAndOpponentsCantWin
             | Modification::DamageLifeFloor
             | Modification::CantActivatePowerUp
@@ -4089,7 +4096,10 @@ pub(crate) fn visit_visible_cards(
                 }
             }
         }
-        for decision in suspended.decisions().filter(|d| d.player() == perspective) {
+        for decision in suspended
+            .decisions()
+            .filter(|d| d.player() == perspective && game.can_inspect_selection(agent_player, d))
+        {
             let objects = match decision {
                 Decision::SearchNamed { owner, .. } => game
                     .named_search_objects(*owner)

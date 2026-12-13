@@ -1644,6 +1644,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 TriggerCondition::GainsLife {
                     who,
                     nth: None | Some(1),
+                    ..
                 } if !who.is_opponent() => {
                     needs.push(Need::GainLife {
                         face,
@@ -1664,7 +1665,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 {
                     needs.push(Need::BurnOpponent(BurnTiming::WithSource));
                 }
-                TriggerCondition::Draws { who, nth } => needs.push(Need::LibraryEvent {
+                TriggerCondition::Draws { who, nth, .. } => needs.push(Need::LibraryEvent {
                     who: *who,
                     event: LibraryEvent::Draw(*nth),
                 }),

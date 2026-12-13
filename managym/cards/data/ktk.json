@@ -62,6 +62,23 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {W}."
   },
   {
+    "key": "ktk.clever_impersonator",
+    "scryfall_id": "cd8fffd3-81ad-47e3-a27b-d8059f2b506f",
+    "name": "Clever Impersonator",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 0,
+    "toughness": 0,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}}
+      }
+    ],
+    "text_box": "You may have this creature enter as a copy of any nonland permanent on the battlefield."
+  },
+  {
     "key": "ktk.deflecting_palm",
     "scryfall_id": "32374918-1bcb-4516-96af-f27da752517e",
     "name": "Deflecting Palm",

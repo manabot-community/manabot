@@ -505,7 +505,7 @@ fn scry_three_bottom_order_incomplete_refusal_and_mid_group_raw_step() {
     // Scry 3: pin top 3 as [Forest (top), Mountain (2nd), Island (3rd)].
     let (mut s, pinned) = setup_library_effect(
         &["Forest", "Mountain", "Island"],
-        vec![Effect::Scry { count: 3 }],
+        vec![Effect::scry(3)],
         true,
     );
     let d = s.game().decision(Some(PlayerId(0))).expect("Scry 3");

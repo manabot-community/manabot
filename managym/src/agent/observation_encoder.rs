@@ -1648,7 +1648,7 @@ fn permission_facts<'a>(
     for card in cards {
         for grant in card.grants {
             let overlapping = card.grants.len() > 1;
-            let terms = PlayGrantTerms::of(grant, obs.agent.id);
+            let terms = PlayGrantTerms::of(grant, obs.agent.id, false);
             if !overlapping && grant.source_permanent_id.is_none() && !terms.has_tail() {
                 continue;
             }
