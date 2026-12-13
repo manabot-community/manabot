@@ -3218,3 +3218,50 @@ fn sacrifice_couples_only_when_a_mana_ability_reads_the_departing_permanent() {
     };
     assert!(coupled(board("Reflecting Pool", &counting)));
 }
+
+#[test]
+fn channel_shares_life_with_phyrexian_mana() {
+    use crate::flow::game::Game;
+    use crate::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+        player::PlayerConfig,
+    };
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([("Forest".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        433,
+        true,
+    );
+    game.keep_opening_hands();
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Player(player)],
+        Modification::PayLifeToAddMana,
+        EffectDuration::EndOfTurn,
+    );
+    let cost = ManaCost::parse("{C}{B/P}");
+    for (life, payable) in [(2, false), (3, true)] {
+        game.state.players[player.0].life = life;
+        assert_eq!(
+            game.can_pay_with_mana_abilities(player, &cost, None),
+            payable
+        );
+    }
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("{B}"), None));
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Player(player)],
+        Modification::LifeTotalCantChange,
+        EffectDuration::EndOfTurn,
+    );
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("{C}"), None));
+}

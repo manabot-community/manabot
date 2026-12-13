@@ -922,6 +922,11 @@ impl<'game> Projection<'game> {
         a: &Action,
     ) -> Result<(Program, Option<usize>), SceneReadError> {
         let (role, body, focus) = match a {
+            Action::PayLifeToAddMana { .. } => (
+                Some(TextTerm::PayLifeToAddMana.word()),
+                pips(&ManaCost::parse("C"))?,
+                None,
+            ),
             Action::TapForMana { permanent, .. } => (
                 Some(TextTerm::Tap.word()),
                 vec![],

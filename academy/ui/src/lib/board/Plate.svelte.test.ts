@@ -11,6 +11,7 @@ it('reads each active player effect visibly and in the target name', () => {
       { modification: 'CantActivatePowerUp', duration: 'EndOfTurn', timestamp: 1 },
       { modification: 'NextCreatureCastFlash', duration: 'EndOfTurn', timestamp: 2 },
       { modification: 'NextCreatureCastFlash', duration: 'EndOfTurn', timestamp: 3 },
+      { modification: 'PayLifeToAddMana', duration: 'EndOfTurn', timestamp: 4 },
     ],
   };
   const props = {
@@ -18,7 +19,7 @@ it('reads each active player effect visibly and in the target name', () => {
     onactivate: () => {}, onzone: () => {},
   };
   const { body } = render(Plate, { props });
-  expect(body).toContain('aria-label="You, 20 life, Can\'t power up, Next creature has flash"');
+  expect(body).toContain('aria-label="You, 20 life, Can\'t power up, Next creature has flash, May pay 1 life to add {C} this turn"');
   expect(body).toContain(">Can't power up</span>");
   expect(body.match(/>Next creature has flash<\/span>/g)).toHaveLength(1);
   expect(render(Plate, { props: { ...props, player: { ...player, effects: [] } } }).body)

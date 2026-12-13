@@ -3622,6 +3622,14 @@ chosen creature type and attach a `spend_effect` to the mana it produces
 `spend_effect: "SpellCantBeCountered"`. The spell's payment receipt
 carries the protection, including when the mana pays an additional cost.
 
+### Paying life to add mana
+
+Channel's `PayLifeToAddMana` player effect permits the special action
+**Pay 1 life: Add {C}** until cleanup (CR 116.2c, 605.3a, 514.2). The action
+uses the same life total as Phyrexian mana and other life costs. Channel's
+mana can fund generic and colorless pips, including an announced X. Automatic
+payment tries ordinary mana before spending life.
+
 ### Phyrexian mana and life-for-mana substitution
 
 `ManaCost` strings accept monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,

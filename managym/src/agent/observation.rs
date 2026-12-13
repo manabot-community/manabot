@@ -768,7 +768,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 103] = [
+pub const MODIFICATION_NAMES: [&str; 104] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -872,6 +872,7 @@ pub const MODIFICATION_NAMES: [&str; 103] = [
     "HandRevealed",
     "ControlledWhileSearchingLibrary",
     "SearchedCardsExiled",
+    "PayLifeToAddMana",
 ];
 
 impl ContinuousEffectData {
@@ -1090,6 +1091,7 @@ impl ContinuousEffectData {
             | Modification::NextSpellHasStorm(_)
             | Modification::CreatureRule(_)
             | Modification::BlockRestriction(_)
+            | Modification::PayLifeToAddMana
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw
@@ -3181,6 +3183,7 @@ impl Observation {
     ) -> SmallVec<[PublicId; 2]> {
         let game = visible.game;
         match action {
+            Action::PayLifeToAddMana { .. } => SmallVec::new(),
             Action::ChooseTrigger { trigger_id, .. } => game
                 .state
                 .trigger_placement

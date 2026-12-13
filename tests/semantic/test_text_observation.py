@@ -4237,6 +4237,34 @@ def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
     check("{1}", "{U}{R}" if restricted else "{R}", 1)
 
 
+def test_channel_permission_and_life_payment_reach_text_and_scene() -> None:
+    from managym._managym import _scene
+    from tests.fixtures.scene_nodes import word
+
+    env = priority_root(
+        ("Channel", "Sol Ring"), ("Forest", "Forest"), mana_floats="all"
+    )
+    _choose(env, "(Channel)")
+    _choose(env, "Pay the offered cost")
+    for _ in range(2):
+        _choose(env, "Pass priority")
+
+    decision = capture_text_decision(env)
+    assert "may pay 1 life to add {C} at mana ability timing" in decision.text
+    assert any(
+        "Pay 1 life: Add {C}" in action.description for action in decision.actions
+    )
+    _choose(env, "(Sol Ring)")
+    for card_frames in (False, True):
+        scene = _scene(env, card_frames=card_frames)
+        term = word("variant", "Action::PayLifeToAddMana")
+        assert any(
+            edge.offered is not None and term in edge.literal for edge in scene.edges
+        )
+    _choose(env, "Pay 1 life: Add {C}")
+    assert env.decision_observation().agent.life == 19
+
+
 def test_relaxed_payment_reaches_text_continuation_and_scene() -> None:
     from manabot.semantic.learning import TOKEN_KINDS
     from managym._managym import _scene

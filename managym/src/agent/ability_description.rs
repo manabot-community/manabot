@@ -5048,6 +5048,9 @@ fn modification_sentence(
         Modification::CantActivatePowerUp => {
             format!("{subject} can't activate power-up abilities{until}")
         }
+        Modification::PayLifeToAddMana => {
+            format!("{subject} may pay 1 life to add {{C}} at mana ability timing{until}")
+        }
         Modification::LifeTotalCantChange => {
             format!("{subject}: life total can't change{until}")
         }

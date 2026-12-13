@@ -2209,8 +2209,8 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
 - **When a manual payment skips.** A pending mana payment completes
   automatically when no non-simple mana ability, help action (convoke,
   improvise, delve, waterbend), life-payment offer (Phyrexian pip or
-  `PayLifeForMana`) or extra float tap is available, automatic
-  payment can fund the cost, no choice source floats unspent mana, spent-color
+  `PayLifeForMana`), life-to-mana action (Channel) or extra float tap is available,
+  automatic payment can fund the cost, no choice source floats unspent mana, spent-color
   counts cannot differ (converge spells keep the prompt when a source can
   contribute more than one color), useful modes on each source share one spend
   effect, and the useful sources produce exactly the mana needed. A payment

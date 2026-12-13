@@ -70,6 +70,7 @@
   const effectStatuses = {
     CantActivatePowerUp: "Can't power up",
     NextCreatureCastFlash: 'Next creature has flash',
+    PayLifeToAddMana: 'May pay 1 life to add {C} this turn',
     EachCreatureAttacksAndAvoidsController: 'Creatures must attack other players',
     NothingCanBeCountered: "Spells and abilities can't be countered",
   };

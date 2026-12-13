@@ -640,6 +640,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "NextSpellCost": "the next matching spell it casts costs a different amount",
         "Skip": "skips part of a turn",
         "LifeTotalCantChange": "life total can't change",
+        "PayLifeToAddMana": "may pay 1 life to add {C} at mana ability timing",
         "CantGainLife": "can't gain life",
         "DamageCantBePrevented": "damage can't be prevented",
         "AdditionalLandPlay": "may play an additional land each turn",
@@ -835,14 +836,26 @@ class _Renderer:
             return self.definition(reference.definition) + " (no current object link)"
         return "unavailable or expired object"
 
-    def action_verb(self, action: managym.Action) -> str:
+    def action_verb(self, action: managym.Action, offered: str) -> str:
+        # The special action shares the policy's PayCost column.
+        if (
+            offered == "pay_life_to_add_mana"
+            and action.action_type == managym.ActionEnum.PAY_COST
+            and not action.focus
+        ):
+            return offered
         # One action type covers both taps; the native flag says which.
         if action.action_type == managym.ActionEnum.TAP_FOR_COST:
             return "waterbend_tap" if action.pays_directly else "tap_for_mana"
         return _enum(_VERBS, int(action.action_type))
 
-    def action(self, action: managym.Action) -> str:
-        kind = self.action_verb(action)
+    def action(self, action: managym.Action, kind: str) -> str:
+        if kind == "pay_life_to_add_mana":
+            if not action.description:
+                raise TextEncodingError(
+                    "life-to-mana action missing native description"
+                )
+            return action.description
         retarget = self.capture.continuation.retarget
         if kind == "decline" and retarget is not None and retarget.keep is not None:
             target = retarget.keep.target
@@ -1985,15 +1998,16 @@ class _Renderer:
         for index, (offer, descriptor) in enumerate(
             zip(frame.offers, state.action_space.actions, strict=True)
         ):
+            kind = self.action_verb(descriptor, offer["verb"])
             if (
                 offer["actor"] != frame.actor
                 or offer["choices"]
                 or offer["source"] is not None
                 or offer["help"] is not None
-                or offer["verb"] != self.action_verb(descriptor)
+                or offer["verb"] != kind
             ):
                 raise TextEncodingError("unsupported or inconsistent native offer")
-            description = self.action(descriptor)
+            description = self.action(descriptor, kind)
             reference = f"A{index}"
             command = Command(
                 f"text:{capture.digest}:{reference}", frame.revision, offer["id"]

@@ -70,6 +70,22 @@
     "text_box": "Cast this spell only before the combat damage step.\nTarget creature gains trample and gets +X/+0 until end of turn, where X is its power. At the beginning of the next end step, destroy that creature if it attacked this turn."
   },
   {
+    "key": "lea.channel",
+    "scryfall_id": "c1862c47-71cc-45a3-8805-a5ddc62e55ea",
+    "name": "Channel",
+    "mana_cost": "{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "PayLifeToAddMana",
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, any time you could activate a mana ability, you may pay 1 life. If you do, add {C}."
+  },
+  {
     "key": "lea.clone",
     "scryfall_id": "f00d33dd-4eb2-4446-9813-1923d8e2d2f3",
     "name": "Clone",

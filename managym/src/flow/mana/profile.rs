@@ -356,6 +356,7 @@ impl BoardArithmeticProfile {
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
             | DamageLifeFloor
+            | PayLifeToAddMana
             | Hexproof => {}
         }
     }

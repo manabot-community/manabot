@@ -403,6 +403,7 @@ impl Game {
                 output.scale(self.tap_multiplier(*player, *permanent));
                 Some(format!("Tap {name} for {}", mana_description(&output)))
             }
+            Action::PayLifeToAddMana { .. } => Some("Pay 1 life: Add {C}".into()),
             Action::TurnFaceUp { object, .. } => Some(format!(
                 "Turn {} face up for {}",
                 self.state[*object].retained_base().1.name,
@@ -1414,6 +1415,12 @@ impl Game {
                         object: self.state.object_of(card),
                     }),
             );
+        }
+        if !mode.is_off()
+            && self.life_to_mana_permission(player).is_some()
+            && self.life_budget(player).can_pay(1)
+        {
+            floats.push(Action::PayLifeToAddMana { player });
         }
         match mode {
             ManaFloats::Off => {}
@@ -2490,6 +2497,10 @@ impl Game {
                     return self.execute_decision_action(action);
                 }
                 self.help_tap_action(*player, *permanent)
+            }
+            Action::PayLifeToAddMana { player } => {
+                self.pay_life_to_add_mana(*player)?;
+                self.resume_after_mana_production(*player)
             }
             Action::TapForMana { player, permanent } => {
                 self.tap_for_mana_action(*player, *permanent)

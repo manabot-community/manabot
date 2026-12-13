@@ -2776,3 +2776,85 @@ fn coupled_waterbend_fixed_tap_previews_as_needs_choice() {
         crate::flow::mana::preview::PaymentPreviewState::NeedsChoice
     );
 }
+
+#[test]
+fn channel_funds_a_mana_fee_before_the_saved_caller() {
+    use crate::state::effect::Affected;
+
+    let mut game = payment_game(364, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("1"),
+        costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(1)],
+        effects: vec![Effect::add_mana(Mana::parse("B")), Effect::gain_life(2)],
+        ..Default::default()
+    }];
+    game.scenario_set_life(PAYER, 2);
+    game.apply_continuous(
+        None,
+        PAYER,
+        [Affected::Player(PAYER)],
+        Modification::PayLifeToAddMana,
+        EffectDuration::EndOfTurn,
+    );
+    // The caller itself has no pip colorless mana can pay. Search still
+    // needs to enter the activation and fund its generic fee with Channel.
+    assert!(game.can_pay_with_mana_abilities(PAYER, &ManaCost::parse("B"), None));
+    pay_during_resolution(&mut game, "BC", 0);
+    step_action(&mut game, activate(source, 0)).unwrap();
+    let channel = Action::PayLifeToAddMana { player: PAYER };
+    step_action(&mut game, channel.clone()).unwrap();
+    if matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(Decision::ManaChoice { .. })
+    ) {
+        choose_mana(&mut game, "B");
+    }
+    assert_eq!(game.state.players[PAYER.0].life, 2);
+    step_action(&mut game, channel).unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.state.players[PAYER.0].life, 1);
+    assert_eq!(game.pooled_mana(PAYER).total(), 0);
+}
+
+#[test]
+fn channel_and_phyrexian_payment_can_be_chosen_in_either_order() {
+    use crate::state::effect::Affected;
+
+    let mut root = payment_game(364, [("Forest", 40)]);
+    root.keep_opening_hands();
+    root.scenario_set_life(PAYER, 3);
+    for modification in [
+        Modification::PayLifeToAddMana,
+        Modification::CantLoseAndOpponentsCantWin,
+    ] {
+        root.apply_continuous(
+            None,
+            PAYER,
+            [Affected::Player(PAYER)],
+            modification,
+            EffectDuration::EndOfTurn,
+        );
+    }
+    pay_during_resolution(&mut root, "{C}{B/P}", 0);
+    let channel = Action::PayLifeToAddMana { player: PAYER };
+    let phyrexian = root
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::ChooseMode { .. }))
+        .unwrap()
+        .clone();
+    for order in [[channel.clone(), phyrexian.clone()], [phyrexian, channel]] {
+        let mut game = root.clone();
+        for action in order {
+            step_action(&mut game, action).unwrap();
+        }
+        finish_payment(&mut game);
+        assert_eq!(game.state.players[PAYER.0].life, 0);
+        assert_eq!(game.pooled_mana(PAYER).total(), 0);
+    }
+}

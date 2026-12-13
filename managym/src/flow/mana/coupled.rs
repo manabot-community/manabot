@@ -56,6 +56,7 @@ pub(super) enum PaymentCandidate<Production = (PermanentId, ManaActivationKind)>
     HelpTap(PermanentId, TapPayment),
     DelveExile(ObjectId),
     PayLife(LifePayment),
+    PayLifeToAddMana,
     Mode(usize),
     Spend(ManaSpendChoice),
 }
@@ -244,7 +245,8 @@ impl<'a> CoupledPayment<'a> {
             || graveyard.is_some()
             || tapped_return.is_some()
             || help.delve.is_some() && profile.stateful_delve()
-            || activation_mutates)
+            || activation_mutates
+            || game.life_to_mana_permission(player).is_some())
         {
             return None;
         }
@@ -260,10 +262,17 @@ impl<'a> CoupledPayment<'a> {
         }))
     }
 
+    pub(super) fn can_pay_life_to_add_mana(&self, obligations: &[Obligation]) -> bool {
+        !self.mana_abilities_closed
+            && !matches!(obligations.first(), Some(Obligation::Helped(helped))
+                if !helped.permissions.stage.mana_abilities_open())
+    }
+
     fn needs_coupled_mana(&self, sources: &[ManaSource], profile: BoardArithmeticProfile) -> bool {
         self.ordered_taps
             || self.graveyard.is_some()
             || self.help.delve.is_some() && profile.stateful_delve()
+            || self.game.life_to_mana_permission(self.player).is_some()
             || any_activation_mutates(sources, profile, self.help)
     }
 
@@ -322,7 +331,8 @@ impl<'a> CoupledPayment<'a> {
             return false;
         };
         let cost = &helped.cost;
-        if helped.permissions.waterbend == 0
+        if self.game.life_to_mana_permission(self.player).is_some()
+            || helped.permissions.waterbend == 0
             || helped.permissions.help.keyworded()
             || cost.generic_requirement() != cost.mana_value
             || self.game.state.suspended_decision.is_some()
@@ -803,6 +813,7 @@ impl CoupledSearch<'_, '_> {
                 helped.permissions = helped.permissions.after_cost_paid();
                 helped.pay_pip(Color::Generic);
             }
+            PaymentCandidate::PayLifeToAddMana => game.pay_life_to_add_mana(player).ok()?,
             PaymentCandidate::PayLife(payment) => {
                 if let Some(SuspendedResolution {
                     decision: Decision::ManaUpfront { activation, .. },
@@ -1093,6 +1104,10 @@ impl CoupledSearch<'_, '_> {
         if !funding && self.closed_waterbend_shortfall(&model, profile, &pool, obligations) {
             return None;
         }
+        let life_to_mana = self.policy == SourcePolicy::All
+            && self.prefix_taps.is_none()
+            && self.payment.can_pay_life_to_add_mana(obligations)
+            && game.life_to_mana_permission(player).is_some();
         let loses_rules = model
             .sources
             .iter()
@@ -1109,10 +1124,13 @@ impl CoupledSearch<'_, '_> {
                     .abilities
                     .iter()
                     .map(|a| {
-                        if tracks_return
-                            && (a.facts.sacrifices
-                                || creature && a.tap_source
-                                || tapped_by_cost(a).is_some())
+                        // A fee can consume mana bought with life, and a life
+                        // gain can fund the caller's next purchase.
+                        if life_to_mana && (a.cost.mana_value > 0 || a.life_delta > 0)
+                            || tracks_return
+                                && (a.facts.sacrifices
+                                    || creature && a.tap_source
+                                    || tapped_by_cost(a).is_some())
                         {
                             return PaymentCoupling::Mutator;
                         }
@@ -1246,6 +1264,38 @@ impl CoupledSearch<'_, '_> {
                 self.prefix_taps = prefix_taps;
                 if let Some(path) = path {
                     return Some(prepend(kind.step(source.permanent), path));
+                }
+            }
+        }
+        if life_to_mana && production_allowed && model.life.can_pay(1) {
+            // Bound repeated production by the pips it could fund. The active
+            // fee comes before the saved caller and can spend the same pool.
+            let colorless = Mana {
+                mana: [0, 0, 0, 0, 0, u8::MAX],
+                classes: None,
+            };
+            let needed = obligations
+                .iter()
+                .filter_map(|obligation| match obligation {
+                    Obligation::Pay { cost, .. } => Some(cost),
+                    Obligation::Helped(helped) => Some(&helped.cost),
+                    _ => None,
+                })
+                .map(|cost| colorless.spendable_units(cost))
+                .sum::<u16>();
+            let fee = match game.state.suspended_decision.as_ref().map(|s| &s.decision) {
+                Some(Decision::ManaUpfront { activation, .. }) if funding => {
+                    colorless.spendable_units(&activation.mana_cost)
+                }
+                _ => 0,
+            };
+            if u16::from(pool.mana[Color::Colorless as usize]) < needed + fee {
+                if let Some(path) = self.after(
+                    fork_for_payment(&game),
+                    obligations,
+                    PaymentCandidate::PayLifeToAddMana,
+                ) {
+                    return Some(prepend(PaymentStep::PayLifeToAddMana, path));
                 }
             }
         }

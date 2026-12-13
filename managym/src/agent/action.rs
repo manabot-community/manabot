@@ -167,6 +167,10 @@ pub enum Action {
         player: PlayerId,
         permanent: PermanentId,
     },
+    /// CR 116.2c, 605.3a: use a resolved effect's permission to pay 1 life for {C}.
+    PayLifeToAddMana {
+        player: PlayerId,
+    },
 }
 
 impl Action {
@@ -202,6 +206,7 @@ impl Action {
             | Action::PayCost { player, .. }
             | Action::ChooseMode { player, .. }
             | Action::WaterbendTap { player, .. }
+            | Action::PayLifeToAddMana { player }
             | Action::TapForMana { player, .. } => *player,
         }
     }
@@ -240,7 +245,7 @@ impl Action {
             Action::LearnDiscard { .. } => ActionType::LearnDiscard,
             Action::SelectCard { .. } => ActionType::SelectCard,
             Action::Decline { .. } => ActionType::DeclineChoice,
-            Action::PayCost { .. } => ActionType::PayCost,
+            Action::PayCost { .. } | Action::PayLifeToAddMana { .. } => ActionType::PayCost,
             Action::ChooseMode { .. } => ActionType::ChooseMode,
             Action::WaterbendTap { .. } | Action::TapForMana { .. } => ActionType::TapForCost,
         }

@@ -64,6 +64,7 @@ use crate::{
             EffectiveActivation, FixedTap, ReplacementEffect, SacrificeCost, TapCost,
             TriggeredManaOutput,
         },
+        effect::{ContinuousEffect, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::{
             Color, EmptyDisposition, Mana, ManaClass, ManaCost, ManaExpiry, ManaPool,
@@ -1241,11 +1242,13 @@ enum PaymentStep {
     Choose(ObjectId),
     DelveExile(ObjectId),
     PayLife(LifePayment),
+    PayLifeToAddMana,
 }
 
 impl PaymentStep {
     fn action(&self, player: PlayerId) -> Option<Action> {
         match self {
+            Self::PayLifeToAddMana => Some(Action::PayLifeToAddMana { player }),
             Self::Fixed(permanent) => Some(Action::TapForMana {
                 player,
                 permanent: *permanent,
@@ -5494,6 +5497,49 @@ impl Game {
         actions
     }
 
+    pub(super) fn life_to_mana_permission(&self, player: PlayerId) -> Option<&ContinuousEffect> {
+        self.player_effects(player)
+            .find(|effect| effect.modification == Modification::PayLifeToAddMana)
+    }
+
+    pub(super) fn pay_life_to_add_mana(&mut self, player: PlayerId) -> Result<(), AgentError> {
+        let origin = self
+            .life_to_mana_permission(player)
+            .map(|effect| effect.source_object.zip(effect.source))
+            .ok_or_else(|| AgentError("no permission to pay life for colorless mana".into()))?
+            .map(|(object, definition)| ManaOrigin { object, definition });
+        self.life_budget(player)
+            .pay(1)
+            .ok_or_else(|| AgentError("cannot pay 1 life".into()))?;
+        self.change_life(player, -1);
+        self.state
+            .mana_pool_mut(player)
+            .add(&Mana::single(Color::Colorless), origin);
+        Ok(())
+    }
+
+    fn append_life_to_mana_payment(
+        &self,
+        player: PlayerId,
+        model: &PaymentModel<'_>,
+        actions: &mut Vec<Action>,
+    ) {
+        if self.life_to_mana_permission(player).is_some()
+            && self.life_budget(player).can_pay(1)
+            && model.coupled.as_ref().is_some_and(|coupled| {
+                let owed = self.payment_obligations_for(player, model);
+                coupled.can_pay_life_to_add_mana(&owed)
+                    && coupled.payable_after(
+                        self.pooled_mana(player),
+                        owed,
+                        PaymentCandidate::PayLifeToAddMana,
+                    )
+            })
+        {
+            actions.push(Action::PayLifeToAddMana { player });
+        }
+    }
+
     /// Append fixed sources after the ordinary offers. A committed payment
     /// must still have a witness after the tap, including any saved callers.
     pub(crate) fn append_mana_floats(&self, player: PlayerId, actions: &mut Vec<Action>) {
@@ -5619,7 +5665,11 @@ impl Game {
                     .cloned());
             }
             None => match self.paying() {
-                Some((_, _, CostComponent::Mana { help, .. })) => help.keyworded(),
+                Some((_, _, CostComponent::Mana { help, .. }))
+                    if help.keyworded() || self.life_to_mana_permission(player).is_some() =>
+                {
+                    help.keyworded()
+                }
                 _ => return Ok(None),
             },
             _ => return Ok(None),
@@ -5688,7 +5738,10 @@ impl Game {
                 .find(|step| {
                     matches!(
                         step,
-                        PaymentStep::Fixed(_) | PaymentStep::Activate(..) | PaymentStep::Output(_)
+                        PaymentStep::Fixed(_)
+                            | PaymentStep::Activate(..)
+                            | PaymentStep::Output(_)
+                            | PaymentStep::PayLifeToAddMana
                     )
                 })
                 .or_else(|| path.iter().find(|step| !matches!(step, PaymentStep::Spend)))
@@ -5825,6 +5878,7 @@ impl Game {
         let explicit = extra || payment.waterbends() || model.coupled.is_some();
         let pool = self.pooled_mana(player);
         let mut actions = self.mana_ability_actions_with(&model, player, explicit);
+        self.append_life_to_mana_payment(player, &model, &mut actions);
         actions.extend(
             self.life_payments_for_announced(player, payment, &model, &pool)
                 .into_iter()
@@ -5919,6 +5973,7 @@ impl Game {
         let extra = self.offers_extra_payment_taps(player);
         let explicit = !can_pay || payment.waterbends() || extra || model.coupled.is_some();
         let mut actions = self.mana_ability_actions_with(&model, player, explicit);
+        self.append_life_to_mana_payment(player, &model, &mut actions);
         if tail_payable {
             actions.extend(
                 self.resolution_life_payments(payment, &model, &pool, cost, permissions)
@@ -7536,6 +7591,7 @@ impl Game {
     pub(super) fn mana_upfront_actions(&self, player: PlayerId) -> Vec<Action> {
         let model = self.payment_model(player, None);
         let mut actions = self.mana_ability_actions_with(&model, player, true);
+        self.append_life_to_mana_payment(player, &model, &mut actions);
         let life = self.upfront_life_payments(player, &model);
         actions.extend(life.iter().map(|payment| payment.action(player)));
         let coupled = model.coupled.is_some();
@@ -7634,6 +7690,8 @@ impl Game {
         // or PayCost instead of committing the automatic prefix.
         if activation.mana_cost.mana_value > 0 {
             if self.has_mana_floats(player)
+                || self.life_to_mana_permission(player).is_some()
+                    && !self.can_pay_mana_upfront(player)
                 || self.offers_life_for_mana(player, &activation.mana_cost)
                     && !self
                         .upfront_life_payments(player, &self.payment_model(player, None))
