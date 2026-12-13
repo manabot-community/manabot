@@ -2878,6 +2878,12 @@ impl Game {
                     .is_some()
             }),
             Condition::Compare { left, op, right } => {
+                if condition.is_default_attacked_this_turn() {
+                    return self.state.turn.history[controller.0].attacked;
+                }
+                if condition.is_land_entered_this_turn() {
+                    return self.state.turn.history[controller.0].land_entered;
+                }
                 let read = |value| match frame {
                     Some(frame) => self.effect_value(value, frame),
                     None => self.bound_value(value, controller, source, triggering),
@@ -2918,9 +2924,6 @@ impl Game {
             Condition::UnspentManaAtLeast { count } => {
                 u32::from(self.pooled_mana(controller).total()) >= *count
             }
-            Condition::AttackedThisTurn(predicate) if predicate.is_default() => {
-                self.state.turn.history[controller.0].attacked
-            }
             Condition::CastThisTurn { who, spell } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
                 .filter(|&player| who.includes(controller, player))
@@ -2940,31 +2943,6 @@ impl Game {
                 .iter()
                 .filter(|cast| Some(cast.object) != source)
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
-            Condition::PermanentEnteredThisTurn(predicate)
-                if *predicate == CardPredicate::land() =>
-            {
-                self.state.turn.history[controller.0].land_entered
-            }
-            Condition::PermanentEnteredThisTurn(predicate) => self
-                .state
-                .turn
-                .entered_this_turn
-                .iter()
-                .any(|&(object, entered_under)| {
-                    entered_under == controller
-                        && self.recorded_object_matches_predicate(object, predicate, asker)
-                }),
-            Condition::AttackedThisTurn(predicate) => {
-                self.state.turn.active_player == controller
-                    && self
-                        .state
-                        .turn
-                        .attacks_this_turn
-                        .iter()
-                        .any(|&(object, _)| {
-                            self.recorded_object_matches_predicate(object, predicate, asker)
-                        })
-            }
             Condition::AttackedThisCombat(predicate) => {
                 self.state.turn.active_player == controller
                     && self.state.combat.as_ref().is_some_and(|combat| {

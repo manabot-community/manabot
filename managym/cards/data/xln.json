@@ -304,7 +304,12 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [{"effect": "DrawCards", "count": 1}]
         }
       }

@@ -2181,7 +2181,12 @@
         "on": "This",
         "kind": "plus_one_plus_one",
         "count": 1,
-        "condition": {"if": "AttackedThisTurn"}
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "AttackedThisTurn"},
+          "op": "Ge",
+          "right": 1
+        }
       }
     ],
     "text_box": "Raid — This creature enters with a +1/+1 counter on it if you attacked this turn.\nWhenever this creature attacks, create a 2/2 red Soldier creature token with firebending 1. (Whenever it attacks, add {R}. This mana lasts until end of combat.)"
@@ -2908,7 +2913,12 @@
               "op": "Ge",
               "right": 1
             },
-            {"if": "PermanentEnteredThisTurn", "card_type": "Land"}
+            {
+              "if": "Compare",
+              "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}},
+              "op": "Ge",
+              "right": 1
+            }
           ]
         },
         "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
@@ -2935,7 +2945,12 @@
               "op": "Ge",
               "right": 1
             },
-            {"if": "PermanentEnteredThisTurn", "card_type": "Land"}
+            {
+              "if": "Compare",
+              "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}},
+              "op": "Ge",
+              "right": 1
+            }
           ]
         },
         "keywords": ["trample"]
@@ -3549,7 +3564,12 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [
             {
               "effect": "TargetClause",
@@ -3639,7 +3659,12 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
         }
       }

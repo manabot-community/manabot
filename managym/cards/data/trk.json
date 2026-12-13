@@ -9044,8 +9044,13 @@
         "Triggered": {
           "condition": {"when": "BecomesTapped", "subject": "This"},
           "intervening_if": {
-            "if": "PermanentEnteredThisTurn",
-            "subtypes_any": ["Equipment", "Spacecraft"]
+            "if": "Compare",
+            "left": {
+              "value": "PermanentsEnteredThisTurn",
+              "predicate": {"subtypes_any": ["Equipment", "Spacecraft"]}
+            },
+            "op": "Ge",
+            "right": 1
           },
           "program": [{"effect": "DrawCards", "count": 1}]
         }
