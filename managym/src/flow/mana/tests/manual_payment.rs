@@ -994,7 +994,7 @@ fn tapped_land_keeps_non_tap_mana_abilities() {
     let object = game.permanent_object(land).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
-        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     }];
     assert!(can_pay(&game, "R"));
