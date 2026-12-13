@@ -564,6 +564,7 @@ pub(super) fn turn_step(step: StepKind) -> Option<TurnStep> {
         StepKind::End => Some(TurnStep::End),
         StepKind::EndOfCombat => Some(TurnStep::EndOfCombat),
         StepKind::PostcombatMain => Some(TurnStep::SecondMain),
+        StepKind::Cleanup => Some(TurnStep::Cleanup),
         _ => None,
     }
 }

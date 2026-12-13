@@ -2535,6 +2535,20 @@ spell or ability targets the permanent (CR 702.21). An Aura entering without bei
 to a hexproof or shrouded permanent. Protection still restricts what can
 enchant it (CR 303.4, 702.16c).
 
+An Aura can also enchant a graveyard card (CR 702.5a). Its attachment names
+the exact graveyard appearance. When that card leaves, an Aura still
+attached to the old appearance goes to the graveyard at the next state-based
+check (CR 400.7, 704.5m). Animate Dead's enters ability uses `SetEnchant` to
+replace its printed enchant ability with one specific to the creature it
+returns. The delayed sacrifice remembers that same creature and uses its
+controller when the trigger resolves.
+
+`FlashWithCleanupSacrifice` is a casting permission (CR 601.3b). Using it
+schedules a sacrifice of the resulting permanent at the next cleanup.
+Ordinary sorcery timing and independent permissions can make it timely
+without this consequence. The cleanup trigger uses the same priority and
+repeat-cleanup rules as other cleanup triggers (CR 514.3a).
+
 `TargetRequirement` sets the count, dynamic bounds, division, and relations to
 earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
 trigger bounds mana value by her power. The engine reads `max_mana_value`

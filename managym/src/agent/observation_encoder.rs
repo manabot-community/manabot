@@ -1842,8 +1842,9 @@ fn encode_actions(
         row[action::ROUTE_MANA_VALUE] =
             Scalar(f32::from(action.route_mana_value.unwrap_or_default()) / 10.0);
         row[action::QUOTA_TYPE] = Integer(i64::from(action.quota_type.unwrap_or_default()));
-        row[action::SPELL_PROFILE] =
-            Integer(super::observation::legacy_spell_profile_code(action.spell_profile));
+        row[action::SPELL_PROFILE] = Integer(super::observation::legacy_spell_profile_code(
+            action.spell_profile,
+        ));
         row[action::PLAY_ROUTE] = Integer(i64::from(action.play_route.unwrap_or_default()));
         if let Some(amount) = action.division_amount {
             row[action::DIVISION] = Integer(i64::from(amount));
@@ -2803,6 +2804,7 @@ mod tests {
                 cast_with: None,
                 sneak_defender: None,
                 from_prepared: true,
+                flash_cleanup_sacrifice: false,
                 flashback: false,
                 chosen_creature_type: None,
                 colors: None,
@@ -2832,6 +2834,7 @@ mod tests {
                 cast_with: None,
                 sneak_defender: None,
                 from_prepared: false,
+                flash_cleanup_sacrifice: false,
                 flashback: false,
                 chosen_creature_type: None,
                 colors: None,

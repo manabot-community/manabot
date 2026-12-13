@@ -1584,6 +1584,9 @@ class StackObject:
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...
+    # The spell used its own flash permission with a cleanup sacrifice.
+    @property
+    def flash_cleanup_sacrifice(self) -> bool: ...
     # A spell cast with flashback (exiled as it leaves the stack).
     @property
     def flashback(self) -> bool: ...

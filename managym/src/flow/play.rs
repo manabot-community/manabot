@@ -178,6 +178,7 @@ pub(crate) struct CastPrice {
     /// Harmonize shares flashback's exit replacement but not its name or its
     /// creature tap (CR 702.180a), so equal prices stay two routes.
     pub harmonize: bool,
+    pub flash_cleanup_sacrifice: bool,
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
@@ -505,14 +506,16 @@ impl Game {
         let cast =
             self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref())?;
         let free_cast = self.free_cast_offered(player, object, &cast);
+        let flash_cleanup_sacrifice = self.uses_flash_with_cleanup(player, object, &cast);
         if cast.route.is_none()
             && !cast.announced_costs.has_flash_surcharge()
             && !matches!(profile, SpellProfile::Swapped(_) | SpellProfile::FaceDown)
             && !free_cast
+            && !flash_cleanup_sacrifice
         {
             return None;
         }
-        let mut price = self.priority_cast_terms(object, &cast, spell, permission.as_ref());
+        let mut price = self.priority_cast_terms(player, object, &cast, spell, permission.as_ref());
         let fixed = free_cast
             || (cast.announced_costs.has_flash_surcharge()
                 && self.alternative_cost_available(player, object, &cast));
@@ -542,6 +545,7 @@ impl Game {
 
     fn priority_cast_terms(
         &self,
+        player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
         spell: &PrintedCharacteristics,
@@ -566,6 +570,7 @@ impl Game {
             warped: cast.alternative == Some(CastAlternative::Warp),
             cost_increase: permission.and_then(|p| p.terms().cost_increase.clone()),
             harmonize: permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Harmonize),
+            flash_cleanup_sacrifice: self.uses_flash_with_cleanup(player, object, cast),
         }
     }
 
@@ -1023,7 +1028,7 @@ impl Game {
             {
                 let terms = permission.terms();
                 let signature = RouteCast {
-                    price: self.priority_cast_terms(object, &cast, spell, Some(permission)),
+                    price: self.priority_cast_terms(player, object, &cast, spell, Some(permission)),
                     instant_timing: self.has_instant_timing_with_flash(
                         player,
                         object,

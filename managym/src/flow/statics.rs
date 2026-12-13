@@ -143,6 +143,9 @@ pub struct CharacteristicDetails {
     pub creature_types: CreatureTypes,
     /// Its printed ward cost (layer 6), unless it has lost its abilities.
     pub ward: Option<PaymentCost>,
+    /// The replacement enchant ability (CR 702.5a). Its host is absent when
+    /// the return instruction could not put a creature onto the battlefield.
+    pub enchant_creature: Option<Option<ObjectId>>,
     /// Effective activations in layer/timestamp order, with current costs.
     /// Its index binds offers and payments; stacking captures the chosen effects.
     pub activated_abilities: Vec<EffectiveActivation>,
@@ -290,7 +293,8 @@ impl Characteristics {
 
     /// The enchant ability it still has (CR 702.5a).
     pub(super) fn enchant<'a>(&self, face: &'a PrintedCharacteristics) -> Option<&'a TargetSpec> {
-        face.enchant().filter(|_| !self.abilities_lost)
+        face.enchant()
+            .filter(|_| !self.abilities_lost && self.enchant_creature.is_none())
     }
 
     /// Layer 6 appends grants after the surviving printed abilities.
@@ -348,6 +352,7 @@ impl Characteristics {
             added_subtypes: _,
             creature_types: _,
             ward,
+            enchant_creature,
             activated_abilities,
         } = details.as_ref();
         *keywords != Keywords::default()
@@ -358,6 +363,7 @@ impl Characteristics {
             || !triggered_mana_abilities.is_empty()
             || !activated_abilities.is_empty()
             || ward.is_some()
+            || enchant_creature.is_some()
             || *firebending > 0
     }
 
@@ -2729,6 +2735,49 @@ impl Game {
     }
 
     pub(super) fn has_instant_timing_with_flash(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &crate::flow::game::CastChoices,
+        granted_flash: bool,
+    ) -> bool {
+        self.has_instant_timing_without_cleanup(player, object, cast, granted_flash)
+            || (self.has_flash_with_cleanup(object, cast) && !self.casts_only_as_sorcery(player))
+    }
+
+    fn has_flash_with_cleanup(
+        &self,
+        object: ObjectId,
+        cast: &crate::flow::game::CastChoices,
+    ) -> bool {
+        cast.spell(&self.state[object])
+            .statics
+            .contains(&StaticAbility::FlashWithCleanupSacrifice)
+            && self.object_ability_functions(
+                object,
+                crate::flow::functioning_abilities::FunctionZones::Casting,
+            )
+    }
+
+    pub(super) fn uses_flash_with_cleanup(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &crate::flow::game::CastChoices,
+    ) -> bool {
+        self.has_flash_with_cleanup(object, cast)
+            && self.state.cast_caller.is_none()
+            && !self.can_cast_sorceries(player)
+            && !self.has_instant_timing_without_cleanup(
+                player,
+                object,
+                cast,
+                self.cast_play_permission(object, cast)
+                    .is_some_and(|permission| permission.terms().flash),
+            )
+    }
+
+    fn has_instant_timing_without_cleanup(
         &self,
         player: PlayerId,
         object: ObjectId,

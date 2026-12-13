@@ -798,6 +798,7 @@ def stack_entries(
             if entry.sneak_defender is not None
             else None,
             "from_prepared": entry.from_prepared,
+            "flash_cleanup_sacrifice": entry.flash_cleanup_sacrifice,
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",
             "cast_with": entry.cast_with,
             "chosen_creature_type": entry.chosen_creature_type,

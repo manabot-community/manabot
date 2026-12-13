@@ -574,6 +574,8 @@ pub struct PlayerId(pub usize);
 pub enum AttachmentTarget {
     Permanent(ObjectId),
     Player(u32),
+    /// An exact card in a graveyard (CR 303.4, 702.5a).
+    Card(ObjectId),
 }
 
 impl AttachmentTarget {
@@ -581,10 +583,10 @@ impl AttachmentTarget {
         Self::Player(u32::try_from(player.0).expect("seat fits in u32"))
     }
 
-    /// The attached object, when attached to a permanent.
+    /// The attached object, when the host is an object (CR 303.4).
     pub fn object(self) -> Option<ObjectId> {
         match self {
-            Self::Permanent(object) => Some(object),
+            Self::Permanent(object) | Self::Card(object) => Some(object),
             Self::Player(_) => None,
         }
     }
@@ -593,7 +595,7 @@ impl AttachmentTarget {
     pub fn player(self) -> Option<PlayerId> {
         match self {
             Self::Player(seat) => Some(PlayerId(seat as usize)),
-            Self::Permanent(_) => None,
+            Self::Permanent(_) | Self::Card(_) => None,
         }
     }
 }
@@ -604,6 +606,12 @@ impl ExactIds for AttachmentTarget {
     fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Permanent(object) => object.serialize_exact(serializer),
+            Self::Card(object) => {
+                use serde::ser::SerializeStruct;
+                let mut attached = serializer.serialize_struct("AttachedCard", 1)?;
+                attached.serialize_field("card", &Exact(object))?;
+                attached.end()
+            }
             Self::Player(seat) => {
                 use serde::ser::SerializeStruct;
                 let mut attached = serializer.serialize_struct("AttachedPlayer", 1)?;

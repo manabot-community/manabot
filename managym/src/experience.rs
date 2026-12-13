@@ -987,6 +987,9 @@ pub struct StackEntryView {
     /// A prepare spell, including copies of a prepare spell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
+    /// The spell used its own flash permission with a cleanup sacrifice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flash_cleanup_sacrifice: bool,
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,

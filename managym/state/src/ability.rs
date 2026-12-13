@@ -2137,6 +2137,8 @@ pub enum TurnStep {
     End,
     EndOfCombat,
     SecondMain,
+    /// CR 514.3a: a cleanup trigger gives players priority.
+    Cleanup,
 }
 
 /// A per-player count of this turn's committed events, as

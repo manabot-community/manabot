@@ -475,6 +475,7 @@ export interface StackEntryView {
   sneak_defender?: SubjectRef;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
+  flash_cleanup_sacrifice?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
   /** The keyword whose alternative cost paid for the spell, such as `Harmonize`. */

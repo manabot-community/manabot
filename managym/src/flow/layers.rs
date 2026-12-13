@@ -2150,6 +2150,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::Firebending(_)
         | Modification::GrantActivated(_)
         | Modification::GrantTriggered(_)
+        | Modification::SetEnchant(_)
         | Modification::GrantStatic(_)
         | Modification::HasAbilitiesOfSource
         | Modification::StateBasedActionDoesntApply(_) => Layer::Ability,
@@ -4793,6 +4794,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         true,
                     );
                 }
+                Modification::SetEnchant(enchant) => {
+                    if let crate::state::effect::EnchantCreature::Exact(host) = enchant.as_ref() {
+                        self.view_mut(id).details_mut().enchant_creature = Some(*host);
+                    }
+                }
                 Modification::GrantTriggered(ability) => {
                     push_granted_trigger(
                         &mut self.view_mut(id).details_mut().triggered_abilities,
@@ -4884,7 +4890,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         view.keywords = Keywords::default();
         view.keyword_grants.clear();
         view.firebending = 0;
-        if view.ward.is_some()
+        if view.enchant_creature.is_some()
+            || view.ward.is_some()
             || !view.mana_abilities.is_empty()
             || !view.triggered_abilities.is_empty()
             || view
@@ -4894,6 +4901,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         {
             let details = view.details_mut();
             details.ward = None;
+            details.enchant_creature = None;
             if !details.mana_abilities.is_empty() {
                 let slot = details
                     .activated_abilities
@@ -4969,6 +4977,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::CantBeCountered
         | StaticAbility::CantBeCopied
         | StaticAbility::FlashIf(_)
+        | StaticAbility::FlashWithCleanupSacrifice
         | StaticAbility::CastOnlyIf(_)
         | StaticAbility::Foretell(_)
         | StaticAbility::Morph(_)

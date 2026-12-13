@@ -229,6 +229,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known spell profile",
     "last known spell X",
     "last known kicker",
+    "sacrifice at next cleanup",
     "legend group",
     "legends kept",
     "library end",
@@ -631,6 +632,9 @@ impl<'a> Projection<'a> {
             "last known kicker",
             &spell.announced_costs.has_optional_additional_cost(),
         );
+        if spell.flash_cleanup_sacrifice {
+            self.field("sacrifice at next cleanup", &true);
+        }
         self.spell_modes(&spell.chosen_modes);
         self.division(&spell.answers.chosen, &spell.answers.divisions);
         self.field("target clauses", &spell.answers.clauses);
@@ -642,7 +646,7 @@ impl<'a> Projection<'a> {
     /// An attachment names its object, or the enchanted player's seat.
     fn attachment(&mut self, name: &'static str, attachment: AttachmentTarget) {
         self.attachment_reference(name, attachment);
-        if let AttachmentTarget::Permanent(object) = attachment {
+        if let Some(object) = attachment.object() {
             self.retained_object(object);
         }
     }
@@ -650,7 +654,9 @@ impl<'a> Projection<'a> {
     /// An attachment's reference without retaining its object.
     fn attachment_reference(&mut self, name: &'static str, attachment: AttachmentTarget) {
         let reference = match attachment {
-            AttachmentTarget::Permanent(object) => self.visible.reference(object),
+            AttachmentTarget::Permanent(object) | AttachmentTarget::Card(object) => {
+                self.visible.reference(object)
+            }
             AttachmentTarget::Player(seat) => VisibleReference::player(seat as usize),
         };
         self.reference(name, reference);
@@ -981,6 +987,9 @@ impl<'a> Projection<'a> {
                 {
                     self.object("grantor", source);
                     self.field("quota type", &kind);
+                }
+                if spell.flash_cleanup_sacrifice {
+                    self.field("sacrifice at next cleanup", &true);
                 }
                 self.spell_modes(&spell.chosen_modes);
                 self.field("target clauses", &spell.answers.clauses);

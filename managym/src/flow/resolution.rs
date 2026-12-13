@@ -1549,6 +1549,31 @@ impl Game {
         });
     }
 
+    /// CR 601.3b, 514.3a: sacrifice the permanent this spell became at the
+    /// next cleanup, independent of its later abilities and controller.
+    pub(super) fn schedule_cleanup_sacrifice(&mut self, entered: ObjectId, controller: PlayerId) {
+        use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+        self.add_delayed_trigger(DelayedTrigger {
+            departed: None,
+            remembered: Vec::new(),
+            event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::Cleanup,
+                Actor::AnyPlayer,
+            ))),
+            controller,
+            source_identity: AbilitySource::new(entered, Some(entered)),
+            effects: DelayedEffects::new(vec![Effect::Sacrifice {
+                who: PlayerSelector::EachPlayer,
+                what: ObjectSelector::This,
+                optional: false,
+                exploit: false,
+            }]),
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+        });
+    }
+
     /// CR 702.109a: the exact permanent the dashed spell becomes returns to
     /// its owner's hand at the beginning of the next end step. The delayed
     /// trigger exists independently of the permanent's abilities.
@@ -2272,7 +2297,10 @@ impl Game {
                 self.state.permanents[id]
                     .as_ref()?
                     .attached_object()
-                    .filter(|host| self.lookup_current_permanent(*host).is_ok()),
+                    .filter(|host| {
+                        self.lookup_current_permanent(*host).is_ok()
+                            || self.state.zones.zone_of(*host) == Some(ZoneType::Graveyard)
+                    }),
             ),
             Err(_) => Some(
                 self.object_lki(source)?
@@ -2942,6 +2970,18 @@ impl Game {
                         Some(crate::state::permanent::ValueChoice::CreatureType(name)),
                     ) => Modification::AddSubtypes(vec![name.clone()]),
                     (Modification::AddChosenCreatureType, _) => return None,
+                    (Modification::SetEnchant(enchant), _) => {
+                        use crate::state::effect::EnchantCreature;
+                        let EnchantCreature::Selected(selector) = enchant.as_ref() else {
+                            return None;
+                        };
+                        let host = self
+                            .select(selector, frame)
+                            .into_iter()
+                            .next()
+                            .filter(|object| self.state.permanent_of(*object).is_some());
+                        Modification::SetEnchant(Box::new(EnchantCreature::Exact(host)))
+                    }
                     (Modification::GrantEmbalm, _) => {
                         self.grant_embalm(frame, affected, *duration);
                         return None;
@@ -5527,6 +5567,14 @@ impl Game {
                     }
                     return None;
                 }
+                if let (ObjectSelector::Target(_), Some(Target::GraveyardCard(card))) =
+                    (what, self.present_primary_target(frame))
+                {
+                    if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
+                        *attach_to = Some(AttachmentTarget::Card(card));
+                    }
+                    return None;
+                }
                 // Enchant player (CR 303.4, 702.5d): the chosen target is a player.
                 if let (ObjectSelector::Target(_), Some(Target::Player(player))) =
                     (what, self.present_primary_target(frame))
@@ -5538,9 +5586,10 @@ impl Game {
                     }
                     return None;
                 }
+                let hosts = self.selected_permanents(what, frame);
                 frame.moved.clear();
                 frame.moved_from = Default::default();
-                for permanent_id in self.selected_permanents(what, frame) {
+                for permanent_id in hosts {
                     if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
                         *attach_to = self
                             .permanent_object(permanent_id)
@@ -6589,11 +6638,6 @@ impl Game {
     /// selector names the object the resolving player chose for this
     /// instruction (`execute_frame_effect` suspended on the choice first).
     pub(crate) fn select(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<ObjectId> {
-        let permanent = |id: Option<PermanentId>| {
-            id.and_then(|id| self.permanent_object(id))
-                .into_iter()
-                .collect()
-        };
         match what {
             ObjectSelector::This => self.source_objects(frame),
             targets @ (ObjectSelector::Target(_)
@@ -6689,7 +6733,11 @@ impl Game {
             ObjectSelector::ExiledWithSource => self
                 .linked_ability_source(frame)
                 .map_or_else(Vec::new, |source| self.state.exiled_with(source).collect()),
-            ObjectSelector::Attached => permanent(self.frame_attached(frame)),
+            ObjectSelector::Attached => self
+                .frame_attached_object(frame)
+                .filter(|object| self.state.live(*object).is_some())
+                .into_iter()
+                .collect(),
             ObjectSelector::AttachedTo(of) => match (&**of, frame.source_ref()) {
                 // The departed source itself, not the card it became.
                 (ObjectSelector::This, Some(source))
@@ -7057,14 +7105,17 @@ impl Game {
     }
 
     pub(super) fn can_attach_to(&self, attachment: PermanentId, host: PermanentId) -> bool {
-        attachment != host
-            && !self.is_phased_out(attachment)
-            && !self.is_phased_out(host)
-            && {
-                let view = self.layer_view(attachment);
-                !view.has_subtype("Equipment")
-                    || (!view.is_creature() && self.layer_view(host).is_creature())
-            }
+        if attachment == host || self.is_phased_out(attachment) || self.is_phased_out(host) {
+            return false;
+        }
+        let view = self.layer_view(attachment);
+        if view.has_subtype("Aura") {
+            return self.permanent_object(host).is_some_and(|object| {
+                self.aura_can_enchant(attachment, AttachmentTarget::Permanent(object), &view)
+            });
+        }
+        (!view.has_subtype("Equipment")
+            || (!view.is_creature() && self.layer_view(host).is_creature()))
             && !self.protected_from_permanent(host, attachment)
     }
 
@@ -7286,14 +7337,7 @@ impl Game {
                 })
             }),
             Target::GraveyardCard(object) => {
-                self.state.card_of(object).is_some()
-                    && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
-                    && spec
-                        .graveyard_predicates(controller, self.state[object].owner)
-                        .any(|predicate| {
-                            predicate.is_default()
-                                || self.object_matches_predicate(object, predicate, asker)
-                        })
+                self.matches_graveyard_card(object, spec, controller, asker)
             }
             // Face-down exile is hidden information, never a public target.
             Target::ExiledCard(object) => {

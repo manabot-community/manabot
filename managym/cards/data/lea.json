@@ -11,6 +11,61 @@
     "text_box": "Target player draws three cards."
   },
   {
+    "key": "lea.animate_dead",
+    "scryfall_id": "8fd7861d-925f-4b4c-a4ab-60be6f43d50b",
+    "name": "Animate Dead",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "SourceOnBattlefield",
+          "program": [
+            {
+              "effect": "If",
+              "condition": {"Not": {"if": "AttachedTo", "attachment": "This"}},
+              "then": [
+                {"effect": "Move", "what": "Attached", "to": "Battlefield"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"SetEnchant": {"Selected": "Moved"}},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "LeavesTheBattlefield", "subject": "This"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Remembered"}]
+                },
+                {"effect": "Attach", "attachment": "This", "what": "Moved"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": -1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Enchant creature card in a graveyard\nWhen this Aura enters, if it's on the battlefield, it loses \"enchant creature card in a graveyard\" and gains \"enchant creature put onto the battlefield with this Aura.\" Return enchanted creature card to the battlefield under your control and attach this Aura to it. When this Aura leaves the battlefield, that creature's controller sacrifices it.\nEnchanted creature gets -1/-0."
+  },
+  {
     "key": "lea.armageddon",
     "scryfall_id": "5b6ddce7-b9c5-431d-a0b0-46d4aa93cbcb",
     "name": "Armageddon",

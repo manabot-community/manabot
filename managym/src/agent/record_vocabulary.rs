@@ -473,6 +473,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));
+    register_rules(out, &StaticAbility::FlashWithCleanupSacrifice);
+    register_rules(
+        out,
+        &TriggerCondition::beginning_of(crate::state::ability::TurnStep::Cleanup, Actor::AnyPlayer),
+    );
     // The untap question offered for "you may choose not to untap" (CR 502.3).
     register_rules(
         out,
@@ -828,6 +833,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantActivated(activated()),
         GrantTriggered(triggered()),
         GrantStatic(static_ability()),
+        SetEnchant(Box::new(crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved))),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
         CantCastMoreThan { spells: predicate(), each_turn: 1 },

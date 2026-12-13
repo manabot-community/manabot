@@ -755,6 +755,14 @@ impl Projection<'_> {
                     }
                     program(&(Modification::<i32>::Replacement(shown), effect.duration))?
                 }
+                Modification::SetEnchant(_) => program(&(
+                    Modification::<i32>::SetEnchant(Box::new(
+                        crate::state::effect::EnchantCreature::Selected(
+                            crate::state::ability::ObjectSelector::Moved,
+                        ),
+                    )),
+                    effect.duration,
+                ))?,
                 modification => program(&(modification, effect.duration))?,
             };
             if matches!(effect.affected, Affected::NextSpell(_)) {
@@ -773,6 +781,11 @@ impl Projection<'_> {
             self.edge(node, affected, (EdgeKind::Affects, None));
             if let Some(source) = effect.source_object {
                 self.object_edge(node, source, (EdgeKind::Source, None));
+            }
+            if let Modification::SetEnchant(enchant) = &effect.modification {
+                if let crate::state::effect::EnchantCreature::Exact(Some(host)) = enchant.as_ref() {
+                    self.object_edge(node, *host, (EdgeKind::Attached, None));
+                }
             }
             if let Modification::Replacement(replacement) = &effect.modification {
                 if let Some(chosen) = chosen_damage_source(replacement) {
@@ -914,6 +927,12 @@ impl Projection<'_> {
                     &card.spell_effects_for_modes(&s.chosen_modes),
                     s.leave_stack,
                 )?;
+                if s.flash_cleanup_sacrifice {
+                    self.nodes[node].programs.push(fact(
+                        TextTerm::CastWith,
+                        program(&crate::state::card::StaticAbility::FlashWithCleanupSacrifice)?,
+                    ));
+                }
                 if let Some(name) = s.spent.creature_type() {
                     self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
                 }
@@ -1049,6 +1068,10 @@ impl Projection<'_> {
     fn attachment_node(&mut self, host: AttachmentTarget) -> Option<usize> {
         match host {
             AttachmentTarget::Permanent(object) => self.replacement_object(object),
+            AttachmentTarget::Card(card) => (self.game.state.zones.zone_of(card)
+                == Some(ZoneType::Graveyard))
+            .then(|| self.replacement_object(card))
+            .flatten(),
             AttachmentTarget::Player(seat) => self
                 .targets
                 .get(&Target::Player(PlayerId(seat as usize)))

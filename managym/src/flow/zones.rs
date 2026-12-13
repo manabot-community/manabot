@@ -1231,6 +1231,7 @@ impl Game {
     ) -> Option<LatestAppearance> {
         let prior = appearance.id();
         let cast_from = self.cast_origin_zone(prior, cast);
+        let flash_cleanup_sacrifice = self.uses_flash_with_cleanup(controller, prior, cast);
         if cast_from.is_none() {
             self.remember_outside_game_play(prior);
         }
@@ -1254,6 +1255,7 @@ impl Game {
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
         self.push_to_stack(StackObject::Spell(SpellOnStack {
+            flash_cleanup_sacrifice,
             id,
             object,
             controller,
@@ -1718,12 +1720,14 @@ impl Game {
             }
             self.retire_permanent(lki)
         });
+        let mut flash_cleanup_sacrifice = false;
         let cast = match (old_zone == Some(ZoneType::Stack))
             .then(|| self.stack_index_of(Target::StackSpell(prior_object)))
             .flatten()
             .map(|index| self.state.stack_objects_mut().remove(index))
         {
             Some(StackObject::Spell(spell)) => {
+                flash_cleanup_sacrifice = spell.flash_cleanup_sacrifice;
                 let lki = self.snapshot_spell_lki(&spell);
                 let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
@@ -1830,6 +1834,9 @@ impl Game {
         let visible = !entry_face_down && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
             || entry.shuffle_library == Some(true);
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
+            if flash_cleanup_sacrifice {
+                self.schedule_cleanup_sacrifice(object_id, holder);
+            }
             if let EntryFace::Melded { partner, .. } = entry.face {
                 let partner_slot = self.state.zones.join_melded_card(object_id, partner);
                 self.capture_object_move(partner_slot, old_zone, Some(to_zone), holder);

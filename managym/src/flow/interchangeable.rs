@@ -498,7 +498,7 @@ impl<'a> ReferenceCensus<'a> {
                 source: _,
                 controller: _,
                 affected,
-                modification: _,
+                modification,
                 duration: _,
                 source_object,
             } = effect;
@@ -507,6 +507,11 @@ impl<'a> ReferenceCensus<'a> {
                 Affected::Object(object) => self.mark_object(*object),
             }
             self.mark_opt_object(*source_object);
+            if let Modification::SetEnchant(enchant) = modification {
+                if let crate::state::effect::EnchantCreature::Exact(host) = enchant.as_ref() {
+                    self.mark_opt_object(*host);
+                }
+            }
         }
 
         self.walk_cast_permissions(cast_permissions);
@@ -796,6 +801,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
+            flash_cleanup_sacrifice: _,
             leave_stack: _,
             cast_from: _,
             from_prepared: _,
@@ -2519,6 +2525,7 @@ fn same_characteristics_ignoring_own_grantor(
         added_subtypes: l_added_subtypes,
         creature_types: l_creature_types,
         ward: l_ward,
+        enchant_creature: l_enchant,
         activated_abilities: l_activated,
     } = l_details.as_ref();
     let CharacteristicDetails {
@@ -2533,9 +2540,11 @@ fn same_characteristics_ignoring_own_grantor(
         added_subtypes: r_added_subtypes,
         creature_types: r_creature_types,
         ward: r_ward,
+        enchant_creature: r_enchant,
         activated_abilities: r_activated,
     } = r_details.as_ref();
-    l_mana == r_mana
+    l_enchant == r_enchant
+        && l_mana == r_mana
         && l_trig_mana == r_trig_mana
         && l_colors == r_colors
         && l_color_origins == r_color_origins

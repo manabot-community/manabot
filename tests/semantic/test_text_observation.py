@@ -116,7 +116,7 @@ NATIVELY_DESCRIBED = frozenset(
     CantPhaseIn Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens Regenerate RemoveTypes
-    SetChosenColor SetColors SetName SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
+    SetChosenColor SetColors SetEnchant SetName SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
 )
 
 
@@ -2039,6 +2039,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "kicked": "kicked",
         "sneak_defender": "enters attacking",
         "from_prepared": "prepare spell",
+        "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
         "flashback": "cast with flashback",
         "chosen_creature_type": "chosen <creature type>",
     },

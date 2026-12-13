@@ -48,6 +48,23 @@ pub enum MaxHandSize {
     Unlimited,
 }
 
+/// An enchant ability limited to a specific creature incarnation (CR 702.5a).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum EnchantCreature {
+    Selected(super::ability::ObjectSelector),
+    #[author(runtime)]
+    Exact(#[serde(serialize_with = "super::game_object::exact")] Option<ObjectId>),
+}
+
 /// What a continuous effect changes. `N` is the type of its P/T amounts:
 /// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
@@ -280,6 +297,8 @@ pub enum Modification<N = i32> {
     SpendAnyManaToCast(Box<crate::predicate::CardPredicate>),
     /// The affected player can't draw cards (CR 101.2, 121.3).
     CantDraw,
+    /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
+    SetEnchant(Box<EnchantCreature>),
 }
 
 impl<N> Modification<N> {
@@ -313,6 +332,7 @@ impl<N> Modification<N> {
             | Self::TriggersAdditionalTime
             | Self::NoManaCost
             | Self::GrantActivated(_)
+            | Self::SetEnchant(_)
             | Self::GrantTriggered(_)
             | Self::GrantStatic(_)
             | Self::SwitchPt
@@ -435,6 +455,7 @@ impl<N> Modification<N> {
             Self::TriggersAdditionalTime => Modification::TriggersAdditionalTime,
             Self::NoManaCost => Modification::NoManaCost,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
+            Self::SetEnchant(enchant) => Modification::SetEnchant(enchant.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
             Self::SwitchPt => Modification::SwitchPt,

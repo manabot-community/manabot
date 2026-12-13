@@ -4909,10 +4909,12 @@ impl Game {
                 use crate::state::game_object::AttachmentTarget;
                 let attachment = match *target {
                     Target::Permanent(id) => AttachmentTarget::Permanent(
-                        self.permanent_object(id).expect("pending attachment"),
+                        self.permanent_object(id)
+                            .ok_or_else(|| AgentError("stale entry attachment".into()))?,
                     ),
                     Target::Player(player) => AttachmentTarget::of_player(player),
-                    _ => unreachable!("entry attachments are permanents or players"),
+                    Target::GraveyardCard(card) => AttachmentTarget::Card(card),
+                    _ => return Err(AgentError("invalid entry attachment".into())),
                 };
                 suspended
                     .frame

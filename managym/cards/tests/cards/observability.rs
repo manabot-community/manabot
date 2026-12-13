@@ -155,6 +155,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Suspend
         | Keyword::Rebound
         | Keyword::Storm
+        | Keyword::Aftermath
         | Keyword::Shadow
         | Keyword::Fear
         | Keyword::Shroud => return None,
@@ -358,6 +359,9 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::AddChosenColor),
         permanent(Modification::AddChosenCreatureType),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
+        permanent(Modification::SetEnchant(Box::new(
+            managym::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
+        ))),
         permanent(Modification::GrantActivated(Box::default())),
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
@@ -2410,6 +2414,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "sos",
             "spell_copy_sparks_cannot_be_copied",
         ),
+        StaticAbility::FlashWithCleanupSacrifice => witnessed(
+            "StaticAbility::FlashWithCleanupSacrifice",
+            Seen::Actions("the cast is offered at instant timing and the spell records the cleanup sacrifice"),
+            "Necromancy",
+            "vis",
+            "necromancy_own_flash_sacrifices_at_cleanup_and_grants_priority",
+        ),
         StaticAbility::FlashIf(_) => witnessed(
             "StaticAbility::FlashIf",
             Seen::Actions("the cast is offered at instant timing"),
@@ -2775,6 +2786,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
         StaticAbility::FlashIf(Condition::YourTurn),
+        StaticAbility::FlashWithCleanupSacrifice,
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
@@ -4963,6 +4975,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         cast_with => [Excluded("v11 policy inputs are frozen")],
         sneak_defender => [Join(Stack, stack::SNEAK_DEFENDER)],
         from_prepared => [column(Stack, stack::FROM_PREPARED)],
+        flash_cleanup_sacrifice => [Excluded("the Scene spell program carries the cleanup consequence")],
         flashback => [column(Stack, stack::FLASHBACK)],
         chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
         colors => [FactOccurrence(FactKind::EffectiveColor)],

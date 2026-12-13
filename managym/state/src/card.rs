@@ -3800,6 +3800,8 @@ pub enum StaticAbility {
     /// Morph [cost] (CR 702.37a): the card may be cast face down for {3},
     /// and its controller may turn the permanent face up for this cost.
     Morph(ManaCost),
+    /// CR 601.3b: flash permission that requires sacrifice at the next cleanup.
+    FlashWithCleanupSacrifice,
 }
 
 /// A state-based action a static ability can exempt permanents from.

@@ -2409,6 +2409,15 @@ impl<'game> Projection<'game> {
                                     literal(Some(TextTerm::PayCost.word()), terms),
                                 );
                             }
+                            if price.flash_cleanup_sacrifice {
+                                append_term(
+                                    &mut text,
+                                    literal(
+                                        Some(TextTerm::Permission.word()),
+                                        program(&crate::state::card::StaticAbility::FlashWithCleanupSacrifice)?,
+                                    ),
+                                );
+                            }
                             if price.leave_stack != LeaveStack::Normal {
                                 append_term(
                                     &mut text,

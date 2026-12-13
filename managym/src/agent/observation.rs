@@ -617,6 +617,9 @@ pub struct StackObjectData {
     pub sneak_defender: Option<i32>,
     /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
+    /// This spell used its own flash permission (CR 601.3b).
+    #[serde(default)]
+    pub flash_cleanup_sacrifice: bool,
     /// A spell cast with flashback, exiled when it leaves the stack
     /// (CR 702.34a); its stack copies are not.
     pub flashback: bool,
@@ -764,7 +767,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 101] = [
+pub const MODIFICATION_NAMES: [&str; 102] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -866,6 +869,7 @@ pub const MODIFICATION_NAMES: [&str; 101] = [
     "DamageLifeFloor",
     "CantCastOrActivate",
     "HandRevealed",
+    "SetEnchant",
 ];
 
 impl ContinuousEffectData {
@@ -990,6 +994,14 @@ impl ContinuousEffectData {
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
+            }
+            Modification::SetEnchant(_) => {
+                data.describe_program(
+                    &Modification::SetEnchant(Box::new(
+                        crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
+                    )),
+                    &ObjectSelector::This,
+                );
             }
             Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
                 data.describe_program(modification, &ObjectSelector::you());
@@ -2242,6 +2254,11 @@ impl Observation {
                         .ok()
                         .and_then(|_| game.object_event_ref(object))
                         .map(|object| object.entity.0 as i32),
+                    AttachmentTarget::Card(card) => (game.state.zones.zone_of(card)
+                        == Some(ZoneType::Graveyard))
+                    .then(|| game.object_event_ref(card))
+                    .flatten()
+                    .map(|object| object.entity.0 as i32),
                     AttachmentTarget::Player(seat) => {
                         Some(game.state.players[seat as usize].id.0 as i32)
                     }
@@ -2694,6 +2711,7 @@ impl Observation {
                 _ => None,
             },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
+            flash_cleanup_sacrifice: matches!(stack_object, StackObject::Spell(spell) if spell.flash_cleanup_sacrifice),
             flashback: matches!(stack_object, StackObject::Spell(spell)
                 if spell.leave_stack == LeaveStack::Exile && !harmonizing),
             chosen_creature_type: match stack_object {

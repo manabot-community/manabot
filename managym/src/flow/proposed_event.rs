@@ -31,8 +31,8 @@ use crate::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
-            AbilitySource, CardId, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId,
-            Target, Timestamp,
+            AbilitySource, AttachmentTarget, CardId, ObjectId, ObjectKind, PermanentId,
+            PermanentLki, PlayerId, Target, Timestamp,
         },
         payment::How,
         permanent::{CounterKind, Counters, SpellEntry},
@@ -3549,12 +3549,17 @@ impl Game {
         if let Some(attachment) = entry.attached_to {
             // CR 303.4g: an Aura that can't enchant the stated object or
             // player stays where it is.
-            let legal = enchant.is_some_and(|spec| match attachment.player() {
-                Some(seat) => self.can_enchant_player(seat, spec, &aura),
-                None => attachment
-                    .object()
-                    .and_then(|host| self.lookup_current_permanent(host).ok())
+            let legal = enchant.is_some_and(|spec| match attachment {
+                AttachmentTarget::Player(seat) => {
+                    self.can_enchant_player(PlayerId(seat as usize), spec, &aura)
+                }
+                AttachmentTarget::Permanent(host) => self
+                    .lookup_current_permanent(host)
+                    .ok()
                     .is_some_and(|id| can_enchant(id, spec)),
+                AttachmentTarget::Card(card) => {
+                    self.matches_graveyard_card(card, spec, player, Asker::Source(object_id))
+                }
             });
             if !legal {
                 pending.suppressed = true;
@@ -3577,6 +3582,28 @@ impl Game {
                     .filter(|&id| can_enchant(id, spec))
                     .map(Target::Permanent),
             );
+            if spec.accepts_zone(ZoneType::Graveyard) {
+                candidates.extend(
+                    seats
+                        .into_iter()
+                        .flat_map(|seat| {
+                            self.state
+                                .zones
+                                .zone_objects(ZoneType::Graveyard, seat)
+                                .iter()
+                                .copied()
+                        })
+                        .filter(|&card| {
+                            self.matches_graveyard_card(
+                                card,
+                                spec,
+                                player,
+                                Asker::Source(object_id),
+                            )
+                        })
+                        .map(Target::GraveyardCard),
+                );
+            }
         }
         if candidates.is_empty() {
             pending.suppressed = true;

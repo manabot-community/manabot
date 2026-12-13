@@ -2834,6 +2834,10 @@ impl PyStackObject {
         self.data.from_prepared
     }
     #[getter]
+    fn flash_cleanup_sacrifice(&self) -> bool {
+        self.data.flash_cleanup_sacrifice
+    }
+    #[getter]
     fn flashback(&self) -> bool {
         self.data.flashback
     }

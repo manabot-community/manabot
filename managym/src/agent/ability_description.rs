@@ -720,6 +720,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 TurnStep::End => "end step",
                 TurnStep::EndOfCombat => "end of combat step",
                 TurnStep::SecondMain => "second main phase",
+                TurnStep::Cleanup => "cleanup step",
             };
             format!("At the beginning of {whose} {step}")
         }
@@ -4810,6 +4811,7 @@ fn modification_sentence(
                 activated_ability_description(ability)
             )
         }
+        Modification::SetEnchant(_) => "enchant the specified creature".into(),
         Modification::GrantTriggered(ability) => format!(
             "{subject} gains ‘{}’{until}",
             triggered_ability_description(ability, "attached creature")

@@ -1829,6 +1829,8 @@ class _Renderer:
                 details.append(
                     f"enters attacking {self.name(item.sneak_defender)} if still legal"
                 )
+            if item.flash_cleanup_sacrifice:
+                details.append("sacrifice at the beginning of the next cleanup step")
             if item.from_prepared:
                 details.append("prepare spell")
             if item.flashback:

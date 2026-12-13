@@ -193,6 +193,7 @@ impl BoardArithmeticProfile {
             | CantBeCountered
             | CantBeCopied
             | FlashIf(_)
+            | FlashWithCleanupSacrifice
             | CastOnlyIf(_)
             | Foretell(_)
             | Morph(_)
@@ -349,6 +350,7 @@ impl BoardArithmeticProfile {
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
             | DamageLifeFloor
+            | SetEnchant(_)
             | Hexproof => {}
         }
     }
