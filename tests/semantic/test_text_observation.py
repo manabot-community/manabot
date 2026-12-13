@@ -1340,6 +1340,36 @@ def test_steel_hellkite_announces_x_and_shows_its_combat_hit_on_the_stack() -> N
         assert row[column("stack", "combat_damage_to_me")] == (viewer == 1)
 
 
+def test_miracle_offers_reveal_instead_of_payment() -> None:
+    # Seed 23 draws two Bolts with Divination. Only the first gets a reveal.
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {
+        "Lightning Bolt": 50,
+        "Mountain": 4,
+        "Lorehold, the Historian": 4,
+        "Divination": 4,
+        "Island": 4,
+    }
+    setup = managym.GameSetup([managym.PlayerConfig(name, deck) for name in ("a", "b")])
+    assert reset_to_first_main(env, setup) == 0
+    env.scenario_clear_hand(0)
+    for name in ("Lorehold, the Historian", *("Island",) * 3, *("Mountain",) * 3):
+        env.scenario_force_battlefield(0, name, ready=True)
+    env.scenario_force_card_in_hand(0, "Divination")
+    env.scenario_refresh()
+    _choose(env, "Cast C1 (Divination)")
+    _choose(env, "Pay the offered cost")
+    _choose(env, "Pass priority")
+    _choose(env, "Pass priority")
+
+    decision = capture_text_decision(env)
+    assert {action.description for action in decision.actions} == {
+        "Reveal for miracle C1 (Lightning Bolt)",
+        "Don't reveal C1 (Lightning Bolt)",
+    }
+    assert "Pay the offered cost" not in decision.text
+
+
 def test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast() -> None:
     """Text and Academy show two prepare spells, but only the original spent mana."""
     env = priority_root(
