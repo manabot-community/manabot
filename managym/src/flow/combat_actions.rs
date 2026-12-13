@@ -266,44 +266,75 @@ impl Game {
     /// left to answer, and the last creature left to answer must join one
     /// declared alone.
     pub(crate) fn attack_obligation(&self, attacker: PermanentId) -> AttackObligation {
-        if let Some(combat) = &self.state.combat {
-            if combat.attackers_to_declare.is_empty() {
-                let declared = &combat.attack_targets[combat.already_attacking..];
-                let needs_partner = |id| self.has_restriction(id, Restriction::CantAttackAlone);
-                match declared {
-                    [] if needs_partner(attacker) => return AttackObligation::CantAttack,
-                    [(partner, _)] if needs_partner(*partner) => {
-                        return AttackObligation::MustAttack
+        self.declaration_obligation(attacker, None)
+    }
+
+    // Grouped plans can name either copy. Only a sequential decline rules
+    // out every interchangeable copy still in the queue.
+    pub(crate) fn attacker_must_attack_in_declaration(
+        &self,
+        attacker: PermanentId,
+        order: &[PermanentId],
+    ) -> bool {
+        self.declaration_obligation(attacker, Some(order)) == AttackObligation::MustAttack
+    }
+
+    fn declaration_obligation(
+        &self,
+        attacker: PermanentId,
+        grouped: Option<&[PermanentId]>,
+    ) -> AttackObligation {
+        if !self.has_permitted_attack(attacker) {
+            return AttackObligation::CantAttack;
+        }
+        if let Some(combat) = self
+            .state
+            .combat
+            .as_deref()
+            .filter(|_| self.may_have_restriction(Restriction::CantAttackAlone))
+        {
+            let declared = &combat.attack_targets[combat.already_attacking..];
+            let needs_partner = |id| self.has_restriction(id, Restriction::CantAttackAlone);
+            let available = |declining: bool| {
+                grouped
+                    .unwrap_or(&combat.attackers_to_declare)
+                    .iter()
+                    .copied()
+                    .filter(move |&id| {
+                        id != attacker
+                            && self.has_permitted_attack(id)
+                            && (grouped.is_some()
+                                || (!self.declined_interchangeable_attacker(id)
+                                    && (!declining
+                                        || !self.interchangeable_permanents(id, attacker))))
+                    })
+            };
+            match declared {
+                [] => {
+                    if needs_partner(attacker) && available(false).next().is_none() {
+                        return AttackObligation::CantAttack;
                     }
-                    _ => {}
+                    let mut remaining = available(true);
+                    if remaining.next().is_some_and(|waiting| {
+                        needs_partner(waiting)
+                            && self.must_attack(waiting)
+                            && remaining.next().is_none()
+                            && self.untaxed_attack_exists()
+                    }) {
+                        return AttackObligation::MustAttack;
+                    }
                 }
+                [(partner, _)] if needs_partner(*partner) && available(true).next().is_none() => {
+                    return AttackObligation::MustAttack;
+                }
+                _ => {}
             }
         }
-        if !self.has_permitted_attack(attacker) {
-            AttackObligation::CantAttack
-        } else if (self.must_attack(attacker) || self.last_partner_of_a_required_attacker())
-            && self.untaxed_attack_exists()
-        {
+        if self.must_attack(attacker) && self.untaxed_attack_exists() {
             AttackObligation::MustAttack
         } else {
             AttackObligation::Free
         }
-    }
-
-    /// Whether the creature now asked is the only partner left for one that
-    /// both must attack and can't attack alone: staying home would break that
-    /// requirement (CR 508.1d, 506.5).
-    fn last_partner_of_a_required_attacker(&self) -> bool {
-        let Some(combat) = &self.state.combat else {
-            return false;
-        };
-        let [waiting] = combat.attackers_to_declare[..] else {
-            return false;
-        };
-        combat.attack_targets.len() == combat.already_attacking
-            && self.has_restriction(waiting, Restriction::CantAttackAlone)
-            && self.must_attack(waiting)
-            && self.has_permitted_attack(waiting)
     }
 
     fn has_permitted_attack(&self, attacker: PermanentId) -> bool {
