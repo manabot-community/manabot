@@ -4892,6 +4892,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
             column(Facts, fact::VALUE),
         ],
         counters_put_this_turn => [Fact(FactKind::CounterPutThisTurn)],
+        opponent_counters_put_this_turn => [Excluded("v11 policy inputs are frozen")],
         attached_to => [
             Join(Permanent, permanent::ATTACHED_TO),
             column(Permanent, permanent::ATTACHED_TO_ME),
@@ -4914,6 +4915,9 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         cast_with => [Excluded("v11 policy inputs are frozen")],
         entered_this_turn => [column(Permanent, permanent::ENTERED_THIS_TURN)],
         dealt_damage_this_turn => [column(Permanent, permanent::DEALT_DAMAGE_THIS_TURN)],
+        has_dealt_damage => [Excluded("v11 policy inputs are frozen")],
+        has_dealt_damage_this_turn => [Excluded("v11 policy inputs are frozen")],
+        tapped_this_turn => [Excluded("v11 policy inputs are frozen")],
         combat_damage_to_players => [column(Permanent, permanent::COMBAT_DAMAGE_TO_ME), column(Permanent, permanent::COMBAT_DAMAGE_TO_OPPONENT)],
         damaged_permanents => [Rows("Damage source and recipient relation")],
         crewed_vehicles => [Rows("Crewer and crewed Vehicle relation")],

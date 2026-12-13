@@ -2109,6 +2109,16 @@ impl Observation {
             .map(|activation| public_activation(&activation.ability))
             .collect();
         let changed_colors = Color::bits(&characteristics.colors) != object.color_bits();
+        let mut counters_put_this_turn = Vec::new();
+        let mut opponent_counters_put_this_turn = Vec::new();
+        for (by, kind) in game.state.turn.counters_put_entries(permanent.object) {
+            let kinds = if by == permanent.controller {
+                &mut counters_put_this_turn
+            } else {
+                &mut opponent_counters_put_this_turn
+            };
+            kinds.push(kind.name().to_string());
+        }
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
@@ -2213,12 +2223,8 @@ impl Observation {
                     .map(|(kind, count)| (kind.name().to_string(), count))
                     .collect()
             },
-            counters_put_this_turn: game
-                .state
-                .turn
-                .counters_put_by(permanent.object, permanent.controller)
-                .map(|kind| kind.name().to_string())
-                .collect(),
+            counters_put_this_turn,
+            opponent_counters_put_this_turn,
             // An enchanted player is named by its player id, which shares
             // the object reference space (CR 303.4, 702.5d).
             attached_to: permanent
@@ -2299,6 +2305,9 @@ impl Observation {
             remaining_activations,
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
+            has_dealt_damage: permanent.history.dealt_damage(),
+            has_dealt_damage_this_turn: permanent.history.dealt_this_turn(),
+            tapped_this_turn: permanent.history.tapped_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
             cast_with: permanent
                 .spell_entry

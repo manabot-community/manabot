@@ -1212,8 +1212,15 @@ fn permanent_presentation_keys_follow_the_shown_face_through_death() {
                 };
                 assert_eq!(name, shown_name);
                 assert_eq!(
-                    line.labels.object_keys.contains_key(label_id),
-                    setup_spell == "Clone",
+                    line.labels
+                        .object_face_keys
+                        .get(label_id)
+                        .map(String::as_str),
+                    (setup_spell == chameleon).then_some("lea.gray_ogre"),
+                );
+                assert_eq!(
+                    line.labels.object_keys.get(label_id).map(String::as_str),
+                    (setup_spell == "Clone").then_some("lea.gray_ogre"),
                     "{setup_spell} for {viewer:?}: {line:?}"
                 );
                 match line.kind {
@@ -1573,5 +1580,171 @@ mod batch_moves {
                     .iter()
                     .any(|line| matches!(line.kind, Kind::Resolved { .. }))));
         }
+    }
+}
+
+mod resolution_history {
+    use super::*;
+    use crate::support::play::{
+        activate, choose_entry_value, play_land, resolve_top, settle, spend_colorless,
+    };
+    use managym::{
+        experience::{PlayerId as Seat, PresentationKind as Kind},
+        state::{game_object::PlayerId, permanent::CounterKind, target::Target},
+    };
+
+    fn history(s: &Scenario) -> Vec<Kind> {
+        s.game()
+            .presentation_facts(PlayerId(0))
+            .into_iter()
+            .flat_map(|fact| fact.lines)
+            .map(|line| line.kind)
+            .collect()
+    }
+
+    fn stacked_miracle() -> Scenario {
+        use crate::support::play::cast;
+        use managym::agent::action::ActionType;
+
+        let mut s = five_color_setup(&[
+            "Lorehold, the Historian",
+            "Divination",
+            "Lightning Bolt",
+            "Stifle",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+        pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"]);
+        s.game_mut().enable_presentation();
+        cast(&mut s, "Divination");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        s
+    }
+
+    #[test]
+    fn targeting_a_miracle_names_the_revealed_card_for_the_opponent() {
+        let mut s = stacked_miracle();
+        let trigger = s.game().state.stack_objects.last().unwrap().id();
+        crate::support::play::cast(&mut s, "Stifle");
+        assert!(s.choose_target(Target::StackAbility(trigger)));
+        assert!(s
+            .game()
+            .presentation_facts(PlayerId(1))
+            .iter()
+            .flat_map(|fact| &fact.lines)
+            .any(|line| {
+                matches!(line.kind, Kind::Targeted { .. })
+                    && line
+                        .labels
+                        .stack_keys
+                        .get(&trigger.0.to_string())
+                        .is_some_and(|key| key == "lea.lightning_bolt")
+            }));
+    }
+
+    #[test]
+    fn miracle_keeps_the_revealed_face_across_the_cast_choice() {
+        use managym::agent::action::ActionType;
+        let mut s = stacked_miracle();
+        resolve_top(&mut s);
+        assert!(!history(&s)
+            .iter()
+            .any(|kind| matches!(kind, Kind::AbilityResolved { .. })));
+        s.game_mut().take_presentation_positions();
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        for seat in [PlayerId(0), PlayerId(1)] {
+            let facts = s.game().presentation_facts(seat);
+            let line = facts
+                .iter()
+                .flat_map(|fact| &fact.lines)
+                .find(|line| matches!(line.kind, Kind::AbilityResolved { .. }))
+                .unwrap();
+            let Kind::AbilityResolved { source, stack } = line.kind else {
+                unreachable!()
+            };
+            let key = format!("{}:{}", source.entity, source.incarnation);
+            assert_eq!(line.labels.objects[&key], "Lightning Bolt");
+            assert_eq!(
+                line.labels.stack_keys[&stack.0.to_string()],
+                "lea.lightning_bolt"
+            );
+        }
+    }
+
+    #[test]
+    fn hamlet_waits_for_the_land_name_across_revisions() {
+        let mut s = five_color_setup(&["Petrified Hamlet", "Evolving Wilds"]);
+        s.game_mut().enable_presentation();
+        play_land(&mut s, "Petrified Hamlet");
+        resolve_top(&mut s);
+        let resolutions = |s: &Scenario| {
+            history(s)
+                .iter()
+                .filter(|kind| matches!(kind, Kind::AbilityResolved { .. }))
+                .count()
+        };
+        assert_eq!(resolutions(&s), 0);
+        s.game_mut().take_presentation_positions();
+        choose_entry_value(&mut s, "Evolving Wilds");
+        assert_eq!(resolutions(&s), 1);
+    }
+
+    #[test]
+    fn ral_reports_each_flip_and_distinguishes_scheduling_from_skipping() {
+        let mut s = five_color_setup(&["Ral Zarek, Guest Lecturer", "Edgar, King of Figaro"]);
+        s.force_permanent_on_battlefield(0, "Edgar, King of Figaro");
+        let ral = enter_battlefield(&mut s, "Ral Zarek, Guest Lecturer");
+        set_counters(&mut s, ral, CounterKind::Loyalty, 7);
+        s.game_mut().enable_presentation();
+        activate(&mut s, ral, 3);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        let kinds = history(&s);
+        let flips = kinds.iter().filter_map(|kind| match kind {
+            Kind::CoinFlipped {
+                player: Seat(0),
+                results,
+            } => Some(results.as_slice()),
+            _ => None,
+        });
+        assert_eq!(flips.collect::<Vec<_>>(), [[true]; 5]);
+        let opponent_skip = |kind: &Kind, scheduled| {
+            matches!(kind, Kind::TurnsSkipped {
+                player: Seat(1), scheduled: planned, count: 1
+            } if *planned == scheduled)
+        };
+        assert_eq!(kinds.iter().filter(|k| opponent_skip(k, true)).count(), 5);
+
+        s.game_mut().take_presentation_positions();
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        let kinds = history(&s);
+        let skip = kinds.iter().position(|k| opponent_skip(k, false)).unwrap();
+        assert!(matches!(
+            kinds[skip + 1],
+            Kind::TurnStarted {
+                player: Seat(0),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn gold_saucer_reports_a_single_flip() {
+        let mut s = five_color_setup(&["The Gold Saucer"]);
+        let saucer = s.force_permanent_on_battlefield(0, "The Gold Saucer");
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().enable_presentation();
+        activate(&mut s, saucer, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            history(&s)
+                .iter()
+                .filter(|k| matches!(k, Kind::CoinFlipped { results, .. } if results.len() == 1))
+                .count(),
+            1
+        );
     }
 }

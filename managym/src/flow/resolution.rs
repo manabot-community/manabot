@@ -1983,6 +1983,7 @@ impl Game {
         if intervening_if.as_ref().is_some_and(|condition| {
             !self.check_condition(condition, source_controller, Some(&frame))
         }) {
+            self.presentation_resolution_cancelled();
             self.remove_stack_ability(triggered.id);
             return;
         }

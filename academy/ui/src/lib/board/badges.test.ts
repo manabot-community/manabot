@@ -10,6 +10,16 @@ const board = (p: PermanentState) => badgesOf(p).filter(b => !b.inspectOnly);
 const face = { cost: '', type_line: 'Creature', power: 1, toughness: 1, colors: [], keywords: ['flash', 'defender'] };
 
 describe('effective battlefield state', () => {
+  it('keeps damage dealt, tapping and counter placement in Inspect', () => {
+    const p = creature({ has_dealt_damage: true, has_dealt_damage_this_turn: true, tapped_this_turn: true,
+      counters_put_this_turn: ['plus_one_plus_one'], opponent_counters_put_this_turn: ['double_strike'] });
+    expect(board(p)).toEqual(board(creature()));
+    expect(badgesOf(p).map(badgeReading)).toEqual(expect.arrayContaining([
+      'has dealt damage', 'has dealt damage this turn', 'tapped this turn',
+      'controller put counters on it this turn: +1/+1', 'opponent put counters on it this turn: double strike',
+    ]));
+  });
+
   it('uses public frame details even with no face, or a same-name face with other abilities', () => {
     const p = creature({ keywords: ['menace', 'flash'], keyword_grants: { menace: { source: 'Sokka' } },
       keyword_abilities: [{ label: 'Prowess', granted: true, source: 'Sokka' }] });

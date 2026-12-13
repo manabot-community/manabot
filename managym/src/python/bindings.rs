@@ -2073,6 +2073,14 @@ impl PyPermanent {
         self.data.counters_put_this_turn = value;
     }
     #[getter]
+    fn opponent_counters_put_this_turn(&self) -> Vec<String> {
+        self.data.opponent_counters_put_this_turn.clone()
+    }
+    #[setter]
+    fn set_opponent_counters_put_this_turn(&mut self, value: Vec<String>) {
+        self.data.opponent_counters_put_this_turn = value;
+    }
+    #[getter]
     fn exhausted_abilities(&self) -> i32 {
         self.data.exhausted_abilities
     }
@@ -2321,6 +2329,30 @@ impl PyPermanent {
     #[setter]
     fn set_dealt_damage_this_turn(&mut self, value: bool) {
         self.data.dealt_damage_this_turn = value;
+    }
+    #[getter]
+    fn has_dealt_damage(&self) -> bool {
+        self.data.has_dealt_damage
+    }
+    #[setter]
+    fn set_has_dealt_damage(&mut self, value: bool) {
+        self.data.has_dealt_damage = value;
+    }
+    #[getter]
+    fn has_dealt_damage_this_turn(&self) -> bool {
+        self.data.has_dealt_damage_this_turn
+    }
+    #[setter]
+    fn set_has_dealt_damage_this_turn(&mut self, value: bool) {
+        self.data.has_dealt_damage_this_turn = value;
+    }
+    #[getter]
+    fn tapped_this_turn(&self) -> bool {
+        self.data.tapped_this_turn
+    }
+    #[setter]
+    fn set_tapped_this_turn(&mut self, value: bool) {
+        self.data.tapped_this_turn = value;
     }
     #[getter]
     fn effects(&self) -> Vec<PyContinuousEffect> {

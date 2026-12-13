@@ -183,7 +183,7 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
         **details,
         **_effective_colors(card),
         "id": int(identity),
-        "registry_key": int(definition),
+        "registry_key": int(definition) & 0xFFFF_FFFF,
         "name": characteristics.name,
         "text_box": characteristics.text_box,
         "zone": zone,
@@ -260,6 +260,10 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
     values: dict[str, Any] = {
         "counters": counters or None,
         "counters_put_this_turn": list(permanent.counters_put_this_turn) or None,
+        "opponent_counters_put_this_turn": list(
+            permanent.opponent_counters_put_this_turn
+        )
+        or None,
         "attached_to": permanent.attached_to,
         "chosen": permanent.chosen,
         **_effective_colors(permanent),
@@ -291,6 +295,10 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "cast_with": permanent.cast_with,
         "entered_this_turn": bool(permanent.entered_this_turn) or None,
         "dealt_damage_this_turn": bool(permanent.dealt_damage_this_turn) or None,
+        "has_dealt_damage": bool(permanent.has_dealt_damage) or None,
+        "has_dealt_damage_this_turn": bool(permanent.has_dealt_damage_this_turn)
+        or None,
+        "tapped_this_turn": bool(permanent.tapped_this_turn) or None,
         "effects": _effects(permanent.effects) or None,
         "copy_of": _copy(permanent.copy),
     }
@@ -725,9 +733,6 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
             "inspected",
         ):
             _attach_definition_keys(data[side].get(zone, []), keys)
-        for spell in data[side]["stack"]:
-            # Native stack rows carry CardDefId::ANONYMOUS as signed -1.
-            spell["registry_key"] &= 0xFFFF_FFFF
     return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
 
 
@@ -846,7 +851,7 @@ def label_offers_in_context(
 def stack_source(
     entry: managym.StackObject, subjects: dict[str, dict[str, Any]]
 ) -> int | None:
-    """The drawn id of an ability's exact source, while it is in a public zone.
+    """The drawn id of an ability's exact source, while it is public.
 
     The native ``stack_source:<id>`` subject exists only while the source
     appearance the ability recorded has not changed zones (CR 400.7), so a

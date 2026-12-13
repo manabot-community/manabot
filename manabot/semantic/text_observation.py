@@ -1434,11 +1434,13 @@ class _Renderer:
                 optional += f"; class level {permanent.class_level}"
             if permanent.chosen_modes:
                 optional += f"; modes already chosen {sorted(permanent.chosen_modes)}"
-            if permanent.counters_put_this_turn:
-                kinds = ", ".join(
-                    kind.replace("_", " ") for kind in permanent.counters_put_this_turn
-                )
-                optional += f"; controller put counters on it this turn: {kinds}"
+            for who, kinds in (
+                ("controller", permanent.counters_put_this_turn),
+                ("opponent", permanent.opponent_counters_put_this_turn),
+            ):
+                if kinds:
+                    names = ", ".join(kind.replace("_", " ") for kind in kinds)
+                    optional += f"; {who} put counters on it this turn: {names}"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
             if permanent.loyalty_activated_this_turn:
@@ -1548,6 +1550,12 @@ class _Renderer:
             parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
+        if permanent.has_dealt_damage:
+            parts.append("has dealt damage")
+        if permanent.has_dealt_damage_this_turn:
+            parts.append("has dealt damage this turn")
+        if permanent.tapped_this_turn:
+            parts.append("tapped this turn")
         if permanent.copy is not None:
             parts.append(self._copy(permanent.copy))
         if self.state.shared_effects is None:

@@ -4,6 +4,7 @@ import { costSymbols, type CardFace } from '$lib/card-faces.svelte';
 import { manaRuns } from '$lib/mana';
 import type { PermanentRestriction, PermanentState } from '$lib/types';
 import { counterTerm, effectLabel, labelText, sourceQuality } from './inspect';
+import { tellCounter } from './tell';
 
 export interface Badge {
   label: string;
@@ -219,6 +220,11 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     p.attacking && 'attacking',
     p.chosen && `chosen ${p.chosen}`,
     p.blocking !== undefined && `blocking ${blocks ?? 'an attacker'}`,
+    p.has_dealt_damage && 'has dealt damage',
+    p.has_dealt_damage_this_turn && 'has dealt damage this turn',
+    p.tapped_this_turn && 'tapped this turn',
+    p.counters_put_this_turn?.length && `controller put counters on it this turn: ${p.counters_put_this_turn.map(tellCounter).join(', ')}`,
+    p.opponent_counters_put_this_turn?.length && `opponent put counters on it this turn: ${p.opponent_counters_put_this_turn.map(tellCounter).join(', ')}`,
     p.entered_this_turn && 'entered this turn',
     p.attacked_this_turn && 'attacked this turn',
     p.kicked && 'kicked',
