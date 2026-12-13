@@ -1714,7 +1714,9 @@ its card types and subtypes, and whether the ability is an equip ability, or
 restriction whole. The policy input's restricted-mana columns name exactly
 Lesson and Shrine spells, Ally spells or sources, and Powerstone
 mana; every other restriction is a `pooled_mana_classes` class and a
-`PooledMana` fact program, never a player column.
+`PooledMana` fact program, never a player column. When the match reads mana
+producers, the board also reports the visible sources of floating mana and
+their remaining amounts. Source amounts are part of the same pool total.
 
 `Env.capture_decision(viewer, history_capacity=0)` supplies atomic decision capture
 v7 with the schema-8 semantic Observation, native continuation frames, bound

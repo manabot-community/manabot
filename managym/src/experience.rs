@@ -765,6 +765,8 @@ pub struct PooledManaView {
 pub struct LegacyPlayerView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pooled_mana_classes: Vec<PooledManaView>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pooled_mana_sources: Vec<crate::agent::observation::PooledManaSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana: Option<[i32; 6]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

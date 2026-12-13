@@ -160,6 +160,11 @@
       {#each special as part, index (index)}
         <span class="pool-class" class:own-line={index > 0 || hasPlain} data-testid="mana-pool-class">{' '}<span aria-hidden="true"><Pips cost={poolSymbols(part.mana)} size={14} /></span><span class="sr-only">{manaText(part.mana)}{' '}</span>{part.terms}</span>
       {/each}
+      {#each player.pooled_mana_sources ?? [] as part, index (index)}
+        {@const definition = part.source.definition}
+        {@const source = (definition != null && definitionNames?.[definition]) || 'unnamed source'}
+        <span class="pool-class own-line" data-testid="mana-pool-source"><span aria-hidden="true"><Pips cost={poolSymbols(part.mana)} size={14} /></span><span class="sr-only">{manaText(part.mana)}{' '}</span> from {source}</span>
+      {/each}
     {:else}No floating mana{/if}
   </p>
 </section>

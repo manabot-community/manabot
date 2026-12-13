@@ -4688,6 +4688,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         lesson_mana => [Columns(Player, player::LESSON_MANA_WHITE, 6)],
         restricted_mana => [Rows("restricted mana below")],
         pooled_mana_classes => [Rows("pooled mana classes below")],
+        pooled_mana_sources => [Excluded("v11 rows are frozen; Scene carries pooled mana sources")],
         spent_graveyard_types => [FactOccurrence(FactKind::EffectProgram)],
         combat_damage_sources => [Fact(FactKind::CombatDamageSource)],
         hand_only_until => [column(Player, player::HAND_ONLY)],

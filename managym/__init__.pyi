@@ -1205,6 +1205,7 @@ class Player:
     lesson_mana: tuple[int, int, int, int, int, int]
     restricted_mana: List[RestrictedMana]
     pooled_mana_classes: list[PooledManaClass]
+    pooled_mana_sources: list[PooledManaSource]
     spent_graveyard_types: list[tuple[int, str]]
     # Each source that dealt this player combat damage this turn, as it was
     # then: its shown definition's registry key and whether it was legendary.
@@ -1262,6 +1263,10 @@ class RestrictedMana:
     # Spendable on anything but casting nonartifact spells (Powerstone).
     except_nonartifact_spells: bool
     mana: tuple[int, int, int, int, int, int]
+
+class PooledManaSource:
+    source: VisibleReference
+    mana: list[int]
 
 class PooledManaClass:
     """One pooled class with a spend effect or non-step expiry."""

@@ -3598,6 +3598,9 @@
           "pooled_mana_classes": {
             "kind": "attribute"
           },
+          "pooled_mana_sources": {
+            "kind": "attribute"
+          },
           "remaining_sideboard_counts": {
             "kind": "attribute"
           },
@@ -3826,6 +3829,17 @@
             "kind": "attribute"
           },
           "restriction": {
+            "kind": "attribute"
+          }
+        }
+      },
+      "PooledManaSource": {
+        "kind": "class",
+        "members": {
+          "mana": {
+            "kind": "attribute"
+          },
+          "source": {
             "kind": "attribute"
           }
         }

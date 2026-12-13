@@ -780,7 +780,21 @@ class CompanionView(ProtocolModel):
     available: bool
 
 
+class VisibleReference(ProtocolModel):
+    object: Int32 | None = None
+    definition: UInt32 | None = None
+    player: UInt32 | None = None
+
+
+class PooledManaSource(ProtocolModel):
+    source: VisibleReference
+    mana: tuple[Int32, Int32, Int32, Int32, Int32, Int32]
+
+
 class LegacyPlayerView(ProtocolModel):
+    pooled_mana_sources: list[PooledManaSource] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     companion: CompanionView | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

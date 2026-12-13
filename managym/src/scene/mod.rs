@@ -713,6 +713,19 @@ impl Projection<'_> {
             }
             self.targets.insert(item.as_target(), node);
         }
+        let visible = game.visible_objects(self.viewer);
+        for seat in seats {
+            let player = self.targets[&Target::Player(seat)];
+            for (origin, pooled) in game.pooled_mana_sources(seat, &visible) {
+                let source = self
+                    .cards
+                    .get(&origin.object)
+                    .copied()
+                    .unwrap_or_else(|| self.reference_node(origin.object, pooled.source));
+                self.edge(player, source, (EdgeKind::Source, None)).literal =
+                    program(&pooled.mana)?;
+            }
+        }
         self.sideboard(seats, actions);
         for item in game.state.stack_objects.iter() {
             let node = self.targets[&item.as_target()];

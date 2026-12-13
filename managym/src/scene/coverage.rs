@@ -65,6 +65,7 @@ coverage!(PLAYER, PlayerData {
     lesson_mana => Program,
     restricted_mana => Program,
     pooled_mana_classes => Program,
+    pooled_mana_sources => Program,
     hand_only_until => EffectNode,
     spent_graveyard_types => Term(TextTerm::SpentGraveyardType),
     combat_damage_sources => Term(TextTerm::CombatDamageSource),

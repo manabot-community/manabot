@@ -57,6 +57,8 @@ STRUCT_MODELS = (
     "LegacyPermanentView",
     "LegacyPlayerView",
     "PooledManaView",
+    "PooledManaSource",
+    "VisibleReference",
     "LegacyTurnView",
     "ObjectRenderId",
     "PresentationEvent",

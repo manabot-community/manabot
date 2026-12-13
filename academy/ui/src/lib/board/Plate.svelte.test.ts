@@ -93,3 +93,22 @@ it('shows a player speed and omits it at no speed', () => {
   expect(render(Plate, { props: { ...props, player: { ...player, speed: undefined } } }).body)
     .not.toContain('player-speed');
 });
+
+it('shows the producer of floating mana after it leaves the battlefield', () => {
+  const mana = [0, 0, 1, 0, 0, 0];
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    mana, pooled_mana_sources: [{ source: { definition: 77, object: null, player: null }, mana }],
+  };
+  const props = {
+    player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
+    definitionNames: { 77: 'Treasure Token' },
+    onactivate: () => {}, onzone: () => {},
+  };
+  const { body } = render(Plate, { props });
+  expect(body).toContain('Floating: 1 {B}');
+  expect(body).toContain('1 {B} </span> from Treasure Token');
+  expect(render(Plate, { props: { ...props, player: { ...player, mana: [0, 0, 0, 0, 0, 0], pooled_mana_sources: [] } } }).body)
+    .not.toContain('mana-pool-source');
+});

@@ -153,7 +153,10 @@ fn devour_intellect_folds_equivalent_pooled_producers() {
         game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
         play::{cast_card, choose_mode, tap_for_mana},
     };
-    use managym::state::{mana::Color, permanent::CounterKind, player::ManaPayment};
+    use managym::{
+        agent::observation::Observation,
+        state::{mana::Color, permanent::CounterKind, player::ManaPayment},
+    };
 
     for countered_swamp in [false, true] {
         let mut s = five_color_unfunded_setup(&["Devour Intellect", "Gray Ogre"]);
@@ -180,6 +183,23 @@ fn devour_intellect_folds_equivalent_pooled_producers() {
             activate_first(&mut s, treasure);
             choose_mode(&mut s, Color::Black as usize);
         }
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let mut pooled = observation
+            .agent
+            .pooled_mana_sources
+            .iter()
+            .map(|pool| pool.mana[Color::Black as usize])
+            .collect::<Vec<_>>();
+        pooled.sort_unstable();
+        assert_eq!(
+            pooled,
+            if countered_swamp {
+                vec![1, 7, 8]
+            } else {
+                vec![8, 8]
+            }
+        );
+
         cast_card(&mut s, spell);
         if s.action_space()
             .actions

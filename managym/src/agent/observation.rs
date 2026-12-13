@@ -70,6 +70,17 @@ pub struct CompanionView {
     pub available: bool,
 }
 
+/// CR 106.4 and 106.13: floating mana by visible producer.
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
+#[serde(deny_unknown_fields)]
+pub struct PooledManaSource {
+    pub source: crate::decision_view::VisibleReference,
+    pub mana: [i32; 6],
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlayerData {
@@ -105,6 +116,9 @@ pub struct PlayerData {
     /// restriction has columns and in `lesson_mana` when restricted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pooled_mana_classes: Vec<PooledManaClassData>,
+    /// CR 106.4 and 106.13: source amounts already included in the pool totals.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pooled_mana_sources: Vec<PooledManaSource>,
     /// While set, this player can cast spells only from their hand until the
     /// named player's next turn begins (Avatar's Wrath). It overrides every
     /// card's `cast_permission`.
@@ -1872,6 +1886,12 @@ impl Observation {
                         .expect("registered rules payload"),
                     })
                 })
+                .collect(),
+            pooled_mana_sources: visible
+                .filter(|_| D::SCALAR)
+                .into_iter()
+                .flat_map(|visible| game.pooled_mana_sources(player, visible))
+                .map(|(_, pooled)| pooled)
                 .collect(),
             spent_graveyard_types: game
                 .state

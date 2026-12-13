@@ -2542,6 +2542,14 @@ impl ManaPool {
         indices
     }
 
+    /// CR 106.4: runs of mana from an object that remain in the pool.
+    pub fn producer_runs(&self) -> impl Iterator<Item = (ManaOrigin, usize, u8)> + '_ {
+        self.units
+            .runs
+            .iter()
+            .filter_map(|(unit, count)| Some((unit.origin?, usize::from(unit.color), *count)))
+    }
+
     pub fn unit_origin(&self, index: usize) -> Option<ManaOrigin> {
         self.units.runs[self.units.run_at(index)].0.origin
     }

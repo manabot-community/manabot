@@ -2270,6 +2270,12 @@
             "$ref": "#/$defs/PooledManaView"
           }
         },
+        "pooled_mana_sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PooledManaSource"
+          }
+        },
         "remaining_sideboard_counts": {
           "type": [
             "object",
@@ -2829,6 +2835,29 @@
         }
       },
       "additionalProperties": false
+    },
+    "PooledManaSource": {
+      "description": "CR 106.4 and 106.13: floating mana by visible producer.",
+      "type": "object",
+      "properties": {
+        "mana": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 6,
+          "minItems": 6
+        },
+        "source": {
+          "$ref": "#/$defs/VisibleReference"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "mana"
+      ]
     },
     "PooledManaView": {
       "type": "object",
@@ -4519,6 +4548,35 @@
           ]
         }
       ]
+    },
+    "VisibleReference": {
+      "type": "object",
+      "properties": {
+        "definition": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "object": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        },
+        "player": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

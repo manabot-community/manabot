@@ -2227,10 +2227,15 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "additional_end_steps": "additional end step",
         "restricted_mana": "Restricted mana for",
         "pooled_mana_classes": "Of the mana above",
+        "pooled_mana_sources": "Floating mana from",
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
         "hand_only_until": "Can cast spells only from hand",
         "effects": "Effect:",
+    },
+    managym.PooledManaSource: {
+        "source": "the live alias or the last-known definition",
+        "mana": "remaining amounts by color",
     },
     managym.PooledManaClass: {
         "effect": "puts",
@@ -4308,8 +4313,16 @@ def test_food_chain_exile_payment_reaches_text_and_scene() -> None:
 def test_cast_mana_sources_reach_text_scene_and_play_prompt(
     spell: str, smaug: bool, treasure_first: bool, decklists: Literal["open", "closed"]
 ) -> None:
+    from manabot.scene.rows import PackedScenes
+    from manabot.semantic.learning import TOKEN_KINDS
     from managym.academy.trace import academy_actions
-    from tests.fixtures.scene_nodes import offer_edges, printing
+    from tests.fixtures.scene_nodes import (
+        columns,
+        offer_edges,
+        printing,
+        relation,
+        word,
+    )
 
     followup = spell == "Duress" and not smaug
     hand = ("Deadly Dispute", spell) + (("Devour Intellect",) if followup else ())
@@ -4350,6 +4363,13 @@ def test_cast_mana_sources_reach_text_scene_and_play_prompt(
     _choose(env, "Pay the offered cost")
     for _ in range(2):
         _choose(env, "Pass priority")
+    if followup:
+        (swamp,) = [
+            p
+            for p in env.decision_observation().agent_permanents
+            if not p.tapped and not p.is_token
+        ]
+        env.edit_game_state([edit.set_counters(swamp.id, "charge", 1)])
     if not treasure_first:
         _choose(env, "Tap for mana")
     _choose(env, "Treasure Token")
@@ -4385,6 +4405,58 @@ def test_cast_mana_sources_reach_text_scene_and_play_prompt(
         assert "Swamp" in sources
         assert any("Treasure" in source for source in sources)
 
+    def check_floating_source(position: managym.Env, remaining: str) -> None:
+        amounts = [0, 0, 1, 0, 0, 0]
+        for seat in (caster, opponent):
+            side = "agent" if seat == caster else "opponent"
+            viewer = position.observation_for_player(seat)
+            (pool,) = getattr(viewer, side).pooled_mana_sources
+            assert pool.mana == amounts
+            assert names[pool.source.definition] == remaining
+            assert (pool.source.object is None) == ("Treasure" in remaining)
+            board = decision_surface_view(position, seat)
+            (source_row,) = board[side]["pooled_mana_sources"]
+            assert source_row["mana"] == amounts
+            assert (
+                board["definition_names"][str(source_row["source"]["definition"])]
+                == remaining
+            )
+            if seat == caster and decklists == "closed":
+                assert not board["opponent"]["hand"]
+                assert position.known_decklist(caster).known_main == dict.fromkeys(
+                    opposing_hand, 1
+                )
+
+        text = capture_text_decision(position).text
+        (line,) = [
+            line for line in text.splitlines() if line.startswith("Floating mana from ")
+        ]
+        assert ("Treasure" if "Treasure" in remaining else "Swamp") in line
+        assert line.endswith(": B 1.")
+
+        for card_frames in (False, True):
+            scene = _scene(position, card_frames=card_frames)
+            ((index, edge),) = [
+                (index, edge)
+                for index, edge in enumerate(scene.edges)
+                if relation(edge, "Source")
+                and scene.nodes[edge.source].kind == word("NodeKind", "Player")
+                and columns(scene, edge.source)["is_viewer"]
+            ]
+            assert printing(names, scene, edge.target) == remaining
+            packed = PackedScenes.from_scenes([scene])
+            row = packed.row(0)
+            assert row.card_frames == card_frames
+            packed_edge = row.edges[index]
+            assert names[row.nodes[packed_edge["target"]]["definition"]] == remaining
+            literal = packed_edge["literal"]
+            start, end = packed.program_offsets[literal : literal + 2]
+            assert [
+                value
+                for kind, value in packed.tokens[start:end]
+                if kind == TOKEN_KINDS["integer"]
+            ] == amounts
+
     replay = env.snapshot().to_replay_json()
     for source in ("Swamp", "Treasure"):
         branch = env.clone_env()
@@ -4412,6 +4484,12 @@ def test_cast_mana_sources_reach_text_scene_and_play_prompt(
             )
             continue
         if followup:
+            remaining = "Treasure Token" if source == "Swamp" else "Swamp"
+            check_floating_source(branch, remaining)
+            restored_priority = managym.GameSnapshot.from_replay_json(
+                branch.snapshot().to_replay_json()
+            ).restore()
+            check_floating_source(restored_priority, remaining)
             _choose(branch, "(Devour Intellect)")
             _choose(branch, "Target")
             if any(
@@ -4419,6 +4497,21 @@ def test_cast_mana_sources_reach_text_scene_and_play_prompt(
                 for action in capture_text_decision(branch).actions
             ):
                 _choose(branch, "Pay the offered cost")
+            for seat in (caster, opponent):
+                observation = branch.observation_for_player(seat)
+                assert not observation.agent.pooled_mana_sources
+                assert not observation.opponent.pooled_mana_sources
+                view = decision_surface_view(branch, seat)
+                assert not view["agent"].get("pooled_mana_sources")
+                assert not view["opponent"].get("pooled_mana_sources")
+            assert "Floating mana from " not in capture_text_decision(branch).text
+            for card_frames in (False, True):
+                scene = _scene(branch, card_frames=card_frames)
+                assert not any(
+                    relation(edge, "Source")
+                    and scene.nodes[edge.source].kind == word("NodeKind", "Player")
+                    for edge in scene.edges
+                )
             for _ in range(2):
                 _choose(branch, "Pass priority")
         treasure_paid_devour = (source == "Treasure") != followup

@@ -122,6 +122,12 @@ impl Game {
                     .filter_map(|&(key, _)| u32::try_from(key?).ok()),
             );
             ids.extend(player.companion.map(|card| card.definition_id));
+            ids.extend(
+                player
+                    .pooled_mana_sources
+                    .iter()
+                    .filter_map(|pool| pool.source.definition),
+            );
             ids.extend(player.known_hand.keys());
             ids.extend(player.known_library.values());
             for counts in [

@@ -1174,6 +1174,20 @@ class _Renderer:
                 definition, available = player.companion
                 status = "outside the game" if available else "entered the game"
                 lines.append(f"Companion: {self.definition(definition)} ({status}).")
+            for pooled in player.pooled_mana_sources:
+                amounts = ", ".join(
+                    f"{symbol} {count}"
+                    for symbol, count in zip("WUBRGC", pooled.mana, strict=True)
+                    if count
+                )
+                source = self.fact_reference(pooled.source)
+                if (
+                    pooled.source.object is None
+                    and pooled.source.definition is not None
+                ):
+                    definition = self.capture.definitions[str(pooled.source.definition)]
+                    source = f"{definition.name} [{source}]"
+                lines.append(f"Floating mana from {source}: {amounts}.")
             for restricted in player.restricted_mana:
                 lines.append(
                     f"Restricted mana for {_spending(restricted)}: "

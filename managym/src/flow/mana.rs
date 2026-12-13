@@ -38,7 +38,11 @@ use std::{
 };
 
 use crate::{
-    agent::action::{Action, ActionSpace, AgentError},
+    agent::{
+        action::{Action, ActionSpace, AgentError},
+        observation::PooledManaSource,
+    },
+    decision_view::VisibleReference,
     flow::{
         decision::{
             Decision, EffectFrame, FrameCompletion, ManaProduction, ManaUpfrontActivation,
@@ -3961,6 +3965,49 @@ fn owed_reservation(payment: &Payment) -> Option<SourceReservation> {
 }
 
 impl Game {
+    fn same_mana_producer(&self, left: ManaOrigin, right: ManaOrigin) -> bool {
+        left.definition == right.definition
+            && self.equivalent_mana_producers(left.object, right.object)
+    }
+
+    /// CR 106.4 and 106.13: amounts still available from each visible producer.
+    pub(crate) fn pooled_mana_sources(
+        &self,
+        player: PlayerId,
+        visible: &crate::flow::selection_sampling::VisibleObjects<'_>,
+    ) -> Vec<(ManaOrigin, PooledManaSource)> {
+        let pool = &self.state.players[player.0].mana_pool;
+        if pool.total() == 0 || !self.history_reads().reads(HistoryReads::MANA_SOURCES) {
+            return Vec::new();
+        }
+        let mut sources: Vec<(ManaOrigin, PooledManaSource)> = Vec::new();
+        for (origin, color, count) in pool.producer_runs() {
+            let reference = visible.reference(origin.object);
+            if reference == VisibleReference::default() {
+                continue;
+            }
+            if let Some((_, pooled)) = sources.iter_mut().find(|(prior, pooled)| {
+                *prior == origin
+                    || (reference.definition.is_some()
+                        && pooled.source.definition == reference.definition
+                        && self.same_mana_producer(*prior, origin))
+            }) {
+                pooled.mana[color] += i32::from(count);
+            } else {
+                let mut amounts = [0; 6];
+                amounts[color] = i32::from(count);
+                sources.push((
+                    origin,
+                    PooledManaSource {
+                        source: reference,
+                        mana: amounts,
+                    },
+                ));
+            }
+        }
+        sources
+    }
+
     /// Mana abilities resolve at once (CR 605.3a), so an output that depends
     /// on the game reads the board when offered: a branch between two
     /// immediate outputs, or X mana of one chosen color.
@@ -8980,10 +9027,7 @@ impl Game {
                 if !representatives
                     .iter()
                     .any(|&(_, prior)| match (origin, prior) {
-                        (Some(origin), Some(prior)) => {
-                            origin.definition == prior.definition
-                                && self.equivalent_mana_producers(origin.object, prior.object)
-                        }
+                        (Some(origin), Some(prior)) => self.same_mana_producer(origin, prior),
                         _ => origin == prior,
                     })
                 {

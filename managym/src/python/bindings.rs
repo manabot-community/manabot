@@ -1046,6 +1046,8 @@ pub struct PyPlayer {
     /// Pooled mana with a spend effect or combat expiry, by class.
     #[pyo3(get)]
     pub pooled_mana_classes: Vec<PyPooledManaClass>,
+    #[pyo3(get)]
+    pub pooled_mana_sources: Vec<crate::agent::observation::PooledManaSource>,
     spent_graveyard_types: Vec<(u32, crate::state::card::CardType)>,
     /// Each source that dealt this player combat damage this turn, as it was
     /// then: its shown definition's registry key and whether it was legendary.
@@ -1321,6 +1323,7 @@ impl From<PlayerData> for PyPlayer {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            pooled_mana_sources: value.pooled_mana_sources,
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
@@ -1376,6 +1379,7 @@ impl From<PyPlayer> for PlayerData {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            pooled_mana_sources: value.pooled_mana_sources,
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
@@ -5626,6 +5630,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyCastPermission>()?;
     m.add_class::<PyRestrictedMana>()?;
     m.add_class::<PyPooledManaClass>()?;
+    m.add_class::<crate::agent::observation::PooledManaSource>()?;
     m.add_class::<PlayerTurnHistory>()?;
     m.add_class::<PySideboardCard>()?;
     m.add_class::<PyCardTypes>()?;
