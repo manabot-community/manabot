@@ -175,6 +175,8 @@ function eventSeat(event: PresentationEvent): number | null {
       return kind.defender.kind === 'player' ? 1 - kind.defender.id : null;
     case 'land_played':
     case 'passed':
+    case 'coin_flipped':
+    case 'turns_skipped':
     case 'mill_skipped':
     case 'milled':
     case 'discarded':

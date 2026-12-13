@@ -17,12 +17,16 @@ import type {
   SubjectRef,
 } from '$lib/types';
 
-export interface Segment {
+export interface LabelRefs {
+  /** Catalog lookup for both art and face, or just the copied face on a renamed object. */
+  ref?: CardRef;
+  faceRef?: CardRef;
+}
+
+export interface Segment extends LabelRefs {
   text: string;
   /** Set when this segment is a card name the viewer can inspect. */
   card: string | null;
-  /** Catalog lookup when the shown board cannot supply the subject. */
-  ref?: CardRef;
   /**
    * The event's objects this name stands for. Inspection reads their text
    * where they are at the shown stop; without subjects (a name-only line, a
@@ -103,33 +107,38 @@ export function segmentText(parts: readonly Segment[]): string {
 }
 
 const txt = (text: string): Segment => ({ text, card: null });
-const cardSeg = (name: string, subjects?: readonly ObjectRenderId[], ref?: CardRef): Segment =>
-  ({ text: name, card: name, ...(subjects && { subjects }), ...(ref && { ref }) });
+const cardSeg = (name: string, subjects?: readonly ObjectRenderId[], refs?: LabelRefs): Segment =>
+  ({ text: name, card: name, ...(subjects && { subjects }), ...refs });
 
-function keyRef(key: string | undefined): CardRef | undefined {
-  return key ? { of: 'key', target: key } : undefined;
+function labelRefs(key?: string, face?: string): LabelRefs {
+  if (key) return { ref: { of: 'key', target: key } };
+  return face ? { faceRef: { of: 'key', target: face } } : {};
 }
 
-function objectRef(event: PresentationEvent | undefined, fallback: PresentationLabels, ids: readonly ObjectRenderId[]): CardRef | undefined {
-  const keys = (event?.labels ?? fallback).object_keys;
-  const first = ids[0] && keys?.[objectLabelKey(ids[0])];
-  return first && ids.every(id => keys?.[objectLabelKey(id)] === first) ? keyRef(first) : undefined;
+function objectRef(event: PresentationEvent | undefined, fallback: PresentationLabels, ids: readonly ObjectRenderId[]): LabelRefs {
+  const labels = event?.labels ?? fallback;
+  const shared = (keys?: Record<string, string>) => {
+    const first = ids[0] && keys?.[objectLabelKey(ids[0])];
+    return first && ids.every(id => keys?.[objectLabelKey(id)] === first) ? first : undefined;
+  };
+  return labelRefs(shared(labels.object_keys), shared(labels.object_face_keys));
 }
 
-function stackRef(event: PresentationEvent | undefined, fallback: PresentationLabels, id: number): CardRef | undefined {
-  return keyRef((event?.labels ?? fallback).stack_keys?.[String(id)]);
+function stackRef(event: PresentationEvent | undefined, fallback: PresentationLabels, id: number): LabelRefs {
+  const labels = event?.labels ?? fallback;
+  return labelRefs(labels.stack_keys?.[id], labels.stack_face_keys?.[id]);
 }
 
 /** A token's name as a counted noun. An unnamed token's name already ends in
  * "Token" (CR 111.4: "Ally Token"), so only its display text is inflected and
  * the canonical name stays the inspection target; a named token ("Boo") or an
  * older recorded label ("Ally") takes the noun after it. */
-function tokenNoun(name: string, subjects: readonly ObjectRenderId[], ref?: CardRef): Segment[] {
+function tokenNoun(name: string, subjects: readonly ObjectRenderId[], refs: LabelRefs): Segment[] {
   const count = subjects.length;
   if (/(^| )Token$/.test(name)) {
-    return [{ ...cardSeg(name, subjects, ref), text: count === 1 ? name : `${name}s` }];
+    return [{ ...cardSeg(name, subjects, refs), text: count === 1 ? name : `${name}s` }];
   }
-  return [cardSeg(name, subjects, ref), txt(count === 1 ? ' token' : ' tokens')];
+  return [cardSeg(name, subjects, refs), txt(count === 1 ? ' token' : ' tokens')];
 }
 
 function joinSegments(items: readonly Segment[]): Segment[] {
@@ -340,6 +349,22 @@ export function tell(
       const card = kind.object ? obj(kind.object, 'a card') : txt('a card');
       return [txt(`${who} drew `), card, ...ruleClause(event.rule)];
     }
+    case 'coin_flipped': {
+      const who = subjectName(kind.player, players);
+      const total = kind.results.length;
+      const heads = kind.results.filter(Boolean).length;
+      return [txt(total === 1
+        ? `${who} flipped a coin: ${heads ? 'heads' : 'tails'}`
+        : `${who} flipped ${total} coins: ${heads} heads, ${total - heads} tails`)];
+    }
+    case 'turns_skipped': {
+      const who = subjectName(kind.player, players);
+      const whose = kind.player === players.youSeat ? 'your' : 'their';
+      const turns = kind.count === 1 ? 'turn' : `${kind.count} turns`;
+      return [txt(kind.scheduled
+        ? `${who} will skip ${whose} next ${turns}`
+        : `${who} skipped ${kind.count === 1 ? 'a turn' : turns}`)];
+    }
     case 'mill_skipped': {
       const who = subjectName(kind.player, players);
       const cards = kind.count === 1 ? 'a card' : `${kind.count} cards`;
@@ -357,7 +382,7 @@ export function tell(
     }
     case 'revealed': {
       const who = subjectName(kind.player, players);
-      const cards = joinSegments(kind.cards.map(name => cardSeg(name, undefined, { of: 'card', target: name })));
+      const cards = joinSegments(kind.cards.map(name => cardSeg(name, undefined, { ref: { of: 'card', target: name } })));
       return [txt(`${who} revealed `), ...cards];
     }
     case 'searched': {

@@ -359,8 +359,7 @@ impl Game {
     /// are public to every viewer.
     ///
     /// `stack_source:<stack id>` names an ability's source while that exact
-    /// appearance is still in a public zone (a permanent, a spell on the stack,
-    /// or a card in a graveyard, exile or the command zone), so a board can
+    /// appearance is in a public zone or revealed in hand for miracle. A board can
     /// show it without joining a later appearance of the same card (CR 400.7).
     /// A spell source carries the spell's own object id, the id its stack entry
     /// shows, and the link ends when the spell resolves or is countered.
@@ -415,7 +414,8 @@ impl Game {
                 .state
                 .zones
                 .zone_of(source)
-                .is_some_and(|zone| zone.is_public());
+                .is_some_and(|zone| zone.is_public())
+                || self.miracle_source(stacked).is_some();
             let Some(identity) = public.then(|| self.observed_identity(source)).flatten() else {
                 continue;
             };
