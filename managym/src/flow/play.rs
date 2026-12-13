@@ -256,13 +256,18 @@ impl CastChoices {
         let cast = self
             .choose_alternative(CastAlternative::Cost(index))
             .ok_or_else(|| AgentError("an alternative cost is already chosen".into()))?;
-        Ok((cast, CastChoiceStep::Additional))
+        Ok((cast, CastChoiceStep::Additional(0)))
     }
 
     fn with_grant(&self, cost: AnnouncedCost) -> Self {
         let mut answered = self.clone();
         answered.announced_costs.record(cost);
         answered
+    }
+
+    fn additional_open(&self, (slot, cost): (usize, &AdditionalCost)) -> bool {
+        !self.announced_costs.has_printed_slot(slot)
+            && !(self.resolving && matches!(cost, AdditionalCost::FlashSurcharge(_)))
     }
 
     /// Apply the answer to an optional additional cost (CR 118.8).
@@ -2362,37 +2367,51 @@ impl Game {
         cast: CastChoices,
         step: CastChoiceStep,
     ) -> SettledChoice {
-        let cast = match step {
+        match step {
             CastChoiceStep::Alternative(start) => {
                 match self.settle_alternative_costs(player, object, cast, start) {
-                    SettledChoice::Fixed(cast) => cast,
-                    ask => return ask,
+                    SettledChoice::Fixed(cast) => self.settle_additional(player, object, cast, 0),
+                    ask => ask,
                 }
             }
-            CastChoiceStep::Additional => cast,
-            CastChoiceStep::Casualty(start) => {
-                return self.settle_casualty(player, object, cast, start)
+            CastChoiceStep::Additional(start) => {
+                self.settle_additional(player, object, cast, start)
             }
-            CastChoiceStep::Conspire(index) => {
-                return self.settle_conspire(player, object, cast, index)
+            CastChoiceStep::Casualty(start) => self.settle_casualty(player, object, cast, start),
+            CastChoiceStep::Conspire(index) => self.settle_conspire(player, object, cast, index),
+        }
+    }
+
+    fn settle_additional(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        mut cast: CastChoices,
+        start: usize,
+    ) -> SettledChoice {
+        let choices = self.choice_additional_costs(object, &cast);
+        for (index, &option) in choices.iter().enumerate().skip(start) {
+            if !cast.additional_open(option) {
+                continue;
             }
-        };
-        let cast = match self.tail_cast_cost(player, object, &cast) {
-            None => cast,
-            Some(option) => {
-                let paid = cast.clone().answer_additional(option, true);
-                if self.payable_cast_branch(player, object, &paid).is_none() {
-                    cast
-                } else if self.payable_cast_branch(player, object, &cast).is_some() {
-                    return SettledChoice::Ask {
-                        cast,
-                        step: CastChoiceStep::Additional,
-                    };
-                } else {
-                    paid
-                }
+            let paid = cast.clone().answer_additional(option, true);
+            if self
+                .cast_tail_cost_from(player, object, &paid, index + 1)
+                .is_none()
+            {
+                continue;
             }
-        };
+            if self
+                .cast_tail_cost_from(player, object, &cast, index + 1)
+                .is_some()
+            {
+                return SettledChoice::Ask {
+                    cast,
+                    step: CastChoiceStep::Additional(index),
+                };
+            }
+            cast = paid;
+        }
         self.settle_casualty(player, object, cast, 0)
     }
 
@@ -2504,45 +2523,65 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<ManaCost> {
-        self.cast_tail_cost(player, object, cast).or_else(|| {
-            self.payable_alternative_branches(player, object, cast, 0)
-                .next()
-                .map(|(_, _, cost)| cost)
-        })
+        self.cast_tail_cost_from(player, object, cast, 0)
+            .or_else(|| {
+                self.payable_alternative_branches(player, object, cast, 0)
+                    .next()
+                    .map(|(_, _, cost)| cost)
+            })
     }
 
     /// The first payable continuation once alternative costs are settled.
-    fn cast_tail_cost(
+    fn cast_tail_cost_from(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
+        start: usize,
     ) -> Option<ManaCost> {
+        // Decline all first. Only build the list if a later acceptance
+        // might unlock a target or mode required for a legal cast.
         self.payable_cast_branch(player, object, cast).or_else(|| {
-            let option = self.tail_cast_cost(player, object, cast)?;
-            let paid = cast.clone().answer_additional(option, true);
-            self.payable_cast_branch(player, object, &paid)
+            self.choice_additional_costs(object, cast)
+                .iter()
+                .enumerate()
+                .skip(start)
+                .find_map(|(index, &option)| {
+                    if !cast.additional_open(option) {
+                        return None;
+                    }
+                    let paid = cast.clone().answer_additional(option, true);
+                    self.cast_tail_cost_from(player, object, &paid, index + 1)
+                })
         })
     }
 
-    /// The yes-or-no additional cost the pending choice asks about: the
-    /// first open cost by [`AdditionalCost::tail_choice_rank`].
-    fn tail_cast_cost(
+    fn choice_additional_costs(
         &self,
-        _player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
-    ) -> Option<(usize, &AdditionalCost)> {
-        cast.spell(&self.state[object])
+    ) -> smallvec::SmallVec<[(usize, &AdditionalCost); 2]> {
+        let mut choices: smallvec::SmallVec<[_; 2]> = cast
+            .spell(&self.state[object])
             .additional_costs
             .iter()
             .enumerate()
-            .filter(|(slot, cost)| {
-                cost.is_cast_choice()
-                    && !cast.announced_costs.has_printed_slot(*slot)
-                    && !(cast.resolving && matches!(cost, AdditionalCost::FlashSurcharge(_)))
-            })
-            .min_by_key(|(_, cost)| cost.tail_choice_rank())
+            .filter(|(_, cost)| cost.is_cast_choice())
+            .collect();
+        choices.sort_unstable_by_key(|(slot, cost)| (cost.tail_choice_rank(), *slot));
+        choices
+    }
+
+    fn additional_at(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+        index: usize,
+    ) -> Option<(usize, &AdditionalCost)> {
+        self.choice_additional_costs(object, cast)
+            .get(index)
+            .copied()
+            .filter(|&option| cast.additional_open(option))
     }
 
     /// Whether the alternative `cost` may be offered now (CR 118.9a): none
@@ -2595,8 +2634,8 @@ impl Game {
                 let alternative = self.alternative_costs(object, cast).into_iter().nth(index);
                 describe(alternative.as_ref().map(CastCostPrompt::Alternative))
             }
-            CastChoiceStep::Additional => describe(
-                self.tail_cast_cost(self.caster_of(object, cast), object, cast)
+            CastChoiceStep::Additional(index) => describe(
+                self.additional_at(object, cast, index)
                     .map(|(_, cost)| CastCostPrompt::Additional(cost)),
             ),
             CastChoiceStep::Casualty(index) => describe(
@@ -2741,7 +2780,8 @@ impl Game {
             return SettledChoice::Fixed(cast);
         };
         // Declining can lead to another alternative or the normal cost.
-        if self.cast_tail_cost(player, object, &cast).is_some() || payable.next().is_some() {
+        if self.cast_tail_cost_from(player, object, &cast, 0).is_some() || payable.next().is_some()
+        {
             drop(payable);
             SettledChoice::Ask {
                 cast,
@@ -2774,7 +2814,7 @@ impl Game {
             let accepted = cast
                 .clone()
                 .choose_alternative(CastAlternative::Cost(index))?;
-            self.cast_tail_cost(player, object, &accepted)
+            self.cast_tail_cost_from(player, object, &accepted, 0)
                 .map(|cost| (accepted, index, cost))
         })
     }
@@ -2892,12 +2932,12 @@ impl Game {
         let mut answered = cast.clone();
         let next = match step {
             CastChoiceStep::Alternative(index) => return answered.answer_alternative(index, pay),
-            CastChoiceStep::Additional => {
+            CastChoiceStep::Additional(index) => {
                 let cost = self
-                    .tail_cast_cost(player, object, cast)
+                    .additional_at(object, cast, index)
                     .ok_or_else(|| AgentError("no optional cost to choose".into()))?;
                 answered = answered.answer_additional(cost, pay);
-                CastChoiceStep::Casualty(0)
+                CastChoiceStep::Additional(index + 1)
             }
             CastChoiceStep::Casualty(index) => {
                 let instance = self
@@ -4931,7 +4971,7 @@ mod alternative_cost_tests {
         let (cast, next) = CastChoices::default().answer_alternative(2, true).unwrap();
         assert_eq!(cast.alternative, Some(CastAlternative::Cost(2)));
         assert!(!cast.announced_costs.has_optional_additional_cost());
-        assert_eq!(next, CastChoiceStep::Additional);
+        assert_eq!(next, CastChoiceStep::Additional(0));
     }
 
     fn each_additional_cost() -> Vec<AdditionalCost> {

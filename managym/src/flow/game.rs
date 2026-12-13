@@ -684,8 +684,8 @@ pub enum CastAlternative {
 pub enum CastChoiceStep {
     /// The alternative cost at this index of `Game::alternative_costs`.
     Alternative(usize),
-    /// The spell's optional additional cost, once alternatives are settled.
-    Additional,
+    /// Index in (choice rank, printed slot) order, including closed choices.
+    Additional(usize),
     /// The casualty instance at this index of `Game::casualty_instances`,
     /// once the printed costs are settled (CR 702.153a).
     Casualty(usize),
@@ -694,8 +694,8 @@ pub enum CastChoiceStep {
 }
 
 impl CastChoiceStep {
-    pub(crate) fn is_additional(&self) -> bool {
-        matches!(self, Self::Additional)
+    pub(crate) fn is_first_additional(&self) -> bool {
+        matches!(self, Self::Additional(0))
     }
 }
 
@@ -900,7 +900,7 @@ pub enum PendingChoice {
         object: ObjectId,
         #[serde(flatten)]
         cast: CastChoices,
-        #[serde(skip_serializing_if = "CastChoiceStep::is_additional")]
+        #[serde(skip_serializing_if = "CastChoiceStep::is_first_additional")]
         step: CastChoiceStep,
     },
     AdditionalCost {

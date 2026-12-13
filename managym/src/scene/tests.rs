@@ -3306,6 +3306,87 @@ fn brynhildr_scene_carries_put_lore_counter_on_source() {
     );
 }
 
+fn offer_mana_value(offer: &Edge) -> Option<i32> {
+    offer
+        .literal
+        .windows(2)
+        .find_map(|words| (words[0] == field("mana_value")).then_some(words[1].1))
+}
+
+#[test]
+fn scene_prices_indexed_additional_costs_independently() {
+    use crate::state::{ability::PaymentCost, card::AdditionalCost, stack_object::StackObject};
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Goblin Bushwhacker"]);
+    let spell = hand_card(&mut game, player, "Goblin Bushwhacker");
+    let flash = AdditionalCost::FlashSurcharge(PaymentCost::Mana(ManaCost::parse("{1}")));
+    let kicker = game.state[spell].additional_costs[0].clone();
+    game.state[spell].additional_costs.push(flash.clone());
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("1RR"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell {object, ..} if *object == spell),
+    );
+
+    let check = |game: &Game, cost: &AdditionalCost, prices: [i32; 2]| {
+        let scene = project(game).unwrap().admit().unwrap();
+        let mut prompt = vec![AskTerm::AdditionalCosts.word()];
+        prompt.extend(program(&[cost]).unwrap());
+        assert_eq!(ask_text(&scene), prompt);
+        let values = offers(&scene).map(offer_mana_value).collect::<Vec<_>>();
+        assert_eq!(values, prices.map(Some));
+    };
+    check(&game, &flash, [2, 1]);
+    for pay_flash in [false, true] {
+        let mut branch = game.clone();
+        step_offer(&mut branch, |a| {
+            matches!(a, Action::PayCost { .. }) == pay_flash
+        });
+        check(&branch, &kicker, if pay_flash { [3, 2] } else { [2, 1] });
+        for pay_kicker in [false, true] {
+            let mut result = branch.clone();
+            step_offer(&mut result, |a| {
+                matches!(a, Action::PayCost { .. }) == pay_kicker
+            });
+            let Some(StackObject::Spell(spell)) = result.state.stack_objects.last() else {
+                panic!("expected a spell")
+            };
+            assert_eq!(spell.announced_costs.has_flash_surcharge(), pay_flash);
+            assert_eq!(spell.announced_costs.was_kicked(), pay_kicker);
+            assert_eq!(
+                spell.spent.mana().len(),
+                1 + usize::from(pay_flash) + usize::from(pay_kicker)
+            );
+        }
+    }
+}
+
+#[test]
+fn later_kicker_unlocks_both_flash_answers_without_a_creature_target() {
+    use crate::state::{ability::PaymentCost, card::AdditionalCost};
+    let mut game = priority_fixture(&["Divine Resilience"]);
+    let spell = hand_card(&mut game, PlayerId(0), "Divine Resilience");
+    game.state[spell]
+        .additional_costs
+        .push(AdditionalCost::FlashSurcharge(PaymentCost::Mana(
+            ManaCost::parse("{1}"),
+        )));
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("3WW"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell {object, ..} if *object == spell),
+    );
+    let scene = project(&game).unwrap().admit().unwrap();
+    let values = offers(&scene).map(offer_mana_value).collect::<Vec<_>>();
+    assert_eq!(values, [Some(5), Some(4)]);
+}
+
 #[test]
 fn scene_reads_free_cast_then_kicker_prices() {
     use crate::flow::game::PendingChoice;
@@ -3328,19 +3409,13 @@ fn scene_reads_free_cast_then_kicker_prices() {
         .add(&Mana::parse("RR"), None);
     let goblin = hand_card(&mut game, player, "Goblin Bushwhacker");
     game.scenario_refresh_priority().unwrap();
-    let mana_value = |offer: &Edge| {
-        offer
-            .literal
-            .windows(2)
-            .find_map(|words| (words[0] == field("mana_value")).then_some(words[1].1))
-    };
     let priority_quote = |game: &Game| {
         let scene = project(game).unwrap().admit().unwrap();
         let actions = &game.action_space().unwrap().actions;
         let offer = offers(&scene)
             .find(|edge| matches!(actions[edge.offered.unwrap()], Action::CastSpell { object, .. } if object == goblin))
             .unwrap();
-        mana_value(offer)
+        offer_mana_value(offer)
     };
     assert_eq!(priority_quote(&game), None);
     let mut forced_free = game.clone();
@@ -3354,7 +3429,7 @@ fn scene_reads_free_cast_then_kicker_prices() {
     );
     let mana_values = |game: &Game| {
         let scene = project(game).unwrap().admit().unwrap();
-        offers(&scene).map(mana_value).collect::<Vec<_>>()
+        offers(&scene).map(offer_mana_value).collect::<Vec<_>>()
     };
     assert!(matches!(
         game.pending_choice,

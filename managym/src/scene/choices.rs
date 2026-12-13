@@ -1922,7 +1922,6 @@ impl<'game> Projection<'game> {
                 }),
                 _,
             ) => {
-                let card = &game.state[*object];
                 self.announce(*object)?;
                 game.describe_cast_cost(*object, cast, *step, |prompt| {
                     let prompt = prompt
@@ -1935,9 +1934,7 @@ impl<'game> Projection<'game> {
                     });
                     self.ask_text = match prompt {
                         CastCostPrompt::Alternative(cost) => program(&[cost])?,
-                        CastCostPrompt::Additional(_) => {
-                            program(&cast.spell(card).additional_costs)?
-                        }
+                        CastCostPrompt::Additional(cost) => program(&[cost])?,
                         CastCostPrompt::Casualty(instance) => {
                             let card = self.card(instance.grant.source)?;
                             self.context.push((answer(AnswerLabel::From), card));
