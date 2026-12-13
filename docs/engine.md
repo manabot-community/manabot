@@ -1790,70 +1790,27 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
 - Every spell (`spell_effects`), activated ability (`activated_abilities`),
   triggered ability, delayed trigger (`Effect::CreateDelayedTrigger`), and
-  reflexive trigger (`Effect::WhenYouDo`) holds a `Program` — either
-  `Program::Effects(Vec<Effect>)` (written as a bare effect array) or
-  `Program::Modes(Box<Modes>)` — rather than placing CR 700.2 modes inside
-  `Effect` or splitting a modal activated ability into duplicate rows. Modes
-  are announced in printed order before targets and cost payment (CR 601.2b,
-  602.2b, 603.3c, 700.2), so a resolving `EffectFrame` never holds an unchosen
-  modal spell or ability. A modal activated ability presents one activation
-  offer at priority and keeps one `AbilityKey` across all bullets, so
-  `once_each_turn`, `once_only`, and per-ability `unchosen` /
-  `unchosen_this_turn` history apply to the whole ability; announcing it
-  advances into ordered `ChooseMode` choices (after any X or hybrid selection,
-  before targets and cost payment) and fires dilemma triggers (CR 700.17). When
-  `Modes::allow_repeat` permits the same bullet more than once (CR 700.2d),
-  each occurrence stays in the ordered list of chosen modes; use an explicit
-  `Effect::TargetClause` in each targeted bullet so repeated occurrences get
-  independent targets, even if the player chooses the same object twice. Copies
-  of modal spells and abilities keep the chosen modes (CR 700.2g) and retarget
-  the existing clauses. For example, Umezawa's Jitte
-  ([`managym/cards/data/bok.json`](../managym/cards/data/bok.json)) authors its
-  modal activated ability as one entry under `activated_abilities`, Seeker's
-  Folly ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json))
-  authors a modal spell under `spell_effects`, and Wardens of the Cycle
-  ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) pairs an
-  intervening "if" with a modal trigger `Program`:
+  reflexive trigger (`Effect::WhenYouDo`) holds a `Program`. Write
+  `Program::Effects` as a bare effect array and `Program::Modes` as a
+  `Modes` object. Announce modes in printed order before targets and payment
+  (CR 601.2b, 602.2b, 603.3c, 700.2).
 
-  ```json
-  {
-    "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
-    "mana_cost": "{0}",
-    "effects": {
-      "Modes": {
-        "modes": [
-          [
-            {
-              "effect": "ApplyContinuous",
-              "affected": "Attached",
-              "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
-              "duration": "EndOfTurn"
-            }
-          ],
-          [
-            {
-              "effect": "TargetClause",
-              "requirement": {
-                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-                "min": 1,
-                "max": 1
-              },
-              "effects": [
-                {
-                  "effect": "ApplyContinuous",
-                  "affected": "Target",
-                  "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
-                  "duration": "EndOfTurn"
-                }
-              ]
-            }
-          ],
-          [{"effect": "GainLife", "amount": 2}]
-        ]
-      }
-    }
-  }
-  ```
+  [Umezawa's Jitte](../managym/cards/data/bok.json) puts all three bullets
+  under `activated_abilities[0].effects.Modes.modes`. Removing a charge
+  counter pays for any one of them. Only the second bullet needs a target.
+  The bullets share one `AbilityKey`, so use limits and restricted mode
+  history apply to the whole ability. Equip has its own slot. Choosing one
+  or more modes for an activation emits one `FacedDilemma` event (CR 700.17).
+
+  When `allow_repeat` permits repeated picks (CR 700.2d), each pick stays
+  in the ordered list. Give each targeted bullet an explicit
+  `Effect::TargetClause` so repeated picks get independent targets, even
+  when they name the same object. Copies keep the chosen modes (CR 700.2g)
+  and retarget the existing clauses.
+
+  In [Foundations](../managym/cards/data/fdn.json), Seeker's Folly puts
+  modes under `spell_effects` and Wardens of the Cycle pairs a modal trigger
+  with an intervening "if".
 
   ```json
   {

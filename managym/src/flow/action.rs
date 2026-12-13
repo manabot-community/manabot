@@ -1787,6 +1787,13 @@ impl Game {
             .map(|cost| cost.mana_value)
     }
 
+    fn activation_focus(&self, source: ActivationSource) -> Option<PublicId> {
+        match source {
+            ActivationSource::Permanent(id) => self.state.permanents[id].as_ref().map(|p| p.id),
+            ActivationSource::Card(card) => Some(self.state[self.state.object_of(card)].id),
+        }
+    }
+
     pub(crate) fn pending_choice_action_space(&self) -> Option<ActionSpace> {
         let choice = self.pending_choice.as_ref()?;
         match choice {
@@ -1807,15 +1814,11 @@ impl Game {
                 ) else {
                     return None;
                 };
-                let id = match t.source {
-                    ActivationSource::Permanent(p) => self.state.permanents[p].as_ref()?.id,
-                    ActivationSource::Card(c) => self.state[self.state.object_of(c)].id,
-                };
                 Some(ActionSpace {
                     player: Some(t.player),
                     kind: ActionSpaceKind::Modal,
                     actions,
-                    focus: vec![id],
+                    focus: vec![self.activation_focus(t.source)?],
                 })
             }
             PendingChoice::SpellMode {
@@ -1855,13 +1858,7 @@ impl Game {
             } => Some(x_action_space(
                 *player,
                 self.legal_activation_x_values(*player, *source, *ability_index, ability),
-                match *source {
-                    ActivationSource::Permanent(permanent) => self.state.permanents[permanent]
-                        .as_ref()
-                        .map(|perm| vec![perm.id])
-                        .unwrap_or_default(),
-                    ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
-                },
+                self.activation_focus(*source).into_iter().collect(),
             )),
             PendingChoice::AnnounceHybrid {
                 player,
@@ -1912,13 +1909,7 @@ impl Game {
                         })
                     })
                     .collect(),
-                focus: match *source {
-                    ActivationSource::Permanent(permanent) => self.state.permanents[permanent]
-                        .as_ref()
-                        .map(|perm| vec![perm.id])
-                        .unwrap_or_default(),
-                    ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
-                },
+                focus: self.activation_focus(*source).into_iter().collect(),
             }),
             PendingChoice::ActivationUnattach {
                 player,
@@ -1935,13 +1926,7 @@ impl Game {
                         object,
                     })
                     .collect(),
-                focus: match *source {
-                    ActivationSource::Permanent(permanent) => self.state.permanents[permanent]
-                        .as_ref()
-                        .map(|perm| vec![perm.id])
-                        .unwrap_or_default(),
-                    ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
-                },
+                focus: self.activation_focus(*source).into_iter().collect(),
             }),
             PendingChoice::AdditionalCost {
                 player,
@@ -2046,17 +2031,10 @@ impl Game {
         };
         let source_focus = || -> Vec<PublicId> {
             match &payment.operation {
-                Operation::Activation {
-                    source: ActivationSource::Permanent(permanent),
-                    ..
-                } => self.state.permanents[*permanent]
-                    .as_ref()
-                    .map(|perm| vec![perm.id])
-                    .unwrap_or_default(),
-                operation => self
-                    .payment_source_object(operation)
-                    .map(|object| vec![self.state[object].id])
-                    .unwrap_or_default(),
+                Operation::Activation { source, .. } => {
+                    self.activation_focus(*source).into_iter().collect()
+                }
+                Operation::Spell { object, .. } => vec![self.state[*object].id],
             }
         };
         let (kind, actions, focus) = match &payment.owed[0] {

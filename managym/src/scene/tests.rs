@@ -4842,7 +4842,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
 
     for active in view.activated_abilities.iter() {
         let mut activated = game.clone();
-        activated.record_activation(ogre, active);
+        activated.record_activation(ogre, active, &[]);
         // A spent triggered ability counts beside the activated one, and the
         // activated one's ledger entry does not also read as triggered.
         let triggered = AbilityKey::printed(creature, creature_face, 0);

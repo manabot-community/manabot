@@ -4132,13 +4132,29 @@ impl Game {
         &mut self,
         permanent_id: PermanentId,
         ability: &EffectiveActivation,
+        chosen_modes: &[usize],
     ) {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return;
         };
         let key = self.activation_key(permanent, ability);
+        let identity = (key.set, key.slot);
         self.state
-            .record_activation(permanent_id, (key.set, key.slot), ability);
+            .record_activation(permanent_id, identity, ability);
+        if let Some(rule) = ability
+            .effects
+            .modes()
+            .filter(|rule| rule.unchosen || rule.unchosen_this_turn)
+        {
+            for &mode in chosen_modes {
+                self.state.record_chosen_mode(
+                    permanent_id,
+                    identity,
+                    mode,
+                    rule.unchosen_this_turn,
+                );
+            }
+        }
         if ability.restrictions.once_each_turn {
             self.spend_once_each_turn(key);
         }
@@ -4909,24 +4925,7 @@ impl Game {
             }
             self.tap_permanent(permanent_id, false);
         }
-        if let Some(rule) = ability
-            .effects
-            .modes()
-            .filter(|r| r.unchosen || r.unchosen_this_turn)
-        {
-            if let Some(permanent) = self.state.permanents[permanent_id].as_ref() {
-                let key = self.activation_key(permanent, &ability);
-                for &mode in &chosen_modes {
-                    self.state.record_chosen_mode(
-                        permanent_id,
-                        (key.set, key.slot),
-                        mode,
-                        rule.unchosen_this_turn,
-                    );
-                }
-            }
-        }
-        self.record_activation(permanent_id, &ability);
+        self.record_activation(permanent_id, &ability, &chosen_modes);
 
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);

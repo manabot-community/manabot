@@ -2477,7 +2477,7 @@ fn spent_mana_ability_stays_spent_after_losing_nonmana_abilities() {
                 })
                 .to_vec();
         let view = game.characteristics(ogre);
-        game.record_activation(ogre, &view.activated_abilities[1]);
+        game.record_activation(ogre, &view.activated_abilities[1], &[]);
         game.apply_continuous(
             None,
             player,
@@ -2587,7 +2587,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     assert!(blue(&game));
 
     let mut fork = game.clone();
-    fork.record_activation(ogre, &EffectiveActivation::printed(0, ability));
+    fork.record_activation(ogre, &EffectiveActivation::printed(0, ability), &[]);
     assert!(!blue(&fork));
     assert!(blue(&game));
     let mut fork = game.clone();

@@ -7365,7 +7365,7 @@ impl Game {
             }
         }
         self.record_exhaust_start(player, ability);
-        self.record_activation(permanent, ability);
+        self.record_activation(permanent, ability, &[]);
         let (frame, resume) = self.take_mana_caller(player);
         *self.state.suspended_decision_mut() = Some(SuspendedResolution {
             frame,
