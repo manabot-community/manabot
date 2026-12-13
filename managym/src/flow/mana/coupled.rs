@@ -516,6 +516,13 @@ fn upfront_mutates(
 mod memo;
 use memo::CoupledMemoTable;
 
+/// Exile and zero-mana spends share their board with the remaining costs.
+/// A life payment can consume that board before those visits unwind.
+struct SearchBoard {
+    game: Option<Game>,
+    before_life: Option<usize>,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SearchMode {
     Witness,
@@ -774,10 +781,27 @@ impl CoupledSearch<'_, '_> {
         ) {
             *game.state.suspended_decision_mut() = None;
         }
+        self.visit_board(
+            &mut SearchBoard {
+                game: Some(game),
+                before_life: None,
+            },
+            obligations,
+            producer,
+        )
+    }
+
+    fn visit_board(
+        &mut self,
+        board: &mut SearchBoard,
+        obligations: &[Obligation],
+        producer: Option<&ManaProducer<'_>>,
+    ) -> Option<Vec<PaymentStep>> {
+        let game = board.game.as_ref()?;
         let prefix = self.prefix_taps;
         let Some(hash) = self
             .failed
-            .miss(&game, self.payment.player, obligations, prefix)
+            .miss(game, self.payment.player, obligations, prefix)
         else {
             #[cfg(test)]
             {
@@ -794,13 +818,14 @@ impl CoupledSearch<'_, '_> {
         {
             self.payment.game.payment_cache.borrow_mut().coupled.states += 1;
         }
-        let mut input = Some(game);
-        let result = self.expand(&mut input, obligations, producer);
-        // Descendants reuse scratch. Rebuild only from the unchanged input,
-        // never from a successor that consumed the board.
-        if let (None, Some(game)) = (&result, &input) {
-            self.failed
-                .record(hash, game, self.payment.player, obligations, prefix);
+        let result = self.expand(board, obligations, producer, hash);
+        if result.is_none() {
+            if let Some(game) = &board.game {
+                self.failed
+                    .record(hash, game, self.payment.player, obligations, prefix);
+            } else if let Some(index) = board.before_life {
+                self.failed.record_tail_parent(hash, index, obligations);
+            }
         }
         result
     }
@@ -887,11 +912,13 @@ impl CoupledSearch<'_, '_> {
 
     fn expand(
         &mut self,
-        input: &mut Option<Game>,
+        board: &mut SearchBoard,
         obligations: &[Obligation],
         producer: Option<&ManaProducer<'_>>,
+        hash: u64,
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
+        let input = &mut board.game;
         let game = input.as_ref()?;
         let pool = game.pooled_mana(player);
         let mut fee_purpose: &[SpendingContext] = &[];
@@ -978,12 +1005,14 @@ impl CoupledSearch<'_, '_> {
                         }
                     }
                     if activation.mana_cost.mana_value == 0 || self.prefix_taps == Some(0) {
-                        return self.fund_upfront(input.take()?, obligations, producer);
+                        return self.fund_upfront(input, obligations, producer);
                     }
                     if pool.can_pay(&activation.mana_cost) {
-                        if let Some(path) =
-                            self.fund_upfront(fork_for_payment(game), obligations, producer)
-                        {
+                        if let Some(path) = self.fund_upfront(
+                            &mut Some(fork_for_payment(game)),
+                            obligations,
+                            producer,
+                        ) {
                             return Some(path);
                         }
                     }
@@ -1195,6 +1224,11 @@ impl CoupledSearch<'_, '_> {
                 if !pool.can_pay(cost) {
                     return None;
                 }
+                if cost.mana_value == 0 {
+                    return self
+                        .visit_board(board, tail, None)
+                        .map(|path| prepend(PaymentStep::Spend, path));
+                }
                 self.spend_inner(
                     input,
                     cost.clone(),
@@ -1210,11 +1244,18 @@ impl CoupledSearch<'_, '_> {
                     return None;
                 }
                 game.life_budget(player).pay(amount.amount)?;
+                let key = self
+                    .failed
+                    .snapshot(game, player, obligations, self.prefix_taps);
                 let mut game = input.take()?;
                 game.change_life(player, -(amount.amount as i32));
-                self.visit(game, tail, None)
+                let result = self.visit(game, tail, None);
+                if result.is_none() {
+                    board.before_life = Some(self.failed.insert(hash, key));
+                }
+                result
             }
-            Obligation::Exile(_) => self.visit(input.take()?, tail, None),
+            Obligation::Exile(_) => self.visit_board(board, tail, None),
             Obligation::Output { .. } => unreachable!("the native activation owns its output"),
         }
     }
@@ -1235,17 +1276,14 @@ impl CoupledSearch<'_, '_> {
             self.after(game, obligations, PaymentCandidate::Mode(mode))
                 .map(|path| prepend(PaymentStep::Output(mode), path))
         };
-        let replay;
-        let game = if let Some(producer) = producer {
+        if let Some(producer) = producer {
             let path = output(input.take()?, modes.next()?);
             if path.is_some() || count == 1 {
                 return path;
             }
-            replay = producer.output_choice(player)?;
-            &replay
-        } else {
-            input.as_ref()?
-        };
+            *input = Some(producer.output_choice(player)?);
+        }
+        let game = input.as_ref()?;
         modes.find_map(|mode| output(fork_for_payment(game), mode))
     }
 
@@ -1447,26 +1485,40 @@ impl CoupledSearch<'_, '_> {
 
     fn fund_upfront(
         &mut self,
-        mut game: Game,
+        input: &mut Option<Game>,
         obligations: &[Obligation],
         producer: Option<&ManaProducer<'_>>,
     ) -> Option<Vec<PaymentStep>> {
+        let game = input.as_mut()?;
         let caller = game.state.suspended_decision_mut().take()?;
         let Decision::ManaUpfront { activation, .. } = &caller.decision else {
+            *game.state.suspended_decision_mut() = Some(caller);
             return None;
         };
-        // A producer replay starts before spending. Keep the funded board
-        // for alternate outputs of a mana-costed activation.
-        let producer = producer.filter(|_| activation.mana_cost.mana_value == 0);
         let prefix_taps = self.prefix_taps.take();
-        let path = self.spend(
-            game,
-            activation.mana_cost.clone(),
-            &mut |search, mut game| {
-                complete_upfront(&mut game, caller.clone())?;
-                search.visit(game, obligations, producer)
-            },
-        );
+        let path = if activation.mana_cost.mana_value == 0 {
+            if upfront_payable(game, &caller).is_some() {
+                game.complete_mana_upfront(caller);
+                self.visit(input.take()?, obligations, producer)
+            } else {
+                *game.state.suspended_decision_mut() = Some(caller);
+                None
+            }
+        } else {
+            // Positive fees spend on forks. Restore the unspent caller for
+            // memoization and keep the funded fork for alternate outputs.
+            let path = self.spend_inner(
+                input,
+                activation.mana_cost.clone(),
+                &mut |search, mut game| {
+                    complete_upfront(&mut game, caller.clone())?;
+                    search.visit(game, obligations, None)
+                },
+                &mut FastHashSet::default(),
+            );
+            *input.as_mut()?.state.suspended_decision_mut() = Some(caller);
+            path
+        };
         self.prefix_taps = prefix_taps;
         path.map(|path| prepend(PaymentStep::Spend, path))
     }
@@ -1523,7 +1575,7 @@ fn preferred_mana_output(
     })
 }
 
-fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> {
+fn upfront_payable(game: &Game, caller: &SuspendedResolution) -> Option<()> {
     let Decision::ManaUpfront {
         player,
         permanent,
@@ -1544,6 +1596,11 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
     {
         return None;
     }
+    Some(())
+}
+
+fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> {
+    upfront_payable(game, &caller)?;
     game.complete_mana_upfront(caller);
     Some(())
 }

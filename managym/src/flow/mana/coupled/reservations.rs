@@ -600,10 +600,88 @@ fn failed_spend_remembers_the_unspent_board_and_full_cost() {
     let mut search = search(root.coupled.as_deref().unwrap());
     let owed = ["R", "U"].map(|cost| Obligation::mana(ManaCost::parse(cost)));
     assert!(search.visit(fork_for_payment(&game), &owed, None).is_none());
-    let hits = game.payment_cache.borrow().coupled.memo_hits;
-    assert!(search.visit(fork_for_payment(&game), &owed, None).is_none());
-    assert_eq!(game.payment_cache.borrow().coupled.memo_hits, hits + 1);
+    assert_cached_failure(&mut search, &game, &owed, None);
     assert!(search
         .visit(fork_for_payment(&game), &owed[..1], None)
         .is_some());
+}
+
+fn assert_cached_failure(
+    search: &mut CoupledSearch<'_, '_>,
+    game: &Game,
+    owed: &[Obligation],
+    producer: Option<&ManaProducer<'_>>,
+) {
+    let root = search.payment.game;
+    let counts = || root.payment_cache.borrow().coupled.clone();
+    let before = counts();
+    assert!(search
+        .visit(game.fork_unobserved(), owed, producer)
+        .is_none());
+    let after = counts();
+    assert_eq!(after.states, before.states);
+    assert_eq!(after.source_models, before.source_models);
+    assert_eq!(after.memo_hits, before.memo_hits + 1);
+}
+
+#[test]
+fn failed_upfront_remembers_the_caller_and_prefix() {
+    for fee in ["R", ""] {
+        let (mut game, source, _) = board();
+        game.state
+            .mana_pool_mut(PLAYER)
+            .add(&Mana::parse("R"), None);
+        let mut activation = ManaUpfrontActivation::new(ManaCost::parse(fee), &counter_ability());
+        if fee.is_empty() {
+            activation.life = 100.into();
+        }
+        suspend(&mut game, upfront(source, activation, None));
+        let root = model(&game, None);
+        let mut search = search(root.coupled.as_deref().unwrap());
+        search.prefix_taps = Some(0);
+        let owed = [Obligation::mana(ManaCost::parse("U"))];
+        assert!(search.visit(game.fork_unobserved(), &owed, None).is_none());
+        assert_cached_failure(&mut search, &game, &owed, None);
+    }
+}
+
+#[test]
+fn failed_producer_remembers_the_replayed_output_choice() {
+    let (mut game, permanent, _) = board();
+    let object = game.permanent_object(permanent).unwrap();
+    game.state[object].activated_abilities[0].effects =
+        vec![Effect::mana_choice(["G", "R"].map(Mana::parse))];
+    let producer = ManaProducer {
+        before: &game,
+        permanent,
+        ability: 0,
+    };
+    let choice = producer.output_choice(PLAYER).unwrap();
+    assert!(
+        matches!(&choice.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::ManaChoice { choices, .. } if choices.len() == 2)
+    );
+    let root = model(&game, None);
+    let mut search = search(root.coupled.as_deref().unwrap());
+    let owed = [Obligation::mana(ManaCost::parse("U"))];
+    assert!(search.visit(choice, &owed, Some(&producer)).is_none());
+    let replay = producer.output_choice(PLAYER).unwrap();
+    assert_cached_failure(&mut search, &replay, &owed, Some(&producer));
+}
+
+#[test]
+fn failed_life_payment_remembers_each_unchanged_obligation_tail() {
+    let (game, _, _) = board();
+    let root = model(&game, None);
+    let mut search = search(root.coupled.as_deref().unwrap());
+    let owed = [
+        Obligation::Exile(1),
+        Obligation::mana(ManaCost::default()),
+        Obligation::PayLife(1.into()),
+        Obligation::mana(ManaCost::parse("U")),
+    ];
+    assert!(search.visit(game.fork_unobserved(), &owed, None).is_none());
+    for start in 0..3 {
+        assert_cached_failure(&mut search, &game, &owed[start..], None);
+    }
 }
