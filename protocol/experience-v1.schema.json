@@ -1817,6 +1817,14 @@
           "format": "uint32",
           "minimum": 0
         },
+        "has_dealt_damage": {
+          "description": "It has dealt damage since entering, when tracked by the match.",
+          "type": "boolean"
+        },
+        "has_dealt_damage_this_turn": {
+          "description": "It dealt damage as a source this turn.",
+          "type": "boolean"
+        },
         "hexproof_from": {
           "type": "array",
           "items": {
@@ -1883,6 +1891,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "opponent_counters_put_this_turn": {
+          "description": "Counter kinds its controller's opponent put on it this turn (CR 122.6).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "phased_out": {
           "description": "Phased out (CR 110.5, 702.26).",
           "type": "boolean"
@@ -1931,6 +1946,10 @@
           "type": "boolean"
         },
         "tapped": {
+          "type": "boolean"
+        },
+        "tapped_this_turn": {
+          "description": "It became tapped this turn.",
           "type": "boolean"
         },
         "temp_subtypes": {
@@ -3180,6 +3199,63 @@
           ]
         },
         {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "coin_flipped"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "results": {
+              "type": "array",
+              "items": {
+                "type": "boolean"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "results"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "turns_skipped"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "scheduled": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "count",
+            "scheduled"
+          ]
+        },
+        {
           "description": "An optional mill skipped because the library was too short (CR 701.17b).",
           "type": "object",
           "properties": {
@@ -3711,6 +3787,13 @@
     "PresentationLabels": {
       "type": "object",
       "properties": {
+        "object_face_keys": {
+          "description": "Copied faces for renamed objects whose art follows the displayed name.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "object_keys": {
           "description": "The catalog definitions whose art and printed face the object labels show.",
           "type": "object",
@@ -3719,6 +3802,13 @@
           }
         },
         "objects": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "stack_face_keys": {
+          "description": "Copied faces for renamed stack sources whose art follows the displayed name.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
@@ -4269,7 +4359,7 @@
           ]
         },
         "source_object": {
-          "description": "The `id` the board draws for an ability's source while that exact\nappearance is in a public zone, a spell on the stack included. Omitted once\nit has left, for spells, and in frames recorded before it was carried.",
+          "description": "The `id` the board draws for an ability's source while that exact\nappearance is public, including a revealed miracle in hand. Omitted once\nit has left, for spells, and in frames recorded before it was carried.",
           "type": [
             "integer",
             "null"

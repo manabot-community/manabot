@@ -322,8 +322,14 @@ impl Game {
                 seats.map(|player| self.skips(player, Skipped::ExtraTurn))
             },
             next_turns: owed,
+            skipped: self.presentation.as_ref().map(|_| Vec::new()),
         };
         self.state.advance_step_from(step, &mut skips);
+        if let Some(order) = skips.skipped {
+            for player in order {
+                self.presentation_turn_skipped(player, false);
+            }
+        }
         for player in seats {
             let spent = owed[player.0] - skips.next_turns[player.0];
             self.spend_turn_skips(player, spent);
@@ -422,7 +428,7 @@ impl Game {
             StepKind::Untap => self.begin_untap_step(active),
             StepKind::BeginningOfCombat => {
                 // CR 507.1 — Beginning of combat creates/refreshes combat state.
-                self.state.combat = Some(Box::default());
+                self.state.begin_combat();
             }
             StepKind::DeclareAttackers => {
                 // CR 508.1 — Active player declares attackers.
@@ -463,11 +469,8 @@ impl Game {
         self.clear_mana_pools(step);
         if step == StepKind::EndOfCombat {
             // CR 511.3 — Creatures stop being attacking as combat ends.
-            for permanent in self.state.permanents.iter_mut().flatten() {
-                permanent.attacking = false;
-            }
             self.finish_combat_capture();
-            self.state.combat = None;
+            self.state.finish_combat();
             self.end_combat_effects();
         }
         self.remember_player_information(false);
@@ -828,14 +831,12 @@ impl Game {
 
             let player = self.state.priority.holder;
             self.capture_priority_mana(player);
-            let space = self.priority_action_space(player);
-            if self.skip_trivial && space.actions.len() == 1 {
-                self.skipped_priority_passes += 1;
-                self.pass_priority(player);
-                continue;
+            let actions = self.priority_actions(player, self.skip_trivial);
+            if !actions.is_empty() {
+                return Some(ActionSpace::priority(player, actions));
             }
-
-            return Some(space);
+            self.skipped_priority_passes += 1;
+            self.pass_priority(player);
         }
     }
 

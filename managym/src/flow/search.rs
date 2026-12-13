@@ -505,12 +505,7 @@ impl Game {
     }
 
     pub(crate) fn priority_action_space(&self, player: PlayerId) -> ActionSpace {
-        ActionSpace {
-            player: Some(player),
-            kind: ActionSpaceKind::Priority,
-            actions: self.compute_player_actions(player),
-            focus: Vec::new(),
-        }
+        ActionSpace::priority(player, self.compute_player_actions(player))
     }
 
     /// Inspection lists describe an ordered prefix. Revealed search selections

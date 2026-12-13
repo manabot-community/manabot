@@ -209,6 +209,10 @@ export interface PermanentState {
   counters?: Record<string, number>;
   /** Counter kinds its controller put on it this turn (CR 122.6). */
   counters_put_this_turn?: string[];
+  opponent_counters_put_this_turn?: string[];
+  has_dealt_damage?: boolean;
+  has_dealt_damage_this_turn?: boolean;
+  tapped_this_turn?: boolean;
   /** The permanent or player this Aura or Equipment is attached to (CR 303.4). */
   attached_to?: number;
   /** Creature types set by an effect; `name` is then the set name. */
@@ -459,8 +463,7 @@ export interface StackEntryView {
   /** A spell's object id: the `id` of its card in the owner's `stack` list. Absent in older frames. */
   object_id?: number;
   source_permanent?: number;
-  /** An ability's source while that exact appearance is in a public zone other
-   *  than the stack: the `id` the board draws for it. Absent once it has left. */
+  /** The board id of an ability's exact public source, including a revealed miracle in hand. */
   source_object?: number;
   ability_index?: number;
   chosen_mode?: number;
@@ -723,6 +726,8 @@ export const PRESENTATION_KIND_NAMES = [
   'turn_started',
   'land_played',
   'drew',
+  'coin_flipped',
+  'turns_skipped',
   'mill_skipped',
   'milled',
   'discarded',
@@ -822,6 +827,8 @@ export type PresentationKind =
       object: ObjectRenderId;
       player: number;
     }
+  | { kind: 'coin_flipped'; player: number; results: boolean[] }
+  | { kind: 'turns_skipped'; player: number; count: number; scheduled: boolean }
   | { kind: 'mill_skipped'; player: number; count: number }
   | { kind: 'milled'; player: number; objects: ObjectRenderId[] }
   | {
@@ -936,7 +943,7 @@ export interface PresentationEvent {
   /** The earlier event on this track this one follows from; absent for a root. */
   cause?: number;
   rule?: PresentationRule;
-  labels?: Partial<Pick<PresentationLabels, 'objects' | 'stacks' | 'object_keys' | 'stack_keys'>>;
+  labels?: Partial<Omit<PresentationLabels, 'players'>>;
 }
 
 export interface FrameUpdate {
@@ -1189,6 +1196,8 @@ export interface Trace {
 export interface PresentationLabels {
   object_keys?: Record<string, string>;
   stack_keys?: Record<string, string>;
+  object_face_keys?: Record<string, string>;
+  stack_face_keys?: Record<string, string>;
   objects: Record<string, string>;
   players: Record<string, string>;
   stacks: Record<string, string>;

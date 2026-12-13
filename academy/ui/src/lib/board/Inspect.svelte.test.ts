@@ -34,6 +34,14 @@ it.each([
   expect(accessibleName?.includes('drawn this turn')).toBe(visible);
 });
 
+it('shows who placed counters on a permanent even after the counters are gone', () => {
+  const props = { name: card.name, text: '', permanent: { ...permanent,
+    counters_put_this_turn: ['shield'], opponent_counters_put_this_turn: ['stun'] } };
+  const inspection = render(Inspect, { props }).body;
+  expect(inspection).toContain('controller put counters on it this turn: shield');
+  expect(inspection).toContain('opponent put counters on it this turn: stun');
+});
+
 it('names the source of a color added to a card in hand', () => {
   const painted = { ...card, colors: ['Blue'], color_sources: ["Painter's Servant"] };
   const inspection = render(Inspect, { props: { name: card.name, card: painted, text: '' } }).body;

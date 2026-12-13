@@ -389,6 +389,13 @@ impl Game {
                 .unwrap_or_else(|| format!("{:?}", action.action_type()));
             let public_commitment = match (action_space.kind, action) {
                 (_, Action::PassPriority { .. }) => Some(PublicCommitment::PassPriority),
+                (
+                    _,
+                    Action::CastSpell {
+                        profile: SpellProfile::FaceDown,
+                        ..
+                    },
+                ) => None,
                 (_, Action::CastSpell { object, .. } | Action::PlayLand { object, .. }) => {
                     // The chosen face's name: a modal back or an Adventure.
                     let card = default_content_pack()
