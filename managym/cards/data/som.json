@@ -231,6 +231,58 @@
     "text_box": "Whenever an opponent casts a spell, that player loses 5 life unless they discard a card."
   },
   {
+    "key": "som.precursor_golem",
+    "scryfall_id": "1c4625ad-1c83-4095-a5a2-0fc9fa4dd5f2",
+    "name": "Precursor Golem",
+    "mana_cost": "{5}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.golem_3_3", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+            "targets": {
+              "Matches": {
+                "quantifier": "Only",
+                "permanent": {"Matching": {"predicate": {"subtype": "Golem"}}}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "CopySpell",
+                  "what": "Triggering",
+                  "targets": {
+                    "Each": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "subtype": "Golem"},
+                      "except": "Remembered"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create two 3/3 colorless Golem artifact creature tokens.\nWhenever a player casts an instant or sorcery spell that targets only a single Golem, that player copies that spell for each other Golem that spell could target. Each copy targets a different one of those Golems."
+  },
+  {
     "key": "som.quicksilver_gargantuan",
     "scryfall_id": "b83f5aea-80f2-4f3d-8508-9619413e0087",
     "name": "Quicksilver Gargantuan",
