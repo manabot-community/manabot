@@ -1149,29 +1149,26 @@ impl ContinuousEffectData {
         }
     }
 
-    /// The effects on `affected`, in timestamp order.
-    fn list(game: &Game, affected: Option<Affected>) -> Vec<Self> {
-        let mut list: Vec<Self> = game
+    fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
+        let mut data = Self::new(effect);
+        data.name_chosen_source(game, effect);
+        data
+    }
+
+    fn for_player(game: &Game, player: PlayerId) -> Vec<Self> {
+        let mut list: Vec<_> = game
             .state
             .effects
             .iter()
             .filter(|effect| {
-                Some(effect.affected) == affected
-                    || matches!((effect.affected, affected),
-                (Affected::NextSpell(caster), Some(Affected::Player(player))) if caster == player)
+                matches!(effect.affected, Affected::Player(id) | Affected::NextSpell(id) if id == player)
             })
-            .map(|effect| {
-                let mut data = Self::new(effect);
-                data.name_chosen_source(game, effect);
-                data
-            })
+            .map(|effect| Self::observed(game, effect))
             .collect();
-        if let Some(Affected::Player(player)) = affected {
-            let statics = game.static_player_protections(player);
-            if !statics.is_empty() {
-                list.extend(statics.iter().map(Self::new));
-                list.sort_by_key(|effect| effect.timestamp);
-            }
+        let statics = game.static_player_protections(player);
+        if !statics.is_empty() {
+            list.extend(statics.iter().map(Self::new));
+            list.sort_by_key(|effect| effect.timestamp);
         }
         list
     }
@@ -1974,7 +1971,7 @@ impl Observation {
                 0
             },
             effects: if D::SCALAR {
-                ContinuousEffectData::list(game, Some(Affected::Player(player)))
+                ContinuousEffectData::for_player(game, player)
             } else {
                 Vec::new()
             },
@@ -3792,6 +3789,69 @@ mod characteristics_tests {
                 assert_eq!(actual.table(name).values, table.values, "{name} {viewer:?}");
             }
         }
+    }
+
+    #[test]
+    fn permanent_effects_follow_each_appearance_in_timestamp_order() {
+        use crate::state::effect::EffectDuration;
+
+        let mut game = game();
+        let (a, b) = (PlayerId(0), PlayerId(1));
+        let hidden = game.state.zones.zone_objects(ZoneType::Library, a)[0];
+        let manifest = game.manifest(hidden, a);
+        let forest = game.scenario_force_battlefield(b, "Forest", true).unwrap();
+        let land = game.permanent_object(forest).unwrap();
+        let token = game.create_token("token.spirit", a).unwrap();
+        let spirit = game.permanent_object(token).unwrap();
+        let copy =
+            crate::cards::content_pack::default_content_pack().copiable_values(&game.state[land]);
+        for (object, modification) in [
+            (spirit, Modification::Copy(copy.into())),
+            (
+                manifest,
+                Modification::ModifyPt {
+                    power: 1,
+                    toughness: 2,
+                },
+            ),
+            (land, Modification::LoseAllAbilities),
+            (spirit, Modification::LoseAllAbilities),
+        ] {
+            game.apply_continuous(
+                None,
+                a,
+                [Affected::Object(object)],
+                modification,
+                EffectDuration::Indefinite,
+            );
+        }
+
+        let check = |game: &Game, objects: [ObjectId; 3]| {
+            for viewer in [a, b] {
+                let obs = Observation::for_player(game, viewer);
+                for object in objects {
+                    let row = obs
+                        .agent_permanents
+                        .iter()
+                        .chain(&obs.opponent_permanents)
+                        .find(|row| row.object_id == Some(game.observed_object_id(object).0 as i32))
+                        .unwrap();
+                    let expected: Vec<_> = game
+                        .state
+                        .effects
+                        .iter()
+                        .filter(|effect| effect.affected == Affected::Object(object))
+                        .map(|effect| ContinuousEffectData::observed(game, effect))
+                        .collect();
+                    assert_eq!(row.effects, expected);
+                }
+            }
+        };
+        check(&game, [manifest, land, spirit]);
+        let hand = game.move_object(land, ZoneType::Hand);
+        let returned = game.move_object(hand, ZoneType::Battlefield);
+        assert_ne!(land, returned);
+        check(&game, [manifest, returned, spirit]);
     }
 
     #[test]

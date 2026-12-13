@@ -813,6 +813,14 @@ impl LayerBoard {
                 .any(|rules| rules.has_activation_price_modifiers())
     }
 
+    /// Conditional activation rules can read state outside the layer plan.
+    pub(super) fn fixed_activation_reads(&self, player: PlayerId) -> Option<StateReads> {
+        (!self.needs_finalization_for(player)
+            && self.player_modifications[player.0].is_empty()
+            && self.play_rules[player.0].activation_haste.is_empty())
+        .then_some(self.reads)
+    }
+
     #[inline]
     fn needs_finalization_for(&self, player: PlayerId) -> bool {
         self.dynamic_activations || self.play_rules[player.0].has_activation_price_modifiers()
