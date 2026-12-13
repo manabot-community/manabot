@@ -50,7 +50,7 @@
     ...(player.command?.length ? [{ key: 'Emblems' as const, count: player.command.length, cards: zoneCards(player, 'Emblems') }] : []),
     { key: 'Exile', count: player.zone_counts.EXILE, cards: zoneCards(player, 'Exile') },
   ]);
-  const knownHand = $derived(Object.entries(player.known_hand ?? {}).flatMap(([id, count]) =>
+  const knownHand = $derived(Object.entries(side === 'opponent' ? player.known_hand ?? {} : {}).flatMap(([id, count]) =>
     definitionNames?.[id] && count > 0 ? [`${count} × ${definitionNames[id]}`] : []));
   const companion = $derived(player.companion?.available
     ? definitionNames?.[player.companion.definition_id]
@@ -94,7 +94,7 @@
   });
   /** A damage shield on the player (New Way Forward): its own sentence, naming any chosen source. */
   const shields = $derived((player.effects ?? []).flatMap(effect => (effect.modification === 'ModifyDamage' && effect.description ? [effect.description] : [])));
-  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...protections, ...grantStatuses, ...shields]
+  const label = $derived([name, `${player.life} life`, companion ? `Companion: ${companion}` : '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...protections, ...grantStatuses, ...shields]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
