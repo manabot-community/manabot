@@ -1173,8 +1173,7 @@ impl TrackedState {
 
     fn note_sba_write(&mut self, changed: impl Fn(&StateReads) -> bool) {
         self.stable_sba = None;
-        self.invalidate_payment_reads(changed);
-        self.note_decision_write();
+        self.note_turn_write(changed);
     }
 
     fn invalidate_payment_reads(&mut self, changed: impl Fn(&StateReads) -> bool) {

@@ -4714,7 +4714,8 @@ impl Game {
     fn payment_sources(&self, player: PlayerId) -> ScannedSources {
         let limits = LazyCell::new(|| self.activation_limits(player));
         let board = self.layer_board();
-        let may_trigger = !self.state.delayed_triggers.is_empty()
+        let delayed = !self.state.delayed_triggers.is_empty();
+        let may_trigger = delayed
             || board
                 .mana_trigger_sources
                 .iter()
@@ -4731,23 +4732,13 @@ impl Game {
         let mut reads = if locked
             || restricted
             || multipliers.is_some()
-            || !self.state.delayed_triggers.is_empty()
+            || delayed
+            || (may_trigger && board.static_kinds.trigger_doubler)
         {
             None
         } else {
             board.fixed_activation_reads(player)
         };
-        if may_trigger {
-            if board.static_kinds.trigger_doubler {
-                reads = None;
-            } else if let Some(reads) = &mut reads {
-                let mut bonuses = ReadSet::default();
-                for trigger in triggers.iter() {
-                    bonuses.predicate(trigger.predicate);
-                }
-                reads.merge(bonuses.state);
-            }
-        }
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
         for permanent in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent) else {
@@ -4807,11 +4798,11 @@ impl Game {
                 let Some((output, suffix)) = ability.mana_parts() else {
                     continue;
                 };
-                // Even an unavailable activation can become legal on a step,
-                // stack or history change without changing the layer board.
                 if source.tapped && ability.plain_mana_tap().is_some() {
                     continue;
                 }
+                // Even an unavailable activation can become legal on a step,
+                // stack or history change without changing the layer board.
                 reads = None;
                 let tap_source = ability.taps_source();
                 if (tap_source && !*can_tap)
@@ -4894,6 +4885,14 @@ impl Game {
                 mana_source.abilities.push(choice);
             }
             sources.push(mana_source);
+        }
+
+        if let (true, Some(reads)) = (may_trigger, &mut reads) {
+            let mut bonuses = ReadSet::default();
+            for trigger in triggers.iter() {
+                bonuses.predicate(trigger.predicate);
+            }
+            reads.merge(bonuses.state);
         }
         ScannedSources::new(sources, reads)
     }

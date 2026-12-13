@@ -1527,11 +1527,11 @@ tap. An independent payment that exceeds this total plus the ordinary mana
 pool can skip building the index. Saved mana outputs still count toward
 their caller's payment. Each payment applies its own reservations.
 
-When a player's sources have only fixed outputs and the board has no
-dynamic dependencies, step changes, combat, life changes and opposing taps
-preserve that player's scan and index. Tapping or untapping a source clears
-its controller's scan. Conditional mana abilities track even unavailable
-options by rescanning after turn or stack changes.
+Fixed mana scans track the state read by the layer board and mana trigger
+predicates. A step, combat, life, or opposing tap change preserves the scan
+unless it affects those reads. Tapping or untapping a source always clears
+its controller's scan. Dynamic activations require a rescan even when
+currently unavailable, since a turn or stack change can make them legal.
 
 The matcher can prove a payment with the sources it understands. It can reject
 a payment only if its supply accounts for every way to fund it. For effects
