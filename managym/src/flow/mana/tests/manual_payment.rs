@@ -1098,6 +1098,30 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
 }
 
 #[test]
+fn mana_trigger_reads_combat_without_a_layer_change() {
+    let player = PlayerId(0);
+    let mut game = payment_game(492, [("Forest", 38), ("Heartbeat of Spring", 2)]);
+    game.keep_opening_hands();
+    let land = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let heartbeat = game
+        .scenario_force_battlefield(player, "Heartbeat of Spring", true)
+        .unwrap();
+    let object = game.permanent_object(heartbeat).unwrap();
+    game.state[object].triggered_mana_abilities[0]
+        .predicate
+        .attacking = true;
+    let double =
+        |game: &Game| game.can_pay_with_mana_abilities(player, &ManaCost::parse("GG"), None);
+    assert!(!double(&game));
+    game.state.set_attacking(land, true);
+    assert!(double(&game));
+    game.state.finish_combat();
+    assert!(!double(&game));
+}
+
+#[test]
 fn mana_trigger_reads_keyword_changed_by_another_activation() {
     let player = PlayerId(0);
     let mut game = payment_game(
@@ -2494,6 +2518,31 @@ fn fixed_sources_survive_step_and_opponent_tap_in_a_fork() {
     assert!(red(&game));
     assert!(fork.state.untap(mountain));
     assert!(red(&fork));
+}
+
+#[test]
+fn fixed_sources_follow_layer_reads_across_zone_moves() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        491,
+        [
+            ("Mountain", 36),
+            ("Badgermole Cub", 2),
+            ("First-Time Flyer", 2),
+        ],
+    );
+    game.keep_opening_hands();
+    for name in ["Badgermole Cub", "First-Time Flyer", "Mountain"] {
+        game.scenario_force_battlefield(player, name, true).unwrap();
+    }
+    let scan = game.shared_payment_sources(player);
+    let mut fork = game.fork_unobserved();
+    let card = fork.state.zones.zone_objects(ZoneType::Library, player)[0];
+    let drawn = fork.move_object(card, ZoneType::Hand);
+    fork.state.advance_step_from(0, &mut Default::default());
+    assert!(std::ptr::eq(scan, fork.shared_payment_sources(player)));
+    fork.move_object(drawn, ZoneType::Graveyard);
+    assert!(!std::ptr::eq(scan, fork.shared_payment_sources(player)));
 }
 
 #[test]

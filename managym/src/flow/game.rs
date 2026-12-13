@@ -2,6 +2,7 @@
 // Core game structs: GameState and Game.
 
 use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
+use super::layers::StateReads;
 use crate::state::ability::{AbilitySet, AbilitySlot, HistoryTurn};
 use crate::state::card::{SpellProfile, TextSwap};
 use crate::state::player::{ManaFloats, ManaPayment};
@@ -1051,7 +1052,7 @@ pub struct TrackedState {
     phased_out_count: u16,
     // Exact forks share immutable payment data. Replacing the state also
     // replaces its cached answers, even when two forks have equal revisions.
-    pub(super) payment_sources: [std::sync::OnceLock<Arc<super::mana::ScannedSources>>; 2],
+    pub(super) payment_sources: [OnceCell<Arc<super::mana::ScannedSources>>; 2],
     pub(super) help_taps: super::payment::RetainedHelpTaps,
     #[cfg(debug_assertions)]
     writes: std::num::NonZeroU32,
@@ -1120,6 +1121,7 @@ impl TrackedState {
 
     /// Advance the history revision, recording the fact it changed.
     fn log_history(&mut self, write: HistoryWrite) {
+        self.invalidate_payment_reads(|reads| reads.history.reads(write.reads()));
         self.revisions.history += 1;
         self.history_log[self.revisions.history as usize % HISTORY_LOG_LEN] = write;
     }
@@ -1158,30 +1160,36 @@ impl TrackedState {
 
     #[inline(always)]
     fn note_turn_or_stack_write(&mut self) {
+        self.note_turn_write(|_| false);
+    }
+
+    fn note_turn_write(&mut self, changed: impl Fn(&StateReads) -> bool) {
         if self.stable_sba == Some(SbaReads::TurnOrStack) {
             self.stable_sba = None;
         }
-        self.note_dynamic_payment_write();
-    }
-
-    /// Combat, damage and life affect state-based actions but leave fixed
-    /// mana production and source status alone.
-    fn note_combat_or_life_write(&mut self) {
-        self.stable_sba = None;
-        self.note_dynamic_payment_write();
-    }
-
-    fn note_dynamic_payment_write(&mut self) {
-        for slot in &mut self.payment_sources {
-            if slot.get().is_some_and(|scan| !scan.fixed_only) {
-                slot.take();
-            }
-        }
+        self.invalidate_payment_reads(changed);
         self.note_decision_write();
     }
 
+    fn note_sba_write(&mut self, changed: impl Fn(&StateReads) -> bool) {
+        self.stable_sba = None;
+        self.invalidate_payment_reads(changed);
+        self.note_decision_write();
+    }
+
+    fn invalidate_payment_reads(&mut self, changed: impl Fn(&StateReads) -> bool) {
+        for slot in &mut self.payment_sources {
+            if slot
+                .get()
+                .is_some_and(|scan| scan.reads.as_ref().is_none_or(&changed))
+            {
+                slot.take();
+            }
+        }
+    }
+
     fn note_source_write(&mut self, id: PermanentId) {
-        self.note_turn_or_stack_write();
+        self.note_turn_write(|reads| reads.tapped);
         if let Some(source) = self.state.permanents.get(id.0).and_then(Option::as_ref) {
             self.payment_sources[source.controller.0].take();
         }
@@ -1276,7 +1284,6 @@ impl TrackedState {
         appearance: LatestAppearance,
     ) -> Transition {
         let object = appearance.id();
-        self.note_write();
         self.forget_library_appearance(owner, object);
         let renewed = self.state.zones.renew_library_appearance(owner, object);
         self.state.library_order_pins[owner.0].remove(&object);
@@ -1392,7 +1399,7 @@ impl TrackedState {
     }
 
     fn note_combat_write(&mut self) {
-        self.note_combat_or_life_write();
+        self.note_sba_write(|reads| reads.combat);
         self.revisions.tapped_and_combat += 1;
     }
 
@@ -1411,14 +1418,14 @@ impl TrackedState {
     // Cached rules read the phase from the turn and combat facts from the
     // record. An absent record and a fresh one supply the same facts.
     pub(super) fn begin_combat(&mut self) {
-        self.note_combat_or_life_write();
+        self.note_sba_write(|reads| reads.combat);
         if self.state.combat.replace(Box::default()).is_some() {
             self.revisions.tapped_and_combat += 1;
         }
     }
 
     pub(super) fn finish_combat(&mut self) {
-        self.note_combat_or_life_write();
+        self.note_sba_write(|reads| reads.combat);
         // Removed attackers and orphaned blockers can outlive the attack rows.
         let mut changed = self
             .state
@@ -1563,7 +1570,7 @@ impl TrackedState {
     }
 
     pub(crate) fn life_mut(&mut self, player: PlayerId) -> Option<&mut i32> {
-        self.note_combat_or_life_write();
+        self.note_sba_write(|reads| reads.life);
         self.revisions.life += 1;
         self.state
             .players
@@ -1586,7 +1593,7 @@ impl TrackedState {
         old: i32,
         new: i32,
     ) -> Option<u32> {
-        self.note_combat_or_life_write();
+        self.note_sba_write(|reads| reads.life);
         if new == old {
             return None;
         }
@@ -1623,7 +1630,7 @@ impl TrackedState {
 
     /// Leave the current step for a new cleanup step (CR 725.1d).
     pub(super) fn start_cleanup(&mut self) {
-        self.note_turn_or_stack_write();
+        self.note_turn_write(|reads| reads.step);
         self.revisions.speed_and_step += 1;
         self.state.turn.start_cleanup();
     }
@@ -1631,7 +1638,7 @@ impl TrackedState {
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
     pub(super) fn advance_step_from(&mut self, step: usize, skips: &mut TurnSkips) {
-        self.note_turn_or_stack_write();
+        self.note_turn_write(|reads| reads.step);
         self.revisions.speed_and_step += 1;
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
@@ -1697,6 +1704,7 @@ impl TrackedState {
         let removes_stun = permanent.tapped && permanent.counter_count(CounterKind::Stun) > 0;
         let untapped = permanent.untap();
         if removes_stun {
+            self.invalidate_payment_reads(|reads| reads.counters);
             self.stable_sba = None;
             self.revisions.counters += 1;
         }
@@ -1771,7 +1779,7 @@ impl TrackedState {
     }
 
     pub(super) fn set_damage(&mut self, permanent: PermanentId, damage: i32) {
-        self.note_combat_or_life_write();
+        self.note_sba_write(|_| false);
         let permanent = self.permanent_untracked(permanent).expect("live permanent");
         permanent.damage = damage;
         if damage == 0 {
@@ -2110,7 +2118,7 @@ impl TrackedState {
     }
 
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
-        self.note_combat_or_life_write();
+        self.note_sba_write(|_| false);
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             let first = amount > 0 && !permanent.history.taken_this_turn();
             permanent.take_damage(amount);
@@ -2126,7 +2134,7 @@ impl TrackedState {
     /// CR 120.3d: wither and infect damage mark nothing, but the creature was still
     /// dealt damage (and deathtouch damage) this turn.
     pub(crate) fn mark_wither_damage(&mut self, permanent_id: PermanentId, deathtouch: bool) {
-        self.note_combat_or_life_write();
+        self.note_sba_write(|_| false);
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             let first = permanent.history.record_taken();
             if deathtouch {
@@ -2148,7 +2156,7 @@ impl TrackedState {
             }
         }
         if cleared {
-            self.note_combat_or_life_write();
+            self.note_sba_write(|_| false);
         }
     }
 
@@ -2204,7 +2212,7 @@ impl TrackedState {
     }
 
     pub(crate) fn clear_damage(&mut self, permanent_id: PermanentId) {
-        self.note_combat_or_life_write();
+        self.note_sba_write(|_| false);
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.clear_damage();
         }
@@ -2243,7 +2251,7 @@ impl TrackedState {
     // Mana pools feed `mana_pools` only.
 
     pub(crate) fn mana_pool_mut(&mut self, player: PlayerId) -> &mut ManaPool {
-        self.note_turn_or_stack_write();
+        self.note_turn_write(|reads| reads.mana);
         self.revisions.mana_pools += 1;
         &mut self.state.players[player.0].mana_pool
     }
@@ -2274,7 +2282,6 @@ impl TrackedState {
         entry_copy: bool,
     ) -> Transition {
         let object = appearance.id();
-        self.note_write();
         let from_zone = self.state.zones.zone_of(object);
         if object.slot() >= self.state.cards.len() {
             self.transients_checked = false;
@@ -2283,15 +2290,20 @@ impl TrackedState {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
         }
         let touches = |zone| to_zone == zone || from_zone == Some(zone);
-        if touches(ZoneType::Hand) {
+        let hand = touches(ZoneType::Hand);
+        let graveyard = touches(ZoneType::Graveyard) || touches(ZoneType::Exile);
+        if hand {
             self.revisions.hand += 1;
         }
-        if touches(ZoneType::Graveyard) || touches(ZoneType::Exile) {
+        if graveyard {
             self.revisions.graveyard_and_exile += 1;
         }
         let battlefield = touches(ZoneType::Battlefield);
         if battlefield {
+            self.note_write();
             self.revisions.characteristics += 1;
+        } else {
+            self.note_sba_write(|reads| (reads.hand && hand) || (reads.graveyard.any && graveyard));
         }
         let listener_left = from_zone == Some(ZoneType::Graveyard)
             && !self.graveyard_triggers_absent.get()

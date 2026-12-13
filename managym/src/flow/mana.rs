@@ -15,6 +15,7 @@ mod matcher;
 mod preview;
 mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
+use super::layers::{ReadSet, StateReads};
 use crate::cards::content_pack::default_content_pack;
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
@@ -2090,8 +2091,9 @@ impl DirectTap<'_> {
 /// Unreserved sources and their lazily built supply indices for one player.
 #[derive(Debug)]
 pub(super) struct ScannedSources {
-    /// Only battlefield changes, source status and new rules can change this scan.
-    pub(super) fixed_only: bool,
+    /// Extra dependencies beyond battlefield, controller's tap status and rules.
+    /// None means dynamic activation terms require eviction on every rules write.
+    pub(super) reads: Option<StateReads>,
     sources: Arc<Vec<ManaSource>>,
     tap_ceiling: Option<u64>,
     /// Every activation's facts, for asking whether any of them can mutate
@@ -2102,7 +2104,7 @@ pub(super) struct ScannedSources {
 }
 
 impl ScannedSources {
-    fn new(sources: Vec<ManaSource>, fixed_only: bool) -> Self {
+    fn new(sources: Vec<ManaSource>, reads: Option<StateReads>) -> Self {
         // A permanent can contribute its best mana output or one help tap.
         // A non-tapping activation can produce more, even on a tapped source.
         let tap_ceiling = sources.iter().try_fold(0, |total, source| {
@@ -2126,7 +2128,7 @@ impl ScannedSources {
             });
         Self {
             activation_facts,
-            fixed_only,
+            reads,
             sources: Arc::new(sources),
             tap_ceiling,
             supply: OnceLock::new(),
@@ -4726,11 +4728,26 @@ impl Game {
         let restricted = self.state.effects.has_restriction(kind) || board.has_restriction(kind);
         let locked =
             self.activation_lock(player, Some(&board)) == super::effects::ActivationLock::All;
-        let mut fixed_only = !may_trigger
-            && multipliers.is_none()
-            && !restricted
-            && !locked
-            && board.has_stable_activation_rules(player);
+        let mut reads = if locked
+            || restricted
+            || multipliers.is_some()
+            || !self.state.delayed_triggers.is_empty()
+        {
+            None
+        } else {
+            board.fixed_activation_reads(player)
+        };
+        if may_trigger {
+            if board.static_kinds.trigger_doubler {
+                reads = None;
+            } else if let Some(reads) = &mut reads {
+                let mut bonuses = ReadSet::default();
+                for trigger in triggers.iter() {
+                    bonuses.predicate(trigger.predicate);
+                }
+                reads.merge(bonuses.state);
+            }
+        }
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
         for permanent in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent) else {
@@ -4792,7 +4809,10 @@ impl Game {
                 };
                 // Even an unavailable activation can become legal on a step,
                 // stack or history change without changing the layer board.
-                fixed_only = false;
+                if source.tapped && ability.plain_mana_tap().is_some() {
+                    continue;
+                }
+                reads = None;
                 let tap_source = ability.taps_source();
                 if (tap_source && !*can_tap)
                     || self
@@ -4875,7 +4895,7 @@ impl Game {
             }
             sources.push(mana_source);
         }
-        ScannedSources::new(sources, fixed_only)
+        ScannedSources::new(sources, reads)
     }
 
     /// What a mana ability's chosen tap or sacrifice cost may pick on this

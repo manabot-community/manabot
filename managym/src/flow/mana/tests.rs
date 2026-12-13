@@ -1060,7 +1060,7 @@ fn fixed_bundles_pay_in_source_order_and_modal_bundles_keep_one_tap() {
 #[test]
 fn payment_query_prices_pending_output_after_its_fee() {
     let cache = std::cell::RefCell::new(super::PaymentCache::default());
-    let scan = super::ScannedSources::new(Vec::new(), true);
+    let scan = super::ScannedSources::new(Vec::new(), None);
     let mut model = PaymentModel {
         scan: Some(&scan),
         sources: scan.sources.clone(),
