@@ -33,12 +33,18 @@ pub(super) struct HelpedCost {
 impl HelpedCost {
     fn pay_pip(&mut self, color: Color) {
         self.cost = self.cost.less_pip(color);
-        self.permissions.waterbend = self.permissions.waterbend.min(self.cost.generic());
+        self.permissions.waterbend = self
+            .permissions
+            .waterbend
+            .min(self.cost.generic_requirement());
     }
 
     fn pay_tap(&mut self, payment: TapPayment) {
         self.cost = payment.remaining(&self.cost);
-        self.permissions.waterbend = self.permissions.waterbend.min(self.cost.generic());
+        self.permissions.waterbend = self
+            .permissions
+            .waterbend
+            .min(self.cost.generic_requirement());
     }
 }
 
@@ -178,7 +184,7 @@ impl<'a> CoupledPayment<'a> {
         };
         if policy != SourcePolicy::All
             || helped.permissions.help.delve.is_none()
-            || helped.cost.generic() != 0
+            || helped.cost.generic_requirement() != 0
             || LifePayment::available(&helped.cost, model.life_colors)
             || helped.permissions.help.convoke
             || helped.life.amount != 0
@@ -318,7 +324,7 @@ impl<'a> CoupledPayment<'a> {
         let cost = &helped.cost;
         if helped.permissions.waterbend == 0
             || helped.permissions.help.keyworded()
-            || cost.generic() != cost.mana_value
+            || cost.generic_requirement() != cost.mana_value
             || self.game.state.suspended_decision.is_some()
         {
             return false;
@@ -328,7 +334,7 @@ impl<'a> CoupledPayment<'a> {
                 .iter()
                 .map(|source| u64::from(source.direct_tap(cost, Taps::Any).worth()))
                 .sum::<u64>();
-        supply < u64::from(cost.generic()) && self.fixed_waterbend_sources()
+        supply < u64::from(cost.generic_requirement()) && self.fixed_waterbend_sources()
     }
 
     /// Inspect the underlying rules on both seats, including grants and mana
@@ -790,7 +796,7 @@ impl CoupledSearch<'_, '_> {
                 let Some(Obligation::Helped(helped)) = obligations.to_mut().first_mut() else {
                     return None;
                 };
-                if helped.cost.generic() == 0 {
+                if helped.cost.generic_requirement() == 0 {
                     return None;
                 }
                 game.move_object(object, ZoneType::Exile);
@@ -924,7 +930,7 @@ impl CoupledSearch<'_, '_> {
             .count();
         let taps = eligible
             .min(usize::from(helped.permissions.waterbend))
-            .min(usize::from(cost.generic())) as u8;
+            .min(usize::from(cost.generic_requirement())) as u8;
         !pool.can_pay(&cost.reduced_generic(taps))
     }
 
@@ -1173,7 +1179,7 @@ impl CoupledSearch<'_, '_> {
                 Obligation::Helped(helped) => {
                     profile.stateful_delve()
                         && helped.permissions.help.delve.is_some()
-                        && helped.cost.generic() > 0
+                        && helped.cost.generic_requirement() > 0
                         || (profile.stateful_tap() || awaiting_return)
                             && (helped.permissions.help.convoke
                                 || helped.permissions.help.improvise
@@ -1431,7 +1437,7 @@ impl CoupledSearch<'_, '_> {
         obligations: &[Obligation],
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
-        if profile.stateful_delve() && helped.cost.generic() > 0 {
+        if profile.stateful_delve() && helped.cost.generic_requirement() > 0 {
             if let Some(spell) = helped.permissions.help.delve {
                 let cards = game.graveyard_payers(player, spell);
                 let mut tried = FastHashSet::default();

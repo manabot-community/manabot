@@ -122,6 +122,57 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
 }
 
 #[test]
+fn nongeneric_mana_cast_requires_a_separate_generic_payment() {
+    use crate::state::{effect::Affected, mana::ManaRestriction};
+    let player = PlayerId(0);
+    let mut game = payment_game(419, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    game.mana_payment[player.0] = ManaPayment::Auto;
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("{1}{R}"));
+    let cast_offer = |game: &Game| {
+        game.action_space().unwrap().actions.iter().position(
+            |action| matches!(action, Action::CastSpell { object, .. } if *object == spell),
+        )
+    };
+    for (relax, color) in [(false, [0, 0, 0, 2, 0, 0]), (true, [0, 0, 0, 0, 2, 0])] {
+        let mut game = game.clone();
+        if relax {
+            game.apply_continuous(
+                None,
+                player,
+                [Affected::Player(player)],
+                Modification::SpendAnyManaToCast(Box::new(CardPredicate::creature())),
+                EffectDuration::Indefinite,
+            );
+        }
+        let restricted = Mana::restricted_to(ManaRestriction::CannotPayGeneric, color);
+        game.state.mana_pool_mut(player).add(&restricted, None);
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game).is_none());
+
+        game.state
+            .mana_pool_mut(player)
+            .add(&Mana::parse("C"), None);
+        game.scenario_refresh_priority().unwrap();
+        let cast = cast_offer(&game).expect("one ordinary mana covers the generic requirement");
+        game.step(cast).unwrap();
+        let [StackObject::Spell(spell)] = game.state.stack_objects.as_slice() else {
+            panic!("Gray Ogre should reach the stack after paying");
+        };
+        assert_eq!(spell.spent.mana().len(), 2);
+        assert_eq!(game.pooled_mana(player).total(), 1);
+        assert_eq!(
+            game.pooled_mana(player)
+                .nongeneric_mana()
+                .into_iter()
+                .sum::<u8>(),
+            1
+        );
+    }
+}
+
+#[test]
 fn phyrexian_cast_waits_for_the_player_in_auto_mode() {
     let player = PlayerId(0);
     let mut game = payment_game(419, [("Forest", 38), ("Swamp", 1), ("Gray Ogre", 1)]);

@@ -298,6 +298,9 @@ impl Serialize for ManaCostJson<'_> {
         if value.phyrexian_any != 0 {
             map.serialize_entry("phyrexian_any", &value.phyrexian_any)?;
         }
+        if value.any_mana != 0 {
+            map.serialize_entry("any_mana", &value.any_mana)?;
+        }
         map.serialize_entry("mana_value", &i32::from(value.mana_value))?;
         map.end()
     }
@@ -612,6 +615,8 @@ struct CardMana {
     phyrexian: [u8; 5],
     #[serde(default)]
     phyrexian_any: u8,
+    #[serde(default)]
+    any_mana: u8,
 }
 pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost, D::Error> {
     let raw = CardMana::deserialize(deserializer)?;
@@ -629,6 +634,9 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
     cost[6] = usize::from(raw.mana_value)
         .checked_sub(colored)
         .ok_or_else(|| serde::de::Error::custom("invalid mana value"))? as u8;
+    if raw.any_mana > cost[6] {
+        return Err(serde::de::Error::custom("invalid relaxed mana count"));
+    }
     let colors = Color::MANA_TYPES;
     let hybrid = raw
         .hybrid
@@ -664,6 +672,7 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
         x: 0,
         phyrexian: raw.phyrexian,
         phyrexian_any: raw.phyrexian_any,
+        any_mana: raw.any_mana,
     })
 }
 pub fn optional_mana_cost<'de, D: Deserializer<'de>>(
@@ -791,6 +800,14 @@ fn upgrade_historical(mut observation: Observation) -> Result<Observation, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nongeneric_mana_cost_json_preserves_spending_permissions() {
+        let cost = ManaCost::parse("{1}{U}{B/P}").pay_with_any_color();
+        let wire = serde_json::to_value(ManaCostJson(&cost)).unwrap();
+        assert_eq!(wire["any_mana"], 1);
+        assert_eq!(mana_cost(wire).unwrap(), cost);
+    }
 
     #[test]
     fn phyrexian_cost_json_preserves_pips_and_historical_omissions() {

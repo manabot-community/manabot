@@ -605,6 +605,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExceptSpellsFromHand,
         OnlySpellsFrom(ZoneType::Exile),
         OnlySpellsOutsideHand,
+        CannotPayGeneric,
     );
     witnesses!(out, SpendEffect;
         CreatureEntersWithPlusOneCounter {
@@ -801,7 +802,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(
         out,
-        &ManaCost::parse("{B/P}").spent_as(ManaSpending::AnyColor),
+        &ManaCost::parse("{B/P}{U}").spent_as(ManaSpending::AnyColor),
     );
     witnesses!(out, CopyException;
         AddSubtypes(vec!["Wizard".into()]),

@@ -262,6 +262,7 @@ impl CatalogBin for ManaCost {
             self.purpose.is_resolving(),
             "a card definition's cost has no spending purpose"
         );
+        assert_eq!(self.any_mana, 0, "spending permissions apply at runtime");
         self.cost.encode(out);
         self.mana_value.encode(out);
         self.hybrid.encode(out);
@@ -284,6 +285,7 @@ impl CatalogBin for ManaCost {
             x: CatalogBin::decode(input),
             phyrexian: CatalogBin::decode(input),
             phyrexian_any: CatalogBin::decode(input),
+            any_mana: 0,
         }
     }
 }

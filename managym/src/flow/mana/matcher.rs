@@ -49,6 +49,27 @@ fn pooled_units(pool: &Mana) -> impl Iterator<Item = (usize, Option<&ManaRestric
 /// take its own color first without reducing the best hybrid match. Generic
 /// pips can use any eligible units that remain after matching the hybrids.
 pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
+    if pool.nongeneric_mana() != [0; 6] && cost.generic_requirement() != 0 {
+        let mut pips = SmallVec::<[_; 12]>::new();
+        let mut next = cost.clone();
+        while let Some((colors, rest)) = next.pop_next_pip() {
+            pips.push((colors, next.spent_generic(&rest), next.less(&rest)));
+            next = rest;
+        }
+        let mut flow = Flow::new(&pips, |_| 1, 0);
+        for (color, restriction, count) in pooled_units(pool) {
+            flow.supply(u32::from(count), false, |(colors, generic, _)| {
+                colors.contains(color)
+                    && restriction.is_none_or(|r| r.allows_pip(&cost.purpose, *generic))
+            });
+        }
+        flow.unpaid(pips.len() as u32);
+        let mut remaining = next;
+        for (_, _, pip) in flow.unfunded_pips() {
+            remaining = remaining.plus(pip);
+        }
+        return remaining;
+    }
     let mut available = [0_u32; 6];
     for (color, restriction, count) in pooled_units(pool) {
         if restriction.is_none_or(|r| r.allows(&cost.purpose)) {
@@ -776,6 +797,7 @@ struct Pip<'a> {
     purpose: &'a SpendingContext,
     colors: ManaTypeSet,
     help: Taps,
+    generic: bool,
     fee: bool,
     life: bool,
     count: u32,
@@ -783,7 +805,8 @@ struct Pip<'a> {
 
 impl Pip<'_> {
     fn accepts(&self, color: usize, restriction: Option<&ManaRestriction>) -> bool {
-        self.colors.contains(color) && restriction.is_none_or(|r| r.allows(self.purpose))
+        self.colors.contains(color)
+            && restriction.is_none_or(|r| r.allows_pip(self.purpose, self.generic))
     }
 }
 
@@ -829,7 +852,7 @@ impl<'a> Demand<'a> {
             // Fixed colors and generic mana are already distinct in a single
             // cost. Only alternate symbols or later costs can repeat a pip.
             let may_repeat = !pips.is_empty() || phyrexian || !cost.hybrid.is_empty();
-            let mut push = |colors, help, count: u8, life: bool| {
+            let mut push = |colors, help, count: u8, life: bool, generic: bool| {
                 if count == 0 {
                     return;
                 }
@@ -842,6 +865,7 @@ impl<'a> Demand<'a> {
                     if let Some(prev) = pips.iter_mut().find(|prev| {
                         prev.colors == colors
                             && prev.help == help
+                            && prev.generic == generic
                             && prev.purpose == &cost.purpose
                             && prev.fee == fee
                             && prev.life == life
@@ -854,6 +878,7 @@ impl<'a> Demand<'a> {
                     purpose: &cost.purpose,
                     colors,
                     help,
+                    generic,
                     fee,
                     life,
                     count,
@@ -870,6 +895,7 @@ impl<'a> Demand<'a> {
                     help,
                     cost.cost[color as usize],
                     life_allowed && color != Color::Colorless && life_colors & color.bit() != 0,
+                    false,
                 );
                 if phyrexian && color != Color::Colorless {
                     push(
@@ -877,6 +903,7 @@ impl<'a> Demand<'a> {
                         help,
                         cost.phyrexian[color as usize],
                         life_allowed,
+                        false,
                     );
                 }
             }
@@ -887,14 +914,17 @@ impl<'a> Demand<'a> {
                 } else {
                     taps
                 },
-                cost.generic(),
+                cost.generic_requirement(),
                 false,
+                true,
             );
+            push(ManaTypeSet::ANY, Taps::None, cost.any_mana, false, false);
             push(
                 ManaTypeSet::ANY,
                 Taps::None,
                 cost.phyrexian_any,
                 life_allowed,
+                false,
             );
             for &pair in &cost.hybrid {
                 push(
@@ -902,6 +932,7 @@ impl<'a> Demand<'a> {
                     Taps::None,
                     1,
                     life_allowed && life_colors & (pair[0].bit() | pair[1].bit()) != 0,
+                    false,
                 );
             }
             let amount = total - before;

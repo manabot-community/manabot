@@ -3597,6 +3597,11 @@ inside `Only`. The policy's player columns represent four classes exactly
 (Lesson spells, Lesson or Shrine spells, Ally spells or abilities, and
 Powerstone mana). Other restrictions appear in `pooled_mana_classes` facts.
 
+Use `"CannotPayGeneric"` for mana that can pay specific mana symbols only
+(CR 106.6 and 107.4b). The restriction applies to announced X and the generic
+half of a monocolored hybrid symbol. A spending permission can relax the
+colors accepted by a symbol while preserving its nongeneric requirement.
+
 ### Phyrexian mana and life-for-mana substitution
 
 `ManaCost` strings accept monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,

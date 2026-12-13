@@ -3114,7 +3114,11 @@ fn describe_mana_classes(mana: &Mana, text: &mut String) {
         if let Some(restriction) = &class.restriction {
             let spend = restriction.describe();
             // An exclusion already limits the mana: "(anything but spells from hand)".
-            if matches!(restriction, crate::state::mana::ManaRestriction::Only(_)) {
+            if matches!(
+                restriction,
+                crate::state::mana::ManaRestriction::Only(_)
+                    | crate::state::mana::ManaRestriction::CannotPayGeneric
+            ) {
                 text.push_str(&format!(" ({spend} only)"));
             } else {
                 text.push_str(&format!(" ({spend})"));

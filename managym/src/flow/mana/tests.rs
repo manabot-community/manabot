@@ -23,6 +23,52 @@ fn waterbend(cost: &ManaCost, split: u8) -> Vec<Obligation> {
 }
 
 #[test]
+fn nongeneric_mana_payment_search_keeps_pip_restrictions() {
+    let mut model = forests(0);
+    let mana = Mana::restricted_to(ManaRestriction::CannotPayGeneric, [1, 1, 1, 1, 1, 0]);
+    Arc::make_mut(&mut model.sources).push(ManaSource {
+        permanent: PermanentId(0),
+        object: payment_object(0),
+        untapped: true,
+        fixed: None,
+        keyword: false,
+        convoke_colors: ManaTypeSet::EMPTY,
+        owed: false,
+        waterbend: true,
+        abilities: vec![tapping_ability(vec![mana.clone()])],
+    });
+    for (cost, expected) in [
+        ("WUBRG", true),
+        ("{R/G}", true),
+        ("1", false),
+        ("1W", false),
+    ] {
+        let unfunded = super::matcher::unfunded(&ManaCost::parse(cost), &mana);
+        assert_eq!(unfunded.mana_value == 0, expected, "{cost}");
+        let obligations = vec![pay(cost)];
+        assert_eq!(
+            model.payable(PaymentQuery::new(&Mana::default(), &obligations)),
+            expected,
+            "{cost}"
+        );
+    }
+
+    let ordinary = Mana::parse("W");
+    let obligations = vec![pay("1W")];
+    assert!(model.payable(PaymentQuery::new(&ordinary, &obligations)));
+    let mut pool = mana;
+    pool.add(&ordinary);
+    assert!(model.payable(PaymentQuery::new(&pool, &obligations)));
+    assert_eq!(super::remaining_pips(&pool, &ManaCost::parse("1W")), None);
+    assert_eq!(
+        super::remaining_pips(&ordinary, &ManaCost::parse("1W").pay_with_any_color()),
+        None,
+    );
+    assert!(model.payable(PaymentQuery::new(&pool, &[pay("W"), pay("1")])));
+    assert!(!model.payable(PaymentQuery::new(&pool, &[pay("W"), pay("2")])));
+}
+
+#[test]
 fn delve_borrows_the_cost_unless_arrivals_pay_generic_mana() {
     use crate::flow::payment::Help;
 

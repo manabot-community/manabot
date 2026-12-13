@@ -563,7 +563,7 @@ impl Help {
     /// Improvise and delve need a remaining generic pip. Convoke can also
     /// pay colored pips.
     pub(super) fn for_remaining_cost(mut self, cost: &ManaCost) -> Self {
-        if cost.generic() == 0 {
+        if cost.generic_requirement() == 0 {
             self.improvise = false;
             self.delve = None;
         }
@@ -579,7 +579,9 @@ impl Help {
     /// was announced, less the taps already on `receipt`.
     pub fn waterbend_left(self, cost: &ManaCost, receipt: &PaymentReceipt) -> u8 {
         let tapped = receipt.contributed(How::Tapped, Toward::Waterbend).count() as u8;
-        self.waterbend.saturating_sub(tapped).min(cost.generic())
+        self.waterbend
+            .saturating_sub(tapped)
+            .min(cost.generic_requirement())
     }
 }
 
@@ -933,6 +935,7 @@ static NO_MANA: ManaCost = ManaCost {
     x: 0,
     phyrexian: [0; 5],
     phyrexian_any: 0,
+    any_mana: 0,
 };
 
 impl<A> Payment<A> {
@@ -2744,7 +2747,11 @@ impl Game {
                     cost,
                 );
                 let help = Help {
-                    waterbend: if ability.waterbend { cost.generic() } else { 0 },
+                    waterbend: if ability.waterbend {
+                        cost.generic_requirement()
+                    } else {
+                        0
+                    },
                     ..Default::default()
                 };
                 owed.push(CostComponent::Mana { cost, help });

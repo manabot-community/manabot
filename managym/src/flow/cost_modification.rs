@@ -588,7 +588,8 @@ impl Game {
         }
         let mut cost = cost.spent_as(spending);
         // Keep a life option for a symbol the spending permission made generic.
-        covered = covered.min(cost.generic());
+        covered = covered.min(cost.any_mana);
+        cost.any_mana -= covered;
         cost.cost[crate::state::mana::Color::Generic as usize] -= covered;
         cost.phyrexian_any = cost.phyrexian_any.saturating_add(covered);
         cost

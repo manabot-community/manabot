@@ -65,6 +65,8 @@ fn pips(cost: &ManaCost) -> Result<Program, SceneReadError> {
         phyrexian: [u8; 5],
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         phyrexian_any: u8,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        any_mana: u8,
     }
     program(&Pips {
         cost: &cost.cost,
@@ -73,6 +75,7 @@ fn pips(cost: &ManaCost) -> Result<Program, SceneReadError> {
         x: cost.x,
         phyrexian: cost.phyrexian,
         phyrexian_any: cost.phyrexian_any,
+        any_mana: cost.any_mana,
     })
 }
 

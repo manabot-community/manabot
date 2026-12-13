@@ -182,10 +182,14 @@ type FastHashMap<K, V> = std::collections::HashMap<K, V, FastBuildHasher>;
 enum PurposeMask {
     Inline(u64),
     Wide(Vec<u64>),
+    Nongeneric,
 }
 
 impl PurposeMask {
     fn of(restriction: &ManaRestriction, purposes: &[SpendingContext]) -> Self {
+        if *restriction == ManaRestriction::CannotPayGeneric {
+            return Self::Nongeneric;
+        }
         if purposes.len() <= 64 {
             let mut bits = 0_u64;
             for (index, purpose) in purposes.iter().enumerate() {
@@ -207,6 +211,7 @@ impl PurposeMask {
 
     fn is_all(&self, count: usize) -> bool {
         match self {
+            Self::Nongeneric => false,
             Self::Inline(bits) => {
                 let all = if count >= 64 {
                     u64::MAX
@@ -2706,7 +2711,12 @@ impl PaymentModel<'_> {
                                     .classes()
                                     .iter()
                                     .enumerate()
-                                    .filter(|(_, (class, _))| class.allows(&cost.purpose))
+                                    .filter(|(_, (class, _))| {
+                                        class.allows_pip(
+                                            &cost.purpose,
+                                            cost.spent_generic(&remaining),
+                                        )
+                                    })
                                     .map(|(idx, (class, amounts))| {
                                         (Some(idx), class.restriction.as_ref(), amounts)
                                     }),
@@ -2847,7 +2857,7 @@ impl PaymentModel<'_> {
                             .intersection(convoke_pips)
                             .iter()
                             .map(|index| Color::from_index(index as u8));
-                        let generic = (source.pays_by_tap(*taps) && cost.generic() > 0)
+                        let generic = (source.pays_by_tap(*taps) && cost.generic_requirement() > 0)
                             .then_some(Color::Generic);
                         let pips = colored
                             .flat_map(|color| {
@@ -3207,7 +3217,10 @@ impl PaymentModel<'_> {
         }
         // The fixed payer's search for useful follow-ups is bounded.
         // Retain its first-witness seed, including bundled production.
-        if let Some(direct) = self.direct(&obligations, policy) {
+        if let Some(direct) = self
+            .direct(&obligations, policy)
+            .filter(|direct| self.direct_split_is_fungible(&pool, direct))
+        {
             return self.direct_witness(pool, &direct);
         }
         self.cached_search(pool, obligations, policy)
@@ -3542,7 +3555,10 @@ impl PaymentModel<'_> {
                 }
                 _ => obligations,
             };
-            if let Some(direct) = model.direct_shape(mana, query.policy) {
+            if let Some(direct) = model
+                .direct_shape(mana, query.policy)
+                .filter(|direct| model.direct_split_is_fungible(query.pool, direct))
+            {
                 let paid = model.direct_payable(query.pool, &direct);
                 if paid
                     || !query.policy.allows_activations()
@@ -3663,7 +3679,7 @@ impl PaymentModel<'_> {
                 if policy.allows_activations()
                     && matches!(taps, Taps::Keyword | Taps::Any)
                     && split.purpose == cost.purpose
-                    && split.mana_value == split.generic() =>
+                    && split.mana_value == split.generic_requirement() =>
             {
                 Some(DirectPayment {
                     cost,
@@ -3673,6 +3689,18 @@ impl PaymentModel<'_> {
             }
             _ => None,
         }
+    }
+
+    /// The split shortcut subtracts the first payment from a common pool.
+    /// Nongeneric mana can change the generic balance left by that payment.
+    fn direct_split_is_fungible(&self, pool: &Mana, payment: &DirectPayment<'_>) -> bool {
+        payment.split.is_none()
+            || (pool.nongeneric_mana() == [0; 6]
+                && self
+                    .sources
+                    .iter()
+                    .filter_map(|source| source.fixed.as_ref())
+                    .all(|output| output.nongeneric_mana() == [0; 6]))
     }
 
     /// Fixed mana is fungible within one spending purpose. A split tap
@@ -3829,7 +3857,7 @@ impl PaymentModel<'_> {
                     .fixed
                     .as_ref()
                     .map_or(0, |output| u64::from(output.usable_total(cost)));
-                let direct = source.pays_by_tap(*taps) && cost.generic() > 0
+                let direct = source.pays_by_tap(*taps) && cost.generic_requirement() > 0
                     || !source.convoke_colors.intersection(convoke_pips).is_empty();
                 fixed.max(u64::from(direct))
             })
@@ -6092,6 +6120,9 @@ impl Game {
         for (needed, &count) in needed_colors.iter_mut().zip(&cost.cost[..6]) {
             *needed = count > 0;
         }
+        for (needed, &count) in needed_colors.iter_mut().zip(&cost.phyrexian) {
+            *needed |= count > 0;
+        }
         for &[left, right] in &cost.hybrid {
             needed_colors[left as usize] = true;
             needed_colors[right as usize] = true;
@@ -6840,7 +6871,7 @@ impl Game {
             // The finalized mana cost is the entire bill. Its source can
             // waterbend too, and each tap can contribute only once.
             let permissions = CostPermissionContext::from_help(Help {
-                waterbend: cost.generic(),
+                waterbend: cost.generic_requirement(),
                 ..Default::default()
             });
             return self.payable_with_help(player, &self.pooled_mana(player), cost, permissions);
@@ -9013,7 +9044,11 @@ fn automatic_units_within(sources: &[ManaSource], limit: u16) -> bool {
 /// Remaining `[W, U, B, R, G, C, generic]` pips after spending every unit of
 /// `pool` against a non-hybrid `cost` (`pool.spendable_units(cost) == pool.total()`).
 fn remaining_pips(pool: &Mana, cost: &ManaCost) -> Option<[u8; 7]> {
-    if !cost.hybrid.is_empty() || cost.has_phyrexian() {
+    if !cost.hybrid.is_empty()
+        || cost.has_phyrexian()
+        || cost.any_mana != 0
+        || pool.nongeneric_mana() != [0; 6]
+    {
         return None;
     }
     let avail = pool.usable_colors(&cost.purpose);
