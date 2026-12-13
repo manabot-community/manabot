@@ -1854,6 +1854,7 @@ fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: &CastChoices
             object,
             profile: cast.profile,
             route: None,
+            flash_cleanup_sacrifice: false,
         }
     }
 }

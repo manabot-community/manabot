@@ -483,11 +483,19 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         route: PlayRoute,
+        flash_cleanup_sacrifice: bool,
     ) -> Option<u8> {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
         let permission = self.resolve_play_permission(object, route);
-        let cast =
-            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref())?;
+        let cast = self.priority_cast_choices(
+            player,
+            object,
+            profile,
+            route,
+            spell,
+            permission.as_ref(),
+            flash_cleanup_sacrifice,
+        )?;
         self.casting_mana_cost_with_permission(object, &cast, permission.as_ref())
             .map(|cost| cost.mana_value)
     }
@@ -499,14 +507,21 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         route: Option<PlayRoute>,
+        flash_cleanup_sacrifice: bool,
     ) -> Option<CastPrice> {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
         let route = route.unwrap_or(PlayRoute::Hand);
         let permission = self.resolve_play_permission(object, route);
-        let cast =
-            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref())?;
+        let cast = self.priority_cast_choices(
+            player,
+            object,
+            profile,
+            route,
+            spell,
+            permission.as_ref(),
+            flash_cleanup_sacrifice,
+        )?;
         let free_cast = self.free_cast_offered(player, object, &cast);
-        let flash_cleanup_sacrifice = self.uses_flash_with_cleanup(player, object, &cast);
         if cast.route.is_none()
             && !cast.announced_costs.has_flash_surcharge()
             && !matches!(profile, SpellProfile::Swapped(_) | SpellProfile::FaceDown)
@@ -515,7 +530,7 @@ impl Game {
         {
             return None;
         }
-        let mut price = self.priority_cast_terms(player, object, &cast, spell, permission.as_ref());
+        let mut price = self.priority_cast_terms(object, &cast, spell, permission.as_ref());
         let quote_required = free_cast
             || (cast.announced_costs.has_flash_surcharge()
                 && self.alternative_cost_available(player, object, &cast));
@@ -549,7 +564,6 @@ impl Game {
 
     fn priority_cast_terms(
         &self,
-        player: PlayerId,
         object: ObjectId,
         cast: &CastChoices,
         spell: &PrintedCharacteristics,
@@ -580,7 +594,7 @@ impl Game {
                 .filter(|&keyword| {
                     keyword != PlayKeyword::Flashback || cast.leave_stack != LeaveStack::Exile
                 }),
-            flash_cleanup_sacrifice: self.uses_flash_with_cleanup(player, object, cast),
+            flash_cleanup_sacrifice: cast.flash_cleanup_sacrifice,
         }
     }
 
@@ -592,6 +606,7 @@ impl Game {
         route: PlayRoute,
         spell: &PrintedCharacteristics,
         permission: Option<&PlayPermission<'_>>,
+        flash_cleanup_sacrifice: bool,
     ) -> Option<CastChoices> {
         let base = if permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Warp) {
             CastChoices::default()
@@ -602,6 +617,7 @@ impl Game {
         };
         let mut cast = CastChoices {
             route: (route != PlayRoute::Hand).then_some(route),
+            flash_cleanup_sacrifice,
             leave_stack: if spell.keywords.has(Keyword::Aftermath) {
                 LeaveStack::Exile
             } else {
@@ -1015,13 +1031,15 @@ impl Game {
             });
         let compare = routes.len() > 1;
         let mut admitted = Vec::new();
-        (0..routes.len()).filter_map(move |index| {
+        let zone_casts = (0..routes.len()).filter_map(move |index| {
             let spell = spell?;
             let route = routes[index];
             if route == PlayRoute::Hand {
                 return (profile != SpellProfile::BackFace || card.modal_back)
                     .then(|| {
-                        self.priority_cast_choices(player, object, profile, route, spell, None)
+                        self.priority_cast_choices(
+                            player, object, profile, route, spell, None, false,
+                        )
                     })
                     .flatten();
             }
@@ -1037,6 +1055,7 @@ impl Game {
                 route,
                 spell,
                 Some(permission),
+                false,
             )?;
             if compare
                 && matches!(route, PlayRoute::Static { .. } | PlayRoute::SelfCard(_))
@@ -1044,7 +1063,7 @@ impl Game {
             {
                 let terms = permission.terms();
                 let signature = RouteCast {
-                    price: self.priority_cast_terms(player, object, &cast, spell, Some(permission)),
+                    price: self.priority_cast_terms(object, &cast, spell, Some(permission)),
                     instant_timing: self.has_instant_timing_with_flash(
                         player,
                         object,
@@ -1060,6 +1079,26 @@ impl Game {
                 admitted.push(signature);
             }
             Some(cast)
+        });
+        zone_casts.flat_map(move |cast| {
+            if !self.can_use_flash_with_cleanup(player, object, &cast) {
+                return [Some(cast), None].into_iter().flatten();
+            }
+            let route = cast.route.unwrap_or(PlayRoute::Hand);
+            let permission = self.resolve_play_permission(object, route);
+            let cleanup = self.priority_cast_choices(
+                player,
+                object,
+                profile,
+                route,
+                cast.spell(card),
+                permission.as_ref(),
+                true,
+            );
+            let ordinary = self
+                .has_instant_timing(player, object, &cast)
+                .then_some(cast);
+            [ordinary, cleanup].into_iter().flatten()
         })
     }
 
@@ -1069,10 +1108,12 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         selected: Option<PlayRoute>,
+        flash_cleanup_sacrifice: bool,
     ) -> Result<CastChoices, AgentError> {
         let board = self.layer_board();
-        let mut casts =
-            self.permitted_priority_casts(player, object, profile, &board.play_rules[player.0]);
+        let mut casts = self
+            .permitted_priority_casts(player, object, profile, &board.play_rules[player.0])
+            .filter(|cast| cast.flash_cleanup_sacrifice == flash_cleanup_sacrifice);
         match selected {
             Some(route) => casts.find(|cast| cast.route.unwrap_or(PlayRoute::Hand) == route),
             None => casts.next().filter(|_| casts.next().is_none()),
@@ -1089,6 +1130,7 @@ impl Game {
             object,
             route,
             profile,
+            ..
         }
         | Action::PlayLand {
             player,
@@ -1114,9 +1156,15 @@ impl Game {
         {
             return None;
         }
-        self.selected_priority_cast(*player, *object, *profile, None)
-            .ok()?
-            .route
+        self.selected_priority_cast(
+            *player,
+            *object,
+            *profile,
+            None,
+            action.flash_cleanup_sacrifice(),
+        )
+        .ok()?
+        .route
     }
 
     /// Record a once-each-turn permission's use; a permission is counted
@@ -1424,6 +1472,7 @@ impl Game {
         selected: Option<PlayRoute>,
         profile: SpellProfile,
         land: bool,
+        flash_cleanup_sacrifice: bool,
     ) -> Result<CastChoices, AgentError> {
         if self.pending_choice.is_some() {
             return Err(AgentError("a choice is already pending".to_string()));
@@ -1431,7 +1480,13 @@ impl Game {
         if self.state.priority.holder != player {
             return Err(AgentError("player does not have priority".to_string()));
         }
-        let cast = self.selected_priority_cast(player, object, profile, selected)?;
+        let cast = self.selected_priority_cast(
+            player,
+            object,
+            profile,
+            selected,
+            flash_cleanup_sacrifice,
+        )?;
         if cast.spell(&self.state[object]).types.is_land() != land {
             return Err(AgentError(if land {
                 "only land faces can be played".into()
@@ -1450,7 +1505,7 @@ impl Game {
         profile: SpellProfile,
     ) -> Result<(), AgentError> {
         let object = self.state.object_of(card);
-        let cast = self.priority_play(player, object, selected, profile, true)?;
+        let cast = self.priority_play(player, object, selected, profile, true, false)?;
         if !self.can_play_land(player, object, &cast) {
             return Err(AgentError("cannot play land now".to_string()));
         }
@@ -1531,11 +1586,19 @@ impl Game {
         object: ObjectId,
         selected: Option<PlayRoute>,
         profile: SpellProfile,
+        flash_cleanup_sacrifice: bool,
     ) -> Result<(), AgentError> {
         self.state
             .object(object)
             .map_err(|_| AgentError("spell must name a current object".into()))?;
-        let cast = self.priority_play(player, object, selected, profile, false)?;
+        let cast = self.priority_play(
+            player,
+            object,
+            selected,
+            profile,
+            false,
+            flash_cleanup_sacrifice,
+        )?;
         if self.has_instant_timing(player, object, &cast) {
             if !self.can_cast_instants(player) {
                 return Err(AgentError("cannot cast instant now".to_string()));

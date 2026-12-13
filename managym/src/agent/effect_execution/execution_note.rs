@@ -369,6 +369,7 @@ impl ExecutionNote for CastChoices {
             profile,
             route,
             limited_route,
+            flash_cleanup_sacrifice,
             from_prepared,
             alternative,
             x,
@@ -399,6 +400,10 @@ impl ExecutionNote for CastChoices {
         }
         for (set, words) in [
             (*limited_route, "uses a limited permission"),
+            (
+                *flash_cleanup_sacrifice,
+                "uses its own flash and sacrifices at cleanup",
+            ),
             (*from_prepared, "a prepared copy"),
             (
                 announced_costs.has_flash_surcharge(),

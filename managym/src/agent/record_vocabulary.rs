@@ -984,6 +984,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             // Projection clears the route; this retains the original route keys.
             route: Some(PlayRoute::Hand),
             limited_route: true,
+            flash_cleanup_sacrifice: true,
             from_prepared: true,
             alternative: Some(CastAlternative::Cost(1)),
             x: 1,

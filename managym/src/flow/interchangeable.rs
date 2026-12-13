@@ -725,6 +725,7 @@ impl<'a> ReferenceCensus<'a> {
             profile: _,
             route,
             limited_route: _,
+            flash_cleanup_sacrifice: _,
             from_prepared: _,
             alternative: _,
             x: _,
@@ -2746,6 +2747,7 @@ enum ActionShell {
         player: PlayerId,
         profile: SpellProfile,
         route: Option<PlayRoute>,
+        flash_cleanup_sacrifice: bool,
     },
     ActivateCardAbility {
         player: PlayerId,
@@ -2836,11 +2838,13 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
             player,
             object,
             route,
+            flash_cleanup_sacrifice,
         } => Some((
             ActionShell::CastSpell {
                 player,
                 profile,
                 route,
+                flash_cleanup_sacrifice,
             },
             FoldSubject::ZoneCard(object, None),
         )),

@@ -2570,11 +2570,12 @@ replace its printed enchant ability with one specific to the creature it
 returns. The delayed sacrifice remembers that same creature and uses its
 controller when the trigger resolves.
 
-`FlashWithCleanupSacrifice` is a casting permission (CR 601.3b). Using it
-schedules a sacrifice of the resulting permanent at the next cleanup.
-Ordinary sorcery timing and independent permissions can make it timely
-without this consequence. The cleanup trigger uses the same priority and
-repeat-cleanup rules as other cleanup triggers (CR 514.3a).
+`FlashWithCleanupSacrifice` allows a cast at instant timing (CR 117.1a).
+Outside sorcery timing, the priority offer records whether the caster uses
+this permission. If another effect supplies flash, both offers are legal.
+Only the spell's own permission creates a delayed trigger to sacrifice the
+resulting permanent at the next cleanup (CR 603.7a, 603.7g). The cleanup
+trigger opens priority and causes a repeat cleanup (CR 514.3a).
 
 `TargetRequirement` sets the count, dynamic bounds, division, and relations to
 earlier clauses. A minimum of zero offers a decline. Alesha's reanimation

@@ -498,6 +498,8 @@ pub struct CastChoices {
     pub route: Option<crate::flow::cast_permission::PlayRoute>,
     /// The announced permission spends a turn allowance when the play commits.
     pub limited_route: bool,
+    /// The cast used its own flash permission and creates a delayed trigger (CR 603.7a).
+    pub flash_cleanup_sacrifice: bool,
     /// Cast from a prepared copy: a prepared spell (Codie), regardless of
     /// which permission supplies its casting cost.
     pub from_prepared: bool,
@@ -542,6 +544,7 @@ impl serde::Serialize for CastChoices {
             profile,
             route,
             limited_route,
+            flash_cleanup_sacrifice,
             from_prepared,
             announced_costs,
             alternative,
@@ -555,7 +558,7 @@ impl serde::Serialize for CastChoices {
             origin: _,
             window_keyword,
         } = self;
-        let mut fields = serializer.serialize_struct("CastChoices", 15)?;
+        let mut fields = serializer.serialize_struct("CastChoices", 16)?;
         if !crate::state::is_zero(leave_stack) {
             fields.serialize_field("leave_stack", leave_stack)?;
         }
@@ -567,6 +570,9 @@ impl serde::Serialize for CastChoices {
         }
         if *limited_route {
             fields.serialize_field("limited_route", limited_route)?;
+        }
+        if *flash_cleanup_sacrifice {
+            fields.serialize_field("flash_cleanup_sacrifice", flash_cleanup_sacrifice)?;
         }
         if *from_prepared {
             fields.serialize_field("from_prepared", from_prepared)?;

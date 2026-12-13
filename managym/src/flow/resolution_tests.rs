@@ -7092,6 +7092,7 @@ fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
             object,
             profile: SpellProfile::Swapped(TextSwap::Cleave),
             route: None,
+            flash_cleanup_sacrifice: false,
         };
         assert!(space.actions.contains(&front));
         assert_eq!(space.actions.contains(&cleaved), !free);

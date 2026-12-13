@@ -60,6 +60,9 @@ pub enum Action {
         object: ObjectId,
         #[serde(skip_serializing_if = "Option::is_none")]
         route: Option<crate::flow::cast_permission::PlayRoute>,
+        /// The spell's own flash permission schedules a cleanup sacrifice (CR 603.7a).
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        flash_cleanup_sacrifice: bool,
     },
     ActivateAbility {
         player: PlayerId,
@@ -170,6 +173,16 @@ pub enum Action {
 }
 
 impl Action {
+    pub(crate) fn flash_cleanup_sacrifice(&self) -> bool {
+        matches!(
+            self,
+            Self::CastSpell {
+                flash_cleanup_sacrifice: true,
+                ..
+            }
+        )
+    }
+
     pub(crate) fn spell_profile(&self) -> SpellProfile {
         match self {
             Self::CastSpell { profile, .. } | Self::PlayLand { profile, .. } => *profile,

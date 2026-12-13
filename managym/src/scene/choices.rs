@@ -2386,7 +2386,7 @@ impl<'game> Projection<'game> {
                         let (mut text, focus) =
                             view.play_offer(*object, *profile, Some(role.word()), permission)?;
                         if let Some(price) = (!land)
-                            .then(|| game.priority_cast_price(*player, *object, *profile, route))
+                            .then(|| game.priority_cast_price(*player, *object, *profile, route, a.flash_cleanup_sacrifice()))
                             .flatten()
                         {
                             let mut terms = price

@@ -2702,6 +2702,7 @@ fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
             player,
             object: spell,
             route: None,
+            flash_cleanup_sacrifice: false,
             profile: Default::default(),
         },
     );

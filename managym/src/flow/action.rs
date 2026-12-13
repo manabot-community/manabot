@@ -118,6 +118,7 @@ impl Game {
                 route: None,
                 ..
             } if self.state.suspended_decision.is_none()
+                && !action.flash_cleanup_sacrifice()
                 && let Some(source) = self.preparation_source(*object) =>
             {
                 Some(format!(
@@ -126,7 +127,9 @@ impl Game {
                 ))
             }
             Action::CastSpell { object, player, .. } | Action::PlayLand { object, player, .. }
-                if let Some(route) = self.resolved_play_route(action) =>
+                if let Some(route) = self.resolved_play_route(action).or_else(|| {
+                    action.flash_cleanup_sacrifice().then_some(PlayRoute::Hand)
+                }) =>
             {
                 use crate::flow::cast_permission::PlayRoute;
                 let card = default_content_pack()
@@ -145,7 +148,7 @@ impl Game {
                         let price = if matches!(action, Action::CastSpell { .. })
                             && !matches!(action.spell_profile(), SpellProfile::Swapped(_))
                         {
-                            self.priority_cast_price(*player, *object, action.spell_profile(), Some(route))
+                            self.priority_cast_price(*player, *object, action.spell_profile(), Some(route), action.flash_cleanup_sacrifice())
                                 .and_then(|price| {
                                     price.mana.map(|cost| match price.spending {
                                         Some(spending) => cost.spent_as(spending),
@@ -290,8 +293,13 @@ impl Game {
                     }
                 };
                 let verb = if card.types.is_land() { "Play" } else { "Cast" };
+                let timing = if action.flash_cleanup_sacrifice() {
+                    " with its own flash (sacrifice at cleanup)"
+                } else {
+                    ""
+                };
                 Some(format!(
-                    "{verb} {}{} {terms}",
+                    "{verb} {}{} {terms}{timing}",
                     card.name,
                     spell_profile_label(action.spell_profile(), card)
                 ))
@@ -1785,6 +1793,7 @@ impl Game {
                                 player,
                                 object,
                                 route,
+                                flash_cleanup_sacrifice: cast.flash_cleanup_sacrifice,
                             },
                             value,
                             cast,
@@ -2298,7 +2307,10 @@ impl Game {
                 object,
                 route,
                 profile,
-            } => self.cast_spell_action(*player, *object, *route, *profile),
+                flash_cleanup_sacrifice,
+            } => {
+                self.cast_spell_action(*player, *object, *route, *profile, *flash_cleanup_sacrifice)
+            }
             Action::ActivateAbility {
                 player,
                 permanent,
@@ -3196,6 +3208,7 @@ mod identity_tests {
             player,
             object: exiled,
             route: None,
+            flash_cleanup_sacrifice: false,
             profile: SpellProfile::Adventure,
         };
         game.state.suspended_decision = Some(SuspendedResolution {
@@ -3228,6 +3241,7 @@ mod identity_tests {
             player,
             object: exiled,
             route: Some(crate::flow::cast_permission::PlayRoute::Grant(0)),
+            flash_cleanup_sacrifice: false,
             profile: SpellProfile::Adventure,
         };
         assert_eq!(game.resolved_play_route(&forged), None);

@@ -623,7 +623,7 @@ pub struct StackObjectData {
     pub sneak_defender: Option<i32>,
     /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
-    /// This spell used its own flash permission (CR 601.3b).
+    /// This spell used its own flash permission (CR 603.7a).
     #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
     /// A spell cast with flashback, exiled when it leaves the stack
@@ -3126,7 +3126,13 @@ impl Observation {
                 };
                 (
                     game.play_route_code(*object, route),
-                    game.route_mana_value(action.player(), *object, profile, route),
+                    game.route_mana_value(
+                        action.player(),
+                        *object,
+                        profile,
+                        route,
+                        action.flash_cleanup_sacrifice(),
+                    ),
                     quota,
                 )
             }

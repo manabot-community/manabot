@@ -1662,12 +1662,14 @@ fn substitute_alias(game: &Game, action: &Action, alias_object: ObjectId) -> Act
             profile,
             player,
             route,
+            flash_cleanup_sacrifice,
             ..
         } => Action::CastSpell {
             profile,
             player,
             object: alias_object,
             route,
+            flash_cleanup_sacrifice,
         },
         Action::ActivateCardAbility {
             player,

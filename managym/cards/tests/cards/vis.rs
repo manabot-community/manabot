@@ -204,34 +204,92 @@ fn necromancy_own_flash_sacrifices_at_cleanup_and_grants_priority() {
 }
 
 #[test]
-fn necromancy_other_flash_does_not_require_cleanup_sacrifice() {
+fn necromancy_casting_permission_determines_cleanup_sacrifice() {
     use crate::support::{
-        game::move_card,
-        inspect::{library_card, permanent_of},
-        play::{cast, resolve_top, spend_colorless},
+        game::{move_card, move_to_hand},
+        inspect::{library_card, now, permanent_of, zone_of},
+        play::{command, resolve_top, spend_colorless},
     };
     use managym::{
-        agent::observation::Observation,
+        agent::{action::Action, observation::Observation},
         flow::turn::StepKind,
         state::game_object::{PlayerId, Target},
     };
 
-    let mut s = five_color_setup(&["Necromancy", "Gray Ogre", "High Fae Trickster"]);
-    s.force_permanent_on_battlefield(0, "High Fae Trickster");
-    s.advance_to_active_step(0, StepKind::End);
-    s.set_player_mana_pool(0, "2B");
-    let ogre = library_card(&s, 1, "Gray Ogre");
-    let graveyard = move_card(&mut s, ogre, ZoneType::Graveyard);
-    let necromancy = cast(&mut s, "Necromancy");
-    spend_colorless(&mut s);
-    let observed = Observation::for_player(s.game(), PlayerId(0));
-    assert!(!observed.stack_objects[0].flash_cleanup_sacrifice);
-    resolve_top(&mut s);
-    assert!(s.choose_target(Target::GraveyardCard(graveyard)));
-    settle(&mut s);
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    assert!(permanent_of(&s, necromancy).is_some());
-    assert!(permanent_of(&s, ogre).is_some());
+    for own_flash in [false, true] {
+        let mut s = five_color_setup(&["Necromancy", "Gray Ogre", "High Fae Trickster"]);
+        s.force_permanent_on_battlefield(0, "High Fae Trickster");
+        let necromancy = move_to_hand(&mut s, "Necromancy");
+        let object = now(&s, necromancy);
+        let ogre = library_card(&s, 1, "Gray Ogre");
+        let graveyard = move_card(&mut s, ogre, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "2B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let is_cast = |action: &Action| matches!(action, Action::CastSpell { object: offered, .. } if *offered == object);
+        let main_phase: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| is_cast(a))
+            .collect();
+        assert!(matches!(
+            main_phase.as_slice(),
+            [Action::CastSpell {
+                route: None,
+                flash_cleanup_sacrifice: false,
+                ..
+            }]
+        ));
+
+        s.advance_to_active_step(0, StepKind::End);
+        s.set_player_mana_pool(0, "2B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let observed = Observation::for_player(s.game(), PlayerId(0));
+        let terms: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .zip(&observed.action_space.actions)
+            .filter(|(action, _)| is_cast(action))
+            .map(|(_, option)| option.description.as_deref().unwrap())
+            .collect();
+        assert_eq!(terms.len(), 2, "{terms:?}");
+        assert!(terms.contains(&"Cast Necromancy from hand"), "{terms:?}");
+        assert!(
+            terms
+                .iter()
+                .any(|terms| terms.contains("sacrifice at cleanup")),
+            "{terms:?}"
+        );
+
+        let snapshot = s.snapshot();
+        let (mut fork, recorded) = command(&mut s, |action| {
+            matches!(action, Action::CastSpell { flash_cleanup_sacrifice, .. }
+                if is_cast(action) && *flash_cleanup_sacrifice == own_flash)
+        });
+        fork.restore(&snapshot);
+        fork.game_mut().execute_semantic_command(&recorded).unwrap();
+        for branch in [&mut s, &mut fork] {
+            spend_colorless(branch);
+            let observed = Observation::for_player(branch.game(), PlayerId(0));
+            assert_eq!(observed.stack_objects[0].flash_cleanup_sacrifice, own_flash);
+            resolve_top(branch);
+            assert!(branch.choose_target(Target::GraveyardCard(graveyard)));
+            settle(branch);
+            branch.advance_to_active_step(1, StepKind::Upkeep);
+            for card in [necromancy, ogre] {
+                if own_flash {
+                    assert_eq!(zone_of(branch, card), Some(ZoneType::Graveyard));
+                } else {
+                    assert!(permanent_of(branch, card).is_some());
+                }
+            }
+        }
+        assert_eq!(
+            managym::search_state::witness(s.game()),
+            managym::search_state::witness(fork.game())
+        );
+    }
 }
 
 #[test]

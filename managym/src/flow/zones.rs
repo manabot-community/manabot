@@ -1233,7 +1233,6 @@ impl Game {
     ) -> Option<LatestAppearance> {
         let prior = appearance.id();
         let cast_from = self.cast_origin_zone(prior, cast);
-        let flash_cleanup_sacrifice = self.uses_flash_with_cleanup(controller, prior, cast);
         if cast_from.is_none() {
             self.remember_outside_game_play(prior);
         }
@@ -1257,7 +1256,7 @@ impl Game {
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
         self.push_to_stack(StackObject::Spell(SpellOnStack {
-            flash_cleanup_sacrifice,
+            flash_cleanup_sacrifice: cast.flash_cleanup_sacrifice,
             id,
             object,
             controller,

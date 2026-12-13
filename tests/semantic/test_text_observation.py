@@ -4196,6 +4196,47 @@ def test_drake_hatcher_text_and_decision_context_show_pending_damage() -> None:
     pytest.fail("Drake Hatcher did not deal combat damage")
 
 
+def test_necromancy_flash_labels_reach_text_scene_and_academy() -> None:
+    from managym.academy.trace import academy_actions
+    from tests.fixtures.scene_nodes import offer_edges, word
+
+    env = priority_root(("Necromancy",), ("High Fae Trickster",) + ("Swamp",) * 3)
+    caster = env.current_agent_index()
+    for _ in range(32):
+        obs = env.decision_observation()
+        if obs.turn.step == managym.StepEnum.ENDING_END:
+            break
+        env.step(
+            next(
+                i
+                for i, action in enumerate(obs.action_space.actions)
+                if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+                or action.declared is False
+            )
+        )
+    else:
+        pytest.fail("end step did not occur")
+
+    assert env.current_agent_index() == caster
+    casts = [
+        action
+        for action in academy_actions(obs, caster)
+        if action["type"] == "PRIORITY_CAST_SPELL"
+    ]
+    regular, cleanup = casts
+    assert regular["focus"] == cleanup["focus"]
+    assert regular["description"] == "Cast Necromancy from hand"
+    assert "sacrifice at cleanup" in cleanup["description"]
+    decision = capture_text_decision(env)
+    for cast in casts:
+        assert cast["description"] in decision.actions[cast["index"]].description
+    sacrifice = word("variant", "StaticAbility::FlashWithCleanupSacrifice")
+    for card_frames in (False, True):
+        offers = offer_edges(_scene(env, card_frames=card_frames))
+        assert sacrifice not in offers[regular["index"]].literal
+        assert sacrifice in offers[cleanup["index"]].literal
+
+
 def test_live_warp_route_and_exile_gate_reach_text_and_academy() -> None:
     env = priority_root(("Bygone Colossus",), ("Plains",) * 9)
     caster = env.current_agent_index()

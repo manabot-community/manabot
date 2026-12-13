@@ -1607,7 +1607,7 @@ impl Game {
         });
     }
 
-    /// CR 601.3b, 514.3a: sacrifice the permanent this spell became at the
+    /// CR 603.7a/g, 514.3a: sacrifice the permanent this spell became at the
     /// next cleanup, independent of its later abilities and controller.
     pub(super) fn schedule_cleanup_sacrifice(&mut self, entered: ObjectId, controller: PlayerId) {
         use crate::state::ability::{DelayedExpiry, DelayedFrequency};
