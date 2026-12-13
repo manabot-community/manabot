@@ -3376,6 +3376,9 @@
           "granted_firebending": {
             "kind": "attribute"
           },
+          "granted_mana_abilities": {
+            "kind": "attribute"
+          },
           "has_dealt_damage": {
             "kind": "attribute"
           },

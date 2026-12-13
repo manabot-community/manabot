@@ -4450,7 +4450,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             Operation::InheritedActivated { source, predicate } => {
                 let game = self.input.game();
                 // Fixed mana abilities are activated abilities too (CR 605.1a).
-                let (mut activated, mut mana) = (Vec::new(), Vec::new());
+                let mut activated = Vec::new();
                 {
                     let matches = game.off_battlefield_matcher(
                         predicate,
@@ -4487,14 +4487,21 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                                         ability
                                     }),
                             );
-                            mana.extend(face.mana_abilities.iter().cloned());
+                            // Outputs on one donor add together. Each donor
+                            // supplies a separate tap with its own ability key.
+                            if let Some(mut tap) = fixed_activation(
+                                &face.mana_abilities,
+                                face.activated_abilities.len(),
+                            ) {
+                                tap.acquired = set;
+                                activated.push(tap);
+                            }
                         },
                     );
                 }
-                if !activated.is_empty() || !mana.is_empty() {
+                if !activated.is_empty() {
                     let details = self.view_mut(id).details_mut();
                     details.activated_abilities.extend(activated);
-                    details.mana_abilities.extend(mana);
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
             }
@@ -4868,6 +4875,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         view.keyword_grants.clear();
         view.firebending = 0;
         if view.ward.is_some()
+            || !view.mana_abilities.is_empty()
             || !view.triggered_abilities.is_empty()
             || view
                 .activated_abilities
@@ -4876,6 +4884,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         {
             let details = view.details_mut();
             details.ward = None;
+            if !details.mana_abilities.is_empty() {
+                let slot = details
+                    .activated_abilities
+                    .iter()
+                    .filter(|a| a.acquired.is_none())
+                    .count();
+                details.activated_abilities.extend(fixed_activation(
+                    &std::mem::take(&mut details.mana_abilities),
+                    slot,
+                ));
+            }
             details
                 .activated_abilities
                 .retain(|ability| ability.is_mana_ability());
@@ -5149,6 +5168,17 @@ impl Game {
     pub(super) fn live_permanent(&self, id: PermanentId) -> &Permanent {
         self.state.permanents[id].as_ref().unwrap()
     }
+}
+
+pub(super) fn fixed_activation(
+    outputs: &[crate::state::card::ManaAbility],
+    slot: usize,
+) -> Option<EffectiveActivation> {
+    let tap = crate::state::card::fixed_tap(outputs, [])?;
+    Some(EffectiveActivation::printed(
+        slot,
+        tap_for_mana(Effect::add_mana(tap.mana)),
+    ))
 }
 
 fn tap_for_mana(effect: Effect) -> ActivatedAbilityDefinition {

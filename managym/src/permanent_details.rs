@@ -15,7 +15,8 @@ use crate::{
         ability::{
             Ability, AbilityOrigin, Effect, EffectValue, Per, TriggerCondition, TriggerSubject,
         },
-        card::{EffectiveActivation, Keywords, Restriction},
+        card::{ActivatedAbilityDefinition, EffectiveActivation, Keywords, Restriction},
+        effect::{CopyEffect, CopyException},
         game_object::PlayerId,
         mana::Color,
     },
@@ -86,6 +87,34 @@ pub(crate) fn remaining_activations(view: &Characteristics) -> &[EffectiveActiva
     } else {
         &[]
     }
+}
+
+/// Additional mana choices alongside the printed face. After ability loss
+/// the entire surviving list belongs to remaining_activations instead.
+pub(crate) fn granted_mana_activations(
+    copy: Option<&CopyEffect>,
+    view: &Characteristics,
+) -> Vec<ActivatedAbilityDefinition> {
+    if view.abilities_lost {
+        return Vec::new();
+    }
+    let copied =
+        copy.into_iter()
+            .flat_map(|c| &c.exceptions)
+            .filter_map(|exception| match exception {
+                CopyException::GrantActivated(ability) => Some(ability.as_ref()),
+                _ => None,
+            });
+    let acquired = view
+        .activated_abilities
+        .iter()
+        .filter(|a| a.acquired.is_some())
+        .map(|a| &a.ability);
+    copied
+        .chain(acquired)
+        .filter(|a| a.is_mana_ability())
+        .map(public_activation)
+        .collect()
 }
 
 impl Game {

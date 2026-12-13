@@ -7289,10 +7289,13 @@ fn energybending_lets_your_lands_tap_for_any_color_this_turn() {
         1,
         "draws a card"
     );
-    assert!(observed(&s, forest)
-        .temp_subtypes
-        .contains(&"Swamp".to_owned()));
-    assert!(observed(&s, theirs).temp_subtypes.is_empty());
+    let row = observed(&s, forest);
+    assert!(row.temp_subtypes.contains(&"Swamp".to_owned()));
+    assert_eq!(row.granted_mana_abilities.len(), 1);
+    assert!(row.remaining_activated_abilities.is_empty());
+    let opponent = observed(&s, theirs);
+    assert!(opponent.temp_subtypes.is_empty());
+    assert!(opponent.granted_mana_abilities.is_empty());
 
     activate(&mut s, forest, 0);
     choose_mode(&mut s, 2);
@@ -7304,6 +7307,7 @@ fn energybending_lets_your_lands_tap_for_any_color_this_turn() {
 
     untap(&mut s, forest);
     s.advance_to_active_step(1, StepKind::Main);
+    assert!(observed(&s, forest).granted_mana_abilities.is_empty());
     assert!(!offers_ability(&mut s, forest, 0), "until end of turn");
 }
 

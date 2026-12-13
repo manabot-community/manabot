@@ -48,13 +48,12 @@ pub(super) fn body(power: i32, toughness: i32, k: &KeywordData) -> f32 {
 }
 
 pub(super) fn permanent(p: &PermanentData) -> f32 {
-    let (board_bonus, mana_colors) = if p.face_down {
-        (0.0, 0)
-    } else if p.abilities_lost {
-        (0.0, permanent_mana_colors(p))
+    let board_bonus = if p.face_down || p.abilities_lost {
+        0.0
     } else {
-        profile(p.registry_key, 0).map_or((0.0, 0), |prof| (prof.board_bonus, prof.mana_colors))
+        profile(p.registry_key, 0).map_or(0.0, |prof| prof.board_bonus)
     };
+    let mana_colors = permanent_mana_colors(p);
     let bonus = board_bonus + if mana_colors != 0 { 0.6 } else { 0.0 };
     let body = if is_creature(p) {
         body(p.power, p.toughness, &p.keywords)

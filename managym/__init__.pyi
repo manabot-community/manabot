@@ -1471,6 +1471,7 @@ class Permanent:
     protection_from: list[str]
     abilities_lost: bool
     remaining_activated_abilities: list[str]
+    granted_mana_abilities: list[str]
     # Face down (CR 708.2); a face-up copy of a manifest is nameless, not face down.
     face_down: bool
     combat_damage_to_players: list[int]

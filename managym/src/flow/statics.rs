@@ -19,8 +19,8 @@ use crate::{
         game::{Game, Revisions, TrackedState},
         history_reads::HistoryReads,
         layers::{
-            evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment,
-            GraveyardReads, SourceSeed, StateReads,
+            evaluate_board, fixed_activation, matches_view, EnteringPermanent, EntryLayers,
+            EntryMoment, GraveyardReads, SourceSeed, StateReads,
         },
         mana::BoardArithmeticProfile,
         triggers::TriggerIndex,
@@ -28,19 +28,18 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Actor, Condition, Effect, EffectiveTrigger, HistoryTurn,
-            LinkedAbilitySource, ObjectSelector, PaymentCost, TargetSpec, ValueNeeds, Whose,
+            Ability, AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn,
+            LinkedAbilitySource, PaymentCost, TargetSpec, ValueNeeds, Whose,
         },
         card::{
-            ActivatedAbilityDefinition, CardTypes, CreatureRule, EffectiveActivation, Keyword,
-            Keywords, PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile,
-            StaticAbility, StaticRestriction, StaticScope,
+            CardTypes, CreatureRule, EffectiveActivation, Keyword, Keywords,
+            PrintedCharacteristics, ReplacementEffect, Restriction, SpellProfile, StaticAbility,
+            StaticRestriction, StaticScope,
         },
         cost_modification::{CostChange, CostSubject},
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
-        payment::How,
         permanent::{ActivationLimits, Permanent, ValueChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
@@ -1737,20 +1736,8 @@ impl Game {
     /// activated mana ability, so one view feeds payment, offers and the
     /// autotapper.
     fn tax_fixed_mana(&self, board: &LayerBoard, id: PermanentId, view: &mut Arc<Characteristics>) {
-        if view.mana_abilities.is_empty() {
+        let Some(mut ability) = fixed_activation(&view.mana_abilities, 0) else {
             return;
-        }
-        let mut output = crate::state::mana::Mana::default();
-        for ability in &view.mana_abilities {
-            output.add(&ability.mana);
-        }
-        let mut ability = ActivatedAbilityDefinition {
-            costs: vec![PaymentCost::Object {
-                what: ObjectSelector::This,
-                how: How::Tapped,
-            }],
-            effects: vec![Effect::add_mana(output)],
-            ..Default::default()
         };
         let cost = self.price_activation_cost(board, id, &ability, ManaCost::default());
         if cost == ManaCost::default() {
@@ -1759,9 +1746,7 @@ impl Game {
         ability.mana_cost = cost;
         let details = Arc::make_mut(view).details_mut();
         details.mana_abilities.clear();
-        details
-            .activated_abilities
-            .push(EffectiveActivation::printed(0, ability));
+        details.activated_abilities.push(ability);
     }
 
     pub(super) fn layer_state_condition(
@@ -3423,7 +3408,7 @@ mod cache_tests {
     use crate::flow::turn::StepKind;
     use crate::state::{
         ability::{Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost},
-        card::StaticContinuous,
+        card::{ActivatedAbilityDefinition, StaticContinuous},
         effect::{EffectDuration, Modification},
         mana::Mana,
         payment::How,

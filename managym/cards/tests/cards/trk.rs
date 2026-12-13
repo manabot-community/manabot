@@ -10245,6 +10245,10 @@ fn rok_tahk_makes_murf_and_gives_creatures_a_double_green_mana_ability() {
     clear_summoning_sickness(&mut s, ogre);
     s.set_player_mana_pool(0, "");
     s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    assert_eq!(
+        observed(&s, ogre).granted_mana_abilities,
+        ["{T}: Add {G}{G}"]
+    );
     assert!(offers_tap_for_mana(&mut s, ogre));
     tap_for_mana(&mut s, ogre);
     assert!(tapped(&s, ogre));

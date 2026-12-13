@@ -1432,6 +1432,16 @@ fn scene_prices_iroh_flashback_offers_in_native_order() {
     }
 }
 
+fn green_mana_tap() -> crate::state::card::ActivatedAbilityDefinition {
+    crate::state::card::ActivatedAbilityDefinition {
+        costs: vec![crate::state::ability::PaymentCost::source(
+            crate::state::payment::How::Tapped,
+        )],
+        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        ..Default::default()
+    }
+}
+
 #[test]
 fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
     use crate::{
@@ -1461,7 +1471,9 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
         vec![Effect::BecomeCopy {
             what: ObjectSelector::This,
             of: ObjectSelector::Selected,
-            exceptions: vec![],
+            exceptions: vec![crate::state::effect::CopyException::GrantActivated(
+                Box::new(green_mana_tap()),
+            )],
             retain_ability: false,
             duration: Some(EffectDuration::EndOfTurn),
         }],
@@ -1476,6 +1488,11 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
         game.characteristics(zombie).name
     );
     let scene = project(&game).unwrap().admit().unwrap();
+    let tap = program(&crate::cards::tokens::public_activation(&green_mana_tap())).unwrap();
+    assert!(scene
+        .nodes
+        .iter()
+        .any(|node| { matches!(&node.data, NodeData::Object(_)) && node.programs.contains(&tap) }));
     assert!(scene.nodes.iter().any(|node| {
         matches!(&node.data, NodeData::Effect(_))
             && node.programs[0].first() == Some(&TextTerm::Copy.word())
@@ -1659,7 +1676,9 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
         PaymentCost::Life(3),
         PaymentCost::Discard,
     ]);
+    let tap = green_mana_tap();
     let copy_exceptions = vec![
+        CopyException::GrantActivated(Box::new(tap.clone())),
         CopyException::SetColors([Color::Blue].into()),
         CopyException::SetName("Gray Ogre".into()),
         CopyException::SetCreatureTypes(vec!["Ally".into()]),
@@ -1759,6 +1778,11 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
         );
         assert_eq!(
             copy.programs.contains(&program(&protection).unwrap()),
+            !after_loss
+        );
+        assert_eq!(
+            copy.programs
+                .contains(&program(&crate::cards::tokens::public_activation(&tap)).unwrap()),
             !after_loss
         );
         assert!(!copy.programs.contains(&program(&printed_hexproof).unwrap()));

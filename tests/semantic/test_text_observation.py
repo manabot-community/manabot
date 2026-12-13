@@ -1910,6 +1910,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "granted_firebending": "firebending",
         "blocking": "blocking",
         "abilities_lost": "has lost all abilities, or has lost base abilities",
+        "granted_mana_abilities": "granted mana ability",
         "remaining_activated_abilities": "remaining activated ability",
         "face_down": "face down",
         "back_face_up": "double-faced with front or back face up",
@@ -2521,6 +2522,15 @@ def test_protection_and_hexproof_reach_both_viewer_presentations() -> None:
     assert any("Knight of Grace" in choice for choice in choices)
     assert sum("Crystal Barricade" in choice for choice in choices) == 2
     assert all("Progenitus" not in choice for choice in choices)
+
+
+def test_granted_mana_keeps_the_printed_land_ability() -> None:
+    decision = capture_text_decision(priority_root((), ("Chromatic Lantern", "Forest")))
+    board = serialize_observation(_viewer_observation(decision))["agent"]["battlefield"]
+    forest = next(row for row in board if row["name"] == "Forest")
+    assert forest["granted_mana_abilities"] == ["{T}: Add one mana of any color"]
+    assert "remaining_activated_abilities" not in forest
+    assert "granted mana ability {T}: Add one mana of any color" in decision.text
 
 
 def test_stripped_permanents_keep_their_remaining_activated_ability() -> None:
