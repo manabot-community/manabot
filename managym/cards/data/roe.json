@@ -41,6 +41,18 @@
     "text_box": "At the beginning of combat on your turn, you may have target creature get +2/+0 until end of turn."
   },
   {
+    "key": "roe.devastating_summons",
+    "scryfall_id": "15b09784-8e89-4013-975d-57e4d26cc926",
+    "name": "Devastating Summons",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "SacrificeX", "predicate": {"card_type": "Land"}}}],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.elemental_x_r", "count": 2, "base_pt": ["X", "X"]}
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice X lands.\nCreate two X/X red Elemental creature tokens."
+  },
+  {
     "key": "roe.eldrazi_temple",
     "scryfall_id": "315924c9-77e3-405b-9bbf-852ed563c6e3",
     "name": "Eldrazi Temple",

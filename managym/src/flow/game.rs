@@ -512,9 +512,9 @@ pub struct CastChoices {
     pub harmonize: HarmonizeTap,
     /// The selected additional-cost branch, if the spell offered a choice.
     pub additional_cost: Option<usize>,
-    /// The chosen modes that add their own cost, one bit per printed bullet:
-    /// one for tiered (CR 702.183), one or more for spree (CR 702.172a,
-    /// 700.2h).
+    /// Chosen bullets for pricing modal spells, one bit per printed bullet.
+    /// Tiered and spree read the individual bullets (CR 702.183a, 702.172a),
+    /// while escalate reads the number chosen beyond the first (CR 702.120a).
     pub priced_modes: u8,
     pub hybrid: Option<HybridAnnouncement>,
     /// Mana of this kind may pay for the spell, whatever its source (CR 609.4b):

@@ -242,6 +242,7 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         allow_repeat,
         when_kicked,
         costs,
+        escalate,
     } = rule;
     let unchosen = *unchosen || *unchosen_this_turn;
     if let (Some(WhenKicked::Instead), [unkicked, kicked]) = (when_kicked, modes.as_slice()) {
@@ -265,8 +266,11 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
     } else {
         ""
     };
+    let escalate = escalate.as_deref().map_or_else(String::new, |cost| {
+        format!("Escalate — {}. ", printed_cost_description(cost))
+    });
     format!(
-        "Choose {}{repeat} — {}{kicked_rider}",
+        "{escalate}Choose {}{repeat} — {}{kicked_rider}",
         match (min, up_to, &unchosen) {
             (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
                 format!("{min}")

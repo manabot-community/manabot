@@ -4271,6 +4271,9 @@ pub struct Modes {
     /// (CR 702.172).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<ManaCost>,
+    /// CR 702.120a: an additional cost for each chosen mode beyond the first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub escalate: Option<Box<PaymentCost>>,
 }
 
 /// How a kicked cast changes which bullets a spell chooses.
@@ -4296,6 +4299,10 @@ pub enum WhenKicked {
 }
 
 impl Modes {
+    pub fn has_mode_costs(&self) -> bool {
+        !self.costs.is_empty() || self.escalate.is_some()
+    }
+
     /// What choosing the bullets reads: the record of earlier choices, how the
     /// source was cast, and the limit on how many are chosen.
     pub fn reads_header(&self, read: ContextRead) -> bool {
@@ -4308,6 +4315,7 @@ impl Modes {
             allow_repeat: _,
             when_kicked,
             costs: _,
+            escalate: _,
         } = self;
         ((*unchosen || *unchosen_this_turn) && read == ContextRead::SourceRecordedState)
             || (when_kicked.is_some() && read == ContextRead::SourceCastPayment)

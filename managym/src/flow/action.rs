@@ -7,7 +7,8 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 use crate::agent::ability_description::{
     capitalized, cost_description, counter_description, effects_description,
     effects_description_for, flash_surcharge_description, mana_choices_description,
-    mana_description, payment_description, pending_trigger_description, token_creation_description,
+    mana_description, payment_description, pending_trigger_description, printed_cost_description,
+    token_creation_description,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -28,7 +29,7 @@ use crate::{
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
-        ability::{Effect, EffectValue},
+        ability::{Effect, EffectValue, PaymentCost},
         card::{
             ActivationZone, AdditionalCost, AlternativeCost, EffectiveActivation,
             PrintedCharacteristics, SpellProfile,
@@ -1249,15 +1250,32 @@ impl Game {
                         .get(mode)
                         .map(|parts| CostComponent::branch_label(parts));
                 }
-                let modes = if let Some(PendingChoice::SpellMode { object, cast, .. }) =
-                    &self.pending_choice
+                if let Some(PendingChoice::SpellMode {
+                    object,
+                    cast,
+                    chosen_modes,
+                    ..
+                }) = &self.pending_choice
                 {
-                    &cast.spell(&self.state[*object]).spell_modes()?.modes
-                } else {
-                    let trigger = self.state.trigger_placement.as_ref()?.placing.as_ref()?;
-                    &self.pending_mode_rule(trigger)?.modes
-                };
-                Some(effects_description(modes.get(mode)?))
+                    let rule = cast.spell(&self.state[*object]).spell_modes()?;
+                    let description = effects_description(rule.modes.get(mode)?);
+                    return Some(
+                        match rule
+                            .escalate
+                            .as_deref()
+                            .filter(|_| !chosen_modes.is_empty())
+                        {
+                            Some(cost) => {
+                                format!("{} — {description}", printed_cost_description(cost))
+                            }
+                            None => description,
+                        },
+                    );
+                }
+                let trigger = self.state.trigger_placement.as_ref()?.placing.as_ref()?;
+                Some(effects_description(
+                    self.pending_mode_rule(trigger)?.modes.get(mode)?,
+                ))
             }
         }
     }
@@ -1309,6 +1327,10 @@ impl Game {
                             .any(AdditionalCost::may_spend_mana)
                         || spell.spell_modes().is_some_and(|modes| {
                             modes.costs.iter().any(|cost| cost.mana_value > 0)
+                                || modes
+                                    .escalate
+                                    .as_deref()
+                                    .is_some_and(PaymentCost::may_spend_mana)
                         });
                 }
             }

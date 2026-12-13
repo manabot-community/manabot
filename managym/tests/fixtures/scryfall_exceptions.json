@@ -34,5 +34,17 @@
       "scryfall": "*",
       "reason": "Creator-set X/X token: Manaform Hellkite (vow #170) creates an 'X/X red Dragon Illusion creature token with flying and haste' and overrides the 0/0 base via Effect::create_sized_token (CR 111.3, not a CDA); tvow #9 prints */* with no CDA text."
     }
+  },
+  "fd0c9fb3-5f4c-47f9-a9b3-369d4936de60": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3): Devastating Summons (roe #140) sets its base power over the unset 0/0 definition. troe #2 uses a star placeholder without characteristic-defining text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3): Devastating Summons (roe #140) sets its base toughness over the unset 0/0 definition. troe #2 uses a star placeholder without characteristic-defining text."
+    }
   }
 }

@@ -3292,6 +3292,14 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 separate fields, all sharing `PaymentCost` for non-mana payment elements.
 [Cost types](../managym/state/src/card.rs) · [Payment costs](../managym/state/src/ability.rs)
 
+Modal spells with Escalate put the payment on `Modes.escalate` (CR 702.120a).
+The cast owes it once for each mode beyond the first, including when a play
+permission waives the mana cost. The mode menu offers only affordable
+extensions to the chosen modes. A mana Escalate cost is part of the total
+before cost modifiers, and the spell's mana value stays tied to its printed
+mana cost. Additional costs such as `SacrificeX` can announce X even when the
+printed mana cost has no X (CR 107.3a).
+
 Force of Negation defines a conditional alternative cost (CR 118.9) that
 replaces `{1}{U}{U}` with exiling another blue card from hand on an opponent's
 turn; casting it with that alternative never marks the spell kicked, still

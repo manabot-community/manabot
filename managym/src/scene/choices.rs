@@ -1004,6 +1004,7 @@ impl<'game> Projection<'game> {
         actions: &[Action],
         modes: &[Vec<Effect>],
         prices: &[ManaCost],
+        escalate: Option<&PaymentCost>,
     ) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::Modal);
         self.offers(actions, |_, action| {
@@ -1014,6 +1015,9 @@ impl<'game> Projection<'game> {
                             Some(price) => pips(price)?,
                             None => Program::new(),
                         };
+                        if let Some(cost) = escalate {
+                            append_term(&mut text, program(cost)?);
+                        }
                         text.extend(effect_program(&modes[*mode])?);
                         text
                     }
@@ -1282,7 +1286,7 @@ impl<'game> Projection<'game> {
                 let modes = rule
                     .modes()
                     .ok_or_else(|| SceneReadError::projection("missing trigger modes"))?;
-                return self.modes(actions, &modes.modes, &[]);
+                return self.modes(actions, &modes.modes, &[], None);
             }
             let text = Instructions::of(rule.program, &trigger.chosen_modes);
             self.bind(
@@ -1349,7 +1353,7 @@ impl<'game> Projection<'game> {
             match &suspended.decision {
                 Decision::ChooseOption { options, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    self.modes(actions, options, &[])?;
+                    self.modes(actions, options, &[], None)?;
                     self.ask_term = Some(AskTerm::ChooseOne);
                     return Ok(());
                 }
@@ -2242,11 +2246,26 @@ impl<'game> Projection<'game> {
                     _ => Err(unsupported(action)),
                 })
             }
-            (Some(PendingChoice::SpellMode { object, cast, .. }), _) => {
+            (
+                Some(PendingChoice::SpellMode {
+                    object,
+                    cast,
+                    chosen_modes,
+                    ..
+                }),
+                _,
+            ) => {
                 let face = cast.spell(&game.state[*object]);
                 self.announce(*object)?;
                 let rule = face.spell_modes().expect("announced modes");
-                self.modes(actions, &rule.modes, &rule.costs)
+                self.modes(
+                    actions,
+                    &rule.modes,
+                    &rule.costs,
+                    rule.escalate
+                        .as_deref()
+                        .filter(|_| !chosen_modes.is_empty()),
+                )
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let text = self.spell_targeting(t)?;

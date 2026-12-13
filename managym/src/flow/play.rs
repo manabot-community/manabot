@@ -469,7 +469,7 @@ pub(super) enum XAnnouncements {
 fn cost_announces_x(cost: &PaymentCost) -> bool {
     match cost {
         PaymentCost::LifeValue(value) => matches!(**value, EffectValue::X),
-        PaymentCost::BlightX { .. } => true,
+        PaymentCost::BlightX { .. } | PaymentCost::SacrificeX(_) => true,
         PaymentCost::AnyOf(parts) | PaymentCost::All(parts) => parts.iter().any(cost_announces_x),
         _ => false,
     }
@@ -1231,7 +1231,12 @@ impl Game {
         cast: &CastChoices,
     ) -> Vec<Vec<CostComponent>> {
         let spell = cast.spell(&self.state[object]);
-        if spell.additional_costs.is_empty()
+        let escalate = spell
+            .spell_modes()
+            .and_then(|modes| modes.escalate.as_deref());
+        let extra_modes = cast.priced_modes.count_ones().saturating_sub(1);
+        if (escalate.is_none() || extra_modes == 0)
+            && spell.additional_costs.is_empty()
             && cast.alternative.is_none()
             && cast.route.is_none()
             && cast.announced_costs.is_empty()
@@ -1250,6 +1255,11 @@ impl Game {
         let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
         spell.payment_costs().for_each(&mut owe);
         cast.printed_payments(spell).for_each(&mut owe);
+        if let Some(cost) = escalate {
+            for _ in 0..extra_modes {
+                owe(cost);
+            }
+        }
         if let Some(permission) = &permission {
             permission
                 .terms()
@@ -1727,8 +1737,8 @@ impl Game {
         }
         if cast.priced_modes == 0 {
             if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
-                if !rule.costs.is_empty() {
-                    // CR 702.172a, 702.183a: at least one priced bullet is
+                if rule.has_mode_costs() {
+                    // CR 702.120a, 702.172a, 702.183a: at least one priced bullet is
                     // chosen, so the cast is possible when some bullet has
                     // targets and a payable total.
                     return (0..rule.modes.len()).find_map(|mode| {
@@ -2250,6 +2260,15 @@ impl Game {
         let cost_limit = spell
             .payment_costs()
             .filter_map(|cost| match cost {
+                PaymentCost::SacrificeX(cost) => Some(
+                    self.cost_candidates(
+                        player,
+                        How::Sacrificed,
+                        &cost.predicate,
+                        Asker::Source(object),
+                    )
+                    .count(),
+                ),
                 PaymentCost::BlightX { max } => {
                     let frame = self.cost_frame(player, Some(object));
                     Some(self.effect_value(max, &frame).max(0) as usize)
@@ -2418,7 +2437,7 @@ impl Game {
                 && cast
                     .spell(&self.state[object])
                     .spell_modes()
-                    .is_some_and(|modes| !modes.costs.is_empty()))
+                    .is_some_and(Modes::has_mode_costs))
             || self.spell_cost_branches(object, &cast).len() > 1
             || self.hybrid_options(player, object, &cast).is_some()
         {
@@ -3111,7 +3130,25 @@ impl Game {
         let mode_legal = |mode| self.spell_mode_legal(player, object, cast, rule, mode);
         match spell.fixed_spell_modes(&cast.announced_costs) {
             Some(fixed) => {
-                if (chosen.is_empty() || chosen == fixed) && fixed.into_iter().all(mode_legal) {
+                let payable = rule.escalate.is_none()
+                    || self.can_pay_cast(
+                        player,
+                        object,
+                        &CastChoices {
+                            priced_modes: fixed.iter().fold(0, |mask, &mode| mask | mode_bit(mode)),
+                            ..cast.clone()
+                        },
+                    );
+                if payable
+                    && (chosen.is_empty() || chosen == fixed)
+                    && fixed.into_iter().all(|mode| {
+                        if rule.escalate.is_some() {
+                            self.mode_has_targets(player, object, cast, mode)
+                        } else {
+                            mode_legal(mode)
+                        }
+                    })
+                {
                     ModeSelection::Complete
                 } else {
                     ModeSelection::Impossible
@@ -3129,7 +3166,7 @@ impl Game {
         rule: &Modes,
         mode: usize,
     ) -> bool {
-        if rule.costs.is_empty() {
+        if !rule.has_mode_costs() {
             self.mode_has_targets(player, object, cast, mode)
         } else {
             self.payable_mode_cost(player, object, cast, mode, None)
@@ -3344,6 +3381,16 @@ impl Game {
                 .unwrap_or(chosen_modes)
         } else {
             chosen_modes
+        };
+        let cast = if rule.is_some_and(|rule| rule.escalate.is_some()) {
+            CastChoices {
+                priced_modes: chosen_modes
+                    .iter()
+                    .fold(0, |mask, &mode| mask | mode_bit(mode)),
+                ..cast
+            }
+        } else {
+            cast
         };
         let needs_choice =
             if let Some(rule) = rule.filter(|r| single_mode_pending(r, &chosen_modes)) {
@@ -3742,7 +3789,7 @@ impl Game {
             let priced = cast
                 .spell(&self.state[object])
                 .spell_modes()
-                .is_some_and(|rule| !rule.costs.is_empty());
+                .is_some_and(Modes::has_mode_costs);
             let cast = CastChoices {
                 priced_modes: cast.priced_modes | if priced { mode_bit(*mode) } else { 0 },
                 ..cast

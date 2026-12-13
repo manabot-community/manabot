@@ -446,6 +446,14 @@ impl CostComponent {
                     choosing_from: None,
                 }]
             }
+            PaymentCost::SacrificeX(cost) if let Some(x) = cast_x => {
+                if x == 0 {
+                    return Vec::new();
+                }
+                let mut cost = cost.clone();
+                cost.count = usize::from(x);
+                vec![Self::Sacrifice(cost, Toward::Printed)]
+            }
             // Fixed to a count once X is announced (`with_announced_x`).
             PaymentCost::RemoveCounters { .. }
             | PaymentCost::RemoveCountersX { .. }
@@ -1580,9 +1588,14 @@ impl Game {
         let receipt = PaymentReceipt::default();
         let mut sacrifices = Vec::new();
         let mut hand_exiles = Vec::new();
+        let mut discards = 0;
         let each = parts.iter().all(|part| match part.borrow() {
-            CostComponent::Discard => self.discard_candidates(player, reserved).next().is_some(),
+            CostComponent::Discard => {
+                discards += 1;
+                self.discard_candidates(player, reserved).next().is_some()
+            }
             CostComponent::DiscardMatching(predicate) => {
+                discards += 1;
                 self.discard_candidates(player, reserved).any(|candidate| {
                     self.object_matches_predicate(
                         candidate,
@@ -1612,7 +1625,13 @@ impl Game {
         // CR 701.21a: a permanent is sacrificed once, so two sacrifice costs
         // need different permanents; likewise two exile-from-hand costs need
         // different cards (CR 118.3).
-        each && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
+        each && (discards < 2
+            || self
+                .discard_candidates(player, reserved)
+                .take(discards)
+                .count()
+                == discards)
+            && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
             && (hand_exiles.len() < 2 || every_slot_fills(&hand_exiles))
             && self.counter_costs_payable(&parts, &frame, &receipt, None)
     }

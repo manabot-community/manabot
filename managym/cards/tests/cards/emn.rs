@@ -779,3 +779,211 @@ fn providence_gains_or_loses_the_difference() {
         );
     }
 }
+
+/// CR 702.120a: every mode beyond the first needs its own discard.
+#[test]
+fn collective_brutality_charges_each_additional_mode() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{top_spell, zone_of},
+        play::{choose, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::cast_permission::PlayRoute,
+        state::{player::ManaPayment, zone::ZoneType},
+    };
+
+    for (modes, free) in [(1, false), (2, false), (3, true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Collective Brutality",
+            "Omniscience",
+            "Gray Ogre",
+            "Forest",
+            "Island",
+            "Opt",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let spell = force_new_card_in_hand(&mut s, 0, "Collective Brutality");
+        let first = force_new_card_in_hand(&mut s, 0, "Forest");
+        let second = (modes != 2).then(|| force_new_card_in_hand(&mut s, 0, "Island"));
+        let opt = force_new_card_in_hand(&mut s, 1, "Opt");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if modes == 2 {
+            s.game_mut().skip_trivial = true;
+            s.set_player_mana_pool(1, "U");
+        }
+        if free {
+            s.force_permanent_on_battlefield(0, "Omniscience");
+        } else {
+            s.set_player_mana_pool(0, "1B");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(&mut s, |a| match a {
+            Action::CastSpell { object, route, .. } if *object == spell => {
+                if free {
+                    matches!(route, Some(PlayRoute::Static { kind: None, .. }))
+                } else {
+                    route.is_none()
+                }
+            }
+            _ => false,
+        });
+
+        for mode in 0..modes {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            assert!(!s
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::ChooseMode { mode: old, .. } if *old < mode)));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseMode { mode: n, .. } if *n == mode),
+            );
+        }
+        if modes == 2 {
+            assert_ne!(
+                s.action_space().kind,
+                ActionSpaceKind::Modal,
+                "one card cannot pay twice"
+            );
+        } else if modes == 1 {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        }
+        if modes >= 2 && s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        if modes == 3 && s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        }
+        if modes == 3 {
+            let frame = s.game().semantic_decision_frame().unwrap();
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { object, .. } if *object == first))
+                .unwrap();
+            let command = managym::decision::Command {
+                command_id: "escalate-first-discard".into(),
+                expected_revision: frame.revision,
+                offer_id: frame.offers[index].id.0,
+                object_preconditions: Vec::new(),
+            };
+            s.assert_exact_restore(|s| {
+                s.game_mut().execute_semantic_command(&command).unwrap();
+            });
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                select_card(&mut s, second.unwrap());
+            }
+        } else if modes == 2
+            && s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            select_card(&mut s, first);
+        }
+
+        let stacked = top_spell(&s);
+        assert_eq!(stacked.chosen_modes, (0..modes).collect::<Vec<_>>());
+        assert_eq!(stacked.spent.total(), if free { 0 } else { 2 });
+        assert_eq!(s.game().state[stacked.object].mana_value_with_x(0), 2);
+        assert_eq!(
+            zone_of(&s, first),
+            if modes == 1 {
+                Some(ZoneType::Hand)
+            } else {
+                Some(ZoneType::Graveyard)
+            }
+        );
+        if modes == 3 {
+            assert_eq!(zone_of(&s, second.unwrap()), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(zone_of(&s, opt), Some(ZoneType::Hand));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, opt), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(1), if modes == 3 { 18 } else { 20 });
+    }
+}
+
+/// CR 608.2b: losing one target leaves the other modes live.
+#[test]
+fn collective_brutality_resolves_for_its_remaining_targets() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::zone_of,
+        play::{bolt, choose, choose_mode, select_card},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{player::ManaPayment, zone::ZoneType},
+    };
+
+    for drain in [false, true] {
+        let mut s = five_color_setup(&["Collective Brutality", "Gray Ogre", "Lightning Bolt"]);
+        s.game_mut().skip_trivial = false;
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+        cast(&mut s, "Collective Brutality");
+        choose_mode(&mut s, 1);
+        if drain {
+            choose_mode(&mut s, 2);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if drain {
+            target_opponent(&mut s);
+            select_card(&mut s, forest);
+            assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+        }
+        bolt(&mut s, ogre);
+        settle(&mut s);
+        let delta = if drain { 2 } else { 0 };
+        assert_eq!(s.life(0), 20 + delta);
+        assert_eq!(s.life(1), 20 - delta);
+    }
+}
+
+/// CR 601.2f and 702.120a: a reduction applies to the total including Escalate.
+#[test]
+fn collective_brutality_mode_price_uses_the_adjusted_total() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::{
+        ability::{PaymentCost, Program},
+        mana::ManaCost,
+        player::ManaPayment,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Collective Brutality", "Mocking Sprite", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let spell = force_new_card_in_hand(&mut s, 0, "Collective Brutality");
+    let Program::Modes(modes) = &mut s.game_mut().state[spell].spell_effects else {
+        panic!("expected a modal spell");
+    };
+    modes.escalate = Some(Box::new(PaymentCost::Mana(ManaCost::parse("2"))));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Mocking Sprite");
+    s.set_player_mana_pool(0, "2B");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+}

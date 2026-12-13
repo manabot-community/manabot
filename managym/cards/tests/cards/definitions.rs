@@ -2571,6 +2571,7 @@ impl SilentFields {
             ("unchosen_this_turn", rule.unchosen_this_turn, trigger),
             ("when_kicked", rule.when_kicked.is_some(), spell),
             ("costs", !rule.costs.is_empty(), spell),
+            ("escalate", rule.escalate.is_some(), spell),
         ];
         for (field, set, honored) in fields {
             if set && !honored {
@@ -2745,6 +2746,7 @@ fn rejects_modes_headers_their_position_ignores() {
         modes: vec![Vec::new()],
         unchosen: true,
         costs: vec![ManaCost::default()],
+        escalate: Some(Box::new(PaymentCost::Discard)),
         ..Modes::default()
     };
     let mut spell = PrintedCharacteristics::default();
@@ -2757,7 +2759,10 @@ fn rejects_modes_headers_their_position_ignores() {
         intervening_if: None,
         program: Program::Modes(rule()),
     }];
-    assert_eq!(silent_fields(&trigger), ["ignored Modes.costs"]);
+    assert_eq!(
+        silent_fields(&trigger),
+        ["ignored Modes.costs", "ignored Modes.escalate"]
+    );
 }
 
 /// CR 107.3 / 608.2h — a life or counters trigger reads "that much" as
