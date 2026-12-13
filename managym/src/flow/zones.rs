@@ -2219,10 +2219,8 @@ impl Game {
     /// Remove a permanent from combat (CR 506.4), keeping its attacking flag
     /// aligned with `CombatState`.
     pub(crate) fn remove_permanent_from_combat(&mut self, permanent_id: PermanentId) {
-        if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
-            permanent.attacking = false;
-        }
-        if let Some(combat) = self.state.combat.as_mut() {
+        self.state.set_attacking(permanent_id, false);
+        if let Some(combat) = self.state.combat_mut() {
             combat.remove_from_combat(permanent_id);
         }
     }
