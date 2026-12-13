@@ -9441,7 +9441,7 @@ fn symbiote_spider_man_digs_for_the_damage_dealt() {
 fn the_spot_returns_the_exiled_card_when_it_goes_to_the_library() {
     use crate::support::{
         game::{five_color_setup, plant_in_graveyard},
-        inspect::{permanent_named, zone_of},
+        inspect::{card_of, permanent_named, zone_of},
         play::{bolt, choose, enter_until_target, settle},
     };
     use managym::state::game_object::Target;
@@ -9453,7 +9453,7 @@ fn the_spot_returns_the_exiled_card_when_it_goes_to_the_library() {
             "Lightning Bolt",
         ]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        let ogre_object = card_of(&s, ogre);
         let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
         let source = enter_until_target(&mut s, "The Spot, Living Portal");
         if field {

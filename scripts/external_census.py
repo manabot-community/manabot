@@ -162,20 +162,20 @@ def checkout(cache: Path, upstream: Upstream) -> Path:
     return path
 
 
-def java_tests(source: str, path: str) -> list[str]:
+def java_tests(source: str, path: str) -> set[str]:
     # Mask comments and literals so examples inside them cannot become tests.
     code = JAVA_TOKEN.sub(lambda match: " " + "\n" * match[0].count("\n"), source)
-    tests = []
+    tests = set()
     for annotation in JAVA_TEST.finditer(code):
         method = JAVA_METHOD.match(code, annotation.end())
         if method is None:
             line = code.count("\n", 0, annotation.start()) + 1
             raise ValueError(f"{path}:{line}: cannot read method after @Test")
-        tests.append(method[1])
-    if len(set(tests)) != len(tests):
-        raise ValueError(
-            f"{path}: overloaded tests cannot be identified by method name"
-        )
+        if method[1] in tests:
+            raise ValueError(
+                f"{path}: overloaded tests cannot be identified by method name"
+            )
+        tests.add(method[1])
     return tests
 
 
@@ -188,7 +188,7 @@ class Checkout:
         if path not in self.methods:
             source = self.root / path
             self.methods[path] = (
-                set(java_tests(source.read_text(encoding="utf-8"), path))
+                java_tests(source.read_text(encoding="utf-8"), path)
                 if source.is_file()
                 else set()
             )
@@ -254,11 +254,11 @@ def check(root: Path) -> bool:
     stale = []
     for row in ledger_rows(root / LEDGER):
         key = (row["engine"], row["source_file"], row["source_test"])
+        label = " ".join(key)
         if key in rows:
-            raise ValueError(f"Duplicate ledger row: {' '.join(key)}")
+            raise ValueError(f"Duplicate ledger row: {label}")
         rows[key] = row["status"]
         engine, path, method = key
-        label = " ".join(key)
         if engine in checkouts and method not in checkouts[engine].tests(path):
             stale.append(f"{label}: no such test at the pin")
         stale.extend(stale_needs(row, label, faces))

@@ -675,7 +675,8 @@ fn reflecting_pool_pays_with_borrowed_types() {
 #[test]
 fn reflecting_pool_reads_tapped_rainbow_and_colorless_lands() {
     use crate::support::{
-        game::five_color_unfunded_setup,
+        game::{five_color_unfunded_setup, Scenario},
+        inspect::tapped,
         play::{activate, choose_mode, tap_for_mana},
     };
     use managym::state::mana::Mana;
@@ -690,10 +691,10 @@ fn reflecting_pool_reads_tapped_rainbow_and_colorless_lands() {
     tap_for_mana(&mut s, plains);
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("WB"));
     for land in [rainbow, plains] {
-        assert!(s.game().state.permanents[land].as_ref().unwrap().tapped);
+        assert!(tapped(&s, land));
     }
-    assert!(!s.game().state.permanents[pool].as_ref().unwrap().tapped);
-    let offered = |s: &crate::support::game::Scenario| {
+    assert!(!tapped(&s, pool));
+    let offered = |s: &Scenario| {
         s.game().characteristics(pool).activated_abilities[0]
             .mana_choices()
             .unwrap()

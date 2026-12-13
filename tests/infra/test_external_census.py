@@ -21,10 +21,13 @@ def test_java_census_counts_annotated_methods_and_ignores_comments():
         }
     }
     """
-    assert external_census.java_tests(source, "TestSource.java") == [
+    assert external_census.java_tests(source, "TestSource.java") == {
         "disabledStillNeedsTriage",
         "ordinaryTest",
-    ]
+    }
+
+    with pytest.raises(ValueError, match="overloaded tests"):
+        external_census.java_tests(source + source, "TestSource.java")
 
 
 def test_census_requires_a_row_for_each_method_at_the_pins(
@@ -106,19 +109,19 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
     cr = tmp_path / external_census.CR_LEDGER
     example = {"rule": "106.7", "n": 1, "status": "needs", "needs": ["absent"]}
     write(cr, json.dumps(example) + "\n")
-    write(
-        ledger,
-        json.dumps(
-            {
-                "engine": "forge",
-                "source_file": sibling,
-                "source_test": "testPayManaViaConvoke",
-                "status": "tested",
-            }
-        )
-        + "\n",
-    )
 
+    def add_row(engine, path, method, status, **fields):
+        row = {
+            "engine": engine,
+            "source_file": path,
+            "source_test": method,
+            "status": status,
+            **fields,
+        }
+        with ledger.open("a") as entries:
+            entries.write(json.dumps(row) + "\n")
+
+    add_row("forge", sibling, "testPayManaViaConvoke", "tested")
     assert not external_census.check(tmp_path)
     output = capsys.readouterr().out
     assert "catalog: 1 non-basic cards" in output
@@ -129,22 +132,8 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
     assert "checksRule" in output
     assert "checksCompanionSpell" not in output
 
-    for upstream, file, method, status in [
-        (xmage, xmage_file, "checksBackFace", "needs"),
-        (forge, forge_file, "checksRule", "out-of-scope"),
-    ]:
-        with ledger.open("a") as entries:
-            entries.write(
-                json.dumps(
-                    {
-                        "engine": upstream.engine,
-                        "source_file": f"{upstream.directory}/{file}",
-                        "source_test": method,
-                        "status": status,
-                    }
-                )
-                + "\n"
-            )
+    add_row("xmage", f"{xmage_dir}/{xmage_file}", "checksBackFace", "needs")
+    add_row("forge", f"{forge_dir}/{forge_file}", "checksRule", "out-of-scope")
     assert external_census.check(tmp_path)
     output = capsys.readouterr().out
     assert "missing ledger rows: 0" in output
@@ -172,23 +161,14 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
     cr.write_text(original)
 
     rows = ledger.read_text()
-    for row in [
-        {
-            "engine": "xmage",
-            "source_file": f"{xmage.directory}/cards/OtherSpellTest.java",
-            "source_test": "checksCompanionSpell",
-            "status": "needs",
-            "needs": ["reverse-face"],
-        },
-        {
-            "engine": "forge",
-            "source_file": f"{forge.directory}/{forge_file}",
-            "source_test": "renamedUpstream",
-            "status": "tested",
-        },
-    ]:
-        with ledger.open("a") as entries:
-            entries.write(json.dumps(row) + "\n")
+    add_row(
+        "xmage",
+        f"{xmage_dir}/cards/OtherSpellTest.java",
+        "checksCompanionSpell",
+        "needs",
+        needs=["reverse-face"],
+    )
+    add_row("forge", f"{forge_dir}/{forge_file}", "renamedUpstream", "tested")
     assert not external_census.check(tmp_path)
     output = capsys.readouterr().out
     assert "stale ledger rows: 2" in output
