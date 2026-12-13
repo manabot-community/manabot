@@ -2515,6 +2515,7 @@ impl Game {
                         continue;
                     }
                     FrameCompletion::EndTurn => {
+                        self.presentation_resolution_finished();
                         if self.finish_sbas_before(FrameCompletion::EndTurn) {
                             self.end_step_for_cleanup();
                         }
@@ -2780,9 +2781,11 @@ impl Game {
                             }
                         }
                         self.capture_resolution(&frame);
+                        self.presentation_resolution_finished();
                         self.emit(GameEvent::SpellResolved { object_id: object });
                     }
                     FrameCompletion::Ability(id) => {
+                        self.presentation_resolution_finished();
                         self.remove_stack_ability(id);
                         self.capture_resolution(&frame);
                     }
@@ -2799,6 +2802,7 @@ impl Game {
             // A chosen permanent belongs to the one instruction that ran.
             frame.chosen = None;
         }
+        self.presentation_resolution_finished();
         // An instruction ended the game (Felidar Sovereign's win): the spell
         // or ability resolved even though its completion never runs.
         if let Some(coverage) = &mut self.ability_coverage {

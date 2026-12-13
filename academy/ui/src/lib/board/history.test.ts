@@ -38,9 +38,13 @@ function ev(
 
 describe('buildHistory', () => {
   it.each([
+    [{ kind: 'coin_flipped', player: 0, results: [false] }, 'You flipped a coin: tails'],
+    [{ kind: 'coin_flipped', player: 0, results: [true, false, true, true, false] }, 'You flipped 5 coins: 3 heads, 2 tails'],
+    [{ kind: 'turns_skipped', player: 1, count: 3, scheduled: true }, 'Heuristic will skip their next 3 turns'],
+    [{ kind: 'turns_skipped', player: 1, count: 1, scheduled: false }, 'Heuristic skipped a turn'],
     [{ kind: 'mill_skipped', player: 0, count: 2 }, "You couldn't mill 2 cards · not enough cards in library"],
     [{ kind: 'milled', player: 0, objects: [{ entity: 8, incarnation: 2 }] }, 'You milled a card'],
-  ] satisfies [PresentationEvent['kind'], string][])('indents a mill outcome under the trigger that resolved (%j)', (outcome, wording) => {
+  ] satisfies [PresentationEvent['kind'], string][])('indents an outcome under the trigger that resolved (%j)', (outcome, wording) => {
     const events = [
       ev(1, { kind: 'turn_started', player: 0, turn_number: 3 }),
       ev(2, { kind: 'triggered', source: { entity: 30, incarnation: 1 }, controller: 0, stack: 90 }, {

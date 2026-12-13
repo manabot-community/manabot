@@ -5318,8 +5318,21 @@ fn karakyk_guardian_loses_hexproof_once_it_has_dealt_damage() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(!keywords(&s, guardian).has(Keyword::Hexproof));
+    until_end_of_turn(&mut s, guardian, Modification::LoseAllAbilities);
+    let observed = |s: &Scenario| {
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent_permanents
+            .into_iter()
+            .find(|p| p.characteristics.name == "Karakyk Guardian")
+            .unwrap()
+    };
+    let stripped = observed(&s);
+    assert!(stripped.abilities_lost && stripped.has_dealt_damage);
+    assert!(stripped.has_dealt_damage_this_turn && !stripped.dealt_damage_this_turn);
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(!keywords(&s, guardian).has(Keyword::Hexproof));
+    let next = observed(&s);
+    assert!(next.has_dealt_damage && !next.has_dealt_damage_this_turn);
 }
 
 #[test]
@@ -7336,6 +7349,18 @@ fn stalwart_successor_first_time_is_per_object_and_turn_whoever_puts_them() {
     settle(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 3);
     assert_eq!(plus_one(&s, ogre), 1);
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    let victim = observation
+        .agent_permanents
+        .iter()
+        .find(|p| p.characteristics.name == "Gray Ogre")
+        .unwrap();
+    assert!(victim.tapped_this_turn);
+    assert_eq!(victim.opponent_counters_put_this_turn, ["stun"]);
+    assert!(!victim
+        .counters_put_this_turn
+        .iter()
+        .any(|kind| kind == "stun"));
     s.pass_priority();
     veil(&mut s, ogre);
     assert_eq!(plus_one(&s, ogre), 2);

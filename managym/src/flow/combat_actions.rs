@@ -586,15 +586,13 @@ impl Game {
             .characteristics(permanent_id)
             .keywords
             .has(Keyword::Vigilance);
-        if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
-            permanent.attacking = true;
-        }
+        self.state.set_attacking(permanent_id, true);
         if !has_vigilance {
             // CR 508.1f — Attackers without vigilance become tapped, which
             // fires "becomes tapped" triggers.
             self.tap_in_batch(permanent_id, false);
         }
-        if let Some(combat) = self.state.combat.as_mut() {
+        if let Some(combat) = self.state.combat_mut() {
             combat.attack_targets.push((permanent_id, Some(target)));
             combat.attacker_to_blockers.entry(permanent_id).or_default();
             if let Some(exposure) = self.exposure_mut() {
@@ -614,7 +612,7 @@ impl Game {
                     "block declaration is illegal for this attacker/blocker pair".to_string(),
                 ));
             }
-            if let Some(combat) = self.state.combat.as_mut() {
+            if let Some(combat) = self.state.combat_mut() {
                 combat.assign_blocker(blocker, attacker_id);
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.blocks.push((blocker, attacker_id));

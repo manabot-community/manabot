@@ -1357,7 +1357,7 @@ impl TurnState {
         loop {
             while let Some(turn) = self.extra_turns.pop() {
                 let player = turn.player;
-                if skips.spend(player) || skips.extra_turns[player.0] {
+                if skips.spend(player, true) {
                     continue;
                 }
                 self.resume_with.get_or_insert(after_this);
@@ -1369,7 +1369,7 @@ impl TurnState {
                 return player;
             }
             let player = self.resume_with.take().unwrap_or(after_this);
-            if !skips.spend(player) {
+            if !skips.spend(player, false) {
                 return player;
             }
             after_this = PlayerId((player.0 + 1) % 2);
@@ -1378,8 +1378,10 @@ impl TurnState {
 }
 
 /// The turns each seat won't take (CR 614.10), read before a step advances.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TurnSkips {
+    /// Presentation records the actual order, including queued extra turns.
+    pub skipped: Option<Vec<PlayerId>>,
     /// Whether the seat skips every extra turn.
     pub extra_turns: [bool; 2],
     /// Turns of any kind the seat still skips, one per record; the schedule
@@ -1388,11 +1390,17 @@ pub struct TurnSkips {
 }
 
 impl TurnSkips {
-    fn spend(&mut self, player: PlayerId) -> bool {
+    fn spend(&mut self, player: PlayerId, extra: bool) -> bool {
         let left = &mut self.next_turns[player.0];
         let spends = *left > 0;
         *left -= u32::from(spends);
-        spends
+        let skipped = spends || (extra && self.extra_turns[player.0]);
+        if skipped {
+            if let Some(order) = &mut self.skipped {
+                order.push(player);
+            }
+        }
+        skipped
     }
 }
 

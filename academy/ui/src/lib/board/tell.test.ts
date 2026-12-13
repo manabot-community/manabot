@@ -42,6 +42,21 @@ describe('tell', () => {
     expect(token()?.ref).toBeUndefined();
   });
 
+  it('keeps renamed object and stack faces separate from art', () => {
+    const name = 'Chameleon, Master of Disguise';
+    const died = event(1, { kind: 'died', objects: [{ entity: 81, incarnation: 1 }] }, {
+      labels: { objects: { '81:1': name }, object_face_keys: { '81:1': 'lea.gray_ogre' } },
+    });
+    const resolved = event(2, { kind: 'resolved', stack: 90 }, {
+      labels: { stacks: { '90': name }, stack_face_keys: { '90': 'lea.gray_ogre' } },
+    });
+    for (const line of [died, resolved]) {
+      const segment = tell(line, EMPTY, PLAYERS).find(segment => segment.card === name);
+      expect(segment?.faceRef).toEqual({ of: 'key', target: 'lea.gray_ogre' });
+      expect(segment?.ref).toBeUndefined();
+    }
+  });
+
   it('uses stack label keys and limits revealed names to deck cards', () => {
     const resolved = event(1, { kind: 'resolved', stack: 90 }, {
       labels: { stacks: { '90': 'Lightning Bolt' }, stack_keys: { '90': 'm11.lightning_bolt' } },

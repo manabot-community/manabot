@@ -728,7 +728,7 @@ to the inspection. When **Painter's Servant** chooses blue, a **Mountain** shows
 A permanent made colourless shows `Colorless`. The chip appears only when the
 effective colours differ from the copiable colours (colourless when face down).
 Permanents with different definitions, effective abilities,
-effective colours, or status never share a pile, so a vanilla 1/1 Soldier token stays separate
+effective colours, status, or turn history never share a pile, so a vanilla 1/1 Soldier token stays separate
 from a Firebending 1 Soldier token, and a white prowess Monk Token stays
 separate from a red one. Attacking and blocking do not take chip space: an
 attacker steps toward the player it attacks and tilts a few degrees (one that
@@ -768,8 +768,13 @@ in words, attacking or blocking, active restrictions from static abilities or
 effects with their provenance — deduplicating static and continuous `MinBlockers`
 rules with the same threshold — permanent status and designations such as
 `Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, changes to
-effective colours, power-up activations, and ability loss). For example, a
-creature enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”.
+effective colours, power-up activations, ability loss, and permanent history
+such as `has dealt damage`, `has dealt damage this turn`, `tapped this turn`,
+and counters put on it this turn by its controller or an opponent). For example,
+a creature enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”;
+**Karakyk Guardian** still shows `has dealt damage` after dealing damage even if
+an effect removes its abilities, and a creature that an opponent puts a stun
+counter on shows `opponent put counters on it this turn: stun`.
 
 When Painter's Servant names Blue, Inspect shows `Colors: Blue, Red from Painter's Servant`
 for Raging Goblin and for Lightning Bolt in hand or on the stack. If Shimmerwilds
@@ -788,7 +793,8 @@ arrival flags, and imported MTG Arena logs omit the line. Older recordings witho
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
 `ClassLevel` records with their provenance) and granted Firebending, and omit
-`remaining_activated_abilities`, non-printed permanent colour chips and static colour sources. The
+`remaining_activated_abilities`, non-printed permanent colour chips, static colour
+sources, and the permanent damage/tap/opponent-counter history lines. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar
@@ -833,9 +839,13 @@ The rail flows from the past into the present:
   attacks: add one {R}”", in its controller's words, with that controller
   beneath it; hover a cut-off row for all of it) and shows its source while
   that exact object is still visible: on the battlefield, a spell still on the
-  stack (a cast trigger or cascade), or a card in a graveyard, exile or the
-  command zone, which stays there with its own choices. An ability whose source
-  is gone inspects as its kind and text. The recorded
+  stack (a cast trigger or cascade), a card in a graveyard, exile or the
+  command zone, or a card publicly revealed in a hand to put the trigger on the
+  stack (such as a miracle trigger), which stays there with its own choices. For
+  a revealed miracle, both seats see the same card’s thumbnail and printed
+  face until the card leaves hand or the trigger leaves the stack. An open
+  or declined reveal creates no trigger and reveals nothing to the opponent.
+  An ability whose source is gone inspects as its kind and text. The recorded
   stack entries alone set the rows and their order. A stack entry an action applies to
   is outlined. A line joins every spell or
   ability on the stack to each of its targets. A spell you are casting, or an
@@ -1388,19 +1398,37 @@ actions, state-based losses, and triggers with no recent cause also appear at
 the left edge, naming their rule or source instead of a player move. The lines
 indented under a line are what followed from it: damage, deaths, destruction,
 exile, token creation, power/toughness changes, control changes (and their
-cleanup return), counters, triggers reaching the stack, abilities resolving or
-being countered, cards drawn, discarded, milled ("You milled Grizzly Bears and
-Forest"), revealed or sacrificed, a library searched, a scry or surveil, an
-optional mill skipped for a short library ("You couldn't mill 2 cards · not
-enough cards in library"), life gained or lost other than by damage, a player
-losing. An
+cleanup return), counters, triggers reaching the stack (including revealed
+miracle triggers for both seats), abilities resolving or being countered, coin flips
+(single flips such as **The Gold Saucer**, or multiple flips coalesced into one line), turns
+scheduled to be skipped and skipped turns executed at turn boundaries, cards
+drawn, discarded, milled ("You milled Grizzly Bears and Forest"), revealed or
+sacrificed, a library searched, a scry or surveil, an optional mill skipped for
+a short library ("You couldn't mill 2 cards · not enough cards in library"),
+life gained or lost other than by damage, a player losing. For example,
+activating **Ral Zarek, Guest Lecturer**'s −7 and winning three of five flips
+records:
+
+```
+Activate Ral Zarek, Guest Lecturer, targeting Heuristic
+  You flipped 5 coins: 3 heads, 2 tails
+  Heuristic will skip their next 3 turns
+```
+
+When your turn ends, the rail notes `Heuristic skipped a turn` before your next
+turn starts. An
 ability names its targets as a spell does. A fact about a card you may not
 see names it by role ("a card", "a permanent"). Tapping for mana is never a line.
 
 **In what order.** The list is strictly the order things happened and is never
 rearranged. A spell that resolves with nothing in between (ignoring priority
 passes) reads as one folded line with its consequences beneath, as Lightning
-Strike does above. When something happened in between, such as your response,
+Strike does above. When a resolving spell or ability suspends for a choice
+before producing any visible effect — such as **Petrified Hamlet**'s trigger
+asking you to name a land — its `"resolved"` line waits while that prompt is
+open and appears once a consequence happens or resolution finishes (an
+intervening-"if" trigger that fails its check on resolution under CR 603.4 prints
+no `"trigger resolved"` line). When something happened in between, such as your response,
 the resolution is its own line in its own place:
 
 ```
@@ -1549,10 +1577,10 @@ Token, the different Beast Tokens, or a card and token both named Ajani's
 Pridemate — each show their own Scryfall art and colored frame, including when
 you inspect a departed token in History or arrange an Ajani's Pridemate card
 while scrying. Revealed deck cards and offered sideboard cards (such as Lessons
-in a Learn tray) resolve among cards rather than tokens. On the board, a copy
-whose own name replaces the copied card's name keeps art for its own name while
-showing the copied definition's printed face; once it leaves the board, its
-history entry shows its own name's art and face.
+in a Learn tray) resolve among cards rather than tokens. On the board and in History (including after it leaves the board), a copy
+whose own name replaces the copied card's name — such as **Chameleon, Master of
+Disguise** copying **Gray Ogre** — keeps art for its own name while showing the
+copied definition's printed face (cost, type line, power and toughness).
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -2472,15 +2500,16 @@ them is a source of game facts, and none can alter or delay the committed frame.
 
 (Subjects, revisions, amounts, passes and `caused_by` are omitted here;
 `cause`, `rule` and `labels` are optional fields omitted when absent, and
-`object_keys`/`stack_keys` are omitted when empty.)
+`object_keys`, `stack_keys`, `object_face_keys` and `stack_face_keys` are
+omitted when empty.)
 
 | Field | Meaning |
 |---|---|
 | `seq` | Position on this viewer's track. |
-| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
+| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`. State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
-| `labels` | Optional; omitted on older recordings or when no object or stack entry is cited. Viewer-safe `PresentationLabels` (`objects`, `stacks`, and optional `object_keys`, `stack_keys`) naming only the objects and stack entries this event mentions, at exact incarnation, along with the catalog definition keys whose art and printed face each label shows (omitted for face-down objects and renamed copies; every keyed ID also appears in `objects` or `stacks`). |
+| `labels` | Viewer-safe names and definition keys for the exact objects and stack entries cited by this event. Older recordings may omit them. See **Names and definition keys** below. |
 | `group` | The `seq` of the event's root, its move. It is not a turn identifier; `turn_started` events establish turn headings. |
 | `caused_by` | The Command that committed the step, or null. A move by the viewer's seat with a null `caused_by` is automation. |
 | `from_revision`, `to_revision` | The frame revisions the event lies between. |
@@ -2498,7 +2527,11 @@ noted. During stack resolution the sink holds the resolution as its active
 cause and carries it across stabilization until state-based actions finish, so
 state-based actions following a resolution or combat damage inherit that cause
 beside their `rule`; triggers carry the triggering event (or nothing for
-upkeep/delayed triggers). Simultaneous, death, discard, exile, and graveyard
+upkeep/delayed triggers). The sink reserves a resolution’s `FactId` before
+its children so even silent moves retain their cause across choices. It publishes
+the resolution and withheld facts at the first visible consequence, draw or
+completion. A failed intervening-if check (CR 603.4) discards the pending
+resolution. Simultaneous, death, discard, exile, and graveyard
 departure triggers follow the first matching fact with a line for either
 viewer. For example, Robot Domination appears under its controller's coalesced
 `milled` line. A death uses `sacrificed` in preference to `destroyed` or `died`
@@ -2538,15 +2571,17 @@ mid-step `boards` patches beside `presentation` (outside replay identity) so
 Review draws per-line boards with the same patcher; Watch keeps its own
 acting-viewer transport and stores no person-seat `boards`.
 
-**Names and definition keys.** Each event's `labels` carry the viewer-safe names
-(`objects`, `stacks`) and catalog definition keys (`object_keys`, `stack_keys`,
-omitted when empty) for every object and stack entry it mentions, at exact
-incarnation, across live updates, reconnect `presentation_tail` and Review. A
-label key identifies the catalog definition whose art and printed face that
-label shows, so departed permanents, tokens and resolved stack entries still
-resolve via `of=key` after leaving the board; face-down objects and renamed
-copies omit the key, and coalesced events that group distinct definitions under
-one name omit any single key on inspection. No reader recovers a name from text
+**Names and definition keys.** Live updates, reconnect `presentation_tail` and
+Review use the event’s `objects` and `stacks` names. Each named ID can appear
+in at most one corresponding key table, even after the subject leaves play.
+
+- `object_keys` and `stack_keys` supply both art and printed face (`of=key`).
+- `object_face_keys` and `stack_face_keys` supply a renamed copy’s printed face.
+  Its art follows its displayed name (`of=object`).
+- Face-down objects omit all keys. Inspection uses no single key for grouped
+  subjects with different definitions.
+
+No reader recovers a name from text
 or from a neighbouring frame (frame labels remain only as a fallback for older
 recordings); an object the viewer may not name stays unnamed.
 
