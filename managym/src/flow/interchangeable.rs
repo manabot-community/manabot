@@ -859,20 +859,36 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_triggered_ability(&mut self, trigger: &TriggeredAbilityOnStack) {
         let TriggeredAbilityOnStack {
+            occurrence,
+            answers,
             source_face: _,
+            source_transforms: _,
+            id: _,
+            source_definition_id: _,
+        } = trigger;
+        self.walk_trigger_occurrence(occurrence, answers);
+        self.walk_trigger_mana_sources(trigger.context, || {
+            super::resolution::stacked_trigger_rule(trigger).reads_for_modes(
+                ContextRead::TriggeringSpellManaSources,
+                Some(&trigger.chosen_modes),
+            )
+        });
+    }
+    fn walk_trigger_occurrence(
+        &mut self,
+        trigger: &crate::state::stack_object::TriggerOccurrence,
+        answers: &crate::state::stack_object::TargetAnswers,
+    ) {
+        let crate::state::stack_object::TriggerOccurrence {
             program: _,
             follows_departure: _,
             triggering_amount: _,
             triggering_modes: _,
             remembered,
-            source_transforms: _,
-            id: _,
             controller: _,
             source_identity,
             source_lki,
-            source_definition_id: _,
             ability_index: _,
-            answers,
             context,
             departed,
             player: _,
@@ -896,12 +912,6 @@ impl<'a> ReferenceCensus<'a> {
         for &target in &answers.chosen {
             self.mark_target(target);
         }
-        self.walk_trigger_mana_sources(*context, || {
-            super::resolution::stacked_trigger_rule(trigger).reads_for_modes(
-                ContextRead::TriggeringSpellManaSources,
-                Some(&trigger.chosen_modes),
-            )
-        });
         self.mark_opt_target(*context);
         self.walk_departed(departed.as_deref());
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -943,45 +953,17 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_pending_trigger(&mut self, trigger: &PendingTrigger) {
         let PendingTrigger {
-            program: _,
-            follows_departure: _,
-            triggering_amount: _,
-            triggering_modes: _,
-            remembered,
-            source_identity,
+            occurrence,
             targets,
-            source_lki,
-            ability_index: _,
-            controller: _,
             id: _,
             ordering_class: _,
-            context,
-            departed,
-            player: _,
-            announced_costs: _,
-            x: _,
-            spent,
             attacker,
-            chosen_modes: _,
             modes_chosen: _,
-            inline: _,
-            inherited_from: _,
-            acquired,
         } = trigger;
-        for binding in remembered {
-            self.walk_object_binding(binding);
-        }
-        if let Some(source) = source_identity {
-            self.mark_object(source.object());
-        }
-        for &target in &targets.answers.chosen {
-            self.mark_target(target);
-        }
-        if let Some(lki) = source_lki {
-            self.walk_object_lki(lki);
-        }
+        self.walk_trigger_occurrence(occurrence, &targets.answers);
+        self.mark_opt_permanent(*attacker);
         let game = self.game;
-        self.walk_trigger_mana_sources(*context, || {
+        self.walk_trigger_mana_sources(trigger.context, || {
             game.pending_trigger_rule(trigger).is_none_or(|rule| {
                 rule.reads_for_modes(
                     ContextRead::TriggeringSpellManaSources,
@@ -989,17 +971,7 @@ impl<'a> ReferenceCensus<'a> {
                 )
             })
         });
-        self.mark_opt_target(*context);
-        match departed.as_deref() {
-            Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
-            Some(Departed::Ability(ability)) => self.walk_stack_object(ability),
-            None => {}
-        }
-        spent.visit_referenced_objects(|obj| self.mark_object(obj));
-        self.mark_opt_permanent(*attacker);
-        self.mark_opt_grant_key(*acquired);
     }
-
     fn walk_departed(&mut self, departed: Option<&Departed>) {
         match departed {
             Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),

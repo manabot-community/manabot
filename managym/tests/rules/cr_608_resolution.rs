@@ -27,17 +27,18 @@ use crate::support::{
 
 fn queue_effects(s: &mut Scenario, source: ObjectId, effects: Vec<Effect>) {
     let source_ref = s.game().state.live(now(s, source));
-    s.game_mut().state.pending_triggers.push(PendingTrigger {
-        inline: Some(Box::new(InlineTrigger::new(
-            TriggerCarrier::Delayed,
-            effects,
-        ))),
-        ..PendingTrigger::new(
+    s.game_mut().state.pending_triggers.push({
+        let mut pending = PendingTrigger::new(
             TriggerId(0),
             PlayerId(0),
             AbilitySource::new(source, source_ref),
             0,
-        )
+        );
+        pending.inline = Some(Box::new(InlineTrigger::new(
+            TriggerCarrier::Delayed,
+            effects,
+        )));
+        pending
     });
 }
 

@@ -416,7 +416,7 @@ mod tests {
         ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
         game_object::{AbilitySource, PlayerId},
         player::PlayerConfig,
-        stack_object::TriggeredAbilityOnStack,
+        stack_object::{TriggerOccurrence, TriggeredAbilityOnStack},
         zone::ZoneType,
     };
 
@@ -511,30 +511,15 @@ mod tests {
         });
         let id = game.state.id_gen_mut().next_id();
         game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-            follows_departure: false,
-            inherited_from: None,
-            id,
-            controller: player,
-            source_identity: Some(AbilitySource::exact(source)),
-            source_definition_id: Some(face),
             source_face: Some(Arc::new(printing)),
-            source_lki: None,
-            program: true,
-            triggering_amount: 0,
-            triggering_modes: 0,
-            remembered: Vec::new(),
             source_transforms: 0,
-            ability_index: 0,
+            id,
+            source_definition_id: Some(face),
             answers: Default::default(),
-            context: None,
-            departed: None,
-            player: None,
-            announced_costs: Default::default(),
-            x: 0,
-            spent: Default::default(),
-            chosen_modes: Vec::new(),
-            inline: None,
-            acquired: None,
+            occurrence: TriggerOccurrence {
+                program: true,
+                ..TriggerOccurrence::new(player, Some(AbilitySource::exact(source)), 0)
+            },
         }));
         game.resolve_top_of_stack();
         assert!(game.is_game_over());
@@ -571,30 +556,15 @@ mod tests {
             });
             let id = game.state.id_gen_mut().next_id();
             game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                follows_departure: false,
-                inherited_from: None,
-                id,
-                controller: player,
-                source_identity: Some(AbilitySource::exact(source)),
-                source_definition_id: Some(face),
                 source_face: Some(Arc::new(printing)),
-                source_lki: None,
-                program: true,
-                triggering_amount: 0,
-                triggering_modes: 0,
-                remembered: Vec::new(),
                 source_transforms: 0,
-                ability_index: 0,
+                id,
+                source_definition_id: Some(face),
                 answers: Default::default(),
-                context: None,
-                departed: None,
-                player: None,
-                announced_costs: Default::default(),
-                x: 0,
-                spent: Default::default(),
-                chosen_modes: Vec::new(),
-                inline: None,
-                acquired: None,
+                occurrence: TriggerOccurrence {
+                    program: true,
+                    ..TriggerOccurrence::new(player, Some(AbilitySource::exact(source)), 0)
+                },
             }));
             game.resolve_top_of_stack();
             let counts = game.ability_coverage.as_ref().unwrap().counts[&key];

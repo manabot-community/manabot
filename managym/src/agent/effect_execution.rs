@@ -3029,6 +3029,7 @@ mod tests {
     use crate::state::ability::DamageRecipientFilter;
     use crate::state::ability::Per;
     use crate::state::ability::TriggerSubject;
+    use crate::state::stack_object::TriggerOccurrence;
     use std::collections::BTreeMap;
 
     use super::*;
@@ -3827,12 +3828,6 @@ mod tests {
         game.state
             .stack_objects_mut()
             .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                follows_departure: false,
-                inherited_from: None,
-                id,
-                controller: viewer,
-                source_identity: Some(AbilitySource::exact(object)),
-                source_lki: None,
                 source_face: Some(Arc::new(PrintedCharacteristics {
                     abilities: vec![Ability::Triggered {
                         condition: TriggerCondition::DealsDamage {
@@ -3851,23 +3846,15 @@ mod tests {
                     }],
                     ..Default::default()
                 })),
-                source_definition_id: Some(definition),
-                ability_index: 0,
-                program: false,
-                triggering_amount: 3,
-                triggering_modes: 0,
-                remembered: Vec::new(),
                 source_transforms: 0,
+                id,
+                source_definition_id: Some(definition),
                 answers: Default::default(),
-                context: None,
-                departed: None,
-                player: None,
-                announced_costs: Default::default(),
-                x: 0,
-                spent: PaymentReceipt::default(),
-                chosen_modes: Vec::new(),
-                inline: None,
-                acquired: None,
+                occurrence: TriggerOccurrence {
+                    triggering_amount: 3,
+                    spent: PaymentReceipt::default(),
+                    ..TriggerOccurrence::new(viewer, Some(AbilitySource::exact(object)), 0)
+                },
             }));
 
         let mut frames = game.continuation_frames(viewer);

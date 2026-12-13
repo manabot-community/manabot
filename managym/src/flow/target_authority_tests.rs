@@ -100,18 +100,17 @@ fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
 }
 
 fn trigger(source: ObjectId, effects: impl Into<Program>, order: u64) -> PendingTrigger {
-    PendingTrigger {
-        inline: Some(Box::new(InlineTrigger::new(
-            TriggerCarrier::Delayed,
-            effects,
-        ))),
-        ..PendingTrigger::new(
-            TriggerId(order),
-            PlayerId(0),
-            AbilitySource::new(source, None),
-            0,
-        )
-    }
+    let mut pending = PendingTrigger::new(
+        TriggerId(order),
+        PlayerId(0),
+        AbilitySource::new(source, None),
+        0,
+    );
+    pending.inline = Some(Box::new(InlineTrigger::new(
+        TriggerCarrier::Delayed,
+        effects,
+    )));
+    pending
 }
 
 /// The snapshot's single exact identity still projects the v16 `card` slot,

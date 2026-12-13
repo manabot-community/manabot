@@ -94,16 +94,16 @@ impl TriggerAbility {
             Self::Granted(position) => {
                 let trigger = &source.granted_abilities()[position];
                 let Ability::Triggered { condition, .. } = &trigger.ability;
-                PendingTrigger {
-                    inline: Some(Box::new(InlineTrigger {
-                        event: TriggerCarrier::Condition(condition.clone()),
-                        body: trigger.ability.trigger_rule().shown(None),
-                    })),
-                    inherited_from: trigger.inherited_from,
-                    acquired: trigger.acquired.map(|grant| grant.key),
-                    program: trigger.program,
-                    ..PendingTrigger::new(id, source.controller, identity, trigger.slot)
-                }
+                let mut pending =
+                    PendingTrigger::new(id, source.controller, identity, trigger.slot);
+                pending.inline = Some(Box::new(InlineTrigger {
+                    event: TriggerCarrier::Condition(condition.clone()),
+                    body: trigger.ability.trigger_rule().shown(None),
+                }));
+                pending.inherited_from = trigger.inherited_from;
+                pending.acquired = trigger.acquired.map(|grant| grant.key);
+                pending.program = trigger.program;
+                pending
             }
         }
     }
@@ -955,47 +955,30 @@ impl Game {
             .then(|| face.clone())
         });
         let id = self.state.id_gen_mut().next_id();
+        let controller = trigger.controller;
+        let source_object = trigger.source_object();
         let answers = trigger.targets.answers;
-        self.emit_targeted(
-            &answers.chosen,
-            Target::StackAbility(id),
-            trigger.controller,
-        );
+        self.emit_targeted(&answers.chosen, Target::StackAbility(id), controller);
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
-            triggering_amount: trigger.triggering_amount,
-            triggering_modes: trigger.triggering_modes,
-            program: trigger.program,
-            remembered: trigger.remembered,
-            source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
+            source_transforms: trigger
+                .occurrence
+                .source_lki
+                .as_ref()
+                .map_or(0, |lki| lki.transforms),
             id,
-            controller: trigger.controller,
-            source_identity: trigger.source_identity,
-            follows_departure: trigger.follows_departure,
-            source_lki: trigger.source_lki,
             source_definition_id,
-            ability_index: trigger.ability_index,
             answers,
-            context: trigger.context,
-            departed: trigger.departed,
-            player: trigger.player,
-            announced_costs: trigger.announced_costs.clone(),
-            x: trigger.x,
-            spent: trigger.spent,
-            chosen_modes: trigger.chosen_modes,
-            inline: trigger.inline,
-            inherited_from: trigger.inherited_from,
-            acquired: trigger.acquired,
+            occurrence: trigger.occurrence,
         }));
         #[cfg(any(test, feature = "python"))]
         if let Some(batch) = &mut self.external_trigger_batch {
             batch.record(trigger.id, id);
         }
         self.presentation_placing(trigger.id);
-        let source_object = trigger.source_identity.map(AbilitySource::object);
         self.emit(GameEvent::AbilityTriggered {
             source_object,
-            controller: trigger.controller,
+            controller,
             ability: id,
             attacker: trigger.attacker,
         });
@@ -1675,17 +1658,15 @@ impl Game {
             if !matches!(&source_lki, Some((captured, _)) if std::ptr::eq(*captured, source)) {
                 source_lki = Some((source, source.fired_lki(self)));
             }
-            let mut trigger = PendingTrigger {
-                follows_departure,
-                triggering_amount: amount,
-                triggering_modes: modes,
-                source_lki: source_lki.as_ref().and_then(|(_, lki)| lki.clone()),
-                context,
-                remembered,
-                player,
-                attacker,
-                ..ability.pending(self.next_trigger_id(), source)
-            };
+            let mut trigger = ability.pending(self.next_trigger_id(), source);
+            trigger.follows_departure = follows_departure;
+            trigger.triggering_amount = amount;
+            trigger.triggering_modes = modes;
+            trigger.source_lki = source_lki.as_ref().and_then(|(_, lki)| lki.clone());
+            trigger.context = context;
+            trigger.remembered = remembered;
+            trigger.player = player;
+            trigger.attacker = attacker;
             // CR 400.7d, 702.190: a permanent's other triggers also remember
             // whether its spell was cast with an alternative or additional cost.
             if let Some(spell) = self.state.spell_entry(source_object) {
@@ -2989,12 +2970,13 @@ impl Game {
                     .or_else(|| self.snapshot_current_permanent(object))
             });
         let id = self.next_trigger_id();
-        self.state.pending_triggers_mut().push(PendingTrigger {
-            source_lki: source_lki.map(Arc::new),
-            context,
-            inline: Some(Box::new(inline)),
-            program: true,
-            ..PendingTrigger::new(id, controller, source, 0)
+        self.state.pending_triggers_mut().push({
+            let mut pending = PendingTrigger::new(id, controller, source, 0);
+            pending.source_lki = source_lki.map(Arc::new);
+            pending.context = context;
+            pending.inline = Some(Box::new(inline));
+            pending.program = true;
+            pending
         });
         self.state
             .pending_triggers_mut()

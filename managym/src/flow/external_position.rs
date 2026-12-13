@@ -3,6 +3,7 @@
 //! completion of the deck rosters, not a claim about the referee's deal.
 
 use super::history_reads::PlayerHistoryFact;
+use crate::state::stack_object::TriggerOccurrence;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -1369,38 +1370,31 @@ impl Game {
                                 Object::copiable_definition,
                             )
                         }),
-                        program: index.is_none(),
-                        follows_departure: false,
-                        triggering_amount: 0,
-                        triggering_modes: 0,
-                        remembered: Vec::new(),
                         source_transforms: 0,
                         id,
-                        controller,
-                        source_identity: Some(AbilitySource::exact(source)),
-                        source_lki: None,
                         source_definition_id: Some(source_definition_id),
-                        ability_index: index.unwrap_or_default(),
                         answers: managym_state::stack_object::TargetAnswers {
                             chosen: targets,
                             clauses: target_req_indices,
                             divisions: Vec::new(),
                         },
-                        context: None,
-                        departed: None,
-                        player: None,
-                        announced_costs: announced.costs(&source_base),
-                        x: i32::from(x),
-                        spent: Default::default(),
-                        chosen_modes: index.map_or_else(Vec::new, |_| announced.modes.clone()),
-                        inline: index.is_none().then(|| {
-                            Box::new(InlineTrigger::new(
-                                TriggerCarrier::Delayed,
-                                Vec::<Effect>::new(),
-                            ))
-                        }),
-                        inherited_from: None,
-                        acquired: None,
+                        occurrence: TriggerOccurrence {
+                            program: index.is_none(),
+                            announced_costs: announced.costs(&source_base),
+                            x: i32::from(x),
+                            chosen_modes: index.map_or_else(Vec::new, |_| announced.modes.clone()),
+                            inline: index.is_none().then(|| {
+                                Box::new(InlineTrigger::new(
+                                    TriggerCarrier::Delayed,
+                                    Vec::<Effect>::new(),
+                                ))
+                            }),
+                            ..TriggerOccurrence::new(
+                                controller,
+                                Some(AbilitySource::exact(source)),
+                                index.unwrap_or_default(),
+                            )
+                        },
                     })
                 }
             };
