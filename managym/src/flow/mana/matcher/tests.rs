@@ -30,6 +30,19 @@ fn cost(text: &str) -> Obligation {
 }
 
 #[test]
+fn two_phyrexian_colors_share_one_life_budget() {
+    let costs = [cost("{U/P}{R/P}")];
+    let index = SupplyIndex::all(&[]);
+    let payable = |life, pool| {
+        let demand = Demand::new(life_budget(life), &costs, SourcePolicy::All, 0).unwrap();
+        index.payable(&Mana::parse(pool), &demand, [None; 3], None)
+    };
+    assert_eq!(payable(2, ""), Some(false));
+    assert_eq!(payable(2, "R"), Some(true));
+    assert_eq!(payable(4, ""), Some(true));
+}
+
+#[test]
 fn counted_mana_rejects_colored_shortfalls_without_claiming_a_witness() {
     let mut ability = tapping_ability(vec![Mana::parse("U"), Mana::parse("R")]);
     ability.tap_source = false;
@@ -196,6 +209,8 @@ fn indexed_payment_matches_exhaustive_taps_and_spends() {
     let cases = [
         vec![cost(""), cost("UR")],
         vec![cost("UU")],
+        vec![cost("UUR")],
+        vec![cost("{U/R}{U/G}")],
         vec![cost("CC")],
         vec![cost("{1}{U/R}{U/G}")],
         vec![ally_blue.clone(), cost("{1}{U/R}")],

@@ -750,6 +750,47 @@ impl SupplyIndex {
                     .then_some(false);
             }
         }
+        if let (0, [a, b]) = (remaining_taps, demand.pips.as_slice()) {
+            // Hall's condition for two classes: each needs enough eligible
+            // units and their union must cover both, counting flexible units once.
+            let mut left = a.count;
+            let mut right = b.count;
+            let mut total = demand.total;
+            let mut supply = |count: u32, pays_a: bool, pays_b: bool| {
+                if pays_a {
+                    left = left.saturating_sub(count);
+                }
+                if pays_b {
+                    right = right.saturating_sub(count);
+                }
+                if pays_a || pays_b {
+                    total = total.saturating_sub(count);
+                }
+                left == 0 && right == 0 && total == 0
+            };
+            if supply(demand.life_capacity, a.life, b.life) {
+                return Some(true);
+            }
+            for (index, (class, count)) in self.classes.iter().enumerate() {
+                if supply(available(index, *count), class.pays(a), class.pays(b)) {
+                    return Some(true);
+                }
+            }
+            for (mana, late) in [(Some(pool), false), (late_output, true)] {
+                let Some(mana) = mana else { continue };
+                for (color, restriction, count) in pooled_units(mana) {
+                    let pays =
+                        |pip: &Pip<'_>| !(late && pip.fee) && pip.accepts(color, restriction);
+                    if supply(count.into(), pays(a), pays(b)) {
+                        return Some(true);
+                    }
+                }
+            }
+            let counted = &self.counted_mana;
+            // Counted mana is an upper bound only, never a witness.
+            return (!incomplete() && !supply(counted.capacity, counted.pays(a), counted.pays(b)))
+                .then_some(false);
+        }
         let mut flow = Flow::new(&demand.pips, |pip| pip.count, remaining_taps);
         flow.supply(demand.life_capacity, false, |pip| pip.life);
         for (index, (supply, count)) in self.classes.iter().enumerate() {
