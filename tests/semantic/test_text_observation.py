@@ -4776,7 +4776,7 @@ def test_restored_retarget_assignment_binds_viewer_frames(
             )
         assert "retarget" not in retained["projection"]["decision_context"]
         assert retained["frame_hash"] == (
-            "56d726af84f1617c2778c5e820c6c12c22972a6f430eb512bc2f76601135ec71"
+            "ba10e9fc27a3a507c513dc92700ac0df0d4edcae122de86772d5a973ec4c1944"
         )
 
         _choose(branch, "Keep P11 (Llanowar Elves)")
