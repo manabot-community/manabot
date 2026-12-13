@@ -1204,7 +1204,8 @@ fn relation_rows(
             header[relation::FLYING + index] = i64::from(*granted);
         }
         header[relation::THIS_TURN] = i64::from(frame.this_turn);
-        header[relation::SPELL_PROFILE] = i64::from(frame.spell_profile);
+        header[relation::SPELL_PROFILE] =
+            super::observation::legacy_spell_profile_code(frame.spell_profile);
         header[relation::UNTIL_NEXT_TURN] = i64::from(frame.until_next_turn);
         header[relation::DIVISION] = i64::from(frame.division_remaining);
         if let Some(cost) = &frame.mana_remaining {

@@ -233,6 +233,16 @@ impl ContentPack {
                     continue;
                 }
                 let card = &row.definition;
+                if let Some((left, right)) = card.split_halves() {
+                    for half in [left, right] {
+                        names.insert(half.name.clone(), Some(id));
+                        if half.types.is_artifact() {
+                            artifacts.insert(half.name.as_str());
+                        }
+                        nonlands.insert(half.name.as_str());
+                    }
+                    continue;
+                }
                 names.insert(card.name.clone(), Some(id));
                 let inset = card.inset.as_ref().map(|inset| inset.characteristics());
                 if let Some(face) = inset {
@@ -610,6 +620,8 @@ impl ContentPack {
             SpellProfile::Adventure
             | SpellProfile::Omen
             | SpellProfile::Swapped(_)
+            | SpellProfile::SplitLeft
+            | SpellProfile::SplitRight
             | SpellProfile::FaceDown => printing
                 .inset_definition(profile)
                 .map_or(printing, |spell| &**spell),

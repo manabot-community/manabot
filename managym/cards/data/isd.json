@@ -343,6 +343,39 @@
     "text_box": "Flying\n{1}{R}: Olivia Voldaren deals 1 damage to another target creature. That creature becomes a Vampire in addition to its other types. Put a +1/+1 counter on Olivia Voldaren.\n{3}{B}{B}: Gain control of target Vampire for as long as you control Olivia Voldaren."
   },
   {
+    "key": "isd.snapcaster_mage",
+    "scryfall_id": "9e5b279e-4670-4a1e-87d0-3cab7e4f9e58",
+    "name": "Snapcaster Mage",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GrantPlay",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "until": "ThisTurn",
+              "terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"},
+              "keyword": "Flashback"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (You may cast that card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "isd.stromkirk_noble",
     "scryfall_id": "9c16cf74-f9e0-4d80-9a29-b91dec0b6b38",
     "name": "Stromkirk Noble",

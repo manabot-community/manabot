@@ -233,6 +233,8 @@ impl ExecutionNote for SpellProfile {
             SpellProfile::Swapped(TextSwap::Cleave) => "cleaved",
             SpellProfile::Swapped(TextSwap::Overload) => "overloaded",
             SpellProfile::FaceDown => "face down",
+            SpellProfile::SplitLeft => "left half",
+            SpellProfile::SplitRight => "right half",
         }
         .into()
     }

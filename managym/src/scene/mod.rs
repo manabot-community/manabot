@@ -395,6 +395,8 @@ fn inset_word(profile: SpellProfile) -> Option<Word> {
     let field = match profile {
         SpellProfile::Adventure => "adventure",
         SpellProfile::Omen => "omen",
+        SpellProfile::SplitLeft => "split_left",
+        SpellProfile::SplitRight => "split_right",
         SpellProfile::Swapped(keyword) => keyword.word(),
         SpellProfile::Front | SpellProfile::BackFace | SpellProfile::FaceDown => return None,
     };

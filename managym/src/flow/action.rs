@@ -139,6 +139,8 @@ impl Game {
                             "from exile after warp".to_string()
                         } else if grant.is_keyword(PlayKeyword::Adventure) {
                             "from exile on an adventure".to_string()
+                        } else if grant.is_keyword(PlayKeyword::Flashback) {
+                            "with granted flashback".to_string()
                         } else if grant.is_keyword(PlayKeyword::Harmonize) {
                             "with granted harmonize".to_string()
                         } else {
@@ -161,6 +163,7 @@ impl Game {
                         let permission = self.resolve_play_permission(*object, route)?;
                         let play = permission.static_play()?;
                         match (route, &play.from, play.keyword) {
+                            (_, _, Some(PlayKeyword::Aftermath)) => "with aftermath".into(),
                             (_, _, Some(PlayKeyword::Flashback)) => "with printed flashback".into(),
                             (_, _, Some(PlayKeyword::Warp)) => {
                                 let PlayCost::Mana(cost) = &play.terms.cost else {
@@ -1742,7 +1745,9 @@ impl Game {
         cast: CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Option<u8> {
-        if self.cast_source_prohibited(player, object) {
+        if self.cast_source_prohibited(player, object)
+            || self.aftermath_prohibits(object, cast.spell(&self.state[object]))
+        {
             return None;
         }
         if self.free_cast_offered(player, object, cast) {

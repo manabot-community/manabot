@@ -306,7 +306,7 @@ def test_double_faced_token_selects_a_matching_face_not_the_combined_name() -> N
     ]
 
 
-@pytest.mark.parametrize("layout", ["split", "flip", "reversible_card", "other"])
+@pytest.mark.parametrize("layout", ["flip", "reversible_card", "other"])
 def test_unsupported_multi_face_layouts_are_not_compared_as_single_faces(
     layout: str,
 ) -> None:
@@ -314,6 +314,23 @@ def test_unsupported_multi_face_layouts_are_not_compared_as_single_faces(
     assert check.problems(
         entry, printing(layout, card_faces=[face(), face("Other")])
     ) == [f"layout {layout!r} has no engine face structure"]
+
+
+@pytest.mark.parametrize("layout", ["split", "aftermath"])
+def test_split_layout_checks_each_half(layout: str) -> None:
+    entry = check.CatalogEntry(
+        row(),
+        definition(
+            "Left // Right",
+            split_left=definition("Left", "Instant"),
+            split_right=definition("Right", "Sorcery"),
+        ),
+    )
+    first, second = face("Left", "Instant"), face("Right", "Sorcery")
+    sf = printing(layout, name="Left // Right", card_faces=[first, second])
+    assert check.problems(entry, sf) == []
+    second["type_line"] = "Instant"
+    assert check.problems(entry, sf) == ["split_right: type_line is 'Sorcery', Scryfall has 'Instant'"]
 
 
 def test_bulk_cli_filters_a_union_by_key_and_set_and_reports_missing_printings(

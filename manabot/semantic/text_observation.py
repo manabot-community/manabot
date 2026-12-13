@@ -366,6 +366,8 @@ _SPELL_PROFILES = {
     3: "back face",
     4: "cleaved text",
     5: "face-down spell",
+    6: "right half",
+    7: "left half",
 }
 
 

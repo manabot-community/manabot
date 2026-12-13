@@ -33,10 +33,11 @@ NON_CARD_LAYOUTS = TOKEN_LAYOUTS | {
     "scheme",
     "vanguard",
 }
-INSETS = ("adventure", "omen", "prepared")
+INSETS = ("adventure", "omen", "prepared", "split_left", "split_right")
 BACK_FACE_LAYOUTS = {"transform", "modal_dfc"}
-TWO_FACES = BACK_FACE_LAYOUTS | {"adventure", "prepare", "double_faced_token"}
-UNSUPPORTED_LAYOUTS = {"split", "flip", "aftermath", "reversible_card"}
+SPLIT_LAYOUTS = {"split", "aftermath"}
+TWO_FACES = BACK_FACE_LAYOUTS | SPLIT_LAYOUTS | {"adventure", "prepare", "double_faced_token"}
+UNSUPPORTED_LAYOUTS = {"flip", "reversible_card"}
 PIPS = re.compile(r"\{([^{}]+)\}")
 SNAPSHOT = Path("managym/tests/fixtures/scryfall_cards")
 
@@ -263,6 +264,16 @@ def problems(entry: CatalogEntry, card: dict) -> list[str]:
     expected_modal = layout == "modal_dfc"
     if bool(definition.get("modal_back")) != expected_modal:
         out.append(f"modal_back must be {expected_modal} for layout {layout!r}")
+    if layout in SPLIT_LAYOUTS:
+        if definition["name"] != card["name"]:
+            out.append(f"split card name differs from {card['name']!r}")
+        for side, printed in zip(("split_left", "split_right"), faces, strict=True):
+            half = definition.get(side)
+            if half is None:
+                out.append(f"missing engine {side} {printed['name']!r}")
+            else:
+                out.extend(compare_faces(engine_face(half), inset_face(printed), f"{side}: "))
+        return out
     inset = None
     if layout == "prepare":
         inset = "prepared"

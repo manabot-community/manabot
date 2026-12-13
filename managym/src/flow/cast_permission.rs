@@ -1047,7 +1047,8 @@ mod tests {
                             | Some(
                                 PlayKeyword::Mayhem
                                 | PlayKeyword::Harmonize
-                                | PlayKeyword::BeamMeUp,
+                                | PlayKeyword::BeamMeUp
+                                | PlayKeyword::Aftermath,
                             ),
                             PlayLimit::Unlimited,
                         ) => 9,

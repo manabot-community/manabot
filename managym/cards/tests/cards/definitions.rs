@@ -840,7 +840,10 @@ impl TargetAudit {
                 _ => {}
             }
         }
-        if let Some(inset) = &card.inset {
+        if let Some((left, right)) = card.split_halves() {
+            self.definition(left, &format!("{path}/split_left"));
+            self.definition(right, &format!("{path}/split_right"));
+        } else if let Some(inset) = &card.inset {
             self.definition(inset.characteristics(), &format!("{path}/inset"));
         }
     }

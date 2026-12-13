@@ -537,7 +537,11 @@ impl Game {
         };
         let mut cast = CastChoices {
             route: (route != PlayRoute::Hand).then_some(route),
-            leave_stack: permission.map_or(LeaveStack::Normal, |p| p.terms().leave_stack),
+            leave_stack: if spell.keywords.has(Keyword::Aftermath) {
+                LeaveStack::Exile
+            } else {
+                permission.map_or(LeaveStack::Normal, |p| p.terms().leave_stack)
+            },
             limited_route: permission
                 .and_then(PlayPermission::static_play)
                 .is_some_and(|play| play.limit != PlayLimit::Unlimited),
@@ -799,6 +803,17 @@ impl Game {
         })
     }
 
+    /// Aftermath prohibits casting the chosen half from any other zone,
+    /// including when a separate permission allows a cast (CR 702.127a).
+    pub(super) fn aftermath_prohibits(
+        &self,
+        object: ObjectId,
+        spell: &PrintedCharacteristics,
+    ) -> bool {
+        spell.keywords.has(Keyword::Aftermath)
+            && self.casting_zone(object) != Some(ZoneType::Graveyard)
+    }
+
     /// Whether the cast's route permits its selected face: a library or
     /// graveyard permission tests the characteristics of that face.
     pub(super) fn play_terms_permit_face(
@@ -812,10 +827,14 @@ impl Game {
         let transforming_back = profile == SpellProfile::BackFace && !self.state[object].modal_back;
         let permitted_face = match terms.face {
             PlayFace::Any => !transforming_back,
-            PlayFace::FrontOnly => profile.is_front(),
+            PlayFace::FrontOnly => matches!(
+                profile,
+                SpellProfile::Front | SpellProfile::SplitLeft | SpellProfile::SplitRight
+            ),
             PlayFace::TransformedBack => transforming_back,
         };
         permitted_face
+            && !self.aftermath_prohibits(object, face)
             && Self::play_terms_cast(profile, Some(terms)).is_some()
             && (!face.types.is_land() || terms.play_lands)
             && (terms.predicate.is_default()
@@ -911,9 +930,10 @@ impl Game {
             .then(|| crate::cards::content_pack::spell_face(card, profile))
             .flatten()
             .filter(|face| {
-                (zone == Some(ZoneType::Hand) && card.owner == player)
-                    || face.types.is_land()
-                    || !self.casts_only_from_hand(player)
+                !self.aftermath_prohibits(object, face)
+                    && ((zone == Some(ZoneType::Hand) && card.owner == player)
+                        || face.types.is_land()
+                        || !self.casts_only_from_hand(player))
             });
         let compare = routes.len() > 1;
         let mut admitted = Vec::new();
@@ -1459,7 +1479,10 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        if self.nonmana_priority_locked(player) || self.cast_source_prohibited(player, object) {
+        if self.nonmana_priority_locked(player)
+            || self.cast_source_prohibited(player, object)
+            || self.aftermath_prohibits(object, cast.spell(&self.state[object]))
+        {
             return Err(AgentError("casting this spell is prohibited".into()));
         }
         if self.with_layer_board(|board| !board.play_rules[player.0].cast_prohibitions.is_empty())
@@ -1546,6 +1569,17 @@ impl Game {
             .ok_or_else(|| AgentError("stale cast source".into()))?;
         let prepared_source = self.preparation_source(object);
         let cast = CastChoices {
+            // The third aftermath ability applies even when another effect
+            // gave the permission to cast this half (CR 702.127a).
+            leave_stack: if cast
+                .spell(&self.state[object])
+                .keywords
+                .has(Keyword::Aftermath)
+            {
+                LeaveStack::Exile
+            } else {
+                cast.leave_stack
+            },
             origin: Some(CastOrigin {
                 object,
                 zone: self.casting_zone(object),

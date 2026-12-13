@@ -570,6 +570,8 @@ macro_rules! for_each_keyword {
             /// CR 702.36b — Can't be blocked except by artifact creatures
             /// and/or black creatures.
             Fear => fear,
+            /// CR 702.127a — Cast this half only from a graveyard and exile it as it leaves the stack.
+            Aftermath => aftermath,
         }
     };
 }
@@ -4409,6 +4411,10 @@ pub enum SpellProfile {
     Swapped(TextSwap),
     /// Cast face down as a morph (CR 702.37c, 708.4).
     FaceDown,
+    /// A split card’s left half (CR 709.3).
+    SplitLeft,
+    /// A split card’s right half (CR 709.3).
+    SplitRight,
 }
 
 impl SpellProfile {
@@ -4431,6 +4437,8 @@ impl serde::Serialize for SpellProfile {
                 serializer.serialize_unit_variant("SpellProfile", 6, "Overloaded")
             }
             Self::FaceDown => serializer.serialize_unit_variant("SpellProfile", 5, "FaceDown"),
+            Self::SplitLeft => serializer.serialize_unit_variant("SpellProfile", 7, "SplitLeft"),
+            Self::SplitRight => serializer.serialize_unit_variant("SpellProfile", 8, "SplitRight"),
         }
     }
 }
@@ -4456,6 +4464,11 @@ pub enum InsetSpell {
     /// The card's text with "target" changed to "each", cast for its overload
     /// cost (CR 702.96a). The rest of the card stays, as for cleave.
     Overload(Arc<PrintedCharacteristics>),
+    /// Two faces sharing one card (CR 709.1).
+    Split {
+        left: Arc<PrintedCharacteristics>,
+        right: Arc<PrintedCharacteristics>,
+    },
 }
 
 impl InsetSpell {
@@ -4466,7 +4479,7 @@ impl InsetSpell {
             Self::Omen(_) => Some(SpellProfile::Omen),
             Self::Cleave(_) => Some(SpellProfile::Swapped(TextSwap::Cleave)),
             Self::Overload(_) => Some(SpellProfile::Swapped(TextSwap::Overload)),
-            Self::Prepared(_) => None,
+            Self::Prepared(_) | Self::Split { .. } => None,
         }
     }
 
@@ -4477,6 +4490,7 @@ impl InsetSpell {
             | Self::Prepared(program)
             | Self::Cleave(program)
             | Self::Overload(program) => program,
+            Self::Split { right, .. } => right,
         }
     }
 }
@@ -4703,6 +4717,10 @@ struct DefinitionWire<'a> {
     cleave: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     overload: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    split_left: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    split_right: Option<&'a PrintedCharacteristics>,
     name: &'a String,
     mana_cost: &'a Option<ManaCost>,
     types: &'a CardTypes,
@@ -4777,14 +4795,20 @@ impl PrintedCharacteristics {
     /// (no card in the match has morph).
     pub fn cast_profiles(&self, may_morph: bool) -> impl Iterator<Item = SpellProfile> {
         debug_assert!(may_morph || self.morph().is_none());
-        std::iter::once(SpellProfile::Front)
-            .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
-            .chain(
-                may_morph
-                    .then(|| self.morph().map(|_| SpellProfile::FaceDown))
-                    .flatten(),
-            )
-            .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
+        let split = self.split_halves().is_some();
+        std::iter::once(if split {
+            SpellProfile::SplitLeft
+        } else {
+            SpellProfile::Front
+        })
+        .chain(split.then_some(SpellProfile::SplitRight))
+        .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
+        .chain(
+            may_morph
+                .then(|| self.morph().map(|_| SpellProfile::FaceDown))
+                .flatten(),
+        )
+        .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
     }
 
     /// Whether this card has morph or suspend (CR 702.37a, 702.62a).
@@ -4798,6 +4822,13 @@ impl PrintedCharacteristics {
     }
 
     pub fn inset_definition(&self, profile: SpellProfile) -> Option<&Arc<Self>> {
+        if let Some((left, right)) = self.split_halves() {
+            return match profile {
+                SpellProfile::SplitLeft => Some(left),
+                SpellProfile::SplitRight => Some(right),
+                _ => None,
+            };
+        }
         if profile == SpellProfile::FaceDown {
             return self.morph().map(|_| Self::face_down());
         }
@@ -4805,6 +4836,86 @@ impl PrintedCharacteristics {
             .as_ref()
             .filter(|inset| inset.casting_profile() == Some(profile))
             .map(InsetSpell::characteristics)
+    }
+
+    pub fn split_halves(&self) -> Option<(&Arc<Self>, &Arc<Self>)> {
+        match &self.inset {
+            Some(InsetSpell::Split { left, right }) => Some((left, right)),
+            _ => None,
+        }
+    }
+
+    /// Compile the off-stack characteristics from both halves (CR 709.4).
+    /// This runs at catalog build time, so play and observation can read the
+    /// combined card directly without constructing it during priority.
+    pub fn combine_split_halves(&mut self) {
+        let Some((left, right)) = self.split_halves() else {
+            return;
+        };
+        let left = Arc::clone(left);
+        let right = Arc::clone(right);
+        self.name = format!("{} // {}", left.name, right.name);
+        self.mana_cost = match (&left.mana_cost, &right.mana_cost) {
+            (Some(left), Some(right)) => Some(left.combine_printed(right)),
+            (left, right) => left.as_ref().or(right.as_ref()).cloned(),
+        };
+        self.color_override = Some(left.colors().union(&right.colors()).copied().collect());
+        self.types = CardTypes::new(
+            left.types
+                .types
+                .iter()
+                .chain(right.types.types.iter())
+                .copied(),
+        );
+        self.keywords = left.keywords.union(right.keywords);
+        self.text_box = format!("{} // {}", left.text_box, right.text_box).into();
+        self.supertypes = left
+            .supertypes
+            .iter()
+            .chain(&right.supertypes)
+            .cloned()
+            .collect();
+        self.subtypes = left
+            .subtypes
+            .iter()
+            .chain(&right.subtypes)
+            .cloned()
+            .collect();
+        self.supertypes.sort_unstable();
+        self.supertypes.dedup();
+        self.subtypes.sort_unstable();
+        self.subtypes.dedup();
+        self.statics = left.statics.iter().chain(&right.statics).cloned().collect();
+        self.abilities = left
+            .abilities
+            .iter()
+            .chain(&right.abilities)
+            .cloned()
+            .collect();
+        self.activated_abilities = left
+            .activated_abilities
+            .iter()
+            .chain(&right.activated_abilities)
+            .cloned()
+            .collect();
+        self.mana_abilities = left
+            .mana_abilities
+            .iter()
+            .chain(&right.mana_abilities)
+            .cloned()
+            .collect();
+        self.triggered_mana_abilities = left
+            .triggered_mana_abilities
+            .iter()
+            .chain(&right.triggered_mana_abilities)
+            .cloned()
+            .collect();
+        self.replacement_effects = left
+            .replacement_effects
+            .iter()
+            .chain(&right.replacement_effects)
+            .cloned()
+            .collect();
     }
 
     fn wire<'a>(
@@ -4826,6 +4937,12 @@ impl PrintedCharacteristics {
                 .map(Arc::as_ref),
             overload: self
                 .inset_definition(SpellProfile::Swapped(TextSwap::Overload))
+                .map(Arc::as_ref),
+            split_left: self
+                .inset_definition(SpellProfile::SplitLeft)
+                .map(Arc::as_ref),
+            split_right: self
+                .inset_definition(SpellProfile::SplitRight)
                 .map(Arc::as_ref),
             name: &self.name,
             mana_cost: &self.mana_cost,

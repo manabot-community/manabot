@@ -31,6 +31,56 @@
     "text_box": "Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact."
   },
   {
+    "key": "hou.consign_oblivion",
+    "scryfall_id": "1c1ead90-10d8-4217-80e4-6f40320c5569",
+    "name": "Consign // Oblivion",
+    "types": ["Instant", "Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Consign",
+          "mana_cost": "{1}{U}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "none_of": [{"card_type": "Land"}]
+              },
+              "to": "Hand"
+            }
+          ],
+          "text_box": "Return target nonland permanent to its owner's hand."
+        },
+        "right": {
+          "name": "Oblivion",
+          "mana_cost": "{4}{B}",
+          "types": ["Sorcery"],
+          "keywords": ["aftermath"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "Discard", "who": "Target", "count": 2}]
+            }
+          ],
+          "statics": [
+            {
+              "static": "PlayPermission",
+              "from": {"ThisCard": "Graveyard"},
+              "who": "You",
+              "keyword": "Aftermath",
+              "terms": {"predicate": {"keyword": "aftermath"}, "leave_stack": "Exile"}
+            }
+          ],
+          "text_box": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\nTarget opponent discards two cards."
+        }
+      }
+    }
+  },
+  {
     "key": "hou.crash_through",
     "scryfall_id": "4bdaba76-b98d-4699-9a5f-e59285b09552",
     "name": "Crash Through",

@@ -235,9 +235,19 @@ def catalog_index() -> CatalogIndex:
     by_label: dict[str, list[CatalogDefinition]] = {}
     by_key: dict[str, NameMatch] = {}
     for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]:
+        printed = faces[row["card_def_id"]]
+        card = face(printed)
+        if "split_left" in printed:
+            halves = (printed["split_left"], printed["split_right"])
+            card["cost"] = " // ".join(cost_symbols(half["mana_cost"]) for half in halves)
+            card["type_line"] = " // ".join(type_line(half) for half in halves)
+            for half in halves:
+                by_label.setdefault(half["name"], []).append(
+                    CatalogDefinition(False, NameMatch(face(half), row["scryfall_id"]))
+                )
         definition = CatalogDefinition(
             deck_entry=row["kind"] == "card" and not row["fixture"],
-            match=NameMatch(face(faces[row["card_def_id"]]), row["scryfall_id"]),
+            match=NameMatch(card, row["scryfall_id"]),
         )
         by_label.setdefault(row["registry_name"], []).append(definition)
         if row["key"] is not None:

@@ -932,3 +932,214 @@ fn laboratory_maniac_neither_wins_nor_loses_when_the_opponent_cast_angels_grace(
     assert!(!s.game().is_game_over());
     assert_eq!(s.game().winner_index(), None);
 }
+
+#[test]
+fn snapcaster_mage_grants_flashback_to_both_split_halves() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::{top_spell, zone_of};
+    use crate::support::play::{
+        cast_profile, cast_profiles, choose, spend_colorless, target_opponent,
+    };
+    use managym::agent::action::Action;
+    use managym::flow::cast_permission::PlayRoute;
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&[
+        "Snapcaster Mage",
+        "Consign // Oblivion",
+        "Sol Ring",
+        "Counterspell",
+    ]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let split = plant_in_graveyard(&mut s, 0, "Consign // Oblivion");
+    grant_snapcaster_flashback(&mut s, split);
+    use managym::state::game_object::PlayerId;
+    let side = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let split_data = side
+        .agent_cards
+        .iter()
+        .find(|card| card.characteristics.name == "Consign // Oblivion")
+        .unwrap();
+    assert_eq!(split_data.zone, ZoneType::Graveyard);
+    let profiles = cast_profiles(&mut s, split);
+    assert_eq!(
+        profiles,
+        [
+            SpellProfile::SplitLeft,
+            SpellProfile::SplitRight,
+            SpellProfile::SplitRight
+        ]
+    );
+    let mut right = s.clone();
+    choose(&mut right, |action| {
+        matches!(
+            action,
+            Action::CastSpell {
+                profile: SpellProfile::SplitRight,
+                route: Some(PlayRoute::Grant(_)),
+                ..
+            }
+        )
+    });
+    target_opponent(&mut right);
+    spend_colorless(&mut right);
+    assert_eq!(top_spell(&right).spent.total(), 5);
+    resolve_top(&mut right);
+    assert_eq!(zone_of(&right, split), Some(ZoneType::Exile));
+
+    cast_profile(&mut s, split, SpellProfile::SplitLeft);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let cast = top_spell(&s);
+    assert_eq!(cast.spent.total(), 2);
+    let mut countered = s.clone();
+    let counter = crate::support::game::force_new_card_in_hand(&mut countered, 1, "Counterspell");
+    countered.pass_priority();
+    cast_card(&mut countered, counter);
+    assert!(countered.choose_target(Target::StackSpell(cast.object)));
+    resolve_top(&mut countered);
+    assert_eq!(zone_of(&countered, split), Some(ZoneType::Exile));
+
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, split), Some(ZoneType::Exile));
+}
+
+fn grant_snapcaster_flashback(
+    s: &mut managym_test_support::game::Scenario,
+    card: managym::state::game_object::ObjectId,
+) -> managym::state::game_object::ObjectId {
+    use crate::support::game::move_to_hand;
+    use crate::support::play::spend_colorless;
+
+    let mage = move_to_hand(s, "Snapcaster Mage");
+    cast_card(s, mage);
+    spend_colorless(s);
+    resolve_top(s);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    resolve_top(s);
+    crate::support::inspect::now(s, mage)
+}
+
+#[test]
+fn snapcaster_flashback_retains_timing_and_needs_a_payable_cost() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::play::cast_profiles;
+    use managym::flow::turn::StepKind;
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Living End", "Crash Through"]);
+    for (name, profiles) in [
+        ("Living End", vec![]),
+        ("Crash Through", vec![SpellProfile::Front]),
+    ] {
+        let mut branch = s.clone();
+        let card = plant_in_graveyard(&mut branch, 0, name);
+        grant_snapcaster_flashback(&mut branch, card);
+        assert_eq!(cast_profiles(&mut branch, card), profiles);
+    }
+
+    let card = plant_in_graveyard(&mut s, 0, "Crash Through");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "10UU");
+    grant_snapcaster_flashback(&mut s, card);
+    assert!(cast_profiles(&mut s, card).is_empty());
+}
+
+#[test]
+fn snapcaster_flashback_keeps_x_and_applies_cost_increases() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::{top_spell, zone_of};
+    use crate::support::play::{choose_mode, spend_colorless};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&[
+        "Snapcaster Mage",
+        "Mind Twist",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let spell = plant_in_graveyard(&mut s, 0, "Mind Twist");
+    grant_snapcaster_flashback(&mut s, spell);
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    let cast = top_spell(&s);
+    assert_eq!(cast.x, 2);
+    assert_eq!(cast.spent.total(), 4);
+    assert_eq!(s.game().state[cast.object].mana_value_with_x(cast.x), 3);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+#[test]
+fn snapcaster_flashback_requires_altar_s_reap_sacrifice() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{select_card, spend_colorless};
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Altar's Reap", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = plant_in_graveyard(&mut s, 0, "Altar's Reap");
+    let mage = grant_snapcaster_flashback(&mut s, spell);
+    cast_card(&mut s, spell);
+    select_card(&mut s, mage);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, mage), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+#[test]
+fn snapcaster_flashback_cannot_combine_with_force_of_will_pitch_cost() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::inspect::can_cast;
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Force of Will", "Lightning Bolt"]);
+    let force = plant_in_graveyard(&mut s, 0, "Force of Will");
+    grant_snapcaster_flashback(&mut s, force);
+    force_new_card_in_hand(&mut s, 0, "Snapcaster Mage");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+
+    s.set_player_mana_pool(0, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, force));
+    s.set_player_mana_pool(0, "3UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, force));
+}
+
+#[test]
+fn snapcaster_flashback_preserves_the_printed_flashback_choice() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::{top_spell, zone_of};
+    use crate::support::play::{cast_profiles, choose, spend_colorless};
+    use managym::agent::action::Action;
+    use managym::flow::cast_permission::PlayRoute;
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Think Twice"]);
+    let spell = plant_in_graveyard(&mut s, 0, "Think Twice");
+    grant_snapcaster_flashback(&mut s, spell);
+    assert_eq!(cast_profiles(&mut s, spell), [SpellProfile::Front; 2]);
+    for (granted, paid) in [(true, 2), (false, 3)] {
+        let mut branch = s.clone();
+        choose(&mut branch, |action| {
+            matches!(
+                action,
+                Action::CastSpell { route: Some(route), .. }
+                    if matches!(route, PlayRoute::Grant(_)) == granted
+            )
+        });
+        spend_colorless(&mut branch);
+        assert_eq!(top_spell(&branch).spent.total(), paid);
+        resolve_top(&mut branch);
+        assert_eq!(zone_of(&branch, spell), Some(ZoneType::Exile));
+    }
+}

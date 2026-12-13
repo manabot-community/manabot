@@ -855,7 +855,7 @@ Use `--opponent heuristic` to evaluate a compatible checkpoint.
 battlefield, stack and turn state.
 Closed decklists and control effects follow the chooser's native visibility.
 Opponent hand counts and open mana inform combat risk. Public card definitions
-supply profiles for the front, Adventure, Omen and back-face casts. Face-down
+supply profiles for front, Adventure, Omen, back-face and split-half casts. Face-down
 permanents have no profile. When a permanent loses its abilities (CR 613.1f),
 the heuristic counts only its surviving mana abilities for cast planning,
 payment and valuation. For example, Dark Depths supplies red under Magus of
@@ -3193,10 +3193,19 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   source leaves (CR 702.75a, 406.3).
   [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
-  cleaved or overloaded casts. `TransformedBack` admits the back face of a transforming
+  cleaved or overloaded casts. It admits either split half, subject to that
+  half's casting restrictions. `TransformedBack` admits the back face of a transforming
   card. Only `PlayCost::Normal` allows another alternative cost, including
   cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
   A hand-only casting restriction still permits non-hand land plays.
+- **Split cards and aftermath.** Author two spell faces as
+  `inset: {"Split": {"left": ..., "right": ...}}`. The catalog compiles the
+  card's combined characteristics for zones outside the stack. Cast offers
+  select one half and the spell shows only that half on the stack (CR 709).
+  An aftermath half has the `aftermath` keyword and a graveyard play permission
+  for its profile. The keyword restricts casting to a graveyard and exiles
+  the spell whenever it leaves the stack, regardless of the permission used
+  to cast it (CR 702.127a).
 - **Flash and land timing.** After Scout's Warning resolves, you can play
   Dryad Arbor whenever you have priority on your turn and a land play left,
   including in the end step or with a spell on the stack. At any timing, this

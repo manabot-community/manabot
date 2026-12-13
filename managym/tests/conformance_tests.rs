@@ -195,6 +195,7 @@ fn check_face(
         ("Flying", def.keywords.has(Keyword::Flying)),
         ("Reach", def.keywords.has(Keyword::Reach)),
         ("Fear", def.keywords.has(Keyword::Fear)),
+        ("Aftermath", def.keywords.has(Keyword::Aftermath)),
         (
             "Islandwalk",
             def.statics.iter().any(|a| {
@@ -296,6 +297,13 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
             let index = usize::from(row.kind == DefinitionKind::BackFace);
             faces.get(index).filter(|face| face.name == name)
         };
+        if let Some((left, right)) = def.split_halves() {
+            for (index, half) in [left, right].into_iter().enumerate() {
+                let face = faces.get(index).filter(|face| face.name == half.name);
+                check_face(half, face, printing, &mut failures);
+            }
+            continue;
+        }
         check_face(def, face, printing, &mut failures);
         if let Some(inset) = &def.inset {
             if !matches!(inset, InsetSpell::Cleave(_) | InsetSpell::Overload(_)) {
