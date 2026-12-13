@@ -422,7 +422,7 @@ impl Game {
             StepKind::Untap => self.begin_untap_step(active),
             StepKind::BeginningOfCombat => {
                 // CR 507.1 — Beginning of combat creates/refreshes combat state.
-                self.state.combat = Some(Box::default());
+                self.state.begin_combat();
             }
             StepKind::DeclareAttackers => {
                 // CR 508.1 — Active player declares attackers.
@@ -463,11 +463,8 @@ impl Game {
         self.clear_mana_pools(step);
         if step == StepKind::EndOfCombat {
             // CR 511.3 — Creatures stop being attacking as combat ends.
-            for permanent in self.state.permanents.iter_mut().flatten() {
-                permanent.attacking = false;
-            }
             self.finish_combat_capture();
-            self.state.combat = None;
+            self.state.finish_combat();
             self.end_combat_effects();
         }
         self.remember_player_information(false);

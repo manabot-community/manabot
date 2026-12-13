@@ -195,7 +195,8 @@ impl HistoryWrite {
 
 const _: () = assert!(BIT_COUNT < u8::MAX as usize);
 
-const BIT_COUNT: usize = HistoryReads::OBJECT_COUNT + 2 * PlayerHistoryFact::ALL.len();
+const TURN_BIT: usize = HistoryReads::OBJECT_COUNT + 2 * PlayerHistoryFact::ALL.len();
+const BIT_COUNT: usize = TURN_BIT + 1;
 const WORDS: usize = if BIT_COUNT.div_ceil(64) > 3 {
     BIT_COUNT.div_ceil(64)
 } else {
@@ -246,6 +247,8 @@ object_history_bits! {
 impl HistoryReads {
     pub(crate) const EMPTY: Self = Self([0; WORDS]);
     pub(crate) const ALL: Self = Self([u64::MAX; WORDS]);
+    /// Only rollover (or a conservative ALL write) changes the turn owner and counts.
+    pub(super) const TURN: Self = Self::from_bit(TURN_BIT);
     const SOURCE_FACTS: Self = Self::SOURCE_COMBAT_DAMAGE
         .union(Self::SOURCE_COUNTERS_PUT)
         .union(Self::SOURCE_DAMAGE);

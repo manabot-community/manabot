@@ -358,6 +358,7 @@ pub(super) struct StateReads {
     pub hand: bool,
     pub tapped: bool,
     pub life: bool,
+    pub combat: bool,
     pub speed: bool,
     pub counters: bool,
     /// The current phase and step, which move without any other write.
@@ -373,6 +374,7 @@ impl StateReads {
         self.hand |= other.hand;
         self.tapped |= other.tapped;
         self.life |= other.life;
+        self.combat |= other.combat;
         self.speed |= other.speed;
         self.step |= other.step;
         self.counters |= other.counters;
@@ -385,6 +387,7 @@ impl StateReads {
             || self.hand
             || self.tapped
             || self.life
+            || self.combat
             || self.speed
             || self.counters
             || self.step
@@ -397,6 +400,7 @@ impl StateReads {
             || (self.hand && other.hand)
             || (self.tapped && other.tapped)
             || (self.life && other.life)
+            || (self.combat && other.combat)
             || (self.speed && other.speed)
             || (self.step && other.step)
             || (self.counters && other.counters)
@@ -1020,10 +1024,18 @@ impl ReadSet {
         }
         self.fields |= fields;
         self.state.tapped |= p.tapped;
+        self.state.combat |=
+            p.in_combat || p.attacking || p.attacking_alone || p.blocking || p.blocked;
         self.state.counters |=
             !p.counters.is_unconstrained() || p.with_counter.is_some() || p.modified;
         for (read, fact) in [
             (p.entered_this_turn, HistoryReads::ENTRY),
+            (
+                p.put_into_graveyard_this_turn || p.from_battlefield_this_turn,
+                HistoryReads::GRAVEYARD_ARRIVAL,
+            ),
+            (p.discarded_this_turn, HistoryReads::DISCARDED),
+            (p.attacked_this_turn, HistoryReads::ATTACKS),
             (p.dealt_damage_this_turn, HistoryReads::DAMAGE_TAKEN),
             (p.has_dealt_damage_this_turn, HistoryReads::DAMAGE_DEALT),
             (
@@ -1211,11 +1223,10 @@ impl ReadSet {
                 PlayerQuantity::LifeTotal => self.state.life = true,
                 PlayerQuantity::CardsInGraveyard => self.state.graveyard.any = true,
                 PlayerQuantity::Speed => self.state.speed = true,
-                // Immutable, rolled over with the turn, or never read by a layer.
-                PlayerQuantity::StartingLife
-                | PlayerQuantity::TurnsTaken
-                | PlayerQuantity::ExtraTurnsBegun
-                | PlayerQuantity::CardsInLibrary => {}
+                PlayerQuantity::TurnsTaken | PlayerQuantity::ExtraTurnsBegun => {
+                    self.state.history.include(HistoryReads::TURN)
+                }
+                PlayerQuantity::StartingLife | PlayerQuantity::CardsInLibrary => {}
             },
             EffectValue::TurnHistory { count, turn, .. } => self
                 .state
@@ -1299,10 +1310,19 @@ impl ReadSet {
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
             Condition::SourceOnBattlefield | Condition::RememberedAttackersAtYou(_) => {}
-            Condition::AttackingYou(predicate) => self.predicate(predicate),
+            Condition::YourTurn => self.state.history.include(HistoryReads::TURN),
+            Condition::SourceAttacking | Condition::SourceAttackingAlone => self.state.combat = true,
+            Condition::AttackingYou(predicate) => {
+                self.state.combat = true;
+                self.predicate(predicate);
+            }
+            Condition::AttackedThisCombat(predicate) => {
+                self.state.combat = true;
+                self.state.history.include(HistoryReads::ATTACKS);
+                self.predicate(predicate);
+            }
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::AttackedThisTurn(predicate)
-            | Condition::AttackedThisCombat(predicate)
             | Condition::CastThisTurn {
                 spell: predicate, ..
             }
@@ -1351,7 +1371,6 @@ impl ReadSet {
             // board reads them, so none is a `StateReads` flag.
             Condition::DayNight { .. }
             | Condition::OwnsMeldPair { .. }
-            | Condition::YourTurn { .. }
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
             | Condition::Kicked { .. }
@@ -1361,8 +1380,6 @@ impl ReadSet {
             | Condition::TargetMatches { .. }
             | Condition::AllTargetsLegal { .. }
             | Condition::MovedMatching { .. }
-            | Condition::SourceAttackingAlone { .. }
-            | Condition::SourceAttacking { .. }
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
             | Condition::SourceSaddled { .. }
@@ -1390,13 +1407,13 @@ impl ReadSet {
             StaticScope::Matching { predicate, .. } | StaticScope::AttachedToThis(predicate) => {
                 self.predicate(predicate)
             }
-            StaticScope::AttackingYou(p)
-            | StaticScope::AttackingOpponent(p)
-            | StaticScope::SpellsYouControl(p) => self.predicate(p),
-            StaticScope::This
-            | StaticScope::Attached
-            | StaticScope::AllObjects
-            | StaticScope::AttackingEnchantedPlayer => {}
+            StaticScope::AttackingYou(p) | StaticScope::AttackingOpponent(p) => {
+                self.state.combat = true;
+                self.predicate(p);
+            }
+            StaticScope::AttackingEnchantedPlayer => self.state.combat = true,
+            StaticScope::SpellsYouControl(p) => self.predicate(p),
+            StaticScope::This | StaticScope::Attached | StaticScope::AllObjects => {}
         }
     }
 
@@ -1583,70 +1600,33 @@ impl SourcePlan {
                 _ => {}
             }
         }
-        reads.state.hand |= !self.independent_of_hand();
+        // Eval::card_pt evaluates the selected card's CDA. Its expression
+        // is unknown when the source plan is built, so watch every state slice
+        // while preserving the selector fields used to distinguish Delve costs.
+        if reads.state.graveyard.fields & POWER != 0
+            || (reads.state.hand && reads.fields & POWER != 0)
+        {
+            reads.state = StateReads {
+                mana: true,
+                hand: true,
+                tapped: true,
+                life: true,
+                combat: true,
+                speed: true,
+                counters: true,
+                step: true,
+                history: HistoryReads::ALL,
+                graveyard: GraveyardReads {
+                    any: true,
+                    ..reads.state.graveyard
+                },
+            };
+        }
         self.creature_subtypes = CreatureSubtypeMatch::prepare(&mut self.scope);
         self.layers = layers;
         self.reads = reads;
         self
     }
-
-    /// Type counts and fixed bonuses can survive a hand change. An unclassified
-    /// expression can read a hand indirectly, e.g. through a graveyard Maro.
-    fn independent_of_hand(&self) -> bool {
-        let [(_, Operation::Modify(modification))] = self.parts.as_slice() else {
-            return false;
-        };
-        match modification {
-            Modification::ModifyPt {
-                power: EffectValue::Fixed(_),
-                toughness: EffectValue::Fixed(_),
-            } => {}
-            Modification::SetBasePt {
-                power: Some(power),
-                toughness: None,
-            } if counts_by_card_type(power) => {}
-            _ => return false,
-        }
-        let scope = match &self.scope {
-            StaticScope::This | StaticScope::Attached => true,
-            StaticScope::Matching { predicate, .. } => predicate.sole_subtype().is_some(),
-            _ => false,
-        };
-        scope
-            && match &self.condition {
-                None => true,
-                Some(Condition::Compare { left, right, .. }) => {
-                    matches!(right.as_ref(), EffectValue::Fixed(_))
-                        && matches!(left.as_ref(), EffectValue::Objects { of, in_zone: None }
-                            if of.as_each_zone_card(ZoneType::Graveyard)
-                                .is_some_and(|(_, predicate)| predicate.sole_subtype().is_some()))
-                }
-                _ => false,
-            }
-    }
-}
-
-fn counts_by_card_type(value: &EffectValue) -> bool {
-    let EffectValue::Objects { of, in_zone: None } = value else {
-        return false;
-    };
-    let Some(predicate) = of
-        .as_each_zone_card(ZoneType::Graveyard)
-        .map(|(_, predicate)| predicate)
-        .or_else(|| of.as_each_you_control())
-    else {
-        return false;
-    };
-    // Compare the whole predicate so a new field cannot silently qualify.
-    predicate.none_of.iter().all(|p| {
-        p.card_type
-            .is_some_and(|ty| *p == CardPredicate::card_type(ty))
-    }) && *predicate
-        == CardPredicate {
-            card_type: predicate.card_type,
-            none_of: predicate.none_of.clone(),
-            ..Default::default()
-        }
 }
 
 #[inline]
