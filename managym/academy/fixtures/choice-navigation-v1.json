@@ -499,7 +499,8 @@
                 "toughness": 0,
                 "base_power": 0,
                 "base_toughness": 0,
-                "plus1_counters": 0
+                "plus1_counters": 0,
+                "tapped_this_turn": true
               },
               {
                 "definition_key": "tla.gran_gran",
@@ -549,7 +550,8 @@
                 "toughness": 0,
                 "base_power": 0,
                 "base_toughness": 0,
-                "plus1_counters": 0
+                "plus1_counters": 0,
+                "tapped_this_turn": true
               },
               {
                 "definition_key": "tla.knowledge_seeker",
@@ -632,7 +634,8 @@
                 "toughness": 0,
                 "base_power": 0,
                 "base_toughness": 0,
-                "plus1_counters": 0
+                "plus1_counters": 0,
+                "tapped_this_turn": true
               },
               {
                 "definition_key": "tla.otter_penguin",
@@ -1311,7 +1314,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "f0c7b3cedb6ec49080d15218562be123eb978c675d1704617337a8c2d5bfa395"
+        "frame_hash": "024874a38a59c771c5a31f9e0b6ff242477c548b5924e6e8381c60c238609267"
       }
     },
     "LEARN": {
@@ -1855,7 +1858,8 @@
                 "toughness": 0,
                 "base_power": 0,
                 "base_toughness": 0,
-                "plus1_counters": 0
+                "plus1_counters": 0,
+                "tapped_this_turn": true
               },
               {
                 "definition_key": "lea.island",
@@ -1880,7 +1884,8 @@
                 "toughness": 0,
                 "base_power": 0,
                 "base_toughness": 0,
-                "plus1_counters": 0
+                "plus1_counters": 0,
+                "tapped_this_turn": true
               },
               {
                 "definition_key": "lea.island",
@@ -1930,7 +1935,8 @@
                 "toughness": 0,
                 "base_power": 0,
                 "base_toughness": 0,
-                "plus1_counters": 0
+                "plus1_counters": 0,
+                "tapped_this_turn": true
               },
               {
                 "definition_key": "lea.mountain",
@@ -2334,7 +2340,7 @@
           "version": "2.0.0",
           "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
         },
-        "frame_hash": "d88ba0e02d210bd43cf82846694b8cd0e6ab77532a61e0e8b995b0c1f55ee185"
+        "frame_hash": "c6ea4d8d4d12996f5ec83f295f688ac1c40a5b7d5ad724eb836c78d394755363"
       }
     },
     "DISCARD": {
@@ -3482,7 +3488,8 @@
                 "base_power": 0,
                 "base_toughness": 0,
                 "plus1_counters": 0,
-                "entered_this_turn": true
+                "entered_this_turn": true,
+                "tapped_this_turn": true
               },
               {
                 "definition_key": "por.raging_goblin",
@@ -3514,7 +3521,8 @@
                   "haste"
                 ],
                 "attacked_this_turn": true,
-                "entered_this_turn": true
+                "entered_this_turn": true,
+                "tapped_this_turn": true
               }
             ]
           }
@@ -3620,7 +3628,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "276683ad3e5c282bbb5fdd4a33e2b1d0bab1a7fb95e84c96894efa18c70b0a22"
+        "frame_hash": "ea5f133d54df986610ed59ca081fdff3e5737a22d03a7284e619385262a37785"
       }
     },
     "PAY_OR_NOT": {
@@ -4286,7 +4294,8 @@
                 "toughness": 0,
                 "base_power": 0,
                 "base_toughness": 0,
-                "plus1_counters": 0
+                "plus1_counters": 0,
+                "tapped_this_turn": true
               },
               {
                 "definition_key": "lea.savannah_lions",
@@ -4813,7 +4822,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "ce3e7bdf214618ab8359c4959ad9d4c02e957ee010f732592c86b1154e9dcc93"
+        "frame_hash": "9bfde4aa82209ba5cd0a07a7bc92af0c6f35e920ba27f9f48108030364fb679a"
       }
     }
   },

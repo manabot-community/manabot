@@ -83,6 +83,9 @@ pub struct PresentationSink {
     next_id: FactId,
     /// The resolution every fact follows from until stabilization ends.
     resolution: Option<FactId>,
+    // Hold the resolution and its untold consequences together across
+    // choices. Even a silent move can become the parent of a later trigger.
+    pending_resolution: Option<usize>,
     /// The cause of the next fact, set by a trigger reaching the stack.
     next_cause: Option<FactId>,
     /// Triggers waiting to be put on the stack, by the event that made them.
@@ -121,7 +124,7 @@ impl PresentationSink {
             lines,
             position: None,
         });
-        if cut {
+        if cut && self.pending_resolution.is_none() {
             self.uncut = true;
         }
         id
@@ -147,8 +150,23 @@ impl PresentationSink {
         note: Option<Note>,
         lines: [Vec<PresentationLine>; 2],
     ) -> FactId {
+        if lines.iter().any(|line| !line.is_empty())
+            || matches!(note, Some(Note::Event(GameEvent::CardDrawn { .. })))
+        {
+            self.flush_resolution();
+        }
         let cause = self.next_cause.take().or(self.resolution).or(fallback);
         self.push(cause, rule, note, lines, true)
+    }
+
+    fn flush_resolution(&mut self) {
+        if self.pending_resolution.take().is_some() {
+            self.uncut = true;
+        }
+    }
+
+    fn committed_len(&self) -> usize {
+        self.pending_resolution.unwrap_or(self.facts.len())
     }
 
     /// A life loss that only commits the damage the previous fact told
@@ -250,7 +268,8 @@ impl Game {
         let sink = self.presentation.as_deref_mut().expect("checked above");
         let index = sink.positions.len() as u32;
         sink.positions.push(position);
-        for fact in sink.facts.iter_mut().rev() {
+        let committed = sink.committed_len();
+        for fact in sink.facts[..committed].iter_mut().rev() {
             if fact.position.is_some() {
                 break;
             }
@@ -359,6 +378,13 @@ impl Game {
         sink.push(None, None, None, lines, false);
     }
 
+    pub(super) fn presentation_turn_skipped(&mut self, player: PlayerId, scheduled: bool) {
+        if let Some(sink) = self.presentation.as_deref_mut() {
+            let lines = [(); 2].map(|_| Self::turns_skipped_line(player, scheduled));
+            sink.push_caused(None, None, None, lines);
+        }
+    }
+
     pub(super) fn presentation_mill_skipped(&mut self, player: PlayerId, count: u32) {
         let Some(sink) = self.presentation.as_deref_mut() else {
             return;
@@ -373,9 +399,23 @@ impl Game {
         }
         let lines = [PlayerId(0), PlayerId(1)].map(|viewer| self.stack_line(stacked, viewer, true));
         let sink = self.presentation.as_deref_mut().unwrap();
-        sink.resolution = None;
-        let id = sink.push_caused(None, None, None, lines);
-        sink.resolution = Some(id);
+        sink.pending_resolution = Some(sink.facts.len());
+        sink.resolution = Some(sink.push(None, None, None, lines, false));
+    }
+
+    pub(super) fn presentation_resolution_finished(&mut self) {
+        if let Some(sink) = self.presentation.as_deref_mut() {
+            sink.flush_resolution();
+        }
+    }
+
+    pub(super) fn presentation_resolution_cancelled(&mut self) {
+        if let Some(sink) = self.presentation.as_deref_mut() {
+            if let Some(index) = sink.pending_resolution.take() {
+                sink.facts.truncate(index);
+                sink.resolution = None;
+            }
+        }
     }
 
     /// Note an activated or triggered ability leaving the stack without
@@ -506,6 +546,7 @@ impl Game {
     /// Stabilization reached priority: the resolution's consequences end.
     pub(crate) fn presentation_settled(&mut self) {
         if let Some(sink) = self.presentation.as_deref_mut() {
+            sink.flush_resolution();
             sink.resolution = None;
             sink.rules.clear();
             sink.sacrificed.clear();
@@ -642,7 +683,7 @@ impl Game {
         let Some(sink) = self.presentation.as_deref() else {
             return Vec::new();
         };
-        sink.facts
+        sink.facts[..sink.committed_len()]
             .iter()
             .map(|fact| PresentationFact {
                 id: fact.id,
@@ -659,7 +700,10 @@ impl Game {
         let Some(sink) = self.presentation.as_deref_mut() else {
             return Vec::new();
         };
-        sink.facts.clear();
+        sink.facts.drain(..sink.committed_len());
+        if sink.pending_resolution.is_some() {
+            sink.pending_resolution = Some(0);
+        }
         sink.sacrificed.clear();
         sink.land_play = None;
         sink.uncut = false;

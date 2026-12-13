@@ -3376,6 +3376,12 @@
           "granted_firebending": {
             "kind": "attribute"
           },
+          "has_dealt_damage": {
+            "kind": "attribute"
+          },
+          "has_dealt_damage_this_turn": {
+            "kind": "attribute"
+          },
           "has_exile_link": {
             "kind": "attribute"
           },
@@ -3421,6 +3427,9 @@
           "once_each_turn_used": {
             "kind": "attribute"
           },
+          "opponent_counters_put_this_turn": {
+            "kind": "attribute"
+          },
           "owner_id": {
             "kind": "attribute"
           },
@@ -3443,6 +3452,9 @@
             "kind": "attribute"
           },
           "tapped": {
+            "kind": "attribute"
+          },
+          "tapped_this_turn": {
             "kind": "attribute"
           },
           "temp_subtypes": {

@@ -1572,7 +1572,15 @@ battlefield line replaces `has lost all abilities` with
 when more than one) — for example, `Dark Depths` under `Magus of the Moon`
 reads `has lost base abilities; remaining activated ability {T}: Add {R}`,
 while a stripped permanent with no surviving activated abilities keeps
-`has lost all abilities`. During a `"miracle"` decision stage (such as drawing
+`has lost all abilities`. Permanent history flags render only when set —
+`has dealt damage`, `has dealt damage this turn` (distinct from legacy
+`dealt damage this turn` for damage taken), `tapped this turn`, and
+`opponent put counters on it this turn: <kinds>` beside
+`controller put counters on it this turn: <kinds>` — so positions differing
+only in prior damage dealt (such as Karakyk Guardian under ability loss) or
+opponent-placed counters (such as Stalwart Successor) produce distinct text.
+
+During a `"miracle"` decision stage (such as drawing
 a miracle card with Lorehold, the Historian), `pay_cost` renders as
 `Reveal for miracle ...` and `decline` as `Don't reveal ...` (omitting a
 redundant `Native description:` suffix when it matches the verb) instead of

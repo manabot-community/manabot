@@ -1378,8 +1378,10 @@ impl TurnState {
 }
 
 /// The turns each seat won't take (CR 614.10), read before a step advances.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TurnSkips {
+    /// Presentation records skipped turns in schedule order.
+    pub skipped: Option<Vec<PlayerId>>,
     /// Turns of any kind the seat still skips, one per record; the schedule
     /// counts down each one it spends.
     pub next_turns: [u32; 2],
@@ -1390,6 +1392,11 @@ impl TurnSkips {
         let left = &mut self.next_turns[player.0];
         let spends = *left > 0;
         *left -= u32::from(spends);
+        if spends {
+            if let Some(order) = &mut self.skipped {
+                order.push(player);
+            }
+        }
         spends
     }
 }
@@ -1444,7 +1451,10 @@ mod schedule_tests {
 
         let mut turn = TurnState::new(PlayerId(0));
         turn.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
-        let mut skips = TurnSkips { next_turns: [0, 1] };
+        let mut skips = TurnSkips {
+            next_turns: [0, 1],
+            ..Default::default()
+        };
         turn.next_turn_player(&mut skips);
         assert_eq!(turn.extra_turns_begun, [0, 0]);
     }
@@ -1455,14 +1465,20 @@ mod schedule_tests {
     fn skipped_turns_are_spent_by_extra_and_ordinary_turns() {
         let mut turn = TurnState::new(PlayerId(0));
         turn.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
-        let mut skips = TurnSkips { next_turns: [0, 2] };
+        let mut skips = TurnSkips {
+            next_turns: [0, 2],
+            ..Default::default()
+        };
         // The extra turn spends one, the opponent's ordinary turn the other.
         assert_eq!(turn.next_turn_player(&mut skips), PlayerId(0));
         assert_eq!(skips.next_turns, [0, 0]);
         assert_eq!(turn.next_turn_player(&mut skips), PlayerId(1));
 
         let mut turn = TurnState::new(PlayerId(0));
-        let mut skips = TurnSkips { next_turns: [1, 2] };
+        let mut skips = TurnSkips {
+            next_turns: [1, 2],
+            ..Default::default()
+        };
         // Both seats owe turns, spent in schedule order: theirs, mine, theirs.
         assert_eq!(turn.next_turn_player(&mut skips), PlayerId(0));
         assert_eq!(skips.next_turns, [0, 0]);

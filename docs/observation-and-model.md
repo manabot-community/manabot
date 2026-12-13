@@ -820,7 +820,14 @@ a permanent has `abilities_lost` set (CR 613.1f),
 effective activated abilities (`["{T}: Add {R}"]` on a nonbasic land under
 Magus of the Moon), omitted from JSON when empty and deserializing to `[]` on
 historical captures; Scene projects each surviving activation as an ability program beside
-`AbilitiesLost`, and frozen v11 policy inputs exclude the field. The model
+`AbilitiesLost`, and frozen v11 policy inputs exclude the field. The same boundary
+applies to four permanent history fields. `has_dealt_damage` tracks source
+damage when the match reads `HistoryReads::SOURCE_DAMAGE`, even during ability
+loss. `has_dealt_damage_this_turn` distinguishes dealing damage from taking it
+(`dealt_damage_this_turn`). `tapped_this_turn` records becoming tapped.
+`opponent_counters_put_this_turn` complements the controller’s
+`counters_put_this_turn`. JSON omits false flags and empty lists, which are
+also the defaults for older captures. The model
 appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.

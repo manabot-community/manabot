@@ -11752,6 +11752,7 @@ fn ral_zarek_ultimate_with_edgar_flips_five_heads() {
 fn ral_zarek_and_trouble_in_pairs_offer_one_choice_per_skip_kind() {
     use managym::{
         agent::observation::Observation,
+        experience::{PlayerId as Seat, PresentationKind},
         flow::{decision::Decision, turn::ExtraTurn},
     };
     let mut s = five_color_setup(&[
@@ -11804,7 +11805,28 @@ fn ral_zarek_and_trouble_in_pairs_offer_one_choice_per_skip_kind() {
             .iter()
             .position(|a| a.description.as_deref() == Some(choice))
             .unwrap();
-        s.assert_exact_restore(|s| s.step_action(slot));
+        s.assert_exact_restore(|s| {
+            s.game_mut().enable_presentation();
+            s.step_action(slot);
+            let skips = s
+                .game()
+                .presentation_facts(opponent)
+                .into_iter()
+                .flat_map(|fact| fact.lines)
+                .filter(|line| {
+                    matches!(
+                        line.kind,
+                        PresentationKind::TurnsSkipped {
+                            player: Seat(1),
+                            scheduled: false,
+                            count: 1,
+                        }
+                    )
+                })
+                .count();
+            // The second choice also advances past the next ordinary turn.
+            assert_eq!(skips, 3 - remaining);
+        });
     }
     // Edgar made five heads. Only the second extra turn spent a record,
     // so four ordinary turns pass over before the opponent plays.

@@ -1862,6 +1862,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "attacked_permanent": "attacking <defender alias>",
         "loyalty_activated_this_turn": "activated a loyalty ability this turn",
         "counters_put_this_turn": "counter_put_this_turn",
+        "opponent_counters_put_this_turn": "opponent put counters on it this turn",
         "characteristics": "effective name, P/T, types, keywords, cost, ward and Rules",
         "object_id": "the permanent's exact object alias",
         "owner_id": "owner",
@@ -1920,6 +1921,9 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "chosen_permanents": "chose each named permanent",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
+        "has_dealt_damage": "has dealt damage",
+        "has_dealt_damage_this_turn": "has dealt damage this turn",
+        "tapped_this_turn": "tapped this turn",
         "dealt_combat_damage": "has dealt combat damage since entering",
         "transforms": "transformed N times",
         "colors": "colors",
@@ -2255,6 +2259,34 @@ def test_combat_damage_windows_in_text_and_academy(creature: str) -> None:
         if creature == "Drogskol Reaver"
         else ["COMBAT_DAMAGE"]
     )
+
+
+def test_permanent_history_survives_capture_and_reaches_text_and_experience() -> None:
+    env = priority_root((), ("Karakyk Guardian", "Stalwart Successor"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    guardian, successor = payload["observation"]["viewer_state"]["agent_permanents"]
+    guardian["abilities_lost"] = True
+    before = render_decision(_redigest(payload))
+    board = serialize_observation(_viewer_observation(before))["agent"]["battlefield"]
+    assert "has_dealt_damage" not in board[0]
+    assert "opponent_counters_put_this_turn" not in board[1]
+
+    guardian["has_dealt_damage"] = True
+    after = render_decision(_redigest(payload))
+    assert "has dealt damage" in after.text and "has dealt damage" not in before.text
+    assert "has dealt damage this turn" not in after.text
+
+    guardian["has_dealt_damage_this_turn"] = True
+    successor["opponent_counters_put_this_turn"] = ["stun"]
+    successor["tapped_this_turn"] = True
+    decision = render_decision(_redigest(payload))
+    assert "has dealt damage this turn" in decision.text
+    assert "opponent put counters on it this turn: stun" in decision.text
+    assert "tapped this turn" in decision.text
+    board = serialize_observation(_viewer_observation(decision))["agent"]["battlefield"]
+    assert board[0]["has_dealt_damage"] and board[0]["has_dealt_damage_this_turn"]
+    assert board[1]["opponent_counters_put_this_turn"] == ["stun"]
+    assert board[1]["tapped_this_turn"]
 
 
 def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
@@ -4744,7 +4776,7 @@ def test_restored_retarget_assignment_binds_viewer_frames(
             )
         assert "retarget" not in retained["projection"]["decision_context"]
         assert retained["frame_hash"] == (
-            "56d726af84f1617c2778c5e820c6c12c22972a6f430eb512bc2f76601135ec71"
+            "ba10e9fc27a3a507c513dc92700ac0df0d4edcae122de86772d5a973ec4c1944"
         )
 
         _choose(branch, "Keep P11 (Llanowar Elves)")

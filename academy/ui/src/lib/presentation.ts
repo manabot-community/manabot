@@ -25,21 +25,36 @@ export interface PresentationSequence {
   events: PresentationEvent[];
 }
 
+const labelKeys = {
+  players: [],
+  objects: ['object_keys', 'object_face_keys'],
+  stacks: ['stack_keys', 'stack_face_keys'],
+} as const;
+
+function copyLabel(
+  target: PresentationLabels,
+  source: Partial<PresentationLabels>,
+  table: keyof typeof labelKeys,
+  id: string,
+) {
+  const name = source[table]?.[id];
+  if (name === undefined) return;
+  target[table][id] = name;
+  for (const keys of labelKeys[table]) {
+    const key = source[keys]?.[id];
+    if (key !== undefined) (target[keys] ??= {})[id] = key;
+    else if (target[keys]) delete target[keys][id];
+  }
+}
+
 export function mergePresentationLabels(
   ...sources: readonly PresentationLabels[]
 ): PresentationLabels {
   const merged: PresentationLabels = { objects: {}, players: {}, stacks: {} };
   for (const source of sources) {
-    for (const table of ['objects', 'stacks'] as const) {
-      const keys = table === 'objects' ? 'object_keys' : 'stack_keys';
-      for (const [id, name] of Object.entries(source[table])) {
-        merged[table][id] = name;
-        const key = source[keys]?.[id];
-        if (key !== undefined) (merged[keys] ??= {})[id] = key;
-        else if (merged[keys]) delete merged[keys][id];
-      }
+    for (const table of ['objects', 'stacks', 'players'] as const) {
+      for (const id of Object.keys(source[table])) copyLabel(merged, source, table, id);
     }
-    Object.assign(merged.players, source.players);
   }
   return merged;
 }
@@ -102,11 +117,17 @@ function eventCopy(event: PresentationEvent): PresentationEvent {
 function validEventLabels(labels: unknown): boolean {
   if (!isRecord(labels)) return false;
   return Object.entries(labels).every(([table, names]) => {
-    if (!['objects', 'stacks', 'object_keys', 'stack_keys'].includes(table)
-      || !isRecord(names) || Object.values(names).some(name => typeof name !== 'string')) return false;
+    if (!isRecord(names) || Object.values(names).some(name => typeof name !== 'string')) return false;
     if (table === 'objects' || table === 'stacks') return true;
-    const named = labels[table === 'object_keys' ? 'objects' : 'stacks'];
-    return Object.keys(names).every(id => isRecord(named) && Object.hasOwn(named, id));
+    for (const group of ['objects', 'stacks'] as const) {
+      const [printed, face] = labelKeys[group];
+      if (table !== printed && table !== face) continue;
+      const named = labels[group];
+      const other = labels[table === printed ? face : printed];
+      return Object.keys(names).every(id => isRecord(named) && Object.hasOwn(named, id)
+        && !(isRecord(other) && Object.hasOwn(other, id)));
+    }
+    return false;
   });
 }
 
@@ -198,6 +219,17 @@ function validatePresentationKind(value: unknown, seq: number): void {
     case 'land_played':
       validateObjectRenderId(value.object, 'kind.object', seq);
       requireInteger(value.player, 'kind.player', seq);
+      return;
+    case 'coin_flipped':
+      requireInteger(value.player, 'kind.player', seq);
+      if (!Array.isArray(value.results) || !value.results.every(result => typeof result === 'boolean')) {
+        throw new Error(`Presentation event ${seq} has invalid kind.results`);
+      }
+      return;
+    case 'turns_skipped':
+      if (typeof value.scheduled !== 'boolean') throw new Error(`Presentation event ${seq} has invalid kind.scheduled`);
+      requireInteger(value.player, 'kind.player', seq);
+      requireInteger(value.count, 'kind.count', seq);
       return;
     case 'mill_skipped':
       requireInteger(value.player, 'kind.player', seq);
@@ -401,6 +433,8 @@ export function presentationSubjects(event: PresentationEvent): SubjectRef[] {
     case 'ability_resolved': return [object(kind.source), { kind: 'stack', id: kind.stack }];
     case 'counters': return [object(kind.object)];
     case 'day_night': return [];
+    case 'coin_flipped':
+    case 'turns_skipped':
     case 'mill_skipped':
     case 'turn_started':
     case 'revealed':
@@ -419,13 +453,7 @@ export function presentationEventLabels(event: PresentationEvent, labels: Presen
   for (const subject of presentationSubjects(event)) {
     const table = subject.kind === 'object' ? 'objects' : subject.kind === 'player' ? 'players' : 'stacks';
     const key = subject.kind === 'object' ? objectLabelKey(subject.id) : String(subject.id);
-    const value = event.labels && table !== 'players' ? event.labels[table]?.[key] : labels[table][key];
-    if (value === undefined) continue;
-    retained[table][key] = value;
-    if (table === 'players') continue;
-    const keys = table === 'objects' ? 'object_keys' : 'stack_keys';
-    const definition = (event.labels ?? labels)[keys]?.[key];
-    if (definition !== undefined) (retained[keys] ??= {})[key] = definition;
+    copyLabel(retained, table === 'players' ? labels : event.labels ?? labels, table, key);
   }
   return retained;
 }

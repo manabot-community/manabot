@@ -314,7 +314,7 @@ impl Game {
                     }
                 }
                 _ => {
-                    self.state.pop_extra_turn();
+                    self.skip_extra_turn(player);
                     if owed {
                         self.spend_turn_skips(player, 1);
                     }
@@ -322,6 +322,11 @@ impl Game {
             }
         }
         false
+    }
+
+    pub(super) fn skip_extra_turn(&mut self, player: PlayerId) {
+        self.state.pop_extra_turn();
+        self.presentation_turn_skipped(player, false);
     }
 
     /// A skipped step has no turn-based actions, triggers or priority.
@@ -350,8 +355,16 @@ impl Game {
         } else {
             [0; 2]
         };
-        let mut skips = TurnSkips { next_turns: owed };
+        let mut skips = TurnSkips {
+            next_turns: owed,
+            skipped: self.presentation.as_ref().map(|_| Vec::new()),
+        };
         self.state.advance_step_from(step, &mut skips);
+        if let Some(order) = skips.skipped {
+            for player in order {
+                self.presentation_turn_skipped(player, false);
+            }
+        }
         for player in seats {
             let spent = owed[player.0] - skips.next_turns[player.0];
             self.spend_turn_skips(player, spent);
