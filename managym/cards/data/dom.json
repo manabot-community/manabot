@@ -286,6 +286,25 @@
     "text_box": "Target attacking creature gets +3/+3 and gains trample until end of turn."
   },
   {
+    "key": "dom.squee_the_immortal",
+    "scryfall_id": "a3974c62-a524-454e-9ce7-2c23b704e5cb",
+    "name": "Squee, the Immortal",
+    "mana_cost": "{1}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin"],
+    "power": 2,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"AnyOf": [{"ThisCard": "Graveyard"}, {"ThisCard": "Exile"}]},
+        "who": "You"
+      }
+    ],
+    "text_box": "You may cast this card from your graveyard or from exile."
+  },
+  {
     "key": "dom.tatyova_benthic_druid",
     "scryfall_id": "93657aaa-7a0f-49ad-b026-6f79b3bd6768",
     "name": "Tatyova, Benthic Druid",

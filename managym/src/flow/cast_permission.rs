@@ -1023,9 +1023,11 @@ impl Game {
             .copied()
             .filter(move |object| {
                 !self.is_face_down_in_exile(*object)
-                    && self.state[*object]
-                        .play_permissions()
-                        .any(|play| play.from == PlayScope::ThisCard(ZoneType::Exile))
+                    && self.state[*object].play_permissions().any(|play| {
+                        play.from
+                            .places()
+                            .contains(&PlayScope::ThisCard(ZoneType::Exile))
+                    })
             });
         self.state
             .cast_permissions

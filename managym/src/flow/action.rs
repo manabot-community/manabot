@@ -1354,7 +1354,7 @@ impl Game {
                         || self.issued_grants(object).next().is_some()
                         || definition
                             .play_permissions()
-                            .any(|play| play.from == PlayScope::ThisCard(zone))
+                            .any(|play| play.from.places().contains(&PlayScope::ThisCard(zone)))
                     {
                         self.priority_actions_for_object(player, object, locked, rules, &mut offer);
                     }

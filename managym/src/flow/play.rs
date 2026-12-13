@@ -739,7 +739,9 @@ impl Game {
         if !playable {
             return Cow::Borrowed(&[]);
         }
-        let this_card = |play: &crate::state::permission::StaticPlay| matches!(play.from, PlayScope::ThisCard(from) if Some(from) == zone);
+        let this_card = |play: &crate::state::permission::StaticPlay| {
+            zone.is_some_and(|zone| play.from.places().contains(&PlayScope::ThisCard(zone)))
+        };
         let hand = zone == Some(ZoneType::Hand) && card.owner == player;
         if hand && rules.play_permissions.is_empty() && !card.play_permissions().any(this_card) {
             return Cow::Borrowed(&[PlayRoute::Hand]);
