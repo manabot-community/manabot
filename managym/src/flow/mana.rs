@@ -4742,7 +4742,9 @@ impl Game {
             };
             // Every permanent remains available for other costs (tap, sacrifice, waterbend).
             if locked
-                || !raw.has_activations()
+                // Intrinsic mana still requires a tap after activation taxes.
+                || (raw.activated_abilities.is_empty()
+                    && (source.tapped || raw.mana_abilities.is_empty()))
                 || (restricted && self.activations_prohibited_on(&board, permanent))
             {
                 sources.push(mana_source);
@@ -4761,7 +4763,11 @@ impl Game {
             let matched = LazyCell::new(|| self.tap_bonuses(&triggers, player, permanent, raw));
             let tap_bonuses = || if may_trigger { matched.as_slice() } else { &[] };
             let characteristics = self.finalized_view(&board, player, permanent, raw);
-            let tap = fixed_output(raw, &characteristics);
+            let tap = if source.tapped {
+                None
+            } else {
+                fixed_output(raw, &characteristics)
+            };
             let fixed_index = tap.as_ref().and_then(|tap| tap.activation);
             let (fixed, fixed_choice) = if let Some(tap) = tap.filter(|_| *can_tap) {
                 Self::fixed_tap_payment(tap.mana, *multiplier, tap_bonuses())

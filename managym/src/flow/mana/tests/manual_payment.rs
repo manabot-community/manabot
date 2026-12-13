@@ -973,6 +973,30 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
 }
 
 #[test]
+fn tapped_land_keeps_non_tap_mana_abilities() {
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Forest", 40)]);
+    game.keep_opening_hands();
+    let land = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let can_pay =
+        |game: &Game, cost| game.can_pay_with_mana_abilities(player, &ManaCost::parse(cost), None);
+    assert!(can_pay(&game, "G"));
+    assert!(game.tap_permanent(land, false));
+    assert!(!can_pay(&game, "G"));
+
+    let object = game.permanent_object(land).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Sacrificed)],
+        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        ..Default::default()
+    }];
+    assert!(can_pay(&game, "R"));
+    assert!(!can_pay(&game, "G"));
+}
+
+#[test]
 fn fixed_taps_follow_printed_and_temporary_activation_restrictions() {
     use crate::state::card::Restriction::CantActivateAbilities;
 
