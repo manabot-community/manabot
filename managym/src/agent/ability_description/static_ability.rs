@@ -515,13 +515,17 @@ fn static_cost_description(modifier: &CostModification) -> String {
             source,
             ability,
             other,
+            non_mana,
+            any_zone,
         } => {
             let other = if *other { "other " } else { "" };
-            let source = predicate_description(source, "permanents");
+            let noun = if *any_zone { "sources" } else { "permanents" };
+            let source = predicate_description(source, noun);
+            let non_mana = if *non_mana { "nonmana " } else { "" };
             let activate = agree(*who, "activate", "activates");
             (
                 format!(
-                    "{}abilities of {other}{source} {actor} {activate}",
+                    "{non_mana}{}abilities of {other}{source} {actor} {activate}",
                     activated(ability)
                 ),
                 "cost",

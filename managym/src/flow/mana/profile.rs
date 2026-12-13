@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::flow::history_reads::HistoryReads;
-use crate::flow::layers::{mana_ability_read_set, ReadSet, StateReads};
+use crate::flow::layers::{ReadSet, StateReads, mana_ability_read_set};
 use crate::state::card::{DamageTransform, Keyword, Keywords, StaticAbility};
 use crate::state::{
     cost_modification::{ActivatedKind, CostChange, CostSubject},
@@ -145,8 +145,11 @@ impl BoardArithmeticProfile {
                 };
                 let (source, keyword) = match &modifier.subject {
                     CostSubject::Activated {
-                        source, ability, ..
-                    } => (Some(source), never_mana(ability)),
+                        source,
+                        ability,
+                        non_mana,
+                        ..
+                    } => (Some(source), *non_mana || never_mana(ability)),
                     CostSubject::ThisActivated { ability } => (None, never_mana(ability)),
                     CostSubject::This | CostSubject::Spells { .. } => return None,
                 };
@@ -666,6 +669,8 @@ fn exhaust_cost_modification_is_a_payment_read_but_equip_is_not() {
                 },
                 ability: Some(ability),
                 other: true,
+                non_mana: false,
+                any_zone: false,
             },
             2,
         ))

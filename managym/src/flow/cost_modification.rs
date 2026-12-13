@@ -632,12 +632,16 @@ impl Game {
         cost: ManaCost,
     ) -> ManaCost {
         let board = self.layer_board();
-        let increases = board.play_rules[player.0]
+        let battlefield = board.play_rules[player.0]
             .activation_cost_modifiers
             .iter()
             .filter(|source| {
                 source.modifier.target.is_none()
-                    && matches!(source.modifier.change, CostChange::Increase(_))
+                    && (matches!(source.modifier.change, CostChange::Increase(_))
+                        || matches!(
+                            source.modifier.subject,
+                            CostSubject::Activated { any_zone: true, .. }
+                        ))
                     && self.activation_modifier_matches(source, object, ability)
             })
             .filter_map(|source| {
@@ -648,7 +652,7 @@ impl Game {
         let own = self
             .own_activation_reductions(player, object, ability)
             .map(|(cost, floor)| ActivationPrice::Reduce(cost, floor));
-        apply_activation_prices(cost, increases.chain(own))
+        apply_activation_prices(cost, battlefield.chain(own))
     }
 
     pub(super) fn price_activation_cost(
@@ -674,9 +678,12 @@ impl Game {
                         source: predicate,
                         ability: kind,
                         other,
+                        non_mana,
+                        ..
                     } => {
                         kind.is_none_or(|kind| ability.is_kind(kind))
                             && !(*other && source.object == object)
+                            && !(*non_mana && ability.is_mana_ability())
                             && {
                                 let asker = self.object_predicate_source(
                                     Asker::Source(source.object),
@@ -740,9 +747,12 @@ impl Game {
                 source: predicate,
                 ability: kind,
                 other,
+                non_mana,
+                ..
             } => {
                 kind.is_none_or(|kind| ability.is_kind(kind))
                     && !(*other && source.object == object)
+                    && !(*non_mana && ability.is_mana_ability())
                     && (predicate.is_default()
                         || self.object_matches_predicate(
                             object,

@@ -3428,6 +3428,11 @@ nothing and X from 1 through 3 costs one mana.
 }
 ```
 
+An `Activated` subject can set `non_mana: true` to exclude mana abilities
+(CR 605.1a) and `any_zone: true` to apply reductions to abilities activated
+outside the battlefield, including cycling from hand and unearth from the
+graveyard (CR 113.6, 602.2b).
+
 Warrior's Blades has `Equip {3}` and costs `{1}` less to equip for each
 `+1/+1` counter on the targeted creature. It costs `{1}` with two counters
 and `{0}` with three or more.

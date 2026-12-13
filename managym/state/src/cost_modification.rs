@@ -213,6 +213,14 @@ pub enum CostSubject {
         /// "Other": not abilities of the permanent granting this modifier.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         other: bool,
+        /// Exclude mana abilities (CR 605.1a).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        #[author(default = false)]
+        non_mana: bool,
+        /// Include abilities of sources outside the battlefield (CR 113.6, 602.2b).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        #[author(default = false)]
+        any_zone: bool,
     },
     /// "This Equipment's equip abilities": activations of this permanent's
     /// own abilities, only those of `ability` when given.
@@ -253,6 +261,8 @@ impl CostSubject {
             source,
             ability: None,
             other: false,
+            non_mana: false,
+            any_zone: false,
         }
     }
 
@@ -261,6 +271,8 @@ impl CostSubject {
             source: CardPredicate::default(),
             ability: Some(ActivatedKind::Equip),
             other: false,
+            non_mana: false,
+            any_zone: false,
         }
     }
 
@@ -270,6 +282,8 @@ impl CostSubject {
             source,
             ability: Some(ActivatedKind::PowerUp),
             other: true,
+            non_mana: false,
+            any_zone: false,
         }
     }
 }

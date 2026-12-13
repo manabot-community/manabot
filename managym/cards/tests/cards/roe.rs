@@ -1362,6 +1362,87 @@ fn training_grounds_does_not_reduce_cycling_or_unearth() {
 }
 
 #[test]
+fn nonmana_activation_discount_applies_across_zones() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{card_of, top_activation},
+        play::offers_ability,
+    };
+    use managym::state::{
+        ability::Effect,
+        card::ActivatedAbilityDefinition,
+        cost_modification::{CostModification, CostSubject},
+        mana::ManaCost,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Training Grounds",
+        "Gray Ogre",
+        "Giant Koi",
+        "Cityscape Leveler",
+    ]);
+    let reducer = s.force_permanent_on_battlefield(0, "Training Grounds");
+    let source = card_of(&s, reducer);
+    s.game_mut().state[source].statics = vec![
+        CostModification::reduce_with_floor(
+            CostSubject::Activated {
+                source: Default::default(),
+                ability: None,
+                other: false,
+                non_mana: true,
+                any_zone: true,
+            },
+            2,
+            1,
+        )
+        .into(),
+    ];
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let source = card_of(&s, ogre);
+    s.game_mut().state[source].activated_abilities = vec![
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("2"),
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("2"),
+            effects: vec![Effect::AddMana {
+                mana: Mana::parse("G"),
+                amount: 1.into(),
+                until_end_of_combat: false,
+            }],
+            ..Default::default()
+        },
+    ];
+    s.set_player_mana_pool(0, "1");
+    assert!(!offers_ability(&mut s, ogre, 1));
+    activate(&mut s, ogre, 0);
+    spend_colorless(&mut s);
+    assert_eq!(top_activation(&s).paid.total(), 1);
+    settle(&mut s);
+
+    let koi = move_to_hand(&mut s, "Giant Koi");
+    let leveler = plant_in_graveyard(&mut s, 0, "Cityscape Leveler");
+    for (object, short, reduced) in [(koi, "0", "1"), (leveler, "5", "6")] {
+        s.set_player_mana_pool(0, short);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let activates = |action: &Action| matches!(action, Action::ActivateCardAbility { object: id, .. } if *id == object);
+        assert!(!s.action_space().actions.iter().any(activates));
+        s.set_player_mana_pool(0, reduced);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(&mut s, activates);
+        spend_colorless(&mut s);
+        assert_eq!(
+            top_activation(&s).paid.total(),
+            reduced.parse::<u16>().unwrap()
+        );
+        settle(&mut s);
+    }
+}
+
+#[test]
 fn training_grounds_reduces_waterbend_activations_but_not_spell_kicker() {
     use crate::support::{
         game::five_color_unfunded_setup,
