@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+import fcntl
 import json
 from pathlib import Path
 import re
@@ -118,10 +119,16 @@ def git(path: Path, *args: str) -> str:
 
 
 def checkout(cache: Path, upstream: Upstream) -> Path:
-    path = cache / upstream.engine
+    cache.mkdir(parents=True, exist_ok=True)
+    with (cache / f".{upstream.engine}.lock").open("a") as lock:
+        # Keep pin checks and sparse updates out of another invocation's writes.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return prepare_checkout(cache / upstream.engine, upstream)
+
+
+def prepare_checkout(path: Path, upstream: Upstream) -> Path:
     if not path.exists():
-        cache.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=cache) as temporary:
+        with TemporaryDirectory(dir=path.parent) as temporary:
             staging = Path(temporary) / upstream.engine
             staging.mkdir()
             git(staging, "init", "-q")
@@ -249,6 +256,8 @@ def stale_needs(row: dict, label: str, faces: dict[str, str]) -> Iterator[str]:
 def check(root: Path) -> bool:
     faces = catalog_faces(root)
     owners = set(faces.values())
+    if not owners:
+        raise ValueError(f"{root / CARD_ROOT}: no non-basic catalog cards")
     tests, subjects, checkouts = census(root, faces)
     rows = {}
     stale = []
@@ -302,6 +311,9 @@ def check(root: Path) -> bool:
 def main() -> int:
     try:
         return 0 if check(Path(__file__).resolve().parents[1]) else 1
+    except KeyboardInterrupt:
+        print("External census interrupted", file=sys.stderr)
+        return 130
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1
