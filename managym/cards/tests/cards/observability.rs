@@ -1071,6 +1071,7 @@ effect_variants! {
     CreateToken,
     Amass,
     Endure,
+    Fabricate,
     PutCounters,
     AddSpellEntryCounters,
     PutCountersFrom,
@@ -1245,6 +1246,10 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
             count: EffectValue::X,
             token: "token.spirit_x_w".into(),
+        },
+        Effect::Fabricate {
+            count: EffectValue::X,
+            token: "token.servo_1_1_c".into(),
         },
         Effect::RemoveAllCounters {
             from: ObjectSelector::Attached,

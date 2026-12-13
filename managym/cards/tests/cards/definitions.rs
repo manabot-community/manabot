@@ -1221,6 +1221,7 @@ impl TargetAudit {
                 | Effect::DrawCards { .. }
                 | Effect::Connive { .. }
                 | Effect::Endure { .. }
+                | Effect::Fabricate { .. }
                 | Effect::LoseLife { .. }
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
@@ -1388,6 +1389,7 @@ fn damage_from_the_resolving_source_omits_the_source_selector() {
             what: ObjectSelector::you(),
             by: Some(ObjectSelector::This),
             excess_to_controller: false,
+            cant_be_prevented: false,
         }],
         "/damage",
     );
@@ -1406,6 +1408,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
         what: ObjectSelector::you(),
         by: Some(ObjectSelector::This),
         excess_to_controller: false,
+        cant_be_prevented: false,
     };
     let reads_target = || Effect::destroy(ObjectSelector::ClauseTarget(0));
     let clause = TargetRequirement::one(managym::state::ability::TargetSpec::creature());

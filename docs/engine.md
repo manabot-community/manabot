@@ -2949,6 +2949,12 @@ it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
+Set `DealDamage.cant_be_prevented` when the instruction itself makes damage
+unpreventable (CR 615.12). The flag follows the proposed damage through
+redirection and excess splitting. Doubling and redirection still apply,
+and a shield counter still comes off. Targeting restrictions from protection
+apply independently. [Urza’s Rage](../managym/cards/data/inv.json)
+
 `PreventAndAddCounters` specifies the counter recipient and quantity. Anti-Venom
 puts counters equal to the damage prevented on the damaged permanent. Nine Lives
 puts one counter on the prevention source even when damage can't be prevented
@@ -3299,6 +3305,12 @@ extensions to the chosen modes. A mana Escalate cost is part of the total
 before cost modifiers, and the spell's mana value stays tied to its printed
 mana cost. Additional costs such as `SacrificeX` can announce X even when the
 printed mana cost has no X (CR 107.3a).
+
+Lumbering Megasloth uses a generic cost reduction that adds
+`ObjectProperty::TotalCounters` over battlefield permanents to
+`PlayerQuantity::TotalCounters` over all players (CR 122.1, 601.2f).
+The reduction leaves the printed mana value and colored requirements intact.
+[Lumbering Megasloth](../managym/cards/data/pip.json)
 
 Force of Negation defines a conditional alternative cost (CR 118.9) that
 replaces `{1}{U}{U}` with exiling another blue card from hand on an opponent's
@@ -5116,6 +5128,14 @@ Placing waiting triggers on the stack keeps the holder and restarts the pass
 count, since earlier passes were over a smaller stack (CR 117.4, 117.5). The
 active player receives priority first in steps that grant priority and after a
 spell or non-mana ability resolves (CR 117.3a–b).
+
+Fabricate uses an entry trigger with `Effect::Fabricate` (CR 702.123a).
+When the ability resolves, its controller chooses between placing +1/+1
+counters on the source and creating that many Servo tokens. A departed
+source or a counter prohibition leaves only token creation. Endure uses the
+same choice procedure with the enduring permanent's controller and one
+Spirit whose size equals the count.
+[Marionette Apprentice](../managym/cards/data/mh3.json)
 
 Time Stop and Sundial of the Infinite end the turn during resolution. The
 engine drops earlier waiting triggers, exiles the stack, and checks state-based

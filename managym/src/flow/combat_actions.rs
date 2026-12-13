@@ -814,6 +814,7 @@ impl Game {
                 target,
                 amount,
                 combat: true,
+                cant_be_prevented: false,
             });
         });
         match result {

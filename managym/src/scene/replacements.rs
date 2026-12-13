@@ -274,6 +274,7 @@ impl Projection<'_> {
                 target,
                 amount,
                 combat,
+                cant_be_prevented,
             } => {
                 let recipient = match target {
                     ProposedDamageTarget::Player(seat) => self.target(Target::Player(*seat)),
@@ -281,7 +282,11 @@ impl Projection<'_> {
                 };
                 (
                     EventWord::Damage,
-                    program(&(amount, combat))?,
+                    if *cant_be_prevented {
+                        program(&(amount, combat, cant_be_prevented))?
+                    } else {
+                        program(&(amount, combat))?
+                    },
                     Some(recipient),
                     *source,
                 )

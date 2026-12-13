@@ -3011,6 +3011,10 @@ fn player_value_description(
         _ => format!("{player}'s"),
     };
     match quantity {
+        PlayerQuantity::TotalCounters => format!(
+            "the number of counters on {}",
+            player_description(triggering, who)
+        ),
         PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
         PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
         PlayerQuantity::Speed => format!("{} speed", possessive()),
@@ -4096,6 +4100,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 .collect::<Vec<_>>()
                 .join("; or ")
         ),
+        Fabricate { count, .. } => format!("Fabricate {}", value_description(triggering, count)),
         Endure { what, count, .. } => format!("{} endures {}", selector_description(triggering, what), value_description(triggering, count)),
         Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),
         Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", value_description(triggering.targeting_only(), count)),
@@ -4287,18 +4292,19 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         If { condition, then, otherwise } if otherwise.is_empty() => format!("If {}: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then)),
         If { condition, then, otherwise } => format!("If {}: {}. Otherwise: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then),effects_description_in(triggering, otherwise)),
         RepeatWhile { effects, condition, optional } => format!("{}. If {}, {} this process", effects_description_in(triggering, effects), condition_text_in(triggering, condition), if *optional { "you may repeat" } else { "repeat" }),
-        DealDamage { amount, what, by, excess_to_controller } => {
+        DealDamage { amount, what, by, excess_to_controller, cant_be_prevented } => {
             let verb = by.as_ref().map_or_else(
                 || "Deal".into(),
                 |by| format!("{} deals", selector_subject(triggering, by)),
             );
             let recipient = selector_description(triggering, what);
             let excess = if *excess_to_controller { "; excess damage is dealt to that permanent's controller instead" } else { "" };
+            let prevention = if *cant_be_prevented { ". This damage can’t be prevented" } else { "" };
             match amount {
-                EffectValue::TargetDivision => format!("{verb} divided damage to {recipient}{excess}"),
-                EffectValue::Fixed(amount) => format!("{verb} {amount} damage to {recipient}{excess}"),
-                EffectValue::X => format!("{verb} X damage to {recipient}{excess}"),
-                amount => format!("{verb} X damage to {recipient}, where X is {}{excess}", value_description(triggering, amount)),
+                EffectValue::TargetDivision => format!("{verb} divided damage to {recipient}{excess}{prevention}"),
+                EffectValue::Fixed(amount) => format!("{verb} {amount} damage to {recipient}{excess}{prevention}"),
+                EffectValue::X => format!("{verb} X damage to {recipient}{excess}{prevention}"),
+                amount => format!("{verb} X damage to {recipient}, where X is {}{excess}{prevention}", value_description(triggering, amount)),
             }
         }
         Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_deref())),
@@ -6289,6 +6295,7 @@ mod tests {
                 what,
                 by: Some(ObjectSelector::Triggering),
                 excess_to_controller: false,
+                cant_be_prevented: false,
             }]),
             "It deals 2 damage to each opponent and each creature"
         );

@@ -1364,8 +1364,14 @@ impl<'a> Projection<'a> {
                     target,
                     amount,
                     combat,
+                    cant_be_prevented,
                 } => {
-                    self.field_tokens("damage", &(amount, combat));
+                    if *cant_be_prevented {
+                        self.field_tokens("damage", &(amount, combat, cant_be_prevented));
+                        self.note(|| "This damage can’t be prevented".into());
+                    } else {
+                        self.field_tokens("damage", &(amount, combat));
+                    }
                     if let Some(source) = source {
                         self.object("damage source", *source);
                     }

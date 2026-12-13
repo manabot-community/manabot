@@ -77,6 +77,41 @@
     "text_box": "Nonbasic lands are Islands."
   },
   {
+    "key": "mh3.marionette_apprentice",
+    "scryfall_id": "d16f8670-f038-400a-83e7-a53a7f8c47ac",
+    "name": "Marionette Apprentice",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Fabricate", "count": 1, "token": "token.servo_1_1_c"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_types_any": ["Creature", "Artifact"]},
+                "another": true
+              }
+            },
+            "to": "Graveyard"
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Fabricate 1 (When this creature enters, put a +1/+1 counter on it or create a 1/1 colorless Servo artifact creature token.)\nWhenever another creature or artifact you control is put into a graveyard from the battlefield, each opponent loses 1 life."
+  },
+  {
     "key": "mh3.necrodominance",
     "scryfall_id": "ffc0109c-f939-4424-820e-d6e60cacd794",
     "name": "Necrodominance",

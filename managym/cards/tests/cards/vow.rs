@@ -2022,6 +2022,7 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
                 what: ObjectSelector::ClauseTarget(1),
                 by: Some(ObjectSelector::ClauseTarget(0)),
                 excess_to_controller: false,
+                cant_be_prevented: false,
             },
             Effect::until_end_of_turn(
                 ObjectSelector::DamagedThisWay,

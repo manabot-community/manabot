@@ -697,6 +697,7 @@ mod tests {
             target: ProposedDamageTarget::Player(PlayerId(1)),
             amount: 2,
             combat: false,
+            cant_be_prevented: false,
         });
         assert_eq!(game.state.players[1].life, 16);
 
@@ -723,6 +724,7 @@ mod tests {
             target: ProposedDamageTarget::Player(PlayerId(1)),
             amount: 2,
             combat: false,
+            cant_be_prevented: false,
         });
         assert_eq!(
             game.state.players[1].life, 14,
@@ -765,6 +767,7 @@ mod tests {
             target: ProposedDamageTarget::Player(PlayerId(1)),
             amount: 2,
             combat: false,
+            cant_be_prevented: false,
         });
         assert_eq!(game.state.players[1].life, 18);
 
@@ -789,6 +792,7 @@ mod tests {
             target: ProposedDamageTarget::Player(PlayerId(1)),
             amount: 2,
             combat: false,
+            cant_be_prevented: false,
         });
         assert_eq!(
             game.state.players[1].life, 14,

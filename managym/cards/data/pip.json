@@ -1,0 +1,37 @@
+[
+  {
+    "key": "pip.lumbering_megasloth",
+    "scryfall_id": "53b92e8a-fadf-4568-8b30-2df68e6ff7cf",
+    "name": "Lumbering Megasloth",
+    "mana_cost": "{10}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Sloth", "Mutant"],
+    "power": 8,
+    "toughness": 8,
+    "keywords": ["trample"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Property",
+                  "of": {"select": "Each", "clause": {"zones": ["Battlefield"]}},
+                  "property": "TotalCounters"
+                },
+                "right": {"value": "Player", "who": "EachPlayer", "quantity": "TotalCounters"}
+              }
+            }
+          }
+        }
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This spell costs {1} less to cast for each counter among players and permanents.\nTrample\nThis creature enters tapped."
+  }
+]

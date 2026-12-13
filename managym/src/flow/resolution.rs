@@ -4956,6 +4956,7 @@ impl Game {
                 what,
                 by,
                 excess_to_controller,
+                cant_be_prevented,
             } => {
                 // A skipped or fully prevented instruction damages nothing
                 // "this way"; the batch binding fills in what it committed.
@@ -4973,6 +4974,7 @@ impl Game {
                     },
                     amount,
                     combat: false,
+                    cant_be_prevented: *cant_be_prevented,
                 };
                 let binding = EventBinding::Damage { result: None };
                 let eval_amount = |slot, affected_object| {
@@ -5090,12 +5092,14 @@ impl Game {
                             target: ProposedDamageTarget::Object(second_ref),
                             amount: first_power,
                             combat: false,
+                            cant_be_prevented: false,
                         },
                         ProposedEvent::Damage {
                             source: Some(second_ref),
                             target: ProposedDamageTarget::Object(first_ref),
                             amount: second_power,
                             combat: false,
+                            cant_be_prevented: false,
                         },
                     ],
                 ));
@@ -5493,22 +5497,24 @@ impl Game {
                     .queue
                     .push_front(Effect::RestoreController(frame.controller));
                 frame.resolve_for(controller);
-                if permanent.is_some_and(|id| self.can_have_counters_put_on(id)) {
-                    frame.remember_exact(object);
-                    return Some(Decision::ChooseOption {
-                        player: controller,
-                        options: vec![
-                            vec![Effect::PutCounters {
-                                on: ObjectSelector::Remembered,
-                                kind: CounterKind::PlusOnePlusOne,
-                                amount: size,
-                            }],
-                            spirit,
-                        ],
-                    });
+                self.resolve_counters_or_tokens(frame, object, amount, spirit)
+            }
+            Effect::Fabricate { count, token } => {
+                let amount = self.effect_value(count, frame);
+                let object = frame.source_ref()?;
+                if amount <= 0 {
+                    return None;
                 }
-                frame.prepend_effects(spirit.into_iter());
-                None
+                let servos = vec![Effect::CreateToken {
+                    token: token.clone(),
+                    count: EffectValue::Fixed(amount),
+                    tapped_and_attacking: false,
+                    tapped: false,
+                    base_pt: None,
+                    attach_to: None,
+                }];
+                // CR 113.8: the triggered ability's controller makes the choice.
+                self.resolve_counters_or_tokens(frame, object, amount, servos)
             }
             Effect::Amass {
                 subtype,
@@ -7025,6 +7031,34 @@ impl Game {
             .into_iter()
             .filter_map(|object| self.lookup_current_permanent(object).ok())
             .collect()
+    }
+
+    fn resolve_counters_or_tokens(
+        &self,
+        frame: &mut EffectFrame,
+        object: ObjectId,
+        amount: i32,
+        tokens: Vec<Effect>,
+    ) -> Option<Decision> {
+        if self
+            .lookup_current_permanent(object)
+            .is_ok_and(|id| !self.is_phased_out(id) && self.can_have_counters_put_on(id))
+        {
+            frame.remember_exact(object);
+            return Some(Decision::ChooseOption {
+                player: frame.controller,
+                options: vec![
+                    vec![Effect::PutCounters {
+                        on: ObjectSelector::Remembered,
+                        kind: CounterKind::PlusOnePlusOne,
+                        amount: EffectValue::Fixed(amount),
+                    }],
+                    tokens,
+                ],
+            });
+        }
+        frame.prepend_effects(tokens.into_iter());
+        None
     }
 
     /// The counters on what a selector names, as it is or (for the source

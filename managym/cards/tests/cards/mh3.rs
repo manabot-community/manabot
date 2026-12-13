@@ -685,3 +685,130 @@ fn harbinger_of_the_seas_keeps_making_islands_after_losing_its_abilities() {
         ["Island"]
     );
 }
+
+#[test]
+fn marionette_apprentice_fabricate_resolves_after_entry_and_uses_its_controller() {
+    use crate::support::{
+        game::{five_color_setup, move_card, until_end_of_turn},
+        inspect::{card_of, counters, permanent_named},
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    use managym::state::{
+        card::Restriction, effect::Modification, player::ManaPayment, zone::ZoneType,
+    };
+
+    for (mode, depart, prohibit) in [
+        (0, false, false),
+        (1, false, false),
+        (0, true, false),
+        (0, false, true),
+    ] {
+        let mut s = five_color_setup(&["Marionette Apprentice"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, "Marionette Apprentice");
+        resolve_top(&mut s);
+        let apprentice = permanent_named(&s, "Marionette Apprentice");
+        assert_eq!(counters(&s, apprentice), 0);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        if depart {
+            let object = card_of(&s, apprentice);
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        if prohibit {
+            until_end_of_turn(
+                &mut s,
+                apprentice,
+                Modification::Restriction(Restriction::CantHaveCountersPutOnIt),
+            );
+        }
+        resolve_top(&mut s);
+        if !depart && !prohibit {
+            choose_mode(&mut s, mode);
+        }
+        settle(&mut s);
+        let servo = mode == 1 || depart || prohibit;
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Servo Token").len(),
+            usize::from(servo)
+        );
+        if !depart {
+            assert_eq!(counters(&s, apprentice), i32::from(!servo));
+        }
+        s.assert_life(1, 20);
+    }
+}
+
+#[test]
+fn marionette_apprentice_counts_artifact_creatures_once_and_other_artifacts_too() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::card_of,
+        play::{settle, stack_departures},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Marionette Apprentice", "Burnished Hart", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Marionette Apprentice");
+    for (seat, name, expected_life) in [
+        (0, "Burnished Hart", 19),
+        (0, "Sol Ring", 18),
+        (1, "Sol Ring", 18),
+    ] {
+        let permanent = s.force_permanent_on_battlefield(seat, name);
+        let object = card_of(&s, permanent);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        stack_departures(&mut s);
+        settle(&mut s);
+        s.assert_life(1, expected_life);
+    }
+}
+
+#[test]
+fn marionette_apprentice_sees_other_permanents_in_its_own_destruction_batch() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        card::CardType,
+        player::ManaPayment,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&[
+        "Marionette Apprentice",
+        "Gray Ogre",
+        "Burnished Hart",
+        "Sylvan Library",
+        "Day of Judgment",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Marionette Apprentice");
+    for player in [0, 1] {
+        for name in ["Gray Ogre", "Burnished Hart", "Sylvan Library"] {
+            for _ in 0..2 {
+                s.force_permanent_on_battlefield(player, name);
+            }
+        }
+    }
+    // XMage's Akroma's Vengeance scenario uses one destruction batch.
+    let wrath = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+        ObjectClause::permanent(CardPredicate {
+            card_types_any: vec![
+                CardType::Artifact,
+                CardType::Creature,
+                CardType::Enchantment,
+            ],
+            ..Default::default()
+        }),
+    ))]
+    .into();
+    cast_card(&mut s, wrath);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Marionette Apprentice")
+        .is_empty());
+    s.assert_life(1, 16);
+}

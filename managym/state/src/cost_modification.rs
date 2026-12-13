@@ -163,6 +163,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             | PlayerQuantity::StartingLife
             | PlayerQuantity::TurnsTaken
             | PlayerQuantity::ExtraTurnsBegun
+            | PlayerQuantity::TotalCounters
             | PlayerQuantity::Speed => false,
         },
         _ => true,

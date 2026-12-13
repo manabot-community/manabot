@@ -213,6 +213,7 @@ fn every_player_quantity_reaches_tokens_and_description() {
         CardsInGraveyard => CardsInGraveyard, "the number of cards in each opponent's graveyard";
         ExtraTurnsBegun => ExtraTurnsBegun, "the number of extra turns each opponent has begun";
         TurnsTaken => TurnsTaken, "the number of turns each opponent has taken";
+        TotalCounters => TotalCounters, "the number of counters on each opponent";
         Speed => Speed, "each opponent's speed";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);

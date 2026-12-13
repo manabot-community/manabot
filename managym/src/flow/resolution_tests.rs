@@ -1018,6 +1018,7 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                         what: ObjectSelector::ClauseTarget(1),
                         by: Some(ObjectSelector::ClauseTarget(0)),
                         excess_to_controller: false,
+                        cant_be_prevented: false,
                     },
                     Effect::gain_life(7),
                 ],
@@ -2857,6 +2858,7 @@ fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once
                 target: ProposedDamageTarget::Player(player),
                 combat: false,
                 amount: 1,
+                cant_be_prevented: false,
             }),
         ));
         game.skip_trivial = skip_trivial;

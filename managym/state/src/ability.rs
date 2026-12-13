@@ -2948,6 +2948,8 @@ pub enum PlayerQuantity {
     /// Extra turns this player has begun this game (CR 500.7): "haven't begun
     /// an extra turn this game". A queued turn that never begins doesn't count.
     ExtraTurnsBegun,
+    /// The number of counters on this player (CR 122.1).
+    TotalCounters,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,
@@ -5228,6 +5230,9 @@ pub enum Effect {
         /// batch.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         excess_to_controller: bool,
+        /// This damage cannot be prevented (CR 615.12).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cant_be_prevented: bool,
     },
     /// Counter each spell or ability `what` names (CR 701.6): a countered
     /// spell goes to its owner's graveyard (or exile); a countered ability
@@ -5297,6 +5302,13 @@ pub enum Effect {
     /// get the counters, including one that has left, leaves only the token.
     Endure {
         what: ObjectSelector,
+        count: EffectValue,
+        #[serde(rename = "token_name")]
+        token: String,
+    },
+    /// Fabricate N (CR 702.123a): put N +1/+1 counters on the source
+    /// or create N Servo artifact creature tokens.
+    Fabricate {
         count: EffectValue,
         #[serde(rename = "token_name")]
         token: String,
@@ -7047,6 +7059,7 @@ impl Effect {
             Self::If { condition, .. } | Self::RepeatWhile { condition, .. } => {
                 condition.reads(read)
             }
+            Self::Fabricate { .. } => read == ContextRead::SourceObject,
             Self::DealDamage { by, .. } => by.is_none() && read == ContextRead::SourceObject,
             // The reflexive program resolves later with its own selection;
             // it keeps this resolution's other context, and an announced X
@@ -7234,6 +7247,7 @@ impl Effect {
             | Self::Earthbend { count: amount, .. }
             | Self::Amass { count: amount, .. }
             | Self::Endure { count: amount, .. }
+            | Self::Fabricate { count: amount, .. }
             | Self::Scry { count: amount }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
@@ -7487,6 +7501,7 @@ impl Effect {
             | Self::CreateToken { .. }
             | Self::Amass { .. }
             | Self::Endure { .. }
+            | Self::Fabricate { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
@@ -7661,6 +7676,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Fabricate { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }
             | Self::ForEachColor { .. }
@@ -7810,6 +7826,7 @@ impl Effect {
             | Self::CreateToken { .. }
             | Self::Amass { .. }
             | Self::Endure { .. }
+            | Self::Fabricate { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
@@ -8108,6 +8125,7 @@ impl Effect {
             | Self::CreateToken { .. }
             | Self::Amass { .. }
             | Self::Endure { .. }
+            | Self::Fabricate { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }
@@ -8328,6 +8346,7 @@ impl Effect {
             what,
             by: None,
             excess_to_controller: false,
+            cant_be_prevented: false,
         }
     }
 
