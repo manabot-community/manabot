@@ -3805,7 +3805,6 @@ impl PySelectedBranchRuntime {
             expected_revision: Revision(expected_revision),
             prompt_id: PromptId(expected_prompt_id),
             offer_id: ExperienceOfferId(expected_offer_id),
-            answers: Vec::new(),
         };
         let submission = DecisionSubmission {
             offer_id: DecisionOptionId(command.offer_id.0),
@@ -5599,10 +5598,6 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(reduce_card_capture_json, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_value, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_renames, m)?)?;
-    m.add(
-        "_MODIFICATION_NAMES",
-        crate::agent::observation::MODIFICATION_NAMES.to_vec(),
-    )?;
     m.add_function(wrap_pyfunction!(runtime_tokens, m)?)?;
 
     m.add_function(wrap_pyfunction!(unsupported_cards, m)?)?;
@@ -5651,11 +5646,15 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<super::snapshot_bindings::PySnapshotMetadata>()?;
     m.add_class::<crate::python::heuristic_bindings::PyHeuristic>()?;
     m.add_class::<HandSnapshot>()?;
-    m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
     super::public_fact_bindings::register(m)?;
-    // add_function also appends to __all__, which managym re-exports.
+    // PyO3's add helpers append to __all__, which managym re-exports.
+    m.setattr(
+        "_MODIFICATION_NAMES",
+        crate::agent::observation::MODIFICATION_NAMES.to_vec(),
+    )?;
+    m.setattr("_ObservationRead", py.get_type_bound::<ObservationRead>())?;
     m.setattr("_PolicyInput", py.get_type_bound::<crate::PolicyInput>())?;
     m.setattr("_policy_input", wrap_pyfunction!(_policy_input, m)?)?;
     m.setattr(

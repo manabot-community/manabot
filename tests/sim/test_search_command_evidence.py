@@ -7,6 +7,7 @@ import pytest
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
 import managym
+from managym.experience import Command
 
 
 @pytest.fixture
@@ -100,6 +101,9 @@ def test_selected_command_rejects_bad_identity_without_mutation(
         ),
     )
     record = json.loads(encoded)
+    command = Command.model_validate(record["command"])
+    assert command.offer_id == record["offer_id"]
+    assert command.expected_revision == context["revision"]
     assert record["source"]["authority_hash"] == current["authority_hash"]
     assert record["source"]["legal_surface_hash"] == current["legal_surface_hash"]
     assert record["native_receipt"]["native_apply_count"] == 1
