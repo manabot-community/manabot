@@ -13,7 +13,12 @@ import torch
 from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.policy import Policy
 from manabot.env.decision_settings import DecisionSettings
-from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
+from manabot.env.failures import (
+    CaptureScope,
+    RecordedVectorEnv,
+    capture_scope,
+    vector_rows,
+)
 from manabot.policy import input as policy_input
 from manabot.policy.input import program_vocabulary
 from manabot.policy.rows import PackedInputs, PolicyRows, PolicySpace, step_buffers
@@ -167,7 +172,7 @@ def test_policy_vector_scores_masked_slots_and_replays_native_actions(
         scalars = [managym.Env(seed=seed) for seed in env.current_game_seeds()]
         for scalar in scalars:
             scalar.reset(setup)
-        reversed_rows = space.vector_rows(env, np.array([1, 0, 1])).inputs
+        reversed_rows = vector_rows(space, env, np.array([1, 0, 1])).inputs
         assert reversed_rows[0].batch is reversed_rows[1].batch
         assert reversed_rows[0].bounds == reversed_rows[2].bounds
         assert (
@@ -176,7 +181,7 @@ def test_policy_vector_scores_masked_slots_and_replays_native_actions(
         )
         for mask in ([True, True], [False, True], [True, False]):
             slots = np.flatnonzero(mask)
-            graphs = space.vector_rows(env, slots).inputs
+            graphs = vector_rows(space, env, slots).inputs
             actions = [-1, -1]
             for slot, graph, score in zip(
                 slots,
@@ -209,7 +214,7 @@ def test_policy_vector_scores_masked_slots_and_replays_native_actions(
 
         env.load_slots_into_buffers([managym.SlotLoad.fresh(1)], isolated=True)
         assert env.current_game_seeds() == [609, 612]
-        (reopened,) = space.vector_rows(env, np.array([1])).inputs
+        (reopened,) = vector_rows(space, env, np.array([1])).inputs
         fresh = managym.Env(seed=612)
         fresh.reset(setup)
         assert reopened.holder == _policy_input(fresh).ask.holder
@@ -227,7 +232,7 @@ def test_policy_vector_capacity_retains_the_exact_opening(tmp_path: Path) -> Non
         env.reset_all_into_buffers(setup)
         slots = np.array([1])
         with pytest.raises(managym.ObservationCapacity):
-            strict.vector_rows(env, slots)
+            vector_rows(strict, env, slots)
         (receipt,) = scope.paths
         record = GameRecord.model_validate_json(receipt.read_bytes())
         (game,) = record.games
@@ -241,7 +246,7 @@ def test_policy_vector_capacity_retains_the_exact_opening(tmp_path: Path) -> Non
                 update={"action_overflow": "first-legal"}
             ),
         )
-        (graph,) = prefix.vector_rows(env, slots).inputs
+        (graph,) = vector_rows(prefix, env, slots).inputs
         assert graph.edges["offered"][graph.edges["offered"] >= 0].tolist() == [0]
         assert env.current_action_summaries()[1][0] == 2
 

@@ -36,7 +36,7 @@ import numpy as np
 from pydantic_core import to_jsonable_python
 
 from manabot.env.decision_settings import DecisionSettings, shared_settings
-from manabot.env.failures import PolicyActionCutoffs, RecordedVectorEnv
+from manabot.env.failures import PolicyActionCutoffs, RecordedVectorEnv, vector_rows
 from manabot.env.match import Match as EnvMatch
 from manabot.eval.agents import (
     CodeSeat,
@@ -508,7 +508,7 @@ def step_round[M: Match](
                     if not members:
                         break
                 slots = np.asarray([state.slot for state, _ in members])
-                selection = seat_space.vector_rows(vector, slots)
+                selection = vector_rows(seat_space, vector, slots)
                 try:
                     prepared = policy.prepare(selection)
                 except UnadmittedPolicyRows as error:

@@ -24,7 +24,12 @@ from manabot.backends.torch.collection import (
 )
 from manabot.backends.torch.policy import Policy
 from manabot.env.decision_settings import DecisionSettings
-from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
+from manabot.env.failures import (
+    CaptureScope,
+    RecordedVectorEnv,
+    capture_scope,
+    read_vector_for_players,
+)
 from manabot.env.match import Match, Reward
 from manabot.infra.config import (
     MatchConfig,
@@ -593,10 +598,12 @@ def test_mixed_source_closed_streams_match_all_closed_inputs(
                     ]
                 )
                 assert mask.any() and not mask.all()
-            _, batch, failures = space.read_vector_for_players(
-                vector, [viewer if chosen else None for chosen in mask]
+            reads, batch, failures = read_vector_for_players(
+                space, vector, [viewer if chosen else None for chosen in mask]
             )
-            assert not failures and len(batch) == mask.sum()
+            assert not failures
+            assert [read.slot for read in reads] == np.flatnonzero(mask).tolist()
+            assert batch.seats == (viewer,) * len(reads)
             selections.append(batch)
         finally:
             vector.close()

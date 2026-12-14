@@ -23,7 +23,12 @@ from manabot.backends.torch.policy import Policy
 import manabot.backends.torch.rl as rl
 from manabot.backends.torch.rl import NumericalError
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
+from manabot.env.failures import (
+    CaptureScope,
+    RecordedVectorEnv,
+    capture_scope,
+    read_vector_for_players,
+)
 from manabot.env.match import Match, Reward
 from manabot.infra.config import (
     RewardConfig,
@@ -411,7 +416,7 @@ def test_threaded_fixed_view_reads_use_global_stream_order() -> None:
             vector.reset_each_into_buffers([setup] * 3, seeds=[800, 900, -1])
         assert vector.current_game_generations() == generations
         players = [1, 0, 1]
-        reads, frozen, failures = space.read_vector_for_players(vector, players)
+        reads, frozen, failures = read_vector_for_players(space, vector, players)
         assert not failures and frozen.seats == tuple(players)
         digests = vector.state_digests([True, False, True])
         for slot, read in enumerate(reads):
@@ -2270,10 +2275,9 @@ def test_deferred_collector_cuts_beside_terminal_failed_and_parked_slots() -> No
     with (
         patch.object(vector, "install_slots", wraps=vector.install_slots) as installs,
         patch.object(vector, "step_isolated_into_buffers", side_effect=fail_once),
-        patch.object(
-            PolicySpace,
-            "read_vector_for_players",
-            wraps=space.read_vector_for_players,
+        patch(
+            "manabot.training.rollout.collection.read_vector_for_players",
+            wraps=read_vector_for_players,
         ) as reads,
         patch.object(
             torch,
@@ -2307,7 +2311,7 @@ def test_deferred_collector_cuts_beside_terminal_failed_and_parked_slots() -> No
             assert collector.stats.games == 1
             assert batch.is_root_decision.sum() == 2  # cut and sampled terminal
             assert all(
-                call.args[1][1:] == [None, None, None] for call in reads.call_args_list
+                call.args[2][1:] == [None, None, None] for call in reads.call_args_list
             )
             assert reads.called
             assert [a.valid_samples for a in attempts if a.stream == 3] == [0]

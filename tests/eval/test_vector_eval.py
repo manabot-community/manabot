@@ -37,7 +37,7 @@ from experiments.search_sweep import seatings
 from manabot.backends import inference
 from manabot.backends.torch import policy as torch_policy
 from manabot.env.decision_settings import DecisionSettings
-from manabot.env.failures import RecordedVectorEnv
+from manabot.env.failures import RecordedVectorEnv, vector_rows
 from manabot.env.match import Match as EnvMatch
 from manabot.eval import (
     agents as agent_module,
@@ -526,7 +526,7 @@ def test_vector_preserves_offer_cutoff_in_replay() -> None:
                 [managym.PlayerConfig(seat, {"Island": 24}) for seat in ("p0", "p1")]
             )
         )
-        rows = space.vector_rows(vector, np.asarray([0]))
+        rows = vector_rows(space, vector, np.asarray([0]))
         assert rows.action_counts.tolist() == [1]
         assert vector.current_action_summaries()[0][0] == 2
     finally:

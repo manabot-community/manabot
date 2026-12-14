@@ -25,7 +25,7 @@ from typing import Any
 import numpy as np
 
 from manabot.env.env import Env
-from manabot.env.failures import RecordedVectorEnv
+from manabot.env.failures import RecordedVectorEnv, vector_rows
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
 from manabot.model.world import validate_agent_setup
@@ -212,7 +212,7 @@ def run_vector_games(
         ):
             selected = slots[mask]
             if len(selected):
-                actions[selected] = controller.select(space.vector_rows(env, selected))
+                actions[selected] = controller.select(vector_rows(space, env, selected))
 
         env.context.update(
             requested_games=num_games,

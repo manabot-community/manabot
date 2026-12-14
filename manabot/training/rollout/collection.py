@@ -43,7 +43,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from manabot.env.decision_settings import shared_settings
-from manabot.env.failures import RecordedVectorEnv
+from manabot.env.failures import RecordedVectorEnv, read_vector_for_players, vector_rows
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
@@ -1491,7 +1491,7 @@ def _retain_obs_rows(collector: Collector, rows: np.ndarray) -> PolicyRows:
         collector.profiler.track("Observation retention"),
         collector.profiler.track("Observation encoding"),
     ):
-        return collector.observation_space.vector_rows(collector._env, rows)
+        return vector_rows(collector.observation_space, collector._env, rows)
 
 
 def _count_action_types(
@@ -2371,8 +2371,8 @@ def _freeze_cut_bootstraps(
         players: list[int | None] = [None] * collector.num_envs
         for row in rows:
             players[int(row)] = viewers[int(row)][index]
-        reads, selected, failures = collector.observation_space.read_vector_for_players(
-            env, players
+        reads, selected, failures = read_vector_for_players(
+            collector.observation_space, env, players
         )
         if len(reads) != len(rows):
             raise ValueError(f"missing {label} read")
@@ -2788,7 +2788,7 @@ def _read_decisions(
         collector.profiler.track("Observation encoding"),
     ):
         if not collector.game_errors:
-            return rows, space.vector_rows(env, rows)
+            return rows, vector_rows(space, env, rows)
         observation, failures = env.read_policy_rows(space, rows)
     if not failures:
         return rows, observation

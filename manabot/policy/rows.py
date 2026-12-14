@@ -10,14 +10,13 @@ import numpy as np
 from manabot.env.decision_settings import DecisionSettings
 import managym
 from managym._managym import (
-    _ObservationRead,
     _PackedInputs,
     _policy_input,
     _PolicyInput,
 )
 
 if TYPE_CHECKING:
-    from manabot.env.failures import CapturedSearch, RecordedVectorEnv
+    from manabot.env.failures import CapturedSearch
 
 __all__ = ["PolicySpace"]
 
@@ -121,29 +120,6 @@ class PolicySpace:
         return PolicyRows(
             tuple(item for rows in selections for item in rows.inputs), capacity
         )
-
-    def vector_rows(self, env: "RecordedVectorEnv", slots: np.ndarray) -> "PolicyRows":
-        """Read chosen slots, with strict failure evidence for policy evaluation."""
-        rows, failures = env.read_policy_rows(self, slots)
-        if failures:
-            failed = np.fromiter(failures, dtype=np.intp)
-            mask = [slot in failures for slot in range(len(env.games))]
-            with env.guard_decision_rows(failed, mask):
-                raise managym.AgentError(next(iter(failures.values())).message)
-        return rows
-
-    def read_vector_for_players(
-        self, env: "RecordedVectorEnv", players: Sequence[int | None]
-    ) -> tuple[list[_ObservationRead], "PolicyRows", dict[int, ReadFailure]]:
-        """Project requested seats without advancing games; return reads, rows, and failures."""
-        reads, packed, errors = env.native._policy_inputs_for_players(
-            list(players),
-            self.settings.max_actions,
-            self.settings.action_overflow,
-            self.card_frames,
-        )
-        failures = {slot: ReadFailure(site, message) for slot, site, message in errors}
-        return reads, self._rows(packed), failures
 
 
 def _table_dtype(fields: str, *, real: tuple[str, ...] = ()) -> np.dtype:

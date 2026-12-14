@@ -912,7 +912,7 @@ The capture wrapper is a separate Python class:
 |---|---|
 | One game, explicit reset, readable observations | `managym.Env` (and `manabot.env.env.Env`) |
 | A fixed viewer's observation | `Env.observation_for_player(player_index)` |
-| Fixed-seat policy reads for training | `PolicySpace.read_vector_for_players` ([fixed-seat observations](#fixed-seat-observations)) |
+| Fixed-seat policy reads for training | `manabot.env.failures.read_vector_for_players` ([fixed-seat observations](#fixed-seat-observations)) |
 | Live snapshots and batched slot loading (`GameSnapshot`, `RestoreOptions`, `SlotLoad`) | `Env.snapshot` / `restore`; `VectorEnv.snapshot_slots`, `slot_metadata`, `load_slots_into_buffers` ([Batched slot loading and snapshots](engine-python.md#batched-slot-loading-and-snapshots)) |
 | Counterfactual state edits (`GameStateEdit`) | `Env.edit_game_state`; `RestoreOptions.exact(game_state_edits=...)` ([Counterfactual state edits](engine-python.md#counterfactual-state-edits)) |
 | Proven opponent cards and closed-decklist search branches (`KnownDecklist`) | `Env.known_decklist` / `Env.hypothesize_decklist` ([Closed-decklist hypotheses](#closed-decklist-hypotheses)) |
@@ -1033,7 +1033,7 @@ player may observe, and requires no policy-input version or checkpoint migration
 ### Fixed-seat observations
 
 Use `Env.observation_for_player(seat)` for a readable view. For a training
-batch the collector calls `space.read_vector_for_players(recorded, players)`
+batch the collector calls `read_vector_for_players(space, recorded, players)`
 on a `RecordedVectorEnv`. Supply one entry per slot, either native seat 0
 or 1, or `None` to skip the game. This selects viewers independently of
 the step mask. Only the chooser sees legal actions.
