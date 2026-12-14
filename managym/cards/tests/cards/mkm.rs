@@ -554,3 +554,16 @@ fn doorkeeper_thrull_suppresses_creature_entry_triggers() {
     enter_and_settle(&mut s, "Gray Ogre");
     s.assert_life(1, 19);
 }
+
+/// Delney only adds trigger instances: a replacement effect such as an
+/// entering counter is not doubled (CR 603.2d, 614.1c).
+#[test]
+fn delney_does_not_double_enter_with_counter_replacements() {
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Delney, Streetwise Lookout", "Mossborn Hydra"]);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    enter_and_settle(&mut s, "Mossborn Hydra");
+    let hydra = s.battlefield_permanents_named(0, "Mossborn Hydra")[0];
+    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 1);
+}
