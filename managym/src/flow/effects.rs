@@ -628,7 +628,7 @@ impl Game {
         !source.from_ability
             && self.player_effects(player).any(|effect| {
                 matches!(&effect.modification, Modification::GrantStatic(ability)
-                    if matches!(**ability, StaticAbility::ControlledCreaturesSpellsCantTarget(quality)
+                    if matches!(**ability, StaticAbility::CantBeTargetedBy { quality, spells_only: true, .. }
                         if source.matches(quality)))
             })
     }

@@ -221,7 +221,6 @@ impl BoardArithmeticProfile {
             | AnyNumberInDeck
             | HexproofFrom(_)
             | AbilitiesCantTarget(_)
-            | ControlledCreaturesSpellsCantTarget(_)
             | CantBeTargetedBy { .. }
             | Protection(_)
             | Landwalk(_)

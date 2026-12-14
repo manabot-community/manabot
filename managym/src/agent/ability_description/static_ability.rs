@@ -67,23 +67,23 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 quality.wire_name()
             )
         }
-        StaticAbility::ControlledCreaturesSpellsCantTarget(quality) => {
-            format!(
-                "Creatures you control can't be the target of {} spells",
-                quality.wire_name()
-            )
-        }
         StaticAbility::CantBeTargetedBy {
             quality,
             opponents_only,
+            spells_only,
         } => {
             let from = if *opponents_only {
                 " your opponents control"
             } else {
                 ""
             };
+            let what = if *spells_only {
+                "spells"
+            } else {
+                "spells or abilities"
+            };
             format!(
-                "Can't be the target of spells or abilities from {} sources{from}",
+                "Can't be the target of {what} from {} sources{from}",
                 quality.wire_name()
             )
         }

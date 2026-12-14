@@ -2348,7 +2348,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "gran_gran_reduction_threshold_noncreature_and_generic_floor",
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
-        StaticAbility::ControlledCreaturesSpellsCantTarget(_) => witnessed("StaticAbility::ControlledCreaturesSpellsCantTarget", Seen::Via("the legal targets of an opposing spell"), "Autumn's Veil", "m11", "autumns_veil_protects_a_creature_that_enters_afterwards"),
         StaticAbility::CantBeTargetedBy { .. } => witnessed("StaticAbility::CantBeTargetedBy", Seen::Via("the legal targets of an opposing spell"), "Vines of Vastwood", "zen", "vines_of_vastwood_stops_only_the_casters_opponents_from_targeting_the_creature"),
         StaticAbility::AbilitiesCantTarget(_) => witnessed("StaticAbility::AbilitiesCantTarget", Seen::Via("its learning tokens and the legal actions"), "Species 8472", "trk", "species_8472_cannot_be_targeted_by_opponents_artifact_abilities"),
         StaticAbility::GraveyardCardsHaveScavenge => witnessed(
@@ -2785,12 +2784,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
             predicate: CardPredicate::instant_or_sorcery(),
             by_spells: None,
         }),
-        StaticAbility::ControlledCreaturesSpellsCantTarget(
-            managym::state::card::SourceQuality::Everything,
-        ),
         StaticAbility::CantBeTargetedBy {
             quality: managym::state::card::SourceQuality::Everything,
             opponents_only: false,
+            spells_only: false,
         },
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
@@ -4032,11 +4029,7 @@ fn continuously_granted_statics(ability: &StaticAbility) -> impl Iterator<Item =
 /// Statics only a resolving spell grants (CR 611.2c); no card prints them, so
 /// only the bare-definition token check and the behavior test apply.
 fn granted_by_spell_only(token: &str) -> bool {
-    matches!(
-        token,
-        "StaticAbility::ControlledCreaturesSpellsCantTarget"
-            | "StaticAbility::CantBeTargetedBy"
-    )
+    matches!(token, "StaticAbility::CantBeTargetedBy")
 }
 
 /// Every variant is witnessed by a real card that prints it, and that card's

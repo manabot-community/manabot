@@ -3100,6 +3100,7 @@ impl Game {
                         Modification::GrantStatic(Box::new(StaticAbility::CantBeTargetedBy {
                             quality: SourceQuality::OpponentsOf(frame.controller),
                             opponents_only: false,
+                            spells_only: false,
                         }))
                     }
                     (
@@ -7566,8 +7567,10 @@ impl Game {
                                 StaticAbility::CantBeTargetedBy {
                                     quality,
                                     opponents_only,
+                                    spells_only,
                                 } => {
                                     (!*opponents_only || opposing)
+                                        && !(*spells_only && source.from_ability)
                                         && source.is_warded_off_by(
                                             &StaticAbility::Protection(*quality),
                                             permanent.controller,

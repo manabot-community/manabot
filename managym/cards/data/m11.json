@@ -41,14 +41,14 @@
       {
         "effect": "ApplyContinuous",
         "affected": {"Players": "You"},
-        "modification": {"GrantStatic": {"ControlledCreaturesSpellsCantTarget": {"Color": "Blue"}}},
+        "modification": {"GrantStatic": {"static": "CantBeTargetedBy", "quality": {"Color": "Blue"}, "spells_only": true}},
         "duration": "EndOfTurn"
       },
       {
         "effect": "ApplyContinuous",
         "affected": {"Players": "You"},
         "modification": {
-          "GrantStatic": {"ControlledCreaturesSpellsCantTarget": {"Color": "Black"}}
+          "GrantStatic": {"static": "CantBeTargetedBy", "quality": {"Color": "Black"}, "spells_only": true}
         },
         "duration": "EndOfTurn"
       }
