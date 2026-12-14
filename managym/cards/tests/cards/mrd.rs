@@ -391,3 +391,22 @@ fn thoughtcast_costs_one_less_per_artifact_but_never_less_than_blue() {
         );
     }
 }
+
+/// Platinum Angel (CR 104.3b/704.5a): a player at zero or less life
+/// does not lose while she is controlled, and loses once she is gone;
+/// her controller's opponents cannot win meanwhile.
+#[test]
+fn platinum_angel_prevents_the_life_loss_until_she_leaves() {
+    use crate::support::{game::five_color_setup, inspect::card_of, play::settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Platinum Angel"]);
+    let angel = s.force_permanent_on_battlefield(0, "Platinum Angel");
+    s.game_mut().state.players[0].life = -3;
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    let card = card_of(&s, angel);
+    s.game_mut().move_object(card, ZoneType::Graveyard);
+    s.pass_priority();
+    s.assert_winner(1);
+}

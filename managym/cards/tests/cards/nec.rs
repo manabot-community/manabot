@@ -1,5 +1,5 @@
 //! Release to Memory: one graveyard exile and its plain Spirit tokens.
-use crate::support::game::move_card;
+use crate::support::game::{move_card, move_to_hand};
 use crate::support::inspect::zone_of;
 use crate::support::{
     game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
@@ -180,4 +180,31 @@ fn silkguard_applies_counters_before_selecting_modified_creatures() {
         assert!(!keywords(&s, enemy_gear).has(Keyword::Hexproof));
         assert!(!keywords(&s, enemy_aura).has(Keyword::Hexproof));
     }
+}
+
+/// Swift Reconfiguration (CR 205.1a, 613.1d): the enchanted creature is a
+/// noncreature Vehicle artifact that keeps its abilities and crews at 5,
+/// and an attacker is removed from combat (CR 506.4).
+#[test]
+fn swift_reconfiguration_makes_a_vehicle_and_removes_an_attacker_from_combat() {
+    use crate::support::play::{cast_card, castable, settle};
+    use managym::state::card::CardType;
+
+    let mut s = five_color_setup(&["Swift Reconfiguration", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    assert!(s.game().state.combat.as_ref().unwrap().attackers().any(|a| a == ogre));
+    let swift = move_to_hand(&mut s, "Swift Reconfiguration");
+    assert!(crate::support::play::castable_with_pool(&mut s, "W", swift));
+    cast_card(&mut s, swift);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let view = s.game().characteristics(ogre);
+    assert!(view.types.types.contains(&CardType::Artifact));
+    assert!(!view.types.types.contains(&CardType::Creature));
+    assert_eq!(view.subtypes, vec!["Vehicle".to_string()]);
+    assert!(view.activated_abilities.iter().any(|a| a.costs.contains(&managym::state::ability::PaymentCost::crew(5))));
+    assert!(!s.game().state.combat.as_ref().unwrap().attackers().any(|a| a == ogre));
 }

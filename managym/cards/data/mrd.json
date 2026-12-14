@@ -110,6 +110,19 @@
     "text_box": "Flying"
   },
   {
+    "key": "mrd.platinum_angel",
+    "scryfall_id": "59bb5aee-b334-4c24-875b-56751d4add02",
+    "name": "Platinum Angel",
+    "mana_cost": "{7}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Angel"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [{"static": "PlayerHas", "modification": "CantLoseAndOpponentsCantWin"}],
+    "text_box": "Flying\nYou can't lose the game and your opponents can't win the game."
+  },
+  {
     "key": "mrd.seething_song",
     "scryfall_id": "9213d580-7953-455f-abbe-99d3db2705cf",
     "name": "Seething Song",
