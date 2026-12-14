@@ -84,7 +84,8 @@ fn cr_603_2c_source_damage_to_two_recipients_triggers_once_with_the_total() {
             effects: vec![Effect::deal_damage(
                 amount,
                 ObjectSelector::Players(PlayerSelector::EachPlayer),
-            )],
+            )]
+            .into(),
             ..Default::default()
         }];
         count_source_damage(&mut s, source, DamageKind::Any);
@@ -212,7 +213,8 @@ fn cr_603_2g_prevented_damage_does_not_trigger() {
             effects: vec![Effect::deal_damage(
                 1,
                 ObjectSelector::Players(PlayerSelector::EachOpponent),
-            )],
+            )]
+            .into(),
             ..Default::default()
         }];
         watch(&mut s, source, source_deals_damage(DamageKind::Any));
@@ -293,7 +295,7 @@ fn install_delayed_activation(
 ) {
     let card = card_of(s, source);
     s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
-        effects: vec![Effect::when_next(event, ObjectSelector::This, effects)],
+        effects: vec![Effect::when_next(event, ObjectSelector::This, effects)].into(),
         ..Default::default()
     }];
     activate(s, source, 0);

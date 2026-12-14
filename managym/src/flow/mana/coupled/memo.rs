@@ -1,5 +1,4 @@
 use super::*;
-use crate::state::ability::{AbilitySet, AbilitySlot};
 use crate::state::permanent::Permanent;
 use std::hash::{Hash, Hasher};
 
@@ -93,12 +92,8 @@ impl Probe<'_> {
         #[cfg(test)]
         FREEZES.with(|count| count.set(count.get() + 1));
         let state = &self.game.state;
-        let mut permanents = state.permanents.0.clone();
-        for permanent in permanents.iter_mut().flatten() {
-            permanent.spent_abilities.sort_unstable();
-        }
         CoupledMemoKey {
-            permanents,
+            permanents: state.permanents.0.clone(),
             ability_uses: state.turn.ability_uses_this_turn.clone(),
             life: [state.players[0].life, state.players[1].life],
             history: state.turn.history,
@@ -113,7 +108,7 @@ impl Probe<'_> {
         }
     }
 
-    fn matches(&self, key: &mut CoupledMemoKey, spent: &mut Vec<Spent>) -> bool {
+    fn matches(&self, key: &CoupledMemoKey) -> bool {
         let state = &self.game.state;
         key.prefix_taps == self.prefix_taps
             && key.obligations == self.obligations
@@ -129,16 +124,12 @@ impl Probe<'_> {
             && key.permanents.len() == state.permanents.0.len()
             && key
                 .permanents
-                .iter_mut()
+                .iter()
                 .zip(&state.permanents.0)
-                .all(|(stored, live)| match (stored, live) {
-                    (None, None) => true,
-                    (Some(a), Some(b)) => same_permanent(a, b, spent),
-                    _ => false,
-                })
+                .all(|(stored, live)| stored == live)
     }
 
-    fn hash(&self, spent: &mut Vec<Spent>) -> u64 {
+    fn hash(&self) -> u64 {
         let state = &self.game.state;
         let mut hasher = FastHasher::default();
         let hash = &mut hasher;
@@ -149,7 +140,7 @@ impl Probe<'_> {
             for counter in p.counters.iter() {
                 counter.hash(hash);
             }
-            sorted_spent(p, spent).hash(hash);
+            p.ability_history.hash(hash);
         }
         for (key, count) in state.turn.ability_uses_this_turn.iter() {
             (key, count).hash(hash);
@@ -166,35 +157,6 @@ impl Probe<'_> {
     }
 }
 
-type Spent = (AbilitySet, AbilitySlot);
-
-fn sorted_spent<'a>(p: &'a Permanent, scratch: &'a mut Vec<Spent>) -> &'a [Spent] {
-    if p.spent_abilities.is_sorted() {
-        return &p.spent_abilities;
-    }
-    scratch.clear();
-    scratch.extend_from_slice(&p.spent_abilities);
-    scratch.sort_unstable();
-    scratch
-}
-
-fn same_permanent(stored: &mut Permanent, live: &Permanent, scratch: &mut Vec<Spent>) -> bool {
-    if stored == live {
-        return true;
-    }
-    if live.spent_abilities.is_sorted() || &*stored.spent_abilities != sorted_spent(live, scratch) {
-        return false;
-    }
-    // Compare all fields with derived Eq, even for noncanonical input. Only
-    // reorder the private record, restoring it from scratch before returning.
-    stored
-        .spent_abilities
-        .copy_from_slice(&live.spent_abilities);
-    let equal = stored == live;
-    stored.spent_abilities.copy_from_slice(scratch);
-    equal
-}
-
 #[derive(Default)]
 pub(super) struct CoupledMemoTable {
     scratch: MemoScratch,
@@ -203,7 +165,6 @@ pub(super) struct CoupledMemoTable {
 
 #[derive(Default)]
 struct Failures {
-    spent: Vec<Spent>,
     heads: FastHashMap<u64, usize>,
     records: Vec<(CoupledMemoKey, Option<usize>)>,
 }
@@ -217,7 +178,7 @@ impl CoupledMemoTable {
         prefix: Option<usize>,
     ) -> Option<u64> {
         let probe = self.scratch.probe(game, player, obligations, prefix);
-        let hash = probe.hash(&mut self.failures.spent);
+        let hash = probe.hash();
         (!self.failures.contains(hash, &probe)).then_some(hash)
     }
 
@@ -249,11 +210,11 @@ impl Failures {
         self.records.push((key, previous));
     }
 
-    fn contains(&mut self, hash: u64, probe: &Probe<'_>) -> bool {
+    fn contains(&self, hash: u64, probe: &Probe<'_>) -> bool {
         let mut next = self.heads.get(&hash).copied();
         while let Some(index) = next {
-            let (key, previous) = &mut self.records[index];
-            if probe.matches(key, &mut self.spent) {
+            let (key, previous) = &self.records[index];
+            if probe.matches(key) {
                 return true;
             }
             next = *previous;

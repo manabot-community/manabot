@@ -1114,7 +1114,7 @@ mod tests {
             PlayerId(0),
             [affected_koh],
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                effects: vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)],
+                effects: vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)].into(),
                 ..Default::default()
             })),
             EffectDuration::Indefinite,
@@ -1262,7 +1262,7 @@ mod tests {
         let aura_obj = game.permanent_object(aura).unwrap();
         game.state[aura_obj].statics =
             vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
-                effects: vec![Effect::gain_life(1)],
+                effects: vec![Effect::gain_life(1)].into(),
                 ..Default::default()
             })];
         game.state.permanents[aura].as_mut().unwrap().attached_to = Some(

@@ -380,8 +380,6 @@ impl<'a> ReferenceCensus<'a> {
                     phased_out: _,
                     designations: _,
                     class_level: _,
-                    chosen_modes: _,
-                    chosen_modes_this_turn: _,
                     without_continuous_control: _,
                     damage: _,
                     deathtouch_damage: _,
@@ -393,11 +391,11 @@ impl<'a> ReferenceCensus<'a> {
                     attacking: _,
                     spell_entry: _, // vouched as history for settled permanents
                     attached_to,
-                    spent_abilities,
+                    ability_history,
                     loyalty_activated_this_turn: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
-                for &(set, _) in spent_abilities.iter() {
+                for set in ability_history.iter().flat_map(|h| h.ability_sets()) {
                     self.mark_ability_set(set);
                 }
                 if let Some(ValueChoice::Objects(objects)) = chosen.as_deref() {
@@ -868,20 +866,36 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_triggered_ability(&mut self, trigger: &TriggeredAbilityOnStack) {
         let TriggeredAbilityOnStack {
+            occurrence,
+            answers,
             source_face: _,
+            source_transforms: _,
+            id: _,
+            source_definition_id: _,
+        } = trigger;
+        self.walk_trigger_occurrence(occurrence, answers);
+        self.walk_trigger_mana_sources(trigger.context, || {
+            super::resolution::stacked_trigger_rule(trigger).reads_for_modes(
+                ContextRead::TriggeringSpellManaSources,
+                Some(&trigger.chosen_modes),
+            )
+        });
+    }
+    fn walk_trigger_occurrence(
+        &mut self,
+        trigger: &crate::state::stack_object::TriggerOccurrence,
+        answers: &crate::state::stack_object::TargetAnswers,
+    ) {
+        let crate::state::stack_object::TriggerOccurrence {
             program: _,
             follows_departure: _,
             triggering_amount: _,
             triggering_modes: _,
             remembered,
-            source_transforms: _,
-            id: _,
             controller: _,
             source_identity,
             source_lki,
-            source_definition_id: _,
             ability_index: _,
-            answers,
             context,
             departed,
             player: _,
@@ -905,12 +919,6 @@ impl<'a> ReferenceCensus<'a> {
         for &target in &answers.chosen {
             self.mark_target(target);
         }
-        self.walk_trigger_mana_sources(*context, || {
-            super::resolution::stacked_trigger_rule(trigger).reads_for_modes(
-                ContextRead::TriggeringSpellManaSources,
-                Some(&trigger.chosen_modes),
-            )
-        });
         self.mark_opt_target(*context);
         self.walk_departed(departed.as_deref());
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -919,6 +927,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_activated_ability_on_stack(&mut self, ability: &ActivatedAbilityOnStack) {
         let ActivatedAbilityOnStack {
+            chosen_modes: _,
             effects: _,
             copiable_ability: _,
             program: _,
@@ -952,45 +961,17 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_pending_trigger(&mut self, trigger: &PendingTrigger) {
         let PendingTrigger {
-            program: _,
-            follows_departure: _,
-            triggering_amount: _,
-            triggering_modes: _,
-            remembered,
-            source_identity,
+            occurrence,
             targets,
-            source_lki,
-            ability_index: _,
-            controller: _,
             id: _,
             ordering_class: _,
-            context,
-            departed,
-            player: _,
-            announced_costs: _,
-            x: _,
-            spent,
             attacker,
-            chosen_modes: _,
             modes_chosen: _,
-            inline: _,
-            inherited_from: _,
-            acquired,
         } = trigger;
-        for binding in remembered {
-            self.walk_object_binding(binding);
-        }
-        if let Some(source) = source_identity {
-            self.mark_object(source.object());
-        }
-        for &target in &targets.answers.chosen {
-            self.mark_target(target);
-        }
-        if let Some(lki) = source_lki {
-            self.walk_object_lki(lki);
-        }
+        self.walk_trigger_occurrence(occurrence, &targets.answers);
+        self.mark_opt_permanent(*attacker);
         let game = self.game;
-        self.walk_trigger_mana_sources(*context, || {
+        self.walk_trigger_mana_sources(trigger.context, || {
             game.pending_trigger_rule(trigger).is_none_or(|rule| {
                 rule.reads_for_modes(
                     ContextRead::TriggeringSpellManaSources,
@@ -998,17 +979,7 @@ impl<'a> ReferenceCensus<'a> {
                 )
             })
         });
-        self.mark_opt_target(*context);
-        match departed.as_deref() {
-            Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
-            Some(Departed::Ability(ability)) => self.walk_stack_object(ability),
-            None => {}
-        }
-        spent.visit_referenced_objects(|obj| self.mark_object(obj));
-        self.mark_opt_permanent(*attacker);
-        self.mark_opt_grant_key(*acquired);
     }
-
     fn walk_departed(&mut self, departed: Option<&Departed>) {
         match departed {
             Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
@@ -1254,6 +1225,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_activated_targeting(&mut self, targeting: &ActivatedTargeting) {
         let ActivatedTargeting {
+            chosen_modes: _,
             player: _,
             source,
             ability_index: _,
@@ -1291,7 +1263,8 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_pending_choice(&mut self, choice: &PendingChoice) {
         match choice {
             PendingChoice::Pay { player: _, payment } => self.walk_payment(payment),
-            PendingChoice::ActivatedTarget(targeting) => self.walk_activated_targeting(targeting),
+            PendingChoice::ActivationMode(targeting)
+            | PendingChoice::ActivatedTarget(targeting) => self.walk_activated_targeting(targeting),
             PendingChoice::AnnounceX {
                 player: _,
                 object,
@@ -1349,6 +1322,7 @@ impl<'a> ReferenceCensus<'a> {
                 hybrid: _,
             }
             | PendingChoice::ActivationUnattach {
+                chosen_modes: _,
                 player: _,
                 source,
                 ability_index: _,
@@ -1404,6 +1378,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.walk_cast_choices(cast);
             }
             Operation::Activation {
+                chosen_modes: _,
                 source,
                 ability_index: _,
                 ability,
@@ -2343,8 +2318,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         phased_out,
         designations,
         class_level,
-        chosen_modes,
-        chosen_modes_this_turn,
         without_continuous_control: _, // checked with layered characteristics
         damage,
         deathtouch_damage,
@@ -2356,7 +2329,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         attacking,
         spell_entry,
         attached_to,
-        spent_abilities,
+        ability_history,
         loyalty_activated_this_turn,
     } = left;
     let Permanent {
@@ -2371,8 +2344,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         phased_out: r_phased_out,
         designations: r_designations,
         class_level: r_class_level,
-        chosen_modes: r_chosen_modes,
-        chosen_modes_this_turn: r_chosen_modes_this_turn,
         without_continuous_control: _,
         damage: r_damage,
         deathtouch_damage: r_deathtouch,
@@ -2384,7 +2355,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         attacking: r_attacking,
         spell_entry: r_spell_entry,
         attached_to: r_attached_to,
-        spent_abilities: r_spent,
+        ability_history: r_ability_history,
         loyalty_activated_this_turn: r_loyalty_activated,
     } = right;
 
@@ -2402,8 +2373,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && phased_out == r_phased_out
         && designations == r_designations
         && class_level == r_class_level
-        && chosen_modes == r_chosen_modes
-        && chosen_modes_this_turn == r_chosen_modes_this_turn
         && damage == r_damage
         && deathtouch_damage == r_deathtouch
         && counters == r_counters
@@ -2411,7 +2380,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && settled_spell_entry_key(spell_entry.as_deref())
             == settled_spell_entry_key(r_spell_entry.as_deref())
         && attached_to == r_attached_to
-        && spent_abilities == r_spent
+        && ability_history == r_ability_history
         && loyalty_activated_this_turn == r_loyalty_activated
 }
 
@@ -2597,25 +2566,26 @@ fn same_characteristics_ignoring_own_grantor(
 }
 
 fn can_become_creature(view: &Characteristics) -> bool {
-    view.activated_abilities
-        .iter()
-        .any(|ability| ability.effects.iter().any(Effect::may_become_creature))
-        || view.triggered_abilities.iter().any(|trigger| {
-            trigger
-                .ability
-                .trigger_rule()
-                .program
-                .all_effects()
-                .any(Effect::may_become_creature)
-        })
-        || view.static_abilities.iter().any(|ability| match ability {
-            StaticAbility::Continuous(continuous) => continuous
-                .modifications
-                .iter()
-                .any(Modification::grants_creature_type),
-            StaticAbility::TypeGrant(grant) => grant.types.contains(&CardType::Creature),
-            _ => false,
-        })
+    view.activated_abilities.iter().any(|ability| {
+        ability
+            .effects
+            .all_effects()
+            .any(Effect::may_become_creature)
+    }) || view.triggered_abilities.iter().any(|trigger| {
+        trigger
+            .ability
+            .trigger_rule()
+            .program
+            .all_effects()
+            .any(Effect::may_become_creature)
+    }) || view.static_abilities.iter().any(|ability| match ability {
+        StaticAbility::Continuous(continuous) => continuous
+            .modifications
+            .iter()
+            .any(Modification::grants_creature_type),
+        StaticAbility::TypeGrant(grant) => grant.types.contains(&CardType::Creature),
+        _ => false,
+    })
 }
 
 /// Objects for one `ReferenceCensus`, each listed once in first-seen order.
@@ -3427,6 +3397,7 @@ impl Game {
                 | PendingChoice::CastCostChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
+                | PendingChoice::ActivationMode(_)
                 | PendingChoice::ActivationHybrid { .. }
                 | PendingChoice::ActivationUnattach { .. }
                 | PendingChoice::SpellMode { .. }
@@ -3501,8 +3472,6 @@ impl Game {
             phased_out,
             designations,
             class_level,
-            chosen_modes,
-            chosen_modes_this_turn,
             without_continuous_control: _,
             damage,
             deathtouch_damage,
@@ -3514,7 +3483,7 @@ impl Game {
             attacking,
             spell_entry,
             attached_to,
-            spent_abilities,
+            ability_history,
             loyalty_activated_this_turn,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
@@ -3531,17 +3500,12 @@ impl Game {
             | u64::from(has_settled_entry) << 8
             | u64::from(*phased_out) << 9;
         hasher.word(flags);
-        hasher.word(
-            u64::from(designations.bits()) << 24
-                | u64::from(*class_level) << 16
-                | u64::from(*chosen_modes) << 8
-                | u64::from(*chosen_modes_this_turn),
-        );
+        hasher.word(u64::from(designations.bits()) << 24 | u64::from(*class_level) << 16);
         hasher.word(u64::from(obj.definition_id.0));
         hasher.word((obj.owner.0 as u64) << 32 | controller.0 as u64);
         std::hash::Hash::hash(&obj.kind(), &mut hasher);
         hasher.word(u64::from(*transforms) << 32 | u64::from(*damage as u32));
-        hasher.word(spent_abilities.len() as u64);
+        std::hash::Hash::hash(ability_history, &mut hasher);
         for (kind, count) in counters.iter() {
             std::hash::Hash::hash(&kind, &mut hasher);
             hasher.word(u64::from(count as u32));

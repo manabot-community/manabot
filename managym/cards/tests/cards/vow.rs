@@ -3281,7 +3281,10 @@ fn patchwork_crawler_gains_only_linked_front_face_activations_until_it_leaves() 
     assert_eq!(first_view.activated_abilities.len(), own + 1);
     let inherited = &first_view.activated_abilities[own];
     assert_eq!(inherited.costs, front.activated_abilities[0].costs);
-    assert_eq!(inherited.effects, [Effect::transform_this()]);
+    assert_eq!(
+        inherited.effects.selected(&[]).as_ref(),
+        [Effect::transform_this()]
+    );
     assert_eq!(first_view.triggered_abilities, base.triggered_abilities);
     assert_eq!(first_view.static_abilities, base.static_abilities);
     let assert_dragon_pump_only = |s: &Scenario| {
@@ -3531,7 +3534,7 @@ fn falkenrath_forebear_never_sacrifices_the_blood_that_pays_its_mana() {
                 PaymentCost::source(How::Tapped),
                 PaymentCost::source(How::Sacrificed),
             ],
-            effects: vec![Effect::add_mana(Mana::parse("B"))],
+            effects: vec![Effect::add_mana(Mana::parse("B"))].into(),
             ..Default::default()
         })),
     );

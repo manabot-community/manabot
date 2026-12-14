@@ -23,6 +23,9 @@ Read when the change touches engine rules, action offers, payments, observations
   interaction. Print the seed, selected action descriptions, and competing
   offers at the decision under review. Use `env.decision()` and `env.preview`
   to inspect and validate grouped plans.
+  Play Tea, Earl Grey, Hot in a Mountain deck. Verify one activation offer
+  followed by a mode prompt. Preview and submit the damage mode, choose the
+  opponent, and check life and battlefield.
 - To resume a live choice, save `env.snapshot().to_replay_json()` under ignored
   `.runs/` and reopen it with `GameSnapshot.from_replay_json(raw).restore()`.
   Capture fresh offers on the restored env and compare the state digests
@@ -39,12 +42,13 @@ Read when the change touches engine rules, action offers, payments, observations
   `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
   the base must fail where fixed and match byte for byte elsewhere.
 - Check Python bindings quickly without linking: `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
-- On a fresh checkout, run `uv sync --locked --extra play --no-install-package managym`
-  to install Maturin and the Python dependencies before building the extension.
-  Rebuild and atomically install the checkout's extension with
-  `uv run --no-sync python scripts/build_managym_extension.py` from the repo root.
-  The conformance recorder runs this build itself.
-- After merging `main` or changing Rust code, verify `uv run --no-sync python -c "import managym; print(managym._managym.__file__)"` points to the checkout's rebuilt `.so` (never rely on `python -I`, which skips repo root and can load an older wheel).
+- On a fresh checkout, install build dependencies with
+  `uv sync --locked --extra play --no-install-package managym`.
+  From the repo root, run `uv run --no-sync python scripts/build_managym_extension.py`
+  to rebuild and atomically install the extension. The conformance recorder builds it too.
+- After syncing main or editing Rust, use
+  `uv run --no-sync python -c "import managym; print(managym._managym.__file__)"`
+  to confirm the checkout's rebuilt `.so` loads. `python -I` skips the checkout.
 
 ## Conformance, replay, and fixtures
 

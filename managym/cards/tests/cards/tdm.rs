@@ -825,7 +825,8 @@ fn scavenger_regent_cast_as_an_omen_during_resolution_shuffles_into_library() {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::Objects(ObjectSelector::Zone(ZoneType::Exile))).free(),
-        ))],
+        ))]
+        .into(),
         ..Default::default()
     }];
     activate(&mut s, land, 0);
@@ -10193,7 +10194,8 @@ fn taigam_external_removal_of_the_last_time_counter_offers_the_cast() {
             effects: vec![Effect::remove_counter(
                 ObjectSelector::target(spec),
                 CounterKind::Time,
-            )],
+            )]
+            .into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();

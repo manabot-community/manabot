@@ -347,7 +347,12 @@ impl<'game> Projection<'game> {
     ) -> Result<Instructions<'game>, SceneReadError> {
         let t = targeting;
         let effects = &t.ability.effects;
-        let node = self.announce_activation(t.player, t.source, program(effects)?, t.x);
+        let node = self.announce_activation(
+            t.player,
+            t.source,
+            program(&effects.selected(&t.chosen_modes))?,
+            t.x,
+        );
         // The announced Equipment stays attached until payment (CR 601.2h);
         // the node keeps which one was chosen.
         for object in t.spent.paid_as(How::Unattached) {
@@ -356,7 +361,7 @@ impl<'game> Projection<'game> {
                     .push((answer(AnswerLabel::Selected), equipment));
             }
         }
-        let text = Instructions::whole(effects);
+        let text = Instructions::of(effects, &t.chosen_modes);
         self.bind(
             node,
             &text,
@@ -564,6 +569,7 @@ impl<'game> Projection<'game> {
                 node
             }
             Operation::Activation {
+                chosen_modes,
                 ability,
                 source,
                 x,
@@ -575,11 +581,15 @@ impl<'game> Projection<'game> {
                     clauses: target_req_indices,
                     divisions: target_divisions,
                 } = answers;
-                let node =
-                    self.announce_activation(player, *source, program(&ability.effects)?, *x);
+                let node = self.announce_activation(
+                    player,
+                    *source,
+                    program(&ability.effects.selected(chosen_modes))?,
+                    *x,
+                );
                 self.bind(
                     node,
-                    &Instructions::whole(&ability.effects),
+                    &Instructions::of(&ability.effects, chosen_modes),
                     targets,
                     target_req_indices,
                     target_divisions,
@@ -906,7 +916,8 @@ impl<'game> Projection<'game> {
             effects: std::iter::once(&activation.output)
                 .chain(&activation.suffix)
                 .cloned()
-                .collect(),
+                .collect::<Vec<_>>()
+                .into(),
             ..Default::default()
         };
         let node = self.announce_activation(
@@ -2267,12 +2278,22 @@ impl<'game> Projection<'game> {
                     source,
                     ability,
                     x,
+                    chosen_modes,
                     ..
                 }),
                 _,
             ) => {
                 self.ask_term = Some(AskTerm::Unattach);
-                self.announce_activation(*player, *source, activation_program(ability, None)?, *x);
+                self.announce_activation(
+                    *player,
+                    *source,
+                    if chosen_modes.is_empty() {
+                        activation_program(ability, None)?
+                    } else {
+                        program(&ability.effects.selected(chosen_modes))?
+                    },
+                    *x,
+                );
                 self.offers(actions, |view, action| {
                     let Action::SelectCard { object, .. } = action else {
                         return Err(unsupported(action));
@@ -2413,6 +2434,18 @@ impl<'game> Projection<'game> {
                     }
                     _ => Err(unsupported(action)),
                 })
+            }
+            (Some(PendingChoice::ActivationMode(t)), _) => {
+                let node =
+                    self.announce_activation(t.player, t.source, program(&t.ability.effects)?, t.x);
+                for &mode in &t.chosen_modes {
+                    self.nodes[node].programs.push(vec![
+                        TextTerm::ChosenMode.word(),
+                        (TokenKind::Integer as u16, mode as i32),
+                    ]);
+                }
+                let rule = t.ability.effects.modes().expect("announced modes");
+                self.modes(actions, &rule.modes, &rule.costs, None)
             }
             (
                 Some(PendingChoice::SpellMode {
@@ -2575,7 +2608,7 @@ impl<'game> Projection<'game> {
                         if ability.scavenge {
                             ability.to_mut().effects = ActivatedAbilityDefinition::scavenge_effects(
                                 game.scavenge_amount(*object).into(),
-                            );
+                            ).into();
                         }
                         Ok((
                             literal(

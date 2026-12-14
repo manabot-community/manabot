@@ -186,7 +186,7 @@ fn player_activation_locks_agree_for_priority_payment_and_direct_mana_abilities(
         let object = game.live_permanent(source).object;
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
             ..Default::default()
         }];
         game.mana_floats[PAYER.0] = ManaFloats::All;
@@ -260,7 +260,7 @@ fn announced_counted_taps_cannot_spend_the_same_tap_as_mana() {
             2,
         )],
         mana_cost: ManaCost::parse("R"),
-        effects: vec![Effect::gain_life(1)],
+        effects: vec![Effect::gain_life(1)].into(),
         ..Default::default()
     }];
     game.mana_floats[PAYER.0] = ManaFloats::All;
@@ -317,7 +317,7 @@ fn coupled_payer_replacement_requires_the_completing_order() {
             .activated_abilities
             .push(ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
-                effects: vec![Effect::gain_life(1)],
+                effects: vec![Effect::gain_life(1)].into(),
                 ..Default::default()
             });
         let spell = only_card_in_main(game, PAYER, "Gray Ogre");
@@ -394,7 +394,8 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
         effects: vec![
             Effect::add_mana(Mana::parse("R")),
             Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
-        ],
+        ]
+        .into(),
         ..Default::default()
     }];
     game.state[damage_object].replacement_effects = [
@@ -420,7 +421,7 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     };
     game.state[reader_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![green_for_damage(4)],
+        effects: vec![green_for_damage(4)].into(),
         ..Default::default()
     }];
 
@@ -431,7 +432,10 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
 
     // Once either damage total suffices, the cast can begin. The opponent
     // retains both choices even though the payer is still paying.
-    game.state[reader_object].activated_abilities[0].effects[0] = green_for_damage(3);
+    game.state[reader_object].activated_abilities[0]
+        .effects
+        .effects_mut()
+        .unwrap()[0] = green_for_damage(3);
     game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
     step_action(&mut game, activate(damage, 0)).unwrap();
@@ -476,7 +480,7 @@ fn coupled_delve_counts_only_sacrifices_that_reach_the_graveyard() {
                 PaymentCost::source(How::Tapped),
                 PaymentCost::source(How::Sacrificed),
             ],
-            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
             ..Default::default()
         }];
         if exile {
@@ -537,12 +541,12 @@ fn coupled_mana_uses_haste_before_removing_its_counter() {
     game.state[object].activated_abilities = vec![
         ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
             ..Default::default()
         },
         ActivatedAbilityDefinition {
             costs: vec![PaymentCost::remove_counters(kind, 1)],
-            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
             ..Default::default()
         },
     ];
@@ -575,12 +579,12 @@ fn coupled_counted_tap_reads_counters_removed_by_mana() {
             },
             1,
         )],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }];
     game.state[payer_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::remove_counters(kind, 1)],
-        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     }];
     pay_during_resolution(&mut game, "GR", 0);
@@ -653,12 +657,12 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
             .into_iter()
             .flatten()
             .collect(),
-            effects: vec![Effect::add_mana(Mana::parse("GG"))],
+            effects: vec![Effect::add_mana(Mana::parse("GG"))].into(),
             ..Default::default()
         },
         ActivatedAbilityDefinition {
             costs: vec![PaymentCost::remove_counters(kind, 1)],
-            effects: vec![Effect::add_mana(Mana::parse("B"))],
+            effects: vec![Effect::add_mana(Mana::parse("B"))].into(),
             ..Default::default()
         },
     ];
@@ -695,7 +699,7 @@ fn per_permanent_fee_discount_uses_each_asking_source() {
                 .count(),
             )]
             .into_boxed_slice(),
-            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
             ..Default::default()
         }];
     }
@@ -731,7 +735,7 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
             .count(),
         )]
         .into_boxed_slice(),
-        effects: vec![Effect::add_mana(Mana::parse("GG"))],
+        effects: vec![Effect::add_mana(Mana::parse("GG"))].into(),
         ..Default::default()
     }];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
@@ -763,7 +767,7 @@ fn forced_druid_taps_skip_the_payment_decision() {
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::add_mana(Mana::parse("U"))],
+            effects: vec![Effect::add_mana(Mana::parse("U"))].into(),
             ..Default::default()
         });
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
@@ -792,7 +796,7 @@ fn wolfrider_feasibility_finds_red_before_searching_another_sacrifice() {
         let object = game.live_permanent(source).object;
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Sacrificed)],
-            effects: vec![Effect::any_color_mana()],
+            effects: vec![Effect::any_color_mana()].into(),
             ..Default::default()
         }];
     }
@@ -831,7 +835,7 @@ fn wolfrider_alternate_mana_output_still_spends_the_activation_fee() {
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("U"),
         costs: vec![PaymentCost::source(How::Sacrificed)],
-        effects: vec![Effect::any_color_mana()],
+        effects: vec![Effect::any_color_mana()].into(),
         ..Default::default()
     }];
     put(&mut game, "Mountain");
@@ -910,7 +914,7 @@ fn wolfrider_witness_keeps_the_first_output_until_the_last_sacrifice_needs_red()
         let object = game.permanent_object(source).unwrap();
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Sacrificed)],
-            effects: vec![Effect::any_color_mana()],
+            effects: vec![Effect::any_color_mana()].into(),
             ..Default::default()
         }];
     }
@@ -955,7 +959,7 @@ fn graveyard_shortfall_offers_only_sources_whose_sacrifice_can_finish_payment() 
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("U"),
             costs: vec![PaymentCost::source(How::Sacrificed)],
-            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
             ..Default::default()
         }];
     }
@@ -1038,7 +1042,7 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
                 ),
                 ..Default::default()
             },
-            effects: vec![Effect::add_mana(Mana::parse("CC"))],
+            effects: vec![Effect::add_mana(Mana::parse("CC"))].into(),
             ..Default::default()
         }];
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
@@ -1115,7 +1119,7 @@ fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
             1,
         )],
         mana_cost: ManaCost::parse("R"),
-        effects: vec![Effect::gain_life(1)],
+        effects: vec![Effect::gain_life(1)].into(),
         ..Default::default()
     }];
     only_card_in_main(&mut game, PAYER, "Forest");
@@ -1201,7 +1205,7 @@ fn announced_mana_stays_in_pool_until_the_last_ability_produces() {
                 vec![Modification::GrantActivated(Box::new(
                     ActivatedAbilityDefinition {
                         costs: vec![PaymentCost::source(How::Tapped)],
-                        effects: vec![Effect::add_mana(Mana::parse("RR"))],
+                        effects: vec![Effect::add_mana(Mana::parse("RR"))].into(),
                         ..Default::default()
                     },
                 ))],
@@ -1251,7 +1255,8 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
             options: ["G", "R"]
                 .map(|mana| vec![Effect::add_mana(Mana::parse(mana))])
                 .into(),
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     // A source with no native writes needs no coupled payment or reservations.
@@ -1266,7 +1271,7 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
                 count: 1,
             },
         ],
-        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     }];
     pay_during_resolution(&mut game, "G", 0);
@@ -1294,7 +1299,7 @@ fn coupled_upfront_fee_can_use_another_source_to_save_pooled_green() {
                 count: 1,
             },
         ],
-        effects: vec![Effect::add_mana(Mana::parse("B"))],
+        effects: vec![Effect::add_mana(Mana::parse("B"))].into(),
         ..Default::default()
     }];
     game.state.mana_pool_mut(PAYER).add(&Mana::parse("G"), None);
@@ -1325,7 +1330,7 @@ fn coupled_upfront_spending_checks_life_and_source_presence() {
             },
         ],
         mana_cost: ManaCost::parse("1"),
-        effects: vec![Effect::add_mana(Mana::parse("B"))],
+        effects: vec![Effect::add_mana(Mana::parse("B"))].into(),
         ..Default::default()
     }];
     game.scenario_set_life(PAYER, 2);
@@ -1463,7 +1468,8 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
                 )),
                 then: vec![Effect::add_mana(Mana::parse("GG"))],
                 otherwise: vec![Effect::add_mana(Mana::parse("G"))],
-            }],
+            }]
+            .into(),
             ..Default::default()
         }];
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
@@ -1623,7 +1629,8 @@ fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
             )),
             then: vec![Effect::add_mana(Mana::parse("G"))],
             otherwise: vec![Effect::add_mana(Mana::parse("B"))],
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     let spell = only_card_in_main(&mut game, PAYER, "Swamp");
@@ -1702,7 +1709,7 @@ fn can_waterbend(game: &Game, generic: u8, pool: &str) -> bool {
 fn grant_double_green_tap<V>() -> Modification<V> {
     Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::add_mana(Mana::parse("GG"))],
+        effects: vec![Effect::add_mana(Mana::parse("GG"))].into(),
         ..Default::default()
     }))
 }
@@ -1870,12 +1877,13 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
             condition: Box::new(island_tapped.clone()),
             then: vec![Effect::add_mana(Mana::parse("C"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     game.state[payer_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }];
     let filter_object = game.permanent_object(filter).unwrap();
@@ -1886,7 +1894,8 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
             condition: Box::new(island_tapped),
             then: vec![Effect::add_mana(Mana::parse("R"))],
             otherwise: vec![Effect::add_mana(Mana::parse("C"))],
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     game.scenario_refresh_priority().unwrap();
@@ -1994,7 +2003,8 @@ fn help_tap_cannot_enable_the_mana_for_a_colored_pip() {
                 )),
                 then: vec![Effect::add_mana(Mana::parse("G"))],
                 otherwise: vec![Effect::add_mana(Mana::parse("C"))],
-            }],
+            }]
+            .into(),
             ..Default::default()
         }];
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
@@ -2022,7 +2032,7 @@ fn convoke_cannot_precede_a_mana_sacrifice() {
     let object = game.permanent_object(creature).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
-        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     }];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
@@ -2055,7 +2065,7 @@ fn convoke_tap_ends_the_mana_abilities_but_keeps_land_taps() {
             PaymentCost::source(How::Tapped),
             PaymentCost::source(How::Sacrificed),
         ],
-        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     }];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
@@ -2264,7 +2274,7 @@ fn coupled_damage_prevention_is_needed_before_sacrifice() {
             PaymentCost::source(How::Tapped),
             PaymentCost::source(How::Sacrificed),
         ],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }];
     pay_during_resolution(&mut game, "GR", 2);
@@ -2293,7 +2303,7 @@ fn coupled_audience_needs_the_counter_until_its_tap() {
     let object = game.permanent_object(ogre).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::remove_counters(kind, 1)],
-        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     }];
     pay_during_resolution(&mut game, "GGR", 0);
@@ -2321,7 +2331,8 @@ fn coupled_sacrifice_history_counts_a_treasure_token() {
             )),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     game.run_frame(EffectFrame::new(
@@ -2355,7 +2366,7 @@ fn coupled_tile_and_kyoshi_count_creatures_before_sacrifice() {
                 PaymentCost::source(How::Tapped),
                 PaymentCost::source(How::Sacrificed),
             ],
-            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
             ..Default::default()
         }];
         // A second Ogre supplies the Tile's shared type. Kyoshi needs a
@@ -2678,7 +2689,7 @@ fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
                 ),
                 ..Default::default()
             },
-            effects: vec![Effect::add_mana(Mana::parse("C"))],
+            effects: vec![Effect::add_mana(Mana::parse("C"))].into(),
             ..Default::default()
         }];
         game.scenario_refresh_priority().unwrap();

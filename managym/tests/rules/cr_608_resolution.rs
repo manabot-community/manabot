@@ -27,17 +27,18 @@ use crate::support::{
 
 fn queue_effects(s: &mut Scenario, source: ObjectId, effects: Vec<Effect>) {
     let source_ref = s.game().state.live(now(s, source));
-    s.game_mut().state.pending_triggers.push(PendingTrigger {
-        inline: Some(Box::new(InlineTrigger::new(
-            TriggerCarrier::Delayed,
-            effects,
-        ))),
-        ..PendingTrigger::new(
+    s.game_mut().state.pending_triggers.push({
+        let mut pending = PendingTrigger::new(
             TriggerId(0),
             PlayerId(0),
             AbilitySource::new(source, source_ref),
             0,
-        )
+        );
+        pending.inline = Some(Box::new(InlineTrigger::new(
+            TriggerCarrier::Delayed,
+            effects,
+        )));
+        pending
     });
 }
 
@@ -580,7 +581,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
     let spell = move_to_hand(&mut s, "Opt");
     // Choose two: the land instruction offers a choice during resolution,
     // while the following pump affects every creature the caster controls.
-    s.game_mut().state[spell].spell_effects = Program::Modes(Modes {
+    s.game_mut().state[spell].spell_effects = Program::from(Modes {
         modes: vec![
             vec![Effect::gain_life(1)],
             vec![Effect::SelectObjects {

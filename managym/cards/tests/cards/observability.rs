@@ -190,8 +190,6 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         phased_out: _,
         designations: _,
         class_level: _,
-        chosen_modes: _,
-        chosen_modes_this_turn: _,
         without_continuous_control: _,
         damage: _,
         deathtouch_damage: _,
@@ -202,7 +200,7 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         attacking: _,
         spell_entry: _,
         attached_to: _,
-        spent_abilities: _,
+        ability_history: _,
         loyalty_activated_this_turn: _,
         keyword_counter_timestamps: _,
     } = permanent;
@@ -254,7 +252,10 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
             Seen::Transient("its own entering trigger captures the spell's choices and payment"),
         ),
         ("attached_to", Seen::Permanent(permanent::ATTACHED_TO)),
-        ("spent_abilities", Seen::Fact(FactKind::UsedAbility)),
+        (
+            "ability_history.spent_abilities",
+            Seen::Fact(FactKind::UsedAbility),
+        ),
         (
             "loyalty_activated_this_turn",
             Seen::Permanent(permanent::LOYALTY_ACTIVATED_THIS_TURN),
@@ -3433,7 +3434,7 @@ fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
 
     let modal = TriggerRuleBody {
         intervening_if: Some(Condition::attacked_this_turn()),
-        program: Program::Modes(Modes {
+        program: Program::from(Modes {
             modes: vec![effects, vec![Effect::scry(1)]],
             ..Default::default()
         }),
@@ -3803,7 +3804,7 @@ fn sorcery_timing_reaches_the_activated_ability_tokens() {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
             restrictions: ActivationRestrictions::sorcery(),
-            effects: vec![Effect::surveil(1)],
+            effects: vec![Effect::surveil(1)].into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -3822,7 +3823,7 @@ fn an_uncopiable_ability_reaches_the_activated_ability_tokens() {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
             cant_be_copied: true,
-            effects: vec![Effect::surveil(1)],
+            effects: vec![Effect::surveil(1)].into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -6523,11 +6524,16 @@ fn mai(exhausted: bool) -> (Scenario, PermanentId) {
     let mut s = five_color_unfunded_setup(&["Mai, Jaded Edge"]);
     let mai = s.force_permanent_on_battlefield(1, "Mai, Jaded Edge");
     if exhausted {
-        let face = s.game().state[card_of(&s, mai)].definition_id;
+        let object = &s.game().state[card_of(&s, mai)];
+        let face = object.definition_id;
+        let ability = object.activated_abilities[0].clone();
         s.game_mut().state.permanents[mai]
             .as_mut()
             .unwrap()
-            .spent_abilities = Box::new([(AbilitySet::Printed(face), AbilitySlot::Activated(0))]);
+            .record_activation(
+                (AbilitySet::Printed(face), AbilitySlot::Activated(0)),
+                &ability,
+            );
     }
     (s, mai)
 }
@@ -6951,7 +6957,8 @@ fn life_lost_this_way_survives_a_private_choice_and_its_child_scope() {
                 lose(3),
                 Effect::may_discard(1, vec![lose(1), gain.clone()]),
                 gain,
-            ],
+            ]
+            .into(),
             ..Default::default()
         });
     let fodder = move_to_hand(&mut s, "Plains");

@@ -1974,7 +1974,8 @@ fn attack_batch_mana_ability_counts_live_board_objects() {
                 mana: Mana::parse("G"),
                 amount: ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                 until_end_of_combat: false,
-            }],
+            }]
+            .into(),
             ..Default::default()
         })),
     );
@@ -3004,7 +3005,7 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                 2,
             )),
-            program: Program::Modes(Modes {
+            program: Program::from(Modes {
                 modes: vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(5)]],
                 min: 0,
                 up_to: None,
@@ -8497,7 +8498,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        program: Program::Modes(Modes {
+        program: Program::from(Modes {
             modes: vec![
                 vec![return_creature(Some(4))],
                 vec![return_creature(None)],

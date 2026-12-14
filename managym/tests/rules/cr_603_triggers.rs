@@ -399,7 +399,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        program: Program::Modes(Modes {
+        program: Program::from(Modes {
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: Box::new(TargetRequirement {
@@ -455,7 +455,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
             ObjectSelector::each_you_control(CardPredicate::creature()).count(),
             2,
         )),
-        program: Program::Modes(Modes {
+        program: Program::from(Modes {
             modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
             min: 0,
             up_to: None,
@@ -650,7 +650,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
         controller: PlayerId(0),
         source_identity: AbilitySource::new(object, Some(object)),
         remembered: Vec::new(),
-        effects: DelayedEffects::new(Program::Modes(Modes {
+        effects: DelayedEffects::new(Program::from(Modes {
             modes: vec![
                 vec![Effect::gain_life(1)],
                 vec![
@@ -715,12 +715,11 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Placement {
-        Spell,
-        Trigger,
-        Stack,
+        Program,
+        Selected,
         Resolution,
     }
-    use Placement::{Resolution, Spell, Stack, Trigger};
+    use Placement::{Program, Resolution, Selected};
 
     fn check_program_field(value: &Value, field: &str, program: Placement, name: &str) {
         for (key, child) in value.as_object().expect("program fields") {
@@ -745,20 +744,21 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
                 );
                 for (field, child) in fields {
                     match field.as_str() {
-                        "Triggered" | "WhenYouDo" | "CreateDelayedTrigger" => {
-                            check_program_field(child, "effects", Trigger, name);
+                        "Triggered"
+                        | "WhenYouDo"
+                        | "CreateDelayedTrigger"
+                        | "GrantActivated"
+                        | "AttachedHas" => {
+                            check_program_field(child, "effects", Program, name);
                         }
-                        "spell_effects" => check(child, Spell, name),
-                        "Modes" if matches!(program, Trigger | Spell) => {
-                            check_program_field(child, "modes", Stack, name);
+                        "spell_effects" => check(child, Program, name),
+                        "Modes" if program == Program => {
+                            check_program_field(child, "modes", Selected, name);
                         }
                         "activated_abilities" => {
                             for ability in child.as_array().expect("activated abilities") {
-                                check_program_field(ability, "effects", Stack, name);
+                                check_program_field(ability, "effects", Program, name);
                             }
-                        }
-                        "GrantActivated" | "AttachedHas" => {
-                            check_program_field(child, "effects", Stack, name);
                         }
                         _ => check(child, Resolution, name),
                     }

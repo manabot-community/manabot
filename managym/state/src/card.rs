@@ -2092,7 +2092,7 @@ fn only_untargeted_player_damage_can_follow_mana_output() {
     ] {
         let ability = ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![mana.clone(), Effect::deal_damage(1, recipient)],
+            effects: vec![mana.clone(), Effect::deal_damage(1, recipient)].into(),
             ..Default::default()
         };
         assert_eq!(ability.pays_inline(), expected);
@@ -2111,7 +2111,7 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
     let mana = Effect::add_mana(Mana::parse("G"));
     let with = |costs: Vec<PaymentCost>, effects: Vec<Effect>| ActivatedAbilityDefinition {
         costs,
-        effects,
+        effects: effects.into(),
         ..Default::default()
     };
     let tap = || vec![PaymentCost::source(How::Tapped)];
@@ -2401,6 +2401,13 @@ pub fn is_mana_output(effect: &Effect) -> bool {
 }
 
 impl ActivatedAbilityDefinition {
+    /// CR 601.2f prices the total only after all additional mode costs are known.
+    pub fn has_mode_costs(&self) -> bool {
+        self.effects
+            .modes()
+            .is_some_and(|rule| !rule.costs.is_empty())
+    }
+
     /// Whether this is an ability of the given keyword kind.
     pub fn is_kind(&self, kind: ActivatedKind) -> bool {
         match kind {
@@ -2417,7 +2424,8 @@ impl ActivatedAbilityDefinition {
             effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::This,
                 crate::effect::Modification::BecomeCreature,
-            )],
+            )]
+            .into(),
             ..Default::default()
         }
     }
@@ -2430,7 +2438,8 @@ impl ActivatedAbilityDefinition {
             effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::This,
                 crate::effect::Modification::Saddled,
-            )],
+            )]
+            .into(),
             ..Default::default()
         }
     }
@@ -2454,7 +2463,8 @@ impl ActivatedAbilityDefinition {
                 ],
                 tapped: false,
                 tapped_and_attacking: false,
-            }],
+            }]
+            .into(),
             ..Default::default()
         }
     }
@@ -2470,7 +2480,8 @@ impl ActivatedAbilityDefinition {
             restrictions: ActivationRestrictions::sorcery(),
             effects: Self::scavenge_effects(
                 ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
-            ),
+            )
+            .into(),
             ..Default::default()
         }
     }
@@ -2509,7 +2520,7 @@ impl ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Discarded)],
             cycling: true,
             mana_cost,
-            effects,
+            effects: effects.into(),
             ..Default::default()
         }
     }
@@ -2517,7 +2528,7 @@ impl ActivatedAbilityDefinition {
     pub fn loyalty(cost: i16, effects: Vec<Effect>) -> Self {
         Self {
             costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(cost))],
-            effects,
+            effects: effects.into(),
             ..Default::default()
         }
     }
@@ -2655,7 +2666,8 @@ impl ActivatedAbilityDefinition {
             mana_cost,
             effects: vec![Effect::attach(ObjectSelector::target(
                 TargetSpec::creature_you_control(),
-            ))],
+            ))]
+            .into(),
             ..Default::default()
         }
     }
@@ -2670,7 +2682,7 @@ impl ActivatedAbilityDefinition {
             equip: true,
             restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
-            effects: vec![Effect::attach(ObjectSelector::target(target))],
+            effects: vec![Effect::attach(ObjectSelector::target(target))].into(),
             ..Default::default()
         }
     }
@@ -2683,7 +2695,10 @@ impl ActivatedAbilityDefinition {
     /// chosen tap together with a chosen departure, so those activations
     /// go on the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
-        let (output, suffix) = self.effects.split_first()?;
+        let (output, suffix) = match &self.effects {
+            Program::Effects(effects) => effects.split_first()?,
+            _ => return None,
+        };
         if self.zone != ActivationZone::Battlefield
             || !is_mana_output(output)
             || self.waterbend
@@ -2765,11 +2780,11 @@ impl ActivatedAbilityDefinition {
     pub fn is_mana_ability(&self) -> bool {
         self.loyalty_cost().is_none()
             && !self.has_target_requirements()
-            && self.effects.iter().any(Effect::could_add_mana)
+            && self.effects.all_effects().any(Effect::could_add_mana)
             && !self.costs.iter().any(PaymentCost::moves_library_card)
             && !self
                 .effects
-                .iter()
+                .all_effects()
                 .any(|effect| effect.moves_library_card(false))
     }
 
@@ -2798,7 +2813,7 @@ impl ActivatedAbilityDefinition {
         else {
             return;
         };
-        self.effects[0] = materialize_one_color_mana(
+        let output = materialize_one_color_mana(
             *amount,
             *chosen_color,
             creature_purposes,
@@ -2806,6 +2821,9 @@ impl ActivatedAbilityDefinition {
             spend_effect.as_ref(),
             chosen,
         );
+        if let Some(effects) = self.effects.effects_mut() {
+            effects[0] = output;
+        }
     }
 
     /// The concrete outputs of a mana ability: a leading effect adding one of
@@ -2824,11 +2842,13 @@ impl ActivatedAbilityDefinition {
     /// The fixed, unrestricted mana from a battlefield `{T}` activation with
     /// no other costs or effects, such as intrinsic mana under CR 305.6.
     pub fn plain_mana_tap(&self) -> Option<&Mana> {
-        let [effect] = self.effects.as_slice() else {
+        let Program::Effects(effects) = &self.effects else {
+            return None;
+        };
+        let [effect] = effects.as_slice() else {
             return None;
         };
         if !self.is_simple_mana_tap()
-            || self.modal
             || !self.restrictions.is_none()
             || self.costs.len() != 1
             || !self.cost_modifications.is_empty()
@@ -3040,7 +3060,7 @@ impl ActivatedAbilityDefinition {
             || self.chosen_tap().is_some()
             || self.tap_power().is_some()
             || self.has_grantor_cost()
-            || self.effects.len() > 1
+            || !self.mana_suffix().is_empty()
     }
 
     /// What a mana ability does besides adding mana ("You gain 2 life"),
@@ -3052,16 +3072,22 @@ impl ActivatedAbilityDefinition {
 
     /// The activation's targeting clauses (CR 602.2b, 601.2c), in order.
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
-        effect_target_requirements(&self.effects)
+        self.target_requirements_for_modes(&[])
+    }
+    pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
+        effect_target_requirements(self.effects.in_modes(chosen))
     }
 
     pub fn target_clauses(&self) -> TargetClauses<'_> {
-        effect_target_clauses(&self.effects)
+        self.target_clauses_for_modes(&[])
+    }
+    pub fn target_clauses_for_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
+        effect_target_clauses(self.effects.in_modes(chosen))
     }
 
     pub fn has_target_requirements(&self) -> bool {
         self.effects
-            .iter()
+            .all_effects()
             .any(|effect| effect.declared_target().is_some())
     }
 }
@@ -3264,11 +3290,6 @@ pub struct ActivatedAbilityDefinition {
     /// attach their source are not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equip: bool,
-    /// This row is one bullet of a modal activated ability (CR 700.2a): its
-    /// mode is chosen by announcing it (CR 602.2b), so activating it faces a
-    /// dilemma (CR 700.17). The sibling rows share its costs.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub modal: bool,
     pub mana_cost: ManaCost,
     /// Waterbend cost (CR-style alternative payment): the generic part of
     /// `mana_cost` may be paid by tapping untapped artifacts/creatures the
@@ -3286,7 +3307,7 @@ pub struct ActivatedAbilityDefinition {
     #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
     pub restrictions: ActivationRestrictions,
     /// Resolution effects in printed order ("draw a card, then discard a card").
-    pub effects: Vec<Effect>,
+    pub effects: Program,
 }
 
 /// An activated ability as an object has it now, with the identity layer
@@ -5742,7 +5763,7 @@ pub fn basic_land(name: &str, color: Color) -> PrintedCharacteristics {
 fn fixed_tap_preserves_the_slot_and_leaves_mana_choices_to_activations() {
     let red = ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     };
     let utility = ActivatedAbilityDefinition::default();
@@ -5769,7 +5790,7 @@ fn plain_mana_tap_requires_only_a_tap_and_unrestricted_fixed_mana() {
 
     let plain = |effect| ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![effect],
+        effects: vec![effect].into(),
         ..Default::default()
     };
     for output in ["R", "C", "CC"].map(Mana::parse) {
@@ -5799,7 +5820,10 @@ fn plain_mana_tap_requires_only_a_tap_and_unrestricted_fixed_mana() {
             },
             ..red.clone()
         },
-        ActivatedAbilityDefinition { modal: true, ..red },
+        ActivatedAbilityDefinition {
+            effects: Program::Modes(Default::default()),
+            ..red
+        },
     ] {
         assert_eq!(ability.plain_mana_tap(), None);
     }

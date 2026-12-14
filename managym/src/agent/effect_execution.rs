@@ -925,6 +925,13 @@ impl<'a> Projection<'a> {
         }
     }
 
+    fn activation_answers(&mut self, modes: &[usize], answers: &TargetAnswers) {
+        if !modes.is_empty() {
+            self.spell_modes(modes);
+        }
+        self.division(&answers.chosen, &answers.divisions);
+    }
+
     fn division(&mut self, targets: &[Target], divisions: &[i32]) {
         if !divisions.iter().any(|&amount| amount > 0) {
             return;
@@ -1007,15 +1014,11 @@ impl<'a> Projection<'a> {
             Operation::Activation {
                 source,
                 ability_index,
+                chosen_modes,
                 answers,
                 x,
                 ..
             } => {
-                let TargetAnswers {
-                    chosen: targets,
-                    divisions: target_divisions,
-                    ..
-                } = answers;
                 match source {
                     ActivationSource::Permanent(id) => {
                         self.target("paid source", Target::Permanent(*id))
@@ -1026,8 +1029,8 @@ impl<'a> Projection<'a> {
                 }
                 self.field("ability", ability_index);
                 self.field("X", x);
-                self.division(targets, target_divisions);
-                for target in targets {
+                self.activation_answers(chosen_modes, answers);
+                for target in &answers.chosen {
                     self.target("target", *target);
                 }
             }
@@ -1102,9 +1105,11 @@ impl<'a> Projection<'a> {
                             .in_effects(face.spell_effects.in_modes(&spell.chosen_modes))
                     })
                 }
-                Operation::Activation { ability, .. } => {
-                    ContextRead::PaidCost.in_effects(&ability.effects)
-                }
+                Operation::Activation {
+                    ability,
+                    chosen_modes,
+                    ..
+                } => ContextRead::PaidCost.in_effects(ability.effects.in_modes(chosen_modes)),
             },
         );
         Ok(())
@@ -1944,7 +1949,11 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
             out.cost_grantors(&spell.announced_costs);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
-        Operation::Activation { answers, .. } => out.division(&answers.chosen, &answers.divisions),
+        Operation::Activation {
+            answers,
+            chosen_modes,
+            ..
+        } => out.activation_answers(chosen_modes, answers),
     }
     let required = payment.owed.first();
     match required {
@@ -2130,24 +2139,25 @@ impl Game {
     }
 
     fn project_announcement(&self, out: &mut Projection<'_>) -> Result<(), AgentError> {
-        match &self.pending_choice {
-            Some(PendingChoice::ChooseTargets { targeting, .. })
-                if targeting.chosen_modes.len() > 1 =>
-            {
-                out.spell_modes(&targeting.chosen_modes);
-            }
-            Some(PendingChoice::DivideAmount { parent, .. }) => {
-                if let DivisionParent::Spell(targeting) = parent.as_ref() {
-                    if targeting.chosen_modes.len() > 1 {
-                        out.spell_modes(&targeting.chosen_modes);
-                    }
-                }
-                out.division(parent.chosen(), parent.divisions());
-            }
+        let modes: &[usize] = match &self.pending_choice {
+            Some(PendingChoice::ChooseTargets { targeting, .. }) => &targeting.chosen_modes,
+            Some(PendingChoice::ActivatedTarget(t)) => &t.chosen_modes,
+            Some(PendingChoice::ActivationUnattach { chosen_modes, .. }) => chosen_modes,
+            Some(PendingChoice::DivideAmount { parent, .. }) => match parent.as_ref() {
+                DivisionParent::Spell(t) => &t.chosen_modes,
+                DivisionParent::Activation(t) => &t.chosen_modes,
+                DivisionParent::Trigger { .. } => &[],
+            },
             Some(PendingChoice::Pay { payment, .. }) => {
-                project_pending_payment(out, payment)?;
+                return project_pending_payment(out, payment)
             }
-            _ => {}
+            _ => &[],
+        };
+        if modes.len() > 1 {
+            out.spell_modes(modes);
+        }
+        if let Some(PendingChoice::DivideAmount { parent, .. }) = &self.pending_choice {
+            out.division(parent.chosen(), parent.divisions());
         }
         Ok(())
     }
@@ -3078,6 +3088,7 @@ mod tests {
     use crate::state::ability::DamageRecipientFilter;
     use crate::state::ability::Per;
     use crate::state::ability::TriggerSubject;
+    use crate::state::stack_object::TriggerOccurrence;
     use std::collections::BTreeMap;
 
     use super::*;
@@ -3263,6 +3274,7 @@ mod tests {
         let frame = projected_frame(&game, |out| {
             out.completion(&FrameCompletion::Activated {
                 ability: ActivatedAbilityOnStack {
+                    chosen_modes: Vec::new(),
                     effects: Vec::new(),
                     copiable_ability: None,
                     program: false,
@@ -3876,12 +3888,6 @@ mod tests {
         game.state
             .stack_objects_mut()
             .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                follows_departure: false,
-                inherited_from: None,
-                id,
-                controller: viewer,
-                source_identity: Some(AbilitySource::exact(object)),
-                source_lki: None,
                 source_face: Some(Arc::new(PrintedCharacteristics {
                     abilities: vec![Ability::Triggered {
                         condition: TriggerCondition::DealsDamage {
@@ -3900,23 +3906,15 @@ mod tests {
                     }],
                     ..Default::default()
                 })),
-                source_definition_id: Some(definition),
-                ability_index: 0,
-                program: false,
-                triggering_amount: 3,
-                triggering_modes: 0,
-                remembered: Vec::new(),
                 source_transforms: 0,
+                id,
+                source_definition_id: Some(definition),
                 answers: Default::default(),
-                context: None,
-                departed: None,
-                player: None,
-                announced_costs: Default::default(),
-                x: 0,
-                spent: PaymentReceipt::default(),
-                chosen_modes: Vec::new(),
-                inline: None,
-                acquired: None,
+                occurrence: TriggerOccurrence {
+                    triggering_amount: 3,
+                    spent: PaymentReceipt::default(),
+                    ..TriggerOccurrence::new(viewer, Some(AbilitySource::exact(object)), 0)
+                },
             }));
 
         let mut frames = game.continuation_frames(viewer);

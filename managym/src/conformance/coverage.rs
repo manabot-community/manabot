@@ -1289,7 +1289,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 .filter_map(|(index, ability)| {
                     ability
                         .effects
-                        .contains(&Effect::transform_this())
+                        .all_effects()
+                        .any(|e| *e == Effect::transform_this())
                         .then_some((AbilityKind::Activated, index))
                 });
         for (kind, index) in trigger.chain(activation) {
@@ -1336,7 +1337,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                         .activated_abilities
                         .iter()
                         .enumerate()
-                        .filter(|(_, ability)| ability.effects.iter().any(prepares_this))
+                        .filter(|(_, ability)| ability.effects.all_effects().any(prepares_this))
                         .map(|(index, _)| (AbilityKind::Activated, index))
                         .chain(printed.abilities.iter().enumerate().filter_map(
                             |(index, ability)| {

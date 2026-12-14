@@ -607,28 +607,6 @@ fn every_multi_target_instruction_reads_all_its_targets() {
     assert!(one_slot.is_empty(), "{one_slot:?}");
 }
 
-/// A `modal` activation is one bullet of a modal ability (CR 700.2a) written
-/// as its own row, so it needs a sibling bullet at the same cost, and no use
-/// limit: each row would count its own.
-#[test]
-fn modal_activations_are_sibling_rows_without_use_limits() {
-    for card in authored_definitions() {
-        let rows = &card.activated_abilities;
-        for row in rows.iter().filter(|row| row.modal) {
-            let siblings = rows.iter().filter(|other| {
-                other.modal && other.costs == row.costs && other.mana_cost == row.mana_cost
-            });
-            assert!(siblings.count() > 1, "{}: lone modal row", card.name);
-            let limits = &row.restrictions;
-            assert!(
-                !limits.once_each_turn && !limits.once_per_object(),
-                "{}: a use limit would apply to each bullet separately",
-                card.name
-            );
-        }
-    }
-}
-
 /// The rules read CR 605.1a (`is_mana_ability`); the payment engine reads what
 /// it can run inline (`pays_inline`). A card that separates them needs the
 /// engine to resolve that mana ability off the stack first (CR 605.3b).
@@ -824,7 +802,7 @@ impl TargetAudit {
             );
         }
         for (i, ability) in card.activated_abilities.iter().enumerate() {
-            self.program(&ability.effects, &format!("{path}/activations/{i}"));
+            self.ability_program(&ability.effects, &format!("{path}/activations/{i}"));
         }
         for (i, ability) in card.statics.iter().enumerate() {
             self.static_grants(ability, &format!("{path}/statics/{i}"));
@@ -853,7 +831,7 @@ impl TargetAudit {
         }
     }
 
-    /// A spell's or a trigger's program: its instructions, or its modes.
+    /// A spell or ability's program: its instructions, or its modes.
     fn ability_program(&mut self, program: &Program, path: &str) {
         match program {
             Program::Effects(effects) => self.program(effects, path),
@@ -863,7 +841,7 @@ impl TargetAudit {
 
     fn static_grants(&mut self, ability: &StaticAbility, path: &str) {
         match ability {
-            StaticAbility::AttachedHas(ability) => self.program(&ability.effects, path),
+            StaticAbility::AttachedHas(ability) => self.ability_program(&ability.effects, path),
             StaticAbility::Continuous(effect) => {
                 for (i, modification) in effect.modifications.iter().enumerate() {
                     self.modification_grants(modification, &format!("{path}/modifications/{i}"));
@@ -878,7 +856,7 @@ impl TargetAudit {
 
     fn modification_grants<N>(&mut self, modification: &Modification<N>, path: &str) {
         match modification {
-            Modification::GrantActivated(ability) => self.program(&ability.effects, path),
+            Modification::GrantActivated(ability) => self.ability_program(&ability.effects, path),
             Modification::GrantTriggered(ability) => {
                 self.ability_program(ability.trigger_rule().program, path)
             }
@@ -1702,7 +1680,7 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
 
     let target = TargetRequirement::one(TargetSpec::creature());
     let damage = Effect::deal_damage(1, ObjectSelector::ClauseTarget(0));
-    let program = Program::Modes(Modes {
+    let program = Program::from(Modes {
         modes: vec![
             vec![Effect::TargetClause {
                 requirement: Box::new(target.clone()),
@@ -2503,6 +2481,7 @@ enum ModesReader {
     Spell,
     /// A modal trigger (`trigger_mode_selection`).
     Trigger,
+    Activated,
 }
 
 fn names_a_hand(selector: &ObjectSelector) -> bool {
@@ -2578,14 +2557,19 @@ impl SilentFields {
         let reader = self.modes.get(&std::ptr::from_ref(rule)).copied();
         let spell = reader == Some(ModesReader::Spell);
         let trigger = reader == Some(ModesReader::Trigger);
+        let activated = reader == Some(ModesReader::Activated);
         // Each field that is set, and whether this position's reader honors it.
         let fields = [
-            ("min", rule.min != 0, spell || trigger),
-            ("up_to", rule.up_to.is_some(), spell || trigger),
-            ("unchosen", rule.unchosen, trigger),
-            ("unchosen_this_turn", rule.unchosen_this_turn, trigger),
+            ("min", rule.min != 0, spell || trigger || activated),
+            ("up_to", rule.up_to.is_some(), spell || trigger || activated),
+            ("unchosen", rule.unchosen, trigger || activated),
+            (
+                "unchosen_this_turn",
+                rule.unchosen_this_turn,
+                trigger || activated,
+            ),
             ("when_kicked", rule.when_kicked.is_some(), spell),
-            ("costs", !rule.costs.is_empty(), spell),
+            ("costs", !rule.costs.is_empty(), spell || activated),
             ("escalate", rule.escalate.is_some(), spell),
         ];
         for (field, set, honored) in fields {
@@ -2633,10 +2617,16 @@ impl Visitor for SilentFields {
             if let Some(rule) = face.spell_modes() {
                 self.modes.insert(rule, ModesReader::Spell);
             }
+        } else if let Some(ability) = node.downcast_ref::<ActivatedAbilityDefinition>() {
+            if let Some(rule) = ability.effects.modes() {
+                self.modes.insert(rule, ModesReader::Activated);
+            }
         } else if let Some(program) = node.downcast_ref::<Program>() {
             if let Program::Modes(rule) = program {
                 // A face's own program was already recorded as a spell's.
-                self.modes.entry(rule).or_insert(ModesReader::Trigger);
+                self.modes
+                    .entry(rule.as_ref())
+                    .or_insert(ModesReader::Trigger);
             }
         } else if let Some(rule) = node.downcast_ref::<Modes>() {
             self.modes(rule);
@@ -2765,18 +2755,33 @@ fn rejects_modes_headers_their_position_ignores() {
         ..Modes::default()
     };
     let mut spell = PrintedCharacteristics::default();
-    spell.spell_effects = Program::Modes(rule());
+    spell.spell_effects = Program::from(rule());
     assert_eq!(silent_fields(&spell), ["ignored Modes.unchosen"]);
 
     let mut trigger = PrintedCharacteristics::default();
     trigger.abilities = vec![Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 1 },
         intervening_if: None,
-        program: Program::Modes(rule()),
+        program: Program::from(rule()),
     }];
     assert_eq!(
         silent_fields(&trigger),
         ["ignored Modes.costs", "ignored Modes.escalate"]
+    );
+    let mut activated = PrintedCharacteristics::default();
+    activated
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: Modes {
+                when_kicked: Some(managym::state::ability::WhenKicked::ChooseAll),
+                ..rule()
+            }
+            .into(),
+            ..Default::default()
+        });
+    assert_eq!(
+        silent_fields(&activated),
+        ["ignored Modes.when_kicked", "ignored Modes.escalate"]
     );
 }
 

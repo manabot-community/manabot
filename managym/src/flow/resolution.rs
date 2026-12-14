@@ -2032,6 +2032,7 @@ impl Game {
             _ => None,
         };
 
+        let occurrence = triggered.occurrence;
         let mut frame = EffectFrame {
             program: if project_program {
                 effects.clone()
@@ -2039,24 +2040,24 @@ impl Game {
                 Vec::new()
             },
             copiable_ability,
-            remembered: triggered.remembered,
+            remembered: occurrence.remembered,
             entered_attached_to,
-            source_identity: triggered.source_identity,
-            follows_departure: triggered.follows_departure,
-            inherited_from: triggered.inherited_from,
+            source_identity: occurrence.source_identity,
+            follows_departure: occurrence.follows_departure,
+            inherited_from: occurrence.inherited_from,
             source_transforms: triggered.source_transforms,
-            announced_costs: triggered.announced_costs.clone(),
-            triggering_amount: triggered.triggering_amount,
-            triggering_modes: triggered.triggering_modes,
-            x: triggered.x,
-            spent: triggered.spent,
-            context: triggered.context,
-            triggering_player: triggered.player,
+            announced_costs: occurrence.announced_costs,
+            triggering_amount: occurrence.triggering_amount,
+            triggering_modes: occurrence.triggering_modes,
+            x: occurrence.x,
+            spent: occurrence.spent,
+            context: occurrence.context,
+            triggering_player: occurrence.player,
             ability_key,
             ability_face: ability_key.and(triggered.source_definition_id),
-            acquired: triggered.acquired,
+            acquired: occurrence.acquired,
             completion: FrameCompletion::Ability(triggered.id),
-            ..EffectFrame::for_stack(triggered.controller, effects, targets)
+            ..EffectFrame::for_stack(occurrence.controller, effects, targets)
         };
         // CR 603.4: recheck before counting a resolution. The frame keeps
         // the spell's kicker choice even if its permanent has since left.

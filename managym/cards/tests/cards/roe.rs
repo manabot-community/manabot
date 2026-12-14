@@ -1155,7 +1155,7 @@ fn training_grounds_only_reduces_generic_mana_without_adding_a_fee() {
         s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             mana_cost: ManaCost::parse(printed),
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         }];
         clear_summoning_sickness(&mut s, ogre);
@@ -1233,7 +1233,7 @@ fn training_grounds_x_activation(printed: &str, grounds: usize) -> (Scenario, Pe
     let object = card_of(&s, ogre);
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse(printed),
-        effects: vec![Effect::gain_life(EffectValue::X)],
+        effects: vec![Effect::gain_life(EffectValue::X)].into(),
         ..Default::default()
     }];
     (s, ogre)

@@ -1434,7 +1434,9 @@ impl crate::flow::game::PendingChoice {
                 | Target::ExiledCard(object) => Some(*object),
                 Target::Player(_) | Target::StackAbility(_) => None,
             },
-            Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
+            Self::ActivationMode(targeting) | Self::ActivatedTarget(targeting) => {
+                game.activation_object(targeting.source)
+            }
             Self::ActivationX { source, .. }
             | Self::ActivationHybrid { source, .. }
             | Self::ActivationUnattach { source, .. } => game.activation_object(*source),
@@ -2748,7 +2750,9 @@ impl Observation {
                 StackObject::TriggeredAbility(trigger) => {
                     crate::state::ability::single_mode(&trigger.chosen_modes)
                 }
-                StackObject::ActivatedAbility(_) => None,
+                StackObject::ActivatedAbility(a) => {
+                    crate::state::ability::single_mode(&a.chosen_modes)
+                }
             },
             ability_index: shown_source
                 .then(|| stack_object.ability_index())

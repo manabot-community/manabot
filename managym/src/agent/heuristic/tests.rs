@@ -1217,7 +1217,7 @@ fn granted_mana_on_a_face_down_card_hides_printed_output() {
     let before = super::value::permanent(&p);
     p.granted_mana_activations.push(ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::add_mana(Mana::parse("U"))],
+        effects: vec![Effect::add_mana(Mana::parse("U"))].into(),
         ..Default::default()
     });
     assert_eq!(mana::permanent_mana_colors(&p), Color::Blue.bit());
@@ -1360,7 +1360,7 @@ fn heuristic_source_reluctance_excludes_plain_intrinsic_mana() {
         [game.affected_permanent(depths).unwrap()],
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("1"),
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             ..Default::default()
         })),
         EffectDuration::Indefinite,
@@ -1505,7 +1505,7 @@ fn heuristic_surviving_mana_counts_a_modal_land_once_and_an_empty_land_zero() {
 
     land.remaining_activations.push(ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::mana_choice([Mana::parse("R"), Mana::parse("U")])],
+        effects: vec![Effect::mana_choice([Mana::parse("R"), Mana::parse("U")])].into(),
         ..Default::default()
     });
     assert!(mana::fixed_mana_output(&land).is_none());

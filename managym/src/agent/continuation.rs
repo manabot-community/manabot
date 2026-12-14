@@ -593,7 +593,7 @@ impl Game {
         inherited: Option<crate::state::card::CardDefId>,
         index: usize,
         grant: Option<crate::state::card::AbilityGrant>,
-        effects: &[crate::state::ability::Effect],
+        effects: &crate::state::ability::Program,
     ) -> bool {
         let definition = if let Some(attachment) = grant.and_then(|grant| grant.attachment) {
             self.state
@@ -610,7 +610,7 @@ impl Game {
                 })
             })
         };
-        definition.is_some_and(|definition| definition.effects == effects)
+        definition.is_some_and(|definition| &definition.effects == effects)
     }
     pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
         self.visible_objects(viewer).reference(object)
@@ -902,7 +902,7 @@ impl Game {
             }
             StackObject::ActivatedAbility(ability) => {
                 frame.kind = kind::ACTIVATED_ABILITY;
-                if ability.program {
+                if ability.program || !chosen_modes.is_empty() {
                     programs.write(&ability.effects, frames, &mut frame);
                 }
             }
@@ -963,7 +963,7 @@ impl Game {
         let chosen_modes = std::mem::take(&mut program.chosen_modes);
         let mut frame = self.program_frame(program);
         frame.kind = kind::ANNOUNCEMENT;
-        // Several chosen modes are written out as the spell's program.
+        // Several modes need the selected instructions, just as on the stack.
         let mut spell = None;
         match pending {
             PendingChoice::Pay { payment, .. } => {
@@ -1001,8 +1001,12 @@ impl Game {
             }
             _ => {}
         }
-        if let Some(object) = spell.filter(|_| !chosen_modes.is_empty()) {
-            frame.program(&self.state[object].spell_effects_for_modes(&chosen_modes));
+        if !chosen_modes.is_empty() {
+            if let Some(object) = spell {
+                frame.program(&self.state[object].spell_effects_for_modes(&chosen_modes));
+            } else if let Some(activation) = pending.activation_program() {
+                frame.program(&activation.selected(&chosen_modes));
+            }
         }
         Ok(frame)
     }
@@ -1570,7 +1574,8 @@ mod tests {
                         costs: vec![crate::state::ability::PaymentCost::source(How::Tapped)],
                         effects: vec![crate::state::ability::Effect::add_mana(
                             crate::state::mana::Mana::parse("G"),
-                        )],
+                        )]
+                        .into(),
                         ..Default::default()
                     },
                 )),

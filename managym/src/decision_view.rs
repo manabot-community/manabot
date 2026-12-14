@@ -22,8 +22,8 @@ use crate::{
     },
     state::{
         ability::{
-            single_mode, Actor, DelayedExpiry, DelayedFrequency, Effect, LibraryEnd, Per,
-            SpellTargetFilter, TriggerCondition, TriggerSubject, TurnStep,
+            single_mode, Actor, DelayedEventRef, DelayedExpiry, DelayedFrequency, Effect,
+            LibraryEnd, Per, SpellTargetFilter, TriggerCondition, TriggerSubject, TurnStep,
         },
         card::CardDefId,
         game_object::{ObjectId, PlayerId, Target},
@@ -210,7 +210,7 @@ pub struct DecisionProgram {
     /// The definition that lent the ability.
     pub inherited_from: Option<u32>,
     pub mode: Option<usize>,
-    /// Printed indices of a spell's modes, when several are chosen.
+    /// Printed indices of a spell or activation's modes, when several are chosen.
     pub chosen_modes: Vec<usize>,
     pub spell_profile: u8,
     pub kicked: bool,
@@ -247,6 +247,13 @@ pub struct AnnouncedMana {
 }
 
 impl DecisionProgram {
+    fn read_modes(&mut self, modes: &[usize]) {
+        self.mode = single_mode(modes);
+        if modes.len() > 1 {
+            self.chosen_modes = modes.to_vec();
+        }
+    }
+
     pub(crate) fn new(holder: ProgramHolder, controller: PlayerId, viewer: PlayerId) -> Self {
         Self {
             holder,
@@ -392,15 +399,11 @@ pub enum WaitingEvent {
 
 impl WaitingEvent {
     pub(crate) fn of(event: &DelayedTriggerEvent) -> Self {
-        match event {
-            DelayedTriggerEvent::Leaves {
-                or_exiled: false, ..
-            } => Self::Dies,
-            DelayedTriggerEvent::Leaves {
-                or_exiled: true, ..
-            } => Self::DiesOrExiled,
-            DelayedTriggerEvent::Whenever(condition) => Self::watching(condition),
-            DelayedTriggerEvent::OnTurn { condition, .. } => match Self::watching(condition) {
+        match event.as_delayed_event() {
+            None => Self::DiesOrExiled,
+            Some(DelayedEventRef::Dies | DelayedEventRef::DiesUnderControl(_)) => Self::Dies,
+            Some(DelayedEventRef::Whenever(condition)) => Self::watching(condition),
+            Some(DelayedEventRef::OnYourNextTurn(condition)) => match Self::watching(condition) {
                 Self::YourEndStep => Self::YourNextEndStep,
                 event => event,
             },
@@ -823,16 +826,14 @@ impl Game {
         match object {
             StackObject::Spell(spell) => {
                 program.source = self.object_reference(spell.object, viewer);
-                program.mode = single_mode(&spell.chosen_modes);
-                if spell.chosen_modes.len() > 1 {
-                    program.chosen_modes.clone_from(&spell.chosen_modes);
-                }
+                program.read_modes(&spell.chosen_modes);
                 program.granted_keywords = KeywordData::from_keywords(
                     &self.spell_keywords(spell.object, spell.controller),
                 )
                 .flags();
             }
             StackObject::ActivatedAbility(ability) => {
+                program.read_modes(&ability.chosen_modes);
                 program.source = self.visible_reference(ability.source_object(), viewer);
                 program.inherited_from = ability.inherited_from.map(|id| id.0);
                 program.source_transforms = ability.source_transforms;
@@ -1037,12 +1038,14 @@ impl Game {
                         self.read_spell(*object, viewer, &mut program)?;
                     }
                     Operation::Activation {
+                        chosen_modes,
                         source,
                         ability_index,
                         answers,
                         x,
                         ..
                     } => {
+                        program.read_modes(chosen_modes);
                         program.targets = self.answered_targets(answers, viewer);
                         program.source = self.activation_source(*source, viewer);
                         program.ability = Some(*ability_index);
@@ -1136,6 +1139,10 @@ impl Game {
                 program.source = self.object_reference(*object, viewer);
                 program.spell_profile = spell_profile_code(cast.profile);
             }
+            PendingChoice::ActivationMode(targeting) => {
+                self.read_activation(targeting, viewer, &mut program);
+                program.active_clause = None;
+            }
             PendingChoice::ActivatedTarget(targeting) => {
                 self.read_activation(targeting, viewer, &mut program);
             }
@@ -1143,14 +1150,21 @@ impl Game {
                 source,
                 ability_index,
                 ..
+            } => {
+                program.source = self.activation_source(*source, viewer);
+                program.ability = Some(*ability_index);
             }
-            | PendingChoice::ActivationUnattach {
+            PendingChoice::ActivationUnattach {
+                chosen_modes,
+                x,
                 source,
                 ability_index,
                 ..
             } => {
                 program.source = self.activation_source(*source, viewer);
                 program.ability = Some(*ability_index);
+                program.x = *x;
+                program.read_modes(chosen_modes);
             }
             PendingChoice::ActivationHybrid {
                 source,
@@ -1200,11 +1214,8 @@ impl Game {
         program.kicked = spell.announced_costs.has_optional_additional_cost();
         program.spell_profile = spell_profile_code(spell.profile);
         program.x = i32::from(spell.x);
-        program.mode = single_mode(&spell.chosen_modes);
+        program.read_modes(&spell.chosen_modes);
         program.targets = self.answered_targets(&spell.answers, viewer);
-        if spell.chosen_modes.len() > 1 {
-            program.chosen_modes.clone_from(&spell.chosen_modes);
-        }
         Ok(())
     }
 
@@ -1214,6 +1225,7 @@ impl Game {
         viewer: PlayerId,
         program: &mut DecisionProgram,
     ) {
+        program.read_modes(&targeting.chosen_modes);
         program.source = self.activation_source(targeting.source, viewer);
         program.x = targeting.x;
         program.ability = Some(targeting.ability_index);
