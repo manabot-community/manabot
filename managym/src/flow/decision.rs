@@ -7409,6 +7409,47 @@ mod payment_tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn sacrifice_power_preserves_order_and_excludes_only_unpayable_picks() {
+        let player = PlayerId(0);
+        let mut game = payment_game_with_deck(
+            PaymentCost::SacrificePower { power: 3 },
+            BTreeMap::from([("Gray Ogre".into(), 40)]),
+        );
+        let [paid, low, zero, high, enough] = [5, -2, 0, -1, 4].map(|power| {
+            let id = game
+                .scenario_force_battlefield(player, "Gray Ogre", true)
+                .unwrap();
+            let object = game.permanent_object(id).unwrap();
+            game.state[object].define_base_pt(power, 3);
+            object
+        });
+        let mut receipt = crate::state::payment::PaymentReceipt::NONE;
+        receipt.contribute(paid, How::Sacrificed, Toward::Printed);
+        let frame = EffectFrame::new(player, vec![]);
+        for (power, expected) in [
+            (2, vec![low, zero, high, enough]),
+            (3, vec![zero, high, enough]),
+            (4, vec![zero, enough]),
+            (5, vec![]),
+        ] {
+            assert_eq!(
+                game.can_pay_component(
+                    player,
+                    None,
+                    &frame,
+                    &CostComponent::SacrificePower { power },
+                    &receipt
+                ),
+                !expected.is_empty()
+            );
+            assert_eq!(
+                game.sacrifice_power_choices(player, power, &receipt),
+                expected
+            );
+        }
+    }
+
+    #[test]
     fn sacrifice_three_resolution_payment_reserves_distinct_permanents() {
         let player = PlayerId(0);
         let cost = PaymentCost::Sacrifice(crate::state::card::SacrificeCost {
