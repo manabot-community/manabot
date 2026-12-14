@@ -3527,12 +3527,25 @@ the mana cost, discard cost and search instructions. Paying puts the Crawler
 in the graveyard. Its ability then offers each eligible Swamp in the library,
 or the choice to finish without finding one.
 
-Varolz, the Scar-Striped grants Scavenge to creature cards in its controller's
-graveyard. During that player's main phase with an empty stack, a legal offer
-points to the graveyard card and shows its effective activation cost and the
-number of counters its current power would give. Exiling the card pays the
-cost. The stacked ability uses the card's last power in the graveyard and can
-resolve after Varolz leaves the battlefield (CR 702.97a).
+Varolz, the Scar-Striped grants Scavenge to creature cards with a mana cost in
+its controller's graveyard (excluding cards such as Dryad Arbor, CR 118.6);
+printed and granted Scavenge on the same card appear as separate offers with
+independent costs (CR 702.97b). During that player's main phase with an empty
+stack, a legal offer points to the graveyard card and shows its effective
+activation cost and the number of `+1/+1` counters its current graveyard power
+would give (clamped at zero for negative power, CR 107.1b). Targeting and
+payment prompts show that same concrete count rather than a symbolic power
+reference, updating if a mana ability during payment changes the card's power:
+for example, sacrificing Dryad Arbor to Phyrexian Tower while scavenging
+Tarmogoyf adds a land card to the graveyard and updates the remaining payment
+prompt from 1 counter to 2 (CR 601.2g). Exiling the card fixes that last-known
+graveyard power onto the stack (CR 601.2h, 608.2h). Both viewers see the bound
+counter program on the stacked ability and its continuation, and later power
+changes or Varolz leaving the battlefield do not alter resolution (CR 702.97a).
+If the target becomes illegal before resolution, the ability does not resolve
+and the card stays exiled (CR 608.2b). Unmodified printed off-battlefield
+activations such as Cycling or Deathless Pilot continue to reference their
+printed catalog program on the stack.
 
 When Katara, Water Tribe's Hope asks for X, the graph links the prompt to the
 announced ability and its source. Spells and abilities use the same X
