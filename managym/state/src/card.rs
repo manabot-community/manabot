@@ -2063,6 +2063,14 @@ pub enum ReplacementEffect {
         on: super::ability::ObjectClause,
         kind: CounterKind,
     },
+    /// "If this would enter, [pay `cost`] instead. If you do, put it onto the
+    /// battlefield. If you don't, put it into [`otherwise`]" (CR 614.1a,
+    /// 614.6; Lake of the Dead). Declining, or being unable to pay, never
+    /// enters the battlefield.
+    EnterOrZone {
+        cost: super::ability::PaymentCost,
+        otherwise: ZoneType,
+    },
 }
 
 /// An instruction a mana ability may carry beyond its output without

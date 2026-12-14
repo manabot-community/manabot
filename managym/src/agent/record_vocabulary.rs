@@ -933,6 +933,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             max: Some(EffectValue::X),
             counters_per_object: Some((CounterKind::PlusOnePlusOne, 3)),
         },
+        EnterOrZone { cost: PaymentCost::Life(1), otherwise: ZoneType::Graveyard },
         AsEntersPutCounter { on: ObjectClause::default(), kind: CounterKind::Phylactery },
         ExileIfWouldDie {
             whose,

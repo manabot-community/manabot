@@ -1191,6 +1191,7 @@ impl ReplacementCandidate {
                 _ => "Exile cards as this enters".into(),
             },
             ReplacementEffect::AsEntersPutCounter { .. } => "Put a counter as this enters".into(),
+            ReplacementEffect::EnterOrZone { .. } => "Pay or do not enter".into(),
             ReplacementEffect::EntersAsCopy { .. } => "Enter as a copy".into(),
         }
     }
@@ -1228,6 +1229,9 @@ pub(crate) struct PendingEvent {
     /// The `AsEntersPutCounter` choice is made (or had no candidates).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) entry_counter_placed: bool,
+    /// `EnterOrZone`: where the entry goes if its payment is declined.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) entry_otherwise: Option<ZoneType>,
     /// The event commits nothing: prevented (CR 615.1a), replaced with nothing
     /// or another action (CR 614.6, 122.1c), or impossible (CR 303.4g).
     #[serde(rename = "prevented", skip_serializing_if = "std::ops::Not::not")]
@@ -1454,6 +1458,23 @@ impl EventBatch {
 
     /// The entry of the zone move at the cursor, which an entry payment,
     /// attachment or entry choice answers.
+    /// The entry's payment was declined: it enters tapped (CR 614.1c), or
+    /// goes to its `EnterOrZone` zone instead (CR 614.6).
+    pub(crate) fn decline_entry_payment(&mut self) {
+        let pending = &mut self.events[self.cursor];
+        let otherwise = pending.entry_otherwise;
+        let ProposedEvent::ZoneMove { to, entry, .. } = &mut pending.event else {
+            unreachable!("entry answers belong to a zone move")
+        };
+        match otherwise {
+            Some(zone) => {
+                *to = zone;
+                *entry = entry.for_zone(zone);
+            }
+            None => entry.tapped = true,
+        }
+    }
+
     pub(crate) fn cursor_entry_mut(&mut self) -> &mut ZoneEntry {
         let ProposedEvent::ZoneMove { entry, .. } = &mut self.events[self.cursor].event else {
             unreachable!("entry answers belong to a zone move")
@@ -2160,6 +2181,7 @@ impl Game {
             entry_payment: None,
             entry_moved: None,
             entry_counter_placed: false,
+            entry_otherwise: None,
             suppressed: false,
             counter_removal: None,
             regeneration: None,
@@ -5070,7 +5092,8 @@ impl Game {
                     {
                         ReplacementEffect::enters_tapped()
                     }
-                    ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(_)) => effect.clone(),
+                    ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(_))
+                    | ReplacementEffect::EnterOrZone { .. } => effect.clone(),
                     _ => return None,
                 };
                 let mut candidate = ReplacementCandidate::printed(object, definition_index, effect);
@@ -5782,6 +5805,13 @@ impl Game {
                 ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(cost)),
             ) => {
                 pending.entry_payment = Some(Box::new(cost.clone()));
+            }
+            (
+                ProposedEvent::ZoneMove { .. },
+                ReplacementEffect::EnterOrZone { cost, otherwise },
+            ) => {
+                pending.entry_payment = Some(Box::new(cost.clone()));
+                pending.entry_otherwise = Some(*otherwise);
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped { .. }) => {
                 entry.tapped = true;

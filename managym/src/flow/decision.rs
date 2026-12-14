@@ -4842,8 +4842,7 @@ impl Game {
                         .batch
                         .as_mut()
                         .expect("retained entry")
-                        .cursor_entry_mut()
-                        .tapped = true;
+                        .decline_entry_payment();
                 }
                 match payment.counters_on_decline {
                     Some(Target::StackSpell(object_id)) => {
