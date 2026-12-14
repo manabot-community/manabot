@@ -6122,7 +6122,7 @@ fn varolz_scavenge_projects_independently_reduced_printed_and_granted_costs() {
     *game.state.mana_pool_mut(player) = Mana::parse("1G").into();
     game.scenario_refresh_priority().unwrap();
 
-    // CR 702.97b. Both abilities exile the same card, but pay different costs.
+    // CR 113.2c. Both abilities exile the same card, but pay different costs.
     for (index, cost) in ["{1}{G}", "{G}"].into_iter().enumerate() {
         let mut expected = ActivatedAbilityDefinition::scavenge(ManaCost::parse(cost));
         expected.effects = ActivatedAbilityDefinition::scavenge_effects(1.into()).into();

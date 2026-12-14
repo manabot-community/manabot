@@ -3529,7 +3529,7 @@ or the choice to finish without finding one.
 
 Varolz, the Scar-Striped grants Scavenge to creature cards in its controller's
 graveyard. Cards without a mana cost have no payable grant (CR 118.6).
-Printed and granted instances have separate offers and costs (CR 702.97b).
+Printed and granted instances have separate offers and costs (CR 113.2c).
 At sorcery speed, each legal offer points to the card and shows its effective
 cost and current power, with negative power counted as zero (CR 107.1b).
 
