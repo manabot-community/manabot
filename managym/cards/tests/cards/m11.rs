@@ -980,3 +980,21 @@ fn phylactery_lich_ignores_artifacts_it_does_not_control() {
     assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
     assert!(permanent_of(&s, lich).is_none());
 }
+
+/// CR 614.12: an artifact entering with the Lich is not on the battlefield
+/// yet, so it cannot be chosen and the Lich is sacrificed.
+#[test]
+fn phylactery_lich_ignores_an_artifact_entering_with_it() {
+    use crate::support::{
+        cards::resolve_genesis_wave_into,
+        game::five_color_unfunded_setup,
+        inspect::{counters_of, now},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Genesis Wave", "Phylactery Lich", "Sol Ring"]);
+    s.set_player_mana_pool(0, "4GGG");
+    let entering = resolve_genesis_wave_into(&mut s, &["Phylactery Lich", "Sol Ring"], 4);
+    let ring = permanent_of(&s, now(&s, entering[1])).expect("Sol Ring entered");
+    assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
+    assert!(permanent_of(&s, now(&s, entering[0])).is_none());
+}

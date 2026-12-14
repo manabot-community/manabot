@@ -374,3 +374,29 @@ fn containment_priest_lets_creature_tokens_enter() {
     play_and_settle(&mut s, "Heroic Reinforcements");
     assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
 }
+
+#[test]
+fn containment_priest_exiles_creatures_entering_together_but_spares_a_noncreature_god() {
+    use crate::support::{
+        cards::resolve_genesis_wave_into,
+        game::five_color_unfunded_setup,
+        inspect::{now, zone_of},
+        play::enter_and_settle,
+    };
+    use managym::state::zone::ZoneType;
+
+    // CR 614.1a, 614.12: each uncast creature in the same entry event is replaced.
+    let mut s = five_color_unfunded_setup(&["Containment Priest", "Genesis Wave", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    s.set_player_mana_pool(0, "4GGG");
+    let entering = resolve_genesis_wave_into(&mut s, &["Gray Ogre", "Hill Giant"], 4);
+    for card in entering {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    }
+
+    // CR 614.12: a God that is not a creature as it would enter is not replaced.
+    let mut s = five_color_unfunded_setup(&["Containment Priest", "Purphoros, God of the Forge"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    let god = enter_and_settle(&mut s, "Purphoros, God of the Forge");
+    assert_eq!(zone_of(&s, now(&s, god)), Some(ZoneType::Battlefield));
+}
