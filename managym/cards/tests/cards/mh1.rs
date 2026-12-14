@@ -1555,6 +1555,47 @@ fn unsettled_mariner_triggers_twice_for_a_spell_targeting_you_and_your_permanent
     assert_eq!(prompts, 2);
 }
 
+/// Unsettled Mariner [2019-06-14]: a spell aimed at only you (or only one
+/// permanent you control) triggers it exactly once, not once per pass of the
+/// targeting.
+#[test]
+fn unsettled_mariner_triggers_once_for_a_spell_targeting_only_one_thing_of_yours() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands},
+        play::cast_only,
+    };
+    use managym::agent::action::ActionType;
+    for aim_at_player in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Unsettled Mariner", "Gray Ogre", "Lightning Strike"]);
+        s.force_permanent_on_battlefield(0, "Unsettled Mariner");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        force_lands(&mut s, 1, "Mountain", 4);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Lightning Strike");
+        s.advance_to_active_step(1, StepKind::Main);
+        cast_only(&mut s);
+        if aim_at_player {
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+        } else {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        let mut prompts = 0;
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+                s.step_action(0);
+            } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                prompts += 1;
+                assert!(s.take_action_by_type(ActionType::PayCost));
+            } else {
+                s.pass_priority();
+            }
+        }
+        assert_eq!(prompts, 1, "aim_at_player = {aim_at_player}");
+    }
+}
+
 /// An opponent's own targets and the Mariner's controller's own spells never
 /// trigger it.
 #[test]
