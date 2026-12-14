@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
 from time import perf_counter
-from typing import Literal
 
 import numpy as np
 import torch
@@ -52,7 +51,7 @@ import managym
 from managym.decision import DecisionFrame, Observation
 from managym.recording import GameInputs
 
-LIVE_DIR = ROOT / "experiments/data/hand_belief/live_run"
+LIVE_DIR = ROOT / "experiments/data/hand_belief/heuristic"
 CHECKPOINT = "opponent-hand-predictor.safetensors"
 TURNS = ("1–3", "4–6", "7+")
 
@@ -279,7 +278,6 @@ def live(
     *,
     games: int,
     steps: int,
-    policy: Literal["heuristic", "w64"],
     device: str,
     seed: int,
     out: Path,
@@ -303,7 +301,6 @@ def live(
         train_pools,
         train_dir / "games.jsonl",
         num_games=games,
-        policy_kind=policy,
         seed=seed,
     )
     training_roots = []
@@ -333,7 +330,6 @@ def live(
         held_pools,
         held_dir / "games.jsonl",
         num_games=held_out_games,
-        policy_kind=policy,
         seed=int(held_rng.integers(2**63)),
     )
     held = list(journal_roots(held_dir, space, held_rng))
@@ -359,7 +355,7 @@ def live(
             "seed": seed,
             "steps": steps,
             "device": device,
-            "policy": policy,
+            "policy": "heuristic",
             "train": train_stats,
             "held_out": held_stats,
             "training_roots": root_count,
@@ -456,7 +452,6 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--games", type=int, default=1200)
     run.add_argument("--steps", type=int, default=2000)
     run.add_argument("--device", default="mps")
-    run.add_argument("--policy", choices=("heuristic", "w64"), default="heuristic")
     run.add_argument("--seed", type=int, default=0)
     run.add_argument("--out", type=Path, default=LIVE_DIR)
     run.add_argument("--held-out-games", type=int, default=24)
@@ -487,7 +482,6 @@ def main(argv: list[str] | None = None) -> None:
         games=args.games,
         steps=args.steps,
         device=args.device,
-        policy=args.policy,
         seed=args.seed,
         out=args.out,
         held_out_games=args.held_out_games,

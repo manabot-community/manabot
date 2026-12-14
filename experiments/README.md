@@ -77,7 +77,7 @@ has not been run, so typing the command again launches what is new.
 | [tla_scene_stabilized](tla_scene_stabilized.py) | Scene stability and strength against w384l8 v11 | CUDA parity, four-arm probe, and six-arm screen | paired TLA and zero-shot FDN deals at matched updates and active time | [run instructions](reports/tla_scene_stabilized.md) and training curves in Etude |
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
-| [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
+| [deck_belief](deck_belief.py) | closed-decklist deck completion on TLA trophy pools | [live heuristic games](#closed-decklist-belief-experiment) | held-out reveals and closed games | [historical report](reports/deck_belief.md) |
 | [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla-s0`–`s3` (primary fold) and `e0-{fdn,vow,fra}-s0`–`s1` (rotation), one target and optimizer seed per job | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
 | [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
 | [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
@@ -209,12 +209,12 @@ fit/validation, 873 held-out pools):
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
 uv run python -m experiments.deck_belief baselines        # Uniform, EM (1), EM (64) + closed root
-uv run python -m experiments.deck_belief live --games 3600 --policy w64 --steps 3000
+uv run python -m experiments.deck_belief live --games 3600 --steps 3000
 uv run python -m experiments.deck_belief demo --seed 7    # closed root readout with open-decklist ceiling
 ```
 
 - `live` plays closed-decklist TLA games on the train split (`fit` pools only)
-  using `w64` or `heuristic`, recording completed games to `games/live.jsonl` in
+  using the heuristic, recording completed games to `games/live.jsonl` in
   `managym.recording` format. `DeckHypothesisTrainer` ingests newly completed
   games incrementally via `JournalCursor`, updates online empirical
   `CardFrequency` statistics, and trains `OpponentDeckHypothesizer` with
@@ -223,12 +223,16 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
   starts — zero external corpus passed to the learner). It then evaluates
   Full-Corpus `EM (64)`, Same-Stream `EM (64)`, `Hypothesizer (live+context)`,
   `Hypothesizer (counts-only)`, and a within-K `shuffled-context` control on all
-  873 sequestered held-out pools across uniform reveals, `w64` closed games, and
-  `heuristic` closed games, recording order-averaged IWAE upper bounds, paired
+  873 sequestered held-out pools across uniform reveals and closed
+  heuristic games, recording order-averaged IWAE upper bounds, paired
   pool-bootstrap deltas, 128-sample land/curve/Brier calibration, and
   `hypothesize_decklist` world feasibility into `live_scores.json`.
 - `demo --seed 7` replays one authored TLA decision, comparing Uniform,
   `EM (64)`, and `Hypothesizer (live)` against the open-decklist ceiling.
+
+Both live belief experiments write under `heuristic/` in their respective
+data directories. Earlier `live_run/` journals stay separate. Reproduce the
+frozen w64 control with the original experiment revision and its v11 reader.
 
 ### Cross-set deck belief experiment
 
@@ -251,7 +255,7 @@ local, no playing-strength claim):
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
-uv run python -m experiments.hand_belief live --games 1200 --policy heuristic --steps 2000 --device mps --held-out-games 96
+uv run python -m experiments.hand_belief live --games 1200 --steps 2000 --device mps --held-out-games 96
 uv run python -m experiments.hand_belief demo --seed 7
 ```
 

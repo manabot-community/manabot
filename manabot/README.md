@@ -708,7 +708,7 @@ from manabot.belief.deck_hypothesis import (
 )
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 
-path = Path("experiments/data/deck_belief/live_run/opponent-deck-hypothesizer.safetensors")
+path = Path("experiments/data/deck_belief/heuristic/opponent-deck-hypothesizer.safetensors")
 meta = read_deck_hypothesizer_metadata(path)  # Torch-free header read
 
 model = load_deck_hypothesizer(path, fmt)
@@ -739,7 +739,7 @@ from manabot.belief.hand_checkpoint import read_hand_predictor_metadata
 from manabot.belief.hand_prediction import LearnedHandBelief
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 
-hand_path = Path("experiments/data/hand_belief/live_run/opponent-hand-predictor.safetensors")
+hand_path = Path("experiments/data/hand_belief/heuristic/opponent-hand-predictor.safetensors")
 hand_meta = read_hand_predictor_metadata(hand_path)  # framework-free header read
 
 hand_model = load_hand_predictor(hand_path, device="cpu")
