@@ -1232,6 +1232,44 @@ fn magda_ignores_targeting_your_own_permanent() {
         .is_empty());
 }
 
+/// CR 700.13: a crime targets an opponent's permanent by who controls it, not
+/// who owns it. Your Sol Ring under an opponent's control is a crime to
+/// target; an opponent's Sol Ring under your control is not.
+#[test]
+fn magda_reads_the_controller_of_a_stolen_permanent_not_its_owner() {
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let mine_stolen = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().state.permanents[mine_stolen]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(1);
+    let mut s2 = s.clone();
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(mine_stolen)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        1,
+        "an opponent controls it"
+    );
+
+    // Control returns: the same permanent is no longer a crime.
+    s2.game_mut().state.permanents[mine_stolen]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(0);
+    cast(&mut s2, "Disenchant");
+    target(&mut s2, &[Target::Permanent(mine_stolen)]);
+    spend_colorless(&mut s2);
+    settle(&mut s2);
+    assert!(s2
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
 /// Sacrificing three Treasures makes a 4/4 flying, haste Scorpion Dragon.
 #[test]
 fn magda_sacrifices_three_treasures_for_a_dragon() {
