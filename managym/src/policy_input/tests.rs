@@ -5877,21 +5877,41 @@ fn modal_activation_projects_picks_targets_and_payment() {
 fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
     use crate::{cards::tokens::public_activation, state::card::ActivatedAbilityDefinition};
 
+    use crate::flow::decision::{Decision, SpendCompletion};
+
     let player = PlayerId(0);
     let varolz = "Varolz, the Scar-Striped";
-    let mut game = priority_fixture(&[varolz, "Gray Ogre", "Savannah Lions", "Lightning Bolt"]);
+    let mut game = priority_fixture(&[
+        varolz,
+        "Tarmogoyf",
+        "Phyrexian Tower",
+        "Dryad Arbor",
+        "Forest",
+        "Savannah Lions",
+        "Lightning Bolt",
+    ]);
     let lion = game
         .scenario_force_battlefield(player, "Savannah Lions", true)
         .unwrap();
     for seat in [player, PlayerId(1)] {
         hand_card(&mut game, seat, "Lightning Bolt");
-        *game.state.mana_pool_mut(seat) = Mana::parse("R").into();
+        *game.state.mana_pool_mut(seat) = Mana::parse("RR").into();
     }
-    game.scenario_force_battlefield(player, varolz, true)
+    let grant = game
+        .scenario_force_battlefield(player, varolz, true)
         .unwrap();
-    let ogre = hand_card(&mut game, player, "Gray Ogre");
-    let ogre = game.move_object(ogre, ZoneType::Graveyard);
-    *game.state.mana_pool_mut(player) = Mana::parse("2RR").into();
+    let goyf = hand_card(&mut game, player, "Tarmogoyf");
+    let goyf = game.move_object(goyf, ZoneType::Graveyard);
+    let tower = game
+        .scenario_force_battlefield(player, "Phyrexian Tower", true)
+        .unwrap();
+    let arbor = game
+        .scenario_force_battlefield(player, "Dryad Arbor", true)
+        .unwrap();
+    let sacrifice = game.permanent_object(arbor).unwrap();
+    game.scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    game.mana_payment[0] = ManaPayment::Manual;
     game.scenario_refresh_priority().unwrap();
 
     let slot = game
@@ -5899,7 +5919,7 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
         .unwrap()
         .actions
         .iter()
-        .position(|action| matches!(action, Action::ActivateCardAbility { object, .. } if *object == ogre))
+        .position(|action| matches!(action, Action::ActivateCardAbility { object, .. } if *object == goyf))
         .unwrap();
     let observation = Observation::for_player(&game, player);
     let action = &observation.action_space.actions[slot];
@@ -5907,14 +5927,14 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
         .description
         .as_deref()
         .unwrap()
-        .contains("Scavenge Gray Ogre ({2}{R}, Exile: Put 2 +1/+1 counters"));
-    assert_eq!(action.focus.as_slice(), &[game.state[ogre].id.0 as i32]);
+        .contains("Scavenge Tarmogoyf ({1}{G}, Exile: Put 1 +1/+1 counters"));
+    assert_eq!(action.focus.as_slice(), &[game.state[goyf].id.0 as i32]);
 
-    let mut activation = ActivatedAbilityDefinition::scavenge(ManaCost::parse("{2}{R}"));
+    let mut activation = ActivatedAbilityDefinition::scavenge(ManaCost::parse("{1}{G}"));
     activation.effects = vec![Effect::PutCounters {
         on: ObjectSelector::target(TargetSpec::creature()),
         kind: CounterKind::PlusOnePlusOne,
-        amount: 2.into(),
+        amount: 1.into(),
     }]
     .into();
     let expected = program(&public_activation(&activation)).unwrap();
@@ -5925,26 +5945,69 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
             .unwrap();
         assert_eq!(
             input.nodes[offer.target].definition,
-            Some(game.state[ogre].definition_id.0),
+            Some(game.state[goyf].definition_id.0),
         );
         assert!(offer.literal.ends_with(&expected));
     }
 
-    let counters = program(&activation.effects.selected(&[])).unwrap();
+    let check_prompt = |game: &Game, amount: i32| {
+        let counters =
+            program(&ActivatedAbilityDefinition::scavenge_effects(amount.into())).unwrap();
+        for card_frames in [false, true] {
+            let input = admitted_input(game, card_frames);
+            assert!(
+                input.nodes[input.ask.holder].programs.contains(&counters),
+                "expected {amount} at {:?}",
+                game.action_space().unwrap().actions
+            );
+        }
+    };
     game.step(slot).unwrap();
-    for card_frames in [false, true] {
-        let input = admitted_input(&game, card_frames);
-        assert!(input.nodes[input.ask.holder].programs.contains(&counters));
-    }
+    check_prompt(&game, 1);
     step_offer(
         &mut game,
         |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == lion),
     );
+    check_prompt(&game, 1);
+    // CR 601.2g. The sacrifice adds land to the graveyard before we pay green.
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == tower),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == sacrifice),
+    );
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    check_prompt(&game, 2);
+    let Some(Decision::ManaSpend { completion, .. }) =
+        game.state.suspended_decision.as_ref().map(|s| &s.decision)
+    else {
+        panic!(
+            "expected mana spend at {:?}",
+            game.action_space().unwrap().actions
+        );
+    };
+    let SpendCompletion::Announced(payment) = completion.as_ref() else {
+        panic!("expected announced cost");
+    };
+    let crate::flow::payment::Operation::Activation { ability, .. } = &payment.operation else {
+        panic!("expected activation");
+    };
+    assert_eq!(
+        ability.effects,
+        ActivatedAbilityDefinition::scavenge(ManaCost::parse("{1}{G}")).effects
+    );
+    step_offer(&mut game, |a| matches!(a, Action::ChooseMode { .. }));
+    let effects = ActivatedAbilityDefinition::scavenge_effects(2.into());
+    let counters = program(&effects).unwrap();
     let Some(StackObject::ActivatedAbility(stacked)) = game.state.stack_objects.last() else {
         panic!("expected Scavenge on the stack");
     };
     assert!(stacked.program);
-    assert_eq!(stacked.effects, activation.effects.selected(&[]).as_ref());
+    assert_eq!(stacked.effects, effects);
     for seat in [player, PlayerId(1)] {
         assert_eq!(game.action_space().unwrap().player, Some(seat));
         assert!(game
@@ -5958,8 +6021,27 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
                     && node.programs.contains(&counters)
             }));
         }
+        if seat == player {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+    }
+    // The instant adds a third type and removes the grant after exile.
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == grant),
+    );
+    for _ in 0..4 {
         step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     }
+    assert!(game.state.permanents[grant].is_none());
+    assert_eq!(
+        game.state.permanents[lion]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        2
+    );
 }
 
 #[test]
@@ -6000,5 +6082,68 @@ fn varolz_scavenge_leaves_printed_card_activations_in_the_catalog() {
             panic!("expected {name} on the stack");
         };
         assert!(!stacked.program, "{name}");
+    }
+}
+
+#[test]
+fn varolz_scavenge_projects_independently_reduced_printed_and_granted_costs() {
+    use crate::{
+        cards::tokens::public_activation,
+        state::{
+            card::ActivatedAbilityDefinition,
+            cost_modification::{CostModification, CostSubject},
+            predicate::CardPredicate,
+        },
+    };
+
+    let player = PlayerId(0);
+    let varolz = "Varolz, the Scar-Striped";
+    let mut game = priority_fixture(&[varolz, "Tarmogoyf", "Training Grounds", "Lightning Bolt"]);
+    let target = game
+        .scenario_force_battlefield(player, varolz, true)
+        .unwrap();
+    let grounds = game
+        .scenario_force_battlefield(player, "Training Grounds", true)
+        .unwrap();
+    let modifier = game.permanent_object(grounds).unwrap();
+    let mut reduction =
+        CostModification::reduce(CostSubject::activated(CardPredicate::default()), 1);
+    reduction.activation_zone = Some(ZoneType::Graveyard);
+    game.state[modifier].statics.push(reduction.into());
+    let goyf = hand_card(&mut game, player, "Tarmogoyf");
+    let goyf = game.move_object(goyf, ZoneType::Graveyard);
+    game.state[goyf].activated_abilities = vec![ActivatedAbilityDefinition::scavenge(
+        ManaCost::parse("{2}{G}"),
+    )];
+    hand_card(&mut game, PlayerId(1), "Lightning Bolt");
+    *game.state.mana_pool_mut(PlayerId(1)) = Mana::parse("R").into();
+    *game.state.mana_pool_mut(player) = Mana::parse("1G").into();
+    game.scenario_refresh_priority().unwrap();
+
+    // CR 702.97b. Both abilities exile the same card, but pay different costs.
+    for (index, cost) in ["{1}{G}", "{G}"].into_iter().enumerate() {
+        let slot = game.action_space().unwrap().actions.iter().position(|a| matches!(a,
+            Action::ActivateCardAbility { object, ability_index, .. } if *object == goyf && *ability_index == index
+        )).unwrap();
+        let mut expected = ActivatedAbilityDefinition::scavenge(ManaCost::parse(cost));
+        expected.effects = ActivatedAbilityDefinition::scavenge_effects(1.into()).into();
+        let literal = program(&public_activation(&expected)).unwrap();
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert!(offers(&input)
+                .any(|edge| edge.offered == Some(slot) && edge.literal.ends_with(&literal)));
+        }
+        let mut branch = game.fork_observed();
+        branch.step(slot).unwrap();
+        step_offer(
+            &mut branch,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == target),
+        );
+        let Some(StackObject::ActivatedAbility(stacked)) = branch.state.stack_objects.last() else {
+            panic!("expected Scavenge on the stack");
+        };
+        assert!(stacked.program);
+        assert_eq!(stacked.effects, expected.effects.selected(&[]).as_ref());
+        assert_eq!(branch.state.players[0].mana_pool.total(), index as u16);
     }
 }

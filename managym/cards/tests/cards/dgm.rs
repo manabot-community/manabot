@@ -1154,3 +1154,47 @@ fn varolz_scavenge_respects_activation_reductions_and_keeps_both_costs() {
     );
     assert!(offered(&s).is_empty());
 }
+
+#[test]
+fn varolz_scavenge_printed_alone_requires_a_legal_target_through_resolution() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{counters, has_action},
+    };
+    use managym::state::{card::ActivatedAbilityDefinition, game_object::Target, mana::ManaCost};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Gray Ogre",
+        "Slippery Bogle",
+        "Savannah Lions",
+        "Lightning Bolt",
+    ]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().state[ogre].activated_abilities =
+        vec![ActivatedAbilityDefinition::scavenge(ManaCost::parse("{R}"))];
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, |a| scavenge_offer(a, ogre)));
+    let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, |a| scavenge_offer(a, ogre)));
+
+    let lion = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lion_card = card_of(&s, lion);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    command(&mut s, |a| scavenge_offer(a, ogre));
+    assert!(s.choose_target(Target::Permanent(lion)));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(lion)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, lion_card), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(counters(&s, bogle), 0);
+}
