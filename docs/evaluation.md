@@ -281,19 +281,12 @@ time (`EvalJob(play=...)`) or `play_batch(matches, emit)` for vectorized waves
 checkpoint-locality bucketing, retries and performance records; each worker
 loads and caches its own checkpoints through `manabot.eval.agents`.
 
-Torch and MLX workers can seat a private Scene checkpoint and a v11 checkpoint
-in the same paired deal (or two Scene checkpoints with different encoders or
-layouts). Each checkpoint reads the native decision of its own seat.
-The two policies must agree on action capacity, overflow and own-decision
-capture. Automatic selection checks whether MLX can score every seated
-checkpoint: Scene checkpoints, supported v11 checkpoints, and mixed Scene-vs-v11
-deals prefer MLX on Apple Silicon. Non-safetensors checkpoints and v11
-checkpoints with a `ModelConfig` field outside the MLX forward's supported set
-off its default use CUDA where available, then MPS or CPU (Etude's Metal lane
-uses MPS or CPU for these deals). An explicit `--device mlx` request on an
-unsupported checkpoint fails at admission naming the portable-checkpoint
-requirement or the unsupported field. Automatic batch results record the
-backend and device used for each deal.
+Torch and MLX workers can seat checkpoints with different program encoders,
+backbones and card-frame settings in the same deal. Each policy reads the
+live decisions for its own seat. Both policies must agree on `max_actions`
+and `action_overflow`. On Apple Silicon, automatic selection prefers MLX.
+Each result records the backend and device. Use v0.3.4 to evaluate v11
+checkpoints.
 
 TLA trophy evaluation sets `play_batch=play_batch` on its `EvalJob` and
 declares precision on each deal's config (`Deal.precision`). `play_deals`
@@ -336,18 +329,14 @@ and contributes a row to each round's forward batch. Python code seats
 (`scripted_greedy`, `random`) run as `("agent", "agent")`, keeping one
 code-player instance per game so per-game state persists across decisions.
 
-The vector runner groups v11 observations by `(checkpoint_digest, precision)`,
-prepares one host batch per key per round (including seats that blank decision
-memory), and calls the worker's cached synchronous `Logits` forward
-(`Prepared[np.ndarray] -> np.ndarray` of float32 masked logits). It owns
-policy-cache capacity directly: grouping pending deals by checkpoint set,
-preferring already-resident policies, reserving a deal's policies until its
-last leg finishes gameplay, and releasing capacity so waiting deals admit
-cleanly (a failed load is never held). A deal encodes at the larger row budget for each
-limit across its seated checkpoints. For example, a 512-fact control plays a
-2,048-fact candidate at 2,048. Deals can share a vector when their resulting
-layout, action overflow and decision-memory capture settings match. Each seat
-keeps its trained mana settings by default. To compare live payment modes,
+The vector runner groups acting slots by `(checkpoint_digest, precision)`.
+It packs one row per slot and prepares one batch per group per round. The
+cached forward returns float32 logits with illegal offers masked. The runner
+prefers resident policies and reserves each deal's policies until its last
+leg finishes gameplay. A failed load releases its capacity immediately.
+
+Deals can share a vector when their offer limits and overflow rules match.
+Each seat keeps its trained mana settings by default. To compare live payment modes,
 seat the same checkpoint twice with different `CheckpointPlayer.config`
 values. Etude keys the participants by checkpoint bytes and config. Each
 replay records the payment mode of each seat.
@@ -576,8 +565,7 @@ searcher = checkpoint_player(ref).model_copy(
 
 Pooled search requires `sampling="physical_deal"` and compact rollout evidence
 (the default). It draws worlds from open decklists with the same sampler as
-Academy. Compatible v11 and Scene checkpoints (observation-only inputs and a
-signed-outcome critic) are admitted on Torch and Apple Silicon MLX. The
+Academy. Search uses the signed-outcome critic on Torch and Apple Silicon MLX. The
 optional prior floor defaults to zero. If it leaves
 one offer, search commits that offer without drawing worlds. You can specify
 `worlds` rollouts per searched offer or a `rollouts` target per decision. Search
@@ -619,14 +607,11 @@ loaders.
 and Metal are usable and MLX can score the checkpoint, else `mps`; `cuda` and
 `cpu` as named; unknown values
 raise `ValueError` naming the variable), then the first available device in the
-order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is non-safetensors or
-is a v11 checkpoint that sets an unsupported `ModelConfig` field off its
-default). Install MLX for Apple Silicon Metal with `uv sync --extra mlx`.
-[MLX Metal evaluation](../manabot/backends/mlx.md)
+order CUDA, MLX, MPS, CPU. Install MLX for Apple Silicon Metal with
+`uv sync --extra mlx`. See [MLX Metal evaluation](../manabot/backends/mlx.md).
 
-Loading an MLX policy casts its fixed weights once to the declared dtype. v11
-pre-encodes the card catalog and runs attention eagerly in both precisions.
-Scene caches card rules on demand and runs a shape-bucketed compiled board
+MLX casts fixed weights once to the declared dtype, caches card rules
+on demand and runs a shape-bucketed compiled board
 scorer. The worker prepares the inputs and calls the forward. The checkpoint
 sampler uses each decision's recorded seed for NumPy PCG64 sampling.
 
@@ -635,9 +620,8 @@ authoring an experiment off-GPU. It chooses from the device family and model sha
 
 | Device | Recommended precision |
 | --- | --- |
-| CUDA | bf16 for v11 with attention enabled, hidden width ≥160 and head width divisible by 8. Otherwise float32. |
-| MLX | bf16 at hidden width ≥160 (v11 `hidden_dim` or Scene `width`). Otherwise float32. |
-| MPS, CPU | float32 |
+| MLX | bf16 at `width >= 160`. Otherwise float32. |
+| CUDA, MPS, CPU | float32 |
 
 On the L4, 32-, 40- and 48-wide bf16 heads used memory-efficient SDPA.
 20- and 36-wide heads fell back to math SDPA and ran slower than float32.

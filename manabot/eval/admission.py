@@ -20,7 +20,6 @@ from manabot.infra.provenance import (
     source_bundle_sha256,
 )
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import game_input
 from manabot.policy.protocol import Backend
 from manabot.policy.rows import PolicySpace
 from manabot.sim import anchors
@@ -117,7 +116,7 @@ def register_checkpoint(
     )
     runtime = runtime_fingerprints(
         match_config=match,
-        game=game_input(space, seat_mana=True),
+        settings=space.settings,
     )
     registration = PlayerRegistration(
         information_boundary="acting-viewer",

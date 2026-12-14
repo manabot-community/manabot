@@ -1,4 +1,4 @@
-"""Native decision and mana settings shared by policy input families."""
+"""Native offer limits and mana settings for a game."""
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Literal
@@ -46,3 +46,18 @@ class DecisionSettings(BaseModel):
         if any(values.get(name) for name in history):
             raise ValueError("Scene does not support observation history")
         return cls.from_config(values)
+
+
+def shared_settings(*seats: DecisionSettings, seat_mana: bool) -> DecisionSettings:
+    """Require equal offer limits. Scalar simulations also share mana settings."""
+    if not seats:
+        return DecisionSettings()
+    first = seats[0]
+    fields = ("max_actions", "action_overflow")
+    if seat_mana:
+        fields += ("mana_payment", "mana_floats")
+    for other in seats[1:]:
+        for field in fields:
+            if getattr(other, field) != getattr(first, field):
+                raise ValueError(f"players have different decision settings ({field})")
+    return first

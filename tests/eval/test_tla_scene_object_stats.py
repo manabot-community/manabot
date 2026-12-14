@@ -192,11 +192,7 @@ def test_tla_scorer_isolates_unsupported_v1_match(
 def test_tla_scoring_keeps_frozen_scene_registration_abi() -> None:
     # The opponent registration enters the arena key used for policy seeds.
     frozen = "55a0852ec9fb1d2c50a27bbd1b89b25a31ae2cf4ad72e254cd1e61be2582b928"
-    for card_frames in (False, True):
-        runtime = runtime_fingerprints(
-            observation_space=PolicySpace(card_frames=card_frames)
-        )
-        assert runtime["observation_abi_sha256"] == frozen
+    assert runtime_fingerprints()["observation_abi_sha256"] == frozen
 
 
 def test_remembered_library_rank_preserves_unrelated_stacking() -> None:

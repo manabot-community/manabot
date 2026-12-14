@@ -10,11 +10,9 @@ from typing import Literal
 
 import numpy as np
 
-from manabot.env.observation import shared_space
 from manabot.eval.agents import checked_logits, sample_action
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
-from manabot.policy.spans import ObservationSelection
 import managym
 
 type Failure = Literal["capacity", "truncated", "step_limit", "game_error"]
@@ -65,20 +63,8 @@ def play_policy_games(
     """Return outcomes in slot order after visiting every playable decision wave."""
     n = len(games)
     buffers = step_buffers(n)
-    if isinstance(space, PolicySpace):
-        vector = managym.VectorEnv(n)
-        space.register(vector, buffers)
-    else:
-        space = shared_space(space, seat_mana=True)
-        vector = managym.VectorEnv(
-            n,
-            decision_memory=space.config.max_decision_records > 0,
-            decision_memory_include_own=space.config.decision_memory_include_own,
-            decision_events=space.config.policy_history_version == 1,
-        )
-        vector.set_observation_layout(
-            buffers, space.layout, action_overflow=space.config.action_overflow
-        )
+    vector = managym.VectorEnv(n)
+    vector.set_step_outcomes(buffers)
     outcomes: dict[int, GameOutcome] = {}
 
     def load(requests: Sequence[managym.SlotLoad]) -> None:
@@ -89,37 +75,11 @@ def play_policy_games(
                 winner = infos[result.slot].get("winner_index")
                 outcomes[result.slot] = GameOutcome(winner=winner)
 
-    try:
-        vector.reset_each_into_buffers(
-            [game.setup for game in games], seeds=[game.seed for game in games]
-        )
-    except managym.ObservationCapacity:
-        # Install a readable opening before loading lanes individually. Packed
-        # reads require coordinates even for the inactive, failed lanes.
-        for game in games:
-            try:
-                vector.reset_each_into_buffers([game.setup] * n, seeds=[game.seed] * n)
-                break
-            except managym.ObservationCapacity:
-                continue
-        else:
-            return [GameOutcome(failure="capacity")] * n
-        if not branches:
-            for slot, game in enumerate(games):
-                try:
-                    load([managym.SlotLoad.fresh(slot, game.setup, seed=game.seed)])
-                except managym.ObservationCapacity:
-                    outcomes[slot] = GameOutcome(failure="capacity")
+    vector.reset_each_into_buffers(
+        [game.setup for game in games], seeds=[game.seed for game in games]
+    )
     if branches:
-        try:
-            load(branches)
-        except managym.ObservationCapacity:
-            # Bulk loads are transactional. Keep the other paired lanes playable.
-            for branch in branches:
-                try:
-                    load([branch])
-                except managym.ObservationCapacity:
-                    outcomes[branch.slot] = GameOutcome(failure="capacity")
+        load(branches)
     else:
         infos = vector.get_last_info()
         for slot in np.flatnonzero(buffers["terminated"]):
@@ -132,32 +92,25 @@ def play_policy_games(
         if not len(slots):
             break
         actors = np.asarray(vector.current_agent_indices())[slots]
-        rows: PolicyRows
-        if isinstance(space, PolicySpace):
-            live = np.zeros(n, dtype=bool)
-            live[slots] = True
-            rows, read_failures = space.read_slots(
-                vector, live.tolist(), space.settings.action_overflow
-            )
-            if read_failures:
-                if not censor_game_errors:
-                    first_slot, first = next(iter(read_failures.items()))
-                    raise RuntimeError(
-                        f"Scene read failed in slot {first_slot} ({first.site}): "
-                        f"{first.message}"
-                    )
-                for failed_slot in read_failures:
-                    outcomes[failed_slot] = GameOutcome(failure="game_error")
-                keep = np.array([slot not in read_failures for slot in slots], bool)
-                slots = slots[keep]
-                actors = actors[keep]
-                if not len(slots):
-                    break
-        else:
-            coordinates = vector.observation_rows()
-            rows = ObservationSelection(
-                space, tuple(coordinates[slot] for slot in slots)
-            )
+        live = np.zeros(n, dtype=bool)
+        live[slots] = True
+        rows, read_failures = space.read_slots(
+            vector, live.tolist(), space.settings.action_overflow
+        )
+        if read_failures:
+            if not censor_game_errors:
+                first_slot, first = next(iter(read_failures.items()))
+                raise RuntimeError(
+                    f"Policy input read failed in slot {first_slot} ({first.site}): "
+                    f"{first.message}"
+                )
+            for failed_slot in read_failures:
+                outcomes[failed_slot] = GameOutcome(failure="game_error")
+            keep = np.array([slot not in read_failures for slot in slots], bool)
+            slots = slots[keep]
+            actors = actors[keep]
+            if not len(slots):
+                break
         prepared = prepare(rows)
         legal = prepared.legal
         raw, values = forward(prepared)

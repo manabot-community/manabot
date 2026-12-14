@@ -5,9 +5,8 @@ from pydantic import ValidationError
 import pytest
 
 from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ObservationConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.provenance import process_fingerprints, runtime_fingerprints
 from manabot.sim.guidance import build_registered_player
@@ -113,8 +112,8 @@ def test_runtime_fingerprints_reuse_the_catalog_without_reusing_match_or_abi() -
     first = runtime_fingerprints()
     hits = process_fingerprints.cache_info().hits
     setup = selected_match().model_copy(update={"decklists": "closed"})
-    space = ObservationSpace(ObservationConfig(max_actions=64))
-    second = runtime_fingerprints(match_config=setup, observation_space=space)
+    settings = DecisionSettings(max_actions=64)
+    second = runtime_fingerprints(match_config=setup, settings=settings)
     assert process_fingerprints.cache_info().hits == hits + 1
     game = managym.Env(seed=11, skip_trivial=True)
     game.reset(Match(setup).to_rust())
@@ -122,5 +121,6 @@ def test_runtime_fingerprints_reuse_the_catalog_without_reusing_match_or_abi() -
     assert first["content_manifest_sha256"] == second["content_manifest_sha256"]
     assert second["content_manifest_sha256"] == canonical_sha256(content)
     assert second["matchup"] == setup.model_dump()
-    for key in ("matchup_sha256", "observation_abi_sha256", "action_abi_sha256"):
+    assert first["observation_abi_sha256"] == second["observation_abi_sha256"]
+    for key in ("matchup_sha256", "action_abi_sha256"):
         assert first[key] != second[key]

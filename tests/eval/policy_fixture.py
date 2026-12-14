@@ -2,16 +2,23 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from etude.checkpoints import CheckpointRef
+from etude.records import ArtifactRef
 import numpy as np
+import torch
 
+from manabot.env.decision_settings import DecisionSettings
+from manabot.infra.identity import file_sha256
 from manabot.policy.inference import Evaluator, InferenceExecution
 from manabot.policy.input import prepare_rows, program_vocabulary
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
 from manabot.scene.checkpoint import read_policy_checkpoint
 from manabot.sim.registration import EvalPrecision
+import managym
+from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 
 type Logits = Callable[[Prepared[np.ndarray]], np.ndarray]
 
@@ -46,4 +53,33 @@ def stub_evaluator(
 
     return StubEvaluator(
         project, logits, InferenceExecution("torch", "cpu", precision, None)
+    )
+
+
+def fixture_checkpoint(
+    directory: Path,
+    seed: int,
+    settings: DecisionSettings = DecisionSettings(),
+    *,
+    card_frames: bool = False,
+    setup: managym.GameSetup | None = None,
+) -> CheckpointRef:
+    torch.manual_seed(seed)
+    path = directory / f"{seed}.safetensors"
+    save_scene_checkpoint(path, settings, player_configs=setup, card_frames=card_frames)
+    return checkpoint_ref(path, seed)
+
+
+def checkpoint_ref(path: Path, seed: int) -> CheckpointRef:
+    return CheckpointRef(
+        experiment="fixture",
+        job="vector",
+        seed=seed,
+        name=f"fixture-{seed}",
+        at={"updates": 0},
+        artifact=ArtifactRef(
+            uri=path.as_uri(),
+            sha256=file_sha256(path),
+            size_bytes=path.stat().st_size,
+        ),
     )

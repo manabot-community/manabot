@@ -9,13 +9,13 @@ from etude.eval.result import Emit, Result
 from etude.eval.tournament import evaluating
 import pytest
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match as EnvMatch
-from manabot.env.observation import ObservationSpace
 from manabot.eval import head_to_head as h2h
-from manabot.infra.config import ObservationConfig
 from manabot.sim.matchup import DeckMatchup
 import managym
-from tests.eval.test_pairing_play import cpu_threads, fixture_checkpoint
+from tests.eval.policy_fixture import fixture_checkpoint
+from tests.eval.test_pairing_play import cpu_threads
 
 __all__ = ["cpu_threads"]
 
@@ -41,7 +41,7 @@ def test_checkpoints_against_random_resume_without_replaying(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
 ) -> None:
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
-    space = ObservationSpace(ObservationConfig())
+    space = DecisionSettings()
     candidates = [
         h2h.local_player(tmp_path / f"{seed}.safetensors")
         for seed in (3, 4)
@@ -97,7 +97,7 @@ def test_a_checkpoint_bound_to_its_decks_plays_mirrors(
     # A trained checkpoint records its exact two decks; mirror legs repeat one.
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     setup = EnvMatch(SHORT_MATCHUP.match()).to_rust()
-    fixture_checkpoint(tmp_path, 6, ObservationSpace(ObservationConfig()), setup=setup)
+    fixture_checkpoint(tmp_path, 6, DecisionSettings(), setup=setup)
     candidate = h2h.local_player(tmp_path / "6.safetensors")
     [score] = h2h.head_to_head(
         tmp_path / "h2h",

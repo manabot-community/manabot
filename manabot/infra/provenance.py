@@ -12,14 +12,13 @@ import json
 from pathlib import Path
 from typing import Any
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
-from manabot.env.observation import ActionEnum, ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
-from manabot.policy.game_input import GamePolicyInput
-from manabot.policy.rows import PolicySpace
 from manabot.verify.games import INTERACTIVE_DECK
 import managym
+from managym.enums import ActionEnum
 from managym.experience import UNVERSIONED_CONTENT_HASH
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -103,42 +102,23 @@ def arena_source_sha256() -> str:
 def runtime_fingerprints(
     *,
     match_config: MatchConfig | None = None,
-    observation_space: PolicySpace | None = None,
-    game: GamePolicyInput | None = None,
+    settings: DecisionSettings = DecisionSettings(),
 ) -> dict[str, Any]:
     """Bind the process identity to the requested matchup and input ABI."""
-    obs_space = (
-        game.v11 if game is not None else observation_space or ObservationSpace()
-    )
+    from managym._managym import _PolicyInput
+
     matchup = (match_config or default_matchup()).model_dump()
     action_abi: dict[str, object] = {
         "enum": {member.name: int(member.value) for member in ActionEnum},
+        "max_actions": settings.max_actions,
     }
-    if obs_space is None or isinstance(obs_space, PolicySpace):
-        from managym._managym import _PolicyInput
-
-        settings = game.settings if game is not None else obs_space.settings
-        observation_schema = {
-            "policy_input": "scene",
-            # Both Scene layouts read prefixes of this projection contract.
-            # Checkpoint metadata binds the exact columns each policy reads.
-            "columns": _PolicyInput.columns(True),
-            "edge_labels": "separate",
-            "node_attention": "log_count",
-        }
-        action_abi["max_actions"] = settings.max_actions
-    else:
-        shapes = obs_space.shapes
-        observation_schema = {
-            name: {"shape": list(shape), "dtype": "float32"}
-            for name, shape in sorted(shapes.items())
-        }
-        action_abi.update(
-            max_actions=obs_space.config.max_actions,
-            actions_shape=list(shapes["actions"]),
-            action_focus_shape=list(shapes["action_focus"]),
-            actions_valid_shape=list(shapes["actions_valid"]),
-        )
+    # Checkpoints bind the exact columns. The registration covers both card-frame modes.
+    observation_schema = {
+        "policy_input": "scene",
+        "columns": _PolicyInput.columns(True),
+        "edge_labels": "separate",
+        "node_attention": "log_count",
+    }
     return {
         **process_fingerprints(),
         "observation_abi_sha256": canonical_sha256(observation_schema),

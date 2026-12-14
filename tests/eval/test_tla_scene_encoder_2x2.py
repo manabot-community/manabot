@@ -15,14 +15,13 @@ from experiments import (
     tla_scene_encoder_2x2 as study,
     tla_scene_object_stats as historical,
 )
-from manabot.env.observation import ObservationSpace
+from manabot.env.decision_settings import DecisionSettings
 from manabot.eval.pairing import admit_pairing, pairing_legs
 from manabot.eval.tla_trophy_deals import ARENA, trophy_pairings
-from manabot.infra.config import ObservationConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import POOLS
 from manabot.training.learning import DampedPolicyLearning, IterationSchedule
-from tests.eval.test_vector_eval import _fixture_checkpoint
+from tests.eval.policy_fixture import fixture_checkpoint
 
 
 @pytest.mark.experiment_data(POOLS)
@@ -236,7 +235,7 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
     partial = replace(state, runs=state.runs[:-1])
     assert len(study.comparison_seatings(partial, "equal-time")) == 10 * 64
 
-    ref = _fixture_checkpoint(tmp_path, 737, ObservationSpace(ObservationConfig()))
+    ref = fixture_checkpoint(tmp_path, 737, DecisionSettings())
     (tmp_path / jobs[0].inputs[0].name).symlink_to(tla_trophy.ROOT / POOLS)
     (tmp_path / jobs[-1].inputs[0].name).symlink_to(study.FDN_CORPUS)
     monkeypatch.setenv("ETUDE_INPUTS_DIR", str(tmp_path))

@@ -12,7 +12,7 @@ import subprocess
 import sys
 from threading import Event, Thread
 from time import monotonic
-from typing import Any, Literal
+from typing import Any
 from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRef
@@ -28,7 +28,6 @@ from etude.eval.records import (
 )
 from etude.eval.result import Result, Tables
 from etude.eval.tournament import evaluating
-from etude.records import ArtifactRef
 import numpy as np
 import pytest
 import torch
@@ -37,11 +36,9 @@ from experiments import tla_frontier
 from experiments.search_sweep import seatings
 from manabot.backends import inference
 from manabot.backends.torch import policy as torch_policy
-from manabot.backends.torch.checkpoint import save_checkpoint
-from manabot.backends.torch.policy import ActorCritic
 from manabot.env.decision_settings import DecisionSettings
+from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match as EnvMatch
-from manabot.env.observation import ObservationSpace
 from manabot.eval import (
     agents as agent_module,
     batch_play,
@@ -55,13 +52,11 @@ from manabot.eval.batch_play import play_resolved
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.pairing import PairingSpec, admit_pairing
 from manabot.eval.vector import play_pairings
-from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
-from manabot.infra.identity import file_sha256
+from manabot.infra.config import MatchConfig
 from manabot.policy.inference import CriticPolicy, Evaluator, PolicyEvaluator
 from manabot.policy.input import program_vocabulary
 from manabot.policy.prepare import Prepared
-from manabot.policy.rows import PolicyRows, PolicySpace
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.scene.checkpoint import training_input
 from manabot.sim.card_evidence import (
     EvidenceRef,
@@ -70,7 +65,7 @@ from manabot.sim.card_evidence import (
     read_evidence,
 )
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
-from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
+from manabot.sim.matchup import DeckMatchup
 from manabot.sim.policy_provider import BaselineSession
 from manabot.sim.replay import replay_environment, verify_record
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
@@ -81,10 +76,15 @@ from manabot.verify.text_observation import reset_to_first_main
 import managym
 from managym import search
 from managym.policy import PolicyDescriptor, PolicyRunner, PolicySpec
-from managym.recording import GameRecord, RecordedVectorEnv, read_record
+from managym.recording import GameRecord, read_record
 from managym.replay import replay_failure_inputs, walk
 from managym.search import Evaluate, RolloutValues, Root
-from tests.eval.policy_fixture import StubEvaluator, stub_evaluator
+from tests.eval.policy_fixture import (
+    StubEvaluator,
+    checkpoint_ref,
+    fixture_checkpoint,
+    stub_evaluator,
+)
 from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 
 
@@ -96,55 +96,6 @@ def cpu_eval(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     torch.set_num_threads(1)
     yield
     torch.set_num_threads(previous)
-
-
-def _fixture_checkpoint(
-    directory: Path,
-    seed: int,
-    space: ObservationSpace,
-    *,
-    memory: Literal["none", "gru"] = "none",
-    setup: managym.GameSetup | None = None,
-    signed_values: bool = False,
-) -> CheckpointRef:
-    torch.manual_seed(seed)
-    model = ActorCritic(
-        space,
-        ModelConfig(
-            world=managym.WORLD_SETUP,
-            hidden_dim=8,
-            num_attention_heads=2,
-            attention_on=True,
-            attention_layers=1,
-            policy_film=True,
-            value_aggregation="masked_mean",
-            decision_memory=memory,
-        ),
-    )
-    path = directory / f"ckpt-{seed}-{memory}.safetensors"
-    save_checkpoint(
-        model,
-        space,
-        path,
-        player_configs=setup,
-        extra={"value_semantic": "signed_outcome"} if signed_values else None,
-    )
-    return _checkpoint_ref(path, seed)
-
-
-def _checkpoint_ref(path: Path, seed: int) -> CheckpointRef:
-    return CheckpointRef(
-        experiment="fixture",
-        job="vector",
-        seed=seed,
-        name=f"fixture-{seed}",
-        at={"updates": 0},
-        artifact=ArtifactRef(
-            uri=path.as_uri(),
-            sha256=file_sha256(path),
-            size_bytes=path.stat().st_size,
-        ),
-    )
 
 
 def observed_forward(forward: Evaluator, batch_sizes: list[int]) -> Evaluator:
@@ -246,7 +197,7 @@ def test_vector_benchmark_records_resident_forward_phases(
 ) -> None:
     forward = Mock(wraps=torch_policy.forward_inference)
     monkeypatch.setattr(torch_policy, "forward_inference", forward)
-    ref = _fixture_checkpoint(tmp_path, 38, ObservationSpace())
+    ref = fixture_checkpoint(tmp_path, 38, DecisionSettings())
     matchup = DeckMatchup(
         population_sha256="a" * 64,
         entries=("red", "green"),
@@ -280,11 +231,7 @@ def test_vector_benchmark_records_resident_forward_phases(
             "device": "cpu",
             "precision": "float32",
             "compiled": False,
-            "layout": {
-                "bucketed_shapes": False,
-                "attention": "used_columns",
-                "facts": "used_columns",
-            },
+            "layout": None,
         }
     }
     [timing] = report.inference
@@ -319,7 +266,7 @@ def test_local_update_pools_waiting_paired_legs(
     )
     path = tmp_path / "policy.safetensors"
     save_scene_checkpoint(path, DecisionSettings(mana_payment="auto"))
-    ref = _checkpoint_ref(path, 83)
+    ref = checkpoint_ref(path, 83)
     pilot = checkpoint_player(ref)
     searcher = pilot.model_copy(
         update={
@@ -406,7 +353,7 @@ def test_pooled_search_requires_physical_deal(
 ) -> None:
     path = tmp_path / "policy.safetensors"
     save_scene_checkpoint(path, DecisionSettings())
-    ref = _checkpoint_ref(path, 83)
+    ref = checkpoint_ref(path, 83)
     panel = seatings(ref, deals=1)[0]
     player = panel.players[0]
     assert isinstance(player, CheckpointPlayer)
@@ -430,7 +377,7 @@ def test_quick_search_matches_academy_on_cpu(
 ) -> None:
     path = tmp_path / "policy.safetensors"
     save_scene_checkpoint(path, DecisionSettings())
-    ref = _checkpoint_ref(path, 83)
+    ref = checkpoint_ref(path, 83)
     quick = LocalSearchConfig(
         worlds=16,
         depth=12,
@@ -542,32 +489,26 @@ def test_quick_search_matches_academy_on_cpu(
         assert engine.state_digest() == snapshot.state_digest
 
 
-def test_scene_only_vector_opens_without_v11_layout() -> None:
-    config = ObservationConfig(max_actions=1, action_overflow="first-legal")
-    space = PolicySpace(DecisionSettings.from_config(config))
-    game = vector_runner.game_input(space, space, seat_mana=False)
-    assert game.v11 is None
-    settings = game.replay_config().model_dump()
-    assert settings == space.settings.model_dump()
+def test_vector_preserves_offer_cutoff_in_replay() -> None:
+    settings = DecisionSettings(max_actions=1, action_overflow="first-legal")
+    space = PolicySpace(settings)
     receipt = {
         "seat_players": ["first", "second"],
         "deal_seed": 609,
         "match_hypers": MatchConfig().model_dump(),
     }
-    for serialized in (settings, config.model_dump()):
-        replay, _ = replay_environment({**receipt, "observation_hypers": serialized})
-        with closing(replay):
-            assert replay.game_input.settings == space.settings
-            assert (replay.game_input.v11 is None) == (serialized == settings)
-    vector, _ = vector_runner.open_vector(1, game)
+    replay, _ = replay_environment(
+        {**receipt, "observation_hypers": settings.model_dump()}
+    )
+    with closing(replay):
+        assert replay.game_input.settings == settings
+    vector, _ = vector_runner.open_vector(1, settings)
     try:
         vector.reset_all_into_buffers(
             managym.GameSetup(
                 [managym.PlayerConfig(seat, {"Island": 24}) for seat in ("p0", "p1")]
             )
         )
-        with pytest.raises(ValueError, match="no registered observation layout"):
-            vector.observation_rows()
         rows = space.vector_rows(vector, np.asarray([0]))
         assert rows.action_counts.tolist() == [1]
         assert vector.current_action_summaries()[0][0] == 2
@@ -575,7 +516,7 @@ def test_scene_only_vector_opens_without_v11_layout() -> None:
         vector.close()
 
 
-def test_scene_and_v11_share_paired_tla_games(
+def test_card_frame_modes_share_paired_tla_games(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE")
@@ -588,8 +529,117 @@ def test_scene_and_v11_share_paired_tla_games(
     agent_module._worker_policies.cache_clear()
 
     matchup = _allies_lessons_matchup()
-    config = ObservationConfig(max_actions=64, action_overflow="first-legal")
-    v11 = _fixture_checkpoint(tmp_path, 609, ObservationSpace(config))
+    settings = DecisionSettings(max_actions=64, action_overflow="first-legal")
+    base = fixture_checkpoint(tmp_path, 609, settings)
+    framed = fixture_checkpoint(tmp_path, 610, settings, card_frames=True)
+    benchmark = Benchmark(
+        name="mixed-inputs",
+        environment=Environment(name="fixture", files="a" * 64),
+        seatings=(
+            Seating(
+                name="deal",
+                players=(checkpoint_player(framed), checkpoint_player(base)),
+                config=tla_trophy_deals.held_out_deal(0).model_dump(),
+                games=1,
+            ),
+        ),
+    )
+    spec = PairingSpec(matchup, 609, "cross", 60, "fixture-mixed", keep_game_logs=True)
+    with evaluating(
+        benchmark, experiment="mixed-inputs", directory=tmp_path / "track"
+    ) as active:
+        (match,) = active.matches
+        vector_dir = tmp_path / "vector"
+        seen: dict[bool, int] = {}
+
+        def compare(
+            prepared: Prepared[np.ndarray],
+            rows: PolicyRows,
+            policy: agent_module.ResidentPolicy,
+            logits: np.ndarray,
+        ) -> None:
+            frames = policy.inputs.space.card_frames
+            assert all(row.card_frames == frames for row in rows.inputs)
+            for i in range(len(rows)):
+                single = policy.prepare(rows.select(slice(i, i + 1)))
+                legal = prepared.legal[i]
+                np.testing.assert_allclose(
+                    policy(single)[0, legal], logits[i, legal], atol=1e-4
+                )
+            seen[frames] = max(seen.get(frames, 0), len(rows))
+
+        monkeypatch.setattr(
+            batch_play, "play_pairings", partial(play_pairings, observe_forward=compare)
+        )
+        monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(vector_dir))
+        base_only = Match(
+            players=(
+                checkpoint_player(base),
+                tla_trophy_deals.trophy_heuristic(HEURISTIC_VERSION),
+            ),
+            games=spec.legs,
+        )
+        missing = base.model_copy(
+            update={
+                "artifact": base.artifact.model_copy(
+                    update={"uri": (tmp_path / "missing.safetensors").as_uri()}
+                )
+            }
+        )
+        broken = Match(
+            players=(checkpoint_player(missing), base_only.players[1]),
+            config={"missing": True},
+            games=spec.legs,
+        )
+        outcomes: dict[str, Tables | Result | Exception] = {}
+
+        def emit(assigned: Match, result: Tables | Result | Exception) -> None:
+            assert assigned.key not in outcomes
+            outcomes[assigned.key] = result
+
+        report = batch_play.play_deals(
+            [match, base_only, broken], emit, lambda _: spec, replay_workers=1
+        )
+        assert report.matches == 3
+        assert report.seconds == pytest.approx(
+            report.play_seconds + report.load_seconds
+        )
+        assert 0 < report.forward_seconds <= report.play_seconds
+        assert report.process_peak_rss_bytes > 0
+        assert isinstance(outcomes[broken.key], FileNotFoundError)
+        base_result = outcomes[base_only.key]
+        assert isinstance(base_result, Result), base_result
+        assert base_result.execution["backend"] == backend
+        assert len(base_result.blobs) == 4
+        vector = outcomes[match.key]
+        assert isinstance(vector, Result), vector
+        assert vector.execution["backend"] == backend
+        seats = vector.execution["inference"]
+        assert len(seats) == 2
+        assert all(seat["device"] == device for seat in seats.values())
+        assert all(seat["compiled"] == mlx for seat in seats.values())
+        assert all(row["valid"] for row in vector.tables["plays"])
+        assert min(seen.values()) > 1 and set(seen) == {True, False}
+
+        # Kept game logs are the records the result's blobs were replayed from.
+        kept = sorted((vector_dir / "arena" / match.key / "failures").glob("*.jsonl"))
+        records = [read_record(path) for path in kept]
+        assert len(records) == 4
+        contexts = [
+            GameTrace(data=r.model_dump(mode="json", by_alias=True)).context
+            for r in records
+        ]
+        assert {context.seat_players for context in contexts} == {
+            ("candidate", "opponent"),
+            ("opponent", "candidate"),
+        }
+        assert {r.sha256 for r in records} == {
+            row["trace_sha256"] for row in vector.tables["card_plays"]
+        }
+        assert all(verify_record(r, failed=False)[0].passed for r in records)
+
+
+def test_resume_binds_card_rules(tmp_path: Path, cpu_eval: None) -> None:
     settings = tla_frontier.settings(
         tla_frontier.FrontierConfig(
             size=tla_frontier.SMALL,
@@ -604,7 +654,6 @@ def test_scene_and_v11_share_paired_tla_games(
     out = tmp_path / "train"
     trained = fresh_iteration(settings, seed=50902, out=out)
     assert trained.counts.updates == 1
-    scene_path = trained.checkpoint
     admission = training_admission(out)
     assert admission is not None and settings.scene is not None
     inputs = admission.inputs
@@ -629,136 +678,12 @@ def test_scene_and_v11_share_paired_tla_games(
             },
             space,
         )
-    scene = CheckpointRef(
-        experiment="fixture",
-        job="scene",
-        seed=609,
-        name="fixture-609",
-        at={"updates": trained.counts.updates},
-        artifact=ArtifactRef(
-            uri=scene_path.as_uri(),
-            sha256=file_sha256(scene_path),
-            size_bytes=scene_path.stat().st_size,
-        ),
-    )
-    benchmark = Benchmark(
-        name="mixed-inputs",
-        environment=Environment(name="fixture", files="a" * 64),
-        seatings=(
-            Seating(
-                name="deal",
-                players=(checkpoint_player(scene), checkpoint_player(v11)),
-                config=tla_trophy_deals.held_out_deal(0).model_dump(),
-                games=1,
-            ),
-        ),
-    )
-    spec = PairingSpec(matchup, 609, "cross", 60, "fixture-mixed", keep_game_logs=True)
-    with evaluating(
-        benchmark, experiment="mixed-inputs", directory=tmp_path / "track"
-    ) as active:
-        (match,) = active.matches
-        vector_dir = tmp_path / "vector"
-        seen: dict[str, int] = {}
-
-        def compare(
-            prepared: Prepared[np.ndarray],
-            rows: ObservationSelection | PolicyRows,
-            policy: agent_module.ResidentPolicy,
-            logits: np.ndarray,
-        ) -> None:
-            if isinstance(rows, PolicyRows):
-                for i in range(len(rows)):
-                    single = policy.prepare(rows.select(slice(i, i + 1)))
-                    legal = prepared.legal[i]
-                    np.testing.assert_allclose(
-                        policy(single)[0, legal], logits[i, legal], atol=1e-4
-                    )
-                seen["scene"] = max(seen.get("scene", 0), len(rows))
-            else:
-                seen["v11"] = max(seen.get("v11", 0), prepared.batch)
-
-        monkeypatch.setattr(
-            batch_play, "play_pairings", partial(play_pairings, observe_forward=compare)
-        )
-        monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(vector_dir))
-        v11_only = Match(
-            players=(
-                checkpoint_player(v11),
-                tla_trophy_deals.trophy_heuristic(HEURISTIC_VERSION),
-            ),
-            games=spec.legs,
-        )
-        missing = v11.model_copy(
-            update={
-                "artifact": v11.artifact.model_copy(
-                    update={"uri": (tmp_path / "missing.safetensors").as_uri()}
-                )
-            }
-        )
-        broken = Match(
-            players=(checkpoint_player(missing), v11_only.players[1]),
-            config={"missing": True},
-            games=spec.legs,
-        )
-        outcomes: dict[str, Tables | Result | Exception] = {}
-
-        def emit(assigned: Match, result: Tables | Result | Exception) -> None:
-            assert assigned.key not in outcomes
-            outcomes[assigned.key] = result
-
-        report = batch_play.play_deals(
-            [match, v11_only, broken], emit, lambda _: spec, replay_workers=1
-        )
-        assert report.matches == 3
-        assert report.seconds == pytest.approx(
-            report.play_seconds + report.load_seconds
-        )
-        assert 0 < report.forward_seconds <= report.play_seconds
-        assert report.process_peak_rss_bytes > 0
-        assert isinstance(outcomes[broken.key], FileNotFoundError)
-        v11_result = outcomes[v11_only.key]
-        assert isinstance(v11_result, Result), v11_result
-        assert v11_result.execution["backend"] == backend
-        assert len(v11_result.blobs) == 4
-        vector = outcomes[match.key]
-        assert isinstance(vector, Result), vector
-        assert vector.execution["backend"] == backend
-        seats = vector.execution["inference"]
-        assert len(seats) == 2
-        assert all(seat["device"] == device for seat in seats.values())
-        assert sum(seat["layout"] is None for seat in seats.values()) == 1
-        assert all(
-            seat["compiled"] == (mlx and seat["layout"] is None)
-            for seat in seats.values()
-        )
-        assert all(row["valid"] for row in vector.tables["plays"])
-        assert min(seen.values()) > 1 and set(seen) == {"scene", "v11"}
-
-        # Kept game logs are the records the result's blobs were replayed from.
-        kept = sorted((vector_dir / "arena" / match.key / "failures").glob("*.jsonl"))
-        records = [read_record(path) for path in kept]
-        assert len(records) == 4
-        contexts = [
-            GameTrace(data=r.model_dump(mode="json", by_alias=True)).context
-            for r in records
-        ]
-        assert {context.seat_players for context in contexts} == {
-            ("candidate", "opponent"),
-            ("opponent", "candidate"),
-        }
-        assert {r.sha256 for r in records} == {
-            row["trace_sha256"] for row in vector.tables["card_plays"]
-        }
-        assert all(verify_record(r, failed=False)[0].passed for r in records)
 
 
 def test_slot_load_fresh_explicit_seed_matches_scalar_reset() -> None:
     matchup = _allies_lessons_matchup()
     setup_a = EnvMatch(matchup.match(0)).to_rust()
     setup_b = EnvMatch(matchup.match(1)).to_rust()
-    space = ObservationSpace(ObservationConfig())
-
     vector = RecordedVectorEnv(
         num_envs=2,
         seed=0,
@@ -768,12 +693,7 @@ def test_slot_load_fresh_explicit_seed_matches_scalar_reset() -> None:
         record_in_memory=True,
     )
     try:
-        state = {
-            "rewards": np.zeros(2, dtype=np.float64),
-            "terminated": np.zeros(2, dtype=np.uint8),
-            "truncated": np.zeros(2, dtype=np.uint8),
-        }
-        vector.set_observation_layout(state, "error", layout=space.layout)
+        vector.set_step_outcomes(step_buffers(2), DecisionSettings())
         policies = [("agent", "heuristic:64"), ("heuristic:64", "agent")]
         vector.reset_each_into_buffers(
             [setup_a, setup_a], seeds=[11, 22], player_policies=policies
@@ -813,18 +733,12 @@ def test_slot_load_fresh_explicit_seed_matches_scalar_reset() -> None:
 
 def test_swapped_native_seats_survive_vector_failure_snapshot(tmp_path: Path) -> None:
     setup = EnvMatch(_allies_lessons_matchup().match(0)).to_rust()
-    space = ObservationSpace(ObservationConfig())
     journal = tmp_path / "games.jsonl"
     vector = RecordedVectorEnv(
         num_envs=2, seed=123, record_fraction=1.0, journal_path=journal
     )
     try:
-        state = {
-            "rewards": np.zeros(2, dtype=np.float64),
-            "terminated": np.zeros(2, dtype=np.uint8),
-            "truncated": np.zeros(2, dtype=np.uint8),
-        }
-        vector.set_observation_layout(state, "error", layout=space.layout)
+        vector.set_step_outcomes(step_buffers(2), DecisionSettings())
         pairs = [("agent", "heuristic:64"), ("heuristic:64", "agent")]
         vector.reset_each_into_buffers([setup, setup], player_policies=pairs)
         assert vector.current_player_policies() == pairs
@@ -851,10 +765,8 @@ def test_vector_runner_plays_against_heuristic_and_backfills(
     cpu_eval: None,
 ) -> None:
     matchup = _allies_lessons_matchup()
-    space = ObservationSpace(
-        ObservationConfig(mana_payment="auto", mana_floats="usable")
-    )
-    ref = _fixture_checkpoint(tmp_path, 19, space)
+    space = DecisionSettings(mana_payment="auto", mana_floats="usable")
+    ref = fixture_checkpoint(tmp_path, 19, space)
     candidate = checkpoint_player(ref)
     heuristic = Code(
         name="heuristic",
@@ -1035,7 +947,7 @@ def test_code_seat_opens_once_per_leg_with_role_seeds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
 ) -> None:
     matchup = _allies_lessons_matchup()
-    ref = _fixture_checkpoint(tmp_path, 19, ObservationSpace(ObservationConfig()))
+    ref = fixture_checkpoint(tmp_path, 19, DecisionSettings())
     candidate = checkpoint_player(ref)
     spec = PairingSpec(
         matchup=matchup, deal=123, matchup_mode="cross", game_seconds=60, arena="code"
@@ -1163,7 +1075,7 @@ def test_heuristic_build_and_pairing_require_the_current_version(
     with pytest.raises(ValueError, match=error):
         code_seat(heuristic)
 
-    ref = _fixture_checkpoint(tmp_path, 19, ObservationSpace())
+    ref = fixture_checkpoint(tmp_path, 19, DecisionSettings())
     match = Match(players=(checkpoint_player(ref), heuristic), games=4)
     spec = PairingSpec(
         matchup=_allies_lessons_matchup(),
@@ -1176,60 +1088,14 @@ def test_heuristic_build_and_pairing_require_the_current_version(
         admit_pairing(match, spec)
 
 
-def test_vector_runner_plays_gru_memory_and_blanking(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    cpu_eval: None,
-) -> None:
-    matchup = AuthoredMatchup(
-        pack_key="mtg122-complexity-v1",
-        role_a="l1_swift",
-        role_b="l1_heavy",
-        decklists="closed",
-        world=managym.WORLD_SETUP,
-    )
-    space = ObservationSpace(
-        ObservationConfig(
-            max_decision_records=512,
-            max_decision_reference_details=16384,
-            max_decision_references=256,
-            max_decision_members=8192,
-        )
-    )
-    ref = _fixture_checkpoint(tmp_path, 21, space, memory="gru")
-    candidate = checkpoint_player(ref)
-    opponent = candidate.model_copy(update={"config": {"blank_decision_memory": True}})
-    match = Match(players=(candidate, opponent), games=4)
-
-    sync_forward = load_with_precision(ref, "float32", device="cpu")
-    spec = PairingSpec(matchup, 1, "cross", 60, "fixture-memory")
-    batch_sizes: list[int] = []
-    policies = PolicyCache(
-        lambda ref, precision: observed_forward(sync_forward, batch_sizes)
-    )
-    [(got_match, got_result)] = play_local(
-        [match],
-        lambda _: spec,
-        policies=policies,
-        slots=4,
-        output_dir=tmp_path / "vector-mem",
-    )
-    assert got_match == match
-    assert isinstance(got_result, Result), got_result
-    assert batch_sizes[0] == 4
-    assert all(row["valid"] for row in got_result.tables["plays"])
-    for record, _ in result_records(got_result):
-        assert verify_record(record, failed=False)[0].passed
-
-
 def test_vector_runner_isolates_native_crash_and_keeps_other_legs_valid(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cpu_eval: None,
 ) -> None:
     matchup = _allies_lessons_matchup()
-    space = ObservationSpace(ObservationConfig())
-    ref = _fixture_checkpoint(tmp_path, 31, space)
+    space = DecisionSettings()
+    ref = fixture_checkpoint(tmp_path, 31, space)
     candidate = checkpoint_player(ref)
     heuristic = Code(
         name="heuristic",
@@ -1323,8 +1189,8 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
     cpu_eval: None,
 ) -> None:
     matchup = _allies_lessons_matchup()
-    space = ObservationSpace(ObservationConfig())
-    ref = _fixture_checkpoint(tmp_path, 41, space)
+    space = DecisionSettings()
+    ref = fixture_checkpoint(tmp_path, 41, space)
     candidate = checkpoint_player(ref)
     heuristic = Code(
         name="heuristic",
@@ -1357,7 +1223,7 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
     assert isinstance(mixed[bad_match.key], ValueError)
     assert isinstance(mixed[good_match.key], Result)
 
-    failed_ref = _fixture_checkpoint(tmp_path, 42, space)
+    failed_ref = fixture_checkpoint(tmp_path, 42, space)
     failed_match = Match(
         players=(checkpoint_player(failed_ref), heuristic),
         games=4,
@@ -1408,7 +1274,7 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
 def test_vector_runner_yields_replay_error_and_joins_running_replay_on_close(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
 ) -> None:
-    checkpoint = _fixture_checkpoint(tmp_path, 57, ObservationSpace())
+    checkpoint = fixture_checkpoint(tmp_path, 57, DecisionSettings())
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     matches = [
         Match(
@@ -1492,9 +1358,7 @@ def test_vector_sizes_to_remaining_games(
     capacities: list[int],
 ) -> None:
     refs = {
-        limit: _fixture_checkpoint(
-            tmp_path, limit, ObservationSpace(ObservationConfig(max_actions=limit))
-        )
+        limit: fixture_checkpoint(tmp_path, limit, DecisionSettings(max_actions=limit))
         for limit in set(action_limits)
     }
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
@@ -1510,7 +1374,7 @@ def test_vector_sizes_to_remaining_games(
     open_vector = vector_runner.open_vector
 
     def observe_open(
-        num_envs: int, space: vector_runner.GamePolicyInput
+        num_envs: int, space: DecisionSettings
     ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
         slot_counts.append(num_envs)
         return open_vector(num_envs, space)
@@ -1535,15 +1399,13 @@ def test_vector_sizes_to_remaining_games(
     assert slot_counts == capacities
 
 
-def test_vector_runner_bounds_deferred_layouts_before_play(
+def test_vector_runner_bounds_deferred_offer_limits_before_play(
     tmp_path: Path,
     cpu_eval: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    checkpoint = _fixture_checkpoint(tmp_path, 51, ObservationSpace())
-    different_layout = _fixture_checkpoint(
-        tmp_path, 52, ObservationSpace(ObservationConfig(max_actions=32))
-    )
+    checkpoint = fixture_checkpoint(tmp_path, 51, DecisionSettings())
+    different_limit = fixture_checkpoint(tmp_path, 52, DecisionSettings(max_actions=32))
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     matches = [
         Match(
@@ -1551,7 +1413,7 @@ def test_vector_runner_bounds_deferred_layouts_before_play(
             games=4,
             config={"deal": deal},
         )
-        for deal, ref in enumerate([checkpoint, *([different_layout] * 6)])
+        for deal, ref in enumerate([checkpoint, *([different_limit] * 6)])
     ]
 
     admitted = 0
@@ -1602,7 +1464,7 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
     slots: int,
     fail_last_opening: bool,
 ) -> None:
-    ref = _fixture_checkpoint(tmp_path, 19, ObservationSpace())
+    ref = fixture_checkpoint(tmp_path, 19, DecisionSettings())
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     matches = [
         Match(players=(checkpoint_player(ref), heuristic), games=4, config={"deal": i})
@@ -1647,7 +1509,7 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
         return load_slots(vector, requests, isolated=isolated)
 
     def observe_open(
-        num_envs: int, space: vector_runner.GamePolicyInput
+        num_envs: int, space: DecisionSettings
     ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
         vector, buffers = open_vector(num_envs, space)
         opened.append(vector)
@@ -1696,15 +1558,15 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
     assert len(opened) == 1 and opened[0]._closed
 
 
-def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
+def test_vector_runner_shares_offer_limits_and_keeps_seat_mana(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cpu_eval: None,
 ) -> None:
-    manual = ObservationSpace(ObservationConfig(max_facts=2048))
-    auto = ObservationSpace(ObservationConfig(mana_payment="auto", max_facts=512))
-    manual_player = checkpoint_player(_fixture_checkpoint(tmp_path, 61, manual))
-    auto_player = checkpoint_player(_fixture_checkpoint(tmp_path, 62, auto))
+    manual = DecisionSettings()
+    auto = DecisionSettings(mana_payment="auto")
+    manual_player = checkpoint_player(fixture_checkpoint(tmp_path, 61, manual))
+    auto_player = checkpoint_player(fixture_checkpoint(tmp_path, 62, auto))
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     first = Match(players=(manual_player, heuristic), games=4, config={"deal": 1})
     compatible = Match(
@@ -1715,24 +1577,22 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
         (
             ("action_overflow", "first-legal"),
             ("max_actions", 64),
-            ("max_stack_objects", 128),
         ),
         start=3,
     ):
-        space = ObservationSpace(manual.config.model_copy(update={field: value}))
-        player = checkpoint_player(_fixture_checkpoint(tmp_path, 60 + deal, space))
+        space = manual.model_copy(update={field: value})
+        player = checkpoint_player(fixture_checkpoint(tmp_path, 60 + deal, space))
         incompatible[field] = Match(
             players=(player, manual_player), games=4, config={"deal": deal}
         )
 
     open_vector = vector_runner.open_vector
-    opened: list[ObservationSpace] = []
+    opened: list[DecisionSettings] = []
 
     def observe_open(
-        num_envs: int, space: vector_runner.GamePolicyInput
+        num_envs: int, space: DecisionSettings
     ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
-        assert space.v11 is not None
-        opened.append(space.v11)
+        opened.append(space)
         return open_vector(num_envs, space)
 
     monkeypatch.setattr(vector_runner, "open_vector", observe_open)
@@ -1759,13 +1619,13 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
     for field, match in incompatible.items():
         error = outcomes[match.key]
         assert isinstance(error, ValueError)
-        assert str(error) == f"players have different observation layouts ({field})"
-    assert len(opened) == 1 and opened[0].config == manual.config
+        assert str(error) == f"players have different decision settings ({field})"
+    assert len(opened) == 1 and opened[0] == manual
     contexts = [context for _, context in result_records(outcomes[compatible.key])]
     assert len(contexts) == 4
     for context in contexts:
         assert context.observation_hypers is not None
-        assert context.observation_hypers["max_facts"] == 2048
+        assert context.observation_hypers == auto.model_dump()
         assert context.match_hypers["mana_payment"] == [
             "auto" if player == "candidate" else "manual"
             for player in context.seat_players
@@ -1775,7 +1635,7 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
 def test_vector_mana_override_replays_both_seatings(
     tmp_path: Path, cpu_eval: None
 ) -> None:
-    ref = _fixture_checkpoint(tmp_path, 61, ObservationSpace())
+    ref = fixture_checkpoint(tmp_path, 61, DecisionSettings())
     manual = checkpoint_player(ref)
     auto = CheckpointPlayer(
         name="auto", checkpoint=ref, config={"mana_payment": "auto"}
@@ -1822,11 +1682,11 @@ def test_vector_runner_drains_checkpoint_failures_before_backfill(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     slots = 9
-    space = ObservationSpace()
-    other_space = ObservationSpace(ObservationConfig(action_overflow="first-legal"))
-    broken_ref = _fixture_checkpoint(tmp_path, 61, space)
-    healthy_ref = _fixture_checkpoint(tmp_path, 62, space)
-    deferred_ref = _fixture_checkpoint(tmp_path, 63, other_space)
+    space = DecisionSettings()
+    other_space = DecisionSettings(action_overflow="first-legal")
+    broken_ref = fixture_checkpoint(tmp_path, 61, space)
+    healthy_ref = fixture_checkpoint(tmp_path, 62, space)
+    deferred_ref = fixture_checkpoint(tmp_path, 63, other_space)
     failed_player = checkpoint_player(broken_ref)
     healthy_player = checkpoint_player(healthy_ref)
     deferred_player = checkpoint_player(deferred_ref)
@@ -1840,7 +1700,7 @@ def test_vector_runner_drains_checkpoint_failures_before_backfill(
         raise error
 
     # The second broken deal has one seated leg and three queued. The
-    # unrelated layout leaves one more grant available when the forward fails.
+    # different offer limit leaves one more grant available when the forward fails.
     live_failures = [
         Match(players=(failed_player, heuristic), games=4, config={"deal": deal})
         for deal in range(2)

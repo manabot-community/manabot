@@ -94,11 +94,6 @@ class PolicySpace:
             capacity = max((capacity, *(row.action_count for row in rows)))
         return PolicyRows(rows, capacity)
 
-    def register(
-        self, vector: managym.VectorEnv, outcomes: dict[str, np.ndarray]
-    ) -> None:
-        vector.set_step_outcomes(outcomes)
-
     def read(
         self,
         vector: managym.VectorEnv,

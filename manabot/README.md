@@ -1303,8 +1303,8 @@ config = PolicyConfig(width=256, heads=4, depth=8, program_depth=4, mlp_mult=4)
 policy = Policy.from_config(config)
 ```
 
-Paired evaluation can seat any two checkpoints with different layouts,
-backbones, or program encoders. It chooses a common device (`cuda`,
+Paired evaluation can seat checkpoints with different card frames, backbones,
+or program encoders when their action capacities and overflow rules agree. It chooses a common device (`cuda`,
 `mlx` on Apple Silicon with `--extra mlx`, `mps`, or `cpu`) for each deal and
 records the backend and device in the batch results. On Apple Silicon, Academy
 sessions run checkpoints through MLX (`bf16` at `width >= 160`,

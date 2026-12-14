@@ -1,8 +1,7 @@
 """Vectorized match runner over one native `RecordedVectorEnv`.
 
-`play_pairings` steps up to `slots` paired-deal legs concurrently. V11-only
-vectors use fused step-and-encode. A vector with Scene encodes each live
-decision for the acting policy after stepping. In each round, every active slot
+`play_pairings` steps up to `slots` paired-deal legs concurrently. Each acting policy reads its
+live decisions after stepping. In each round, every active slot
 needing the same checkpoint and precision is gathered into one `Prepared` input
 for one synchronous forward. The native engine settles built-in opponents between
 checkpoint choices, while registered code seats choose from detached native
@@ -36,7 +35,7 @@ from etude.eval.result import Result
 import numpy as np
 from pydantic_core import to_jsonable_python
 
-from manabot.env.decision_settings import DecisionSettings
+from manabot.env.decision_settings import DecisionSettings, shared_settings
 from manabot.env.failures import PolicyActionCutoffs, RecordedVectorEnv
 from manabot.env.match import Match as EnvMatch
 from manabot.eval.agents import (
@@ -66,16 +65,9 @@ from manabot.eval.pairing import (
 )
 from manabot.eval.search_seat import SearchRequest, prepare_search, search_actions
 from manabot.infra.provenance import arena_source_sha256, runtime_fingerprints
-from manabot.policy.game_input import (
-    GamePolicyInput,
-    VectorDecisions,
-    decision_settings,
-    game_input,
-)
 from manabot.policy.inference import InferenceExecution
 from manabot.policy.prepare import Prepared
-from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PolicyRows, step_buffers
 from manabot.sim.agent import GameChoice
 from manabot.sim.card_evidence import LegContext
 from manabot.sim.search.local_update import local_search_seed
@@ -164,7 +156,7 @@ class ActiveMatch[M: Match]:
     spec: PairingSpec
     retain: Path | None
     keys: frozenset[PolicyKey]
-    space: GamePolicyInput
+    settings: DecisionSettings
     inference: dict[str, InferenceExecution] = field(default_factory=dict)
     records: list[tuple[Leg, GameRecord]] = field(default_factory=list)
 
@@ -210,13 +202,14 @@ def admit_active_match[M: Match](
         for name, player in players.items()
         if isinstance(player, CheckpointPlayer)
     }
-    space = game_input(*(entry.space for entry in inputs.values()), seat_mana=False)
+    seat_settings = {name: entry.space.settings for name, entry in inputs.items()}
+    settings = shared_settings(*seat_settings.values(), seat_mana=False)
     active_match = ActiveMatch(
         match=match,
         spec=spec,
         retain=None if output_dir is None else leg_directory(match, output_dir),
         keys=keys,
-        space=space,
+        settings=settings,
     )
     code_seats = {
         name: code_seat(player)
@@ -227,16 +220,15 @@ def admit_active_match[M: Match](
         name: seat.player_policy if isinstance(seat, NativeHeuristic) else "agent"
         for name, seat in code_seats.items()
     }
-    settings = {name: decision_settings(entry.space) for name, entry in inputs.items()}
     for name, player in checkpoints.items():
         if "mana_payment" in player.config:
-            settings[name] = DecisionSettings.model_validate(
+            seat_settings[name] = DecisionSettings.model_validate(
                 {
-                    **settings[name].model_dump(),
+                    **seat_settings[name].model_dump(),
                     "mana_payment": player.config["mana_payment"],
                 }
             )
-    schedule = pairing_legs(match, spec, settings)
+    schedule = pairing_legs(match, spec, seat_settings)
     legs: deque[PendingLeg[M]] = deque()
     for leg in schedule:
         choosers: dict[str, Sampler | GameChoice] = {}
@@ -258,7 +250,7 @@ def admit_active_match[M: Match](
                 ),
                 choosers=choosers,
                 runtime_identities=to_jsonable_python(
-                    runtime_fingerprints(match_config=leg.setup, game=space)
+                    runtime_fingerprints(match_config=leg.setup, settings=settings)
                     | {"arena_source_sha256": arena_source_sha256()}
                 ),
             )
@@ -290,7 +282,7 @@ def leg_context[M: Match](
     pending = slot_state.pending
     leg = pending.leg
     spec = pending.active_match.spec
-    space = pending.active_match.space
+    settings = pending.active_match.settings
     failure = slot_state.failure
     cutoff = (
         {
@@ -299,7 +291,7 @@ def leg_context[M: Match](
             "context": {},
             "seconds": seconds,
         }
-        if space.settings.action_overflow == "first-legal"
+        if settings.action_overflow == "first-legal"
         else None
     )
     return LegContext(
@@ -314,7 +306,7 @@ def leg_context[M: Match](
             "mana_payment": list(leg.setup.mana_payment),
             "mana_floats": list(leg.setup.mana_floats),
         },
-        observation_hypers=space.replay_config().model_dump(mode="json"),
+        observation_hypers=settings.model_dump(mode="json"),
         runtime_identities=pending.runtime_identities,
         player_seeds=dict(leg.player_seeds),
         execution_limits={"commands": spec.max_commands, "seconds": spec.game_seconds},
@@ -342,31 +334,20 @@ def settle_match[M: Match](active_match: ActiveMatch[M]) -> Result:
 
 
 def open_vector(
-    num_envs: int, space: GamePolicyInput
+    num_envs: int, settings: DecisionSettings
 ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
-    config = space.settings
     vector = RecordedVectorEnv(
         num_envs=num_envs,
         seed=0,
         skip_trivial=True,
         player_policies=("agent", "agent"),
-        decision_memory=space.decision_memory,
-        decision_memory_include_own=space.decision_memory_include_own,
         record_fraction=1.0,
         record_in_memory=True,
         decision_events=True,
         context={"source_kind": "evaluation"},
     )
     state_buffers = step_buffers(num_envs)
-    if space.on_demand:
-        vector.set_step_outcomes(state_buffers, config)
-    else:
-        assert space.v11 is not None
-        vector.set_observation_layout(
-            state_buffers,
-            config.action_overflow,
-            layout=space.v11.layout,
-        )
+    vector.set_step_outcomes(state_buffers, settings)
     return vector, state_buffers
 
 
@@ -381,7 +362,7 @@ class PlayedRound[M: Match]:
 type ObserveForward = Callable[
     [
         Prepared[np.ndarray],
-        ObservationSelection | PolicyRows,
+        PolicyRows,
         ResidentPolicy,
         np.ndarray,
     ],
@@ -480,7 +461,7 @@ def step_round[M: Match](
     vector: RecordedVectorEnv,
     states: list[SlotState[M] | None],
     held: Collection[ActiveMatch[M]],
-    space: GamePolicyInput,
+    settings: DecisionSettings,
     observe_forward: ObserveForward | None,
     timing: ForwardTiming | None,
 ) -> PlayedRound[M]:
@@ -512,82 +493,68 @@ def step_round[M: Match](
     checkpoint_errors: dict[PolicyKey, Exception] = {}
     decision_errors: dict[int, BaseException] = {}
     waiting: dict[int, WaitingSearch[M]] = {}
-    if groups:
-        decisions = VectorDecisions(vector, len(states), space)
-        for key, members in groups.items():
-            _, sampler = members[0]
-            policy = sampler.policy
-            seat_space = sampler.space
-            try:
-                while members:
-                    if match_errors:
-                        members = [
-                            (state, seat)
-                            for state, seat in members
-                            if state.pending.active_match not in match_errors
-                        ]
-                        if not members:
-                            break
-                    slots = np.asarray([state.slot for state, _ in members])
-                    selection = (
-                        seat_space.vector_rows(vector, slots)
-                        if isinstance(seat_space, PolicySpace)
-                        else ObservationSelection(
-                            seat_space,
-                            decisions.select(
-                                slots,
-                                [seat.blank_decision_memory for _, seat in members],
-                            ),
-                        )
-                    )
-                    try:
-                        prepared = policy.prepare(selection)
-                    except UnadmittedPolicyRows as error:
-                        for row in error.rows:
-                            match_errors[members[row][0].pending.active_match] = error
-                    else:
+    for key, members in groups.items():
+        _, sampler = members[0]
+        policy = sampler.policy
+        seat_space = sampler.space
+        try:
+            while members:
+                if match_errors:
+                    members = [
+                        (state, seat)
+                        for state, seat in members
+                        if state.pending.active_match not in match_errors
+                    ]
+                    if not members:
                         break
-                if not members:
-                    continue
-                began = monotonic()
-                logits = forward_logits(sampler, prepared)
-                elapsed = monotonic() - began
-                if observe_forward is not None:
-                    observe_forward(prepared, selection, policy, logits)
-            except Exception as error:
-                checkpoint_errors[key] = error
+                slots = np.asarray([state.slot for state, _ in members])
+                selection = seat_space.vector_rows(vector, slots)
+                try:
+                    prepared = policy.prepare(selection)
+                except UnadmittedPolicyRows as error:
+                    for row in error.rows:
+                        match_errors[members[row][0].pending.active_match] = error
+                else:
+                    break
+            if not members:
                 continue
-            if timing is not None:
-                timing.record(prepared.batch, elapsed)
-            for row, (state, seat) in enumerate(members):
-                slot = state.slot
-                turn = turns[slot]
-                if seat.search is None:
-                    action = seat.sample(
-                        logits[row], prepared.legal[row], turn.policy_seed
-                    )
-                    chosen[slot] = (action, elapsed / len(members))
-                    continue
-                (base,) = policy_probabilities(
-                    logits[row : row + 1], [int(prepared.legal[row].sum())]
-                )
-                prior, actions = restrict_prior(base, seat.search.prior_floor)
-                if len(actions) == 1:
-                    chosen[slot] = (actions[0], monotonic() - began)
-                    continue
-                waiting[slot] = WaitingSearch(
-                    SearchRequest(
-                        seat.search,
-                        seat.policy,
-                        seat.checkpoint_key,
-                        prior,
-                        actions,
-                        local_search_seed(turn.player_seed, turn.ordinal),
-                        began,
-                    ),
-                    state.pending.active_match,
-                )
-            del prepared, logits
+            began = monotonic()
+            logits = forward_logits(sampler, prepared)
+            elapsed = monotonic() - began
+            if observe_forward is not None:
+                observe_forward(prepared, selection, policy, logits)
+        except Exception as error:
+            checkpoint_errors[key] = error
+            continue
+        if timing is not None:
+            timing.record(prepared.batch, elapsed)
+        for row, (state, seat) in enumerate(members):
+            slot = state.slot
+            turn = turns[slot]
+            if seat.search is None:
+                action = seat.sample(logits[row], prepared.legal[row], turn.policy_seed)
+                chosen[slot] = (action, elapsed / len(members))
+                continue
+            (base,) = policy_probabilities(
+                logits[row : row + 1], [int(prepared.legal[row].sum())]
+            )
+            prior, actions = restrict_prior(base, seat.search.prior_floor)
+            if len(actions) == 1:
+                chosen[slot] = (actions[0], monotonic() - began)
+                continue
+            waiting[slot] = WaitingSearch(
+                SearchRequest(
+                    seat.search,
+                    seat.policy,
+                    seat.checkpoint_key,
+                    prior,
+                    actions,
+                    local_search_seed(turn.player_seed, turn.ordinal),
+                    began,
+                ),
+                state.pending.active_match,
+            )
+        del prepared, logits
 
     waiting = {
         slot: search
@@ -640,7 +607,7 @@ def step_round[M: Match](
 
     summaries = (
         vector.current_action_summaries()
-        if space.settings.action_overflow == "first-legal"
+        if settings.action_overflow == "first-legal"
         else None
     )
     actions = [0] * len(states)
@@ -655,7 +622,7 @@ def step_round[M: Match](
             state.cutoffs.record(
                 count,
                 kind,
-                space.settings.max_actions,
+                settings.max_actions,
                 lambda: vector.game_inputs(slot),
             )
 
@@ -722,32 +689,35 @@ def play_pairings[M: Match](
         max_workers=replay_workers, thread_name_prefix="eval-replay"
     )
     replays: dict[Future[Result], tuple[M, int]] = {}
-    current_space: GamePolicyInput | None = None
+    current_settings: DecisionSettings | None = None
     # Replay, result delivery and admission do not count against a live game.
     gameplay_seconds = 0.0
     vector: RecordedVectorEnv | None = None
     state_buffers: dict[str, np.ndarray] | None = None
     slot_states: list[SlotState[M] | None] = []
 
-    def take_legs(limit: int, space: GamePolicyInput | None) -> list[PendingLeg[M]]:
-        """Fill a new vector from the oldest held layout or backfill its slots."""
+    def take_legs(limit: int, settings: DecisionSettings | None) -> list[PendingLeg[M]]:
+        """Fill a new vector from the oldest held deal or backfill its slots."""
         selected: list[PendingLeg[M]] = []
 
         def select(match: ActiveMatch[M], queue: deque[PendingLeg[M]]) -> bool:
-            nonlocal space
+            nonlocal settings
             if not queue:
                 return True
-            if space is None:
-                space = match.space
-            # Keep each deal's recorded encoder layout when sharing a vector.
-            if not space.shares_vector(match.space):
+            if settings is None:
+                settings = match.settings
+            # Mana settings belong to each seated game, offer limits to the vector.
+            if (settings.max_actions, settings.action_overflow) != (
+                match.settings.max_actions,
+                match.settings.action_overflow,
+            ):
                 return False
             while queue and len(selected) < limit:
                 selected.append(queue.popleft())
             return True
 
         deferred = sum(not select(match, queue) for match, queue in held.items())
-        # Bound the host state of deals waiting on a different native layout.
+        # Bound the host state of deals waiting on different offer limits.
         capacity = len(slot_states) or slots
         if len(selected) == limit or deferred >= capacity:
             return selected
@@ -861,11 +831,11 @@ def play_pairings[M: Match](
         return sum(games for _, games in replays.values()) >= len(slot_states)
 
     def backfill_free_slots() -> None:
-        assert vector is not None and current_space is not None
+        assert vector is not None and current_settings is not None
         while not replay_at_capacity() and (
             free := [i for i, state in enumerate(slot_states) if state is None]
         ):
-            seated = seat_legs(free, take_legs(len(free), current_space))
+            seated = seat_legs(free, take_legs(len(free), current_settings))
             if not seated:
                 break
             vector.load_slots_into_buffers(
@@ -906,13 +876,13 @@ def play_pairings[M: Match](
                     wait(replays, return_when=FIRST_COMPLETED)
                     continue
 
-                current_space = legs[0].active_match.space
+                current_settings = legs[0].active_match.settings
                 remaining = len(legs) + sum(len(queue) for queue in held.values())
                 remaining += sum(
                     spec.legs for queue in pending.values() for _, spec in queue
                 )
                 capacity = min(slots, remaining)
-                vector, state_buffers = open_vector(capacity, current_space)
+                vector, state_buffers = open_vector(capacity, current_settings)
                 slot_states = [None] * capacity
                 seated = seat_legs(range(capacity), legs)
                 # Native reset needs a setup for each slot, including idle ones.
@@ -930,7 +900,7 @@ def play_pairings[M: Match](
                 del legs, seated
                 continue
 
-            assert state_buffers is not None and current_space is not None
+            assert state_buffers is not None and current_settings is not None
             backfill_free_slots()
             if ready_errors:
                 continue
@@ -973,14 +943,14 @@ def play_pairings[M: Match](
                 vector = None
                 state_buffers = None
                 slot_states = []
-                current_space = None
+                current_settings = None
                 continue
 
             round_result = step_round(
                 vector,
                 slot_states,
                 held.keys(),
-                current_space,
+                current_settings,
                 observe_forward,
                 timing,
             )
