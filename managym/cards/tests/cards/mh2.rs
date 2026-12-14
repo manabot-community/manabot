@@ -1441,3 +1441,74 @@ fn crucible_sudden_edict_leaves_the_sacrifice_to_the_targeted_player() {
     assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
     assert!(s.game().state.permanents[ogre].is_some());
 }
+
+/// Verdant Command's loyalty-ability bullet (CR 606.2) counters a planeswalker's
+/// loyalty ability, whose loyalty cost stays paid, and the other bullet still
+/// resolves (2021-06-18 ruling).
+#[test]
+fn verdant_command_counters_a_loyalty_ability_but_not_other_abilities() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{activate, cast_card, choose_mode, resolve_everything, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&["Verdant Command", "Chandra, Flameshaper", "Bear Cub"]);
+    let walker = s.force_permanent_on_battlefield(0, "Chandra, Flameshaper");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    let loyalty = |s: &crate::support::game::Scenario| {
+        s.game().state.permanents[walker]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::Loyalty)
+    };
+    let paid = loyalty(&s);
+
+    let card = force_new_card_in_hand(&mut s, 0, "Verdant Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 3);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(ability));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    let life = s.life(0);
+    resolve_everything(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(loyalty(&s), paid);
+    s.assert_life(0, life + 3);
+}
+
+/// An activated ability that is not a loyalty ability is no target for the
+/// loyalty bullet, so the mode has nothing to aim at.
+#[test]
+fn verdant_command_cannot_aim_its_loyalty_bullet_at_other_activated_abilities() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{activate, cast_card},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Verdant Command", "Feldon's Cane"]);
+    let cane = s.force_permanent_on_battlefield(0, "Feldon's Cane");
+    activate(&mut s, cane, 0);
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    let card = force_new_card_in_hand(&mut s, 0, "Verdant Command");
+    cast_card(&mut s, card);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. })),
+        "no loyalty ability to counter: {ability:?}"
+    );
+}

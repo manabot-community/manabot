@@ -518,6 +518,60 @@
     "text_box": "Landfall — Whenever a land you control enters, create a Food token or a Treasure token. (Food is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\" Treasure is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "mh2.verdant_command",
+    "scryfall_id": "83031ea8-a6c9-4318-af16-bba701dd76bb",
+    "name": "Verdant Command",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {"effect": "CreateToken", "token": "token.squirrel_1_1_g", "count": 2, "tapped": true}
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"abilities": {"loyalty": true}}, "min": 1, "max": 1},
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "ForPlayer", "player": "Target", "effects": [{"effect": "GainLife", "amount": 3}]}
+              ]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Target player creates two tapped 1/1 green Squirrel creature tokens.\n• Counter target loyalty ability of a planeswalker.\n• Exile target card from a graveyard.\n• Target player gains 3 life."
+  },
+  {
     "key": "mh2.vile_entomber",
     "scryfall_id": "d890ae71-da2b-44fa-8cfa-9c3016c9f696",
     "name": "Vile Entomber",

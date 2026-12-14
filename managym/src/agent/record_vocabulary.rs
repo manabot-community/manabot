@@ -609,6 +609,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 controller: Actor::Opponent,
                 kind: Some(StackAbilityKind::Triggered),
                 source: None,
+                loyalty: false,
             }),
             single_target: true,
             ..Default::default()

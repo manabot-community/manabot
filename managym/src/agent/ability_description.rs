@@ -2285,11 +2285,13 @@ fn target_description(spec: &TargetSpec) -> String {
             && spec.objects.any_of.is_empty()
             && spec.objects.predicate.is_default()
             && ability.source.is_none()
+            && !ability.loyalty
             && spec.objects.whose == Whose::controlled_by(ability.controller)
             && !spec.objects.not_cast_from_owners_hand
     });
     if let Some(ability) = spec.abilities.as_ref().filter(|_| !combine_stack) {
         let noun = match ability.kind {
+            _ if ability.loyalty => "loyalty ability",
             Some(StackAbilityKind::Activated) => "activated ability",
             Some(StackAbilityKind::Triggered) => "triggered ability",
             None => "activated or triggered ability",

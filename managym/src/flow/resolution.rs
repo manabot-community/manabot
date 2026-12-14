@@ -7579,6 +7579,7 @@ impl Game {
                         controller,
                         ability.controller(),
                         kind,
+                        matches!(ability, StackObject::ActivatedAbility(a) if a.loyalty_change.is_some()),
                         ability.targets().len(),
                     ) && spec
                         .abilities

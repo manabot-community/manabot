@@ -6189,6 +6189,10 @@ pub struct AbilityTarget {
     /// The ability's source as it is now, or as it last existed (CR 113.7a).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<Box<CardPredicate>>,
+    /// Only loyalty abilities (CR 606.2): activated abilities whose cost put
+    /// or removed loyalty counters.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub loyalty: bool,
 }
 
 /// The admissible players, objects and stack abilities of one targeting clause.
@@ -6477,11 +6481,13 @@ impl TargetSpec {
         you: PlayerId,
         controller: PlayerId,
         kind: StackAbilityKind,
+        loyalty: bool,
         targets: usize,
     ) -> bool {
         self.matches_stack_target_count(targets)
             && self.abilities.as_ref().is_some_and(|ability| {
-                ability.kind.is_none_or(|required| required == kind)
+                (loyalty || !ability.loyalty)
+                    && ability.kind.is_none_or(|required| required == kind)
                     && ability.controller.includes(you, controller)
             })
     }
