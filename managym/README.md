@@ -3,8 +3,7 @@
 The deterministic Magic: The Gathering rules engine and training environment
 behind Manabot. Rust, with PyO3 bindings consumed by `manabot` (the agent).
 Install the `managym` distribution for `import managym` without the training
-stack. `manabot` depends on the exact same version and keeps `manabot.managym`
-as a compatibility alias. Rust sources stay in this directory. Start with the
+stack. `manabot` depends on the exact same version. Rust sources stay in this directory. Start with the
 [Python installation example](https://github.com/manabot-community/manabot/blob/main/docs/engine-python.md).
 Both `Env` and `VectorEnv` accept `player_policies=("agent", "heuristic")`:
 each native seat can use an external agent, random play or the built-in
@@ -305,34 +304,29 @@ by definition. Copy candidates are private to the owner. Python observation
 JSON and validation use the native Rust implementations so new visibility
 fields cannot drift.
 
-Scene shares the remaining-sideboard traversal with v11. Both Scene layouts
-give each offered, selected or publicly revealed copy its own node. Other
+Both policy-input layouts
+give each offered, selected or publicly revealed sideboard copy its own node. Other
 copies stack by owner and printing when the viewer knows that owner's decklist
 and its main deck or a visible in-game object can access outside the game.
 A main-deck Pop Quiz therefore shows available Lessons before casting. A Pop
 Quiz left in the sideboard cannot disclose that inventory.
 
-Outside-game nodes have `zone = 0`. The expanded layout also sets `outside = 1`
+Outside-game nodes have `zone = 0`. The expanded layout (`card_frames=True`)
+also sets `outside = 1`
 to distinguish them from departed targets. A Learn offer points to the Lesson
 to retrieve or the hand card to discard. Under turn control the controller
 can see their own disclosed inventory, while the controlled player's closed
 sideboard stays hidden and Learn offers only hand choices and decline.
 After retrieval, both viewers know a minimum count of the revealed Lesson in
 hand without identifying a hand slot.
-[Experimental Scene graph](../docs/engine.md#experimental-scene-graph)
 
-The policy input factors resolved `EffectRecords` and functioning static
-player-protection grants (`PlayerHas` with `GrantStatic(Protection(_))`) through
-`agent/shared_effects.rs` before admission: complete equal payloads share one
-header and typed detail slice, with one explicit membership per entry (static
-player protections use `Indefinite` duration and their source's timestamp,
-continuing the membership order after resolved records). Controller, exact
-source appearance, timestamps, fixed affected sets and duplicate edges survive.
+Shared effects (`agent/shared_effects.rs`) factor resolved `EffectRecords` and
+functioning static player-protection grants (`PlayerHas` with
+`GrantStatic(Protection(_))`) for viewer `Observation`, `DecisionView`, and
+text observations: complete equal payloads share one header and typed detail
+slice, with one explicit membership per entry. Controller, exact source
+appearance, timestamps, fixed affected sets and duplicate edges survive.
 Public object IDs are joins; private object storage slots do not enter this view.
-The native encoder writes bounded arrays sized by `ObservationLimits`
-(128 × 18, 4096 × 3 and 2048 × 2 by default); every capacity fails explicitly
-with `managym.ObservationCapacity`. Local facts exclude
-active effects.
 Projection never mutates or semantically coalesces the engine’s records.
 
 Catalog naming uses `Decision::NameCard` over a shared immutable `NameVocabulary`.
@@ -448,8 +442,7 @@ Delayed abilities compose event matching, frequency, expiry, captured subjects
 and a `Program`. `CreateDelayedTrigger.event` is either `DelayedEvent::Dies`
 (an exact-object death watcher on the captured appearance) or
 `DelayedEvent::Whenever(TriggerCondition)` (reusing `TriggerCondition` for
-step, cast, death, and mana-tap triggers while preserving v11 relation codes
-`1..=9`). `DelayedFrequency::Once` consumes its watcher on the first match,
+step, cast, death, and mana-tap triggers). `DelayedFrequency::Once` consumes its watcher on the first match,
 even if the occurrence is countered or later does nothing. `EachMatch` keeps
 waiting until `DelayedExpiry::ThisTurn` removes the watcher at cleanup, or
 `Never` supplies no stated expiry. Exact-object death watchers retire when the
@@ -1343,7 +1336,7 @@ alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 announcement order, deduplicated by value (CR 118.9a, 601.2b). Accepting an
 alternative skips the rest. Printed choices follow in `(tail_choice_rank, slot)`
 order, then Casualty and Conspire. `Game::cast_cost_prompt` resolves the current
-index once. Both Scene and casting use `CastCostPrompt::answer` to get the
+index once. Both the policy input and casting use `CastCostPrompt::answer` to get the
 updated choices and next step.
 
 `AnnouncedCosts` records printed slots, kinds and counts separately from
@@ -1368,12 +1361,11 @@ Card JSON `Condition::Kicked` and observation `kicked` fields use
 Bargain and Gift. Keyword alternatives record their `PlayKeyword` on the payment
 receipt's `cast_with` (propagating through stack copies and
 `SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and project
-`cast_with` across Scene, `Experience`, and `text_observation` without setting
+`cast_with` across the policy input, `Experience`, and `text_observation` without setting
 `kicked`. Catalog `public["cast_option"]` reads
 `PrintedCharacteristics::kicked_cost` strictly from optional additional costs
 (never alternative costs or flash surcharges). Optional waterbend labels as
-`"optional cost"` and still feeds frozen `v11` `kicker_cost` via
-`PrintedCharacteristics::optional_cost`.
+`"optional cost"`.
 [Spell costs](../docs/engine.md#spell-costs) · [Casting rules](../docs/engine.md#zone-changes)
 
 Alternative costs (`AlternativeCost::Pay` and keyword return constructors) and
@@ -1738,126 +1730,30 @@ pass through the same canonical validator as retained decision captures.
 Neither input creates an executable decision binding.
 
 
-> **0.3.4 deprecation notice:** The v11 flat-layout bindings described below
-> (`ObservationLimits`, `ObservationLayout`, `observation_layout`,
-> `ObservationBatch`, `encode_observation_batch`, `ObservationRead`,
-> `ObservationValueLayout`, `ObservationColumnLayout`, `ObservationArrayLayout`,
-> `record_vocabulary`, `decision_memory_names`, `unrepresentable_state`, and
-> the flat-layout methods on `VectorEnv` and `RolloutPool`) emit
-> `DeprecationWarning` in `0.3.4` and are scheduled for removal in `0.4.0`, when
-> the Scene API is published. `Env`, `VectorEnv`, `RolloutPool`, `Observation`,
-> `ObservationCapacity`, `policy_action_count`, token catalogs, and
-> `Env`/`Observation`/`GameSnapshot` decision-memory capture remain
-> non-deprecated.
-
-All fourteen policy-input row capacities are configured through
-`managym.ObservationLimits` (256 permanents per player, 1024 relations, 2048
-facts, 512 actions and 128 shared effects by default; see
-[observation limits](../docs/engine.md#observation-limits)). The policy input keeps
-trigger-placement action joins and retained
-resolution-start eligibility in native current stack/continuation relations, and
-widens player and card rows for cast permissions, the hand-only lock, restricted
-mana by spending subtype and announced X. Its
-layout, checkpoint admission and measurement commands are documented in
-[the observation input contract](../docs/observation-and-model.md#policy-inputs).
-
-To encode observations into an `ObservationBatch`, call
-`encode_observation_batch(items, layout, action_overflow="error")` with `Env`
-or `Observation` items (`ObservationLayout` accepts policy input v11 only).
-Strict fixed-layout callers (`encode_observation_batch`, `VectorEnv`,
-`RolloutPool`) raise `managym.ObservationCapacity` whenever an observation
-exceeds a configured limit. Live policy serving
-(`managym.policy.encode_policy_observations`) encodes the complete offer —
-every legal action and the continuation relations those actions join
-(`action.continuation_index` -> relation frame) — widening `actions` and
-`relations` on demand when a board exceeds a narrower layout (such as a saved
-checkpoint with `relations=64` or `256` on a trigger-heavy decision), while
-object strides and other row limits (`facts`, `effects`, `effect_details`,
-`effect_members`) continue to refuse overflow. Search rollouts hold one fixed
-layout with at least the default `actions` (512) and `relations` (1024); a
-rollout that reaches a larger offer raises `ObservationCapacity`.
-
-`RolloutPool.set_observation_layout(layout, action_overflow="error")` pairs with
-`encode_active_batch()` and `step_active_batch(actions)` to return
-`(active_slots, ObservationBatch)`.
-`VectorEnv.step_observation_batch(actions, layout, action_overflow="error")`
-returns the batch from the step together with per-stream rewards, terminated
-flags and truncated flags. Each stream emits its observation and step events
-as it advances. A strict stepping error can leave streams advanced.
-
 Set `VectorEnv(..., threads=4)` to use the calling thread and up to three
 workers for each parallel call. Workers handle contiguous active slot ranges
 and finish before the call returns. The default is one thread, and the maximum
 is the number of streams. The same seed gives the same game and roster draw
 in each slot regardless of thread count.
 
-For repeated collection, call `VectorEnv.set_observation_layout(state, layout,
-action_overflow)` with separate writable arrays for `rewards` (float64),
-`terminated` and `truncated` (uint8), each with one entry per stream. Use the
-ordinary buffered reset, replacement and step methods. After reset,
-`observation_rows()` returns one `(batch, index)` per stream in slot order,
-with all rows in one owned batch. Masked steps preserve parked slots and
-publish the successful active rows together. Isolated stepping reports the failed slot and keeps every
-successful sibling's observation. A rejected slot load preserves the prior
-games, packed observations, step outcomes and fresh seed schedules.
-Rust callers using `load_slots_into` own any side effects their write callback
-made before it returned an error.
+For buffered vector stepping and slot loading, call
+`VectorEnv.set_step_outcomes(state)` with separate writable arrays for
+`rewards` (float64), `terminated`, and `truncated` (uint8), each with one entry
+per stream, then use `reset_all_into_buffers`, `reset_each_into_buffers`,
+`step_into_buffers`, `step_isolated_into_buffers`, or
+`load_slots_into_buffers`. Masked steps preserve parked slots and publish the
+successful active rows together. Isolated stepping reports the failed slot and
+keeps every successful sibling. A rejected slot load preserves the prior games,
+step outcomes, and fresh seed schedules. Rust callers using `load_slots_into`
+own any side effects their write callback made before it returned an error.
+Action-capacity bounds raise `managym.ObservationCapacity` when an offer exceeds
+the caller's `max_actions` under `action_overflow="error"` (`policy_action_count`).
 
-`observations_for_players(players)` freezes the requested viewers at their
-current decisions. Pass one seat or `None` per stream. The result contains the
-selected slot identities and a batch in that order. Any batch's
-`gather(coordinates)` copies just the selected live spans from compatible
-batches without holding Python's GIL, preserving the requested order and
-repeated rows. `blank_decision_memory()` returns a copy with empty decision-memory
-spans for memory-reliance ablations.
-
-Each `ObservationBatch` owns its snapshot across later steps and certifies its
-v11 layout, CSR row offsets, capacities and native joins. Its `tables()` maps
-each value table to `(seat_axis, offsets, values)`, with immutable byte
-strings for native-endian int32 row offsets and packed, native-endian records.
-One span belongs to each batch item, or to each (item, seat) if `seat_axis`
-is true. Subtract consecutive offsets for live counts, including all-zero
-live rows. Companion validity masks derive from those counts. Object joins
-retain the layout's coordinates. The default overflow policy rejects excess
-actions. With `"first-legal"`, `action_counts` gives the retained prefix.
-
-`ObservationBatch` supports `pickle`, `copy.copy` and `copy.deepcopy`. Pickling
-transports the layout, batch size and immutable byte tables without copying or
-densifying live spans, preserving shared buffers across batches (such as after
-`blank_decision_memory()`). Unpickling validates the v11 layout, table keys,
-`seat_axis` flags, monotonic in-bounds span offsets and packed byte lengths,
-raising `ValueError` on corrupt data.
-
-For offline parity captures and probes, `batch.to_bytes()` serializes an
-`ObservationBatch` and `ObservationBatch.from_bytes(data)` reloads it after
-validating the layout, CSR offsets, capacities and native joins once in Rust
-(raising `ValueError` on corrupt, truncated, out-of-bounds or non-v11 bytes).
-
-`layout.csr_fields[key]` lists each record field's name, dtype and logical
-column index in byte order. IDs, joins, enums, unscaled counts and full signed
-words use int32. Flags use uint8 and scaled scalars use float32. A packed word
-field carries the full signed int32 value under its logical name and first
-column index. Both fact payloads use raw integer units. Divide by
-`layout.csr_fact_divisors[kind]` for their logical numeric values.
-Decision memory includes separate presence flags for optional selectors.
-
-```python
-fields = batch.layout.csr_fields["actions"]
-dtype = np.dtype([(name, dtype) for name, dtype, _ in fields])
-_, offsets, values = batch.tables()["actions"]
-starts = np.frombuffer(offsets, dtype=np.int32)
-actions = np.frombuffer(values, dtype=dtype)
-first_game_modes = actions["mode"][starts[0]:starts[1]]
-
-reloaded = managym.ObservationBatch.from_bytes(batch.to_bytes())
-assert reloaded.action_counts == batch.action_counts
-```
-
-For element arrays, the single field describes each element. An action-focus
-row contains `layout.shapes["action_focus"][1]` consecutive int32 elements,
-with -1 for unused focus slots. For each variable axis, `layout.axis_buffers`
-lists the table names and their unbatched row dimensions; for a pair `(key, dim)`,
-`layout.shapes[key][dim]` is the configured capacity of that axis.
+The v11 flat-layout bindings (`ObservationLimits`, `ObservationLayout`,
+`observation_layout`, `ObservationBatch`, `encode_observation_batch`,
+`ObservationRead`, `record_vocabulary`, `decision_memory_names`,
+`unrepresentable_state`, and flat-layout methods on `VectorEnv` and
+`RolloutPool`) were removed in `0.4.0` ([release notes](../release/v0.4.0/NOTES.md)).
 
 The presentation context and text capture derive from the same typed frames;
 portable schema-8 viewer JSON is validated by the native observation types.
@@ -1867,8 +1763,7 @@ Offering targets both the opponent and the permanent being given away. Control
 effects apply in layer 2. When one ends, the remaining effects determine who
 controls the permanent. A change removes it from combat and preserves its tapped
 state. Observations and wire projections carry `entry_controller_id` when a
-permanent's current controller differs from its CR 110.2 entry controller, and
-the v11 permanent row derives its `control_differs_from_entry` flag from it. A
+permanent's current controller differs from its CR 110.2 entry controller. A
 blocked attacker keeps its `blocked` flag even if its last blocker changes
 control or phases out and leaves combat.
 
@@ -1938,17 +1833,15 @@ for the token and text encodings.
 A permanent's `damaged_permanents` lists the live permanents it dealt damage
 to this turn. Multiple hits on one recipient give one entry. Either permanent
 leaving and returning breaks the relation. Both viewers get the public
-permanent IDs in the observation and Academy frame. Policy input v11 joins
-their permanent rows in relation kind 11, including with policy history off.
+permanent IDs in the observation and Academy frame.
 A permanent's `crewed_vehicles` lists the live Vehicles that exact
 permanent tapped to crew this turn (CR 702.122a), recorded when the crew cost
 is paid, so a countered crew ability still counts (CR 702.122d). Either one
-leaving and returning breaks the relation (CR 400.7). V11 joins the crewer and
-Vehicle rows in relation kind 12; `TriggerSubject::CrewedByThis` reads it.
+leaving and returning breaks the relation (CR 400.7);
+`TriggerSubject::CrewedByThis` reads it.
 For combat damage to a player, `combat_damage_to_players` lists the seats hit
 by that exact source this turn. An activated ability on the stack retains
-this information when its source leaves. V11 encodes each seat relative to
-the viewer on the permanent and stack rows. Steel Hellkite checks those
+this information when its source leaves. Steel Hellkite checks those
 players’ current nonlands and their mana values when its ability resolves.
 Each Hellkite can activate once per turn, including for X=0 before any hit.
 Each combat hit on a player also snapshots its source as it dealt the
@@ -1957,8 +1850,7 @@ damage (CR 510.2) in `TurnState.combat_hit_sources`.
 Blitzball's legendary attacker still counts after it dies or loses legendary
 status (CR 608.2h), and a creature that becomes legendary later does not. The
 damaged player's `combat_damage_sources` shows each source's definition (none
-face down) and legendary status then; v11 writes one `combat_damage_source`
-fact per entry on that player's row.
+face down) and legendary status then.
 
 Arcanis's activated ability and Avatar Destiny's death trigger both use
 `ObjectSelector::This`. Arcanis must still be on the battlefield and phased
@@ -2686,7 +2578,7 @@ blocked by an undamaged 2/2 can assign 2, 3, 4 or 5 to it. The defender takes
 the rest. Without trample, that sole blocker takes all 5. The engine deals
 the assignments together after the final choice.
 
-In the experimental Scene input, the attacker holds the amount still to
+In the policy input, the attacker holds the amount still to
 assign. Each offer gives the amount for the current blocker. An edge joins each earlier assignment to
 its source and recipient, including a choice of zero. With trample, the last
 split points to the player or planeswalker who will take the remainder.
@@ -2702,7 +2594,7 @@ names while `Observation.from_json` continues to decode 0.2.x integer codes
 Each permanent's `first_strike_participant` remembers whether it had first strike or
 double strike when the first step began, including after its abilities change.
 
-When no creature attacked or entered attacking, Scene's `step_after_passes`
+When no creature attacked or entered attacking, the policy input's `step_after_passes`
 reports `EndOfCombat` during `DeclareAttackers` priority on an empty stack.
 The public fact log omits `BlockersDeclared` and passes in the skipped blockers
 and damage steps. [Empty combat steps (CR 508.8)](../docs/engine.md#empty-combat-steps)

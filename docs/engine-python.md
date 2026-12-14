@@ -56,13 +56,13 @@ passes that opportunity to the next seat. A snapshot taken between bottom
 selections restores the chooser, the remaining offers and each viewer’s
 knowledge of the cards already placed.
 
-The experimental Scene input shows how many mulligans each player has
+The policy input shows how many mulligans each player has
 declared and whether they have kept. The bottom-card prompt gives
 the number of placements still due. Each bottom or pregame entry offer points
 to its card in the chooser's hand. A remembered library card has a rank
 counted from the top. The chooser retains that private order into turn one.
-Scene can stack interchangeable cards that have no individual binding. Each
-stack carries a count. The remaining disclosed cards form one pool per owner,
+Interchangeable cards that have no individual binding stack into one node with
+a count. The remaining disclosed cards form one pool per owner,
 with one entry per printing across the hidden zones. Known hand and library
 cards are accounted for once, including during live inspection. In a closed
 game, the viewer sees their own pool and any facts learned about the opponent
@@ -572,14 +572,13 @@ or load individual slots as in this example.
 import numpy as np
 import managym
 
-layout = managym.ObservationLayout()
 state = {
     "rewards": np.zeros(2, dtype=np.float64),
     "terminated": np.zeros(2, dtype=np.uint8),
     "truncated": np.zeros(2, dtype=np.uint8),
 }
 games = managym.VectorEnv(num_envs=2, seed=42)
-games.set_observation_layout(state, layout)
+games.set_step_outcomes(state)
 players = [
     managym.PlayerConfig(f"p{seat}", {"Mountain": 8, "Gray Ogre": 4})
     for seat in (0, 1)
@@ -1142,13 +1141,11 @@ both to the same published version. A resolver conflict between the two is
 fixed by aligning versions, not by using `--no-deps`. See
 [training installation](development.md#install) for extras and Torch backends.
 
-Engine-only projects should depend on `managym` and use `import managym`.
-Projects using `from manabot import managym` or `manabot.managym` can keep those
-imports when `manabot` is installed: they reach the same engine classes and
-submodules, without a second extension or game state. Installing `managym`
-alone does not provide the `manabot` namespace. The native batch class is `managym.VectorEnv`. Training uses
-`manabot.env.failures.RecordedVectorEnv`. The legacy Torch tensor wrapper
-`manabot.env.vector_env.VectorEnv` is deprecated for removal in 0.3.0.
+Engine-only projects depend on `managym` and use `import managym`.
+The legacy `manabot.managym` compatibility alias was removed in `0.4.0`.
+Installing `managym` alone does not provide the `manabot` namespace. The native
+batch class is `managym.VectorEnv`. Training uses
+`manabot.env.failures.RecordedVectorEnv`.
 
 The two packages release together at the same version. Package upgrades do
 not change frozen observation layouts. Retain the package versions, configuration

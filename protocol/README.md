@@ -28,11 +28,9 @@ PASS managym::experience_protocol_tests
 ```
 
 Regenerating the schema does not regenerate historical fixtures or certify
-their compatibility with changed rules. Unused compound-choice schema types
-(`ChoiceStep`, `CandidateSource`, `ChoiceAnswer`, `Candidate`,
-`CandidateValue`) remain additive in `experience-v1.schema.json` through the
-`0.3.x` patch line so `experience_protocol_sha256` and `bolt-target.json` stay
-compatible, and are tagged for `0.4.0` removal.
+their compatibility with changed rules. The schema contains only live `v1`
+types; unused compound-choice types (`ChoiceStep`, `CandidateSource`,
+`ChoiceAnswer`, `Candidate`, `CandidateValue`) were removed in `0.4.0`.
 
 The checked-in `fixtures/bolt-target.json` is the sole shared fixture and is
 consumed directly by all three languages:
