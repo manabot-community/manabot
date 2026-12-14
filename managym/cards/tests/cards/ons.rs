@@ -297,6 +297,46 @@ fn blackmail_discards_the_casters_pick_among_three_cards_the_target_revealed() {
     assert_eq!(hand(&s, 1).len(), 3);
 }
 
+/// Blackmail: the card the target keeps back is never revealed to the caster,
+/// so neither the caster's `Observation` nor their `known_decklist` names it.
+#[test]
+fn blackmail_keeps_the_unrevealed_fourth_card_hidden_from_the_caster() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::offered_cards,
+        play::{cast, select_card},
+    };
+    use managym::{agent::observation::Observation, state::game_object::Target};
+
+    let mut s = five_color_setup(&[
+        "Blackmail",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Llanowar Elves",
+    ]);
+    let cards: Vec<_> = ["Gray Ogre", "Savannah Lions", "Island", "Llanowar Elves"]
+        .iter()
+        .map(|name| force_new_card_in_hand(&mut s, 1, name))
+        .collect();
+    cast(&mut s, "Blackmail");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    crate::support::play::resolve_top(&mut s);
+    for &card in &cards[..3] {
+        select_card(&mut s, card);
+    }
+    assert!(!offered_cards(&s).contains(&cards[3]));
+
+    let caster = Observation::for_player(s.game(), PlayerId(0));
+    assert!(caster.validate());
+    assert!(
+        caster.opponent_cards.iter().all(|card| card.characteristics.name != "Llanowar Elves"),
+        "caster's observation named the unrevealed card"
+    );
+    let known = s.game().known_decklist(PlayerId(0)).unwrap();
+    assert!(!known.known_main.contains_key("Llanowar Elves"));
+    assert!(!known.known_sideboard.contains_key("Llanowar Elves"));
+}
+
 /// Blackmail with fewer than three cards in hand reveals all of them.
 #[test]
 fn blackmail_with_two_cards_in_hand_reveals_both_without_a_choice() {
