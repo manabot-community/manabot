@@ -312,7 +312,7 @@ A caller can supply its own cache to run the entire wave on a chosen device.
 Every maintained evaluation callback runs through `play_deals` (which delegates
 to `manabot.eval.vector.play_pairings` over one `RecordedVectorEnv` per worker).
 `admit_pairing` admits any pair of `(CheckpointPlayer | Code, CheckpointPlayer | Code)`
-— checkpoints (including `local_update` search, `blank_decision_memory`, and
+— checkpoints (including `local_update` search and
 per-seat `mana_payment` overrides flat in `Player.config`) and code anchors
 (`heuristic` with `version="native-v4"`, `scripted_greedy`, `random`), with no
 `PlayerRegistration` blob in `Player.config`. Code-only matches build their
@@ -635,11 +635,6 @@ changed throughput by −2% and +3%, with overlapping ranges.
 At runtime, `resolve_eval_precision(device, model)` falls back to float32 if
 `bf16_supported(device)` is false. Explicit bf16 requires CUDA bf16 support,
 MLX with Metal, or MPS on macOS 14.0 or newer.
-
-A checkpoint with a decision-memory encoder has its log prepared with the
-observation. A seat whose player config holds `blank_decision_memory: True`
-plays the same bytes with the log zeroed at every decision, registered as a
-distinct player. [Reliance comparison](observation-and-model.md#whole-game-decision-memory).
 
 `pairing_result(match, spec, settled)` returns the shared Etude `Result`
 carrying `plays`, heuristic `behaviour` counts, and [card data](#card-data)
@@ -1146,7 +1141,7 @@ declared leg must have an outcome and a gzipped `GameEvidence` blob before
 Etude stores the match. An invalid leg keeps its null score (`eligible=False`,
 `win=None`) and retains its failure record under `failures/` when an output
 directory is set. For a working benchmark callback, see
-[the opponent-memory pilot](../experiments/opponent_memory.py).
+[the TLA trophies experiment](../experiments/tla_trophies.py).
 
 Verify the end-to-end pipeline locally on eight scripted games, then inspect
 the card table, render a self-contained HTML page, or audit the blobs by
