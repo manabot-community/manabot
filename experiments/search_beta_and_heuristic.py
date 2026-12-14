@@ -59,7 +59,7 @@ from manabot.infra.artifacts import verify_file
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.model.world import validate_agent_setup
 from manabot.policy.game_input import game_input
-from manabot.policy.inference import InferenceLayout, PolicyEvaluator, V11Policy
+from manabot.policy.inference import PolicyEvaluator, V11Policy
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.heuristic import HEURISTIC_VERSION, require_heuristic_version
 from manabot.sim.search.mirror_tree import mirror_tree
@@ -408,7 +408,7 @@ def play(match: Match[Panel]) -> Result:
     ref = primary.checkpoint
     assert ref.artifact.sha256 and ref.artifact.size_bytes
     verify_file(ref.path, ref.artifact.sha256, ref.artifact.size_bytes)
-    device = select_device(deal.backend, checkpoints=(ref.path,))
+    device = select_device(deal.backend)
     if device == "cuda":
         import torch
 
@@ -417,8 +417,6 @@ def play(match: Match[Panel]) -> Result:
         ref.path,
         deal.precision,
         device=device,
-        layout=InferenceLayout.fastest(device, attention_on=True, rows=2),
-        compiled=False,
     )
     if not model.supports_search:
         raise ValueError("checkpoint does not admit signed-outcome search")

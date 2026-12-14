@@ -87,8 +87,7 @@ from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import InferenceLayout
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
-    read_scene_checkpoint,
-    scene_metadata,
+    read_policy_checkpoint,
 )
 from manabot.scene.rows import SceneSpace
 from manabot.sim.heuristic import HEURISTIC_VERSION
@@ -820,10 +819,7 @@ def create(
         seed_torch(seed)
         try:
             if isinstance(source, Path):
-                record = scene_metadata(source)
-                if record is None:
-                    raise ValueError("pretrained checkpoint must use the Scene input")
-                source = read_scene_checkpoint(source, record)
+                source = read_policy_checkpoint(source)
             assert source is None or isinstance(source, SceneCheckpoint)
             agent = runtime.create_scene_policy(
                 space, settings.scene, pretrained=source

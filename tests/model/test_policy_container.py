@@ -9,8 +9,8 @@ import pytest
 
 from manabot.policy.checkpoint import (
     NotAContainer,
+    UnsupportedPolicy,
     canonical_name,
-    read_container,
     read_metadata,
     read_safetensors,
     write_safetensors,
@@ -54,17 +54,17 @@ def test_canonical_names_rename_only_framework_idioms() -> None:
     )
 
 
-def test_reading_a_file_that_is_not_a_container_says_to_convert(
+def test_refuse_archives_and_bare_tensors(
     tmp_path: Path,
 ) -> None:
     torch_file = tmp_path / "checkpoint.pt"
     torch_file.write_bytes(b"PK\x03\x04" + bytes(range(256)) * 4)
-    with pytest.raises(NotAContainer, match="manabot.backends.convert"):
-        read_container(torch_file)
+    with pytest.raises(UnsupportedPolicy, match="v0.3.4"):
+        read_metadata(torch_file)
     bare = tmp_path / "checkpoint.mlx.safetensors"
     write_safetensors(bare, {"w": np.zeros(2, dtype=np.float32)}, {})
     with pytest.raises(NotAContainer, match="no hypers, world_binding"):
-        read_container(bare)
+        read_metadata(bare)
 
 
 def test_metadata_reader_never_reads_tensor_payload(tmp_path: Path) -> None:

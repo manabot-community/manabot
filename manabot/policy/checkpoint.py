@@ -1,14 +1,7 @@
 """The policy checkpoint container every framework backend reads.
 
-A container is one [safetensors](https://huggingface.co/docs/safetensors) file:
-float32 parameters under canonical, framework-neutral names, the integer
-lookup buffers under `buffer/<name>`, and string metadata holding the
-checkpoint's `hypers`, `world_binding`, `architecture` and `source` record as
-JSON (`_METADATA_KEYS`) plus the PyTorch file it came from (`converted_from`).
-`manabot.backends.convert` writes one from a PyTorch `.pt` checkpoint, which
-stays readable as before; `read_container` validates the same world
-binding as `manabot.backends.torch.checkpoint.load_checkpoint`, so a refusal names the
-revision that wrote the original.
+The container holds float32 parameters and JSON metadata. Policy loading
+never deserializes Python objects. Read legacy PyTorch archives on v0.3.4.
 
 Canonical names are the PyTorch state-dict names with the framework's own
 idioms renamed (`canonical_name`): a GRU holds `input_weight` [3H,I],
@@ -508,12 +501,17 @@ def read_metadata(path: str | Path) -> dict[str, Any]:
     """Decode a container's JSON metadata without reading its tensor payload.
 
     The four original binding records are required; optional records remain
-    absent on earlier containers. Legacy pickle files belong to a backend reader.
+    absent on earlier containers.
     """
     path = Path(path)
     try:
         metadata = read_safetensor_metadata(path)
     except (struct.error, ValueError) as error:
+        with path.open("rb") as file:
+            if file.read(4) == b"PK\x03\x04":
+                raise UnsupportedPolicy(
+                    "legacy PyTorch archives require v0.3.4, the last compatible reader"
+                ) from error
         raise NotAContainer(f"{path} is not a policy checkpoint container") from error
     require_policy_kind(path, metadata)
     missing = [key for key in _METADATA_KEYS if key not in metadata]
@@ -540,7 +538,7 @@ def read_container(path: str | Path) -> PolicyCheckpoint:
     """Read a container, validating its world binding. Backend support is separate.
 
     Raises `NotAContainer` for a file that is not safetensors or lacks the
-    container metadata; convert its PyTorch checkpoint again.
+    container metadata.
     """
     return admit_checkpoint(read_saved_container(path))
 
@@ -548,17 +546,16 @@ def read_container(path: str | Path) -> PolicyCheckpoint:
 def read_saved_container(path: str | Path) -> PolicyCheckpoint:
     """A container's tensors and metadata as written, before admission."""
     path = Path(path)
-    remedy = "convert the PyTorch .pt with `uv run python -m manabot.backends.convert`"
     try:
         arrays, metadata = read_safetensors(path)
     except ValueError as error:
-        raise NotAContainer(f"{path} is not a safetensors file; {remedy}") from error
+        raise NotAContainer(f"{path} is not a safetensors file") from error
     require_policy_kind(path, metadata)
     missing = [key for key in _METADATA_KEYS if key not in metadata]
     if missing:
         raise NotAContainer(
             f"{path} has no {', '.join(missing)} metadata, so it is not a policy "
-            f"checkpoint container; {remedy}"
+            f"checkpoint container"
         )
     buffers = take_checkpoint_buffers(arrays)
     return policy_from_arrays(arrays, buffers, metadata)

@@ -13,12 +13,11 @@ from typing import TYPE_CHECKING, Literal, Protocol
 import numpy as np
 
 from manabot.env.match import Match
-from manabot.eval.agent_loader import EvalTarget, resolve_eval_precision, select_device
+from manabot.eval.agent_loader import EvalTarget, select_device
 from manabot.eval.agents import Sampler, local_checkpoint_ref, policy_cache
 from manabot.eval.forge.protocol import GameRequest
 from manabot.eval.forge.translate import Choose, PositionLoss
-from manabot.infra.config import MatchConfig, ModelConfig
-from manabot.policy.checkpoint import read_metadata
+from manabot.infra.config import MatchConfig
 from manabot.policy.game_input import (
     GamePolicyInput,
     game_input,
@@ -239,17 +238,10 @@ def checkpoint_seat(
     search: SearchArm | None = None,
 ) -> EvaluationSeat:
     ref = local_checkpoint_ref(path)
-    device = select_device(checkpoints=(ref.path,))
+    device = select_device()
     if precision == "auto":
-        metadata = read_metadata(ref.path)
-        precision = (
-            "float32"
-            if metadata.get("policy_input") == "scene"
-            else resolve_eval_precision(
-                device, ModelConfig.from_checkpoint(metadata["hypers"]["agent_hypers"])
-            )
-        )
-    policy = policy_cache(device, capacity=1, compiled=False).forward(ref, precision)
+        precision = "float32"
+    policy = policy_cache(device, capacity=1).forward(ref, precision)
     if search is not None:
         if not policy.active.supports_search:
             raise ValueError(

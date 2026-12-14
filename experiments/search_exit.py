@@ -917,9 +917,7 @@ def play_value_lens(match: Match[LensCapture]) -> Result:
     precision = "bf16" if device == "cuda" else "float32"
 
     def load(player: CheckpointPlayer) -> PolicyEvaluator[V11Policy]:
-        return load_evaluator(
-            player.checkpoint.path, precision, device=device, compiled=False
-        )
+        return load_evaluator(player.checkpoint.path, precision, device=device)
 
     policy = load(parent)
     execution = policy.execution

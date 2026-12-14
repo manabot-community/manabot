@@ -5,27 +5,23 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 import os
-from pathlib import Path
-from typing import TYPE_CHECKING, Literal, overload
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 import torch
 
-from manabot.backends.torch.compile import compilation_allowed
 from manabot.backends.torch.precision import (
     apply_matmul_precision,
     forward_precision,
     validate_precision,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.inference import HostForward
 from manabot.policy.prepare import Prepared
 from manabot.scene.checkpoint import SceneCheckpoint
 from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.policy import ActorCritic
     from manabot.backends.torch.scene_policy import ScenePolicy
 
 
@@ -80,84 +76,27 @@ def _configure_inference(precision: EvalPrecision, device: torch.device) -> None
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1")))
 
 
-def load_torch_policy(
-    path: Path | PolicyCheckpoint,
-    precision: EvalPrecision,
-    device: torch.device,
-) -> ActorCritic:
-    """Load a v11 policy and cache its catalog at the declared precision."""
-    from manabot.backends.torch.checkpoint import BACKEND
-    from manabot.backends.torch.policy import ActorCritic
-
-    _configure_inference(precision, device)
-    model, _ = BACKEND.load_policy(path)
-    if not isinstance(model, ActorCritic):
-        raise ValueError("This forward requires a v11 checkpoint.")
-    model.to(device).eval()
-    with torch_forward_context(precision, device):
-        model.cache_programs()
-    return model
-
-
-@overload
 def load_forward(
-    path: Path | PolicyCheckpoint,
-    precision: EvalPrecision,
-    device_name: Literal["cpu", "cuda", "mps"],
-    *,
-    compiled: bool = False,
-    profiler: Profiler,
-    metrics: ForwardMetrics | None,
-) -> tuple[ActorCritic, HostForward]: ...
-
-
-@overload
-def load_forward(
-    path: SceneCheckpoint,
+    checkpoint: SceneCheckpoint,
     precision: EvalPrecision,
     device_name: Literal["cpu", "cuda", "mps"],
     *,
     profiler: Profiler,
     metrics: ForwardMetrics | None,
-) -> tuple[ScenePolicy, HostForward]: ...
-
-
-def load_forward(
-    path: Path | PolicyCheckpoint | SceneCheckpoint,
-    precision: EvalPrecision,
-    device_name: Literal["cpu", "cuda", "mps"],
-    *,
-    compiled: bool = False,
-    profiler: Profiler,
-    metrics: ForwardMetrics | None,
-) -> tuple[ActorCritic | ScenePolicy, HostForward]:
-    """Place a frozen policy and return its host forward.
-
-    `compiled` routes a CUDA ActorCritic through `torch.compile` and the
-    shared compile cache (`manabot.backends.torch.compile`), as training does.
-    """
+) -> tuple[ScenePolicy, HostForward]:
+    """Place a frozen policy and return its host forward."""
     from manabot.backends.torch import policy
     from manabot.backends.torch.arrays import to_numpy, transfer
     from manabot.backends.torch.checkpoint import restore_scene_policy
 
     device = torch.device(device_name)
-    if isinstance(path, SceneCheckpoint):
-        _configure_inference(precision, device)
-        model = restore_scene_policy(path).to(device)
-        distributions = model.scene_inference().forward_distribution
+    _configure_inference(precision, device)
+    model = restore_scene_policy(checkpoint).to(device)
+    distributions = model.scene_inference().forward_distribution
 
-        def predictions(
-            batch: Prepared[torch.Tensor],
-        ) -> tuple[torch.Tensor, torch.Tensor]:
-            logits, critic = distributions(batch)
-            return logits, critic[:, 0]
-    else:
-        model = load_torch_policy(path, precision, device)
-        model._compile_forward = (
-            compiled and device.type == "cuda" and compilation_allowed()
-        )
-        distributions = model.forward_distribution
-        predictions = model
+    def predictions(batch: Prepared[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
+        logits, critic = distributions(batch)
+        return logits, critic[:, 0]
 
     # Frozen weights and module modes belong to this resource.
     def run(

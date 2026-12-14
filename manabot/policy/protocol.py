@@ -189,10 +189,6 @@ class FreshPolicies(Protocol):
 class CheckpointReader(Protocol):
     """Inspect the saved metadata and tensors without creating a policy."""
 
-    def read_policy(self, path: str) -> PolicyCheckpoint:
-        """Read and bind the tensors without constructing a policy."""
-        ...
-
     def metadata(self, path: str) -> dict[str, Any]:
         """Decode checkpoint metadata without constructing a policy."""
         ...

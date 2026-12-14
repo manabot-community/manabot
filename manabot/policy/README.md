@@ -110,15 +110,11 @@ restore the full action width.
   reading may write more than one input (`duration`: four flags), so
   projection widths come from `Layout` (`numeric_width`, `fact_width`)
   ([how the network reads a column](../../docs/observation-and-model.md#how-the-network-reads-a-column)).
-- `checkpoint.py` is the checkpoint container: one safetensors file of
-  canonical float32 parameters, lookup buffers and the checkpoint's
-  configuration, world binding and source record, for every configuration
-  the torch policy runs. `read_container` validates the model interface and
-  binds world policies through `binding.py`. Stored card programs keep their
-  learned tokens while new definitions read the running catalog. The loader
-  refuses files that are not containers (`NotAContainer`); `read_metadata`
-  reads only the header. `UnsupportedPolicy` is what a backend raises for a
-  configuration it does not implement.
+- `checkpoint.py` handles the portable safetensors container. Inspect
+  `read_metadata(path)` for the JSON header alone. Policy admission checks
+  explicit architecture settings and column names, then binds learned rows
+  by word key. See [policy checkpoints](../backends/README.md#policy-checkpoints)
+  for the file format and migration guidance.
 - `returns.py` holds `TrajectoryBoundaries`, the return estimators
   (`transition_gae`, `categorical_lambda_returns`) and advantage-selection
   helpers (`selection_mask`, `quantile`) over host NumPy `[T, E]` rows.

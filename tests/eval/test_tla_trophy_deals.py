@@ -199,8 +199,6 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     monkeypatch.setattr(limited_pools.managym, "unsupported_cards", unsupported_cards)
     target: EvalTarget = "cpu"
     caches = {"cpu": agents.policy_cache("cpu"), "mlx": agents.policy_cache("mlx")}
-    # Scoring is injected, so the scheduled remote refs need no delivery.
-    monkeypatch.setattr(batch_play, "match_checkpoints", lambda _: ())
     monkeypatch.setattr(batch_play, "select_device", lambda _device, **_: target)
     monkeypatch.setattr(agents, "_worker_policies", caches.__getitem__)
     played: list[str] = []

@@ -20,7 +20,7 @@ from manabot.policy.checkpoint import (
     write_safetensors,
 )
 from manabot.policy.config import Backbone, PolicyConfig
-from manabot.scene.checkpoint import SceneVocabulary, training_input
+from manabot.scene.checkpoint import PolicyVocabulary, training_input
 from manabot.scene.input import PreparedScene
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.verify.scene_modes import choose
@@ -89,25 +89,18 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
 
     torch.testing.assert_close(scores(restored), expected, atol=0, rtol=0)
 
-    legacy = json.loads(metadata["hypers"])
-    del legacy["agent_hypers"]["card_frames"]
-    del legacy["agent_hypers"]["encoder"]
     architecture = dict(meta["architecture"])
     for key in ("program_depth", "mlp_mult", "backbone"):
         del architecture[key]
-        del legacy["agent_hypers"][key]
     assert training_input(policy.config, policy.vocabulary) == canonical_sha256(
         {
             "architecture": architecture,
-            "vocabulary": SceneVocabulary.from_vocabulary(
+            "vocabulary": PolicyVocabulary.from_vocabulary(
                 policy.vocabulary
             ).model_dump(),
             "printed": reference_catalog(policy.vocabulary.catalog).card_bank,
         }
     )
-    del architecture["card_frames"]
-    metadata["hypers"] = json.dumps(legacy)
-    metadata["architecture"] = json.dumps(architecture)
     catalog = json.loads(metadata["writer_catalog"])
     added_words = {
         word("field", "entered_this_turn"),
@@ -158,6 +151,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
 
     catalog["columns"] = columns
     metadata["writer_catalog"] = json.dumps(catalog)
+    architecture = dict(meta["architecture"])
     del architecture["card_content"]
     legacy = json.loads(metadata["hypers"])
     legacy["agent_hypers"]["identity_dropout"] = 0.5
@@ -172,7 +166,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     meta["hypers"]["observation_hypers"]["policy_input_version"] = 11
     metadata["hypers"] = json.dumps(meta["hypers"])
     write_safetensors(path, arrays, metadata)
-    with pytest.raises(UnsupportedPolicy, match="both Scene and"):
+    with pytest.raises(UnsupportedPolicy, match="both a graph and"):
         BACKEND.load_policy(path)
 
 
@@ -354,19 +348,37 @@ def test_scene_custom_transformer_checkpoint(
         restored.state_dict(), policy.state_dict(), atol=0, rtol=0
     )
 
-    # The allocation writer recorded program depth and MLP width before backbone.
-    if not config.uses_swiglu:
-        del architecture["backbone"]
-        metadata["architecture"] = json.dumps(architecture)
-        write_safetensors(path, arrays, metadata)
-        with pytest.raises(ValueError, match="differs on backbone"):
-            BACKEND.load_policy(path)
-        hypers = json.loads(metadata["hypers"])
-        del hypers["agent_hypers"]["backbone"]
-        metadata["hypers"] = json.dumps(hypers)
-        write_safetensors(path, arrays, metadata)
-        restored, _ = BACKEND.load_policy(path)
-        assert restored.config == config
-        torch.testing.assert_close(
-            restored.state_dict(), policy.state_dict(), atol=0, rtol=0
-        )
+
+@pytest.mark.parametrize(
+    "field", ["backbone", "program_depth", "mlp_mult", "encoder", "card_frames"]
+)
+@pytest.mark.parametrize("missing_from", ["architecture", "hypers", "both"])
+def test_implicit_architecture_requires_previous_reader(
+    tmp_path: Path, field: str, missing_from: str
+) -> None:
+    from dataclasses import asdict
+
+    from manabot.policy.checkpoint import checkpoint_metadata
+    from manabot.scene.checkpoint import policy_architecture, read_policy_checkpoint
+
+    model = PolicyConfig(16, 2, 1)
+    architecture = policy_architecture(model)
+    settings = asdict(model)
+    if missing_from != "hypers":
+        del architecture[field]
+    if missing_from != "architecture":
+        del settings[field]
+    path = tmp_path / "implicit.safetensors"
+    write_safetensors(
+        path,
+        {},
+        checkpoint_metadata(
+            {
+                "policy_input": "scene",
+                "architecture": architecture,
+                "hypers": {"agent_hypers": settings, "observation_hypers": {}},
+            }
+        ),
+    )
+    with pytest.raises(UnsupportedPolicy, match=rf"{field}.*v0\.3\.4"):
+        read_policy_checkpoint(path)

@@ -1,14 +1,11 @@
 """Load portable policy weights into the MLX forward.
 
-Packed attention projections split into query, key and value leaves. GRUs
-retain their reset, update and new gate order and rename the weight leaves.
 Sequential module indices gain an MLX `layers` component.
 """
 
-import json
 from pathlib import Path
 import re
-from typing import Literal, overload
+from typing import Literal
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -16,76 +13,32 @@ from mlx.utils import tree_flatten, tree_unflatten
 import numpy as np
 
 from manabot.backends.mlx.arrays import precision_dtype
-from manabot.backends.mlx.policy import MLXActorCritic
 from manabot.backends.mlx.scene_policy import MLXScenePolicy
-from manabot.env.observation import ObservationSpace
-from manabot.model.world import validate_policy_input
-from manabot.policy.checkpoint import (
-    GRUS,
-    ParameterArrays,
-    PolicyCheckpoint,
-    read_container,
-    restore_value_semantic,
-)
+from manabot.policy.checkpoint import ParameterArrays
 from manabot.policy.protocol import Precision
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
-    read_scene_checkpoint,
-    scene_metadata,
+    read_policy_checkpoint,
 )
 from manabot.scene.rows import SceneSpace
 
-_SEQUENCES = r"(^|\.)(projection|policy_head|value_head|mlp|detail_map|reference_map|member_map|record_output|score|value)"
-_SEQUENTIAL = re.compile(_SEQUENCES + r"\.(\d+)\.")
+_SEQUENTIAL = re.compile(r"(^|\.)(projection|mlp|score|value)\.(\d+)\.")
 _GRU = {
-    "input_weight": "Wx",
-    "hidden_weight": "Wh",
-    "input_bias": "input_bias",
-    "hidden_bias": "hidden_bias",
-}
-_SCENE_GRU = {
     "gru.weight_ih_l0": "gru.Wx",
     "gru.weight_hh_l0": "gru.Wh",
     "gru.bias_ih_l0": "gru.input_bias",
     "gru.bias_hh_l0": "gru.hidden_bias",
 }
-_QKV = ("query", "key", "value")
-
-
-def mlx_names(canonical: str) -> tuple[str, ...]:
-    """Native leaves of a canonical parameter, in packed tensor order."""
-    if canonical in _SCENE_GRU:
-        return (_SCENE_GRU[canonical],)
-    prefix, _, leaf = canonical.rpartition(".")
-    if prefix in GRUS:
-        if leaf not in _GRU:
-            raise KeyError(f"unmapped GRU tensor {canonical}")
-        return (f"{prefix}.{_GRU[leaf]}",)
-    name = _SEQUENTIAL.sub(r"\1\2.layers.\3.", canonical)
-    if name.endswith(
-        (
-            ".mha.qkv_weight",
-            ".mha.qkv_bias",
-            ".self_attn.qkv_weight",
-            ".self_attn.qkv_bias",
-        )
-    ):
-        stem, leaf = name.rsplit(".", 1)
-        return tuple(f"{stem}.{part}_proj.{leaf.removeprefix('qkv_')}" for part in _QKV)
-    return (name,)
 
 
 def mlx_parameters(canonical: ParameterArrays) -> dict[str, np.ndarray]:
-    """Canonical arrays in MLX names; renamed and split to match the forward."""
+    """Map PyTorch GRU leaves and sequential indices into MLX names."""
     out: dict[str, np.ndarray] = {}
     for name, tensor in canonical.items():
-        names = mlx_names(name)
-        parts = (tensor,) if len(names) == 1 else np.split(tensor, len(names))
-        for leaf, value in zip(names, parts, strict=True):
-            if leaf in out:
-                raise KeyError(f"two tensors map to {leaf}")
-            # Keep rank-zero memory gates scalar when making contiguous arrays.
-            out[leaf] = np.asarray(value, dtype=np.float32, order="C")
+        leaf = _GRU.get(name) or _SEQUENTIAL.sub(r"\1\2.layers.\3.", name)
+        if leaf in out:
+            raise KeyError(f"two tensors map to {leaf}")
+        out[leaf] = np.ascontiguousarray(tensor)
     return out
 
 
@@ -106,20 +59,6 @@ def _install(policy: nn.Module, parameters: ParameterArrays) -> None:
 
 
 def assemble(
-    checkpoint: PolicyCheckpoint, *, precision: Precision | None = None
-) -> MLXActorCritic:
-    policy = MLXActorCritic(
-        checkpoint.dimensions(),
-        checkpoint.tables(),
-        checkpoint.model,
-        checkpoint.space,
-        precision=precision,
-    )
-    _install(policy, mlx_parameters(checkpoint.parameters))
-    return policy
-
-
-def assemble_scene(
     checkpoint: SceneCheckpoint, *, precision: Precision | None = None
 ) -> MLXScenePolicy:
     policy = MLXScenePolicy(checkpoint.model, checkpoint.space, precision=precision)
@@ -147,40 +86,12 @@ class MLXBackend:
     def clear_allocator_cache() -> None:
         mx.clear_cache()
 
-    @overload
     def load_policy(
-        self, path: PolicyCheckpoint
-    ) -> tuple[MLXActorCritic, ObservationSpace]: ...
-
-    @overload
-    def load_policy(
-        self, path: SceneCheckpoint
-    ) -> tuple[MLXScenePolicy, SceneSpace]: ...
-
-    @overload
-    def load_policy(
-        self, path: str | Path
-    ) -> (
-        tuple[MLXActorCritic, ObservationSpace] | tuple[MLXScenePolicy, SceneSpace]
-    ): ...
-
-    def load_policy(
-        self, path: str | Path | PolicyCheckpoint | SceneCheckpoint
-    ) -> tuple[MLXActorCritic, ObservationSpace] | tuple[MLXScenePolicy, SceneSpace]:
-        if isinstance(path, (str, Path)):
-            target = Path(path)
-            if (record := scene_metadata(target)) is not None:
-                path = read_scene_checkpoint(target, record)
-        if isinstance(path, SceneCheckpoint):
-            scene_policy = assemble_scene(path, precision=self.precision)
-            scene_policy.prepare_inference()
-            return scene_policy, path.space
+        self, path: str | Path | SceneCheckpoint
+    ) -> tuple[MLXScenePolicy, SceneSpace]:
         checkpoint = (
-            path if isinstance(path, PolicyCheckpoint) else read_container(path)
+            path if isinstance(path, SceneCheckpoint) else read_policy_checkpoint(path)
         )
         policy = assemble(checkpoint, precision=self.precision)
-        validate_policy_input(policy, json.loads(checkpoint.metadata["world_binding"]))
-        training = json.loads(checkpoint.metadata.get("bc", "{}"))
-        restore_value_semantic(policy, training.get("value_semantic"))
         policy.prepare_inference()
         return policy, checkpoint.space

@@ -8,13 +8,12 @@ from collections import OrderedDict
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from functools import lru_cache, partial
-import json
 from pathlib import Path
 from time import perf_counter
 from typing import Any
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.records import CheckpointPlayer, Code, Match as EtudeMatch, Player
+from etude.eval.records import CheckpointPlayer, Code, Player
 from etude.records import ArtifactRef
 import numpy as np
 
@@ -31,16 +30,15 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.model.world import validate_setup_binding
-from manabot.policy.checkpoint import UnsupportedPolicy, read_container, read_metadata
+from manabot.policy.checkpoint import UnsupportedPolicy, read_metadata
 from manabot.policy.game_input import PolicySpace, v11_decision_rows
 from manabot.policy.inference import (
     Evaluator,
     InferenceExecution,
-    InferenceLayout,
     PolicyRows,
 )
 from manabot.policy.prepare import Prepared
-from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
+from manabot.scene.checkpoint import read_policy_checkpoint
 from manabot.scene.rows import SceneSpace
 from manabot.sim.agent import GameChoice
 from manabot.sim.anchors import RandomMatchupPlayer, ScriptedGreedyPlayer
@@ -93,25 +91,14 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
     if ref.artifact.sha256 != digest or ref.artifact.size_bytes != size_bytes:
         raise ValueError("checkpoint differs from its recorded bytes")
     record = read_metadata(path)
-    if scene_family(record):
-        scene = read_scene_checkpoint(path, record)
-        return CheckpointInputs(
-            space=scene.space,
-            world_binding=scene.world_binding,
-            sha256=digest,
-            size_bytes=size_bytes,
-            writer_revision=(record.get("source") or {}).get("commit"),
-            stored_programs=0,
-            parameter_count=sum(int(p.size) for p in scene.parameters.values()),
-        )
-    checkpoint = read_container(path)
+    checkpoint = read_policy_checkpoint(path, record)
     return CheckpointInputs(
         space=checkpoint.space,
-        world_binding=json.loads(checkpoint.metadata["world_binding"]),
+        world_binding=checkpoint.world_binding,
         sha256=digest,
         size_bytes=size_bytes,
-        writer_revision=checkpoint.writer_revision,
-        stored_programs=checkpoint.stored_programs,
+        writer_revision=(record.get("source") or {}).get("commit"),
+        stored_programs=0,
         parameter_count=sum(int(p.size) for p in checkpoint.parameters.values()),
     )
 
@@ -286,8 +273,6 @@ def policy_cache(
     device: EvalTarget,
     capacity: int = 4,
     *,
-    layout: InferenceLayout | None = None,
-    compiled: bool = True,
     profile_inference: bool = False,
 ) -> PolicyCache:
     profiler = Profiler() if profile_inference else None
@@ -296,8 +281,6 @@ def policy_cache(
         partial(
             load_with_precision,
             device=device,
-            layout=layout,
-            compiled=compiled,
             profiler=profiler,
             metrics=metrics,
         ),
@@ -314,17 +297,6 @@ _worker_policies = lru_cache(maxsize=1)(policy_cache)
 
 def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
     return _worker_policies(device if device is not None else select_device())
-
-
-def match_checkpoints(match: EtudeMatch) -> tuple[Path, ...]:
-    """Return the distinct checkpoint paths seated in the match."""
-    return tuple(
-        dict.fromkeys(
-            Path(player.checkpoint.path)
-            for player in match.players
-            if isinstance(player, CheckpointPlayer)
-        )
-    )
 
 
 @dataclass(frozen=True)

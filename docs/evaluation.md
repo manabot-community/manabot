@@ -415,9 +415,8 @@ each deal (`pairing-deal-role-v1`). For trace comparisons, use
 | `--device` | With `--runner managed`, Etude picks the lane. The worker default ignores ambient `MANABOT_EVAL_DEVICE` and selects MLX on Metal when it can score the checkpoint, then MPS or CPU. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). With `--runner vector`, device selection reads `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then picks the first available compatible device in the order CUDA, MLX, MPS, CPU. |
 | `--workers` | Vector only. Maximum standalone Manabot workers. Defaults by device are below. On `--runner managed`, Etude sizes its pool from the host's hardware (overridable with `ETUDE_EVAL_WORKERS`). |
 | `--deals` | `128` by default. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
-| `--checkpoint` | Use a local v11 or Scene `.safetensors` policy. Omitting it generates the seeded v11 `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
+| `--checkpoint` | Use a local `.safetensors` policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
 | `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
-| `--layout padded` | Vector only, v11 checkpoints only. Use full observation capacities for a reference comparison. Omit it to select the device layout automatically. |
 | `--profile-inference` | Vector only. Write per-worker forward phases and counters to `performance.json`. CUDA diagnostics synchronize each forward. |
 | `--slots` | Up to 64 game slots per vector worker by default. |
 | `--replay-workers` | Two replay threads per vector worker by default. |
@@ -462,12 +461,9 @@ execution time use its share. The Etude run deadline covers admission, replay
 and result delivery too.
 
 Vector evaluation, pooled search, and Academy open fixed weights
-through `PolicyEvaluator`. Its v11 layout defaults to the fastest measured
-layout for the device. CUDA buckets observation shapes and packs live
-attention tokens. CPU and MLX trim unused columns, and MPS buckets attention
-columns and live fact rows. Use `experiments/eval_throughput.py --layout padded`
-to benchmark with full observation capacities. The [matched L4 trial](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693)
-records the throughput and paired game outcomes for both CUDA layouts.
+through `load_evaluator` on Torch or MLX. The evaluator prepares graph rows
+from the checkpoint’s own decision settings. Workers choose a device once
+per batch because both backends accept the same checkpoints.
 
 Each forward projects the observed rows and reuses the catalog on the device.
 The forward profile records host preparation and the nested transfer, model,
@@ -476,9 +472,7 @@ CUDA event durations and transfer counts sit beside the host timers. Use
 unprofiled runs for the games/hour comparison and separate profiled runs for
 phase and transfer diagnostics. Paired Etude results record the resolved
 layout, precision, compilation, device and backend for each checkpoint seat in
-`Result.execution`. Scene uses its native graph rows (`PreparedScene`) through
-`load_scene_evaluator` on Torch or MLX (with `layout=None`). MLX Scene seats
-record `compiled=true` for the bucketed board trunk.
+`Result.execution`. MLX seats record `compiled=true` for the bucketed board trunk.
 [Scene profiling on M4 Max](../manabot/backends/mlx.md#scene-profiling-on-m4-max)
 
 The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)

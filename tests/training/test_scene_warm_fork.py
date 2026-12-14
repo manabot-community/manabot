@@ -294,11 +294,13 @@ def test_scene_backfills_learner_and_starts_fresh_adam_from_published_weights(
 @pytest.mark.parametrize(
     ("case", "diagnostic"),
     [
+        ("v11", "v11 checkpoints require v0.3.4"),
+        ("implicit", "implicit learner settings require v0.3.4"),
         ("future-config", "future_scene_setting.*"),
-        ("architecture", "Scene architecture receipt differs"),
+        ("architecture", "Policy architecture receipt differs"),
         ("columns", "different node layout"),
         ("readings", "input readings differ"),
-        ("buffer", "Scene learner milestones cannot contain lookup buffers"),
+        ("buffer", "Learner milestones cannot contain lookup buffers"),
         ("raw", "incompatible shape or dtype"),
         ("adam-shape", "adam/exp_avg/.*incompatible shape or dtype"),
     ],
@@ -308,7 +310,11 @@ def test_scene_rejects_corrupt_state_before_constructing_adam(
 ) -> None:
     arrays, header = read_safetensors(milestone)
     policy = json.loads(header["policy"])
-    if case == "future-config":
+    if case == "v11":
+        del policy["policy_input"]
+    elif case == "implicit":
+        header["observation"] = header.pop("decisions")
+    elif case == "future-config":
         hypers = json.loads(policy["hypers"])
         hypers["agent_hypers"]["future_scene_setting"] = True
         policy["hypers"] = json.dumps(hypers)
@@ -358,7 +364,7 @@ def test_scene_milestone_rejects_incompatible_run_settings(
     rejects(
         arm.model_copy(update={"scene": replace(base.scene, width=32)}),
         tmp_path / "model",
-        r"pretrained learner.*Scene model settings differ.*\(width\)",
+        r"pretrained learner.*Policy settings differ.*\(width\)",
     )
     rejects(
         arm.model_copy(
@@ -375,24 +381,6 @@ def test_scene_milestone_rejects_incompatible_run_settings(
         arm.model_copy(update={"match": None, "deck_source": decks("Island")}),
         tmp_path / "decks",
         "pretrained learner.*outside checkpoint's exact setup roster",
-    )
-
-
-def test_scene_and_v11_milestones_cannot_cross_families(
-    milestone: Path, tmp_path: Path
-) -> None:
-    v11 = gray_ogre_self_play(horizon=4)
-    parent = loop.fresh_iteration(v11, seed=42, out=tmp_path / "v11")
-    source = parent.checkpoint.with_name("00000001-learner.safetensors")
-    rejects(
-        settings().model_copy(update={"pretrained": source}),
-        tmp_path / "scene",
-        "checkpoint uses v11; this run requires Scene",
-    )
-    rejects(
-        v11.model_copy(update={"pretrained": milestone}),
-        tmp_path / "v11-arm",
-        "checkpoint uses Scene; this run requires v11",
     )
 
 

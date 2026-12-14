@@ -8,7 +8,7 @@ point; this module imports only the engine's public policy contract.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, replace
 import hashlib
 from importlib.metadata import version
 import json
@@ -28,17 +28,13 @@ import numpy as np
 from manabot.backends.inference import (
     EvalTarget,
     load_evaluator,
-    load_scene_evaluator,
     resolve_eval_precision,
     select_device,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import (
-    InferenceLayout,
     PolicyEvaluator,
     ScenePolicy,
-    V11Policy,
 )
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.registration import EvalPrecision
@@ -53,7 +49,6 @@ from managym.policy import (
     PolicySpec,
     PolicyView,
     ValueEstimate,
-    encode_policy_observations,
 )
 from managym.search import DecisionRows, policy_probabilities
 
@@ -71,7 +66,6 @@ _LOGGER = logging.getLogger(__name__)
 def runner_identity(
     device: EvalTarget | None = None,
     precision: EvalPrecision | Literal["auto"] = "auto",
-    layout: InferenceLayout | None = None,
 ) -> str:
     """Bind installed implementation bytes, including encoders and backends."""
     root = Path(__file__).resolve().parents[1]
@@ -83,32 +77,22 @@ def runner_identity(
     if device is None:
         return source
     backend = "mlx" if device == "mlx" else "torch"
-    if layout is not None:
-        source += ":" + json.dumps(
-            asdict(layout), sort_keys=True, separators=(",", ":")
-        )
     return f"{source}:{backend}/{version(backend)}:{device}:{precision}"
 
 
 def checkpoint_runner(summary: CheckpointSummary) -> str:
     if summary.incompatibility is not None:
         return runner_identity()
-    device = baseline_device(checkpoints=(summary.path,))
+    device = baseline_device()
     config = summary.model_config
     if config is None:
         return runner_identity(device)
-    return runner_identity(
-        device,
-        resolve_eval_precision(device, config),
-        None
-        if isinstance(config, PolicyConfig)
-        else InferenceLayout.fastest(device, config.attention_on, rows=1),
-    )
+    return runner_identity(device, resolve_eval_precision(device, config))
 
 
-def baseline_device(*, checkpoints: tuple[Path, ...] = ()) -> EvalTarget:
+def baseline_device() -> EvalTarget:
     """Use MLX or CUDA for interactive inference, with CPU as the fallback."""
-    return select_device(preferred=("cuda", "mlx", "cpu"), checkpoints=checkpoints)
+    return select_device(preferred=("cuda", "mlx", "cpu"))
 
 
 def _deck_name(deck: managym.Deck) -> str:
@@ -189,15 +173,9 @@ class BaselineFactory:
         )
 
     def admit(self, setup: Sequence[managym.PlayerConfig]) -> None:
-        from manabot.infra.config import ObservationConfig
-
         summary = self._inspect()
         if summary is None:
             return
-        if summary.policy_input is None:
-            ObservationConfig.from_checkpoint(
-                {"policy_input_version": summary.policy_input_version}
-            )
         if summary.incompatibility:
             raise ValueError(
                 f"{summary.label} cannot play here: {summary.incompatibility}"
@@ -231,10 +209,6 @@ class BaselineFactory:
         summary = self._inspect()
         if summary is None:
             return AnchorSession(str(self.spec.config["kind"]))
-        if summary.policy_input == "scene":
-            device = baseline_device(checkpoints=(summary.path,))
-            evaluator = load_scene_evaluator(summary.path, None, device=device)
-            return SceneSession(self.spec, evaluator, seed=seed)
         return BaselineSession(self.spec, seed=seed)
 
 
@@ -279,55 +253,6 @@ def choose_checkpoint(
     return PolicyDecision(view.choices[action], view.binding, probabilities, value)
 
 
-class SceneSession:
-    """Read a live, viewer-safe Scene from Academy's current decision."""
-
-    def __init__(
-        self, spec: PolicySpec, evaluator: PolicyEvaluator[ScenePolicy], *, seed: int
-    ) -> None:
-        self.spec = spec
-        self._evaluator: PolicyEvaluator[ScenePolicy] | None = evaluator
-        self._rng = random.Random(seed)
-        self.runner_identity = runner_identity(
-            evaluator.execution.device, evaluator.execution.precision
-        )
-
-    def observe(self, view: PolicyView) -> None:
-        pass
-
-    def choose(self, view: PolicyView) -> PolicyDecision:
-        if view._decision is None:
-            raise ValueError("Scene policy requires a live decision.")
-        logits, values = self.evaluate(view._decision)
-        (prior,) = policy_probabilities(logits, [len(view.choices)])
-        probabilities = tuple(float(p) for p in prior)
-        estimate = ValueEstimate(float(values[0]), view.seat)
-        return choose_checkpoint(self.spec, self._rng, view, probabilities, estimate)
-
-    def observation_layout(self) -> SceneSpace:
-        """Academy searches over every live offer, past the training limit."""
-        if self._evaluator is None:
-            raise ValueError("Policy session is closed.")
-        return replace(self._evaluator.policy.observation_space, complete_offers=True)
-
-    def evaluate(
-        self, batch: managym.ObservationBatch | DecisionRows
-    ) -> tuple[np.ndarray, np.ndarray]:
-        if self._evaluator is None:
-            raise ValueError("Policy session is closed.")
-        return self._evaluator.forward(
-            self._evaluator.prepare(cast("SceneRows", batch))
-        )
-
-    def close(self) -> None:
-        if self._evaluator is not None:
-            # MLX keeps encoded card rules on the policy.
-            clear_cache = getattr(self._evaluator.policy, "clear_cache", None)
-            if clear_cache is not None:
-                clear_cache()
-        self._evaluator = None
-
-
 class BaselineSession:
     """One placed checkpoint with independent decision sampling."""
 
@@ -338,55 +263,52 @@ class BaselineSession:
         seed: int,
         profiler: Profiler | None = None,
         metrics: ForwardMetrics | None = None,
-        layout: InferenceLayout | None = None,
     ) -> None:
         assert spec.artifact is not None
         self.spec = spec
         self._rng = random.Random(seed)
-        path = Path(spec.artifact)
-        device = baseline_device(checkpoints=(path,))
-        self.evaluator: PolicyEvaluator[V11Policy] | None = load_evaluator(
-            path,
-            None,
-            device=device,
-            layout=layout,
+        evaluator = load_evaluator(
+            Path(spec.artifact),
+            device=baseline_device(),
             profiler=profiler,
             metrics=metrics,
         )
-        execution = self.evaluator.execution
+        self.evaluator: PolicyEvaluator[ScenePolicy] | None = evaluator
         self.runner_identity = runner_identity(
-            execution.device, execution.precision, execution.layout
+            evaluator.execution.device, evaluator.execution.precision
         )
 
     def observe(self, view: PolicyView) -> None:
         pass
 
     def choose(self, view: PolicyView) -> PolicyDecision:
-        layout = self.observation_layout()
-        assert self.evaluator is not None
-        batch = encode_policy_observations([view.observation], layout)
-        logits, values = self.evaluate(batch)
+        if view._decision is None:
+            raise ValueError("Policy requires a live decision.")
+        logits, values = self.evaluate(view._decision)
         (prior,) = policy_probabilities(logits, [len(view.choices)])
         probabilities = tuple(float(p) for p in prior)
-        semantic = self.evaluator.policy.value_semantic or "undeclared critic units"
-        value = ValueEstimate(float(values[0]), view.seat, semantic)
-        return choose_checkpoint(self.spec, self._rng, view, probabilities, value)
+        estimate = ValueEstimate(float(values[0]), view.seat)
+        return choose_checkpoint(self.spec, self._rng, view, probabilities, estimate)
 
-    def observation_layout(self) -> managym.ObservationLayout:
+    def observation_layout(self) -> SceneSpace:
+        """Academy searches over every live offer, past the training limit."""
         if self.evaluator is None:
             raise ValueError("Policy session is closed.")
-        return self.evaluator.policy.observation_space.layout
+        return replace(self.evaluator.policy.observation_space, complete_offers=True)
 
     def evaluate(
-        self, batch: managym.ObservationBatch
+        self, batch: managym.ObservationBatch | DecisionRows
     ) -> tuple[np.ndarray, np.ndarray]:
         if self.evaluator is None:
             raise ValueError("Policy session is closed.")
-        return self.evaluator.forward(self.evaluator.prepare(batch))
+        return self.evaluator.forward(self.evaluator.prepare(cast("SceneRows", batch)))
 
     def close(self) -> None:
         if self.evaluator is not None:
-            self.evaluator.policy.clear_cache()
+            # MLX keeps encoded card rules on the policy.
+            clear_cache = getattr(self.evaluator.policy, "clear_cache", None)
+            if clear_cache is not None:
+                clear_cache()
         self.evaluator = None
 
 

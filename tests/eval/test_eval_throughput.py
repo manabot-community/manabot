@@ -20,7 +20,7 @@ from experiments.eval_throughput import ManagedWave, managed_reports
 from manabot.backends import inference
 from manabot.eval import tla_trophy_deals
 from manabot.eval.batch_play import BatchReport, MatchConfig, SpecFor
-from manabot.policy.inference import EvalTarget, InferenceLayout
+from manabot.policy.inference import EvalTarget
 from manabot.pools import Pool
 from manabot.sim.registration import EvalPrecision
 
@@ -132,12 +132,9 @@ def test_managed_sweep_uses_the_same_pairings_as_local_runners(
     assert managed_reports(tmp_path, deals=1)[0] == "mlx"
 
 
-@pytest.mark.parametrize("padded", [False, True])
-def test_vector_cli_loads_scene_checkpoints(
+def test_vector_cli_loads_policy(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    padded: bool,
 ) -> None:
     from manabot.backends.torch.checkpoint import BACKEND
     from manabot.backends.torch.scene_policy import ScenePolicy
@@ -164,23 +161,14 @@ def test_vector_cli_loads_scene_checkpoints(
             "1",
             "--workers",
             "1",
-            *(["--layout", "padded"] if padded else []),
         ],
     )
-    if padded:
-        with pytest.raises(SystemExit) as error:
-            eval_throughput.main()
-        assert error.value.code == 2
-        assert "--layout padded requires a v11 checkpoint" in capsys.readouterr().err
-        assert not out.exists()
-        return
 
     def run_vector(
         matches: Sequence[Match],
         output_dir: Path,
         *,
         device: EvalTarget,
-        layout: InferenceLayout | None,
         **settings: int | bool,
     ) -> tuple[float, list[BatchReport], int]:
         assert len(matches) == 1 and output_dir == out
@@ -188,7 +176,7 @@ def test_vector_cli_loads_scene_checkpoints(
             tla_trophy_deals.Deal.model_validate(matches[0].config).precision
             == "float32"
         )
-        assert device == "cpu" and layout is None
+        assert device == "cpu"
         return 10, [BatchReport(1, 10, 8, 2, 3, (4, 8), 200)], 4
 
     monkeypatch.setattr(eval_throughput, "run_vector", run_vector)
@@ -408,3 +396,15 @@ def test_vector_metrics_keep_parallel_stages_out_of_wall_time() -> None:
     assert parallel["row_weighted_mean_rows"] == 4.5
     assert "stage_seconds" not in parallel
     assert "largest_stage" not in parallel
+
+
+def test_random_checkpoint_reopens_with_requested_width(tmp_path: Path) -> None:
+    from manabot.backends.torch.checkpoint import load_policy
+    from manabot.policy.config import PolicyConfig
+
+    path = tmp_path / "random.safetensors"
+    with torch.random.fork_rng(devices=[]):
+        eval_throughput.random_checkpoint(path, 16)
+        model, space = load_policy(path)
+    assert model.config == PolicyConfig(16, heads=8, depth=8)
+    assert model.observation_space == space

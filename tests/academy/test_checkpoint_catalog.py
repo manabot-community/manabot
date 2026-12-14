@@ -339,29 +339,20 @@ def test_monitoring_counts_override_stage_and_unfinished_exports_stay_unknown(
     assert (found[0].updates, found[0].transitions) == (4, 32)
 
 
-def test_portable_container_is_registered_and_plays(runs: Path) -> None:
-    from manabot.backends.convert import convert
-    from manabot.backends.torch.checkpoint import save_checkpoint
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ModelConfig
+def test_portable_container_is_registered_and_plays(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("managym.academy.opponent._registry", None)
+    monkeypatch.setenv("MANABOT_RUNS_DIR", str(tmp_path))
+    from manabot.backends.torch.checkpoint import save_policy
+    from manabot.backends.torch.scene_policy import ScenePolicy
     import managym
 
     config = server._parse_game_config({"villain_type": "random"})
-    space = ObservationSpace()
-    model = ActorCritic(
-        space,
-        ModelConfig(
-            hidden_dim=8,
-            num_attention_heads=2,
-            value_aggregation="masked_mean",
-            world="ur-lessons-vs-gw-allies",
-        ),
-    )
-    path = runs / "portable.pt"
-    save_checkpoint(model, space, path, player_configs=config.to_rust())
-    converted, _ = convert(path)
-    key = _id(converted)
+    model = ScenePolicy(8, 2, depth=1)
+    path = tmp_path / "portable.safetensors"
+    save_policy(model, model.observation_space, path, player_configs=config.to_rust())
+    key = _id(path)
     config = server._parse_game_config(
         {"villain_type": "policy", "opponent_sha256": key}
     )

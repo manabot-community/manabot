@@ -1,17 +1,6 @@
-"""Portable ActorCritic checkpoints: exact weights, world and input admission.
+"""Save and restore portable policy weights with their exact decision settings."""
 
-save_checkpoint records the model architecture, observation configuration and
-explicit native matchup in the shared safetensors container. load_checkpoint
-reads that container or a legacy PyTorch `.pt` file, choosing by
-the file's bytes, verifies bindings before loading weights and returns an
-eval-mode model. Optimizer/collector recovery belongs to training. Historical
-serialized keys remain unchanged; these are not training snapshots.
-
-`BACKEND` is the torch `manabot.policy.protocol.Backend`, NumPy in and out
-beside the native torch API (see the protocol section below).
-"""
-
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
 import importlib
@@ -41,45 +30,36 @@ from manabot.infra.artifacts import (
     fetch_etude_checkpoint,
     materialize_artifact,
 )
-from manabot.infra.config import V11_REMOVAL, ModelConfig, ObservationConfig
-from manabot.model.interface import saved_readings
+from manabot.infra.config import V11_REMOVAL
 from manabot.model.world import (
     checkpoint_setups,
     checkpoint_source,
     validate_policy_input,
 )
 from manabot.policy.checkpoint import (
-    NotAContainer,
     PolicyCheckpoint,
-    admit_checkpoint,
     canonical_name,
     checkpoint_metadata,
-    from_torch_state,
-    read_metadata,
-    read_saved_container,
+    read_container,
+    read_metadata as load_metadata,
     restore_value_semantic,
     save_policy_checkpoint,
     torch_name,
     write_safetensors,
 )
-from manabot.policy.prepare import Tables
 from manabot.scene.checkpoint import (
+    PolicyVocabulary,
     SceneCheckpoint,
-    SceneVocabulary,
-    read_scene_checkpoint,
-    scene_architecture,
-    scene_metadata,
+    policy_architecture,
+    read_policy_checkpoint,
 )
 from manabot.scene.rows import SceneSpace
 import managym
 
-__all__ = [
-    "load_checkpoint",
-    "save_checkpoint",
-]
+__all__ = ["load_policy", "save_policy"]
 
 
-def load_etude_checkpoint(record_path: Path) -> tuple[ActorCritic, ObservationSpace]:
+def load_etude_checkpoint(record_path: Path) -> tuple[ScenePolicy, SceneSpace]:
     """Admit the exact policy named by an Etude checkpoint record.
 
     Require digest and size before loading weights. Local SDK snapshots and S3/R2
@@ -87,8 +67,10 @@ def load_etude_checkpoint(record_path: Path) -> tuple[ActorCritic, ObservationSp
     """
     record = CheckpointRecord.model_validate_json(record_path.read_bytes())
     with tempfile.TemporaryDirectory(prefix="manabot-policy-") as directory:
-        return load_checkpoint(
-            str(fetch_etude_checkpoint(record.artifact, Path(directory) / "policy.pt"))
+        return load_policy(
+            fetch_etude_checkpoint(
+                record.artifact, Path(directory) / "policy.safetensors"
+            )
         )
 
 
@@ -123,35 +105,16 @@ def load_checkpoint(
     tuple[ActorCritic, ObservationSpace]
     | tuple[ActorCritic, ObservationSpace, BeliefCheckpointBinding | None]
 ):
-    """Load saved configuration and validate world/schema; verify S3 bytes before loading.
-
-    A PyTorch `.pt` file (a zip archive) loads as written; any other file is
-    read as the shared container. Raises `NotAContainer` for a file that is
-    neither (a truncated download, say), `UnsupportedPolicy` for a
-    configuration the container does not carry, and `UnsupportedPolicyInput`
-    for a checkpoint of another policy input. Callers choose the execution
-    layout when they prepare rows; the loaded model has none.
-    """
+    """Read a flat policy with the legacy world binding."""
     # compatibility: remove in 0.4.0 (model execution shapes)
     warn_execution_shapes(bucketed_shapes, live_tokens)
     if isinstance(path, StoredArtifact):
         path = str(materialize_artifact(path))
-    checkpoint = read_policy(path)
+    checkpoint = read_container(path)
     agent = restore_policy(checkpoint)
     if include_belief_binding:
         return agent, checkpoint.space, agent.belief_binding
     return agent, checkpoint.space
-
-
-def read_policy(path: str) -> PolicyCheckpoint:
-    """Read and bind either policy format without constructing a Torch module."""
-    try:
-        return admit_checkpoint(read_written(Path(path)))
-    except NotAContainer as error:
-        raise NotAContainer(
-            f"{path} is neither a PyTorch checkpoint (a zip archive) nor a "
-            "policy checkpoint container; it may be truncated or another kind of file"
-        ) from error
 
 
 def restore_policy(checkpoint: PolicyCheckpoint) -> ActorCritic:
@@ -169,53 +132,6 @@ def restore_policy(checkpoint: PolicyCheckpoint) -> ActorCritic:
     )
     agent.eval()
     return agent
-
-
-def read_written(path: Path) -> PolicyCheckpoint:
-    """The writer's tensors and metadata from either format, before admission."""
-    if not _is_torch_file(path):
-        return read_saved_container(path)
-    record = torch.load(path, map_location="cpu", weights_only=True)
-    config = record["hypers"]
-    observation = ObservationConfig.from_checkpoint(config["observation_hypers"])
-    model = ModelConfig.from_checkpoint(config["agent_hypers"])
-    state = record["model_state_dict"]
-    buffers = set(Tables.BUFFERS.values())
-    return from_torch_state(
-        model,
-        observation,
-        {name: tensor.detach().numpy() for name, tensor in state.items()},
-        checkpoint_metadata(record),
-        parameter_names=[name for name in state if name not in buffers],
-        readings=saved_readings(record, ObservationSpace(observation)),
-    )
-
-
-def load_metadata(path: str | Path) -> dict[str, Any]:
-    """Metadata from either policy format; containers read only their header."""
-    path = Path(path)
-    if not _is_torch_file(path):
-        return read_metadata(path)
-    record = torch.load(path, map_location="cpu", weights_only=True)
-    if not isinstance(record, dict):
-        raise ValueError("policy checkpoint requires a mapping")
-    state = record.pop("model_state_dict", None)
-    if not isinstance(state, Mapping):
-        raise ValueError("checkpoint holds no policy")
-    record["parameter_count"] = sum(
-        value.numel() for value in state.values() if isinstance(value, torch.Tensor)
-    )
-    # Old files have no explicit parameter order. Keep the stored state order
-    # for the learning-state importer to filter against actual parameter names.
-    record["parameter_names"] = list(state)
-    return record
-
-
-def _is_torch_file(path: Path) -> bool:
-    """`torch.save` writes a zip archive; the container starts with its
-    8-byte header length."""
-    with path.open("rb") as file:
-        return file.read(4) == b"PK\x03\x04"
 
 
 def assemble(
@@ -304,17 +220,17 @@ def save_checkpoint(
     )
 
 
-def save_scene_policy(
+def save_policy(
     agent: ScenePolicy,
-    space: SceneSpace,
+    obs_space: SceneSpace,
     path: str | Path,
     *,
     player_configs: Sequence[managym.PlayerConfig] | None,
-    extra: dict[str, Any] | None,
+    extra: dict[str, Any] | None = None,
 ) -> None:
-    """Write Scene parameters with the learning keys they were indexed by."""
-    if space != agent.observation_space:
-        raise ValueError("Scene checkpoint space differs from the policy's")
+    """Write policy parameters with the learning keys they were indexed by."""
+    if obs_space != agent.observation_space:
+        raise ValueError("Checkpoint space differs from the policy's")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     model = asdict(agent.config)
@@ -322,7 +238,7 @@ def save_scene_policy(
     record = {
         "policy_input": "scene",
         "source": checkpoint_source(),
-        "architecture": scene_architecture(agent.config),
+        "architecture": policy_architecture(agent.config),
         "world_binding": (
             {"world_digest": managym.world_identity()["card_digest"]}
             if player_configs is None
@@ -330,16 +246,16 @@ def save_scene_policy(
         ),
         "hypers": {
             "agent_hypers": model,
-            "observation_hypers": space.settings.model_dump(),
+            "observation_hypers": obs_space.settings.model_dump(),
             "train_hypers": {},
             "training_setup": {
-                "mana_payment": [space.settings.mana_payment] * 2,
-                "mana_floats": [space.settings.mana_floats] * 2,
+                "mana_payment": [obs_space.settings.mana_payment] * 2,
+                "mana_floats": [obs_space.settings.mana_floats] * 2,
                 "skip_trivial": True,
             },
         },
         "global_step": 0,
-        "writer_catalog": SceneVocabulary.from_vocabulary(
+        "writer_catalog": PolicyVocabulary.from_vocabulary(
             agent.vocabulary
         ).model_dump(),
         "bc": extra or {},
@@ -361,49 +277,14 @@ def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
     return agent
 
 
-def save_policy(
-    agent: ActorCritic | ScenePolicy,
-    obs_space: ObservationSpace | SceneSpace,
-    path: str | Path,
-    *,
-    player_configs: Sequence[managym.PlayerConfig] | None,
-    extra: dict[str, Any] | None = None,
-    belief_schema: BeliefEncodingSchema | None = None,
-) -> None:
-    if isinstance(agent, ScenePolicy) and isinstance(obs_space, SceneSpace):
-        if belief_schema is not None:
-            raise ValueError("Scene checkpoints do not support belief schemas")
-        save_scene_policy(
-            agent, obs_space, path, player_configs=player_configs, extra=extra
-        )
-    elif isinstance(agent, ActorCritic) and isinstance(obs_space, ObservationSpace):
-        save_checkpoint(
-            agent,
-            obs_space,
-            path,
-            player_configs=player_configs,
-            extra=extra,
-            belief_schema=belief_schema,
-        )
-    else:
-        raise TypeError(
-            "checkpoint policy and observation space belong to different families"
-        )
-
-
 def load_policy(
-    path: str | Path | PolicyCheckpoint,
-) -> tuple[ActorCritic, ObservationSpace] | tuple[ScenePolicy, SceneSpace]:
-    if not isinstance(path, PolicyCheckpoint):
-        target = Path(path)
-        if (
-            not _is_torch_file(target)
-            and (record := scene_metadata(target)) is not None
-        ):
-            checkpoint = read_scene_checkpoint(target, record)
-            return restore_scene_policy(checkpoint), checkpoint.space
-    checkpoint = path if isinstance(path, PolicyCheckpoint) else read_policy(str(path))
-    return restore_policy(checkpoint), checkpoint.space
+    path: str | Path | SceneCheckpoint,
+) -> tuple[ScenePolicy, SceneSpace]:
+    """Load an explicit portable policy and its saved decision settings."""
+    checkpoint = (
+        path if isinstance(path, SceneCheckpoint) else read_policy_checkpoint(path)
+    )
+    return restore_scene_policy(checkpoint), checkpoint.space
 
 
 def seed(seed: int, *, deterministic: bool | None = None) -> None:
@@ -444,8 +325,6 @@ class TorchBackend:
     seeded_inference = staticmethod(seeded_inference)
 
     load_policy = staticmethod(load_policy)
-
-    read_policy = staticmethod(read_policy)
 
     metadata = staticmethod(load_metadata)
 
