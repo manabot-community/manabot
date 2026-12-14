@@ -8,7 +8,8 @@ use crate::agent::ability_description::{
     activated_ability_description, capitalized, cost_description, counter_description,
     effects_description, effects_description_for, flash_surcharge_description,
     mana_choices_description, mana_description, payment_description, pending_trigger_description,
-    printed_cost_description, program_description, token_creation_description, zone_phrase, zone_word,
+    printed_cost_description, program_description, token_creation_description, zone_phrase,
+    zone_word,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
