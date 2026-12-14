@@ -4,7 +4,7 @@
 // Casting is a staged pipeline driven by `PendingChoice`:
 //   free cast -> X (if any) -> optional and hybrid costs -> modes -> targets
 //   per clause -> payment.
-// Activations announce X (if any) and choose targets, then pay. Both
+// Activations announce X, hybrid choices, modes and targets, then pay. Both
 // pipelines end in `PendingChoice::Pay`; every cost, crew and waterbend
 // included, is a component of that payment (`flow/payment.rs`).
 // Activations name an `ActivationSource`: a permanent, or a card whose
@@ -3610,23 +3610,15 @@ impl Game {
             }
         }
         if hybrid.count() > 0 {
-            let announced =
-                ability
-                    .mana_cost
-                    .clone()
-                    .with_announced_hybrid(hybrid.count(), hybrid.mana, false);
+            let announced = Self::activation_cost_after_hybrid_choices(&ability, hybrid);
             ability.mana_cost = match source {
-                ActivationSource::Card(card) => {
-                    ability.mana_cost = announced;
-                    self.card_activation_cost(player, card, &ability)
+                ActivationSource::Permanent(id) if !ability.has_mode_costs() => {
+                    self.price_activation_cost(&self.layer_board(), id, &ability, announced)
                 }
-                ActivationSource::Permanent(permanent) => {
-                    let board = self.layer_board();
-                    self.price_activation_cost(&board, permanent, &ability, announced)
-                }
+                _ => announced,
             };
         }
-        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
+        self.begin_activation_modes(player, source, ability_index, ability, copiable_ability, x)
     }
 
     /// CR 602.2b, 601.2d: the Equipment unattached as the cost is chosen
@@ -3651,6 +3643,7 @@ impl Game {
             source,
             ability_index,
             ability,
+            chosen_modes,
             copiable_ability,
             x,
             ..
@@ -3665,6 +3658,7 @@ impl Game {
             source,
             ability_index,
             ability,
+            chosen_modes,
             copiable_ability,
             x,
             targets: Default::default(),
@@ -3887,7 +3881,8 @@ impl Game {
                 Operation::Spell { object, cast, .. } => Some((*object, cast)),
                 Operation::Activation { .. } => None,
             },
-            PendingChoice::ActivatedTarget(_)
+            PendingChoice::ActivationMode(_)
+            | PendingChoice::ActivatedTarget(_)
             | PendingChoice::ActivationX { .. }
             | PendingChoice::ActivationHybrid { .. }
             | PendingChoice::ActivationUnattach { .. } => None,
@@ -4185,7 +4180,7 @@ impl Game {
         }
         let copiable_ability = ability
             .effects
-            .iter()
+            .all_effects()
             .any(Effect::retains_copy_ability)
             .then(|| {
                 // Payment can change the board. Bind the unpriced layer view
@@ -4207,7 +4202,7 @@ impl Game {
                 {
                     return Err(AgentError("no payable value of X".into()));
                 }
-                game.record_activation_start(player, ability);
+                game.record_exhaust_start(player, ability);
                 game.pending_choice = Some(PendingChoice::ActivationX {
                     player,
                     source: ActivationSource::Permanent(permanent_id),
@@ -4235,7 +4230,7 @@ impl Game {
             {
                 return Err(AgentError("exhaust activation cannot be completed".into()));
             }
-            game.record_activation_start(player, ability);
+            game.record_exhaust_start(player, ability);
             game.begin_activation_hybrid(
                 player,
                 source,
@@ -4275,28 +4270,31 @@ impl Game {
         &mut self,
         permanent_id: PermanentId,
         ability: &EffectiveActivation,
+        chosen_modes: &[usize],
     ) {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return;
         };
         let key = self.activation_key(permanent, ability);
+        let identity = (key.set, key.slot);
         self.state
-            .record_activation(permanent_id, (key.set, key.slot), ability);
+            .record_activation(permanent_id, identity, ability);
+        if let Some(rule) = ability
+            .effects
+            .modes()
+            .filter(|rule| rule.unchosen || rule.unchosen_this_turn)
+        {
+            for &mode in chosen_modes {
+                self.state.record_chosen_mode(
+                    permanent_id,
+                    identity,
+                    mode,
+                    rule.unchosen_this_turn,
+                );
+            }
+        }
         if ability.restrictions.once_each_turn {
             self.spend_once_each_turn(key);
-        }
-    }
-
-    /// What announcing an activation does before any cost is paid: it chooses
-    /// a modal ability's mode (CR 602.2b) and spends an exhaust start.
-    pub(super) fn record_activation_start(
-        &mut self,
-        player: PlayerId,
-        ability: &ActivatedAbilityDefinition,
-    ) {
-        self.record_exhaust_start(player, ability);
-        if ability.modal {
-            self.finish_mode_choice(player, None, 1);
         }
     }
 
@@ -4442,7 +4440,7 @@ impl Game {
                 let last = (*bounds.end()).min(*candidates.end());
                 (first <= last).then_some(first..=last)
             });
-        let has_targets = ability.has_target_requirements();
+        let has_targets = ability.effects.modes().is_some() || ability.has_target_requirements();
         let board = (range.is_some() && ability.mana_cost.x > 0).then(|| self.layer_board());
         let gaps = ability.sacrifices_mana_value_x();
         range
@@ -4464,35 +4462,17 @@ impl Game {
                     return payable.then_some((x, Cow::Owned(counted)));
                 };
                 let mut announced = counted.unwrap_or_else(|| ability.clone());
-                let payable = match source {
-                    ActivationSource::Permanent(permanent) => {
-                        let cost = ability.mana_cost.with_x(x as u8);
-                        announced.mana_cost = if cost.monocolored_hybrid().is_empty() {
-                            self.price_activation_cost(board, permanent, ability, cost)
-                        } else {
-                            cost
-                        };
-                        self.activation_payable(player, source, ability_index, &announced, x as u8)
+                let cost = ability.mana_cost.with_x(x as u8);
+                announced.mana_cost = match source {
+                    ActivationSource::Permanent(id)
+                        if cost.monocolored_hybrid().is_empty() && !ability.has_mode_costs() =>
+                    {
+                        self.price_activation_cost(board, id, ability, cost)
                     }
-                    ActivationSource::Card(card) => {
-                        // Payability prices a card's cost itself, so it sees
-                        // the unpriced ability; the announced one is priced
-                        // once any monocolored hybrid symbols are fixed.
-                        announced.mana_cost = ability.mana_cost.with_x(x as u8);
-                        let payable = self.activation_payable(
-                            player,
-                            source,
-                            ability_index,
-                            &announced,
-                            x as u8,
-                        );
-                        if announced.mana_cost.monocolored_hybrid().is_empty() {
-                            announced.mana_cost =
-                                self.card_activation_cost(player, card, &announced);
-                        }
-                        payable
-                    }
+                    _ => cost,
                 };
+                let payable =
+                    self.activation_payable(player, source, ability_index, &announced, x as u8);
                 payable.then_some((x, Cow::Owned(announced)))
             })
             // Payability is monotone in every X but a mana value.
@@ -4560,7 +4540,7 @@ impl Game {
                 HybridAnnouncement::default(),
             );
         }
-        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
+        self.begin_activation_modes(player, source, ability_index, ability, copiable_ability, x)
     }
 
     /// Activate an ability of a card in `player`'s hand or graveyard. Only
@@ -4589,7 +4569,7 @@ impl Game {
         }
         let copiable_ability = ability
             .effects
-            .iter()
+            .all_effects()
             .any(Effect::retains_copy_ability)
             .then(|| copiable_activation(ability));
         if ability.announces_x() {
@@ -4603,7 +4583,7 @@ impl Game {
                 {
                     return Err(AgentError("no payable value of X".into()));
                 }
-                game.record_activation_start(player, &ability);
+                game.record_exhaust_start(player, &ability);
                 game.pending_choice = Some(PendingChoice::ActivationX {
                     player,
                     source,
@@ -4617,7 +4597,7 @@ impl Game {
         if !ability.mana_cost.monocolored_hybrid().is_empty() {
             let ability = Box::new(ability.clone());
             return self.announce(Announcement::Ability, |game| {
-                game.record_activation_start(player, &ability);
+                game.record_exhaust_start(player, &ability);
                 game.begin_activation_hybrid(
                     player,
                     ActivationSource::Card(card),
@@ -4629,12 +4609,10 @@ impl Game {
                 )
             });
         }
-        let mana_cost = self.card_activation_cost(player, card, ability);
-        let mut ability = Box::new(ability.clone());
-        ability.mana_cost = mana_cost;
+        let ability = Box::new(ability.clone());
         self.announce(Announcement::Ability, |game| {
-            game.record_activation_start(player, &ability);
-            game.begin_activation_targets(
+            game.record_exhaust_start(player, &ability);
+            game.begin_activation_modes(
                 player,
                 ActivationSource::Card(card),
                 ability_index,
@@ -4824,7 +4802,29 @@ impl Game {
         self.price_card_activation_cost(player, self.state.object_of(card), ability, cost)
     }
 
-    fn begin_activation_targets(
+    /// Cards and battlefield abilities with mode costs still carry their
+    /// unmodified subtotal through announcement. Quote it for a probe or payment.
+    pub(super) fn deferred_activation_cost(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability: &EffectiveActivation,
+    ) -> Option<ManaCost> {
+        match source {
+            ActivationSource::Card(card) => Some(self.card_activation_cost(player, card, ability)),
+            ActivationSource::Permanent(id) if ability.has_mode_costs() => {
+                Some(self.price_activation_cost(
+                    &self.layer_board(),
+                    id,
+                    ability,
+                    ability.mana_cost.clone(),
+                ))
+            }
+            ActivationSource::Permanent(_) => None,
+        }
+    }
+
+    fn begin_activation_modes(
         &mut self,
         player: PlayerId,
         source: ActivationSource,
@@ -4833,44 +4833,183 @@ impl Game {
         copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
-        if Self::unattach_division(&ability) {
-            let options: Vec<_> = self
-                .activation_unattach_options(player, source, ability_index, &ability, x)
-                .collect();
-            if options.is_empty() {
-                return Err(AgentError("no legal ability targets".into()));
-            }
-            self.pending_choice = Some(PendingChoice::ActivationUnattach {
+        self.advance_activation_modes(
+            ActivatedTargeting {
                 player,
                 source,
                 ability_index,
                 ability,
                 copiable_ability,
                 x,
+                chosen_modes: Vec::new(),
+                targets: Default::default(),
+                spent: Default::default(),
+            },
+            false,
+        )
+    }
+
+    pub(super) fn activation_mode_selection(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        index: usize,
+        ability: &EffectiveActivation,
+        x: i32,
+        chosen: &[usize],
+    ) -> ModeSelection {
+        let Some(rule) = ability.effects.modes() else {
+            return ModeSelection::Complete;
+        };
+        let subtotal_for = |mode: usize| {
+            let mut subtotal = Cow::Borrowed(ability);
+            if let Some(cost) = rule.costs.get(mode) {
+                subtotal.to_mut().mana_cost = ability.mana_cost.plus(cost);
+            }
+            subtotal
+        };
+        let mut selection = self.mode_selection(player, rule, chosen, x, 0, 0, |mode| {
+            if let ActivationSource::Permanent(id) = source {
+                if rule.unchosen || rule.unchosen_this_turn {
+                    let permanent = self.live_permanent(id);
+                    let key = self.activation_key(permanent, ability);
+                    if permanent.has_chosen_mode((key.set, key.slot), mode) {
+                        return false;
+                    }
+                }
+            }
+            let mut next = smallvec::SmallVec::<[usize; 4]>::from_slice(chosen);
+            next.push(mode);
+            let mut subtotal = subtotal_for(mode);
+            if self.activation_priced_by_targets(player, ability) {
+                if let Some(cost) = self.deferred_activation_cost(player, source, &subtotal) {
+                    subtotal.to_mut().mana_cost = cost;
+                }
+            } else if !rule.costs.is_empty()
+                && !self.activation_payable(player, source, index, &subtotal, x as u8)
+            {
+                return false;
+            }
+            self.activation_selection_available(player, source, index, &subtotal, x, &next)
+        });
+        // Counting individually affordable bullets cannot prove a joint payment.
+        // Check only prefixes that still require another pick, after the shared
+        // selector has removed picks with too few remaining bullets.
+        if !rule.costs.is_empty() && rule.min > chosen.len() + 1 {
+            if let ModeSelection::Choose(actions) = &mut selection {
+                actions.retain(|action| {
+                    let Action::ChooseMode { mode, .. } = action else {
+                        return true;
+                    };
+                    let mut next = chosen.to_vec();
+                    next.push(*mode);
+                    let subtotal = subtotal_for(*mode);
+                    !matches!(
+                        self.activation_mode_selection(player, source, index, &subtotal, x, &next),
+                        ModeSelection::Impossible
+                    )
+                });
+                if actions.is_empty() {
+                    return ModeSelection::Impossible;
+                }
+            }
+        }
+        selection
+    }
+
+    pub(super) fn activation_mode_action(&mut self, action: &Action) -> Result<(), AgentError> {
+        let Some(PendingChoice::ActivationMode(t)) = &self.pending_choice else {
+            return Err(AgentError("no activation modes pending".into()));
+        };
+        let selection = self.activation_mode_selection(
+            t.player,
+            t.source,
+            t.ability_index,
+            &t.ability,
+            t.x,
+            &t.chosen_modes,
+        );
+        if !matches!(selection, ModeSelection::Choose(actions) if actions.contains(action)) {
+            return Err(AgentError("illegal activation mode".into()));
+        }
+        let Some(PendingChoice::ActivationMode(mut t)) = self.pending_choice.take() else {
+            unreachable!()
+        };
+        if let Action::ChooseMode { mode, .. } = action {
+            t.chosen_modes.push(*mode);
+            if let Some(cost) = t.ability.effects.modes().and_then(|r| r.costs.get(*mode)) {
+                t.ability.mana_cost = t.ability.mana_cost.plus(cost);
+            }
+        }
+        self.advance_activation_modes(t, matches!(action, Action::Decline { .. }))
+    }
+
+    fn advance_activation_modes(
+        &mut self,
+        mut t: ActivatedTargeting,
+        declined: bool,
+    ) -> Result<(), AgentError> {
+        if !declined {
+            match self.activation_mode_selection(
+                t.player,
+                t.source,
+                t.ability_index,
+                &t.ability,
+                t.x,
+                &t.chosen_modes,
+            ) {
+                ModeSelection::Choose(_) => {
+                    self.pending_choice = Some(PendingChoice::ActivationMode(t));
+                    return Ok(());
+                }
+                ModeSelection::Impossible => {
+                    return Err(AgentError("no legal activation modes".into()))
+                }
+                ModeSelection::Complete => {}
+            }
+        }
+        if let Some(cost) = self.deferred_activation_cost(t.player, t.source, &t.ability) {
+            t.ability.mana_cost = cost;
+        }
+        self.finish_mode_choice(t.player, None, t.chosen_modes.len());
+        if Self::unattach_division(&t.ability, &t.chosen_modes) {
+            let options: Vec<_> = self
+                .activation_unattach_options(
+                    t.player,
+                    t.source,
+                    t.ability_index,
+                    &t.ability,
+                    t.x,
+                    &t.chosen_modes,
+                )
+                .collect();
+            if options.is_empty() {
+                return Err(AgentError("no legal ability targets".into()));
+            }
+            self.pending_choice = Some(PendingChoice::ActivationUnattach {
+                player: t.player,
+                source: t.source,
+                ability_index: t.ability_index,
+                ability: t.ability,
+                copiable_ability: t.copiable_ability,
+                x: t.x,
+                chosen_modes: t.chosen_modes,
                 options,
             });
             return Ok(());
         }
         if !self.activation_targets_available_paid(
-            player,
-            source,
-            ability_index,
-            &ability,
-            x,
-            PaymentReceipt::none(),
+            t.player,
+            t.source,
+            t.ability_index,
+            &t.ability,
+            t.x,
+            &t.chosen_modes,
+            &t.spent,
         ) {
             return Err(AgentError("no legal ability targets".into()));
         }
-        self.advance_activation_targets(ActivatedTargeting {
-            player,
-            source,
-            ability_index,
-            ability,
-            copiable_ability,
-            x,
-            targets: Default::default(),
-            spent: PaymentReceipt::default(),
-        })
+        self.advance_activation_targets(t)
     }
 
     pub(crate) fn activation_object(&self, source: ActivationSource) -> Option<ObjectId> {
@@ -4890,6 +5029,7 @@ impl Game {
             Operation::Activation {
                 source: targeting.source,
                 ability_index: targeting.ability_index,
+                chosen_modes: targeting.chosen_modes,
                 ability: targeting.ability,
                 copiable_ability: targeting.copiable_ability,
                 answers,
@@ -4907,6 +5047,7 @@ impl Game {
         permanent_id: PermanentId,
         ability_index: usize,
         ability: EffectiveActivation,
+        chosen_modes: Vec<usize>,
         x: i32,
         tap: bool,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -4949,7 +5090,7 @@ impl Game {
             }
             self.tap_permanent(permanent_id, false);
         }
-        self.record_activation(permanent_id, &ability);
+        self.record_activation(permanent_id, &ability, &chosen_modes);
 
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
@@ -4957,7 +5098,8 @@ impl Game {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
-            effects: ability.ability.effects,
+            effects: ability.ability.effects.into_selected(&chosen_modes),
+            chosen_modes,
             program,
             source_transforms,
             inherited_from,
@@ -4985,7 +5127,8 @@ impl Game {
         player: PlayerId,
         card: CardId,
         ability_index: usize,
-        mut ability: EffectiveActivation,
+        ability: EffectiveActivation,
+        chosen_modes: Vec<usize>,
         receipt: &PaymentReceipt,
         x: i32,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
@@ -5015,16 +5158,18 @@ impl Game {
         }
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
-        if ability.scavenge {
-            // Read before exile changes the graveyard and any CDA inputs.
-            ability.effects =
-                ActivatedAbilityDefinition::scavenge_effects(self.scavenge_amount(object).into());
-        }
+        // Read before exile changes the graveyard and any CDA inputs.
+        let effects = if ability.scavenge {
+            ActivatedAbilityDefinition::scavenge_effects(self.scavenge_amount(object).into())
+        } else {
+            ability.ability.effects.into_selected(&chosen_modes)
+        };
         Ok(ActivatedAbilityOnStack {
             answers: TargetAnswers::default(),
             copiable_ability: None,
-            cant_be_copied: ability.cant_be_copied,
-            effects: ability.ability.effects,
+            cant_be_copied: ability.ability.cant_be_copied,
+            effects,
+            chosen_modes,
             program: false,
             source_transforms: 0,
             inherited_from: None,

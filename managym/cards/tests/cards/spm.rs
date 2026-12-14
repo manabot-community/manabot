@@ -2940,7 +2940,7 @@ fn web_slinging_reserves_mana_for_the_creatures_tap_fee() {
         s.game_mut().state[ogre_object].activated_abilities = vec![ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("{G}"),
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::add_mana(Mana::parse("W"))],
+            effects: vec![Effect::add_mana(Mana::parse("W"))].into(),
             ..Default::default()
         }];
         let spell = force_new_card_in_hand(&mut s, 0, spider);
@@ -3015,7 +3015,7 @@ fn web_slinging_reserves_life_for_the_creatures_tap_fee() {
     state.players[0].life = 3;
     state[ogre_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(2)],
-        effects: vec![Effect::add_mana(Mana::parse("C"))],
+        effects: vec![Effect::add_mana(Mana::parse("C"))].into(),
         ..Default::default()
     }];
     let spell = force_new_card_in_hand(&mut s, 0, spider);
@@ -3095,7 +3095,7 @@ fn give_creature_sacrifice_mana(s: &mut Scenario, source: PermanentId, mana: &st
             another: false,
             attached_to_source: false,
         })],
-        effects: vec![Effect::add_mana(Mana::parse(mana))],
+        effects: vec![Effect::add_mana(Mana::parse(mana))].into(),
         ..Default::default()
     }];
 }

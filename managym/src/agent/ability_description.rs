@@ -11,7 +11,7 @@ use crate::state::{
     ability::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
-        DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+        DamageRecipientFilter, DayNight, DelayedEventRef, DelayedExpiry, DelayedFrequency, Effect,
         EffectValue, EntersUnder, EntryCounters, Except, ExileStop, ExileViewer, HistoryTurn,
         KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ManaTypeSource, ObjectClause,
         ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
@@ -231,6 +231,9 @@ pub(super) fn trigger_body_description(body: &TriggerRuleBody) -> String {
     }
 }
 
+pub(crate) fn program_description(program: &Program) -> String {
+    trigger_program_description_in(TriggerText::symbolic("permanent"), program)
+}
 fn trigger_program_description_in(triggering: TriggerText, program: &Program) -> String {
     match program {
         Program::Effects(effects) => effects_description_in(triggering, effects),
@@ -340,6 +343,40 @@ fn event_player_condition_text(condition: Option<&Condition>) -> String {
             condition_text("card", condition)
         )
     })
+}
+
+fn delayed_event_description(
+    event: DelayedEventRef<'_>,
+    triggering: TriggerText,
+    remember: Option<&ObjectSelector>,
+) -> String {
+    match event {
+        DelayedEventRef::Dies | DelayedEventRef::DiesUnderControl(_) => {
+            let subject = remember.map_or_else(
+                || "that creature".into(),
+                |what| {
+                    let name = selector_description(triggering, what);
+                    if plural_objects(triggering, what) {
+                        format!("one of {name}")
+                    } else {
+                        name
+                    }
+                },
+            );
+            let control = match event {
+                DelayedEventRef::DiesUnderControl(Actor::You) => " under your control",
+                DelayedEventRef::DiesUnderControl(Actor::Opponent) => {
+                    " under an opponent's control"
+                }
+                _ => "",
+            };
+            format!("When {subject} dies{control}")
+        }
+        DelayedEventRef::Whenever(condition) => condition_description(condition, ""),
+        DelayedEventRef::OnYourNextTurn(condition) => {
+            format!("{} on your next turn", condition_description(condition, ""))
+        }
+    }
 }
 
 pub(super) fn condition_description(condition: &TriggerCondition, attached: &str) -> String {
@@ -4412,44 +4449,30 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             );
             format!("{event}{condition}: {}", trigger_program_description_in(triggering, program))
         },
-        CreateDelayedTrigger { event, frequency, expiry, remember, x, program, intervening_if } => format!(
+        CreateDelayedTrigger { event, frequency, expiry, remember, x, program, intervening_if } => {
+            let event = event.as_ref();
+            format!(
             "{}{}{}{}{}, {}",
-            remember.as_ref().filter(|_| !matches!(event, DelayedEvent::Dies | DelayedEvent::DiesUnderControl(_)))
+            remember.as_ref().filter(|_| !matches!(event, DelayedEventRef::Dies | DelayedEventRef::DiesUnderControl(_)))
                 .map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
             x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
-            match event {
-                DelayedEvent::Dies | DelayedEvent::DiesUnderControl(_) => {
-                    let subject = remember.as_ref().map_or_else(|| "that creature".into(), |what| {
-                        let name = selector_description(triggering, what);
-                        if plural_objects(triggering, what) { format!("one of {name}") } else { name }
-                    });
-                    let under = match event {
-                        DelayedEvent::DiesUnderControl(Actor::You) => " under your control",
-                        DelayedEvent::DiesUnderControl(Actor::Opponent) => " under an opponent's control",
-                        _ => "",
-                    };
-                    format!("When {subject} dies{under}")
-                },
-                DelayedEvent::Whenever(condition) => condition_description(condition, ""),
-                DelayedEvent::OnYourNextTurn(condition) => {
-                    format!("{} on your next turn", condition_description(condition, ""))
-                }
-            },
+            delayed_event_description(event, triggering, remember.as_ref()),
             match expiry {
                 DelayedExpiry::ThisTurn => " this turn",
                 DelayedExpiry::UntilYourNextTurn => " until your next turn",
                 DelayedExpiry::Never => "",
             },
             match (frequency, event) {
-                (DelayedFrequency::Once, DelayedEvent::Whenever(condition)) if !matches!(condition.leaf(), TriggerCondition::State(_)) => " (the next time only)",
-                (DelayedFrequency::EachMatch, DelayedEvent::Dies | DelayedEvent::DiesUnderControl(_)) => " (each time)",
+                (DelayedFrequency::Once, DelayedEventRef::Whenever(condition)) if !matches!(condition.leaf(), TriggerCondition::State(_)) => " (the next time only)",
+                (DelayedFrequency::EachMatch, DelayedEventRef::Dies | DelayedEventRef::DiesUnderControl(_)) => " (each time)",
                 _ => "",
             },
             match intervening_if {
                 Some(condition) => format!("if {}: {}", condition_text_in(triggering, condition), trigger_program_description_in(triggering, program)),
                 None => trigger_program_description_in(triggering, program),
             }
-        ),
+            )
+        },
         ForPlayer { player, effects } => format!(
             "{} does this: {}",
             player_description(triggering, player),
@@ -4908,7 +4931,6 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         cant_be_copied,
         restrictions,
         effects,
-        modal,
     } = ability;
     let ActivationRestrictions {
         sorcery_timing,
@@ -4946,12 +4968,11 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     if paid.is_empty() {
         paid.push("{0}".into());
     }
-    // A modal row is one bullet of its printed ability (CR 700.2a).
-    let choice = if *modal { "Choose one — • " } else { "" };
+
     let mut text = format!(
-        "{prefix}{}: {choice}{}",
+        "{prefix}{}: {}",
         paid.join(", "),
-        effects_description(effects)
+        program_description(effects)
     );
 
     let mut riders: Vec<String> = cost_modifications
@@ -5818,7 +5839,7 @@ mod tests {
                 once_each_turn: true,
                 ..Default::default()
             },
-            effects: vec![Effect::draw_cards(1.into())],
+            effects: vec![Effect::draw_cards(1.into())].into(),
             ..Default::default()
         };
         assert_eq!(
@@ -5868,7 +5889,7 @@ mod tests {
         let describe = |effect| {
             activated_ability_description(&ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![effect],
+                effects: vec![effect].into(),
                 ..Default::default()
             })
         };
@@ -6875,7 +6896,7 @@ mod tests {
                 .definition(catalog.definition_id(name).unwrap())
                 .unwrap()
                 .printed;
-            effects_description(&face.activated_abilities[0].effects)
+            program_description(&face.activated_abilities[0].effects)
         };
         assert_eq!(
             activated("Gleaming Splendor"),
@@ -7018,7 +7039,7 @@ mod tests {
             .definition(catalog.definition_id("Chandra, Flameshaper").unwrap())
             .unwrap()
             .printed;
-        let chandra = effects_description(&face.activated_abilities[2].effects);
+        let chandra = program_description(&face.activated_abilities[2].effects);
         assert!(
             chandra.starts_with(
                 "Choose any number of target (creature or planeswalker) permanent dividing 8 for this clause:"

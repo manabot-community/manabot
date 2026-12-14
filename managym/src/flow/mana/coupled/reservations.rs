@@ -40,7 +40,7 @@ fn board() -> (Game, PermanentId, PermanentId) {
 fn counter_ability() -> ActivatedAbilityDefinition {
     ActivatedAbilityDefinition {
         costs: vec![PaymentCost::remove_counters(COUNTER, 1)],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }
 }
@@ -174,7 +174,7 @@ fn caller_counters_are_reserved_once_before_and_after_upfront() {
         };
         let ability = ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
             ..Default::default()
         };
         let activation = ManaUpfrontActivation::new(ManaCost::default(), &ability);
@@ -466,10 +466,10 @@ fn memo_board() -> (Game, PermanentId) {
     let object = game.permanent_object(source).unwrap();
     let set = AbilitySet::Printed(game.state[object].definition_id);
     let permanent = game.state.permanents[source].as_mut().unwrap();
-    permanent.spent_abilities = Box::new([
-        (set, AbilitySlot::Activated(1)),
-        (set, AbilitySlot::Activated(0)),
-    ]);
+    let mut ability = counter_ability();
+    ability.restrictions.once_only = true;
+    permanent.record_activation((set, AbilitySlot::Activated(1)), &ability);
+    permanent.record_activation((set, AbilitySlot::Activated(0)), &ability);
     for zone in [ZoneType::Graveyard, ZoneType::Exile] {
         for seat in [PLAYER, PlayerId(1)] {
             for _ in 0..2 {
@@ -524,19 +524,20 @@ fn memo_normalizes_order_and_preserves_resource_identity() {
         }
     }
     reordered.state.turn.graveyard_arrivals.make_mut().reverse();
-    reordered.state.permanents[source]
-        .as_mut()
-        .unwrap()
-        .spent_abilities
-        .reverse();
     assert!(table.miss(&reordered, PLAYER, &owed, None).is_none());
     assert!(table.miss(&game, PLAYER, &owed, None).is_none());
     assert!(table.miss(&game, PLAYER, &owed, Some(0)).is_some());
     assert!(table.miss(&game, PLAYER, &[], None).is_some());
+    use crate::state::ability::{AbilitySet, AbilitySlot};
+    let object = reordered.permanent_object(source).unwrap();
+    let set = AbilitySet::Printed(reordered.state[object].definition_id);
+    let permanent = reordered.state.permanents[source].as_mut().unwrap();
+    permanent.record_chosen_mode((set, AbilitySlot::Activated(0)), 9, false);
+    assert!(table.miss(&reordered, PLAYER, &owed, None).is_some());
     reordered.state.permanents[source]
         .as_mut()
         .unwrap()
-        .spent_abilities = Box::default();
+        .ability_history = None;
     assert!(table.miss(&reordered, PLAYER, &owed, None).is_some());
     let mut unrestricted = game.clone();
     let pool = unrestricted.state.mana_pool_mut(PLAYER);
@@ -601,9 +602,8 @@ fn failed_spend_remembers_the_unspent_board_and_full_cost() {
     let owed = ["R", "U"].map(|cost| Obligation::mana(ManaCost::parse(cost)));
     assert!(search.visit(fork_for_payment(&game), &owed, None).is_none());
     assert_cached_failure(&mut search, &game, &owed, None);
-    assert!(search
-        .visit(fork_for_payment(&game), &owed[..1], None)
-        .is_some());
+    let result = search.visit(fork_for_payment(&game), &owed[..1], None);
+    assert!(result.is_some());
 }
 
 fn assert_cached_failure(
@@ -617,9 +617,8 @@ fn assert_cached_failure(
     let before = counts();
     #[cfg(feature = "benchmark")]
     let forks = crate::benchmark_payments::snapshot().coupled_forks;
-    assert!(search
-        .visit(game.fork_unobserved(), owed, producer)
-        .is_none());
+    let result = search.visit(game.fork_unobserved(), owed, producer);
+    assert!(result.is_none());
     let after = counts();
     #[cfg(feature = "benchmark")]
     assert_eq!(crate::benchmark_payments::snapshot().coupled_forks, forks);
@@ -654,7 +653,7 @@ fn failed_producer_remembers_the_replayed_output_choice() {
     let (mut game, permanent, _) = board();
     let object = game.permanent_object(permanent).unwrap();
     game.state[object].activated_abilities[0].effects =
-        vec![Effect::mana_choice(["G", "R"].map(Mana::parse))];
+        vec![Effect::mana_choice(["G", "R"].map(Mana::parse))].into();
     let producer = ManaProducer {
         before: &game,
         permanent,

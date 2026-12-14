@@ -70,6 +70,8 @@ pub enum Operation<A = Box<EffectiveActivation>> {
         next_spell_costs: Vec<Timestamp>,
     },
     Activation {
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        chosen_modes: Vec<usize>,
         source: ActivationSource,
         ability_index: usize,
         #[serde(
@@ -95,6 +97,7 @@ impl<A> Operation<A> {
         x: i32,
     ) -> Self {
         Self::Activation {
+            chosen_modes: Vec::new(),
             source,
             ability_index,
             ability,
@@ -3863,6 +3866,7 @@ impl Game {
                 ability,
                 copiable_ability,
                 answers,
+                chosen_modes,
                 x,
             } => {
                 let cycling = ability.cycling;
@@ -3882,6 +3886,7 @@ impl Game {
                         permanent,
                         ability_index,
                         *ability,
+                        chosen_modes,
                         x,
                         tap,
                     )?,
@@ -3890,6 +3895,7 @@ impl Game {
                         card,
                         ability_index,
                         *ability,
+                        chosen_modes,
                         &payment.receipt,
                         x,
                     )?,
