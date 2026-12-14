@@ -469,7 +469,7 @@ fn vein_ripper_drains_when_any_creature_dies() {
 fn vein_ripper_triggers_for_each_creature_in_a_wrath_including_itself() {
     use crate::support::{
         game::five_color_setup,
-        play::{cast_owned, settle_targeting_opponent, spend_colorless},
+        play::{settle_targeting_opponent, spend_colorless},
     };
     let mut s = five_color_setup(&["Vein Ripper", "Gray Ogre", "Day of Judgment"]);
     s.force_permanent_on_battlefield(0, "Vein Ripper");
@@ -477,7 +477,6 @@ fn vein_ripper_triggers_for_each_creature_in_a_wrath_including_itself() {
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "2WW");
-    let _ = cast_owned;
     crate::support::play::cast(&mut s, "Day of Judgment");
     spend_colorless(&mut s);
     settle_targeting_opponent(&mut s);
