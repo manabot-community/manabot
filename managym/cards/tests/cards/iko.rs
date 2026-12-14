@@ -991,9 +991,9 @@ fn genesis_ultimatum_is_exiled_before_enters_triggers_are_stacked() {
     let genesis = cast(&mut s, "Genesis Ultimatum");
     resolve_top(&mut s);
     select_card(&mut s, wall);
-    if offer_labels(&s)
+    if s.actions()
         .iter()
-        .any(|label| label.starts_with("Decline"))
+        .any(|action| matches!(action, Action::Decline { .. }))
     {
         choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     }
