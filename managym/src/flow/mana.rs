@@ -3965,13 +3965,33 @@ fn owed_reservation(payment: &Payment) -> Option<SourceReservation> {
 }
 
 impl Game {
-    /// Whether no rule that reads a spell's mana sources can tell the two
-    /// producers apart.
-    fn same_mana_source_reads(&self, left: ObjectId, right: ObjectId) -> bool {
-        HistoryReads::mana_source_predicates().iter().all(|predicate| {
-            self.recorded_object_matches_predicate(left, predicate, Asker::SourceNotKept)
-                == self.recorded_object_matches_predicate(right, predicate, Asker::SourceNotKept)
+    /// A live reader exposes the actual producers on the spell or trigger.
+    /// Hidden decklists alone must not introduce extra spend decisions.
+    fn mana_sources_in_use(&self) -> bool {
+        let reads = |facts: HistoryReads| facts.reads(HistoryReads::MANA_SOURCES);
+        self.state.stack_objects.last().is_some_and(|object| {
+            object
+                .source_definition_id()
+                .is_some_and(|id| reads(HistoryReads::definition(id)))
+        }) || [PlayerId(0), PlayerId(1)].into_iter().any(|player| {
+            self.iter_battlefield_permanents(player)
+                .any(|id| reads(self.characteristics(id).source_history_reads))
         })
+    }
+
+    /// Even without a current reader, spending one unit can leave a different
+    /// kind of mana for a later spell (for example, mana from a Treasure).
+    fn same_mana_source_reads(&self, left: ObjectId, right: ObjectId) -> bool {
+        HistoryReads::mana_source_predicates()
+            .iter()
+            .all(|predicate| {
+                self.recorded_object_matches_predicate(left, predicate, Asker::SourceNotKept)
+                    == self.recorded_object_matches_predicate(
+                        right,
+                        predicate,
+                        Asker::SourceNotKept,
+                    )
+            })
     }
 
     fn same_mana_producer(&self, left: ManaOrigin, right: ManaOrigin) -> bool {
@@ -9037,6 +9057,7 @@ impl Game {
         let Some(source_pool) = source_pool else {
             return choices;
         };
+        let retain_producers = LazyCell::new(|| self.mana_sources_in_use());
         let mut expanded = Vec::with_capacity(choices.len());
         for choice in choices {
             let mut representatives: Vec<(_, Option<ManaOrigin>)> = Vec::new();
@@ -9046,7 +9067,8 @@ impl Game {
                     .any(|&(_, prior)| match (origin, prior) {
                         (Some(origin), Some(prior)) => {
                             self.same_mana_producer(origin, prior)
-                                || self.same_mana_source_reads(origin.object, prior.object)
+                                || (!*retain_producers
+                                    && self.same_mana_source_reads(origin.object, prior.object))
                         }
                         _ => origin == prior,
                     })
