@@ -1817,6 +1817,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub any_mana: bool,
     #[pyo3(get)]
+    pub any_color: bool,
+    #[pyo3(get)]
     pub waterbend: bool,
     #[pyo3(get)]
     pub foretold: bool,
@@ -1864,6 +1866,7 @@ impl From<CastPermissionData> for PyCastPermission {
             source_permanent_id: value.source_permanent_id,
             flash: value.flash,
             any_mana: value.any_mana,
+            any_color: value.any_color,
             waterbend: value.waterbend,
             foretold: value.foretold,
             follows_source_controller: value.follows_source_controller,
@@ -2070,6 +2073,14 @@ impl PyPermanent {
         self.data.counters_put_this_turn = value;
     }
     #[getter]
+    fn opponent_counters_put_this_turn(&self) -> Vec<String> {
+        self.data.opponent_counters_put_this_turn.clone()
+    }
+    #[setter]
+    fn set_opponent_counters_put_this_turn(&mut self, value: Vec<String>) {
+        self.data.opponent_counters_put_this_turn = value;
+    }
+    #[getter]
     fn exhausted_abilities(&self) -> i32 {
         self.data.exhausted_abilities
     }
@@ -2252,6 +2263,14 @@ impl PyPermanent {
         self.data.remaining_activated_abilities = value;
     }
     #[getter]
+    fn granted_mana_abilities(&self) -> Vec<String> {
+        self.data.granted_mana_abilities.clone()
+    }
+    #[setter]
+    fn set_granted_mana_abilities(&mut self, value: Vec<String>) {
+        self.data.granted_mana_abilities = value;
+    }
+    #[getter]
     fn abilities_lost(&self) -> bool {
         self.data.abilities_lost
     }
@@ -2318,6 +2337,30 @@ impl PyPermanent {
     #[setter]
     fn set_dealt_damage_this_turn(&mut self, value: bool) {
         self.data.dealt_damage_this_turn = value;
+    }
+    #[getter]
+    fn has_dealt_damage(&self) -> bool {
+        self.data.has_dealt_damage
+    }
+    #[setter]
+    fn set_has_dealt_damage(&mut self, value: bool) {
+        self.data.has_dealt_damage = value;
+    }
+    #[getter]
+    fn has_dealt_damage_this_turn(&self) -> bool {
+        self.data.has_dealt_damage_this_turn
+    }
+    #[setter]
+    fn set_has_dealt_damage_this_turn(&mut self, value: bool) {
+        self.data.has_dealt_damage_this_turn = value;
+    }
+    #[getter]
+    fn tapped_this_turn(&self) -> bool {
+        self.data.tapped_this_turn
+    }
+    #[setter]
+    fn set_tapped_this_turn(&mut self, value: bool) {
+        self.data.tapped_this_turn = value;
     }
     #[getter]
     fn effects(&self) -> Vec<PyContinuousEffect> {

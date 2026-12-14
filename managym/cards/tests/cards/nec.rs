@@ -125,3 +125,59 @@ fn cyberdrive_awakener_animates_noncreature_artifacts() {
         .keywords
         .has(managym::state::card::Keyword::Flying));
 }
+
+#[test]
+fn silkguard_applies_counters_before_selecting_modified_creatures() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, counters, keywords},
+        play::{cast, choose_mode, pay_rest, settle},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{AttachmentTarget, Target},
+        permanent::CounterKind,
+    };
+    for x in [0, 1] {
+        let mut s = five_color_setup(&["Silkguard", "Gray Ogre", "Colossus Hammer", "Rancor"]);
+        let target = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let modified = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let plain = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let opposing = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let equipment = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+        let aura = s.force_permanent_on_battlefield(0, "Rancor");
+        let enemy_aura = s.force_permanent_on_battlefield(1, "Rancor");
+        let enemy_gear = s.force_permanent_on_battlefield(1, "Colossus Hammer");
+        let equipped = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for (attachment, host) in [
+            (aura, opposing),
+            (enemy_aura, plain),
+            (enemy_gear, equipped),
+        ] {
+            let host = card_of(&s, host);
+            s.game_mut().state.permanents[attachment]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(host));
+        }
+        set_counters(&mut s, modified, CounterKind::Stun, 1);
+        cast(&mut s, "Silkguard");
+        choose_mode(&mut s, x);
+        if x != 0 {
+            assert!(!s.choose_target(Target::Permanent(opposing)));
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, target), x as i32);
+        assert_eq!(keywords(&s, target).has(Keyword::Hexproof), x != 0);
+        assert!(keywords(&s, modified).has(Keyword::Hexproof));
+        assert!(keywords(&s, equipment).has(Keyword::Hexproof));
+        assert!(!keywords(&s, plain).has(Keyword::Hexproof));
+        assert!(!keywords(&s, opposing).has(Keyword::Hexproof));
+        assert!(keywords(&s, aura).has(Keyword::Hexproof));
+        assert!(keywords(&s, equipped).has(Keyword::Hexproof));
+        assert!(!keywords(&s, enemy_gear).has(Keyword::Hexproof));
+        assert!(!keywords(&s, enemy_aura).has(Keyword::Hexproof));
+    }
+}

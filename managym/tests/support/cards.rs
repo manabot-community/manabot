@@ -915,7 +915,7 @@ pub fn check_kicked_return(name: &str, mana: &str, second_target: &str, excluded
         .spell_entry
         .as_deref()
         .unwrap();
-    assert!(entry.kicked);
+    assert!(entry.announced_costs.has_optional_additional_cost());
     assert_eq!(entry.payment.as_ref(), Some(&spent));
     let chooser = Observation::for_player(s.game(), PlayerId(0));
     assert!(chooser.continuation.iter().any(|frame| frame.kicked));

@@ -145,6 +145,22 @@
     "text_box": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Add {R} for each card in target opponent's hand.\n• Exile the top three cards of your library. You may play them this turn."
   },
   {
+    "key": "cmr.opposition_agent",
+    "scryfall_id": "086f97e9-8b62-44f3-b467-149c2ac5ca78",
+    "name": "Opposition Agent",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "statics": [
+      {"static": "PlayerHas", "who": "Opponent", "modification": "ControlledWhileSearchingLibrary"},
+      {"static": "PlayerHas", "who": "Opponent", "modification": "SearchedCardsExiled"}
+    ],
+    "text_box": "Flash\nYou control your opponents while they're searching their libraries.\nWhile an opponent is searching their library, they exile each card they find. You may play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast them."
+  },
+  {
     "key": "cmr.sakashima_of_a_thousand_faces",
     "scryfall_id": "714c3a1f-7b30-4ed8-8f38-6176758741fb",
     "notes": ["Partner has no rules effect outside Commander and is not modeled."],

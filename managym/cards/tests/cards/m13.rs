@@ -291,7 +291,7 @@ fn omniscience_offers_paid_and_free_casts_with_optional_costs() {
             }
             let spell = top_spell(&branch);
             assert_eq!(spell.spent.mana().len(), price + if kicked { 4 } else { 0 });
-            assert_eq!(spell.kicked, kicked);
+            assert_eq!(spell.announced_costs.has_optional_additional_cost(), kicked);
             settle(&mut branch);
             assert_eq!(
                 branch.game().state.players[1].life,
@@ -310,7 +310,7 @@ fn omniscience_offers_paid_and_free_casts_with_optional_costs() {
     spend_named(&mut s, |label| label == "Spend {R} (expires at step end)");
     spend_colorless(&mut s);
     let spell = top_spell(&s);
-    assert!(spell.kicked);
+    assert!(spell.announced_costs.has_optional_additional_cost());
     assert_eq!(
         spell
             .spent

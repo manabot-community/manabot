@@ -476,6 +476,7 @@ impl Game {
                 // A copy retains prepare-spell identity (CR 723.3d), but
                 // it was never cast (CR 707.10) and does not inherit flashback's
                 // exit replacement (CR 702.34a) or spell-bound entry counters.
+                spell.announced_costs = spell.announced_costs.without_grants();
                 spell.spent = spell.spent.without_mana();
                 spell
                     .spent

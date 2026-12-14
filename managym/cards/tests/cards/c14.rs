@@ -58,3 +58,282 @@ fn dualcaster_mage_copies_a_spell_on_the_stack() {
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     assert_eq!(s.battlefield_permanents_named(1, "Clue Token").len(), 1);
 }
+
+/// Combat damage from a creature the caster doesn't control is prevented and
+/// Comeuppance deals that much damage to that creature (CR 615.5), not to its
+/// controller.
+#[test]
+fn comeuppance_prevents_combat_damage_and_deals_it_to_the_attacking_creature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{attack_with, cast, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Comeuppance", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Comeuppance");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Preventing damage can't happen while damage can't be prevented (CR
+/// 615.12), so Comeuppance neither prevents nor retaliates.
+#[test]
+fn comeuppance_does_nothing_when_damage_cant_be_prevented() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{attack_with, cast, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            ability::DamageKind,
+            effect::{Affected, EffectDuration, Modification},
+            game_object::PlayerId,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Comeuppance", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Player(PlayerId(1))],
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
+    attack_with(&mut s, ogre);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Comeuppance");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.assert_life(0, 18);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn comeuppance_deals_noncombat_damage_with_its_own_source() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, cast_card, resolve_top, spend_colorless},
+    };
+    use managym::{
+        flow::event::{DamageTarget, GameEvent},
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Comeuppance", "Lightning Bolt"]);
+    let spell = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast(&mut s, "Comeuppance");
+    let comeuppance = crate::support::inspect::top_spell(&s).object;
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 17);
+    let events = s.drain_events();
+    assert!(events.iter().any(|event| matches!(event,
+        GameEvent::DamageDealt {
+            source: Some(source),
+            target: DamageTarget::Player(PlayerId(1)),
+            amount: 3,
+            combat: false,
+        } if *source == comeuppance
+    )));
+}
+
+#[test]
+fn comeuppance_on_both_sides_draws_when_spell_damage_repeats() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_top, spend_colorless},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Comeuppance", "Lightning Bolt"]);
+    let first = force_new_card_in_hand(&mut s, 0, "Comeuppance");
+    let second = force_new_card_in_hand(&mut s, 1, "Comeuppance");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, first);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, second);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+
+    assert!(s.game().state.mandatory_loop_draw());
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn comeuppance_protects_player_and_planeswalker_in_one_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{card_of, permanent, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            game_object::{AttackTarget, PlayerId},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&[
+        "Comeuppance",
+        "Gray Ogre",
+        "Vampire Nighthawk",
+        "Kaito, Cunning Infiltrator",
+    ]);
+    let walker = s.force_permanent_on_battlefield(0, "Kaito, Cunning Infiltrator");
+    let loyalty = 3;
+    set_counters(&mut s, walker, CounterKind::Loyalty, loyalty);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let nighthawk = s.force_permanent_on_battlefield(1, "Vampire Nighthawk");
+    clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, nighthawk);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    for defender in [
+        AttackTarget::Player(PlayerId(0)),
+        AttackTarget::Permanent(permanent(&s, walker).object),
+    ] {
+        let index = s.action_space().actions.iter().position(|action| {
+            matches!(action, Action::DeclareAttacker { attack: Some(target), .. } if *target == defender)
+        }).unwrap();
+        s.step_action(index);
+    }
+    s.pass_priority();
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Comeuppance");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    assert_eq!(
+        permanent(&s, walker).counter_count(CounterKind::Loyalty),
+        loyalty
+    );
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    // Comeuppance's damage doesn't inherit the Nighthawk's deathtouch or lifelink.
+    assert_eq!(permanent(&s, nighthawk).damage, 2);
+}
+
+#[test]
+fn comeuppance_prevents_damage_from_a_sacrificed_creature_without_hitting_its_controller() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{activate, cast_card, resolve_top, spend_colorless},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Comeuppance", "Fanatical Firebrand"]);
+    let firebrand = s.force_permanent_on_battlefield(1, "Fanatical Firebrand");
+    let spell = force_new_card_in_hand(&mut s, 0, "Comeuppance");
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.pass_priority();
+    activate(&mut s, firebrand, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    resolve_top(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn comeuppance_retaliation_respects_protection_from_white() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::permanent,
+        play::{attack_with, cast, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+
+    let dragon = "Ureni, the Song Unending";
+    let mut s = five_color_setup(&["Comeuppance", dragon]);
+    let attacker = s.force_permanent_on_battlefield(1, dragon);
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Comeuppance");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    assert_eq!(permanent(&s, attacker).damage, 0);
+}
+
+#[test]
+fn comeuppance_leaves_own_damage_and_damage_to_own_creatures_alone() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, resolve_top, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Comeuppance", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let creature = card_of(&s, ogre);
+    let shield = force_new_card_in_hand(&mut s, 0, "Comeuppance");
+    let own_bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let opposing_bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, shield);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    cast_card(&mut s, own_bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, opposing_bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+
+    s.assert_life(0, 17);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
+}

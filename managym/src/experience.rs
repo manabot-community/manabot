@@ -393,6 +393,8 @@ pub struct LegacyCastPermissionView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub any_mana: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub any_color: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waterbend: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub foretold: bool,
@@ -633,6 +635,9 @@ pub struct LegacyPermanentView {
     /// Counter kinds its controller put on it this turn (CR 122.6).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub counters_put_this_turn: Vec<String>,
+    /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opponent_counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 303.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<u32>,
@@ -696,6 +701,15 @@ pub struct LegacyPermanentView {
     /// It was dealt damage this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// It has dealt damage since entering, when tracked by the match.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_dealt_damage: bool,
+    /// It dealt damage as a source this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_dealt_damage_this_turn: bool,
+    /// It became tapped this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tapped_this_turn: bool,
     /// It entered the battlefield during this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub entered_this_turn: bool,
@@ -957,7 +971,7 @@ pub struct StackEntryView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_permanent: Option<u32>,
     /// The `id` the board draws for an ability's source while that exact
-    /// appearance is in a public zone, a spell on the stack included. Omitted once
+    /// appearance is public, including a revealed miracle in hand. Omitted once
     /// it has left, for spells, and in frames recorded before it was carried.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_object: Option<u32>,
@@ -1308,6 +1322,15 @@ pub enum PresentationKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         object: Option<ObjectRenderId>,
     },
+    CoinFlipped {
+        player: PlayerId,
+        results: Vec<bool>,
+    },
+    TurnsSkipped {
+        player: PlayerId,
+        count: u32,
+        scheduled: bool,
+    },
     /// An optional mill skipped because the library was too short (CR 701.17b).
     MillSkipped {
         player: PlayerId,
@@ -1462,6 +1485,12 @@ pub struct PresentationLabels {
     /// The catalog definitions whose art and printed face the stack labels show.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stack_keys: BTreeMap<String, String>,
+    /// Copied faces for renamed objects whose art follows the displayed name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub object_face_keys: BTreeMap<String, String>,
+    /// Copied faces for renamed stack sources whose art follows the displayed name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stack_face_keys: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

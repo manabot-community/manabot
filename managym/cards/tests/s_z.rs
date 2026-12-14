@@ -40,6 +40,8 @@ mod tsp;
 mod uds;
 #[path = "cards/ulg.rs"]
 mod ulg;
+#[path = "cards/unf.rs"]
+mod unf;
 #[path = "cards/usg.rs"]
 mod usg;
 #[path = "cards/v11.rs"]

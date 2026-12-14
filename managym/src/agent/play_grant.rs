@@ -33,6 +33,7 @@ impl CastPermissionData {
             }),
             flash: grant.terms.flash,
             any_mana: grant.terms.spending == Some(ManaSpending::AnyType),
+            any_color: grant.terms.spending == Some(ManaSpending::AnyColor),
             waterbend: grant.terms.cost == PlayCost::WaterbendManaValue,
             foretold: grant.is_keyword(PlayKeyword::Foretold),
             follows_source_controller: grant.follows_source_controller(),
@@ -101,6 +102,8 @@ type PlayGrantBase<'a> = (
 #[derive(Default, PartialEq, serde::Serialize)]
 pub(crate) struct PlayGrantExtension<'a> {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) any_color: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) prepared: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) face_down: bool,
@@ -127,7 +130,7 @@ pub(crate) struct PlayGrantExtension<'a> {
 }
 
 impl<'a> PlayGrantTerms<'a> {
-    pub(crate) fn of(grant: &'a CastPermissionData, viewer: i32) -> Self {
+    pub(crate) fn of(grant: &'a CastPermissionData, viewer: i32, scene: bool) -> Self {
         let CastPermissionData {
             player_id,
             cost,
@@ -140,6 +143,7 @@ impl<'a> PlayGrantTerms<'a> {
             source_permanent_id,
             flash,
             any_mana,
+            any_color,
             waterbend,
             foretold,
             on_adventure,
@@ -157,6 +161,8 @@ impl<'a> PlayGrantTerms<'a> {
             harmonize,
         } = grant;
         let extension = PlayGrantExtension {
+            // Preserve the legacy v11 play-grant tokens.
+            any_color: scene && *any_color,
             prepared: *prepared,
             face_down: *face_down,
             condition: condition.as_deref(),

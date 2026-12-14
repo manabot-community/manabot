@@ -94,14 +94,14 @@ it('lists every term of a grant, playing only with a play grant', () => {
       { player_id: 1, cost: '{2}{R}', foretold: true, after_turn: 3 },
       { player_id: 1, cost: '{3}', own_turn_only: true, flash: true, any_mana: true, prepared: true },
       { player_id: 1, play_lands: true, source_permanent_id: 12 },
-      { player_id: 1 },
+      { player_id: 1, any_color: true },
     ],
   }, () => 'source', player)).toEqual([
     'Alice may play this for {1}{R}, face down, seen only while it may be played, only if you control a Wizard.',
     'Alice may cast this for {2}{R}, only after turn 3, foretold, face down.',
     'Alice may cast this for {3}, during their own turn only, as though it had flash, spending mana of any type, as a prepared copy kept while linked to its source.',
     'Alice may play this while they control source.',
-    'Alice may cast this.',
+    'Alice may cast this spending mana as though it were mana of any color.',
   ]);
 });
 
@@ -157,11 +157,19 @@ describe('subjectInspection', () => {
     expect(read(white, { ...second, face_down: true }).faceRef).toBeUndefined();
   });
 
+  it('inspects a departed renamed copy with its own art and the copied face', () => {
+    const name = 'Chameleon, Master of Disguise';
+    const faceRef = { of: 'key', target: 'lea.gray_ogre' } as const;
+    expect(subjectInspection(name, of(81), at(), cards, { faceRef })).toEqual({
+      name, text: null, faceRef, artRef: { of: 'object', target: name },
+    });
+  });
+
   it('uses the recorded printing when a group member has left, unless a visible subject is face down', () => {
     const name = 'Monk Token';
     const ref = { of: 'key', target: 'token.monk_1_1_w_prowess' } as const;
     const white = permanent({ id: 81, name, definition_key: ref.target });
-    const read = (...present: PermanentState[]) => subjectInspection(name, of(81, 82), at(...present), cards, ref);
+    const read = (...present: PermanentState[]) => subjectInspection(name, of(81, 82), at(...present), cards, { ref });
     expect(read(white)).toEqual({ name, text: null, faceRef: ref, artRef: ref });
     expect(read({ ...white, name: 'Face-down creature', face_down: true }).faceRef).toBeUndefined();
     expect(read(white, { ...white, id: 82, definition_key: 'token.monk' }).faceRef).toBeUndefined();

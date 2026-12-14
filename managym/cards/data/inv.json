@@ -80,5 +80,38 @@
     "types": ["Instant"],
     "spell_effects": [{"effect": "Scry", "count": 1}, {"effect": "DrawCards", "count": 1}],
     "text_box": "Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nDraw a card."
+  },
+  {
+    "key": "inv.tangle",
+    "scryfall_id": "6b37e39c-8aa4-4938-a492-7dac5de98dfb",
+    "name": "Tangle",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "EachPlayer"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {}},
+            "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+            "kind": "Combat",
+            "transform": "PreventAll"
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"}
+        },
+        "modification": {"Restriction": "DoesntUntap"},
+        "duration": "ControllersNextUntapStep"
+      }
+    ],
+    "text_box": "Prevent all combat damage that would be dealt this turn.\nEach attacking creature doesn't untap during its controller's next untap step."
   }
 ]

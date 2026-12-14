@@ -214,7 +214,7 @@ fn cr_608_emperor_crocodile_state_trigger_waits_until_its_ability_finishes() {
     let Ability::Triggered { program, .. } = &mut game.state[source].abilities[0];
     // Keep the printed condition and identity. Scry lets the resolution
     // suspend, and leaves the condition true after the ability finishes.
-    *program = vec![Effect::Scry { count: 1 }].into();
+    *program = vec![Effect::scry(1)].into();
     game.collect_waiting_triggers();
     game.collect_waiting_triggers();
     assert_eq!(game.state.pending_triggers.len(), 1);
@@ -288,7 +288,7 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
             TriggerCarrier::Delayed,
             vec![
                 Effect::MayCast(Box::new(CastWindow::new(CastFrom::Hand).free())),
-                Effect::Scry { count: 1 },
+                Effect::scry(1),
                 Effect::exile(ObjectSelector::Remembered),
             ],
         ))),

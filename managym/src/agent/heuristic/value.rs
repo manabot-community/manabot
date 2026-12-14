@@ -1,6 +1,9 @@
 //! Compare board material and life in the same units (a 2/2 is worth about 3).
 
-use super::{knowledge::profile, mana::permanent_mana_colors};
+use super::{
+    knowledge::profile,
+    mana::{permanent_mana_colors, printed},
+};
 use crate::agent::observation::{CharacteristicsData, KeywordData, PermanentData};
 use crate::state::card::Keyword;
 
@@ -48,13 +51,8 @@ pub(super) fn body(power: i32, toughness: i32, k: &KeywordData) -> f32 {
 }
 
 pub(super) fn permanent(p: &PermanentData) -> f32 {
-    let (board_bonus, mana_colors) = if p.face_down {
-        (0.0, 0)
-    } else if p.abilities_lost {
-        (0.0, permanent_mana_colors(p))
-    } else {
-        profile(p.registry_key, 0).map_or((0.0, 0), |prof| (prof.board_bonus, prof.mana_colors))
-    };
+    let board_bonus = printed(p).map_or(0.0, |prof| prof.board_bonus);
+    let mana_colors = permanent_mana_colors(p);
     let bonus = board_bonus + if mana_colors != 0 { 0.6 } else { 0.0 };
     let body = if is_creature(p) {
         body(p.power, p.toughness, &p.keywords)

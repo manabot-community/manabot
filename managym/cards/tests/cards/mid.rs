@@ -504,3 +504,40 @@ fn adeline_token_may_attack_a_planeswalker_while_adeline_attacks_the_player() {
     assert!(matches!(adeline, AttackTarget::Player(_)));
     assert!(matches!(token, AttackTarget::Permanent(_)));
 }
+
+#[test]
+fn infernal_grasp_loses_life_only_if_the_spell_resolves() {
+    use crate::support::{
+        game::{five_color_setup, move_card, until_end_of_turn},
+        inspect::{card_of, permanent_of},
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        game_object::Target,
+        zone::ZoneType,
+    };
+
+    for remove_target in [false, true] {
+        let mut s = five_color_setup(&["Infernal Grasp", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        );
+        let card = card_of(&s, ogre);
+        let life = s.life(0);
+        cast(&mut s, "Infernal Grasp");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        if remove_target {
+            move_card(&mut s, card, ZoneType::Hand);
+        }
+        settle(&mut s);
+        assert_eq!(s.life(0), life - if remove_target { 0 } else { 2 });
+        assert_eq!(permanent_of(&s, card).is_some(), !remove_target);
+    }
+}

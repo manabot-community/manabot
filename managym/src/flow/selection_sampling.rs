@@ -542,9 +542,9 @@ impl Game {
                     .as_ref()
                     .is_some_and(|suspended| {
                         suspended.decisions().any(|decision| {
-                            matches!(decision, Decision::SelectObjects { player, from: Some(SelectionDomain::Zone(source)), .. }
+                            matches!(decision, Decision::SelectObjects { from: Some(SelectionDomain::Zone(source)), .. }
                                 if source.owner == owner && source.zone == zone
-                                    && self.shares_information(viewer, *player))
+                                    && self.can_inspect_selection(viewer, decision))
                                 || matches!(decision, Decision::ExileLinked { player, owner: target_owner, zone: target_zone, .. }
                                     if *target_owner == owner && *target_zone == zone
                                         && self.shares_information(viewer, *player))
@@ -923,8 +923,8 @@ impl Game {
     /// Objects outside public zones that every player sees: prospective
     /// face-up battlefield entries awaiting replacement choices, cards a
     /// pending decision has revealed to all (`Decision::publicly_revealed`)
-    /// and hand cards beheld for a spell still on the stack
-    /// (`beheld_hand_objects`). Every viewer's projection and both samplers
+    /// and hand cards revealed for a stacked spell or miracle trigger.
+    /// Every viewer's projection and both samplers
     /// read this one rule; neither sampler may exchange them.
     pub(crate) fn pending_public_objects(&self) -> Vec<ObjectId> {
         let entries = self.pending_batches().flat_map(EventBatch::public_entries);
@@ -934,7 +934,17 @@ impl Game {
             .iter()
             .flat_map(|suspended| suspended.decisions())
             .flat_map(|decision| decision.publicly_revealed().iter().copied());
-        self.live_sorted(entries.chain(revealed).chain(self.beheld_hand_objects()))
+        let miracles = self
+            .state
+            .stack_objects
+            .iter()
+            .filter_map(|entry| self.miracle_source(entry));
+        self.live_sorted(
+            entries
+                .chain(revealed)
+                .chain(self.beheld_hand_objects())
+                .chain(miracles),
+        )
     }
 
     /// Hand cards beheld to pay for a spell on the stack. A card revealed

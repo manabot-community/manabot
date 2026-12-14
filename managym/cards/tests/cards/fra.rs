@@ -2110,7 +2110,10 @@ fn cryomancer_copy_uses_the_original_kicker_without_paying_again() {
         resolve_top(&mut s);
         assert!(s.choose_target(Target::Permanent(giant)));
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-        assert_eq!(top_spell(&s).kicked, kicked);
+        assert_eq!(
+            top_spell(&s).announced_costs.has_optional_additional_cost(),
+            kicked
+        );
         assert!(top_spell(&s).spent.is_empty());
         assert_eq!(s.game().state.players[0].mana_pool.total(), mana);
         resolve_top(&mut s);
@@ -5519,7 +5522,7 @@ fn omnipresence_excludes_other_alternative_costs_but_keeps_additional_costs() {
     choose(&mut s, |a| free(a, roil));
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(bear)));
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert_eq!(top_spell(&s).spent.total(), 2);
     settle(&mut s);
 

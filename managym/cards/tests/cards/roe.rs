@@ -996,7 +996,7 @@ fn twin_token_runs_entry_instead_of_copying_old_choices() {
     let colony = cast(&mut s, "Gnarlid Colony");
     choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
     spend_colorless(&mut s);
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     settle(&mut s);
     let colony = permanent_of(&s, colony).unwrap();
     assert_eq!(counters_of(&s, colony, CounterKind::PlusOnePlusOne), 2);
@@ -1383,7 +1383,7 @@ fn training_grounds_reduces_waterbend_activations_but_not_spell_kicker() {
     cast_card(&mut s, revival);
     spend_colorless(&mut s);
     assert!(
-        !top_spell(&s).kicked,
+        !top_spell(&s).announced_costs.has_optional_additional_cost(),
         "four generic mana and a Koi cannot pay an unreduced {{1}}+{{6}}"
     );
 }
@@ -1449,6 +1449,21 @@ fn eldrazi_temple_mana_pays_only_colorless_eldrazi() {
         equip,
     }));
     assert_ne!(outputs[0], Mana::parse("CC"));
+}
+
+#[test]
+fn eldrazi_temple_pays_one_unrestricted_mana_for_an_artifact() {
+    let mut s =
+        crate::support::game::five_color_unfunded_setup(&["Eldrazi Temple", "Chromatic Lantern"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Eldrazi Temple");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let lantern = force_new_card_in_hand(&mut s, 0, "Chromatic Lantern");
+    assert!(!crate::support::play::castable(&mut s, lantern));
+    s.force_permanent_on_battlefield(0, "Mountain");
+    cast_card(&mut s, lantern);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lantern), Some(ZoneType::Battlefield));
 }
 
 /// The mana as it is paid: {C}{C} is a colorless Eldrazi spell's whole cost,

@@ -233,7 +233,7 @@ impl Game {
             .unwrap_or(0)
     }
 
-    pub(crate) fn spell_priced_by_targets(&self, object: ObjectId, cast: CastChoices) -> bool {
+    pub(crate) fn spell_priced_by_targets(&self, object: ObjectId, cast: &CastChoices) -> bool {
         cast.spell(&self.state[object])
             .statics
             .iter()
@@ -248,7 +248,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
     ) -> impl Iterator<Item = &CostModification> {
         cast.spell(&self.state[object])
             .statics
@@ -268,7 +268,7 @@ impl Game {
         controller: PlayerId,
         source: Option<ObjectId>,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
     ) -> bool {
         let CostSubject::Spells { predicate, origin } = &modifier.subject else {
             return false;
@@ -304,7 +304,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
     ) -> Vec<Timestamp> {
         if !self
             .state
@@ -334,7 +334,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
         cost: &ManaCost,
     ) -> bool {
         if cost.hybrid.is_empty() {
@@ -386,7 +386,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
         let (cost, complete) = self.spell_cost_after_hybrid_choices(player, object, cast)?;
@@ -397,7 +397,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
         targets: Option<&[Target]>,
         cost: ManaCost,
     ) -> ManaCost {

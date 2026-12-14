@@ -168,7 +168,13 @@
         "replace": "ModifyDamage",
         "source": {"Matching": {}},
         "recipient": "This",
-        "transform": {"PreventAndAddCounters": {"kind": "plus_one_plus_one"}}
+        "transform": {
+          "PreventAndAddCounters": {
+            "kind": "plus_one_plus_one",
+            "recipient": "DamagedPermanent",
+            "amount": "PreventedDamage"
+          }
+        }
       }
     ],
     "text_box": "When Anti-Venom enters, if he was cast, return target creature card from your graveyard to the battlefield.\nIf damage would be dealt to Anti-Venom, prevent that damage and put that many +1/+1 counters on him."

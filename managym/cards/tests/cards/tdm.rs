@@ -5318,8 +5318,21 @@ fn karakyk_guardian_loses_hexproof_once_it_has_dealt_damage() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(!keywords(&s, guardian).has(Keyword::Hexproof));
+    until_end_of_turn(&mut s, guardian, Modification::LoseAllAbilities);
+    let observed = |s: &Scenario| {
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent_permanents
+            .into_iter()
+            .find(|p| p.characteristics.name == "Karakyk Guardian")
+            .unwrap()
+    };
+    let stripped = observed(&s);
+    assert!(stripped.abilities_lost && stripped.has_dealt_damage);
+    assert!(stripped.has_dealt_damage_this_turn && !stripped.dealt_damage_this_turn);
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(!keywords(&s, guardian).has(Keyword::Hexproof));
+    let next = observed(&s);
+    assert!(next.has_dealt_damage && !next.has_dealt_damage_this_turn);
 }
 
 #[test]
@@ -5580,9 +5593,17 @@ fn hundred_battle_veteran_counts_counter_kinds_among_your_creatures() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
 
+    set_counters(&mut s, ogre, CounterKind::Finality, 1);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
+    assert_eq!(s.game().characteristics(veteran).pt(), (4, 2));
+    set_counters(&mut s, ogre, CounterKind::Lifelink, 1);
+    assert_eq!(s.game().characteristics(veteran).pt(), (6, 6));
+    assert_eq!(counters_of(&s, veteran, CounterKind::Finality), 0);
+    set_counters(&mut s, ogre, CounterKind::Finality, 0);
+    set_counters(&mut s, ogre, CounterKind::Lifelink, 0);
+
     // Three finality counters and any number of +1/+1 are two kinds.
     set_counters(&mut s, veteran, CounterKind::Finality, 3);
-    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
     set_counters(&mut s, theirs, CounterKind::Stun, 1);
     let land = s.force_permanent_on_battlefield(0, "Mountain");
     set_counters(&mut s, land, CounterKind::Loyalty, 1);
@@ -6045,6 +6066,38 @@ fn host_board() -> (Scenario, PermanentId, PermanentId, PermanentId) {
 
 /// Rulings 2025-04-04: every kind of counter is put on the target, and exile
 /// is not death.
+#[test]
+fn host_of_the_hereafter_passes_its_entry_counters_only_on_death() {
+    for (spell, zone, count) in [
+        ("Hero's Downfall", ZoneType::Graveyard, 2),
+        ("Swords to Plowshares", ZoneType::Exile, 0),
+    ] {
+        let mut s = funded(&["Host of the Hereafter", "Bear Cub", spell]);
+        let cub = field(&mut s, 0, "Bear Cub");
+        let card = cast_new(&mut s, "Host of the Hereafter");
+        settle(&mut s);
+        let host = permanent_of(&s, now(&s, card)).unwrap();
+        assert_eq!(counters_of(&s, host, CounterKind::PlusOnePlusOne), 2);
+        into_hand_and_cast(&mut s, spell, host);
+        settle_at(&mut s, Target::Permanent(cub));
+        assert_eq!(zone_of(&s, now(&s, card)), Some(zone));
+        assert_eq!(counters_of(&s, cub, CounterKind::PlusOnePlusOne), count);
+    }
+}
+
+#[test]
+fn host_of_the_hereafter_inherits_both_keyword_counters() {
+    let mut s = funded(&["Host of the Hereafter", "Bear Cub", "Hero's Downfall"]);
+    let host = field(&mut s, 0, "Host of the Hereafter");
+    let cub = field(&mut s, 0, "Bear Cub");
+    set_counters(&mut s, cub, CounterKind::Flying, 1);
+    set_counters(&mut s, cub, CounterKind::Lifelink, 1);
+    into_hand_and_cast(&mut s, "Hero's Downfall", cub);
+    settle_at(&mut s, Target::Permanent(host));
+    assert_eq!(counters_of(&s, host, CounterKind::Flying), 1);
+    assert_eq!(counters_of(&s, host, CounterKind::Lifelink), 1);
+}
+
 #[test]
 fn host_of_the_hereafter_passes_on_every_counter_when_a_creature_dies() {
     let (mut s, host, ogre, giant) = host_board();
@@ -7336,6 +7389,18 @@ fn stalwart_successor_first_time_is_per_object_and_turn_whoever_puts_them() {
     settle(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 3);
     assert_eq!(plus_one(&s, ogre), 1);
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    let victim = observation
+        .agent_permanents
+        .iter()
+        .find(|p| p.characteristics.name == "Gray Ogre")
+        .unwrap();
+    assert!(victim.tapped_this_turn);
+    assert_eq!(victim.opponent_counters_put_this_turn, ["stun"]);
+    assert!(!victim
+        .counters_put_this_turn
+        .iter()
+        .any(|kind| kind == "stun"));
     s.pass_priority();
     veil(&mut s, ogre);
     assert_eq!(plus_one(&s, ogre), 2);
@@ -7631,6 +7696,58 @@ fn suspend_haste_is_lost_when_control_changes() {
     assert!(!keywords(&s, permanent).has(Keyword::Haste));
 }
 
+#[test]
+fn taigam_plays_the_land_back_of_a_suspended_spell() {
+    let (mut s, card) = taigam_flurry("Glasspool Mimic");
+    settle(&mut s);
+    assert_eq!(time_counters(&s, card), 4);
+    advance_suspend(&mut s, card, -1);
+    let labels = offer_labels(&s);
+    let land = labels
+        .iter()
+        .position(|label| label.contains("Glasspool Shore"))
+        .expect("play the land face");
+    s.step_action(land);
+    settle(&mut s);
+    let shore = permanent_of(&s, now(&s, card)).unwrap();
+    assert!(tapped(&s, shore));
+    assert_eq!(on_field(&s, 0, "Glasspool Shore"), 1);
+}
+
+#[test]
+fn taigam_copies_charring_bite_then_recasts_it_from_suspend() {
+    use crate::support::play::cast_profile;
+    use managym::state::card::SpellProfile;
+
+    let mut s = funded(&[
+        "Taigam, Master Opportunist",
+        "Llanowar Elves",
+        "Twinmaw Stormbrood",
+        "Hill Giant",
+    ]);
+    field(&mut s, 0, "Taigam, Master Opportunist");
+    let first = field(&mut s, 1, "Hill Giant");
+    let second = field(&mut s, 1, "Hill Giant");
+    cast_new(&mut s, "Llanowar Elves");
+    settle(&mut s);
+    let dragon = force_new_card_in_hand(&mut s, 0, "Twinmaw Stormbrood");
+    cast_profile(&mut s, dragon, SpellProfile::Omen);
+    assert!(s.choose_target(Target::Permanent(first)));
+    settle(&mut s);
+    assert_eq!(time_counters(&s, dragon), 4);
+    assert_eq!(on_field(&s, 1, "Hill Giant"), 1);
+    advance_suspend(&mut s, dragon, -1);
+    let omen = offer_labels(&s)
+        .iter()
+        .position(|label| label == "Cast Charring Bite")
+        .unwrap();
+    s.step_action(omen);
+    assert!(s.choose_target(Target::Permanent(second)));
+    settle(&mut s);
+    assert_eq!(on_field(&s, 1, "Hill Giant"), 0);
+    assert_eq!(zone_of(&s, now(&s, dragon)), Some(ZoneType::Library));
+}
+
 /// A suspended Omen card is cast from exile with its last counter off: the
 /// window offers each face, and the Omen face is shuffled into its library.
 #[test]
@@ -7816,6 +7933,7 @@ fn new_way_forward_prevents_only_the_next_damage() {
         s.pass_priority();
     }
     let source = s.game().state.permanents[ace].as_ref().unwrap().object;
+    let before = hand(&s, 0).len();
     new_way_forward_against(&mut s, source);
     for _ in 0..12 {
         if s.life(0) < 20 {
@@ -7823,6 +7941,7 @@ fn new_way_forward_prevents_only_the_next_damage() {
         }
         s.pass_priority();
     }
+    assert_eq!(hand(&s, 0).len(), before + 1);
     assert_eq!(s.life(1), 19, "first-strike damage was paid back");
     assert_eq!(s.life(0), 19, "regular damage is not prevented");
 }
@@ -7834,7 +7953,7 @@ fn new_way_forward_is_not_used_up_by_damage_to_a_blocker() {
     let mut s = five_color_setup(&SHIELD_DECK);
     let ace = s.force_permanent_on_battlefield(1, "Fencing Ace");
     clear_summoning_sickness(&mut s, ace);
-    s.force_permanent_on_battlefield(0, "Gigantic Big Bear");
+    let blocker = s.force_permanent_on_battlefield(0, "Gigantic Big Bear");
     for _ in 0..40 {
         if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
             if s.game().state.turn.active_player == PlayerId(1) {
@@ -7850,6 +7969,7 @@ fn new_way_forward_is_not_used_up_by_damage_to_a_blocker() {
         s.pass_priority();
     }
     let source = s.game().state.permanents[ace].as_ref().unwrap().object;
+    let before = hand(&s, 0).len();
     new_way_forward_against(&mut s, source);
     s.advance_until(
         |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
@@ -7857,6 +7977,8 @@ fn new_way_forward_is_not_used_up_by_damage_to_a_blocker() {
     );
     s.declare_block();
     s.advance_to_active_step(1, StepKind::EndOfCombat);
+    assert_eq!(marked_damage(&s, blocker), 2);
+    assert_eq!(hand(&s, 0).len(), before);
     assert_eq!(s.life(0), 20, "the blocker took the damage, not you");
     assert_eq!(
         s.life(1),
@@ -7931,6 +8053,7 @@ fn new_way_forward_reflexive_damage_has_no_lifelink() {
         s.pass_priority();
     }
     let source = s.game().state.permanents[scout].as_ref().unwrap().object;
+    let before = hand(&s, 0).len();
     new_way_forward_against(&mut s, source);
     for _ in 0..12 {
         if s.life(1) < 20 {
@@ -7940,6 +8063,7 @@ fn new_way_forward_reflexive_damage_has_no_lifelink() {
     }
     settle(&mut s);
     assert_eq!(s.life(0), 20);
+    assert_eq!(hand(&s, 0).len(), before + 2);
     assert_eq!(s.life(1), 18, "no lifelink gain from prevented damage");
 }
 
@@ -8017,6 +8141,34 @@ fn dragonfire_blade_equip_costs_less_per_color_of_the_target() {
         assert!(
             expected.iter().all(|target| offered.contains(target)),
             "pool {pool}"
+        );
+    }
+}
+
+#[test]
+fn dragonfire_blade_equips_zero_through_four_colors_for_ten_mana() {
+    let mut deck = BLADE_DECK.to_vec();
+    deck.push("Atraxa, Grand Unifier");
+    let mut s = five_color_unfunded_setup(&deck);
+    let blade = field(&mut s, 0, "Dragonfire Blade");
+    let creatures = [
+        "Iron Giant",
+        "Bear Cub",
+        "Dryad Militant",
+        "Karakyk Guardian",
+        "Atraxa, Grand Unifier",
+    ]
+    .map(|name| field(&mut s, 0, name));
+    s.set_player_mana_pool(0, "10");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for (target, left) in creatures.into_iter().zip([6, 3, 1, 0, 0]) {
+        let (power, toughness) = s.game().characteristics(target).pt();
+        activate(&mut s, blade, 0);
+        settle_at(&mut s, Target::Permanent(target));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), left);
+        assert_eq!(
+            s.game().characteristics(target).pt(),
+            (power + 2, toughness + 2)
         );
     }
 }
@@ -8477,23 +8629,84 @@ fn kishla_village_surveils_two() {
 fn mistrise_village_protects_only_the_next_spell() {
     tapped_dual_land_pays_either_color("Mistrise Village", "U", |_, _| {});
     let mut s = funded(&["Mistrise Village", "Gray Ogre", "Counterspell"]);
-    let land = field(&mut s, 0, "Mistrise Village");
-    activate(&mut s, land, 0);
+    protect_next_spell(&mut s);
+    for zone in [ZoneType::Battlefield, ZoneType::Graveyard] {
+        let ogre = cast_new(&mut s, "Gray Ogre");
+        counter_with(&mut s, "Counterspell", ogre);
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(zone));
+    }
+}
+
+fn counter_with(s: &mut Scenario, name: &str, spell: ObjectId) {
+    let target = Target::StackSpell(now(s, spell));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "1UU");
+    let counter = force_new_card_in_hand(s, 1, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, counter);
+    settle_at(s, target);
+    assert_eq!(zone_of(s, now(s, counter)), Some(ZoneType::Graveyard));
+}
+
+fn protect_next_spell(s: &mut Scenario) {
+    let land = field(s, 0, "Mistrise Village");
+    activate(s, land, 0);
+    settle(s);
+}
+
+#[test]
+fn mistrise_village_is_consumed_even_without_a_counter_attempt() {
+    let mut s = funded(&[
+        "Mistrise Village",
+        "Sol Ring",
+        "Force of Negation",
+        "Stock Up",
+        "Swiftfoot Boots",
+    ]);
+    protect_next_spell(&mut s);
+    cast_new(&mut s, "Sol Ring");
     settle(&mut s);
-    for (index, survives) in [true, false].into_iter().enumerate() {
-        cast_new(&mut s, "Gray Ogre");
-        let ogre = stack_spell_card(&s, "Gray Ogre");
-        s.pass_priority();
-        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, counter);
-        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-            assert!(s.choose_target(Target::StackSpell(ogre)));
+    let stock = cast_new(&mut s, "Stock Up");
+    counter_with(&mut s, "Force of Negation", stock);
+    assert_eq!(zone_of(&s, now(&s, stock)), Some(ZoneType::Exile));
+    cast_new(&mut s, "Swiftfoot Boots");
+    settle(&mut s);
+    assert_eq!(on_field(&s, 0, "Sol Ring"), 1);
+    assert_eq!(on_field(&s, 0, "Swiftfoot Boots"), 1);
+}
+
+#[test]
+fn mistrise_village_activations_apply_to_the_same_next_spell_unless_separated() {
+    for (before, after, respond) in [(2, 0, false), (1, 1, false), (1, 0, true)] {
+        let mut s = funded(&[
+            "Mistrise Village",
+            "Sol Ring",
+            "Force of Negation",
+            "Think Twice",
+            "Swiftfoot Boots",
+        ]);
+        for _ in 0..before {
+            protect_next_spell(&mut s);
         }
-        settle(&mut s);
-        // The second spell is countered, so only the first Ogre remains.
-        assert!(index == 0 || !survives);
-        assert_eq!(on_field(&s, 0, "Gray Ogre"), 1, "spell {index}");
+        let ring = cast_new(&mut s, "Sol Ring");
+        if respond {
+            let draw = cast_new(&mut s, "Think Twice");
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, now(&s, draw)), Some(ZoneType::Graveyard));
+        }
+        counter_with(&mut s, "Force of Negation", ring);
+        assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+        for _ in 0..after {
+            protect_next_spell(&mut s);
+        }
+        let boots = cast_new(&mut s, "Swiftfoot Boots");
+        counter_with(&mut s, "Force of Negation", boots);
+        let expected = if after == 1 {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Exile
+        };
+        assert_eq!(zone_of(&s, now(&s, boots)), Some(expected));
     }
 }
 

@@ -7,6 +7,7 @@ import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.semantic.learning import TOKEN_KINDS
+from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
@@ -508,3 +509,54 @@ def test_direct_life_gain_keeps_the_resolving_ability_as_source(
         view = branch.observation_for_player(0)
         outcomes.append((view.agent.life, view.opponent.life))
     assert sorted(outcomes) == [(23, 19), (24, 19)]
+
+
+def test_nine_lives_replacement_offer_and_live_counter() -> None:
+    env = priority_root(
+        ("Lightning Bolt",),
+        ("Mountain", "Twinflame Tyrant"),
+        opponent=("Nine Lives",),
+    )
+    choose(env, "Lightning Bolt")
+    choose(env, "Target Opponent")
+    resolve(env)
+
+    viewer = env.current_agent_index()
+    assert viewer is not None
+    scene = observe(env)
+    names = definition_names(env)
+    offers = offer_edges(scene)
+    assert len(offers) == 2
+    offer = next(
+        o for o in offers if printing(names, scene, focused_target(o)) == "Nine Lives"
+    )
+    (program,) = literal_parts(offer)
+    assert word("variant", "DamageTransform::PreventAndAddCounters") in program.text
+    assert (
+        word("variant", "PreventionCounterRecipient::PreventionSource") in program.text
+    )
+    assert word("variant", "PreventionCounterAmount::Fixed") in program.text
+    decision = capture_text_decision(env, history_capacity=0)
+    assert any(
+        "put one incarnation counter on this permanent" in action.description
+        for action in decision.actions
+    )
+    env.step(offer.offered)
+
+    assert env.observation_for_player(viewer).agent.life == 20
+    scene = observe(env)
+    (lives,) = [
+        node
+        for node in scene.nodes
+        if object_in(node, "permanent")
+        and node.definition is not None
+        and names[node.definition] == "Nine Lives"
+    ]
+    assert any(
+        word("variant", "CounterKind::incarnation") in program
+        and (TOKEN_KINDS["integer"], 1) in program
+        for program in lives.programs
+    )
+    assert (
+        "incarnation counters 1" in capture_text_decision(env, history_capacity=0).text
+    )

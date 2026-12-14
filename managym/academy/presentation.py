@@ -36,6 +36,8 @@ CUES: dict[str, tuple[str, int, str | None]] = {
     "damage": ("critical", 700, "damage.fire"),
     "combat_damage": ("critical", 500, "combat.damage"),
     "land_played": ("normal", 400, None),
+    "coin_flipped": ("normal", 450, None),
+    "turns_skipped": ("normal", 450, None),
     "mill_skipped": ("normal", 450, None),
     "milled": ("normal", 450, None),
     "discarded": ("normal", 450, None),
@@ -65,9 +67,16 @@ CUES: dict[str, tuple[str, int, str | None]] = {
 
 
 # Adjacent facts from the same action can share one history line.
-COALESCED_KINDS = frozenset(
-    {"discarded", "milled", "sacrificed", "revealed", "exiled", "token_created"}
-)
+COALESCED_FIELDS = {
+    "coin_flipped": "results",
+    "turns_skipped": "count",
+    "discarded": "objects",
+    "milled": "objects",
+    "sacrificed": "objects",
+    "revealed": "cards",
+    "exiled": "objects",
+    "token_created": "objects",
+}
 
 
 class PresentationProjector:
@@ -102,19 +111,19 @@ class PresentationProjector:
             for index, line in enumerate(fact["lines"]):
                 kind = line["kind"]
                 name = kind["kind"]
-                # Coalesce adjacent same-cause/same-board events of COALESCED_KINDS.
+                field = COALESCED_FIELDS.get(name)
                 previous = events[-1] if events else None
                 if (
                     previous is not None
-                    and name in COALESCED_KINDS
+                    and field is not None
                     and previous["kind"]["kind"] == name
                     and previous["kind"].get("player") == kind.get("player")
+                    and previous["kind"].get("scheduled") == kind.get("scheduled")
                     and previous.get("cause") == cause
                     and previous.get("rule") == fact["rule"]
                     and self.position(previous["seq"]) == fact["position"]
                 ):
-                    key = "cards" if name == "revealed" else "objects"
-                    previous["kind"][key].extend(kind[key])
+                    previous["kind"][field] += kind[field]
                     for table, names in line["labels"].items():
                         previous.setdefault("labels", {}).setdefault(table, {}).update(
                             names

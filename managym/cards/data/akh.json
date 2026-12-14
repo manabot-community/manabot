@@ -40,7 +40,7 @@
       {
         "effect": "NameAndExileFromTargetPlayer",
         "player": {"Target": {"players": "Opponent"}},
-        "artifact_only": true
+        "filter": "ArtifactOnly"
       }
     ],
     "text_box": "Choose an artifact card name. Search target opponent's graveyard, hand, and library for any number of cards with the chosen name and exile them. Then that player shuffles."

@@ -986,7 +986,9 @@ fn harbinger_requires_its_surcharge_only_for_its_own_flash_permission() {
             }
         });
         assert_eq!(top_spell(&branch).spent.total(), price);
-        assert!(!top_spell(&branch).kicked);
+        assert!(!top_spell(&branch)
+            .announced_costs
+            .has_optional_additional_cost());
     }
 }
 

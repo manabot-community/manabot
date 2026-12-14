@@ -449,6 +449,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::ReuseExhaustOnceEachTurn),
         (true, Modification::ExtraPowerUpActivation),
         (true, Modification::SeesOpponentsHands),
+        (true, Modification::ControlledWhileSearchingLibrary),
+        (true, Modification::SearchedCardsExiled),
         (true, Modification::PayLifeForMana(Color::Black)),
         (true, Modification::SpendAnyManaToCast(Box::default())),
         (true, Modification::CantLoseAndOpponentsCantWin),
@@ -613,6 +615,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
             of: Box::new(ObjectSelector::CardsThisWay),
             predicate: Box::new(CardPredicate::creature()),
             in_zone: None,
+            owned_by: Actor::AnyPlayer,
         },
         ObjectSelector::Zone(ZoneType::Hand),
         ObjectSelector::OutsideGame,
@@ -1395,7 +1398,7 @@ fn effect_witnesses() -> Vec<Effect> {
             n: 2,
             effect: Box::new(Effect::draw_cards(EffectValue::Fixed(1))),
         },
-        Effect::Scry { count: 1 },
+        Effect::scry(1),
         Effect::ManifestDread,
         Effect::SeparatePiles {
             look: 5,
@@ -1640,7 +1643,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::NameAndExileFromTargetPlayer {
             player: PlayerSelector::target(TargetSpec::opponent()),
             count: Some(4),
-            artifact_only: false,
+            filter: Default::default(),
         },
         Effect::SearchAndExileNamed {
             player: PlayerSelector::TargetController,
@@ -1865,6 +1868,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::GainsLife {
             who: Actor::You,
             nth: Some(1),
+            player_condition: None,
         },
         TriggerCondition::LosesLife {
             who: Actor::Opponent,
@@ -1890,6 +1894,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::Draws {
             who: Actor::AnyPlayer,
             nth: None,
+            player_condition: None,
         },
         TriggerCondition::ActivatesLoyaltyAbility {
             who: Actor::You,
@@ -2065,6 +2070,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             condition: Box::new(TriggerCondition::Draws {
                 who: Actor::You,
                 nth: Some(2),
+                player_condition: None,
             }),
         },
         TriggerCondition::YourAttackingCreatureTriggers,
@@ -2111,11 +2117,9 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::ControlsDistinctNamesAtLeast { .. } => "Condition::ControlsDistinctNamesAtLeast",
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
         Condition::SourceDamagedCreatureThisTurn => "Condition::SourceDamagedCreatureThisTurn",
-        Condition::AttackedThisTurn(_) => "Condition::AttackedThisTurn",
         Condition::AttackedThisCombat(_) => "Condition::AttackedThisCombat",
         Condition::AttackingYou(_) => "Condition::AttackingYou",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
-        Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn { .. } => "Condition::CastThisTurn",
@@ -2185,10 +2189,8 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::SourceDamagedCreatureThisTurn,
-        Condition::attacked_this_turn(),
         Condition::AttackedThisCombat(CardPredicate::creature()),
         Condition::AttackingYou(CardPredicate::creature()),
-        Condition::PermanentEnteredThisTurn(CardPredicate::creature()),
         Condition::PermanentLeftThisTurn {
             who: Actor::You,
             nonland: false,
@@ -2630,6 +2632,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "tla",
             "firebending_lesson_kicked_deals_five",
         ),
+        AdditionalCost::Entwine(_) => witnessed(
+            "AdditionalCost::Entwine",
+            Seen::Actions("the cast offers the entwine cost and paying it chooses every mode"),
+            "Savage Beating",
+            "dst",
+            "savage_beating_entwined_chooses_both_modes",
+        ),
         AdditionalCost::Optional(PaymentCost::Waterbend { .. }) => witnessed(
             "AdditionalCost::Optional",
             Seen::Card(card::KICKER_COST),
@@ -2896,6 +2905,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             attached_to_source: false,
         })),
         AdditionalCost::kicker(ManaCost::parse("{4}")),
+        AdditionalCost::Entwine(PaymentCost::Mana(ManaCost::parse("{1}{R}"))),
         AdditionalCost::FlashSurcharge(PaymentCost::Mana(ManaCost::parse("{2}"))),
         AdditionalCost::Optional(PaymentCost::waterbend(6)),
         AdditionalCost::Optional(PaymentCost::Blight(1)),
@@ -3141,7 +3151,11 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
     let mut conditions = Vec::new();
     let mut expected = Vec::new();
     for who in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
-        conditions.push(TriggerCondition::Draws { who, nth: None });
+        conditions.push(TriggerCondition::Draws {
+            who,
+            nth: None,
+            player_condition: None,
+        });
         expected.push(format!("Actor::{who:?}"));
     }
     for step in steps {
@@ -3322,7 +3336,7 @@ fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
     let modal = TriggerRuleBody {
         intervening_if: Some(Condition::attacked_this_turn()),
         program: Program::Modes(Modes {
-            modes: vec![effects, vec![Effect::Scry { count: 1 }]],
+            modes: vec![effects, vec![Effect::scry(1)]],
             ..Default::default()
         }),
     };
@@ -3330,7 +3344,8 @@ fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
     for (kind, name) in [
         (TokenKind::Structure, "TriggerRuleBody"),
         (TokenKind::Field, "intervening_if"),
-        (TokenKind::Variant, "Condition::AttackedThisTurn"),
+        (TokenKind::Variant, "Condition::Compare"),
+        (TokenKind::Variant, "EffectValue::AttackedThisTurn"),
         (TokenKind::Field, "effects"),
         (TokenKind::Variant, "Program::Modes"),
         (TokenKind::Structure, "/Program::Modes"),
@@ -4744,6 +4759,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         source_permanent_id => [column(Card, card::PERMISSION_HAS_SOURCE)],
         flash => [column(Card, card::PERMISSION_FLASH)],
         any_mana => [column(Card, card::PERMISSION_ANY_MANA)],
+        any_color => [Excluded("v11 policy inputs are frozen")],
         waterbend => [column(Card, card::PERMISSION_WATERBEND)],
         flashback => [FactOccurrence(FactKind::EffectProgram)],
         follows_source_controller => [FactOccurrence(FactKind::EffectProgram)],
@@ -4873,6 +4889,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
             column(Facts, fact::VALUE),
         ],
         counters_put_this_turn => [Fact(FactKind::CounterPutThisTurn)],
+        opponent_counters_put_this_turn => [Excluded("v11 policy inputs are frozen")],
         attached_to => [
             Join(Permanent, permanent::ATTACHED_TO),
             column(Permanent, permanent::ATTACHED_TO_ME),
@@ -4888,13 +4905,18 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         landwalk => [FactOccurrence(FactKind::EffectProgram)],
         abilities_lost => [column(Permanent, permanent::ABILITIES_LOST)],
         remaining_activated_abilities => [Encoded::Excluded("v11 policy inputs are frozen")],
+        granted_mana_abilities => [Encoded::Excluded("v11 policy inputs are frozen")],
         remaining_activations => [Encoded::Excluded("typed source of remaining_activated_abilities for the built-in heuristic")],
+        granted_mana_activations => [Encoded::Excluded("typed source of granted_mana_abilities for the built-in heuristic")],
         face_down => [column(Permanent, permanent::FACE_DOWN)],
         attacked_this_turn => [column(Permanent, permanent::ATTACKED_THIS_TURN)],
         kicked => [column(Permanent, permanent::KICKED)],
         cast_with => [Excluded("v11 policy inputs are frozen")],
         entered_this_turn => [column(Permanent, permanent::ENTERED_THIS_TURN)],
         dealt_damage_this_turn => [column(Permanent, permanent::DEALT_DAMAGE_THIS_TURN)],
+        has_dealt_damage => [Excluded("v11 policy inputs are frozen")],
+        has_dealt_damage_this_turn => [Excluded("v11 policy inputs are frozen")],
+        tapped_this_turn => [Excluded("v11 policy inputs are frozen")],
         combat_damage_to_players => [column(Permanent, permanent::COMBAT_DAMAGE_TO_ME), column(Permanent, permanent::COMBAT_DAMAGE_TO_OPPONENT)],
         damaged_permanents => [Rows("Damage source and recipient relation")],
         crewed_vehicles => [Rows("Crewer and crewed Vehicle relation")],
@@ -8131,6 +8153,27 @@ fn player_control_card_costs_and_trigger_threshold_reach_learning_tokens() {
         name_value("TriggerCondition::NthCounter")
     )));
     assert!(cube.contains(&(TokenKind::Variant, name_value("Effect::WhenYouDo"))));
+}
+
+#[test]
+fn wedding_ring_event_player_conditions_reach_learning_tokens() {
+    let ring = tokens_of(&card_definition("Wedding Ring"));
+    let restriction = (TokenKind::Field, name_value("player_condition"));
+    assert_eq!(
+        ring.iter().filter(|token| **token == restriction).count(),
+        2
+    );
+    for name in [
+        "Condition::YourTurn",
+        "Condition::ControlsDistinctNamesAtLeast",
+    ] {
+        let token = (TokenKind::Variant, name_value(name));
+        assert_eq!(
+            ring.iter().filter(|entry| **entry == token).count(),
+            2,
+            "{name}"
+        );
+    }
 }
 
 #[test]

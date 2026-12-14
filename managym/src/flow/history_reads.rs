@@ -13,7 +13,7 @@ use crate::{
         card::{CardDefId, Keyword},
         game_object::ObjectId,
         permanent::{CounterKind, PermanentHistoryFlag},
-        predicate::{CardPredicate, GraveyardArrival},
+        predicate::GraveyardArrival,
         walk::{Visitor, Walk},
     },
 };
@@ -195,7 +195,8 @@ impl HistoryWrite {
 
 const _: () = assert!(BIT_COUNT < u8::MAX as usize);
 
-const BIT_COUNT: usize = HistoryReads::OBJECT_COUNT + 2 * PlayerHistoryFact::ALL.len();
+const TURN_BIT: usize = HistoryReads::OBJECT_COUNT + 2 * PlayerHistoryFact::ALL.len();
+const BIT_COUNT: usize = TURN_BIT + 1;
 const WORDS: usize = if BIT_COUNT.div_ceil(64) > 3 {
     BIT_COUNT.div_ceil(64)
 } else {
@@ -246,6 +247,8 @@ object_history_bits! {
 impl HistoryReads {
     pub(crate) const EMPTY: Self = Self([0; WORDS]);
     pub(crate) const ALL: Self = Self([u64::MAX; WORDS]);
+    /// Only rollover (or a conservative ALL write) changes the turn owner and counts.
+    pub(super) const TURN: Self = Self::from_bit(TURN_BIT);
     const SOURCE_FACTS: Self = Self::SOURCE_COMBAT_DAMAGE
         .union(Self::SOURCE_COUNTERS_PUT)
         .union(Self::SOURCE_DAMAGE);
@@ -355,6 +358,7 @@ impl HistoryReads {
     fn scan(program: &impl Walk, dependency: impl FnMut(&str, &str)) -> Self {
         let mut reader = Reader {
             reads: Self::EMPTY,
+            skip_value: None,
             dependency,
         };
         program.walk(&mut reader);
@@ -434,6 +438,9 @@ pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
 /// Reads the facts a program's nodes ask about. Each handler downcasts one
 /// AST node type or names one variant or field; everything else is ignored.
 struct Reader<F> {
+    // Walk visits the comparison before its operands. Only the exact
+    // operand covered by a turn flag can skip its object-history read.
+    skip_value: Option<*const EffectValue>,
     reads: HistoryReads,
     dependency: F,
 }
@@ -470,7 +477,12 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                 _ => return,
             }
         } else if let Some(value) = node.downcast_ref::<EffectValue>() {
+            if self.skip_value == Some(std::ptr::from_ref(value)) {
+                self.skip_value = None;
+                return;
+            }
             match value {
+                EffectValue::PermanentsEnteredThisTurn { .. } => HistoryReads::ENTERED_PERMANENTS,
                 EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
                 EffectValue::AttackedThisTurn(_) => HistoryReads::ATTACKS,
                 _ => return,
@@ -488,19 +500,13 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                     Player::CombatPhases.bit(ThisTurn)
                 }
                 Condition::FirstOfTurn(TurnOccurrence::EndStep) => Player::EndSteps.bit(ThisTurn),
-                Condition::AttackedThisTurn(predicate) => {
-                    if *predicate == CardPredicate::default() {
-                        Player::Attacked.bit(ThisTurn)
-                    } else {
-                        HistoryReads::ATTACKS
-                    }
+                Condition::Compare { left, .. } if condition.is_default_attacked_this_turn() => {
+                    self.skip_value = Some(std::ptr::from_ref(left.as_ref()));
+                    Player::Attacked.bit(ThisTurn)
                 }
-                Condition::PermanentEnteredThisTurn(predicate) => {
-                    if *predicate == CardPredicate::land() {
-                        Player::LandEntered.bit(ThisTurn)
-                    } else {
-                        HistoryReads::ENTERED_PERMANENTS
-                    }
+                Condition::Compare { left, .. } if condition.is_land_entered_this_turn() => {
+                    self.skip_value = Some(std::ptr::from_ref(left.as_ref()));
+                    Player::LandEntered.bit(ThisTurn)
                 }
                 _ => return,
             }
@@ -563,7 +569,6 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),
             "AttackedThisCombat" => HistoryReads::ATTACKS,
-            "PermanentsEnteredThisTurn" => HistoryReads::ENTERED_PERMANENTS,
             "DealtCombatDamageBy" => HistoryReads::COMBAT_HITS,
             "CrewedByThis" => HistoryReads::CREWED,
             "PutCounterOnSourceThisTurn" => HistoryReads::SOURCE_COUNTERS_PUT,
@@ -718,7 +723,7 @@ mod tests {
             ("Avatar Aang", Player::Bent, ThisTurn),
             ("Edgar, King of Figaro", Player::FlippedCoin, ThisTurn),
             ("Elvish Refueler", Player::ExhaustActivations, ThisTurn),
-            // Unfiltered AttackedThisTurn, land PermanentEnteredThisTurn,
+            // Raid, land entry,
             // and an ordinal Attacks with TotalPowerAtLeast
             ("Storm Fleet Spy", Player::Attacked, ThisTurn),
             ("Earth Rumble Wrestlers", Player::LandEntered, ThisTurn),
@@ -818,21 +823,34 @@ mod tests {
     }
 
     #[test]
-    fn only_filtered_turn_events_read_object_history() {
-        assert!(
-            !HistoryReads::program(&Condition::attacked_this_turn()).reads(HistoryReads::ATTACKS)
-        );
-        assert!(
-            HistoryReads::program(&Condition::AttackedThisTurn(CardPredicate::creature()))
-                .reads(HistoryReads::ATTACKS)
-        );
-        assert!(!HistoryReads::program(
-            &Condition::PermanentEnteredThisTurn(CardPredicate::land())
-        )
-        .reads(HistoryReads::ENTERED_PERMANENTS));
-        assert!(HistoryReads::program(&Condition::PermanentEnteredThisTurn(
-            CardPredicate::creature()
-        ))
-        .reads(HistoryReads::ENTERED_PERMANENTS));
+    fn turn_flags_only_replace_their_own_single_event_reads() {
+        use crate::state::predicate::CardPredicate;
+        for (flag, filtered, fact, objects) in [
+            (
+                Condition::attacked_this_turn(),
+                Condition::attacked_with_this_turn(CardPredicate::creature()),
+                PlayerHistoryFact::Attacked,
+                HistoryReads::ATTACKS,
+            ),
+            (
+                Condition::permanent_entered_this_turn(CardPredicate::land()),
+                Condition::permanent_entered_this_turn(CardPredicate::creature()),
+                PlayerHistoryFact::LandEntered,
+                HistoryReads::ENTERED_PERMANENTS,
+            ),
+        ] {
+            let bit = fact.bit(HistoryTurn::ThisTurn);
+            let mut scan = crate::flow::layers::ReadSet::default();
+            scan.condition(&flag);
+            assert_eq!(scan.state.history, bit);
+            assert_eq!(HistoryReads::program(&flag), bit);
+            assert_eq!(HistoryReads::program(&filtered), objects);
+            let two = Condition::at_least(flag.at_least_one_value().unwrap().clone(), 2);
+            assert_eq!(HistoryReads::program(&two), objects);
+            assert_eq!(
+                HistoryReads::program(&Condition::AllOf(vec![flag, two])),
+                bit.union(objects)
+            );
+        }
     }
 }

@@ -1084,3 +1084,77 @@ fn bolass_citadel_sacrifices_itself_to_pay_its_own_cost() {
     assert_eq!(s.life(1), foe - 10);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn bolass_citadel_casts_permanents_for_their_mana_value_in_life() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{card_of, now},
+        play::{cast_card, castable},
+    };
+
+    for (name, cost) in [
+        ("Savannah Lions", 1),
+        ("Swiftfoot Boots", 2),
+        ("Marauding Mako", 1),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Bolas's Citadel", name]);
+        s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+        let top = pin_top(&mut s, &[name])[0];
+        let life = s.life(0);
+        assert!(castable(&mut s, top), "{name}");
+        cast_card(&mut s, top);
+        settle(&mut s);
+        assert_eq!(s.life(0), life - cost, "{name}");
+        assert_eq!(card_of(&s, permanent_named(&s, name)), now(&s, top));
+    }
+}
+
+#[test]
+fn bolass_citadel_charges_for_the_adventure_then_the_creature_costs_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{card_of, now, zone_of},
+        play::{cast_card, cast_profile, castable},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Bolas's Citadel", "Giant Killer", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let victim = card_of(&s, wurm);
+    let killer = pin_top(&mut s, &["Giant Killer"])[0];
+    let life = s.life(0);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_profile(&mut s, killer, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 3);
+    assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+    let exiled = now(&s, killer);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, exiled));
+    s.set_player_mana_pool(0, "W");
+    assert!(castable(&mut s, exiled));
+    cast_card(&mut s, exiled);
+    settle(&mut s);
+    permanent_named(&s, "Giant Killer");
+    assert_eq!(s.life(0), life - 3);
+}
+
+#[test]
+fn bolass_citadel_only_allows_its_controller_to_cast_from_the_library() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_library_top},
+        play::castable,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&["Bolas's Citadel", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    for player in [0, 1, 0] {
+        s.advance_to_active_step(player, StepKind::Main);
+        let top = pin_library_top(&mut s, player, &["Gray Ogre"])[0];
+        assert_eq!(castable(&mut s, top), player == 0);
+    }
+}

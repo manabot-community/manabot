@@ -46,7 +46,7 @@ pub(crate) fn serialize_attack<S: serde::Serializer>(
     }
 }
 
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct CombatState {
     /// CR 510.4 remembers which combatants had first or double strike
     /// when the first damage step began, even if their abilities change.

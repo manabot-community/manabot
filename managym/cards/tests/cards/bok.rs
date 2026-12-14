@@ -59,17 +59,27 @@ fn umezawas_jitte_charges_on_combat_damage_and_spends_one_per_mode() {
 
 #[test]
 fn jitte_trample_combat_damage_triggers_once() {
-    let mut s = five_color_setup(&["Umezawa's Jitte", "War Mammoth", "Gray Ogre"]);
-    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut s = five_color_setup(&[
+        "Umezawa's Jitte",
+        "Ulvenwald Oddity",
+        "Llanowar Elves",
+        "Predator Ooze",
+    ]);
+    let blocker = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let ooze = s.force_permanent_on_battlefield(1, "Predator Ooze");
     let blocker_card = card_of(&s, blocker);
-    let jitte = attack_with_jitte(&mut s, "War Mammoth");
+    let jitte = attack_with_jitte(&mut s, "Ulvenwald Oddity");
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
     s.declare_block();
-    s.advance_to_active_step(0, StepKind::CombatDamage);
-    choose_mode(&mut s, 2); // Assign lethal to the blocker and 1 to the player.
+    s.declare_block();
+    for _ in 0..2 {
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+    }
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     assert_eq!(zone_of(&s, blocker_card), Some(ZoneType::Graveyard));
-    assert_eq!(s.life(1), 19);
+    assert!(s.game().state.permanents[ooze].is_some());
+    assert_eq!(s.life(1), 18);
     assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 2);
 }
 

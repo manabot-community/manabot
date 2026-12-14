@@ -43,7 +43,7 @@ use crate::{
         cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
         history_reads::HistoryReads, resolution::stacked_trigger_rule, statics::Characteristics,
     },
-    permanent_details::remaining_activations,
+    permanent_details::projected_activations,
     state::{
         ability::Effect,
         card::{
@@ -484,6 +484,7 @@ impl Projection<'_> {
         program(&PlayGrantTerms::of(
             &terms,
             self.game.state.players[self.viewer.0].id.0 as i32,
+            true,
         ))
     }
 
@@ -609,7 +610,9 @@ impl Projection<'_> {
                         && view.restricted_by_summoning_sickness())
                     .into(),
                     is_token: (object.kind() == ObjectKind::Token).into(),
-                    kicked: cast.is_some_and(|entry| entry.kicked).into(),
+                    kicked: cast
+                        .is_some_and(|entry| entry.announced_costs.has_optional_additional_cost())
+                        .into(),
                     x: cast.map_or(0, |entry| i32::from(entry.x)).into(),
                     exhausted_abilities,
                     ..ObjectNode::default()
@@ -810,10 +813,8 @@ impl Projection<'_> {
         if view.abilities_lost {
             programs.push(vec![TextTerm::AbilitiesLost.word()]);
         }
-        for ability in remaining_activations(view) {
-            programs.push(program(&crate::cards::tokens::public_activation(
-                &ability.ability,
-            ))?);
+        for ability in projected_activations(view) {
+            programs.push(program(&ability)?);
         }
         let printed_abilities = shown.filter(|_| !view.abilities_lost);
         if let Some(ward) = view
@@ -893,7 +894,7 @@ impl Projection<'_> {
                         stack_depth,
                         is_copy: (copy_face.is_some() || !card.is_card()).into(),
                         from_prepared: s.from_prepared.into(),
-                        kicked: s.kicked.into(),
+                        kicked: s.announced_costs.has_optional_additional_cost().into(),
                         x: s.x.into(),
                         zone: ZoneType::Stack as i32 + 1,
                         viewer_owns: (card.owner == self.viewer).into(),

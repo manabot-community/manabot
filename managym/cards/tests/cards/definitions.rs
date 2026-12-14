@@ -32,6 +32,48 @@ use std::any::Any;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
+#[test]
+fn cast_window_accepts_only_costs_available_during_resolution() {
+    use managym::state::{
+        ability::{CastFrom, CastWindow},
+        authoring::Definition,
+        permission::PlayCost,
+    };
+
+    let validate = |cost| {
+        let mut card = catalog_definition("Divination").unwrap().clone();
+        let window = CastWindow {
+            cost,
+            ..CastWindow::new(CastFrom::Hand)
+        };
+        card.printed.spell_effects = Program::Effects(vec![Effect::MayCast(Box::new(window))]);
+        card.validate()
+    };
+    for cost in [
+        PlayCost::Normal,
+        PlayCost::OwnManaCost,
+        PlayCost::WithoutPayingManaCost,
+        PlayCost::Mana(ManaCost::default()),
+        PlayCost::Miracle(ManaCost::default()),
+    ] {
+        assert_eq!(validate(cost.clone()), Ok(()), "{cost:?}");
+    }
+    for cost in [
+        PlayCost::Sneak(None),
+        PlayCost::BeamMeUp(ManaCost::default()),
+        PlayCost::GrantedBeamMeUp,
+        PlayCost::WaterbendManaValue,
+        PlayCost::Foretell,
+        PlayCost::PayLifeManaValue,
+    ] {
+        assert_eq!(
+            validate(cost.clone()).unwrap_err(),
+            "unsupported CastWindow cost",
+            "{cost:?}"
+        );
+    }
+}
+
 fn names_a_clause_index(effect: &Effect) -> bool {
     #[derive(Default)]
     struct Indexes(bool);
@@ -133,8 +175,8 @@ fn walk_values(
                     ) => Needs::SOURCE,
                     (
                         _,
-                        "active_if" | "holds" | "CostModification" | "cost_modifications"
-                        | "TypeGrant" | "SetsLandType",
+                        "active_if" | "holds" | "player_condition" | "CostModification"
+                        | "cost_modifications" | "TypeGrant" | "SetsLandType",
                     ) => Needs::SOURCE,
                     ("CostModification", "change")
                         if fields.get("subject").is_some_and(|subject| {
@@ -176,6 +218,7 @@ fn walk_values(
                     | "intervening_if"
                     | "active_if"
                     | "holds"
+                    | "player_condition"
                     | "State"
                     | "unless"
                     | "Condition"
@@ -2892,6 +2935,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Flitterwing Nuisance",
             "Full Throttle",
             "Garruk, Curse Breaker",
+            "Hunter's Insight",
             "Jace, Reality Sculptor",
             "Kavaron Harrier",
             "Lyra, Tolarian Archangel",

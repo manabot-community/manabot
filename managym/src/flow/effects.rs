@@ -128,6 +128,19 @@ impl Game {
                 .collect(),
             _ => affected.into_iter().collect(),
         };
+        if self.presentation.is_some() {
+            if let Modification::Replacement(effect) = &modification {
+                for &target in &affected {
+                    if let Affected::Player(you) = target {
+                        for player in [PlayerId(0), PlayerId(1)] {
+                            if effect.skips(you, player, Skipped::Turn) {
+                                self.presentation_turn_skipped(player, true);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let changes_control = modification == Modification::Control;
         let source = source.and_then(|object| self.observed_source_definition(object));
         let timestamp = self.state.id_gen_mut().next_timestamp();
@@ -515,6 +528,12 @@ impl Game {
                     .count() as u32
             })
             .sum()
+    }
+
+    pub(super) fn spend_turn_skip_record(&mut self, player: PlayerId, timestamp: Timestamp) {
+        self.state.effects.retain(|record| {
+            record.timestamp != timestamp || !held_skip(record, player, Skipped::Turn)
+        });
     }
 
     /// End one record for each turn `player` skipped, oldest first.

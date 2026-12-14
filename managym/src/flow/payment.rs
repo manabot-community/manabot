@@ -1154,6 +1154,19 @@ pub struct PaymentProgress {
     pub exiles_countered: bool,
 }
 
+pub(super) fn miracle_cast_cost(program: &Program) -> Option<&ManaCost> {
+    let Program::Effects(effects) = program else {
+        return None;
+    };
+    let [Effect::MayCast(window)] = effects.as_slice() else {
+        return None;
+    };
+    match &window.cost {
+        PlayCost::Miracle(cost) => Some(cost),
+        _ => None,
+    }
+}
+
 impl PaymentProgress {
     pub fn new(
         player: PlayerId,
@@ -1196,20 +1209,10 @@ impl PaymentProgress {
     /// accepting it reveals a card just drawn so it may be cast for that cost.
     pub(crate) fn miracle_cost(&self) -> Option<&ManaCost> {
         self.if_paid.iter().find_map(|effect| {
-            let Effect::WhenYouDo {
-                program: Program::Effects(effects),
-                ..
-            } = effect
-            else {
+            let Effect::WhenYouDo { program, .. } = effect else {
                 return None;
             };
-            match effects.as_slice() {
-                [Effect::MayCast(window)] => match &window.cost {
-                    PlayCost::Miracle(cost) => Some(cost),
-                    _ => None,
-                },
-                _ => None,
-            }
+            miracle_cast_cost(program)
         })
     }
 
@@ -2055,7 +2058,9 @@ impl Game {
                 source: ActivationSource::Permanent(id),
                 ..
             } if cost.another => Some(id),
-            Operation::Spell { object, cast, .. } => self.granted_beam_source(object, cast, toward),
+            Operation::Spell {
+                object, ref cast, ..
+            } => self.granted_beam_source(object, cast, toward),
             _ => None,
         }
     }
@@ -2079,7 +2084,7 @@ impl Game {
     pub(super) fn granted_beam_source(
         &self,
         spell: ObjectId,
-        cast: super::game::CastChoices,
+        cast: &super::game::CastChoices,
         toward: Toward,
     ) -> Option<PermanentId> {
         if toward != Toward::BeamMeUp {
@@ -2630,7 +2635,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
         targets: &[Target],
     ) -> Vec<CostComponent> {
         let mut owed = Vec::new();
@@ -2669,7 +2674,7 @@ impl Game {
         match operation {
             Operation::Spell { object, cast, .. } => {
                 let spell = self.announced_spell(*object)?;
-                Ok(self.spell_cost_components(player, *object, *cast, &spell.answers.chosen))
+                Ok(self.spell_cost_components(player, *object, cast, &spell.answers.chosen))
             }
             Operation::Activation {
                 source,

@@ -47,6 +47,7 @@ STRUCT_MODELS = (
     "InteractionOffer",
     "LegacyCardTypesView",
     "LegacyCardView",
+    "LegacyCastPermissionView",
     "LegacyHeroObservation",
     "PlayerControlView",
     "AbilityGrantView",
@@ -109,6 +110,8 @@ UNION_VARIANTS = {
         "TurnStartedPresentation",
         "LandPlayedPresentation",
         "DrewPresentation",
+        "CoinFlippedPresentation",
+        "TurnsSkippedPresentation",
         "MillSkippedPresentation",
         "MilledPresentation",
         "DiscardedPresentation",
@@ -394,10 +397,12 @@ def test_optional_fields_may_be_absent_or_round_trip_when_present():
     frame["projection"]["turn"]["last_turn_player_id"] = 0
 
     enriched["recovery"]["presentation_tail"][0]["labels"] = {
-        "objects": {"31:0": "Lightning Bolt"},
+        "objects": {"31:0": "Lightning Bolt", "32:1": "Chameleon, Master of Disguise"},
         "object_keys": {"31:0": "lea.lightning_bolt"},
-        "stacks": {"4001": "Lightning Bolt"},
+        "object_face_keys": {"32:1": "lea.gray_ogre"},
+        "stacks": {"4001": "Lightning Bolt", "4002": "Chameleon, Master of Disguise"},
         "stack_keys": {"4001": "lea.lightning_bolt"},
+        "stack_face_keys": {"4002": "lea.gray_ogre"},
     }
     RUST_VALIDATOR.validate(enriched)
     bundle = ProtocolV1ConformanceBundle.model_validate(enriched)
@@ -537,3 +542,25 @@ def test_permanent_color_projection_preserves_empty_overrides(expected):
     for view in (projected, row):
         actual = {k: view[k] for k in ("colors", "color_sources") if k in view}
         assert actual == expected
+
+
+def test_permanent_history_round_trips_only_when_set():
+    env = priority_root((), ("Karakyk Guardian",))
+    board = env._decision_board(env.current_agent_index())
+    (guardian,) = board.agent_permanents
+    history = {
+        "has_dealt_damage": True,
+        "has_dealt_damage_this_turn": True,
+        "tapped_this_turn": True,
+        "opponent_counters_put_this_turn": ["stun"],
+    }
+    validator = RUST_VALIDATOR.evolve(schema={"$ref": "#/$defs/LegacyPermanentView"})
+    for expected in ({}, history):
+        for field, value in expected.items():
+            setattr(guardian, field, value)
+        board.agent_permanents = [guardian]
+        (row,) = serialize_observation(board)["agent"]["battlefield"]
+        validator.validate(row)
+        decoded = LegacyPermanentView.model_validate(row).model_dump(mode="json")
+        for view in (row, decoded):
+            assert {k: view[k] for k in history if k in view} == expected

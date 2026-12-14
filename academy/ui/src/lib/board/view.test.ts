@@ -937,6 +937,28 @@ describe('the spell being cast', () => {
     for (const hand of [[], open, []]) expect(inspected(shown, inspectBoard(stop, hand))).toMatchObject({ name: 'Hill Giant', card: { id: 42 } });
   });
 
+  it('pictures a miracle in the owner’s hand and in an inspected opponent hand', () => {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    frame.projection.decision_context = undefined;
+    const name = 'Lightning Bolt';
+    const key = 'lea.lightning_bolt';
+    const card = { ...frame.projection.agent.hand[0], name, definition_key: key };
+    frame.projection.agent.hand = [card];
+    const trigger = { id: 85, kind: 'triggered_ability', controller: 0, label: 'You may cast this card' };
+    frame.projection.stack_objects = [{ ...trigger, source_object: card.id }];
+    const [own] = boardView(frame, PLAYERS).stack;
+    expect(stackSubjectName(own)).toBe(name);
+    expect(stackInspection(own)).toMatchObject({ name, card });
+    frame.projection.agent.hand = [];
+    frame.projection.player_controls = [{ player: 1, controller: 0, whole_turn: true, active: true, effective: true }];
+    const revealed = { ...card, owner_id: frame.projection.opponent.id };
+    frame.projection.agent.inspected = [{ ...revealed, id: card.id + 100 }, revealed];
+    frame.projection.stack_objects = [{ ...trigger, controller: 1, source_object: card.id }];
+    const [other] = boardView(frame, PLAYERS).stack;
+    expect(stackSubjectName(other)).toBe(name);
+    expect(stackInspection(other)).toMatchObject({ name, card: revealed });
+  });
+
   /** Reassembling Skeleton activated from the graveyard: card 16, stack entry 85. */
   function skeleton(exact: boolean): ExperienceFrame {
     const frame = structuredClone(navigation.CHOOSE_TARGET.frame);

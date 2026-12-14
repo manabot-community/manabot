@@ -45,7 +45,12 @@ impl Detail for ScalarDetail {
         cost.mana_value
     }
     fn effects(game: &Game, id: PermanentId) -> Self::Effects {
-        ContinuousEffectData::list(game, game.affected_permanent(id))
+        if game.state.effects.is_empty() {
+            return Vec::new();
+        }
+        game.effects_on(id)
+            .map(|effect| ContinuousEffectData::observed(game, effect))
+            .collect()
     }
 }
 
@@ -168,6 +173,8 @@ pub struct PermanentData<D: Detail> {
     /// Counter kinds (`CounterKind` names in snake case) this permanent's
     /// controller put on this appearance this turn (CR 122.6, 400.7).
     pub counters_put_this_turn: Vec<String>,
+    /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
+    pub opponent_counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     pub attached_to: Option<i32>,
@@ -192,6 +199,11 @@ pub struct PermanentData<D: Detail> {
     /// Lost by serialization.
     #[doc(hidden)]
     pub remaining_activations: Vec<ActivatedAbilityDefinition>,
+    /// Additional mana abilities while the base abilities still apply.
+    pub granted_mana_abilities: Vec<String>,
+    /// Typed source of granted_mana_abilities on a live projection.
+    #[doc(hidden)]
+    pub granted_mana_activations: Vec<ActivatedAbilityDefinition>,
     pub hexproof_from: Vec<String>,
     pub protection_from: Vec<String>,
     /// Landwalk qualities (CR 702.14), each as "<quality>walk" (e.g. "Islandwalk").
@@ -215,6 +227,12 @@ pub struct PermanentData<D: Detail> {
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
     pub dealt_damage_this_turn: bool,
+    /// It has dealt damage since entering, when tracked by the match.
+    pub has_dealt_damage: bool,
+    /// It dealt damage as a source this turn.
+    pub has_dealt_damage_this_turn: bool,
+    /// It became tapped this turn.
+    pub tapped_this_turn: bool,
     pub entered_this_turn: bool,
     pub attacked_this_turn: bool,
     /// It was cast with an optional additional cost paid (kicker; CR 400.7d

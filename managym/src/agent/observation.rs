@@ -4,7 +4,7 @@ use permanent::{Detail, ScalarDetail};
 
 use crate::cards::names::NameOption;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
-use crate::permanent_details::remaining_activations;
+use crate::permanent_details::projected_activations;
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::{LeaveStack, PlayKeyword};
@@ -13,7 +13,6 @@ use crate::{
     agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     agent::observation_encoder::representable,
     cards::content_pack::default_content_pack,
-    cards::tokens::public_activation,
     flow::{
         cast_permission::PlayRoute,
         decision::Decision,
@@ -302,6 +301,9 @@ pub struct CastPermissionData {
     pub flash: bool,
     #[serde(default)]
     pub any_mana: bool,
+    /// CR 609.4: mana may be spent as though it were mana of any color.
+    #[serde(default)]
+    pub any_color: bool,
     /// The cost's generic may be paid by waterbending.
     #[serde(default)]
     pub waterbend: bool,
@@ -755,7 +757,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 101] = [
+pub const MODIFICATION_NAMES: [&str; 103] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -857,6 +859,8 @@ pub const MODIFICATION_NAMES: [&str; 101] = [
     "DamageLifeFloor",
     "CantCastOrActivate",
     "HandRevealed",
+    "ControlledWhileSearchingLibrary",
+    "SearchedCardsExiled",
 ];
 
 impl ContinuousEffectData {
@@ -1087,6 +1091,8 @@ impl ContinuousEffectData {
             | Modification::ReuseExhaustOnceEachTurn
             | Modification::ExtraPowerUpActivation
             | Modification::SeesOpponentsHands
+            | Modification::ControlledWhileSearchingLibrary
+            | Modification::SearchedCardsExiled
             | Modification::CantLoseAndOpponentsCantWin
             | Modification::DamageLifeFloor
             | Modification::CantActivatePowerUp
@@ -1118,29 +1124,26 @@ impl ContinuousEffectData {
         }
     }
 
-    /// The effects on `affected`, in timestamp order.
-    fn list(game: &Game, affected: Option<Affected>) -> Vec<Self> {
-        let mut list: Vec<Self> = game
+    fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
+        let mut data = Self::new(effect);
+        data.name_chosen_source(game, effect);
+        data
+    }
+
+    fn for_player(game: &Game, player: PlayerId) -> Vec<Self> {
+        let mut list: Vec<_> = game
             .state
             .effects
             .iter()
             .filter(|effect| {
-                Some(effect.affected) == affected
-                    || matches!((effect.affected, affected),
-                (Affected::NextSpell(caster), Some(Affected::Player(player))) if caster == player)
+                matches!(effect.affected, Affected::Player(id) | Affected::NextSpell(id) if id == player)
             })
-            .map(|effect| {
-                let mut data = Self::new(effect);
-                data.name_chosen_source(game, effect);
-                data
-            })
+            .map(|effect| Self::observed(game, effect))
             .collect();
-        if let Some(Affected::Player(player)) = affected {
-            let statics = game.static_player_protections(player);
-            if !statics.is_empty() {
-                list.extend(statics.iter().map(Self::new));
-                list.sort_by_key(|effect| effect.timestamp);
-            }
+        let statics = game.static_player_protections(player);
+        if !statics.is_empty() {
+            list.extend(statics.iter().map(Self::new));
+            list.sort_by_key(|effect| effect.timestamp);
         }
         list
     }
@@ -1943,7 +1946,7 @@ impl Observation {
                 0
             },
             effects: if D::SCALAR {
-                ContinuousEffectData::list(game, Some(Affected::Player(player)))
+                ContinuousEffectData::for_player(game, player)
             } else {
                 Vec::new()
             },
@@ -2097,11 +2100,23 @@ impl Observation {
             ..=AbilityKey::activated(permanent.object, face, usize::MAX);
         let (exhausted_abilities, power_up_activations) =
             characteristics.spent_activation_counts(permanent, face);
-        let remaining_activations: Vec<_> = remaining_activations(characteristics)
-            .iter()
-            .map(|activation| public_activation(&activation.ability))
-            .collect();
+        let activations = projected_activations(characteristics).collect();
+        let (remaining_activations, granted_mana_activations) = if characteristics.abilities_lost {
+            (activations, Vec::new())
+        } else {
+            (Vec::new(), activations)
+        };
         let changed_colors = Color::bits(&characteristics.colors) != object.color_bits();
+        let mut counters_put_this_turn = Vec::new();
+        let mut opponent_counters_put_this_turn = Vec::new();
+        for (by, kind) in game.state.turn.counters_put_entries(permanent.object) {
+            let kinds = if by == permanent.controller {
+                &mut counters_put_this_turn
+            } else {
+                &mut opponent_counters_put_this_turn
+            };
+            kinds.push(kind.name().to_string());
+        }
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
@@ -2206,12 +2221,8 @@ impl Observation {
                     .map(|(kind, count)| (kind.name().to_string(), count))
                     .collect()
             },
-            counters_put_this_turn: game
-                .state
-                .turn
-                .counters_put_by(permanent.object, permanent.controller)
-                .map(|kind| kind.name().to_string())
-                .collect(),
+            counters_put_this_turn,
+            opponent_counters_put_this_turn,
             // An enchanted player is named by its player id, which shares
             // the object reference space (CR 303.4, 702.5d).
             attached_to: permanent
@@ -2290,8 +2301,16 @@ impl Observation {
                 .map(activated_ability_description)
                 .collect(),
             remaining_activations,
+            granted_mana_abilities: granted_mana_activations
+                .iter()
+                .map(activated_ability_description)
+                .collect(),
+            granted_mana_activations,
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
+            has_dealt_damage: permanent.history.dealt_damage(),
+            has_dealt_damage_this_turn: permanent.history.dealt_this_turn(),
+            tapped_this_turn: permanent.history.tapped_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
             cast_with: permanent
                 .spell_entry
@@ -2303,7 +2322,7 @@ impl Observation {
                 && permanent
                     .spell_entry
                     .as_deref()
-                    .is_some_and(|entry| entry.kicked),
+                    .is_some_and(|entry| entry.announced_costs.has_optional_additional_cost()),
             entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
             combat_damage_to_players: game
                 .state
@@ -3734,6 +3753,69 @@ mod characteristics_tests {
     }
 
     #[test]
+    fn permanent_effects_follow_each_appearance_in_timestamp_order() {
+        use crate::state::effect::EffectDuration;
+
+        let mut game = game();
+        let (a, b) = (PlayerId(0), PlayerId(1));
+        let hidden = game.state.zones.zone_objects(ZoneType::Library, a)[0];
+        let manifest = game.manifest(hidden, a);
+        let forest = game.scenario_force_battlefield(b, "Forest", true).unwrap();
+        let land = game.permanent_object(forest).unwrap();
+        let token = game.create_token("token.spirit", a).unwrap();
+        let spirit = game.permanent_object(token).unwrap();
+        let copy =
+            crate::cards::content_pack::default_content_pack().copiable_values(&game.state[land]);
+        for (object, modification) in [
+            (spirit, Modification::Copy(copy.into())),
+            (
+                manifest,
+                Modification::ModifyPt {
+                    power: 1,
+                    toughness: 2,
+                },
+            ),
+            (land, Modification::LoseAllAbilities),
+            (spirit, Modification::LoseAllAbilities),
+        ] {
+            game.apply_continuous(
+                None,
+                a,
+                [Affected::Object(object)],
+                modification,
+                EffectDuration::Indefinite,
+            );
+        }
+
+        let check = |game: &Game, objects: [ObjectId; 3]| {
+            for viewer in [a, b] {
+                let obs = Observation::for_player(game, viewer);
+                for object in objects {
+                    let row = obs
+                        .agent_permanents
+                        .iter()
+                        .chain(&obs.opponent_permanents)
+                        .find(|row| row.object_id == Some(game.observed_object_id(object).0 as i32))
+                        .unwrap();
+                    let expected: Vec<_> = game
+                        .state
+                        .effects
+                        .iter()
+                        .filter(|effect| effect.affected == Affected::Object(object))
+                        .map(|effect| ContinuousEffectData::observed(game, effect))
+                        .collect();
+                    assert_eq!(row.effects, expected);
+                }
+            }
+        };
+        check(&game, [manifest, land, spirit]);
+        let hand = game.move_object(land, ZoneType::Hand);
+        let returned = game.move_object(hand, ZoneType::Battlefield);
+        assert_ne!(land, returned);
+        check(&game, [manifest, returned, spirit]);
+    }
+
+    #[test]
     fn identical_tokens_keep_distinct_effective_characteristics_and_focus() {
         let mut game = game();
         let first = game.create_token("token.spirit", PlayerId(0)).unwrap();
@@ -4070,7 +4152,10 @@ pub(crate) fn visit_visible_cards(
                 }
             }
         }
-        for decision in suspended.decisions().filter(|d| d.player() == perspective) {
+        for decision in suspended
+            .decisions()
+            .filter(|d| d.player() == perspective && game.can_inspect_selection(agent_player, d))
+        {
             let objects = match decision {
                 Decision::SearchNamed { owner, .. } => game
                     .named_search_objects(*owner)
