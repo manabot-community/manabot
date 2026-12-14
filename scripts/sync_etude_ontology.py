@@ -334,7 +334,12 @@ def sync(*, dry_run: bool = False) -> None:
     for entry in board.entries:
         target = QUEUE_INQUIRY_BACKFILL.get(entry.id)
         if target is not None and entry.inquiry is None:
-            client.update_queue_entry(entry.id, inquiry=target)
+            control_request(
+                signer,
+                "PUT",
+                f"/api/queue/{quote(entry.id, safe='')}",
+                body={"inquiry": target},
+            )
             print(f"queue    {entry.id} -> {target}")
 
 
