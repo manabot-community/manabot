@@ -5914,6 +5914,21 @@ mod tests {
     }
 
     #[test]
+    fn shared_activation_reads_as_any_player_may_activate() {
+        let ability = ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{2}"),
+            restrictions: ActivationRestrictions {
+                any_player_may_activate: true,
+                ..Default::default()
+            },
+            effects: vec![Effect::draw_cards(1.into())].into(),
+            ..Default::default()
+        };
+        assert!(activated_ability_description(&ability)
+            .ends_with("Any player may activate this ability"));
+    }
+
+    #[test]
     fn a_cost_paid_from_among_many_never_reads_as_each() {
         let printed = |name: &str| {
             use crate::state::walk::{Visitor, Walk};
