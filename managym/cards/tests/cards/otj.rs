@@ -1188,3 +1188,21 @@ fn magda_sacrifices_three_treasures_for_a_dragon() {
         1
     );
 }
+
+/// CR 700.13: targeting an opponent's spell with a counterspell is a crime.
+#[test]
+fn magda_makes_a_treasure_when_you_counter_an_opponents_spell() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Gray Ogre", "Counterspell"]);
+    s.force_permanent_on_battlefield(1, "Magda, the Hoardmaster");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let ogre = top_spell(&s).object;
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Priority);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+}
