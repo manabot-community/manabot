@@ -92,6 +92,7 @@ fn exhaustive(
     excluded: Option<PermanentId>,
     pool: &Mana,
     costs: &[Obligation],
+    graveyard: u32,
 ) -> bool {
     fn spend(pool: &Mana, costs: &[Obligation]) -> bool {
         let cost = match costs.split_first() {
@@ -121,20 +122,29 @@ fn exhaustive(
     let Some((source, others)) = sources.split_first() else {
         return spend(pool, costs);
     };
-    if exhaustive(others, excluded, pool, costs) {
+    if exhaustive(others, excluded, pool, costs, graveyard) {
         return true;
     }
     if !source.untapped || excluded == Some(source.permanent) {
         return false;
     }
-    let outputs = source
-        .fixed
-        .iter()
-        .chain(source.abilities.iter().flat_map(|tap| tap.outputs.iter()));
-    for output in outputs {
+    let outputs =
+        source
+            .fixed
+            .iter()
+            .map(|output| (output, 0))
+            .chain(source.abilities.iter().flat_map(|tap| {
+                tap.outputs
+                    .iter()
+                    .map(move |output| (output, tap.graveyard_exile))
+            }));
+    for (output, exile) in outputs {
+        let Some(remaining) = graveyard.checked_sub(exile) else {
+            continue;
+        };
         let mut pool = pool.clone();
         pool.add(output);
-        if exhaustive(others, excluded, &pool, costs) {
+        if exhaustive(others, excluded, &pool, costs, remaining) {
             return true;
         }
     }
@@ -161,7 +171,7 @@ fn exhaustive(
                 cost: cost.less_pip(color),
                 taps: *taps,
             };
-            if exhaustive(others, excluded, pool, &remaining) {
+            if exhaustive(others, excluded, pool, &remaining, graveyard) {
                 return true;
             }
         }
@@ -235,7 +245,7 @@ fn indexed_payment_matches_exhaustive_taps_and_spends() {
                     for excluded in [None, Some(PermanentId(1))] {
                         assert_eq!(
                             index.payable(&pool, &demand, [excluded, None, None], None),
-                            Some(exhaustive(&board, excluded, &pool, costs)),
+                            Some(exhaustive(&board, excluded, &pool, costs, 0)),
                             "board {mask:b}, reversed {reverse}, {pool:?}, {costs:?}, excluded {excluded:?}"
                         );
                     }
@@ -245,9 +255,9 @@ fn indexed_payment_matches_exhaustive_taps_and_spends() {
                     }] = costs.as_slice()
                     {
                         let plan = index.plan(&board, &pool, &demand).unwrap();
-                        assert_eq!(plan.is_some(), exhaustive(&board, None, &pool, costs));
+                        assert_eq!(plan.is_some(), exhaustive(&board, None, &pool, costs, 0));
                         if let Some(plan) = plan {
-                            assert!(produce_from_plan(&board, &pool, &plan).can_pay(cost));
+                            assert!(produce_from_plan(&board, &pool, &plan, 0).can_pay(cost));
                         }
                     }
                 }
@@ -256,7 +266,12 @@ fn indexed_payment_matches_exhaustive_taps_and_spends() {
     }
 }
 
-fn produce_from_plan(sources: &[ManaSource], pool: &Mana, plan: &[PaymentStep]) -> Mana {
+fn produce_from_plan(
+    sources: &[ManaSource],
+    pool: &Mana,
+    plan: &[PaymentStep],
+    mut graveyard: u32,
+) -> Mana {
     let mut used = FastHashSet::default();
     let mut pool = pool.clone();
     let mut steps = plan.iter();
@@ -284,6 +299,9 @@ fn produce_from_plan(sources: &[ManaSource], pool: &Mana, plan: &[PaymentStep]) 
                 .iter()
                 .find(|ability| ability.kind == ManaActivationKind::Activated(activation))
                 .unwrap();
+            graveyard = graveyard
+                .checked_sub(ability.graveyard_exile)
+                .expect("graveyard overspent");
             &ability.outputs[*mode]
         } else {
             source.fixed.as_ref().unwrap()
@@ -310,7 +328,7 @@ fn indexed_plan_reroutes_a_floating_unit_and_expands_distinct_class_members() {
         plan,
         [PaymentStep::Fixed(blue.permanent), PaymentStep::Spend]
     );
-    assert!(produce_from_plan(&[blue.clone()], &red, &plan).can_pay(&cost));
+    assert!(produce_from_plan(&[blue.clone()], &red, &plan, 0).can_pay(&cost));
 
     blue.untapped = false;
     let modal = |id, activation| {
@@ -337,7 +355,7 @@ fn indexed_plan_reroutes_a_floating_unit_and_expands_distinct_class_members() {
             PaymentStep::Spend
         ]
     ));
-    assert!(produce_from_plan(&board, &empty, &plan).can_pay(&cost));
+    assert!(produce_from_plan(&board, &empty, &plan, 0).can_pay(&cost));
 }
 
 #[test]
@@ -447,7 +465,7 @@ fn indexed_pinned_filter_matches_exhaustive_fee_then_caller_spends() {
                             [Some(pinned.permanent), None, None],
                             None,
                         ),
-                        Some(exhaustive(&board[1..], None, pool, &concrete)),
+                        Some(exhaustive(&board[1..], None, pool, &concrete, 0)),
                         "board {board:?}, pool {pool:?}, caller {tail:?}",
                     );
                 }
@@ -485,4 +503,154 @@ fn indexed_counted_taps_split_a_supply_class_by_eligibility() {
     assert_eq!(payable(None, Some(mana_only), "R"), Some(true));
     assert_eq!(payable(Some(dual_use), Some(dual_use), "R"), Some(false));
     assert_eq!(payable(None, Some(tap_only), "R"), Some(false));
+}
+
+fn exile_tap(id: usize, fixed: Option<&str>, outputs: Vec<Mana>) -> ManaSource {
+    let mut tap = tapping_ability(outputs);
+    tap.graveyard_exile = 1;
+    source(id, fixed, vec![tap])
+}
+
+#[test]
+fn graveyard_taps_match_exhaustive_spends_and_realize_their_modes() {
+    let tender = || ["W", "U", "B", "R", "G"].map(Mana::parse).to_vec();
+    let restricted = Mana::restricted_to(ManaRestriction::only([], ["Ally"]), [0, 1, 0, 0, 0, 0]);
+    let cases = [
+        ManaCost::parse("G"),
+        ManaCost::parse("UG"),
+        ManaCost::parse("UU"),
+        ManaCost::parse("1UG"),
+        ManaCost::parse("{U/G}{R}"),
+        ManaCost {
+            purpose: SpendingContext::ability(["Ally"]),
+            ..ManaCost::parse("UU")
+        },
+    ];
+    // Several disjoint profiles, then a free alternative sharing a tap
+    // with the same exile profile as the other permanents.
+    for all in [
+        [
+            exile_tap(0, None, tender()),
+            exile_tap(1, None, vec![Mana::parse("G")]),
+            exile_tap(2, None, vec![restricted]),
+            source(3, Some("R"), vec![]),
+        ],
+        [
+            exile_tap(0, None, tender()),
+            exile_tap(1, Some("G"), tender()),
+            exile_tap(2, Some("R"), tender()),
+            exile_tap(3, None, tender()),
+        ],
+    ] {
+        for mask in 0..16 {
+            let board: Vec<_> = all
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, s)| s.clone())
+                .collect();
+            let index = SupplyIndex::all(&board);
+            let pool = Mana::default();
+            for cost in &cases {
+                let costs = [Obligation::mana(cost.clone())];
+                for graveyard in 0..=4 {
+                    let budget = CostBudget {
+                        graveyard,
+                        ..life_budget(20)
+                    };
+                    let demand = Demand::new(budget, &costs, SourcePolicy::All, 0).unwrap();
+                    let expected = exhaustive(&board, None, &pool, &costs, graveyard);
+                    assert_eq!(
+                        index.payable(&pool, &demand, [None; 3], None),
+                        Some(expected)
+                    );
+                    let plan = index.plan(&board, &pool, &demand).unwrap();
+                    assert_eq!(plan.is_some(), expected);
+                    if let Some(path) = plan {
+                        assert!(produce_from_plan(&board, &pool, &path, graveyard).can_pay(cost));
+                    }
+                    let pinned = [Obligation::Exile(1), costs[0].clone()];
+                    let demand = Demand::new(budget, &pinned, SourcePolicy::All, 0).unwrap();
+                    let id = Some(PermanentId(0));
+                    let expected =
+                        graveyard > 0 && exhaustive(&board, id, &pool, &costs, graveyard - 1);
+                    assert_eq!(
+                        index.payable(&pool, &demand, [id, None, None], None),
+                        Some(expected)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn graveyard_taps_share_convoke_and_counted_capacity() {
+    let mut tender = exile_tap(0, None, vec![Mana::parse("U"), Mana::parse("G")]);
+    tender.convoke_colors = ManaTypeSet::of(Color::Green);
+    let other = exile_tap(1, None, vec![Mana::parse("U"), Mana::parse("G")]);
+    let board = [tender, other];
+    let index = SupplyIndex::all(&board);
+    let pool = Mana::default();
+    let budget = CostBudget {
+        graveyard: 1,
+        ..life_budget(20)
+    };
+    let costs = [Obligation::Pay {
+        cost: ManaCost::parse("UG"),
+        taps: Taps::Convoke,
+    }];
+    let demand = Demand::new(budget, &costs, SourcePolicy::All, 0).unwrap();
+    assert_eq!(index.payable(&pool, &demand, [None; 3], None), Some(true));
+    assert_eq!(
+        index.payable(&pool, &demand, [Some(PermanentId(1)), None, None], None),
+        Some(false)
+    );
+    let counted = CountedTaps {
+        candidates: &[PermanentId(0)],
+        count: 1,
+        selected: None,
+    };
+    assert_eq!(
+        index.payable(&pool, &demand, [None; 3], Some(counted)),
+        Some(false)
+    );
+    let one = [cost("U")];
+    let one = Demand::new(budget, &one, SourcePolicy::All, 0).unwrap();
+    assert_eq!(
+        index.payable(&pool, &one, [None; 3], Some(counted)),
+        Some(true)
+    );
+    let asymmetric = [board[0].clone(), exile_tap(1, None, vec![Mana::parse("G")])];
+    assert_eq!(
+        SupplyIndex::all(&asymmetric).payable(&pool, &demand, [None; 3], None),
+        None
+    );
+}
+
+#[test]
+fn pinned_graveyard_output_cannot_spend_the_same_card_again() {
+    let mut model = PaymentModel {
+        scan: None,
+        coupled: None,
+        life_colors: 0,
+        cache: None,
+        sources: Arc::new(
+            (0..2)
+                .map(|id| exile_tap(id, None, vec![Mana::parse("U"), Mana::parse("G")]))
+                .collect(),
+        ),
+        life: life_budget(20),
+    };
+    let pool = Mana::default();
+    let costs = [cost("UG")];
+    for cards in 0..=2 {
+        model.life.graveyard = cards;
+        for id in 0..2 {
+            assert_eq!(
+                model.payable(PaymentQuery::new(&pool, &costs).activating(id, 0)),
+                cards == 2
+            );
+        }
+    }
 }
