@@ -79,7 +79,7 @@ fn search<'a, 'game>(payment: &'a CoupledPayment<'game>) -> CoupledSearch<'a, 'g
         payment,
         policy: SourcePolicy::All,
         prefix_taps: None,
-        failed: FastHashSet::default(),
+        failed: CoupledMemoTable::default(),
     }
 }
 
@@ -458,4 +458,261 @@ fn closed_announced_callers_prune_fixed_creature_taps_while_awaiting_a_tapped_re
             assert_eq!(has_fixed(creature), return_available, "pending={pending}");
         }
     }
+}
+
+fn memo_board() -> (Game, PermanentId) {
+    use crate::state::ability::{AbilitySet, AbilitySlot};
+    let (mut game, source, _) = board();
+    let object = game.permanent_object(source).unwrap();
+    let set = AbilitySet::Printed(game.state[object].definition_id);
+    let permanent = game.state.permanents[source].as_mut().unwrap();
+    permanent.spent_abilities = Box::new([
+        (set, AbilitySlot::Activated(1)),
+        (set, AbilitySlot::Activated(0)),
+    ]);
+    for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+        for seat in [PLAYER, PlayerId(1)] {
+            for _ in 0..2 {
+                let id = game.state.zones.top(ZoneType::Library, seat).unwrap();
+                game.state.place_object(id, seat, zone);
+                if zone == ZoneType::Graveyard {
+                    game.state
+                        .turn
+                        .graveyard_arrivals
+                        .push((id, GraveyardArrival::Other));
+                }
+            }
+        }
+    }
+    game.state
+        .turn
+        .graveyard_arrivals
+        .make_mut()
+        .sort_unstable_by(|a, b| b.cmp(a));
+    game.state.mana_pool_mut(PLAYER).add(
+        &Mana::restricted_to(
+            crate::state::mana::ManaRestriction::ExceptNonartifactSpells,
+            [0, 0, 0, 0, 0, 1],
+        ),
+        None,
+    );
+    suspend(
+        &mut game,
+        Decision::EachPlayerMay {
+            player: PLAYER,
+            accepting: vec![PLAYER],
+            effects: vec![],
+        },
+    );
+    (game, source)
+}
+
+#[test]
+fn memo_normalizes_order_and_preserves_resource_identity() {
+    let (game, source) = memo_board();
+    let mut table = CoupledMemoTable::default();
+    let owed = [Obligation::Exile(1)];
+    let hash = table.miss(&game, PLAYER, &owed, None).unwrap();
+    // A descendant can overwrite all the scratch buffers before insertion.
+    let (child, _, _) = board();
+    assert!(table.miss(&child, PLAYER, &[], None).is_some());
+    table.record(hash, &game, PLAYER, &owed, None);
+    let mut reordered = game.clone();
+    for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+        for seat in [PLAYER, PlayerId(1)] {
+            reordered.state.zones.swap(zone, seat, 0, 1);
+        }
+    }
+    reordered.state.turn.graveyard_arrivals.make_mut().reverse();
+    reordered.state.permanents[source]
+        .as_mut()
+        .unwrap()
+        .spent_abilities
+        .reverse();
+    assert!(table.miss(&reordered, PLAYER, &owed, None).is_none());
+    assert!(table.miss(&game, PLAYER, &owed, None).is_none());
+    assert!(table.miss(&game, PLAYER, &owed, Some(0)).is_some());
+    assert!(table.miss(&game, PLAYER, &[], None).is_some());
+    reordered.state.permanents[source]
+        .as_mut()
+        .unwrap()
+        .spent_abilities = Box::default();
+    assert!(table.miss(&reordered, PLAYER, &owed, None).is_some());
+    let mut unrestricted = game.clone();
+    let pool = unrestricted.state.mana_pool_mut(PLAYER);
+    *pool = ManaPool::default();
+    pool.add(&Mana::parse("C"), None);
+    assert!(table.miss(&unrestricted, PLAYER, &owed, None).is_some());
+}
+
+#[test]
+fn memo_distinguishes_colliding_callers() {
+    let (first, _) = memo_board();
+    let mut second = first.clone();
+    suspend(
+        &mut second,
+        Decision::EachPlayerMay {
+            player: PLAYER,
+            accepting: vec![PlayerId(1)],
+            effects: vec![],
+        },
+    );
+    let mut third = first.clone();
+    *third.state.suspended_decision_mut() = None;
+    let mut table = CoupledMemoTable::default();
+    let hash = table.miss(&first, PLAYER, &[], None).unwrap();
+    table.record(hash, &first, PLAYER, &[], None);
+    assert_eq!(table.miss(&second, PLAYER, &[], None), Some(hash));
+    table.record(hash, &second, PLAYER, &[], None);
+    assert_eq!(table.miss(&third, PLAYER, &[], None), Some(hash));
+    assert_eq!(table.miss(&first, PLAYER, &[], None), None);
+    assert_eq!(table.miss(&second, PLAYER, &[], None), None);
+}
+
+#[cfg(feature = "benchmark")]
+#[test]
+#[ignore = "process-wide allocation counter, run alone with --test-threads 1"]
+fn warmed_memo_probes_allocate_nothing() {
+    let (game, _) = memo_board();
+    let mut table = CoupledMemoTable::default();
+    let owed = [Obligation::Exile(1)];
+    let hash = table.miss(&game, PLAYER, &owed, None).unwrap();
+    table.record(hash, &game, PLAYER, &owed, None);
+    for prefix in [None, Some(0)] {
+        crate::allocator::start();
+        for _ in 0..16 {
+            assert_eq!(
+                table.miss(&game, PLAYER, &owed, prefix).is_some(),
+                prefix.is_some()
+            );
+        }
+        assert_eq!(crate::allocator::stop(), (0, 0));
+    }
+}
+
+#[test]
+fn failed_spend_remembers_the_unspent_board_and_full_cost() {
+    let (mut game, _, _) = board();
+    game.state
+        .mana_pool_mut(PLAYER)
+        .add(&Mana::parse("R"), None);
+    let root = model(&game, None);
+    let mut search = search(root.coupled.as_deref().unwrap());
+    let owed = ["R", "U"].map(|cost| Obligation::mana(ManaCost::parse(cost)));
+    assert!(search.visit(fork_for_payment(&game), &owed, None).is_none());
+    assert_cached_failure(&mut search, &game, &owed, None);
+    assert!(search
+        .visit(fork_for_payment(&game), &owed[..1], None)
+        .is_some());
+}
+
+fn assert_cached_failure(
+    search: &mut CoupledSearch<'_, '_>,
+    game: &Game,
+    owed: &[Obligation],
+    producer: Option<&ManaProducer<'_>>,
+) {
+    let root = search.payment.game;
+    let counts = || root.payment_cache.borrow().coupled.clone();
+    let before = counts();
+    #[cfg(feature = "benchmark")]
+    let forks = crate::benchmark_payments::snapshot().coupled_forks;
+    assert!(search
+        .visit(game.fork_unobserved(), owed, producer)
+        .is_none());
+    let after = counts();
+    #[cfg(feature = "benchmark")]
+    assert_eq!(crate::benchmark_payments::snapshot().coupled_forks, forks);
+    assert_eq!(after.states, before.states);
+    assert_eq!(after.source_models, before.source_models);
+    assert_eq!(after.memo_hits, before.memo_hits + 1);
+}
+
+#[test]
+fn failed_upfront_remembers_the_caller_and_prefix() {
+    for fee in ["R", ""] {
+        let (mut game, source, _) = board();
+        game.state
+            .mana_pool_mut(PLAYER)
+            .add(&Mana::parse("R"), None);
+        let mut activation = ManaUpfrontActivation::new(ManaCost::parse(fee), &counter_ability());
+        if fee.is_empty() {
+            activation.life = 100.into();
+        }
+        suspend(&mut game, upfront(source, activation, None));
+        let root = model(&game, None);
+        let mut search = search(root.coupled.as_deref().unwrap());
+        search.prefix_taps = Some(0);
+        let owed = [Obligation::mana(ManaCost::parse("U"))];
+        assert!(search.visit(game.fork_unobserved(), &owed, None).is_none());
+        assert_cached_failure(&mut search, &game, &owed, None);
+    }
+}
+
+#[test]
+fn failed_producer_remembers_the_replayed_output_choice() {
+    let (mut game, permanent, _) = board();
+    let object = game.permanent_object(permanent).unwrap();
+    game.state[object].activated_abilities[0].effects =
+        vec![Effect::mana_choice(["G", "R"].map(Mana::parse))];
+    let producer = ManaProducer {
+        before: &game,
+        permanent,
+        ability: 0,
+    };
+    let choice = producer.output_choice(PLAYER).unwrap();
+    assert!(
+        matches!(&choice.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::ManaChoice { choices, .. } if choices.len() == 2)
+    );
+    let root = model(&game, None);
+    let mut search = search(root.coupled.as_deref().unwrap());
+    let owed = [Obligation::mana(ManaCost::parse("U"))];
+    assert!(search.visit(choice, &owed, Some(&producer)).is_none());
+    let replay = producer.output_choice(PLAYER).unwrap();
+    assert_cached_failure(&mut search, &replay, &owed, Some(&producer));
+}
+
+#[test]
+fn successful_life_payment_freezes_only_failed_branches() {
+    let (mut game, source, _) = board();
+    game.scenario_force_battlefield(PLAYER, "Llanowar Elves", true)
+        .unwrap();
+    // Needing a tapped creature keeps the pure solver from paying life.
+    let mut payment = announced(&game, source, CostStage::ManaAbilities);
+    payment.owed.push(tapped_return_cost(1, false));
+    let root = model(&game, game.announced_tapped_return(&payment));
+    let mut search = search(root.coupled.as_deref().unwrap());
+    let owed = [
+        Obligation::PayLife(1.into()),
+        Obligation::mana(ManaCost::parse("G")),
+    ];
+    let mut input = Some(game.fork_unobserved());
+    let before = memo::FREEZES.get();
+    assert!(search.visit_board(&mut input, &owed, None).is_some());
+    assert_eq!(
+        input.unwrap().state.players[PLAYER.0].life,
+        game.state.players[PLAYER.0].life - 1
+    );
+    assert_eq!(memo::FREEZES.get() - before, search.failed.len());
+}
+
+#[test]
+fn failed_life_payment_remembers_each_unchanged_obligation_tail() {
+    let (game, _, _) = board();
+    let root = model(&game, None);
+    let mut search = search(root.coupled.as_deref().unwrap());
+    let owed = [
+        Obligation::Exile(1),
+        Obligation::mana(ManaCost::default()),
+        Obligation::PayLife(1.into()),
+        Obligation::mana(ManaCost::parse("U")),
+    ];
+    assert!(search.visit(game.fork_unobserved(), &owed, None).is_none());
+    for start in 0..3 {
+        assert_cached_failure(&mut search, &game, &owed[start..], None);
+    }
+    let mut paid = game.fork_unobserved();
+    paid.change_life(PLAYER, -1);
+    assert_cached_failure(&mut search, &paid, &owed[3..], None);
 }

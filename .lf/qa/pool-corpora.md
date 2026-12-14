@@ -6,6 +6,11 @@ Clone the branch under `.runs/`, copy the built `managym/_managym*.so` into it,
 set `PYTHONPATH` to the clone and `MANABOT_DATA_CACHE` to an empty directory.
 Then fetch (`doppler run -p manabot -c prd -- python -m manabot.data fetch …`)
 and run the snippets under "Limited pool corpora" in `docs/deck-building.md`.
+Repeat the documented fetch to verify the installed bytes are reused. To
+exercise probe decks with the native engine, take two held-out decks from
+`manabot.eval.probe_decks.deck_populations("spm")[0]`, reset a
+`managym.Env(player_policies=("random", "random"))` with their `Deck.player()`
+setups and call `step(None)` to play.
 
 ## Rebuild and compare
 
