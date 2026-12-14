@@ -3853,7 +3853,7 @@ fn olivias_exile_names_its_state_and_stays_with_the_returned_appearance() {
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
     let text = observation.stack_objects[0].description.as_deref().unwrap();
     assert!(
-        text.contains("When not (you control a Legendary Vampire"),
+        text.contains("When you don't control a Legendary Vampire"),
         "{text}"
     );
     assert!(!text.contains("delayed"), "{text}");

@@ -129,6 +129,17 @@ fn tea_draws_on_entry_and_can_burn_an_opponent() {
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
     assert_eq!(dilemmas(&s), 0);
     let tea = s.battlefield_permanents_named(0, "Tea, Earl Grey, Hot")[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let frame = s.game().semantic_decision_frame().unwrap();
+    for effect in ["2 damage", "gain 3 life"] {
+        assert!(
+            frame.offers.iter().any(|offer| offer
+                .label
+                .starts_with("Activate Tea, Earl Grey, Hot: ")
+                && offer.label.contains(effect)),
+            "{effect}"
+        );
+    }
     activate(&mut s, tea, 0);
     choose_mode(&mut s, 0);
     if s.action_space().kind != ActionSpaceKind::Priority {

@@ -160,6 +160,7 @@ def test_effect_execution_pairs_reach_actual_model_and_text() -> None:
             observations.append(obs)
             text = render_decision(capture_json).text
             assert "effect execution:" in text
+            assert "effect execution: effect execution:" not in text
             texts.append(text)
         assert texts[0] != texts[1]
         prepared = _as_double(

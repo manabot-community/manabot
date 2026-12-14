@@ -84,7 +84,7 @@ def test_chandra_scores_paid_exile_cast_or_damage(policy: ScenePolicy) -> None:
         env.scenario_force_battlefield(actor, name, ready=True)
     env.scenario_refresh()
     names = definition_names(env)
-    choose(env, "Exile the top 1 cards")
+    choose(env, "Exile the top card")
     resolve(env)
 
     scene = observe(env)
