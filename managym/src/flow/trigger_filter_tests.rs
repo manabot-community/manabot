@@ -403,10 +403,7 @@ fn coarse_filter_admits_trigger_occurrences() {
             counters_removed: 1,
         },
     );
-    check(
-        C::CommitsCrime { who },
-        E::CrimeCommitted { player },
-    );
+    check(C::CommitsCrime { who }, E::CrimeCommitted { player });
     check(
         C::YourAttackingCreatureTriggers,
         E::AbilityTriggered {

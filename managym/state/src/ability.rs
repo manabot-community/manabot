@@ -6597,6 +6597,10 @@ pub enum TargetRelation {
     SameControllerAs(usize),
     /// A card owned by the player targeted by the earlier clause.
     OwnedByEarlier(usize),
+    /// A card owned by the current or last known controller of the earlier
+    /// target permanent (CR 115.3). Owner and controller differ for a
+    /// stolen permanent.
+    OwnedByControllerOf(usize),
     /// "Other than enchanted creature": not the permanent the ability's
     /// source Aura or Equipment is attached to. Read from the source, so
     /// it names no earlier clause.
@@ -6900,7 +6904,8 @@ impl TargetRelation {
             | Self::AttachedToEarlier(_)
             | Self::DifferentControllerFrom(_)
             | Self::SameControllerAs(_)
-            | Self::OwnedByEarlier(_) => false,
+            | Self::OwnedByEarlier(_)
+            | Self::OwnedByControllerOf(_) => false,
         }
     }
 }

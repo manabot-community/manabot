@@ -1158,7 +1158,9 @@ fn magda_ignores_targeting_your_own_permanent() {
     target(&mut s, &[Target::Permanent(ring)]);
     spend_colorless(&mut s);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
 }
 
 /// Sacrificing three Treasures makes a 4/4 flying, haste Scorpion Dragon.
@@ -1177,9 +1179,12 @@ fn magda_sacrifices_three_treasures_for_a_dragon() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
     activate(&mut s, magda, 0);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     assert_eq!(
-        s.battlefield_permanents_named(0, "Scorpion Dragon Token").len(),
+        s.battlefield_permanents_named(0, "Scorpion Dragon Token")
+            .len(),
         1
     );
 }

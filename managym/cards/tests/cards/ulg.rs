@@ -338,3 +338,62 @@ fn grim_monolith_stays_tapped_through_untap_but_can_be_untapped_by_its_ability()
     settle(&mut s);
     assert!(!tapped(&s, monolith));
 }
+
+/// Goblin Welder: the artifact card is read from the sacrificed artifact's
+/// controller's graveyard, and both leave and enter in one batch (2008-08-01).
+#[test]
+fn goblin_welder_swaps_an_artifact_for_one_in_its_controllers_graveyard() {
+    let mut s = five_color_setup(&["Goblin Welder", "Sol Ring", "Grim Monolith"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let welder = s.force_permanent_on_battlefield(0, "Goblin Welder");
+    crate::support::game::clear_summoning_sickness(&mut s, welder);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ring_card = crate::support::inspect::card_of(&s, ring);
+    let monolith = crate::support::game::plant_in_graveyard(&mut s, 0, "Grim Monolith");
+    activate(&mut s, welder, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    assert!(s.choose_target(Target::GraveyardCard(monolith)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, monolith), Some(ZoneType::Battlefield));
+}
+
+/// An opponent's artifact is replaced from the opponent's graveyard, and the
+/// returned card enters under that player's control, not the Welder's.
+#[test]
+fn goblin_welder_returns_an_opponents_artifact_under_their_control() {
+    let mut s = five_color_setup(&["Goblin Welder", "Sol Ring", "Grim Monolith"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let welder = s.force_permanent_on_battlefield(0, "Goblin Welder");
+    crate::support::game::clear_summoning_sickness(&mut s, welder);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = crate::support::inspect::card_of(&s, ring);
+    let monolith = crate::support::game::plant_in_graveyard(&mut s, 1, "Grim Monolith");
+    activate(&mut s, welder, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    assert!(s.choose_target(Target::GraveyardCard(monolith)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+    let returned = permanent_of(&s, monolith).expect("returned to the battlefield");
+    assert_eq!(
+        s.game().state.permanents[returned]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
+}
+
+/// Only a graveyard of the targeted artifact's controller admits the second
+/// target: with none there, the ability is not offered.
+#[test]
+fn goblin_welder_rejects_an_artifact_card_in_another_players_graveyard() {
+    let mut s = five_color_setup(&["Goblin Welder", "Sol Ring", "Grim Monolith"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let welder = s.force_permanent_on_battlefield(0, "Goblin Welder");
+    crate::support::game::clear_summoning_sickness(&mut s, welder);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    crate::support::game::plant_in_graveyard(&mut s, 1, "Grim Monolith");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_activate(&s, welder));
+}

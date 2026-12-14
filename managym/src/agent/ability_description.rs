@@ -2168,6 +2168,12 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
         Some(TargetRelation::OwnedByEarlier(clause)) => {
             format!(" owned by the player targeted in clause {}", clause + 1)
         }
+        Some(TargetRelation::OwnedByControllerOf(clause)) => {
+            format!(
+                " owned by the controller of the target in clause {}",
+                clause + 1
+            )
+        }
         Some(TargetRelation::DifferentControllerFrom(clause)) => {
             format!(
                 " controlled by a different player than the target of clause {}",

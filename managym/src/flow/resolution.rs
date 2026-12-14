@@ -2181,7 +2181,9 @@ impl Game {
             };
             let host_legal = matches!(
                 relation,
-                TargetRelation::AttachedToEarlier(_) | TargetRelation::OwnedByEarlier(_)
+                TargetRelation::AttachedToEarlier(_)
+                    | TargetRelation::OwnedByEarlier(_)
+                    | TargetRelation::OwnedByControllerOf(_)
             );
             if self.relation_admits(requirement, clause, slots[index].target, others(host_legal)) {
                 continue;
@@ -6479,7 +6481,10 @@ impl Game {
                     match &mut merged {
                         None => merged = Some(batch),
                         Some(merged) => {
-                            debug_assert_eq!(merged.binding, batch.binding);
+                            // Instructions binding differently read nothing back.
+                            if merged.binding != batch.binding {
+                                merged.binding = super::proposed_event::EventBinding::None;
+                            }
                             // Proposal ordinals stay distinct across instructions.
                             let offset = merged
                                 .events

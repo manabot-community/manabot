@@ -64,6 +64,60 @@
     "text_box": "At the beginning of your upkeep, if an opponent controls three or more creatures, sacrifice this enchantment, search your library for up to two creature cards, put those cards onto the battlefield, then shuffle."
   },
   {
+    "key": "ulg.goblin_welder",
+    "scryfall_id": "9fc28e1f-f4ea-4bf8-9442-a36dba3b3b29",
+    "name": "Goblin Welder",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Artificer"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Graveyard"], "card_type": "Artifact"},
+              "min": 1,
+              "max": 1,
+              "relation": {"OwnedByControllerOf": 0}
+            }
+          },
+          {
+            "effect": "If",
+            "condition": "AllTargetsLegal",
+            "then": [
+              {
+                "effect": "Simultaneously",
+                "effects": [
+                  {"effect": "Sacrifice", "who": "TargetController", "what": {"ClauseTarget": 0}},
+                  {
+                    "effect": "Move",
+                    "what": {"ClauseTarget": 1},
+                    "to": "Battlefield",
+                    "under": {"Player": "TargetController"}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield."
+  },
+  {
     "key": "ulg.grim_monolith",
     "scryfall_id": "9ddc9fe1-17c8-4e1d-aeb8-c4214e881280",
     "name": "Grim Monolith",
