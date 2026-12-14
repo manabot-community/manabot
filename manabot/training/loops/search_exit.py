@@ -5,13 +5,12 @@ rollout policy both see ordinary acting-viewer observations.
 """
 
 from collections.abc import Callable, Sequence
-from contextlib import closing, nullcontext
+from contextlib import closing
 from dataclasses import dataclass, field, replace
 from functools import partial
 from math import ceil
 from pathlib import Path
 from time import perf_counter
-from typing import Literal
 
 from etude.train.tracking import TrainingRun
 import numpy as np
@@ -20,9 +19,7 @@ import torch
 
 from manabot.backends.torch import rl, runtime
 from manabot.backends.torch.arrays import on_device, to_numpy
-from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner, update_ema
-from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.backends.torch.scene_policy import (
     SceneInference,
     ScenePolicy,
@@ -31,20 +28,22 @@ from manabot.backends.torch.scene_policy import (
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
-from manabot.policy.game_input import rollout_format
-from manabot.policy.rows import PolicyRow, PolicyRows, PolicySpace, ReadFailure
-from manabot.policy.spans import BatchRow, ObservationSelection
+from manabot.policy.rows import (
+    PolicyRow,
+    PolicyRows,
+    PolicySpace,
+    ReadFailure,
+    step_buffers,
+)
 from manabot.sim.search.decision_bucket import (
     SEARCH_GATES,
     DecisionBucket,
     classify_decision,
 )
-from manabot.sim.search.flat_mirror import turn_reader
 from manabot.training.learning import DampedPolicyLearning, ema_decay
 from manabot.training.loops.self_play import (
     Counts,
     SelfPlay,
-    collection_layout,
     resource_metrics,
     root_match,
     run_training,
@@ -80,12 +79,8 @@ from managym.search import (
     policy_probabilities,
     restrict_prior,
     rollout_values,
-    truncated_action_slots,
     truncated_row_slots,
 )
-
-type ExitPolicy = ActorCritic | ScenePolicy
-type SearchBatch = managym.ObservationBatch | PolicyRows
 
 
 class SearchTeacher(SearchBudget, BaseModel):
@@ -141,14 +136,8 @@ class SearchExit(BaseModel):
                 raise ValueError("ExIt requires manual mana payment in both seats")
         if disclosure != "closed":
             raise ValueError("ExIt needs closed-deck games")
-        model = base.model
-        # Scene critics are always scalar and history-free.
-        if base.scene is None and (
-            model is None
-            or model.value_kind != "scalar"
-            or model.decision_memory != "none"
-        ):
-            raise ValueError("ExIt requires a Scene or non-recurrent v11 scalar policy")
+        if base.scene is None:
+            raise ValueError("ExIt requires a graph policy")
         if not isinstance(base.learning, DampedPolicyLearning):
             raise ValueError("ExIt shares the damped-policy Adam schedule")
         if base.behavior != "current-self" or base.learning_seats != "both":
@@ -213,12 +202,6 @@ class GameTrace:
     pending_anchors: list[AnchorTarget] = field(default_factory=list)
 
 
-def _action_overflow(base: SelfPlay) -> Literal["error", "first-legal"]:
-    if base.decisions is not None:
-        return base.decisions.action_overflow
-    return base.v11_observation.action_overflow
-
-
 def _settle_game(
     settings: SelfPlay,
     state: GameErrorState,
@@ -237,8 +220,6 @@ def _settle_game(
         return state
     setup = game.setup
     complete = outcome == "completed"
-    # Scene replays read `scene_settings`; v11 keeps its encoder configuration.
-    observation = settings.v11_observation if settings.scene is None else None
     make_attempt: Callable[..., GameAttempt] = GameAttempt
     if outcome == "unreadable":
         assert settings.scene is not None and settings.decisions is not None
@@ -265,7 +246,6 @@ def _settle_game(
         error=info.get("game_error", outcome) if not complete else None,
         frame_json=info.get("game_error_frame"),
         native_trace=info.get("game_error_trace"),
-        observation=observation,
         valid_samples=len(game.pending) if complete else 0,
         discarded_samples=0 if complete else len(game.pending),
         seconds=perf_counter() - game.started,
@@ -283,7 +263,7 @@ def _settle_game(
 @dataclass(frozen=True)
 class SelectedRoot:
     slot: int
-    row: int
+    observation: PolicyRow
     actions: list[int]
     prior: FloatArray
     raw_value: float
@@ -295,94 +275,47 @@ class SelectedRoot:
 @dataclass(frozen=True)
 class SelectedAnchor:
     slot: int
-    row: int
+    observation: PolicyRow
     prior: FloatArray
 
 
 @dataclass(frozen=True)
 class SearchSelection:
-    batch: SearchBatch | None  # readable live slots in order
     actions: list[int]
     roots: list[SelectedRoot]
     contested: int
     gate_skipped: int
     prefix_overflows: int
-    unreadable: dict[int, ReadFailure]  # Scene decisions the engine refused
+    unreadable: dict[int, ReadFailure]  # decisions the engine refused
     anchors: list[SelectedAnchor] = field(default_factory=list)
 
 
 def evaluate_search_batch(
-    learner: Learner[ExitPolicy],
-    inference: PolicyInference | SceneInference,
+    learner: Learner[ScenePolicy],
+    inference: SceneInference,
     profiler: Profiler,
-    batch: SearchBatch,
+    batch: PolicyRows,
     *,
     clip_value: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
-    if isinstance(batch, PolicyRows):
-        assert isinstance(inference, SceneInference)
-        device = inference.policy.words.weight.device
-        cuda_timing = profiler.enabled and device.type == "cuda"
-        with profiler.track("forward"), learner.forward_precision():
-            with profiler.track("prepare"):
-                inputs = on_device(
-                    inference.policy.prepare(batch, inference=True), device
-                )
-            with profiler.track("model_and_check"):
-                if cuda_timing:
-                    stream = torch.cuda.current_stream(device)
-                    model_start = torch.cuda.Event(enable_timing=True)
-                    model_end = torch.cuda.Event(enable_timing=True)
-                    model_start.record(stream)
-                logits, values = inference.forward_distribution(inputs)
-                logits = logits.float().masked_fill(~inputs.legal, -torch.inf)
-                scores = values[:, 0].float()
-                if cuda_timing:
-                    model_end.record(stream)
-            with profiler.track("readback"):
-                output = to_numpy(torch.cat((logits, scores[:, None]), dim=1))
-                policy, value = output[:, :-1], output[:, -1]
-                legal = (
-                    np.arange(policy.shape[1])
-                    < np.asarray(batch.action_counts)[:, None]
-                )
-                ok = (np.isfinite(policy) | ~legal).all(axis=1) & np.isfinite(value)
-                if not ok.all():
-                    raise rl.NumericalError(
-                        "nonfinite_search_forward",
-                        {
-                            "logits": logits,
-                            "value": scores,
-                            "failed": torch.from_numpy(~ok),
-                        },
-                    )
-                if clip_value:
-                    np.clip(value, -1, 1, out=value)
-        if cuda_timing:
-            profiler.record("cuda_model", model_start.elapsed_time(model_end) / 1000.0)
-        return policy, value
-    assert isinstance(inference, PolicyInference)
-    with (
-        profiler.track("forward"),
-        eager_forward() if batch.batch_size == 1 else nullcontext(),
-        learner.forward_precision(),
-    ):
+    device = inference.policy.words.weight.device
+    cuda_timing = profiler.enabled and device.type == "cuda"
+    with profiler.track("forward"), learner.forward_precision():
         with profiler.track("prepare"):
-            prepared = inference.prepare(batch)
-        cuda_timing = profiler.enabled and inference.device.type == "cuda"
+            inputs = on_device(inference.policy.prepare(batch, inference=True), device)
         with profiler.track("model_and_check"):
             if cuda_timing:
-                stream = torch.cuda.current_stream(inference.device)
+                stream = torch.cuda.current_stream(device)
                 model_start = torch.cuda.Event(enable_timing=True)
                 model_end = torch.cuda.Event(enable_timing=True)
                 model_start.record(stream)
-            logits, scores = learner.agent(prepared)
+            logits, values = inference.forward_distribution(inputs)
+            logits = logits.float().masked_fill(~inputs.legal, -torch.inf)
+            scores = values[:, 0].float()
             if cuda_timing:
                 model_end.record(stream)
         with profiler.track("readback"):
-            output = to_numpy(
-                torch.cat((logits.float(), scores.float()[:, None]), dim=1)
-            )
+            output = to_numpy(torch.cat((logits, scores[:, None]), dim=1))
             policy, value = output[:, :-1], output[:, -1]
             legal = (
                 np.arange(policy.shape[1]) < np.asarray(batch.action_counts)[:, None]
@@ -397,12 +330,11 @@ def evaluate_search_batch(
                         "failed": torch.from_numpy(~ok),
                     },
                 )
-            # The scalar head is unconstrained; continuation outcomes are signed.
             if clip_value:
                 np.clip(value, -1, 1, out=value)
-        if cuda_timing:
-            profiler.record("cuda_model", model_start.elapsed_time(model_end) / 1000.0)
-        return policy, value
+    if cuda_timing:
+        profiler.record("cuda_model", model_start.elapsed_time(model_end) / 1000.0)
+    return policy, value
 
 
 def select_search_roots(
@@ -416,29 +348,20 @@ def select_search_roots(
 ) -> SearchSelection:
     """Draw raw actions and apply the teacher gate before snapshotting any root."""
     teacher = settings.teacher
-    overflow = _action_overflow(settings.self_play)
-    first_legal = overflow == "first-legal"
-    live = [slot for slot, enabled in enumerate(active) if enabled]
+    overflow = space.settings.action_overflow
     actions = [0] * len(active)
-    unreadable: dict[int, ReadFailure] = {}
-    overflows: set[int] = set()
-    if isinstance(space, PolicySpace):
-        batch, unreadable = space.read_slots(vector, active, overflow)
-        live = [slot for slot in live if slot not in unreadable]
-        if not live:
-            return SearchSelection(None, actions, [], 0, 0, 0, unreadable)
-        if first_legal:
-            readable = [
-                enabled and slot not in unreadable
-                for slot, enabled in enumerate(active)
-            ]
-            overflows = set(truncated_row_slots(vector, batch, readable))
-    else:
-        rows = vector.observation_rows()
-        batch = ObservationSelection(space, tuple(rows[slot] for slot in live)).batch
-        if first_legal:
-            capacity = batch.layout.limits.actions
-            overflows = set(truncated_action_slots(vector, rows, active, capacity))
+    batch, unreadable = space.read_slots(vector, active, overflow)
+    readable = [
+        enabled and slot not in unreadable for slot, enabled in enumerate(active)
+    ]
+    live = [slot for slot, enabled in enumerate(readable) if enabled]
+    if not live:
+        return SearchSelection(actions, [], 0, 0, 0, unreadable)
+    overflows = (
+        set(truncated_row_slots(vector, batch, readable))
+        if overflow == "first-legal"
+        else set()
+    )
     logits, raw_values = evaluate_raw(batch)
     counts = batch.action_counts
     priors = policy_probabilities(logits, counts)
@@ -451,14 +374,14 @@ def select_search_roots(
         _, retained = restrict_prior(prior, teacher.prior_floor)
         if len(retained) < 2 or prior.max() >= 0.98:
             if collect_anchors and len(prior) >= 2:
-                anchors.append(SelectedAnchor(slot, row, prior.copy()))
+                anchors.append(SelectedAnchor(slot, batch.inputs[row], prior.copy()))
             continue
         contested += 1
         if rng.random() < settings.search_probability:
             candidates.append(
                 SelectedRoot(
                     slot,
-                    row,
+                    batch.inputs[row],
                     retained,
                     prior.copy(),  # The target outlives this wave's padded policy batch.
                     float(raw_values[row]),
@@ -489,10 +412,11 @@ def select_search_roots(
                     roots.append(replace(candidate, bucket=bucket))
                 elif collect_anchors and len(candidate.prior) >= 2:
                     anchors.append(
-                        SelectedAnchor(candidate.slot, candidate.row, candidate.prior)
+                        SelectedAnchor(
+                            candidate.slot, candidate.observation, candidate.prior
+                        )
                     )
     return SearchSelection(
-        batch,
         actions,
         roots,
         contested,
@@ -566,7 +490,7 @@ def score_search_roots(
     teacher: SearchTeacher,
     roots: Sequence[DeterminizedRoot],
     evaluate: Evaluate,
-    layout: managym.ObservationLayout | PolicySpace,
+    space: PolicySpace,
     profiler: Profiler,
     check: Callable[[], None],
     *,
@@ -587,12 +511,6 @@ def score_search_roots(
     # teacher fits a single root under this budget at the recipe's action cap.
     max_wave_slots = max(2048, 2 * forward_rows)
     results = []
-    # Scene rows carry their turns.
-    reader = (
-        turn_reader(layout)
-        if limits is not None and isinstance(layout, managym.ObservationLayout)
-        else None
-    )
     with profiler.track("rollouts"):
         start = 0
         while start < len(roots):
@@ -609,15 +527,14 @@ def score_search_roots(
                 rollout_values(
                     [item.root for item in roots[start:stop]],
                     evaluate,
-                    layout,
+                    space,
                     depth=teacher.depth,
                     threads=base.workers,
                     forward_rows=forward_rows,
-                    action_overflow=_action_overflow(base),
+                    action_overflow=space.settings.action_overflow,
                     check=check,
                     profiler=profiler,
                     _turn_limits=limits[start:stop] if limits is not None else None,
-                    _read_turns=reader,
                     _rollout_mana_payment=teacher.rollout_mana_payment,
                     _vector_cache=vector_cache,
                 )
@@ -628,28 +545,14 @@ def score_search_roots(
 
 def start_search_games(
     base: SelfPlay,
-    layout: managym.ObservationLayout | PolicySpace,
     size: int,
     seed: int,
 ) -> tuple[managym.VectorEnv, list[GameTrace], dict[str, np.ndarray]]:
-    buffers = {
-        "rewards": np.zeros(size, dtype=np.float64),
-        "terminated": np.zeros(size, dtype=np.uint8),
-        "truncated": np.zeros(size, dtype=np.uint8),
-    }
+    buffers = step_buffers(size)
     vector = managym.VectorEnv(
-        size,
-        seed=seed,
-        threads=min(size, base.workers),
-        decision_events=isinstance(layout, managym.ObservationLayout)
-        and layout.policy_history,
+        size, seed=seed, threads=min(size, base.workers), decision_events=False
     )
-    if isinstance(layout, managym.ObservationLayout):
-        vector.set_observation_layout(
-            buffers, layout, base.v11_observation.action_overflow
-        )
-    else:
-        layout.register(vector, buffers)
+    vector.set_step_outcomes(buffers)
     if (source := base.deck_source) is not None:
         vector.set_training_decks(
             source.players(),
@@ -709,7 +612,7 @@ def search_game_outcome(
 @torch.no_grad()
 def collect_search_targets(
     settings: SearchExit,
-    learner: Learner[ExitPolicy],
+    learner: Learner[ScenePolicy],
     rng: np.random.Generator,
     *,
     seed: int,
@@ -721,7 +624,6 @@ def collect_search_targets(
     base, teacher = settings.self_play, settings.teacher
     agent = learner.agent
     space = agent.observation_space
-    layout = rollout_format(space)
     profiler = Profiler()
     errors = game_errors if game_errors is not None else GameErrorState()
     size = settings.search_streams
@@ -733,15 +635,8 @@ def collect_search_targets(
     root_position_sum = 0.0
 
     with profiler.track("collection"):
-        vector, traces, buffers = start_search_games(base, layout, size, seed)
-        scope = (
-            closing(fixed_inference(agent, learner.device, learner.precision))
-            if isinstance(agent, ScenePolicy)
-            else agent.inference_scope(layout=collection_layout(base))
-        )
-        # The scope closes here, before the update steps the cached weights.
-        card_vector_hits = 0
-        card_vector_misses = 0
+        vector, traces, buffers = start_search_games(base, size, seed)
+        scope = closing(fixed_inference(agent, learner.device, learner.precision))
         with scope as inference, _RolloutVectorCache() as rollout_vectors:
             evaluate = partial(evaluate_search_batch, learner, inference, profiler)
             evaluate_raw = partial(evaluate, clip_value=False)
@@ -785,7 +680,7 @@ def collect_search_targets(
                     teacher,
                     roots,
                     evaluate,
-                    layout,
+                    space,
                     profiler,
                     check,
                     forward_rows=settings.forward_rows,
@@ -798,21 +693,7 @@ def collect_search_targets(
                 fallbacks += len(selected.roots) - len(roots)
                 searched += len(roots)
                 if roots:
-                    batch = selected.batch
-                    assert batch is not None
-                    observations: list[BatchRow] | list[PolicyRow]
-                    if isinstance(batch, PolicyRows):
-                        observations = [
-                            batch.inputs[item.decision.row] for item in roots
-                        ]
-                    else:
-                        compact = batch.gather(
-                            [(batch, item.decision.row) for item in roots]
-                        )
-                        observations = [(compact, row) for row in range(len(roots))]
-                    for item, result, observation in zip(
-                        roots, scores, observations, strict=True
-                    ):
+                    for item, result in zip(roots, scores, strict=True):
                         decision, root = item.decision, item.root
                         game = traces[decision.slot]
                         policy = search_policy(
@@ -832,7 +713,7 @@ def collect_search_targets(
                                 actions=decision.actions,
                                 values=result.values,
                                 raw_value=decision.raw_value,
-                                observation=observation,
+                                observation=decision.observation,
                                 viewer=root.viewer,
                                 played_action=action,
                                 decision_index=len(game.actions),
@@ -844,28 +725,12 @@ def collect_search_targets(
                 with profiler.track("live_step"):
                     actors = vector.current_agent_indices()
                     if selected.anchors:
-                        batch = selected.batch
-                        assert batch is not None
-                        anchor_observations: list[BatchRow] | list[PolicyRow]
-                        if isinstance(batch, PolicyRows):
-                            anchor_observations = [
-                                batch.inputs[anchor.row] for anchor in selected.anchors
-                            ]
-                        else:
-                            compact = batch.gather(
-                                [(batch, anchor.row) for anchor in selected.anchors]
-                            )
-                            anchor_observations = [
-                                (compact, row) for row in range(len(selected.anchors))
-                            ]
-                        for anchor, observation in zip(
-                            selected.anchors, anchor_observations, strict=True
-                        ):
+                        for anchor in selected.anchors:
                             game = traces[anchor.slot]
                             game.pending_anchors.append(
                                 AnchorTarget(
                                     prior=anchor.prior,
-                                    observation=observation,
+                                    observation=anchor.observation,
                                     viewer=actors[anchor.slot],
                                     played_action=actions[anchor.slot],
                                     decision_index=len(game.actions),
@@ -944,9 +809,8 @@ def collect_search_targets(
                     for slot in finished:
                         active[slot] = True
                         traces[slot] = GameTrace(setups[slot], seeds[slot])
-            if isinstance(inference, SceneInference):
-                card_vector_hits = inference.card_vector_hits
-                card_vector_misses = inference.card_vector_misses
+            card_vector_hits = inference.card_vector_hits
+            card_vector_misses = inference.card_vector_misses
         runtime.synchronize(base.device)
     return SearchCollection(
         targets,
@@ -970,8 +834,8 @@ def collect_search_targets(
 
 def search_exit_step(
     settings: SearchExit,
-    learner: Learner[ExitPolicy],
-    ema: ExitPolicy | None,
+    learner: Learner[ScenePolicy],
+    ema: ScenePolicy | None,
     counts: Counts,
     rng: np.random.Generator,
     *,
@@ -1015,8 +879,6 @@ def search_exit_step(
         warmup_steps = 0
         if counts.optimizer_updates == 0:
             warmup_steps = ceil(learning.warmup_transitions / minibatch_rows)
-            # compatibility: remove in 0.4.0 (decision-indexed-schedules)
-            warmup_steps = warmup_steps or learning.warmup_updates
         if settings.hybrid_rl_steps:
             target_learning = target_learning.model_copy(update={"value_coef": 0.0})
         metrics = update_search_target_iteration(
@@ -1029,7 +891,6 @@ def search_exit_step(
             learning_rate=rate,
             max_grad_norm=learning.max_grad_norm,
             minibatch_rows=minibatch_rows,
-            layout=collection_layout(base),
             warmup_steps=warmup_steps,
         )
         if ema is not None:

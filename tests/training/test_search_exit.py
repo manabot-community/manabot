@@ -1,6 +1,6 @@
 """Exercise closed-deck search targets through real native games and Adam."""
 
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from copy import deepcopy
 from itertools import islice
 from math import ceil
@@ -15,17 +15,21 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import load_policy
-from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.backends.torch.rl import NumericalError
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import read_safetensors
 from manabot.policy.config import Encoder, PolicyConfig
-from manabot.policy.rows import PolicyRow, PolicySpace, ReadFailure
-from manabot.recipes.builders import gray_ogre_self_play
+from manabot.policy.rows import (
+    PolicyRow,
+    PolicyRows,
+    PolicySpace,
+    ReadFailure,
+    step_buffers,
+)
+from manabot.recipes.builders import gray_ogre_match
 from manabot.sim.search.decision_bucket import classify_decision
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops import search_exit as exit_loop, self_play as play_loop
@@ -33,7 +37,7 @@ from manabot.training.loops.self_play import (
     CLOCKS,
     Counts,
     FreshRun,
-    collection_layout,
+    SelfPlay,
     create,
     device_settings,
     self_play,
@@ -66,27 +70,27 @@ from tests.fixtures.training_records import recording
 
 
 def settings(
-    *, warmup_transitions: int = 0, warmup_updates: int = 0
+    *,
+    warmup_transitions: int = 0,
+    card_frames: bool = False,
+    encoder: Encoder = "transformer",
 ) -> exit_loop.SearchExit:
-    base = gray_ogre_self_play(horizon=2)
-    assert base.match is not None
-    base = base.model_copy(
-        update={
-            "match": base.match.model_copy(update={"decklists": "closed"}),
-            "learning": DampedPolicyLearning(
-                gradient="damped_policy",
-                ema=None,
-                minibatch_rows=4,
-                learning_rate_min=5e-5,
-                learning_rate_max=5e-5,
-                warmup_transitions=warmup_transitions,
-                warmup_updates=warmup_updates,
-            ),
-            "game_errors": GameErrorPolicy(recover_capacity=True),
-            "checkpoint_learner": False,
-            "checkpoint_every": 1,
-            "transitions": 1,
-        }
+    base = SelfPlay(
+        match=gray_ogre_match().model_copy(update={"decklists": "closed"}),
+        scene=PolicyConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames),
+        learning=DampedPolicyLearning(
+            gradient="damped_policy",
+            ema=None,
+            minibatch_rows=4,
+            learning_rate_min=5e-5,
+            learning_rate_max=5e-5,
+            warmup_transitions=warmup_transitions,
+        ),
+        game_errors=GameErrorPolicy(recover_capacity=True),
+        checkpoint_learner=False,
+        checkpoint_every=1,
+        streams=2,
+        transitions=1,
     )
     return exit_loop.SearchExit(
         self_play=base,
@@ -95,31 +99,6 @@ def settings(
         batch_roots=6,
         search_streams=2,
     )
-
-
-def with_scene(
-    ex: exit_loop.SearchExit,
-    *,
-    card_frames: bool = False,
-    encoder: Encoder = "transformer",
-) -> exit_loop.SearchExit:
-    scene = PolicyConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames)
-    base = ex.self_play.model_copy(
-        update={
-            "model": None,
-            "observation": None,
-            "scene": scene,
-            "decisions": DecisionSettings.from_config(ex.self_play.v11_observation),
-        }
-    )
-    return ex.model_copy(update={"self_play": base})
-
-
-def assert_closed(batch: managym.ObservationBatch) -> None:
-    seat_axis, offsets, _ = batch.tables()["decklists"]
-    spans = np.frombuffer(offsets, dtype=np.int32)
-    assert seat_axis and (spans[1::2] == spans[2::2]).all()
-    assert (spans[::2][:-1] < spans[1::2]).all()
 
 
 def test_mana_payment_is_gated_before_world_sampling() -> None:
@@ -154,17 +133,9 @@ def test_mana_payment_is_gated_before_world_sampling() -> None:
     assert classify_decision(payment).decision_kind == "mana_payment"
     assert len(payment.action_space.actions) >= 2
 
-    space = ObservationSpace(base.v11_observation)
+    space = PolicySpace(base.decisions)
     vector = managym.VectorEnv(2, threads=1)
-    vector.set_observation_layout(
-        {
-            "rewards": np.zeros(2),
-            "terminated": np.zeros(2, dtype=np.uint8),
-            "truncated": np.zeros(2, dtype=np.uint8),
-        },
-        space.layout,
-        base.v11_observation.action_overflow,
-    )
+    vector.set_step_outcomes(step_buffers(2))
     vector.reset_all_into_buffers(setup)
     vector.load_slots_into_buffers(
         [
@@ -176,10 +147,10 @@ def test_mana_payment_is_gated_before_world_sampling() -> None:
     profiler = Profiler()
 
     def uniform_logits(
-        batch: managym.ObservationBatch,
+        batch: PolicyRows,
     ) -> tuple[np.ndarray, np.ndarray]:
-        logits = np.zeros((batch.batch_size, batch.layout.limits.actions))
-        return logits, np.zeros(batch.batch_size)
+        logits = np.zeros((len(batch), batch.action_capacity))
+        return logits, np.zeros(len(batch))
 
     seed = 17
     selected = exit_loop.select_search_roots(
@@ -233,17 +204,9 @@ def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
         engine.scenario_force_battlefield(viewer, land)
     engine.scenario_refresh()
     rich = engine.snapshot()
-    layout = managym.ObservationLayout(limits=managym.ObservationLimits(actions=2))
+    space = PolicySpace(DecisionSettings(max_actions=2, action_overflow="first-legal"))
     vector = managym.VectorEnv(6, threads=2)
-    vector.set_observation_layout(
-        {
-            "rewards": np.zeros(6),
-            "terminated": np.zeros(6, dtype=np.uint8),
-            "truncated": np.zeros(6, dtype=np.uint8),
-        },
-        layout,
-        "first-legal",
-    )
+    vector.set_step_outcomes(step_buffers(6))
     vector.reset_all_into_buffers(setup)
     vector.load_slots_into_buffers(
         [
@@ -253,8 +216,8 @@ def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
     )
     digests = vector.state_digests()
     assert engine.action_count() > 2
-    batch, row = vector.observation_rows()[5]
-    assert batch.action_counts[row] == 2
+    batch = space.read(vector, [True] * 6, "first-legal")
+    assert batch.action_counts[5] == 2
     traces = [exit_loop.GameTrace(setup, 42) for _ in range(6)]
     impossible = managym.GameSetup(
         [managym.PlayerConfig(name, {"Forest": 1}) for name in ("a", "b")],
@@ -263,7 +226,14 @@ def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
     traces[4] = exit_loop.GameTrace(impossible, 42)
     selected = [
         exit_loop.SelectedRoot(
-            slot, row, [0, 1], np.full(2, 0.5), 0, 71 + row, None, slot == 5
+            slot,
+            batch.inputs[slot],
+            [0, 1],
+            np.full(2, 0.5),
+            0,
+            71 + row,
+            None,
+            slot == 5,
         )
         for row, slot in enumerate((5, 4, 1))
     ]
@@ -307,10 +277,14 @@ def test_search_forward_validates_unclipped_scores_in_one_readback(
 ) -> None:
     logits = torch.tensor([[0, 1, float("nan")], [1, float("-inf"), float("inf")]])
     scores = torch.tensor([2.0, -3.0])
-    learner = Mock(agent=Mock(return_value=(logits, scores)))
+    learner = Mock()
     learner.forward_precision.return_value = nullcontext()
-    inference = Mock(spec=PolicyInference, device=torch.device("cpu"))
-    batch = Mock(spec=managym.ObservationBatch, batch_size=2, action_counts=[2, 1])
+    inference = Mock()
+    inference.policy.words.weight.device = torch.device("cpu")
+    inputs = Mock(legal=torch.tensor([[True, True, False], [True, False, False]]))
+    monkeypatch.setattr(exit_loop, "on_device", lambda *_: inputs)
+    inference.forward_distribution.return_value = logits, scores[:, None]
+    batch = Mock(spec=PolicyRows, action_counts=np.array([2, 1]))
     readback = Mock(wraps=exit_loop.to_numpy)
     monkeypatch.setattr(exit_loop, "to_numpy", readback)
 
@@ -318,7 +292,9 @@ def test_search_forward_validates_unclipped_scores_in_one_readback(
         learner, inference, Profiler(), batch
     )
     readback.assert_called_once()
-    np.testing.assert_array_equal(policy, logits.numpy())
+    np.testing.assert_array_equal(
+        policy, logits.masked_fill(~inputs.legal, -torch.inf).numpy()
+    )
     np.testing.assert_array_equal(value, [1.0, -1.0])
     _, raw = exit_loop.evaluate_search_batch(
         learner, inference, Profiler(), batch, clip_value=False
@@ -477,17 +453,13 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
             for world in root.worlds:
                 assert world.restore().decision_observation().decklists_closed
 
-        def checked(batch):
-            assert_closed(batch)
-            return evaluate(batch)
-
-        return rollout_values(roots, checked, layout, **kwargs)
+        return rollout_values(roots, evaluate, layout, **kwargs)
 
     monkeypatch.setattr(exit_loop, "determinize_search_roots", sometimes_unavailable)
     monkeypatch.setattr(exit_loop, "rollout_values", inspect_rollouts)
     with device_settings(base):
         learner, ema = create(base, seed=17)
-        assert isinstance(learner.agent, ActorCritic)
+        assert isinstance(learner.agent, ScenePolicy)
         collection = exit_loop.collect_search_targets(
             ex,
             learner,
@@ -517,13 +489,22 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         for attempt in attempts:
             env = managym.Env(seed=attempt.seed)
             env.reset(Match(attempt.matchup).to_rust())
-            for action in attempt.actions:
+            game_targets = targets[cursor : cursor + attempt.valid_samples]
+            by_decision = {target.decision_index: target for target in game_targets}
+            for index, action in enumerate(attempt.actions):
+                if index in by_decision:
+                    assert env.decision_observation().decklists_closed
+                    row = by_decision[index].observation
+                    expected = learner.agent.observation_space.encode(env).inputs[0]
+                    np.testing.assert_array_equal(
+                        row.action_metadata, expected.action_metadata
+                    )
+                    assert row.viewer == expected.viewer
                 assert isinstance(action, int)
                 _, _, terminated, truncated, info = env.step(action)
                 assert not truncated
             assert terminated
             winner = info.get("winner_index")
-            game_targets = targets[cursor : cursor + attempt.valid_samples]
             assert any(target.decision_index > quota_wave for target in game_targets)
             for target in game_targets:
                 assert attempt.actions[target.decision_index] == target.played_action
@@ -534,16 +515,18 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
             cursor += attempt.valid_samples
         assert cursor == len(targets)
         assert collection.root_position_sum == pytest.approx(sum(positions))
-        rows = [t.observation for t in targets]
-        batch = rows[0][0].gather(rows)
-        assert_closed(batch)
-        layout = collection_layout(base)
         agent = learner.agent
         assert agent.training
-        prepared = on_device(agent.prepare(batch, layout=layout), learner.device)
-        with torch.no_grad(), agent.inference_scope(layout=layout) as inference:
-            collected_logits, collected_value = agent(inference.prepare(batch))
-            learned_logits, learned_value = agent(prepared)
+        batch = PolicyRows(
+            tuple(t.observation for t in targets),
+            agent.observation_space.settings.max_actions,
+        )
+        prepared = on_device(agent.prepare(batch), learner.device)
+        with torch.no_grad(), closing(SceneInference(agent)) as inference:
+            collected_logits, collected_value = inference.forward_distribution(
+                on_device(agent.prepare(batch, inference=True), learner.device)
+            )
+            learned_logits, learned_value = agent.forward_distribution(prepared)
         torch.testing.assert_close(collected_logits, learned_logits)
         torch.testing.assert_close(collected_value, learned_value)
 
@@ -557,7 +540,6 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
                 learning_rate=5e-5,
                 max_grad_norm=0.267,
                 minibatch_rows=4,
-                layout=layout,
             )
 
         first = update(ex.target_learning)
@@ -565,9 +547,9 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         assert first["value_mse"] > 0
         # Even with Adam momentum from the first update, policy-only ExIt
         # leaves critic-specific weights and their Adam steps untouched.
-        critic = dict(agent.value_head.named_parameters())
+        critic = dict(agent.value.named_parameters())
         before = {name: param.detach().clone() for name, param in critic.items()}
-        policy = tuple(agent.policy_head.parameters())
+        policy = tuple(agent.score.parameters())
         policy_before = [param.detach().clone() for param in policy]
         update(ex.target_learning.model_copy(update={"value_coef": 0.0}))
         assert any(
@@ -592,10 +574,10 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
 @pytest.mark.parametrize(
     ("card_frames", "encoder"), [(False, "transformer"), (True, "gru")]
 )
-def test_scene_rollouts_distill_under_graph_budgets(
+def test_rollouts_distill_under_graph_budgets(
     tmp_path: Path, card_frames: bool, encoder: Encoder
 ) -> None:
-    ex = with_scene(settings(), card_frames=card_frames, encoder=encoder)
+    ex = settings(card_frames=card_frames, encoder=encoder)
     ex = ex.model_copy(
         update={
             "teacher": exit_loop.SearchTeacher(
@@ -637,7 +619,6 @@ def test_scene_rollouts_distill_under_graph_budgets(
                     learning_rate=5e-5,
                     max_grad_norm=0.267,
                     minibatch_rows=4,
-                    layout=None,
                 )
             gradients = {
                 name: param.grad.clone()
@@ -675,10 +656,10 @@ def test_scene_rollouts_distill_under_graph_budgets(
         load_policy(path)
 
 
-def test_scene_unreadable_decision_settles_its_game(
+def test_unreadable_decision_settles_its_game(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    ex = with_scene(settings())
+    ex = settings()
     base = ex.self_play.model_copy(
         update={
             "game_errors": GameErrorPolicy(
@@ -936,15 +917,12 @@ def test_active_time_checkpoints_compose_with_update_cadence_after_resume(
         }
 
 
-@pytest.mark.parametrize("scene", [False, True], ids=["v11", "scene"])
 def test_hybrid_resume_replays_rl_and_search_with_one_adam(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Five decisions span two four-row minibatches. Keep the old ramp on v11.
-    base = settings(warmup_transitions=5) if scene else settings(warmup_updates=5)
+    # Five decisions span two four-row minibatches.
+    base = settings(warmup_transitions=5)
     ex = base.model_copy(update={"hybrid_rl_steps": 1})
-    if scene:
-        ex = with_scene(ex)
     rate = 5e-5
     exit_step = exit_loop.search_exit_step
     seen = []
@@ -968,7 +946,7 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
             row, errors = exit_step(settings, learner, ema, counts, rng, **kwargs)
         assert rates[-1] == row["exit/learning_rate"] == rate
         if first:
-            ramp = min(2 if scene else 5, len(rates))
+            ramp = min(2, len(rates))
             assert rates == pytest.approx(
                 [rate * min(1, index / ramp) for index in range(1, len(rates) + 1)]
             )
@@ -1029,11 +1007,10 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
     assert len(list((tmp_path / "resumed" / "game-attempts").glob("*.jsonl"))) == 2
 
 
-@pytest.mark.parametrize("scene", [False, True], ids=["v11", "scene"])
 def test_stop_during_search_keeps_previous_completed_save(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ex = with_scene(settings()) if scene else settings()
+    ex = settings()
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     stop = tmp_path / "stop"
     monkeypatch.setenv("ETUDE_STOP_FILE", str(stop))
@@ -1108,7 +1085,7 @@ def test_distillation_defaults_to_pure_mirror_descent_without_entropy_drift() ->
 
 
 def test_outcome_blend_one_trains_critic_purely_on_terminal_outcomes() -> None:
-    ex = with_scene(settings())
+    ex = settings()
     base = ex.self_play
     with device_settings(base):
         learner, _ = create(base, seed=17)
@@ -1133,7 +1110,6 @@ def test_outcome_blend_one_trains_critic_purely_on_terminal_outcomes() -> None:
                 learning_rate=5e-5,
                 max_grad_norm=0.267,
                 minibatch_rows=4,
-                layout=None,
             )
             critic_grads = {
                 name: param.grad.clone()
@@ -1226,17 +1202,9 @@ def test_unsearched_anchors_capture_high_confidence_and_gate_skipped_without_tau
     engine.step(cast)
     payment = engine.snapshot()
 
-    space = ObservationSpace(base.v11_observation)
+    space = PolicySpace(base.decisions)
     vector = managym.VectorEnv(2, threads=1)
-    vector.set_observation_layout(
-        {
-            "rewards": np.zeros(2),
-            "terminated": np.zeros(2, dtype=np.uint8),
-            "truncated": np.zeros(2, dtype=np.uint8),
-        },
-        space.layout,
-        base.v11_observation.action_overflow,
-    )
+    vector.set_step_outcomes(step_buffers(2))
     vector.reset_all_into_buffers(setup)
     vector.load_slots_into_buffers(
         [
@@ -1245,11 +1213,11 @@ def test_unsearched_anchors_capture_high_confidence_and_gate_skipped_without_tau
         ]
     )
 
-    def sharp_slot1(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
-        out = np.zeros((batch.batch_size, batch.layout.limits.actions))
+    def sharp_slot1(batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
+        out = np.zeros((len(batch), batch.action_capacity))
         # Slot 1 gets >=0.99 prior on action 0; slot 0 stays uniform (gate-skipped mana).
         out[1, 0] = 6.0
-        return out, np.zeros(batch.batch_size)
+        return out, np.zeros(len(batch))
 
     selected = exit_loop.select_search_roots(
         ex,
@@ -1276,10 +1244,10 @@ def test_unsearched_anchors_capture_high_confidence_and_gate_skipped_without_tau
     assert disabled.anchors == []
 
 
-def test_scene_anchors_match_chunk_accumulation_and_subsample_in_step(
+def test_anchors_match_chunk_accumulation_and_subsample_in_step(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    ex = with_scene(settings()).model_copy(
+    ex = settings().model_copy(
         update={
             "teacher": exit_loop.SearchTeacher(
                 rollouts=4, depth=2, alpha=0.02, beta=0.05
@@ -1326,7 +1294,6 @@ def test_scene_anchors_match_chunk_accumulation_and_subsample_in_step(
                 learning_rate=5e-5,
                 max_grad_norm=0.267,
                 minibatch_rows=4,
-                layout=None,
             )
             grads = {
                 name: param.grad.clone()

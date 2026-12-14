@@ -603,7 +603,7 @@ from manabot.training.loops.search_exit import SearchExit, SearchTeacher, search
 from manabot.training.updates.search_target import SearchTargetLearning
 
 settings = SearchExit(
-    self_play=base,  # closed-deck SelfPlay with a Scene or non-recurrent v11 scalar policy
+    self_play=base,  # closed-deck SelfPlay with manual mana payment
     teacher=SearchTeacher(
         worlds=16,              # worlds per retained offer (or set rollouts=... instead)
         depth=48,               # rollout ply cap
@@ -624,16 +624,15 @@ final_checkpoint = search_exit(settings, run, updates=10_000, max_training_secon
 
 Each generation collects completed-game search targets, updates the shared Adam
 and EMA state, logs `exit/*`, `labels/*`, `throughput/*`, and `time/*` metrics,
-and publishes checkpoints on the configured cadence. `SearchExit` admits both
-non-recurrent v11 scalar policies and Scene policies (`SelfPlay.scene`, both
-`card_frames` layouts and `transformer`, `gru`, and `separate-gru` encoders,
-pure or hybrid-RL). During Scene collection, `SceneInference` caches printed card-rule
-embeddings across fixed-weight rollouts and closes before optimizer steps so
-fused Adam never reads stale cached tensors; `update_search_target_iteration`
-prepares Scene rows with `inference=False` and splits minibatches over
-`Learner`'s execution row, node, and edge budgets via gradient accumulation.
-See the [experiment recipe](../experiments/search_exit.py) for a full runnable
-study.
+and publishes checkpoints on the configured cadence. Pure and hybrid ExIt
+support both `card_frames` layouts and the `transformer`, `gru`, and
+`separate-gru` encoders. Collection caches printed card-rule embeddings
+while weights are fixed and closes that cache before the optimizer steps.
+Each target retains the chooser's policy row. The learner prepares these rows
+with gradients enabled and splits minibatches across its row, node, and edge
+budgets, accumulating gradients for a single optimizer step per minibatch.
+The [experiment fixture](../experiments/search_exit.py) runs the search probe
+on two small decks. Reproduce the original warm-start study with its writing revision.
 
 ### Closed-deck target generation
 
