@@ -1393,17 +1393,19 @@ impl CoupledSearch<'_, '_> {
         producer: Option<&ManaProducer<'_>>,
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
-        let count = modes.len();
         let mut modes = modes.into_iter();
         let mut output = |game, mode| {
             self.after(game, obligations, PaymentCandidate::Mode(mode))
                 .map(|path| prepend(PaymentStep::Output(mode), path))
         };
         if let Some(producer) = producer {
-            let path = output(input.take()?, modes.next()?);
-            if path.is_some() || count == 1 {
+            let first = modes.next()?;
+            let path = output(input.take()?, first);
+            if path.is_some() {
                 return path;
             }
+            // Keep the failed choice board available to the caller's memo,
+            // even when feasibility collapsed the outputs to a single mode.
             *input = Some(producer.output_choice(player)?);
         }
         let game = input.as_ref()?;

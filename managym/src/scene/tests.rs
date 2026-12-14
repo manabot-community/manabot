@@ -5509,7 +5509,7 @@ fn opening_reveal_source_remains_public_in_turn_one_scene_and_sampled_worlds() {
         });
     }
     let opening_scene = admitted_scene(&game, false);
-    assert!(!ask_text(&opening_scene).contains(&AskTerm::Battlefield.word()));
+    assert_eq!(ask_text(&opening_scene), [AskTerm::Revealed.word()]);
     assert!(offers(&opening_scene).any(|offer| offer.literal.contains(&TextTerm::Revealed.word())));
 
     let revealed = game

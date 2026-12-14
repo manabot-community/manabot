@@ -1464,7 +1464,26 @@ impl<'game> Projection<'game> {
                     self.remaining = Some(opening.remaining_to_bottom() as i32);
                     Some(AskTerm::Bottom)
                 }
-                OpeningStage::Enter => Some(AskTerm::Battlefield),
+                OpeningStage::Enter => {
+                    let mut entry = false;
+                    let mut reveal = false;
+                    for action in game
+                        .action_space()
+                        .into_iter()
+                        .flat_map(|space| &space.actions)
+                    {
+                        match opening.choice(game, action) {
+                            Some(OpeningChoice::Enter(_)) => entry = true,
+                            Some(OpeningChoice::Reveal(_)) => reveal = true,
+                            _ => {}
+                        }
+                    }
+                    match (entry, reveal) {
+                        (true, false) => Some(AskTerm::Battlefield),
+                        (false, true) => Some(AskTerm::Revealed),
+                        _ => None,
+                    }
+                }
                 OpeningStage::Companion => None,
                 OpeningStage::Exile => Some(AskTerm::ExileFromHand),
             };
