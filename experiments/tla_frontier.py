@@ -298,10 +298,6 @@ def model(size: SizeLabel) -> ModelConfig:
         value_kind="scalar",
         value_aggregation="masked_mean",
         attention_on=True,
-        belief_count_buckets=0,
-        belief_card_vocab_size=0,
-        belief_owner_role_vocab_size=2,
-        belief_hidden_zone_vocab_size=7,
         **network_shape(size),
     )
 

@@ -137,8 +137,6 @@ class CheckpointOpponent:
         verify_file(path, sha256, size)
         self.backend = backend
         self.agent, self.space = backend.load_policy(str(path))
-        if self.agent.belief_count_buckets:
-            raise ValueError("this comparison requires the flat stateless checkpoint")
         self.agent.eval()
         self.load_seconds = time.monotonic() - started
         self.sha256 = sha256

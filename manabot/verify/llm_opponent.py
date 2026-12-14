@@ -40,8 +40,6 @@ class CheckpointOpponent:
     ) -> None:
         self.backend = backend
         self.agent, self.space = backend.load_policy(str(path))
-        if self.agent.belief_count_buckets:
-            raise ValueError("text-game opponent requires an ordinary flat policy")
         validate_agent_setup(self.agent, players)
         self.identity = CheckpointIdentity(
             path=str(path.resolve()),

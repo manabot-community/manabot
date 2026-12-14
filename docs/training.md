@@ -1018,7 +1018,7 @@ change. It returns at once when `out` binds the same policy, population, match,
 reference and step cap; a different request refuses. Collection draws offers
 from its game-local action seed. The journal records the drawn offer's
 probability, policy entropy in nats and KL(policy || reference) over legal offers.
-Scalar and categorical values are supported; belief-input policies are not.
+Selection requires a checkpoint that loads with `load_policy`.
 The protocol is in
 [ataraxos-omitted-controls](../experiments/reports/ataraxos-omitted-controls.md#frozen-complete-game-selection-diagnostic);
 results are frozen-policy associations, not causal filter benefits.
@@ -1095,8 +1095,8 @@ changes any of those fields prevents the fork.
 A v11 learner fork requires matching `ModelConfig` and `ObservationConfig`. It
 refuses removed, renamed or reordered input columns, missing referenced card
 definitions or learned naming rows, unexplained token removals, and catalog
-drift under `record_vocabulary="hashed"`. Belief-input models
-(`belief_count_buckets > 0`) start fresh.
+drift under `record_vocabulary="hashed"`. Use v0.3.4 to read policies with
+embedded belief inputs.
 For a learner milestone written before policy records, start from the sibling
 `NNNNNNNN-raw.safetensors` with `warmup_transitions`.
 

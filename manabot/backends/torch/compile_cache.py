@@ -255,11 +255,6 @@ def cache_key(
         "live_tokens": obs is not None and obs.live_index is not None,
         "attention_columns": obs is not None and obs.attention_columns is not None,
         "compact_facts": obs is not None and obs.facts.compact,
-        "belief_binding": (
-            None
-            if agent.belief_binding is None
-            else agent.belief_binding.model_dump(mode="json")
-        ),
         "catalog": _catalog_identity(agent),
         "fact_kinds": int(agent.facts.kind.num_embeddings),
         "readings": {

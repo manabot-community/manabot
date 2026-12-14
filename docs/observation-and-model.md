@@ -297,8 +297,8 @@ spans) and rounds each extent up to a power of two, with a minimum of 8 rows
 and a maximum of the declared capacity. Admission validates the batch in
 original object coordinates; raw spans keep those coordinates throughout
 collection and learning. Preparation translates the integer gathers into the
-trimmed object table. Models with belief rows or `historical_mean` value
-aggregation keep the full object table. Logits retain the original action slots.
+trimmed object table. Models with `historical_mean` value aggregation
+keep the full object table. Logits retain the original action slots.
 
 Collection prepares decisions from the live spans of each selected stream. A
 masked step can leave several native batches represented in the same group.
@@ -447,10 +447,9 @@ value pooling.
 Column compaction composes with bucketed layouts (further shrinking or
 collapsing the trimmed object table when fewer columns are used),
 `historical_mean`, `value_token` (which appends one token after column
-gathering, preserving the small shape count), `attention_readout` and explicit
-`BeliefRows`. When `attention_on` is false, no object columns are selected;
-under a live-token layout with `attention_on` true, live-token packing takes
-precedence.
+gathering, preserving the small shape count), and `attention_readout`.
+When `attention_on` is false, no object columns are selected. Under a live-token
+layout with `attention_on` true, live-token packing takes precedence.
 
 Because dropping or reordering empty columns changes floating-point summation
 order, learner batches (`inference=False`) keep padded columns on Torch (unless

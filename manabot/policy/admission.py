@@ -1,14 +1,13 @@
 """Host validation shared by policy backends before preparing observation indexes.
 
 Native batches certify row boundaries and joins. Admission binds those rows to
-the policy layout, saved vocabularies and optional memory and belief inputs.
+the policy layout, saved vocabularies and optional memory inputs.
 """
 
 from dataclasses import dataclass
 
 import numpy as np
 
-from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.policy.prepare import (
@@ -103,56 +102,3 @@ def definition_ids(
         if (rows < 0).any():
             raise ValueError(message)
     return rows
-
-
-def beliefs(
-    rows: BeliefRows[np.ndarray] | None, model: ModelConfig, batch_size: int
-) -> None:
-    """Validate external marginals against the checkpoint and the game batch."""
-    if rows is None:
-        if model.belief_count_buckets:
-            raise ValueError("belief-enabled ActorCritic requires belief rows")
-        return
-    if not model.belief_count_buckets:
-        raise ValueError("belief rows supplied to a belief-free policy")
-    card_ids, owner_ids, zone_ids = rows.cards, rows.owners, rows.zones
-    probabilities, validity, globals_ = rows.probabilities, rows.validity, rows.globals
-    if any(ids.dtype != np.int64 for ids in (card_ids, owner_ids, zone_ids)):
-        raise ValueError("belief semantic ids must be int64")
-    if any(
-        values.dtype != np.float32 for values in (probabilities, validity, globals_)
-    ):
-        raise ValueError("belief probabilities, validity and globals must be float32")
-    if card_ids.ndim != 2 or card_ids.shape[0] != batch_size:
-        raise ValueError(
-            "belief ids must match the observation batch size and have shape [batch, rows]"
-        )
-    expected_ids = card_ids.shape
-    if owner_ids.shape != expected_ids or zone_ids.shape != expected_ids:
-        raise ValueError("belief semantic ids must share shape [batch, rows]")
-    if probabilities.shape != (*expected_ids, model.belief_count_buckets):
-        raise ValueError(
-            "belief count probabilities must have shape [batch, rows, buckets]"
-        )
-    if validity.shape != expected_ids:
-        raise ValueError("belief validity must have shape [batch, rows]")
-    if globals_.shape != (expected_ids[0], 2):
-        raise ValueError("belief globals must have shape [batch, 2]")
-    if not np.isfinite(probabilities).all() or (probabilities < 0).any():
-        raise ValueError("belief probabilities must be finite and non-negative")
-    if not np.isfinite(globals_).all():
-        raise ValueError("belief globals must be finite")
-    if not ((validity == 0) | (validity == 1)).all():
-        raise ValueError("belief validity must be binary")
-    valid_rows = validity > 0
-    if valid_rows.any() and not np.allclose(
-        probabilities.sum(axis=-1)[valid_rows], 1, atol=1e-5, rtol=0
-    ):
-        raise ValueError("valid belief rows must be normalized")
-    for ids, size, label in (
-        (card_ids, model.belief_card_vocab_size, "card definition"),
-        (owner_ids, model.belief_owner_role_vocab_size, "owner role"),
-        (zone_ids, model.belief_hidden_zone_vocab_size, "hidden zone"),
-    ):
-        if (ids < 0).any() or (ids >= size).any():
-            raise ValueError(f"belief {label} id is outside the model vocabulary")

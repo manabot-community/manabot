@@ -117,15 +117,6 @@ def training_report_command(
         raise typer.Exit(1)
 
 
-@app.command("belief-demo")
-def belief_demo_command() -> None:
-    """Prove generated and supplied beliefs use one decision core."""
-
-    from manabot.belief.demo import main as run_belief_demo
-
-    run_belief_demo()
-
-
 @app.command("belief-learn-demo")
 def belief_learn_demo_command(
     episodes: int = typer.Option(

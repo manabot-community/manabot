@@ -123,14 +123,13 @@ def model_interface(
         if saved.get(key) != expected[key]:
             raise ValueError(f"incompatible checkpoint binding for {key}; {location}")
     rules = saved.get("rules")
-    required = ["decision_version"]
-    if model.belief_count_buckets:
-        required.append("possible_world_version")
-    for key in required:
-        if not isinstance(rules, dict) or rules.get(key) != expected["rules"][key]:
-            raise ValueError(
-                f"incompatible checkpoint rules binding for {key}; {location}"
-            )
+    if (
+        not isinstance(rules, dict)
+        or rules.get("decision_version") != expected["rules"]["decision_version"]
+    ):
+        raise ValueError(
+            f"incompatible checkpoint rules binding for decision_version; {location}"
+        )
 
     validate_saved_columns(checkpoint, expected["input_schema"], space, location)
     current = writer_catalog()
@@ -152,13 +151,6 @@ def model_interface(
     if not model.catalog_records() and writer != current:
         raise ValueError(
             f"rebinding card programs requires the catalog record vocabulary; {location}"
-        )
-    if (
-        model.belief_count_buckets
-        and writer["definition_keys"] != current["definition_keys"]
-    ):
-        raise ValueError(
-            f"belief card embedding requires a bound belief vocabulary; {location}"
         )
     return ModelInterface(writer, current)
 

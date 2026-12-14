@@ -355,24 +355,6 @@ class MLXActorCritic(nn.Module):
             self.stream_norms = {
                 name: nn.LayerNorm(hidden, eps=1e-5) for name in streams
             }
-        if config.belief_count_buckets > 0:
-            if config.belief_card_vocab_size < 1:
-                raise ValueError(
-                    "belief_card_vocab_size must be positive when belief input is enabled"
-                )
-            self.belief_card_embedding = nn.Embedding(
-                config.belief_card_vocab_size, hidden
-            )
-            self.belief_owner_embedding = nn.Embedding(
-                config.belief_owner_role_vocab_size, hidden
-            )
-            self.belief_zone_embedding = nn.Embedding(
-                config.belief_hidden_zone_vocab_size, hidden
-            )
-            self.belief_count_embedding = Projection(
-                config.belief_count_buckets, hidden
-            )
-            self.belief_global_embedding = Projection(2, hidden)
         if config.focus_film:
             self.focus_film = nn.Linear(dims.focus * hidden, hidden, bias=False)
         if config.value_aggregation == "attention_readout":
@@ -561,17 +543,6 @@ class MLXActorCritic(nn.Module):
             self._stream("stack", self.stack_embedding(self._floating(batch.stack)))
             + defs(batch.stack_rows),
         ]
-        if (belief := batch.belief) is not None:
-            rows = (
-                self.belief_card_embedding(mx.array(belief.cards))
-                + self.belief_owner_embedding(mx.array(belief.owners))
-                + self.belief_zone_embedding(mx.array(belief.zones))
-                + self.belief_count_embedding(self._floating(belief.probabilities))
-            )
-            parts.append(rows * self._floating(belief.validity)[..., None])
-            parts.append(
-                self.belief_global_embedding(self._floating(belief.globals))[:, None]
-            )
         objects = mx.concatenate(parts, axis=1)
         count = objects.shape[1]
         objects = self._links(batch, objects)

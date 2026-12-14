@@ -192,12 +192,12 @@ def transfer(
         return _replace_arrays(batch, cpu_input), 0, 0
 
     # Native leaves already share a backing buffer by dtype. Python-owned
-    # catalog, memory and belief arrays still need grouping.
+    # catalog and memory arrays still need grouping.
     if getattr(batch, "slab_type", None) is None:
         extras = batch
     else:
         prepared = cast("Prepared[np.ndarray]", batch)
-        extras = (prepared.programs, prepared.memory, prepared.belief)
+        extras = (prepared.programs, prepared.memory)
     moved, transferred, copies = _transfer_fields(extras, device)
 
     def copy_block(array: np.ndarray) -> Tensor:

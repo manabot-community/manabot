@@ -7,7 +7,7 @@ import importlib
 from pathlib import Path
 import tempfile
 from types import ModuleType
-from typing import Any, Literal, overload
+from typing import Any
 
 from etude.train.records import CheckpointRecord
 import numpy as np
@@ -19,10 +19,6 @@ from manabot.backends.torch.policy import (
     warn_execution_shapes,
 )
 from manabot.backends.torch.scene_policy import BoardEncoder, ScenePolicy
-from manabot.belief.encoding import (
-    BeliefCheckpointBinding,
-    BeliefEncodingSchema,
-)
 from manabot.env.observation import ObservationSpace
 from manabot.infra.artifacts import (
     StoredArtifact,
@@ -73,37 +69,14 @@ def load_etude_checkpoint(record_path: Path) -> tuple[ScenePolicy, PolicySpace]:
         )
 
 
-@overload
-def load_checkpoint(
-    path: str | StoredArtifact,
-    *,
-    bucketed_shapes: bool | None = None,
-    live_tokens: bool | None = None,
-) -> tuple[ActorCritic, ObservationSpace]: ...
-
-
-@overload
-def load_checkpoint(
-    path: str | StoredArtifact,
-    *,
-    include_belief_binding: Literal[True],
-    bucketed_shapes: bool | None = None,
-    live_tokens: bool | None = None,
-) -> tuple[ActorCritic, ObservationSpace, BeliefCheckpointBinding | None]: ...
-
-
 # compatibility: remove in 0.4.0 (retire-v11-flat)
 @deprecated(V11_REMOVAL, stacklevel=1)
 def load_checkpoint(
     path: str | StoredArtifact,
     *,
-    include_belief_binding: bool = False,
     bucketed_shapes: bool | None = None,
     live_tokens: bool | None = None,
-) -> (
-    tuple[ActorCritic, ObservationSpace]
-    | tuple[ActorCritic, ObservationSpace, BeliefCheckpointBinding | None]
-):
+) -> tuple[ActorCritic, ObservationSpace]:
     """Read a flat policy with the legacy world binding."""
     # compatibility: remove in 0.4.0 (model execution shapes)
     warn_execution_shapes(bucketed_shapes, live_tokens)
@@ -111,8 +84,6 @@ def load_checkpoint(
         path = str(materialize_artifact(path))
     checkpoint = read_container(path)
     agent = restore_policy(checkpoint)
-    if include_belief_binding:
-        return agent, checkpoint.space, agent.belief_binding
     return agent, checkpoint.space
 
 
@@ -124,11 +95,6 @@ def restore_policy(checkpoint: PolicyCheckpoint) -> ActorCritic:
     world_binding = record["world_binding"]
     validate_policy_input(agent, world_binding)
     agent.world_binding = world_binding
-    agent.belief_binding = (
-        BeliefCheckpointBinding.from_checkpoint(record)
-        if agent.belief_count_buckets > 0
-        else None
-    )
     agent.eval()
     return agent
 
@@ -195,7 +161,6 @@ def save_checkpoint(
     *,
     player_configs: Sequence[managym.PlayerConfig] | None,
     extra: dict[str, Any] | None = None,
-    belief_schema: BeliefEncodingSchema | None = None,
 ) -> None:
     """Save a portable policy with its explicit world, input and value semantics.
 
@@ -212,7 +177,6 @@ def save_checkpoint(
         architecture=agent.architecture_receipt(),
         player_configs=player_configs,
         extra=extra,
-        belief_schema=belief_schema,
     )
 
 

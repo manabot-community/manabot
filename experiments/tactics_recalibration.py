@@ -474,14 +474,11 @@ def score_shell_entry(variant: ShellVariant, player: OpenCheckpoint) -> Position
     try:
         space = player.policy.observation_space
         if (
-            player.policy.belief_count_buckets
-            or player.policy.config.decision_memory != "none"
+            player.policy.config.decision_memory != "none"
             or space.config.max_decision_records
             or space.config.decision_memory_include_own
         ):
-            raise ValueError(
-                "tactics requires a checkpoint without belief or decision memory"
-            )
+            raise ValueError("tactics requires a checkpoint without decision memory")
         setup = matchup(position)
         validate_agent_setup(player.policy, setup)
 

@@ -155,10 +155,6 @@ def collect_selection_game(
     Both seats use the same frozen model and a game-local action RNG. Forced
     native auto-resolution is not a policy row; distance counts surfaced rows.
     """
-    if agent.belief_count_buckets:
-        raise ValueError(
-            "selection collection requires ordinary observation-only policy"
-        )
     validate_agent_setup(agent, match.to_rust())
     env = managym.Env(
         seed=spec.seed,

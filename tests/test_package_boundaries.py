@@ -569,7 +569,6 @@ _BACKEND_ROOTS = frozenset(
 )
 # Only these actual CLI/child entry-point scopes choose a backend in mixed modules.
 _BACKEND_ENTRYPOINTS = {
-    "manabot/belief/demo.py": {"main"},
     "manabot/recipes/baseline.py": {"evaluate", "train"},
     "manabot/recipes/elemental.py": {"train"},
     "manabot/recipes/local.py": {"train"},
@@ -713,7 +712,7 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
     "manabot.belief.deck_stats",
-    "manabot.belief.demo",
+    "manabot.belief.encoding",
     "manabot.belief.hand_checkpoint",
     "manabot.belief.hand_prediction",
     "manabot.belief.hand_training",
@@ -779,7 +778,6 @@ def test_package_init_files_stay_empty() -> None:
         Path("manabot/backends/__init__.py"),
         Path("manabot/backends/mlx/__init__.py"),
         Path("manabot/backends/torch/__init__.py"),
-        Path("manabot/belief/__init__.py"),
         Path("manabot/managym/__init__.py"),
     }
     violations: list[str] = []

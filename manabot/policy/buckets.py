@@ -1,8 +1,8 @@
 """Bucket selection for bucketed padding: the sizes a batch's variable axes trim to.
 
 CSR offsets give each row’s live extent. Bucket each axis to a power of two
-within its configured capacity, preserving object padding for historical means
-and belief rows. Object joins are translated into the selected coordinates.
+within its configured capacity, preserving object padding for historical means.
+Object joins are translated into the selected coordinates.
 """
 
 from collections.abc import Mapping
@@ -49,11 +49,8 @@ class BucketSizes:
 
 
 def object_trimming(config: ModelConfig) -> bool:
-    """Object padding is inert for masked aggregation without belief rows."""
-    return (
-        config.value_aggregation != "historical_mean"
-        and config.belief_count_buckets == 0
-    )
+    """Object padding is inert for masked aggregation."""
+    return config.value_aggregation != "historical_mean"
 
 
 def object_segments(capacities: Mapping[str, int]) -> list[tuple[str, int, int]]:

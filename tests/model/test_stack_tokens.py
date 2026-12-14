@@ -23,7 +23,7 @@ def _decisions(case: PolicyFixture, steps: int) -> ObservationSelection:
 def _without_stack(prepared: Prepared[np.ndarray]) -> Prepared[np.ndarray]:
     """The same rows with every stack token absent; the stack is the last segment."""
     assert prepared.stack is not None and prepared.stack_rows is not None
-    assert prepared.stack_mask is not None and prepared.belief is None
+    assert prepared.stack_mask is not None
     capacity = prepared.stack_rows.shape[1]
     validity, owners = prepared.validity.copy(), prepared.is_agent.copy()
     validity[:, -capacity:] = 0

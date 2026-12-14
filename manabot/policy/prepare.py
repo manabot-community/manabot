@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Literal, get_args
 
 import numpy as np
 
-from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import (
     FACT_ABILITY_RESOLUTION,
     FACT_COMBAT_DAMAGE_SOURCE,
@@ -535,13 +534,12 @@ class V11Prepared[A]:
     candidate_rows: A  # [K] catalog row + 1
     focus: A  # [K,F] flat object index
     focus_mask: A  # [K,F] float
-    is_agent: A  # [B,N] includes explicit belief ownership
+    is_agent: A  # [B,N]
     # Dense attention can skip columns empty in every observation.
     attention_columns: A | None = None
     # Configuration identity, independent of a particular model instance.
     binding: str = ""
     programs: CatalogPrograms[A] | None = None
-    belief: BeliefRows[A] | None = None
     events: EventRows[A] | None = None
     memory: MemoryRows[A] | None = None
     live_index: A | None = None  # flat valid slots, including the optional value token

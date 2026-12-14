@@ -658,11 +658,6 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
     assert [summary.path for summary in summaries] == [result.checkpoint]
 
     arm = fork_settings().model_copy(update={"pretrained": milestone})
-    belief = arm.model_copy(
-        update={"model": arm.model.model_copy(update={"belief_count_buckets": 1})}
-    )
-    with pytest.raises(ValueError, match="self-play does not produce belief inputs"):
-        loop.fresh_iteration(belief, seed=92, out=tmp_path / "belief")
     teacher = arm.model_copy(
         update={
             "teacher": milestone,

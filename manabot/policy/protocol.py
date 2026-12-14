@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, Self
 
 import numpy as np
 
-from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import ObservationSpace
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings
@@ -58,7 +57,6 @@ class InferenceScope(Protocol):
 
 class BackendPolicy(Protocol):
     observation_space: ObservationSpace
-    belief_count_buckets: int
     value_semantic: Literal["signed_outcome", "win_logit"] | None
 
     @property
@@ -135,7 +133,6 @@ class BackendPolicy(Protocol):
         *,
         inference: bool = False,
         layout: "InferenceLayout | None" = None,
-        belief: BeliefRows[np.ndarray] | None = None,
     ) -> Prepared[np.ndarray]:
         """Index one admitted observation batch under `layout` (default: the
         device's one-row layout); `inference` selects the forward's routes."""
@@ -180,7 +177,7 @@ class PolicyFactory(Protocol):
 
 
 class FreshPolicies(Protocol):
-    """Seed and construct policies for verification and belief demos."""
+    """Seed and construct policies for verification."""
 
     @property
     def runtime(self) -> PolicyFactory: ...

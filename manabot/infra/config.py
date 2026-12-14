@@ -434,13 +434,6 @@ class ModelConfig(BaseConfig):
     attention_qk_norm: bool = True
     attention_qk_norm_scale: float = Field(default=1.3, gt=0, allow_inf_nan=False)
     attention_exclusive: bool = False
-    # Canonical belief rows are an opt-in checkpoint ABI. A positive bucket
-    # count requires explicit belief tensors on every forward pass; there is
-    # no neutral or positional-condition fallback on this path.
-    belief_count_buckets: int = 0
-    belief_card_vocab_size: int = 0
-    belief_owner_role_vocab_size: int = 2
-    belief_hidden_zone_vocab_size: int = 7
 
     @model_validator(mode="before")
     @classmethod

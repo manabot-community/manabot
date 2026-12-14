@@ -24,7 +24,6 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import numpy as np
 
-from manabot.belief.encoding import BeliefEncodingSchema, belief_checkpoint_fields
 from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.model.architecture import (
@@ -401,13 +400,8 @@ def save_policy_checkpoint(
     architecture: ArchitectureReceipt,
     player_configs: "Sequence[managym.PlayerConfig] | None",
     extra: dict[str, Any] | None = None,
-    belief_schema: BeliefEncodingSchema | None = None,
 ) -> None:
-    """Save a portable policy container from canonical float32 parameters and buffers.
-
-    Shared across every framework backend: metadata, world binding, belief
-    binding and container serialization live here once.
-    """
+    """Save a portable policy container from canonical float32 parameters and buffers."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     record: dict[str, Any] = {
@@ -430,13 +424,6 @@ def save_policy_checkpoint(
         "bc": extra or {},
     }
     validate_policy_input(agent, record["world_binding"])
-    record.update(
-        belief_checkpoint_fields(
-            belief_schema,
-            count_buckets=agent.belief_count_buckets,
-            card_vocab_size=agent.config.belief_card_vocab_size,
-        )
-    )
     for name, value in parameters.items():
         if value.dtype != np.float32:
             raise TypeError(f"parameter {name}: expected float32, got {value.dtype}")

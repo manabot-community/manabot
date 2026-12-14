@@ -79,7 +79,9 @@ def baseline_solver(kind: Baseline, position: Position, seed: int) -> Solver:
     if kind == "flat_mc":
         tla = not deck_issues(position, tla=True)
         return flat_mc_solver(seed, UniformDeckBelief(suite_format(tla=tla)))
-    player = HeuristicPlayer() if kind == "heuristic" else RandomMatchupPlayer(seed=seed)
+    player = (
+        HeuristicPlayer() if kind == "heuristic" else RandomMatchupPlayer(seed=seed)
+    )
 
     # Both scalar anchors read only the observation and ignore the Env wrapper.
     return cast(Solver, player.act)
@@ -239,14 +241,11 @@ def score_checkpoint(
     """
     space = policy.observation_space
     if (
-        policy.belief_count_buckets
-        or policy.config.decision_memory != "none"
+        policy.config.decision_memory != "none"
         or space.config.max_decision_records
         or space.config.decision_memory_include_own
     ):
-        raise ValueError(
-            "tactics requires a checkpoint without belief or decision memory"
-        )
+        raise ValueError("tactics requires a checkpoint without decision memory")
     setup = matchup(position)
     validate_agent_setup(policy, setup)
     evaluation_space = shared_space(space, seat_mana=True)

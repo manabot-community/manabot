@@ -75,6 +75,8 @@ def test_checkpoint_requiring_belief_is_not_searchable(
     summary = inspect_checkpoint(path, backend=TORCH_BACKEND)
     assert not summary.supports_search
     assert summary.incompatibility and "belief input" in summary.incompatibility
+    with pytest.raises(UnsupportedPolicy, match="belief input"):
+        TORCH_BACKEND.load_policy(path)
 
 
 def test_non_policy_files_are_refused_without_rereading(

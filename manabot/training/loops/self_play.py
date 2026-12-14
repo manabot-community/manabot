@@ -353,8 +353,6 @@ class SelfPlay(BaseModel):
             and not isinstance(self.learning, DampedPolicyLearning)
         ):
             raise ValueError("categorical outcome training requires damped_policy")
-        if model is not None and model.belief_count_buckets:
-            raise ValueError("self-play does not produce belief inputs")
         if self.precision == "tf32" and self.device != "cuda":
             raise ValueError("precision tf32 requires CUDA")
         if self.precision == "bf16" and self.device == "cpu":

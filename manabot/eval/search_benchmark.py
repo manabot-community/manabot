@@ -430,9 +430,7 @@ def play_search_match(
     space = resident.inputs.space
     evaluator = resident.active
     if not evaluator.supports_search:
-        raise ValueError(
-            "search requires a signed-outcome checkpoint without belief inputs"
-        )
+        raise ValueError("search requires a signed-outcome checkpoint")
     spec = pairing(deal)
     plays: list[Row] = []
     decisions: list[Row] = []

@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import partial
 from types import TracebackType
-from typing import TYPE_CHECKING, Literal, Optional, Tuple
+from typing import Literal, Optional, Tuple
 import warnings
 
 import numpy as np
@@ -40,7 +40,6 @@ from manabot.backends.torch.semantic_cards import (
     SemanticCardEncoder,
 )
 from manabot.backends.torch.shared_effects import SharedEffectEncoder
-from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import V11_REMOVAL, ModelConfig
 from manabot.infra.log import getLogger
@@ -67,12 +66,6 @@ __all__ = [
     "ActorCritic",
     "PolicyInference",
 ]
-
-if TYPE_CHECKING:
-    from manabot.belief.encoding import BeliefEncodingSchema
-
-if TYPE_CHECKING:
-    from manabot.belief.encoding import BeliefCheckpointBinding
 
 
 @dataclass
@@ -173,7 +166,6 @@ class ActorCritic(nn.Module):
         super().__init__()
         # compatibility: remove in 0.4.0 (model execution shapes)
         warn_execution_shapes(bucketed_shapes, live_tokens)
-        self.belief_binding: BeliefCheckpointBinding | None = None
         self.observation_space = observation_space
         self.config = config
         # Scalar heads need the checkpoint's training-target declaration. WDL
@@ -274,37 +266,6 @@ class ActorCritic(nn.Module):
         )
         self.logger.info(f"Policy head: ({embed_dim} -> 1)")
         self.logger.info(f"Value head: ({embed_dim} -> {value_dim})")
-
-        self.belief_count_buckets = int(config.belief_count_buckets)
-        if self.belief_count_buckets > 0:
-            if config.belief_card_vocab_size < 1:
-                raise ValueError(
-                    "belief_card_vocab_size must be positive when belief input is enabled"
-                )
-            self.belief_card_embedding = nn.Embedding(
-                config.belief_card_vocab_size, embed_dim
-            )
-            self.belief_owner_embedding = nn.Embedding(
-                config.belief_owner_role_vocab_size, embed_dim
-            )
-            self.belief_zone_embedding = nn.Embedding(
-                config.belief_hidden_zone_vocab_size, embed_dim
-            )
-            self.belief_count_embedding = ProjectionLayer(
-                self.belief_count_buckets, embed_dim
-            )
-            self.belief_global_embedding = ProjectionLayer(2, embed_dim)
-            self.logger.info(
-                "Belief channel: on (%d count buckets, %d card definitions)",
-                self.belief_count_buckets,
-                config.belief_card_vocab_size,
-            )
-        else:
-            self.belief_card_embedding = None
-            self.belief_owner_embedding = None
-            self.belief_zone_embedding = None
-            self.belief_count_embedding = None
-            self.belief_global_embedding = None
 
         # Static ownership mask over the concatenated visible object sequence.
         self.register_buffer("_is_agent_template", torch.from_numpy(tables.ownership))
@@ -449,10 +410,6 @@ class ActorCritic(nn.Module):
         # Enabled by CUDA training (`Learner`); compiled handles live outside
         # `__dict__` so `state_dict()`, `deepcopy`, and checkpoints stay eager-clean.
         self._compile_forward = False
-
-    def admit_belief(self, belief_schema: "BeliefEncodingSchema") -> None:
-        """Admit a host belief vocabulary against this policy's input embeddings."""
-        belief_schema.admit_model(self.config)
 
     def _binding(self) -> str:
         return self._binding_cache.get(
@@ -1042,9 +999,6 @@ class ActorCritic(nn.Module):
             self._stream("stack", self.stack_embedding(obs.stack))
             + lookup(obs.stack_rows),
         ]
-        if obs.belief is not None:
-            rows, global_row = self._belief_rows(obs.belief)
-            parts.extend((rows, global_row))
         objects = self._join_permanent_links(obs, torch.cat(parts, dim=1))
         objects = self._join_stack_sources(obs, objects)
         token_embedding = (
@@ -1140,27 +1094,6 @@ class ActorCritic(nn.Module):
                 objects.flatten(0, 1)[targets].view_as(permanents)
             ).masked_fill(~linked, 0)
         return objects + delta
-
-    def _belief_rows(
-        self, obs: BeliefRows[torch.Tensor]
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Build explicit semantic belief rows and one global diagnostic row."""
-        assert (
-            self.belief_card_embedding is not None
-            and self.belief_owner_embedding is not None
-            and self.belief_zone_embedding is not None
-            and self.belief_count_embedding is not None
-            and self.belief_global_embedding is not None
-        )
-        rows = (
-            self.belief_card_embedding(obs.cards)
-            + self.belief_owner_embedding(obs.owners)
-            + self.belief_zone_embedding(obs.zones)
-            + self.belief_count_embedding(obs.probabilities)
-        )
-        rows = rows * obs.validity.unsqueeze(-1)
-        global_row = self.belief_global_embedding(obs.globals).unsqueeze(1)
-        return rows, global_row
 
     def get_action_and_value(
         self,

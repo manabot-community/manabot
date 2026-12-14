@@ -7,10 +7,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 import numpy as np
 
-from manabot.policy.protocol import BackendPolicy
-
 if TYPE_CHECKING:
-    from manabot.belief.encoding import BeliefEncodingSchema
     from manabot.belief.sampling_types import SamplerSchema
     from manabot.sim.search.sampling import HandDistribution, LearnedDistribution
 
@@ -40,8 +37,3 @@ def belief_sampling(backend: object) -> BeliefSampling:
     if not isinstance(sampling, BeliefSampling):
         raise ValueError("this search mode requires a backend with belief sampling")
     return sampling
-
-
-@runtime_checkable
-class BeliefPolicy(BackendPolicy, Protocol):
-    def admit_belief(self, belief_schema: BeliefEncodingSchema) -> None: ...
