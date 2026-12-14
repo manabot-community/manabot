@@ -17,8 +17,8 @@ Read when the change touches the published library API: `__all__` in `PUBLIC_MOD
   the root `pyproject.toml` to `0.3.0`, plain `record` accepts it and resets
   `line`/`breaks`. Bumping the version makes uv rebuild the editable install;
   that's harmless and reverts on the next `uv run`.
-- Opaque handles: renaming a field of `Collector` (or `Prepared`, `Prefix`,
-  `MemoryArchive`) must still print `public API matches`.
+- Opaque handles such as `Collector` and `Prepared` may change their
+  internal fields without changing the published API.
 - Installed consumer: build `uv build --wheel --package manabot -o .runs/<dir>`
   and pair it with an engine wheel that holds the `.so`. A
   `managym/target/wheels/*cp313*` wheel of about 40 KB has no extension, so
@@ -32,10 +32,8 @@ Read when the change touches the published library API: `__all__` in `PUBLIC_MOD
   --index-strategy unsafe-best-match`). Run everything from `/tmp` with
   `python -I`, because the checkout's cwd shadows the installed `managym`.
   Walk `pkgutil.walk_packages(manabot.__path__)`, collect modules defining
-  `__all__` and `hasattr` every name with `DeprecationWarning` ignored (the
-  `0.3.0` aliases warn on access). Expect the 15 `PUBLIC_MODULES` plus
-  `manabot.sim.search.flat` and managym's own modules seen through the
-  `manabot.managym` alias. Extract the first
+  `__all__` and `hasattr` every name. Compare the modules with the current
+  `PUBLIC_MODULES` and check `import managym` directly. Extract the first
   ```python block under `## Library API` in `manabot/README.md` (it stops before
   `## Local-update search`, whose example writes to a checkout-relative
   `.runs/`) and run it with `-W error::DeprecationWarning`; it prints

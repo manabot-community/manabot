@@ -10,12 +10,11 @@
 - Training uses Torch (CPU, MPS, CUDA). MLX is inference only. Test exact continuation on CPU and use the evaluation throughput fixture to compare Metal scoring.
 - Never run full recipe-size self-play (`streams=256`, `w384l8`) on the laptop — scale down streams/width or use a rented GPU (see root `AGENTS.md` host safety rule).
 
-- Scene graph-budget splits: local boards rarely reach `32,768` nodes. Through the real CLI, put a `sitecustomize.py` under `.runs/` on `PYTHONPATH` that lowers `Learner.__init__.__kwdefaults__["execution_nodes"]` (to ~600) and counts `Learner.accumulate` calls, then compare raw policy files against an unpatched run with the same config and `threads=1`; weights agree to ~1e-7.
+- Graph budget splits: local boards rarely reach `32,768` nodes. Through the real CLI, put a `sitecustomize.py` under `.runs/` on `PYTHONPATH` that lowers `Learner.__init__.__kwdefaults__["execution_nodes"]` (to ~600) and counts `Learner.accumulate` calls, then compare raw policy files against an unpatched run with the same config and `threads=1`; weights agree to ~1e-7.
 
-- The default `tla_trophy` recipe is Scene `w384l12`: the CPU smoke config peaks at 15–18 GB RSS, over a 16 GB host. Narrow `scene=` in a `.runs/` recipe there.
+- The default `tla_trophy` recipe uses `w384l12`: the CPU smoke config peaks at 15–18 GB RSS, over a 16 GB host. Narrow `policy=` in a `.runs/` recipe there.
 - Run local smokes without `doppler run`: Etude Server credentials publish them to server.etude.gg. A cached corpus needs no secrets.
-- Prove a Scene path is v11-free with a `sitecustomize.py` on `PYTHONPATH` that raises on `DeprecationWarning` matching `(?s).*removed in 0\.4\.0`. The v11 hosted default then lists as unavailable; that is the filter.
-- Curriculum features (deck schedules, cohort telemetry, progress probe) run locally by wrapping `tests.fixtures.scheduled_self_play.self_play_settings("scene")` in an experiment file under `.runs/`, with `PYTHONPATH=$PWD`.
+- Curriculum features (deck schedules, cohort telemetry, progress probe) run locally by wrapping `tests.fixtures.scheduled_self_play.self_play_settings()` in an experiment file under `.runs/`, with `PYTHONPATH=$PWD`.
 - Compare policy files between runs tensor by tensor: safetensors metadata carries the run name and `training_seconds`, so bytes always differ.
 
 ## Throughput and update benchmarking
