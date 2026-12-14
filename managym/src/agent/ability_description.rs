@@ -3467,6 +3467,9 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             if cost.another { "other " } else { "" }
         ),
         PaymentCost::TapPower { power, .. } => format!("tapped creatures with power {power}"),
+        PaymentCost::SacrificePower { power } => {
+            format!("sacrificed creatures with total power {power}")
+        }
         PaymentCost::AddCounters { kind, count } => {
             format!("{count} added {} counters", counter_description(*kind))
         }
@@ -3663,6 +3666,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         },
         PaymentCost::TapPower { power, .. } => {
             format!("Tap creatures with total power {power} or greater")
+        }
+        PaymentCost::SacrificePower { power } => {
+            format!("Sacrifice any number of creatures you control with total power {power} or greater")
         }
         PaymentCost::Loyalty(cost) => cost.to_string(),
         PaymentCost::Object { what, how } => match (what, how) {

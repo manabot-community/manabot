@@ -3427,6 +3427,7 @@ impl Game {
                     }
                     Some(
                         CostComponent::Sacrifice(..)
+                        | CostComponent::SacrificePower { .. }
                         | CostComponent::ReturnToHand(..)
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
@@ -3450,6 +3451,10 @@ impl Game {
                         .into_iter()
                         .map(|object| Action::SelectCard { player, object })
                         .collect();
+                    if matches!(payment.current(), Some(CostComponent::SacrificePower { power }) if *power <= 0)
+                    {
+                        actions.push(Action::PayCost { player });
+                    }
                     if payment.can_decline() {
                         actions.push(Action::Decline { player });
                     }
@@ -4549,6 +4554,7 @@ impl Game {
                 payment.current(),
                 Some(
                     CostComponent::Sacrifice(..)
+                        | CostComponent::SacrificePower { .. }
                         | CostComponent::ReturnToHand(..)
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
@@ -4756,6 +4762,17 @@ impl Game {
                             return Err(AgentError("cannot tap the source".into()));
                         };
                         self.tap_permanent(permanent, false);
+                        let Decision::Payment(payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        self.advance_resolution_payment(payment, suspended.frame);
+                        return Ok(());
+                    }
+                    Some(&CostComponent::SacrificePower { power }) => {
+                        if power > 0 {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("more power is owed".into()));
+                        }
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };

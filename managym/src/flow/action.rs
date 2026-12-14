@@ -657,7 +657,9 @@ impl Game {
                     CostComponent::Sacrifice(_, Toward::Casualty) => {
                         Some(leaving("Sacrifice", " (casualty)"))
                     }
-                    CostComponent::Sacrifice(..) => Some(leaving("Sacrifice", "")),
+                    CostComponent::Sacrifice(..) | CostComponent::SacrificePower { .. } => {
+                        Some(leaving("Sacrifice", ""))
+                    }
                     CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. } => {
@@ -2342,6 +2344,7 @@ impl Game {
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
+            | CostComponent::SacrificePower { .. }
             | CostComponent::TapGrantor(_) => {
                 unreachable!("paid as the payment completes, after its mana")
             }

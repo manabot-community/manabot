@@ -393,3 +393,124 @@ fn crystal_vein_can_pay_two_colorless_by_sacrificing_itself() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(0, "Grim Monolith").len(), 1);
 }
+
+/// Cast Phyrexian Dreadnought with `giants` Hill Giants (3/3) already in play
+/// and run until its entry trigger asks for the sacrifice.
+fn dreadnought_asking(
+    giants: usize,
+) -> (
+    crate::support::game::Scenario,
+    Vec<managym::state::game_object::ObjectId>,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, pass_until, resolve_top, spend_colorless};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Phyrexian Dreadnought", "Hill Giant"]);
+    let giants = (0..giants)
+        .map(|_| {
+            let id = s.force_permanent_on_battlefield(0, "Hill Giant");
+            s.game().state.permanents[id].as_ref().unwrap().object
+        })
+        .collect();
+    let spell = cast(&mut s, "Phyrexian Dreadnought");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    (s, giants, spell)
+}
+
+/// CR 118.3, 701.21a: any number of creatures with total power 12 or more
+/// pay together; Dreadnought stays and the offer keeps the PayCost finish.
+#[test]
+fn phyrexian_dreadnought_sacrifices_creatures_with_enough_total_power() {
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{choose, select_card, settle};
+    use managym::agent::action::Action;
+    use managym::state::zone::ZoneType;
+
+    let (mut s, giants, spell) = dreadnought_asking(4);
+    assert!(
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. }))
+    );
+    for &giant in &giants[..3] {
+        select_card(&mut s, giant);
+        assert!(
+            !s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Decline { .. } | Action::PayCost { .. })),
+            "a started payment cannot decline or finish early"
+        );
+    }
+    // Only the last giant (or the Dreadnought itself, 12 power) completes it.
+    select_card(&mut s, giants[3]);
+    assert!(
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+    );
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    for giant in giants {
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Battlefield));
+}
+
+/// The Dreadnought's own 12 power pays for itself, and declining sacrifices it.
+#[test]
+fn phyrexian_dreadnought_declines_or_sacrifices_itself() {
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{choose, settle};
+    use managym::agent::action::Action;
+    use managym::state::zone::ZoneType;
+
+    let (mut s, giants, spell) = dreadnought_asking(1);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, giants[0]), Some(ZoneType::Battlefield));
+}
+
+/// With two giants (6 power) the Dreadnought's own 12 is needed to finish, so
+/// it is the only creature left once both giants are chosen.
+#[test]
+fn phyrexian_dreadnought_offers_only_creatures_that_can_still_reach_twelve() {
+    use crate::support::play::select_card;
+    use managym::agent::action::Action;
+
+    let (mut s, giants, spell) = dreadnought_asking(2);
+    let spell = crate::support::inspect::now(&s, spell);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    // 3 + 3 + 12 reaches 12, so a giant (identical giants share one offer)
+    // and the Dreadnought are both legal first picks.
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&spell));
+    select_card(&mut s, giants[0]);
+    select_card(&mut s, giants[1]);
+    // Owed 6; only the Dreadnought remains and it covers the rest.
+    let rest: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rest, vec![spell]);
+}

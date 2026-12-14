@@ -3333,6 +3333,12 @@ pub enum PaymentCost {
         power: i32,
         toward: Toward,
     },
+    /// "Sacrifice any number of creatures you control with total power N or
+    /// greater" (CR 118.3, 701.21a), paid while resolving. The chosen
+    /// creatures are sacrificed together.
+    SacrificePower {
+        power: i32,
+    },
     /// "Put N [kind] counters on this" (CR 118.3, 602.2b): paid with the
     /// other costs, before the ability is on the stack.
     AddCounters {
@@ -3405,6 +3411,7 @@ impl PaymentCost {
             | Self::DiscardHand
             | Self::Tap(..)
             | Self::TapPower { .. }
+            | Self::SacrificePower { .. }
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
@@ -3606,6 +3613,7 @@ impl PaymentCost {
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
+            | Self::SacrificePower { .. }
             | Self::AddCounters { .. }
             | Self::Loyalty(_) => None,
             Self::All(parts) => parts
@@ -6827,6 +6835,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
+            | Self::SacrificePower { .. }
             | Self::ExileFromGraveyardSymbols { .. } => false,
         }
     }
@@ -6868,6 +6877,7 @@ impl PaymentCost {
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
+            | Self::SacrificePower { .. }
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }

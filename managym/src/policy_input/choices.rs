@@ -150,6 +150,9 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
             toward: *toward,
         }),
+        CostComponent::SacrificePower { power } => Ok(PaymentCost::SacrificePower {
+            power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        }),
         CostComponent::Exile { what } => Ok(PaymentCost::Exile { what: what.clone() }),
         CostComponent::ExileFromHand(predicate) => {
             Ok(PaymentCost::ExileFromHand(predicate.clone()))
@@ -766,7 +769,11 @@ impl<'game> Projection<'game> {
                 Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
             }
             Action::PayCost { .. }
-                if matches!(component, CostComponent::ExileFromGraveyardSymbols { .. }) =>
+                if matches!(
+                    component,
+                    CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::SacrificePower { .. }
+                ) =>
             {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
@@ -790,6 +797,7 @@ impl<'game> Projection<'game> {
             | CostComponent::Choose(_)
             | CostComponent::Unattach(_)
             | CostComponent::Sacrifice(..)
+            | CostComponent::SacrificePower { .. }
             | CostComponent::ReturnToHand(..)
             | CostComponent::Tap(..)),
         ) = payment.current()
@@ -2402,6 +2410,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::Unattach(_)
+                    | CostComponent::SacrificePower { .. }
                     | CostComponent::RemoveCounters { .. }) => {
                         self.payment_subject(*player, payment)?;
                         return self.component_offers(component, actions);

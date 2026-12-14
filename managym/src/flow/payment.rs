@@ -130,6 +130,11 @@ pub enum CostComponent {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         selected: Vec<ObjectId>,
     },
+    /// Sacrifice any number of creatures with total power `power` or more
+    /// (CR 118.3). `power` is the threshold minus the signed power of the
+    /// creatures chosen so far (CR 107.1b); they wait on the receipt and are
+    /// sacrificed together when the payment completes.
+    SacrificePower { power: i64 },
     /// "Tap N untapped [predicate] you control"; `count` is what is still
     /// owed, and the second value is the part of the cost the taps pay. A
     /// station tap is another creature than the source (CR 702.184a).
@@ -504,6 +509,9 @@ impl CostComponent {
                 selected: Vec::new(),
             }],
             PaymentCost::TapPower { .. } => Vec::new(),
+            PaymentCost::SacrificePower { power } => vec![Self::SacrificePower {
+                power: i64::from(*power),
+            }],
             PaymentCost::AddCounters { kind, count } => vec![Self::AddCounters(*kind, *count)],
             // Only an activation pays loyalty, adjusted for its source
             // (`Game::cost_components`).
@@ -1475,6 +1483,9 @@ impl Game {
                     })
                     .collect()
             }
+            CostComponent::SacrificePower { power } => {
+                self.sacrifice_power_choices(player, *power, receipt)
+            }
             CostComponent::ExileFromHand(predicate) => {
                 self.hand_exile_objects(player, source, predicate)
             }
@@ -1658,6 +1669,17 @@ impl Game {
                 cost.count -= 1;
                 cost.count == 0
             }
+            CostComponent::SacrificePower { power } => {
+                let contribution = self
+                    .state
+                    .permanent_of(object)
+                    .map_or(0, |id| i64::from(self.characteristics(id).power));
+                receipt.contribute(object, How::Sacrificed, Toward::Printed);
+                *power -= contribution;
+                // The payer finishes explicitly (`Action::PayCost`) so more
+                // creatures can be sacrificed once the power is enough.
+                false
+            }
             CostComponent::ReturnToHand(cost, toward) => {
                 receipt.contribute(object, How::Returned, *toward);
                 cost.count -= 1;
@@ -1806,6 +1828,9 @@ impl Game {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
                     >= cost.count
+            }
+            CostComponent::SacrificePower { power } => {
+                *power <= 0 || !self.sacrifice_power_choices(player, *power, receipt).is_empty()
             }
             CostComponent::Tap(cost, _) => {
                 self.tap_cost_objects(player, source, cost, frame)
@@ -3224,6 +3249,11 @@ impl Game {
                     selected,
                 };
             }
+            CostComponent::SacrificePower { .. } => {
+                return Err(AgentError(
+                    "a power sacrifice is paid only while resolving".into(),
+                ));
+            }
             CostComponent::Tap(cost, toward) => {
                 let tapped = permanent
                     .filter(|&id| {
@@ -4217,6 +4247,34 @@ impl Game {
                 view.is_creature()
                     .then(|| (id, self.crew_saddle_contribution(id, &view, toward)))
             })
+    }
+
+    /// Creatures `player` controls that can still be chosen to sacrifice for
+    /// `owed` power: choosing one must leave the rest able to cover what is
+    /// then owed, so no choice dead-ends (CR 107.1b: negative power counts
+    /// against the total, but nothing is chosen for less than it gives).
+    pub(crate) fn sacrifice_power_choices(
+        &self,
+        player: PlayerId,
+        owed: i64,
+        receipt: &PaymentReceipt,
+    ) -> Vec<ObjectId> {
+        let mut available = 0;
+        let candidates: Vec<_> = self
+            .iter_battlefield_permanents(player)
+            .filter_map(|id| {
+                let view = self.characteristics(id);
+                let object = self.live_permanent(id).object;
+                (view.is_creature() && !receipt.paid_as(How::Sacrificed).any(|o| o == object))
+                    .then(|| (object, i64::from(view.power)))
+            })
+            .inspect(|(_, power)| available += (*power).max(0))
+            .collect();
+        candidates
+            .into_iter()
+            .filter(|(_, power)| available + (*power).min(0) >= owed)
+            .map(|(object, _)| object)
+            .collect()
     }
 
     pub(crate) fn crew_power_available(
