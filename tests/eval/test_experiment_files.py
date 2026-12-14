@@ -198,7 +198,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (
         tla_frontier_snapshots,
         (),
-        {"plr-vine-rloo": 2, "warm-h20": 1, "warm-h60": 1, "warm-full": 1},
+        {"plr-vine-rloo": 2},
     ),
     (
         tla_learning_utilization,
@@ -226,38 +226,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
             "tau-x2-floor-0.002": 2,
         },
     ),
-    (
-        tla_trophies_kickstart,
-        (),
-        {
-            "w64-ks-0.2-f200": 2,
-            "w64-ks-0.5-f200": 2,
-            "w160l8-fresh": 1,
-            "w160l8-ks-0.2-f200": 1,
-        },
-    ),
     (tla_trial_template, (), {"epochs-2": 2}),
-    (
-        tla_turn_lambda,
-        (),
-        dict.fromkeys(
-            (
-                "control",
-                "decision-085",
-                "policy-030",
-                "policy-050",
-                "policy-070",
-                "policy-085",
-                "value-050",
-                "value-070",
-                "value-085",
-                "both-030-050",
-                "both-050-080",
-                "both-070-085",
-            ),
-            1,
-        ),
-    ),
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
     (small_exit, (), {"anchor-u400": 2}),
     (small_exit_v2, (), {"throughput-probe-colab-g4": 1}),
@@ -723,6 +692,51 @@ def test_training_jobs_read_as_addressed_runs(
     }
     assert all("etude.call" in request.job.command for request in requests)
     assert all(request.job.smoke is not None for request in requests)
+
+
+@pytest.mark.parametrize("study", [tla_trophies_kickstart, tla_turn_lambda])
+def test_frozen_teacher_studies_keep_results_without_launching(
+    study: ModuleType,
+) -> None:
+    assert not hasattr(study, "training_jobs")
+    assert study.eval_jobs(ExperimentState(experiment=_name(study))) == []
+    assert study.report().clock == "updates"
+
+
+def test_packing_benchmark_skips_oversized_arms_before_starting_workers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from manabot.recipes import tla_trophy
+
+    launched = []
+
+    def record(arm, **kwargs):
+        launched.append(arm.name)
+        return {"status": "ok"}
+
+    monkeypatch.setattr(
+        gpu_packing_bench, "probe_hardware", lambda: {"gpu_vram_gib": 48}
+    )
+    monkeypatch.setattr(gpu_packing_bench, "run_arm", record)
+    result = gpu_packing_bench.run_suite("l40s")
+    assert result["recipe"] == tla_trophy.RECIPE_VERSION
+    assert "pack-s3" in launched
+    assert "pack-s4" not in launched
+    assert "scale-s1-st512-mb512" in launched
+    assert [
+        row["arm"]["slots"] for row in result["arms"] if row["status"] == "skipped"
+    ] == [4, 6]
+
+
+def test_seat_arms_balance_whole_games_on_the_same_policy() -> None:
+    one, both = (
+        seat_comparison.settings(job.smoke)
+        for job in seat_comparison.training_jobs("HEAD")
+    )
+    assert (one.learning_seats, one.games_per_stream) == ("one", 2)
+    assert (both.learning_seats, both.games_per_stream) == ("both", 1)
+    assert one.policy == both.policy
+    assert one.batch_closure == both.batch_closure == "complete-games"
 
 
 def test_training_declarations_return_typed_jobs_that_lower() -> None:
@@ -1974,8 +1988,6 @@ def test_four_set_curriculum_blends_and_consolidates(
     updates: int, edges: tuple[int, ...]
 ) -> None:
     from manabot.recipes import tla_trophy
-    from manabot.recipes.builders import REFERENCE_UPDATES
-    from manabot.recipes.tla_trophy_cohort import LARGE
     from manabot.training.decks import UniformDecks
     import managym
 
@@ -2024,42 +2036,51 @@ def test_four_set_curriculum_blends_and_consolidates(
             1,
             1,
         )
-        schedule = four_set_curriculum.deck_schedule(config.arm, config.updates)
+        schedule = four_set_curriculum.deck_schedule(config)
         resolved = tla_trophy.settings(
-            config, scene=None, deck_source=source, deck_schedule=schedule
+            config, deck_source=source, deck_schedule=schedule
         )
         assert resolved.deck_schedule is schedule
         assert resolved.game_errors.recover_capacity
         assert resolved.deck_source.decklists == "closed"
-        rates = resolved.learning.iteration_schedule
-        assert (rates.steps, rates.reference_steps) == (
-            LARGE.updates,
-            REFERENCE_UPDATES,
+        quota = resolved.streams * resolved.transitions
+        assert quota == config.decisions_per_update == 256 * 64
+        assert (
+            resolved.learning.decision_schedule.transitions
+            == tla_trophy.DEFAULT_SCHEDULE_TRANSITIONS
         )
+        assert job.resources == tla_trophy.training_resources(resolved.policy)
         assert schedule.groups == ("FDN", "VOW", "FRA", "TLA")
         assert schedule.same_group_prob == 1
         if config.arm == "joint-4set":
             assert (
-                active_group_weights(schedule, 1)
-                == active_group_weights(schedule, updates)
+                active_group_weights(schedule, learner_transitions=0)
+                == active_group_weights(schedule, learner_transitions=updates * quota)
                 == (0.25,) * 4
             )
             continue
         targets = expected[config.arm]
         for i, edge in enumerate(edges):
-            assert active_stage(schedule, edge) == i
-            assert active_stage(schedule, edge + 1) == i + 1
-            assert active_group_weights(schedule, edge) == pytest.approx(targets[i])
-            assert active_group_weights(schedule, edge + 1) == pytest.approx(
+            assert active_stage(schedule, learner_transitions=edge * quota - 1) == i
+            assert active_stage(schedule, learner_transitions=edge * quota) == i + 1
+            assert active_group_weights(
+                schedule, learner_transitions=edge * quota
+            ) == pytest.approx(targets[i])
+            assert active_group_weights(
+                schedule, learner_transitions=(edge + 1) * quota
+            ) == pytest.approx(
                 [
                     0.9 * a + 0.1 * b
                     for a, b in zip(targets[i], targets[i + 1], strict=True)
                 ]
             )
-            assert active_group_weights(schedule, edge + 10) == pytest.approx(
-                targets[i + 1]
-            )
-        assert active_group_weights(schedule, updates) == (0.25,) * 4
+            assert active_group_weights(
+                schedule, learner_transitions=(edge + 10) * quota
+            ) == pytest.approx(targets[i + 1])
+        assert (
+            active_group_weights(schedule, learner_transitions=updates * quota)
+            == (0.25,) * 4
+        )
 
 
 def _curriculum_state(
@@ -2256,10 +2277,12 @@ def test_curriculum_2x2_training_and_smoke_use_matched_bounded_configs(
         assert job.smoke.workers == job.smoke.threads == 1
         assert job.smoke.updates == job.smoke.checkpoint_every == 1
         assert job.smoke.streams == 2
-        smoke = tla_trophy.settings(job.smoke, scene=None, deck_source=source)
+        smoke = tla_trophy.settings(job.smoke, deck_source=source)
         assert smoke.precision == "float32"
-        full = tla_trophy.settings(job.config, scene=None, deck_source=source)
+        full = tla_trophy.settings(job.config, deck_source=source)
         assert full.precision == "bf16"
+        assert job.smoke.decisions_per_update == smoke.streams * smoke.transitions == 2
+        assert job.resources == tla_trophy.training_resources(full.policy)
     run = _finished_run(tmp_path, (0, 1), job="expand-piecewise", seed=40901)
     jobs = curriculum_2x2.eval_jobs(ExperimentState(experiment="fixture", runs=(run,)))
     assert len(jobs) == 4

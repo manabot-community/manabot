@@ -69,6 +69,15 @@ class Config(SelfPlayRecipe):
     threads: int = Field(default=2, ge=1)
     rows: int = Field(default=512, ge=1)
 
+    @property
+    def transitions_per_stream(self) -> int:
+        return 1 if self.device == "cpu" else 64
+
+    @property
+    def decisions_per_update(self) -> int:
+        """Exact quota for both-seat curricula."""
+        return self.streams * self.transitions_per_stream
+
 
 def kickstart(
     *,
@@ -105,7 +114,6 @@ def settings(
             sampling="uniform-independent-v1",
             decklists="closed",
         )
-    local = config.device == "cpu"
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         decision_schedule=decision_schedule,
@@ -125,7 +133,7 @@ def settings(
         device=config.device,
         streams=config.streams,
         threads=config.threads,
-        transitions=1 if local else 64,
+        transitions=config.transitions_per_stream,
         batch_closure="exact-quota",
         workers=config.workers,
         precision=recommended_training_precision(config.device, policy),

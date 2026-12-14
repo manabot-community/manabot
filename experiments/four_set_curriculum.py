@@ -47,16 +47,22 @@ class Config(tla_trophy.Config):
     threads: int = 1
 
 
-def deck_schedule(arm: Arm, updates: int) -> DeckSchedule:
-    joint = DeckStage(name="joint", weights=(0.25,) * 4, updates=None)
-    if arm == "joint-4set":
+def deck_schedule(config: Config) -> DeckSchedule:
+    quota = config.decisions_per_update
+    blend = 10 * quota
+    joint = DeckStage(
+        name="joint",
+        weights=(0.25,) * 4,
+        blend_transitions=blend if config.arm != "joint-4set" else 0,
+    )
+    if config.arm == "joint-4set":
         return DeckSchedule(groups=POPULATIONS, stages=(joint,))
     # The one-update smoke exercises the first stage of the shortest screen.
-    horizon = max(updates, 400)
+    horizon = max(config.updates, 400)
     edges = [i * horizon // 6 for i in range(5)]
     stages: list[DeckStage] = []
     for index, population in enumerate(POPULATIONS):
-        if arm == "asymmetric-75-25" and index:
+        if config.arm == "asymmetric-75-25" and index:
             weights = (0.25 / index,) * index + (0.75,)
         else:
             weights = (1 / (index + 1),) * (index + 1)
@@ -64,7 +70,8 @@ def deck_schedule(arm: Arm, updates: int) -> DeckSchedule:
             DeckStage(
                 name=f"add-{population}",
                 weights=weights + (0.0,) * (3 - index),
-                updates=edges[index + 1] - edges[index],
+                transitions=(edges[index + 1] - edges[index]) * quota,
+                blend_transitions=blend if index else 0,
             )
         )
     return DeckSchedule(groups=POPULATIONS, stages=(*stages, joint))
@@ -91,9 +98,8 @@ def training_decks() -> UniformDecks:
 def train(config: Config) -> None:
     settings = tla_trophy.settings(
         config,
-        scene=None,
         deck_source=training_decks(),
-        deck_schedule=deck_schedule(config.arm, config.updates),
+        deck_schedule=deck_schedule(config),
     )
     tla_trophy.train_settings(settings, config)
 
@@ -124,7 +130,6 @@ def training_jobs(
             revision=revision,
             seeds=SEEDS,
             inputs=tuple(corpus_input(pop) for pop in POPULATIONS if pop != "TLA"),
-            resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
         )
         for arm in ARMS
     ]

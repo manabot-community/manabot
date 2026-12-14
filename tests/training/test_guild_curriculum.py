@@ -99,6 +99,22 @@ def assert_factorial(sets, guilds, both, **clock):
     assert weights(both, **clock) == pytest.approx(expected)
 
 
+def test_piecewise_smoke_samples_the_full_experiment_schedule(profiles) -> None:
+    from experiments import curriculum_2x2
+
+    job = next(
+        job for job in curriculum_2x2.training_jobs() if job.name == "expand-piecewise"
+    )
+    assert job.smoke is not None
+    full = curriculum_2x2.curriculum(job.config, profiles)
+    smoke = curriculum_2x2.curriculum(job.smoke, profiles)
+    assert smoke.groups == full.groups
+    for completed in (0, 100, 101, 110, 205, 310):
+        assert weights(smoke, completed * 2) == pytest.approx(
+            weights(full, completed * 256 * 64)
+        )
+
+
 def test_all_arms_are_factorial_at_every_decision_and_share_the_tail(profiles) -> None:
     flat, sets, guilds, both = (
         build_2x2_curriculum(arm, profiles, transitions=600) for arm in ARMS

@@ -405,7 +405,7 @@ def projection_audit(
     return audit
 
 
-def guild_schedule(cells: Mapping[str, Sequence[Pool]]) -> DeckSchedule:
+def guild_schedule(cells: Mapping[str, Sequence[Pool]], *, quota: int) -> DeckSchedule:
     groups = tuple(cells)
     early = {"GW", "BU", "BR"}
     allied = {"UW", "BU", "BR", "GR", "GW"}
@@ -417,31 +417,33 @@ def guild_schedule(cells: Mapping[str, Sequence[Pool]]) -> DeckSchedule:
             DeckStage(
                 name="three-guilds",
                 weights=tuple(float(g in early) for g in groups),
-                updates=100,
+                transitions=100 * quota,
             ),
             DeckStage(
                 name="five-guilds",
                 weights=tuple(float(g in allied) for g in groups),
-                updates=100,
+                blend_transitions=10 * quota,
+                transitions=100 * quota,
             ),
             DeckStage(
                 name="natural-guilds",
                 weights=tuple(float(len(cells[g])) for g in groups),
-                updates=None,
+                blend_transitions=10 * quota,
             ),
         ),
         same_group_prob=0.0,
     )
 
 
-def nested_schedule(groups: Sequence[CardPool]) -> DeckSchedule:
+def nested_schedule(groups: Sequence[CardPool], *, quota: int) -> DeckSchedule:
     return DeckSchedule(
         groups=tuple(group.name for group in groups),
         stages=tuple(
             DeckStage(
                 name=group.name,
                 weights=tuple(float(k == index) for k in range(len(groups))),
-                updates=None if index == len(groups) - 1 else 100,
+                transitions=None if index == len(groups) - 1 else 100 * quota,
+                blend_transitions=10 * quota if index else 0,
             )
             for index, group in enumerate(groups)
         ),
@@ -458,7 +460,7 @@ class Config(tla_trophy.Config):
 
 def train(config: Config) -> None:
     if config.arm == "flat-full":
-        tla_trophy.train_settings(tla_trophy.settings(config, scene=None), config)
+        tla_trophy.train_settings(tla_trophy.settings(config), config)
         return
 
     pools = playable("train")
@@ -466,7 +468,7 @@ def train(config: Config) -> None:
     audit: dict[str, PoolAudit] = {}
     if config.arm == "jace-nested-pool":
         groups = nested_card_pools(pools, cards)
-        schedule = nested_schedule(groups)
+        schedule = nested_schedule(groups, quota=config.decisions_per_update)
         source = UniformDecks(
             decks=tuple(each for group in groups for each in group.decks),
             entry_ids=tuple(
@@ -479,7 +481,7 @@ def train(config: Config) -> None:
         audit = projection_audit(pools, groups, cards)
     else:
         cells = color_pair_cells(pools, cards)
-        schedule = guild_schedule(cells)
+        schedule = guild_schedule(cells, quota=config.decisions_per_update)
         source = UniformDecks(
             decks=tuple(deck(pool) for cell in cells.values() for pool in cell),
             entry_ids=tuple(
@@ -489,9 +491,7 @@ def train(config: Config) -> None:
             decklists="closed",
             sampling="uniform-independent-v1",
         )
-    settings = tla_trophy.settings(
-        config, scene=None, deck_source=source, deck_schedule=schedule
-    )
+    settings = tla_trophy.settings(config, deck_source=source, deck_schedule=schedule)
     admit_execution(settings.device)
     with track(clocks=CLOCKS, config=config) as run:
         if audit:
@@ -524,7 +524,6 @@ def training_jobs(
             smoke=tla_trophy.smoke_config(Config, arm=arm),
             revision=revision,
             seeds=SEEDS,
-            resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
         )
         for arm in ARMS
     ]

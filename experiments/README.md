@@ -108,6 +108,11 @@ coherence all change. The separate 90 → 900 → full deck-count control would
 use nested real human builds with zero replacements. It is not one of these
 six runs.
 
+The `tla_turn_lambda` and `tla_trophies_kickstart` readers retain the original
+studies. Use their frozen revisions for training, including the warm starts
+in `tla_frontier_snapshots`. Those checkpoints require a v11 reader (last
+available in 0.3.4). The snapshot launcher trains fresh seeds only.
+
 ### Four-set curriculum experiment
 
 In the [E1 report](reports/four_set_curriculum.md), joint training led at u400.
@@ -115,6 +120,11 @@ After 200 more updates on the shared four-set mix, uniform expansion led joint
 training by 4.19 percentage points against native-v4. The separate
 `--updates 400` screen scales the four stage edges to 66, 133, 200 and 266
 to leave room for consolidation.
+
+New E1, E2 and E3 runs use the standing TLA policy. The deck schedules count
+completed learner decisions. At 256 streams and 64 decisions per stream, a
+ten-update blend spans 163,840 decisions. The CPU smoke scales this to 20
+decisions and samples the first update of the curriculum.
 
 Read the stored scores from R2 without running any games:
 
