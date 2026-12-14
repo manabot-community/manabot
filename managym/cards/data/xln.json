@@ -287,7 +287,7 @@
         "scope": {
           "Matching": {
             "whose": {"controlled_by": "You"},
-            "predicate": {"card_type": "Creature", "subtype": "Dinosaur"},
+            "predicate": {"subtype": "Dinosaur"},
             "another": true
           }
         },
