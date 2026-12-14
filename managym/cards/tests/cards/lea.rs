@@ -2335,3 +2335,23 @@ fn balance_equalizes_lands_then_hand_then_creatures() {
     assert!(kept(&s, lion));
     let _ = (mine, theirs);
 }
+
+/// Balance with an opponent who controls nothing: the minimum is zero, so
+/// every land and creature the caster controls is sacrificed with no choice.
+#[test]
+fn balance_with_a_zero_minimum_sacrifices_everything_without_choices() {
+    let mut s = five_color_setup(&["Balance", "Gray Ogre"]);
+    let lands: Vec<_> = (0..2)
+        .map(|_| s.force_permanent_on_battlefield(0, "Plains"))
+        .collect();
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let land_cards: Vec<_> = lands.iter().map(|&l| card_of(&s, l)).collect();
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Balance");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    for c in land_cards.iter().chain([&ogre_card]) {
+        assert_eq!(zone_of(&s, *c), Some(ZoneType::Graveyard));
+    }
+}

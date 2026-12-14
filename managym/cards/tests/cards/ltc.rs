@@ -67,3 +67,25 @@ fn galadriels_dismissal_phases_out_one_creature_or_every_creature_when_kicked() 
         assert!(!s.game().is_phased_out(mine));
     }
 }
+
+/// Galadriel's Dismissal: the phased-out creature phases back in during its
+/// controller's next untap step (CR 502.12).
+#[test]
+fn galadriels_dismissal_creature_phases_in_at_its_controllers_untap() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose, resolve_top, spend_colorless},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Galadriel's Dismissal", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Galadriel's Dismissal");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().is_phased_out(ogre));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!s.game().is_phased_out(ogre));
+}
