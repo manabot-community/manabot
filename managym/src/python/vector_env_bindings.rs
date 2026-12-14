@@ -21,14 +21,11 @@ use crate::{
         env::{Env, HandSnapshot},
         player_policy::PlayerPolicy,
         rollout_pool::RolloutPool,
-        vector_env::{
-            ObservationRead, ObservationWriteError, SlotLoad, SlotLoadError, SlotLoadResult,
-            VectorEnv,
-        },
+        vector_env::{ObservationRead, SlotLoad, SlotLoadError, SlotLoadResult, VectorEnv},
     },
     infra::profiler::InfoDict,
     python::{
-        bindings::{map_agent_err, map_determinize_err, map_encode_err, PyObservation},
+        bindings::{map_agent_err, map_determinize_err, map_policy_read_error, PyObservation},
         convert::{info_dict_to_pydict, require_numpy_array},
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
     },
@@ -255,7 +252,7 @@ impl PyVectorEnv {
                 ));
                 Ok((batch, errors))
             })
-            .map_err(map_write_error)?;
+            .map_err(map_policy_read_error)?;
         self.encoding += started.elapsed();
         Ok((batch.into(), errors))
     }
@@ -300,7 +297,7 @@ impl PyVectorEnv {
                 ));
                 Ok((reads, batch, errors))
             })
-            .map_err(map_write_error)?;
+            .map_err(map_policy_read_error)?;
         self.encoding += started.elapsed();
         Ok((reads, batch.into(), errors))
     }
@@ -717,15 +714,8 @@ fn unregistered_outcomes() -> PyErr {
 
 fn map_slot_load_error(error: SlotLoadError) -> PyErr {
     match error {
-        SlotLoadError::Write(error) => map_write_error(error),
+        SlotLoadError::Write(error) => map_agent_err(error),
         SlotLoadError::Restore(error) => map_determinize_err(error),
-    }
-}
-
-fn map_write_error(error: ObservationWriteError) -> PyErr {
-    match error {
-        ObservationWriteError::Encoding(error) => map_encode_err(error),
-        ObservationWriteError::Buffer(error) => map_agent_err(error),
     }
 }
 
@@ -880,7 +870,7 @@ impl PyRolloutPool {
         let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
         let (slots, inputs) = py
             .allow_threads(move || self.inner.policy_inputs(capacity, overflow, card_frames))
-            .map_err(map_write_error)?;
+            .map_err(map_policy_read_error)?;
         Ok((slots, inputs.into()))
     }
 

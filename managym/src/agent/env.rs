@@ -1725,7 +1725,7 @@ impl Env {
         info
     }
 
-    #[cfg(feature = "python")]
+    #[cfg(any(feature = "python", test))]
     #[doc(hidden)]
     pub fn policy_input(
         &self,

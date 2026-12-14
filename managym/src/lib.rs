@@ -42,7 +42,7 @@ pub use policy_input::prepare::{Encoder as ProgramEncoder, Prepared, Preparer, P
 #[cfg(feature = "python")]
 #[doc(hidden)]
 pub use policy_input::slabs::{FloatSlab, Slabs};
-#[cfg(feature = "python")]
+#[cfg(any(feature = "python", test))]
 #[doc(hidden)]
 pub use policy_input::{PolicyInput, PolicyInputError};
 pub use state::hash::MATCH_STATE_HASH_VERSION;

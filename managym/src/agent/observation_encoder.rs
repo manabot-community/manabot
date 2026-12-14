@@ -1,9 +1,5 @@
-//! Encode one acting view in checkpoint object coordinates.
-//! Writes live rows through a `RowWriter` (`PackedRows` for policies,
-//! `InputRows` for engine tests).
-
 use super::continuation::ContinuationFrame;
-use super::observation::permanent::{Detail, PermanentData as ObservedPermanent};
+use super::observation::PermanentData;
 use super::observation_layout::{
     action, card, decklist, event, fact, name, permanent, player, relation, stack, turn_state,
     ObservationLayoutConfig,
@@ -19,9 +15,9 @@ use std::{
 
 use crate::{
     agent::observation::{
-        ward_life, ward_program, ward_value, CardData, CardTypeData, CastPermissionData,
-        ContinuousEffectData, EventData, KeywordData, Observation, PlayerData, RestrictedManaData,
-        StackObjectData, StackObjectKindData, TurnData, VisibleCard,
+        CardData, CardTypeData, CastPermissionData, ContinuousEffectData, EventData, KeywordData,
+        Observation, PlayerData, RestrictedManaData, StackObjectData, StackObjectKindData,
+        TurnData,
     },
     cards::{
         content_pack::default_content_pack,
@@ -31,9 +27,6 @@ use crate::{
     state::{
         ability::DayNight,
         card::{Keyword, QualityLeaf, SourceQuality},
-        game_object::ObjectId,
-        mana::Color,
-        predicate::GraveyardArrival,
         subtype::subtypes,
         zone::ZoneType,
     },
@@ -150,37 +143,6 @@ pub const ZONE_DIM: usize = 7;
 pub const PHASE_DIM: usize = 5;
 pub const STEP_DIM: usize = 12;
 
-/// Policy support selection only; the game's legal actions remain complete.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ActionOverflow {
-    #[default]
-    Error,
-    FirstLegal,
-}
-
-impl std::str::FromStr for ActionOverflow {
-    type Err = &'static str;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "error" => Ok(Self::Error),
-            "first-legal" => Ok(Self::FirstLegal),
-            _ => Err("unknown action overflow policy"),
-        }
-    }
-}
-
-/// Retain a prefix without renumbering native actions or their Commands.
-pub fn policy_action_count(
-    count: usize,
-    capacity: usize,
-    overflow: ActionOverflow,
-) -> Result<usize, ObservationEncodeError> {
-    if overflow == ActionOverflow::Error {
-        check_capacity("actions", count, capacity)?;
-    }
-    Ok(count.min(capacity))
-}
 /// Name candidate columns per action row: name row + 1, definition + 1, then
 /// the first and last name rows (+ 1) of a naming group choice.
 pub const NAME_DIM: usize = name::WIDTH;
@@ -195,7 +157,6 @@ pub const TURN_STATE_DIM: usize = turn_state::WIDTH;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ObservationEncoderConfig {
     pub layout: ObservationLayoutConfig,
-    pub action_overflow: ActionOverflow,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -243,7 +204,7 @@ impl std::error::Error for ObservationEncodeError {}
 /// Only visible sideboard identities occupy card slots, after the viewer's
 /// in-game cards. Their features distinguish an opponent's revealed candidate.
 #[derive(Clone, Copy)]
-pub(super) struct SideboardSlot {
+struct SideboardSlot {
     pub candidate_id: i32,
     pub registry_key: i32,
     pub is_mine: bool,
@@ -273,13 +234,13 @@ pub(super) fn object_coordinates(
     )
 }
 
-type Battlefield<'a, D> = [&'a [ObservedPermanent<D>]; 2];
+type Battlefield<'a> = [&'a [PermanentData]; 2];
 
 fn board_coordinates(
     obs: &Observation,
     limits: super::observation_limits::ObservationLimits,
-    cards: [&[impl EncodingCard]; 2],
-    permanents: Battlefield<'_, impl Detail>,
+    cards: [&[CardData]; 2],
+    permanents: Battlefield<'_>,
     sideboard: impl ExactSizeIterator<Item = SideboardSlot> + Clone,
 ) -> Result<HashMap<i32, i32>, ObservationEncodeError> {
     // Every link addresses the checkpoint's configured object coordinates, even
@@ -360,12 +321,12 @@ pub fn encode_rows(
     )
 }
 
-pub(super) type DecklistRows = BTreeMap<u32, [u32; 4]>;
+type DecklistRows = BTreeMap<u32, [u32; 4]>;
 
-pub(super) fn encode_board_rows(
+fn encode_board_rows(
     obs: &Observation,
-    cards: [&[impl EncodingCard]; 2],
-    permanents: Battlefield<'_, impl Detail>,
+    cards: [&[CardData]; 2],
+    permanents: Battlefield<'_>,
     sideboard: impl ExactSizeIterator<Item = SideboardSlot> + Clone,
     config: &ObservationEncoderConfig,
     out: &mut impl RowWriter,
@@ -379,11 +340,8 @@ pub(super) fn encode_board_rows(
     if let Some(state) = unrepresentable_state(obs) {
         return Err(ObservationEncodeError::Unrepresentable(state));
     }
-    let action_count = policy_action_count(
-        obs.action_space.actions.len(),
-        limits.actions,
-        config.action_overflow,
-    )?;
+    let action_count = obs.action_space.actions.len();
+    check_capacity("actions", action_count, limits.actions)?;
     for (field, actual, capacity) in [
         (
             "agent_cards plus sideboard",
@@ -672,9 +630,9 @@ pub(super) fn encode_board_rows(
 }
 
 /// Rows the relations table needs: pending work, then turn history.
-pub fn relation_count<'a, D: Detail + 'a>(
+pub fn relation_count<'a>(
     frames: &[ContinuationFrame],
-    permanents: impl IntoIterator<Item = &'a ObservedPermanent<D>>,
+    permanents: impl IntoIterator<Item = &'a PermanentData>,
 ) -> usize {
     let history: usize = permanents
         .into_iter()
@@ -837,7 +795,7 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
 
 /// Only the visible card values consumed by policy columns and their joins.
 #[derive(Clone)]
-pub(super) struct CardColumns {
+struct CardColumns {
     registry_key: i32,
     zone: ZoneType,
     power: i32,
@@ -860,7 +818,7 @@ pub(super) struct CardColumns {
 
 /// Sparse card facts and their public object join. Coordinate and fact passes
 /// can read these without reconstructing a row of numeric features.
-pub(super) struct CardFacts<'a> {
+struct CardFacts<'a> {
     id: i32,
     keywords: KeywordData,
     grants: &'a [CastPermissionData],
@@ -868,94 +826,7 @@ pub(super) struct CardFacts<'a> {
     chosen_creature_type: Option<&'a str>,
 }
 
-pub(super) trait EncodingCard {
-    fn facts(&self) -> CardFacts<'_>;
-    fn effective_color_ids(&self) -> impl Iterator<Item = i32>;
-    fn columns(&self) -> CardColumns;
-}
-
-pub(super) struct ProjectedCard {
-    id: i32,
-    columns: CardColumns,
-    grants: Vec<CastPermissionData>,
-    counters: BTreeMap<String, i32>,
-    chosen_creature_type: Option<String>,
-    color_override: u8,
-}
-
-impl ProjectedCard {
-    pub fn project(
-        game: &crate::flow::game::Game,
-        id: ObjectId,
-        zone: ZoneType,
-        card: VisibleCard,
-    ) -> Self {
-        let face = &game.state[id];
-        let ward = face.ward();
-        let ward_cost = ward_value(ward);
-        let columns = CardColumns {
-            registry_key: card.registry_key,
-            zone,
-            power: card.power_toughness.0,
-            toughness: card.power_toughness.1,
-            printed_loyalty: face.loyalty,
-            mana_value: face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
-            card_types: CardTypeData::from_types(&face.types),
-            keywords: KeywordData::from_keywords(&face.keywords),
-            is_token: card.is_token,
-            is_ally: face.has_subtype("Ally"),
-            is_lesson: card.is_lesson,
-            is_legendary: face.is_legendary(),
-            has_ward: ward_cost > 0 || ward_life(ward) > 0 || !ward_program(ward).is_empty(),
-            ward_cost,
-            kicker_cost: face
-                .optional_cost()
-                .map_or(0, |cost| i32::from(cost.mana_value)),
-            x: None,
-            from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
-            put_into_graveyard_this_turn: card.arrival.is_some(),
-        };
-        Self {
-            id: card.id,
-            columns,
-            grants: card.cast_permissions,
-            counters: card.counters,
-            chosen_creature_type: card.chosen_creature_type,
-            color_override: card.color_override,
-        }
-    }
-}
-
-impl EncodingCard for ProjectedCard {
-    fn facts(&self) -> CardFacts<'_> {
-        CardFacts {
-            id: self.id,
-            keywords: self.columns.keywords,
-            grants: &self.grants,
-            counters: &self.counters,
-            chosen_creature_type: self.chosen_creature_type.as_deref(),
-        }
-    }
-
-    fn effective_color_ids(&self) -> impl Iterator<Item = i32> {
-        [
-            (Color::White, "Color::White"),
-            (Color::Blue, "Color::Blue"),
-            (Color::Black, "Color::Black"),
-            (Color::Red, "Color::Red"),
-            (Color::Green, "Color::Green"),
-        ]
-        .into_iter()
-        .filter(|(color, _)| self.color_override & color.bit() != 0)
-        .map(|(_, name)| name_value(name))
-    }
-
-    fn columns(&self) -> CardColumns {
-        self.columns.clone()
-    }
-}
-
-impl EncodingCard for CardData {
+impl CardData {
     fn facts(&self) -> CardFacts<'_> {
         CardFacts {
             id: self.id,
@@ -966,7 +837,7 @@ impl EncodingCard for CardData {
         }
     }
 
-    fn effective_color_ids(&self) -> impl Iterator<Item = i32> {
+    fn effective_color_ids(&self) -> impl Iterator<Item = i32> + '_ {
         self.colors
             .iter()
             .flatten()
@@ -1077,11 +948,7 @@ fn encode_card_features(
     out[card::PRINTED_LOYALTY] = Integer(i64::from(card.printed_loyalty.unwrap_or_default()));
 }
 
-fn encode_permanent_features(
-    permanent: &ObservedPermanent<impl Detail>,
-    is_mine: Cell,
-    out: &mut [Cell],
-) {
+fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut [Cell]) {
     let card = &permanent.characteristics;
     out[permanent::IS_MINE] = is_mine;
     out[permanent::TAPPED] = flag(permanent.tapped);
@@ -1248,11 +1115,7 @@ struct Fact {
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
 /// vocabularies, in object order (agent, opponent, agent cards, opponent
 /// cards, agent permanents, opponent permanents).
-fn facts(
-    obs: &Observation,
-    cards: [&[impl EncodingCard]; 2],
-    battlefield: Battlefield<'_, impl Detail>,
-) -> Vec<Fact> {
+fn facts(obs: &Observation, cards: [&[CardData]; 2], battlefield: Battlefield<'_>) -> Vec<Fact> {
     let mut out = Vec::new();
     for player in [&obs.agent, &obs.opponent] {
         for &(definition, legendary) in &player.combat_damage_sources {
@@ -1585,7 +1448,7 @@ fn facts(
     }
     permission_facts(
         obs,
-        cards.into_iter().flatten().map(EncodingCard::facts),
+        cards.into_iter().flatten().map(CardData::facts),
         &mut out,
     );
     // Spend effects and combat expiry: one program per pooled class on its player.
@@ -1705,14 +1568,11 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
 }
 
 /// Sorted distinct timestamps. Their one-based positions express order without exposing raw IDs.
-fn observation_timestamps(
-    obs: &Observation,
-    battlefield: Battlefield<'_, impl Detail>,
-) -> Vec<i32> {
+fn observation_timestamps(obs: &Observation, battlefield: Battlefield<'_>) -> Vec<i32> {
     let mut stamps: Vec<i32> = battlefield
         .into_iter()
         .flatten()
-        .map(ObservedPermanent::timestamp)
+        .map(PermanentData::timestamp)
         .collect();
     stamps.extend(
         obs.shared_effects
@@ -1733,8 +1593,8 @@ fn observation_timestamps(
 
 fn encode_facts(
     obs: &Observation,
-    cards: [&[impl EncodingCard]; 2],
-    permanents: Battlefield<'_, impl Detail>,
+    cards: [&[CardData]; 2],
+    permanents: Battlefield<'_>,
     object_to_index: &HashMap<i32, i32>,
     rank: impl Fn(i32) -> Option<i64>,
     capacity: usize,
@@ -2204,48 +2064,6 @@ mod tests {
                 Err(ObservationEncodeError::Capacity { .. })
             ));
         }
-    }
-
-    #[test]
-    fn packed_rows_preserve_full_signed_words_and_event_ids() {
-        use crate::agent::{observation_layout::configured_arrays, observation_rows::PackedRows};
-        let mut obs = sample_observation();
-        obs.opponent.spells_cast_last_turn = 2;
-        obs.agent_permanents[0].characteristics.ward_program =
-            vec![(4, -16_777_217), (4, i32::MIN)];
-        obs.recent_events[0].source_id = 16_777_217;
-        let config = ObservationEncoderConfig::default();
-        let arrays = configured_arrays(&config.layout).unwrap();
-        let mut batch = PackedRows::new(&arrays);
-        batch.append(&obs, &config).unwrap();
-        // Decode by the exported field order, independently of the dense projection.
-        let words = |table: &str, name: &str| -> Vec<i32> {
-            let mut offset = None;
-            let mut width = 0;
-            for field in arrays[table].packed_fields(table) {
-                if field.name == name {
-                    offset = Some(width);
-                }
-                width += if field.storage.dtype() == "uint8" {
-                    1
-                } else {
-                    4
-                };
-            }
-            let offset = offset.unwrap();
-            batch
-                .table(table)
-                .values
-                .chunks_exact(width)
-                .map(|row| i32::from_ne_bytes(row[offset..offset + 4].try_into().unwrap()))
-                .collect()
-        };
-        assert_eq!(words("facts", "detail"), [-16_777_217, i32::MIN]);
-        assert_eq!(words("events", "source_id")[0], 16_777_217);
-        assert_eq!(words("player_turn_state", "spells_cast_last_turn"), [0, 2]);
-        assert_eq!(batch.table("facts").offsets, [0, 2]);
-        assert_eq!(batch.table("card_turn_state").offsets, [0, 1, 2]);
-        assert_eq!(batch.table("card_turn_state").values, [0, 0]);
     }
 
     #[test]

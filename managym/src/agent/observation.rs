@@ -1,6 +1,5 @@
-pub(super) mod permanent;
-
-use permanent::{Detail, ScalarDetail};
+mod permanent;
+pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
@@ -450,12 +449,8 @@ impl CardTypeData {
     }
 }
 
-/// Viewer-safe characteristics, including the displayed name and printed rules text.
-pub type CharacteristicsData = permanent::CharacteristicsData<ScalarDetail>;
-
 /// A visible card outside the battlefield and stack. Historical card-list
-/// records are normalized at the JSON boundary; legacy encoders synthesize
-/// their old rows only when explicitly selected.
+/// records are normalized at the JSON boundary.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(from = "super::observation_json::WireCardData")]
 pub struct CardData {
@@ -1245,9 +1240,6 @@ impl ContinuousEffectData {
     }
 }
 
-/// A permanent in a scalar observation, including its applied continuous effects.
-pub type PermanentData = permanent::PermanentData<ScalarDetail>;
-
 impl<'de> serde::Deserialize<'de> for PermanentData {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         super::observation_json::WirePermanentData::deserialize(deserializer).map(Into::into)
@@ -1386,7 +1378,7 @@ pub struct Observation {
     #[serde(skip)]
     pub continuation: Vec<super::continuation::ContinuationFrame>,
     /// The typed holder this observation was built with, for the built-in
-    /// heuristic. Lost by serialization; absent from public and packed views.
+    /// heuristic. Only live viewer observations carry it.
     #[doc(hidden)]
     #[serde(skip)]
     pub decision: Option<
@@ -1470,7 +1462,7 @@ pub(super) enum DecklistColumn {
 
 /// Visit each positive (column, definition, count). Known empty decklists
 /// remain distinguishable from hidden ones in the scalar projection.
-pub(super) fn visit_decklist(
+fn visit_decklist(
     visible: &VisibleObjects<'_>,
     data: &PlayerData,
     mut visit: impl FnMut(DecklistColumn, u32, u32),
@@ -1594,7 +1586,7 @@ impl Observation {
     /// the outcome separately from the board rows.
     pub(crate) fn public(game: &Game) -> Self {
         let [first, second] = [PlayerId(0), PlayerId(1)];
-        let player_data = |player| Self::player_data::<ScalarDetail>(game, player, first, None);
+        let player_data = |player| Self::player_data(game, player, first, None);
         let mut observation = Self {
             decklists_closed: !game.state.disclosure.is_open(),
             shared_effects: Some(super::shared_effects::project(game)),
@@ -1710,14 +1702,10 @@ impl Observation {
         expose_actions: bool,
     ) -> Result<Self, AgentError> {
         let visible = game.visible_objects(agent_player);
-        let mut obs = Self::project_board::<ScalarDetail>(&visible, expose_actions)?;
+        let mut obs = Self::project_board(&visible, expose_actions)?;
         [obs.agent_permanents, obs.opponent_permanents] =
             Self::project_permanents(game, agent_player, Some(agent_player));
-        [obs.agent_cards, obs.opponent_cards] =
-            obs.project_cards(&visible, |game, id, zone, card| {
-                let drawn = zone == ZoneType::Hand && game.drawn_this_turn(agent_player, id);
-                Self::card_data(game, id, zone, card, drawn)
-            });
+        [obs.agent_cards, obs.opponent_cards] = obs.project_cards(&visible);
         obs.agent_sideboard = visible_sideboard(game, agent_player)
             .map(|card| {
                 let face = game
@@ -1751,13 +1739,11 @@ impl Observation {
         Ok(obs)
     }
 
-    pub(super) fn viewer_has_actions(game: &Game, viewer: PlayerId) -> bool {
+    fn viewer_has_actions(game: &Game, viewer: PlayerId) -> bool {
         game.action_space().and_then(|space| space.player) == Some(viewer)
     }
 
-    /// Both views share players, stack, decisions and events. Scalar observations
-    /// also carry display labels and the effects on each player.
-    pub(super) fn project_board<D: Detail>(
+    fn project_board(
         visible: &VisibleObjects<'_>,
         expose_actions: bool,
     ) -> Result<Self, AgentError> {
@@ -1780,7 +1766,7 @@ impl Observation {
                     space
                         .actions
                         .iter()
-                        .map(|action| Self::action_option::<D>(visible, action))
+                        .map(|action| Self::action_option(visible, action))
                         .collect()
                 } else {
                     Vec::new()
@@ -1797,8 +1783,7 @@ impl Observation {
                 focus: Vec::new(),
             });
 
-        let player_data =
-            |player| Self::player_data::<D>(game, player, agent_player, Some(visible));
+        let player_data = |player| Self::player_data(game, player, agent_player, Some(visible));
 
         let mut obs = Self {
             shared_effects: Some(super::shared_effects::project(game)),
@@ -1827,7 +1812,7 @@ impl Observation {
     }
 
     /// Attach continuation frames and retained viewer history.
-    pub(super) fn attach_pending<'a>(
+    fn attach_pending<'a>(
         &mut self,
         game: &Game,
         viewer: PlayerId,
@@ -1843,7 +1828,7 @@ impl Observation {
         Ok(())
     }
 
-    fn player_data<D: Detail>(
+    fn player_data(
         game: &Game,
         player: PlayerId,
         agent: PlayerId,
@@ -1956,7 +1941,6 @@ impl Observation {
                 })
                 .collect(),
             pooled_mana_sources: visible
-                .filter(|_| D::SCALAR)
                 .into_iter()
                 .flat_map(|visible| game.pooled_mana_sources(player, visible))
                 .map(|(_, pooled)| pooled)
@@ -2052,20 +2036,11 @@ impl Observation {
             } else {
                 0
             },
-            effects: if D::SCALAR {
-                ContinuousEffectData::for_player(game, player)
-            } else {
-                Vec::new()
-            },
+            effects: ContinuousEffectData::for_player(game, player),
         }
     }
 
-    /// Both destinations see the same ordered objects and graveyard Lesson counts.
-    pub(super) fn project_cards<C>(
-        &mut self,
-        visible: &VisibleObjects<'_>,
-        project: impl Fn(&Game, ObjectId, ZoneType, VisibleCard) -> C,
-    ) -> [Vec<C>; 2] {
+    fn project_cards(&mut self, visible: &VisibleObjects<'_>) -> [Vec<CardData>; 2] {
         let game = visible.game;
         let agent_player = visible.viewer;
         let other = PlayerId(1 - agent_player.0);
@@ -2087,7 +2062,8 @@ impl Observation {
             };
             let card = VisibleCard::new(game, id, zone, added_colors);
             player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
-            cards[seat].push(project(game, id, zone, card));
+            let drawn = zone == ZoneType::Hand && game.drawn_this_turn(agent_player, id);
+            cards[seat].push(Self::card_data(game, id, zone, card, drawn));
         });
         cards
     }
@@ -2129,11 +2105,11 @@ impl Observation {
         }
     }
 
-    pub(super) fn project_permanents<D: Detail>(
+    fn project_permanents(
         game: &Game,
         agent_player: PlayerId,
         viewer: Option<PlayerId>,
-    ) -> [Vec<permanent::PermanentData<D>>; 2] {
+    ) -> [Vec<PermanentData>; 2] {
         let sides = [agent_player, PlayerId((agent_player.0 + 1) % 2)];
         let mut rows = sides
             .map(|player| Vec::with_capacity(game.state.zones.size(ZoneType::Battlefield, player)));
@@ -2180,13 +2156,13 @@ impl Observation {
         cards.push(Self::card_data(game, id, zone, card, false));
     }
 
-    fn permanent_data<D: Detail>(
+    fn permanent_data(
         game: &Game,
         perm_id: crate::state::game_object::PermanentId,
         permanent: &Permanent,
         characteristics: &Characteristics,
         viewer: Option<PlayerId>,
-    ) -> permanent::PermanentData<D> {
+    ) -> PermanentData {
         let face_down = game.state[permanent.object].is_face_down();
         let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
@@ -2500,7 +2476,13 @@ impl Observation {
                 })
                 .map(|(index, _)| index)
                 .collect(),
-            effects: D::effects(game, perm_id),
+            effects: if game.state.effects.is_empty() {
+                Vec::new()
+            } else {
+                game.effects_on(perm_id)
+                    .map(|effect| ContinuousEffectData::observed(game, effect))
+                    .collect()
+            },
             timestamp: (permanent.timestamp != Timestamp::entered_at(permanent.id))
                 .then_some(permanent.timestamp.0 as i32),
             copy: (viewer.is_some() || !face_down)
@@ -2515,8 +2497,8 @@ impl Observation {
                 .0 as i32,
             is_token: !game.state[permanent.object].is_card(),
             characteristics: permanent::CharacteristicsData {
-                name: D::name(&characteristics.name),
-                text_box: D::text(&object.text_box),
+                name: characteristics.name.clone(),
+                text_box: Arc::clone(&object.text_box),
                 power: characteristics.power,
                 toughness: characteristics.toughness,
                 printed_loyalty: object.loyalty,
@@ -2532,7 +2514,7 @@ impl Observation {
                     .unwrap_or(0),
                 card_types: CardTypeData::from_types(&characteristics.types),
                 keywords: KeywordData::from_keywords(&characteristics.keywords),
-                mana_cost: D::cost(object.mana_cost.as_ref()),
+                mana_cost: object.mana_cost.clone().unwrap_or_default(),
             },
         }
     }
@@ -3173,7 +3155,7 @@ impl Observation {
         }
     }
 
-    fn action_option<D: Detail>(visible: &VisibleObjects<'_>, action: &Action) -> ActionOption {
+    fn action_option(visible: &VisibleObjects<'_>, action: &Action) -> ActionOption {
         let game = visible.game;
         let (name_index, name_definition, name_group, name_group_artifact_only) = match (
             action,
@@ -3231,11 +3213,7 @@ impl Observation {
             route_mana_value,
             quota_type,
             play_route,
-            description: if D::SCALAR {
-                game.action_description(action)
-            } else {
-                None
-            },
+            description: game.action_description(action),
             continuation_index: game.trigger_action_frame(action, visible.viewer),
             action_type: action.action_type(),
             pays_directly: matches!(action, Action::WaterbendTap { .. }),
@@ -3591,19 +3569,19 @@ pub(crate) fn object_records<'a>(
 }
 
 /// A ward cost's mana value; 0 without ward and for a ward paid in life.
-pub(super) fn ward_value(cost: Option<&PaymentCost>) -> i32 {
+fn ward_value(cost: Option<&PaymentCost>) -> i32 {
     cost.and_then(PaymentCost::mana)
         .map_or(0, |cost| i32::from(cost.mana_value))
 }
 
 /// The life a ward costs; 0 without ward and for a ward paid in mana.
-pub(super) fn ward_life(cost: Option<&PaymentCost>) -> i32 {
+fn ward_life(cost: Option<&PaymentCost>) -> i32 {
     cost.map_or(0, |cost| cost.life() as i32)
 }
 
 /// A ward cost `ward_cost` cannot state, in learning tokens: empty without
 /// ward and for a ward whose price is its mana value.
-pub(super) fn ward_program(cost: Option<&PaymentCost>) -> Vec<(u16, i32)> {
+fn ward_program(cost: Option<&PaymentCost>) -> Vec<(u16, i32)> {
     match cost {
         Some(cost) if !matches!(cost, PaymentCost::Mana(_) | PaymentCost::Waterbend { .. }) => {
             crate::cards::tokens::rules_tokens(cost, default_content_pack())
@@ -3730,10 +3708,7 @@ impl std::ops::Deref for ObjectData<'_> {
 #[cfg(test)]
 mod characteristics_tests {
     use super::*;
-    use crate::{
-        agent::{observation_encoder::ObservationEncoderConfig, observation_rows::InputRows},
-        state::player::PlayerConfig,
-    };
+    use crate::state::player::PlayerConfig;
 
     fn game() -> Game {
         Game::new(
@@ -3772,12 +3747,8 @@ mod characteristics_tests {
     }
 
     #[test]
-    fn packed_permanents_join_attachments_history_and_timestamps_for_both_viewers() {
-        use crate::agent::{
-            observation_encoder::FactKind,
-            observation_layout::{configured_arrays, effect, fact, history, permanent, relation},
-            observation_rows::PackedRows,
-        };
+    fn viewers_link_attachments_damage_and_history_to_the_same_host() {
+        use crate::agent::policy_history::HistoryReference;
         use crate::flow::proposed_event::ProposedDamageTarget;
 
         let (a, b) = (PlayerId(0), PlayerId(1));
@@ -3819,67 +3790,27 @@ mod characteristics_tests {
             .committed
         );
 
-        let mut config = ObservationEncoderConfig::default();
-        config.layout.policy_history = true;
-        config.layout.limits.events = 8;
-        let arrays = configured_arrays(&config.layout).unwrap();
-        let mut expected = PackedRows::new(&arrays);
-        let mut actual = PackedRows::new(&arrays);
         for viewer in [a, b] {
             let obs = Observation::for_player(&game, viewer);
-            let rows = InputRows::read(&obs, &config).unwrap();
-            let (aura_side, host_side) = if viewer == a {
-                ("agent_permanents", "opponent_permanents")
+            let (ours, theirs) = if viewer == a {
+                (&obs.agent_permanents, &obs.opponent_permanents)
             } else {
-                ("opponent_permanents", "agent_permanents")
+                (&obs.opponent_permanents, &obs.agent_permanents)
             };
-            let limits = config.layout.limits;
-            let host_index = (2
-                + 2 * limits.cards_per_player
-                + usize::from(viewer != b) * limits.permanents_per_player)
-                as f32;
-            let aura_row = rows.row(aura_side, 0);
-            let hidden_row = rows.row(aura_side, 1);
-            let host_row = rows.row(host_side, 0);
-            assert_eq!(aura_row[permanent::ATTACHED_TO], host_index + 1.0);
-            assert_eq!(host_row[permanent::POWER], 0.6);
-            assert_eq!(hidden_row[permanent::FACE_DOWN], 1.0);
-            assert_eq!(hidden_row[permanent::DEFINITION] > 0.0, viewer == a);
-            let stamp = rows
-                .seat("facts", 0)
-                .iter()
-                .find(|row| row[fact::KIND] == FactKind::KeywordCounterTimestamp as u8 as f32)
-                .unwrap();
-            assert!(host_row[permanent::TIMESTAMP] < stamp[fact::TIMESTAMP]);
-            assert_eq!(host_row[permanent::LIFELINK], 1.0);
-            let effect_stamp = rows.row("effects", 0)[effect::TIMESTAMP];
-            assert!(stamp[fact::TIMESTAMP] < effect_stamp);
-            assert!(effect_stamp < aura_row[permanent::TIMESTAMP]);
-            // History targets the underlying object. Damage relations target the permanent.
-            assert_ne!(
-                game.observed_object_id(object),
-                game.state.permanents[host].as_ref().unwrap().id
-            );
-            assert_eq!(
-                rows.seat("events", 0).last().unwrap()[history::TARGET_CONTEXT],
-                host_index
-            );
-            assert!(rows
-                .seat("relations", 0)
-                .iter()
-                .any(|row| row[relation::KIND] == 11.0
-                    && row[relation::REFERENCE] == host_index + 1.0));
-
-            expected.append(&obs, &config).unwrap();
-            actual.append_game(&game, viewer, &config).unwrap();
-            for (name, table) in expected.tables() {
-                assert_eq!(
-                    actual.table(name).offsets,
-                    table.offsets,
-                    "{name} {viewer:?}"
-                );
-                assert_eq!(actual.table(name).values, table.values, "{name} {viewer:?}");
-            }
+            let (aura, hidden, host) = (&ours[0], &ours[1], &theirs[0]);
+            assert_eq!(aura.attached_to, Some(host.id));
+            assert_eq!(host.characteristics.power, 6);
+            assert!(hidden.face_down);
+            assert_eq!(hidden.registry_key >= 0, viewer == a);
+            let stamp = host.keyword_counter_timestamps[CounterKind::Trample.name()];
+            assert!(host.timestamp() < stamp);
+            assert!(host.characteristics.keywords.has(Keyword::Lifelink));
+            let effect_stamp = obs.shared_effects.as_ref().unwrap()[0].effect.timestamp;
+            assert!(stamp < effect_stamp && effect_stamp < aura.timestamp());
+            assert_ne!(host.object_id, Some(host.id));
+            assert!(matches!(obs.policy_history.back().unwrap().target,
+                HistoryReference::Card { context_id: Some(id), .. } if Some(id) == host.object_id));
+            assert_eq!(hidden.damaged_permanents, [host.id]);
         }
     }
 
@@ -4007,11 +3938,15 @@ mod characteristics_tests {
             play_route: None,
         };
         observation.action_space.actions = vec![action];
-        let config = ObservationEncoderConfig::default();
-        let encoded = InputRows::read(&observation, &config).unwrap();
+        let focused = observation.action_space.actions[0].focus[0];
         assert_eq!(
-            encoded.row("action_focus", 0)[0],
-            (2 + 2 * config.layout.limits.cards_per_player) as f32
+            observation
+                .object_records()
+                .find(|o| o.id == focused)
+                .unwrap()
+                .characteristics
+                .power,
+            2
         );
         assert!(!observation.agent_cards.iter().any(|c| c.id == identity));
         let parsed = crate::agent::observation_json::parse(&observation.to_json()).unwrap();
@@ -4116,8 +4051,8 @@ mod characteristics_tests {
     }
 }
 
-/// Outside candidates follow the viewer's zone cards in checkpoint coordinates.
-pub(super) fn visible_sideboard(
+/// The viewer's remaining sideboard and revealed opposing candidates.
+fn visible_sideboard(
     game: &Game,
     viewer: PlayerId,
 ) -> impl Iterator<Item = crate::state::game_object::CardId> + '_ {
@@ -4128,18 +4063,18 @@ pub(super) fn visible_sideboard(
     game.remaining_sideboard(viewer).chain(revealed)
 }
 
-/// Per-appearance fields shared by scalar card records and policy rows.
-pub(super) struct VisibleCard {
-    pub is_lesson: bool,
-    pub id: i32,
-    pub registry_key: i32,
-    pub power_toughness: (i32, i32),
-    pub is_token: bool,
-    pub cast_permissions: Vec<CastPermissionData>,
-    pub arrival: Option<GraveyardArrival>,
-    pub counters: BTreeMap<String, i32>,
-    pub chosen_creature_type: Option<String>,
-    pub color_override: u8,
+/// Per-appearance fields of a visible card.
+struct VisibleCard {
+    is_lesson: bool,
+    id: i32,
+    registry_key: i32,
+    power_toughness: (i32, i32),
+    is_token: bool,
+    cast_permissions: Vec<CastPermissionData>,
+    arrival: Option<GraveyardArrival>,
+    counters: BTreeMap<String, i32>,
+    chosen_creature_type: Option<String>,
+    color_override: u8,
 }
 
 impl VisibleCard {
@@ -4517,12 +4452,7 @@ mod tests {
     }
 
     #[test]
-    fn packed_cards_respect_face_down_permissions_and_counter_facts() {
-        use crate::agent::{
-            observation_encoder::{FactKind, ObservationEncoderConfig},
-            observation_layout::{configured_arrays, fact},
-            observation_rows::{InputRows, PackedRows},
-        };
+    fn face_down_permissions_and_counters_are_private_to_the_owner() {
         use crate::state::permanent::{CounterKind, Counters};
 
         let owner = PlayerId(1);
@@ -4544,10 +4474,6 @@ mod tests {
         counters.change(CounterKind::Stash, 2);
         game.state.object_counters.insert(exiled, counters);
 
-        let config = ObservationEncoderConfig::default();
-        let arrays = configured_arrays(&config.layout).unwrap();
-        let mut expected = PackedRows::new(&arrays);
-        let mut actual = PackedRows::new(&arrays);
         for viewer in [owner, PlayerId(0)] {
             let obs = Observation::for_player(&game, viewer);
             let shown = obs
@@ -4555,36 +4481,13 @@ mod tests {
                 .iter()
                 .chain(&obs.opponent_cards)
                 .find(|c| c.id == game.state[exiled].id.0 as i32);
-            let encoded = InputRows::read(&obs, &config).unwrap();
-            let mut counter_rows = encoded
-                .seat("facts", 0)
-                .iter()
-                .filter(|row| row[fact::KIND] == FactKind::Counter as u8 as f32);
             if viewer == owner {
                 let shown = shown.unwrap();
                 assert!(shown.face_down && shown.cast_permissions[0].foretold);
-                let slot = obs
-                    .agent_cards
-                    .iter()
-                    .position(|card| card.id == shown.id)
-                    .unwrap();
-                let fact = counter_rows.next().unwrap();
-                assert_eq!(fact[fact::OBJECT], (3 + slot) as f32); // two player slots, one-based link
-                assert_eq!(fact[fact::VALUE], 0.2);
+                assert_eq!(shown.counters[CounterKind::Stash.name()], 2);
                 assert_eq!(obs.agent_sideboard.len(), 1);
             } else {
                 assert!(shown.is_none());
-            }
-            assert!(counter_rows.next().is_none());
-            expected.append(&obs, &config).unwrap();
-            actual.append_game(&game, viewer, &config).unwrap();
-            for (name, table) in expected.tables() {
-                assert_eq!(
-                    actual.table(name).offsets,
-                    table.offsets,
-                    "{name} {viewer:?}"
-                );
-                assert_eq!(actual.table(name).values, table.values, "{name} {viewer:?}");
             }
         }
     }

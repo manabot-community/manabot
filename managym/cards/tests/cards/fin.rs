@@ -20290,22 +20290,6 @@ fn absolute_virtue_protection_is_a_listed_effect_on_its_controller() {
             shared.source.as_ref().unwrap().object_id,
             Some(permanent(&s, virtue).id.0 as i32)
         );
-
-        use managym::agent::{observation_layout::configured_arrays, observation_rows::PackedRows};
-        let config = ObservationEncoderConfig::default();
-        let arrays = configured_arrays(&config.layout).unwrap();
-        let mut scalar = PackedRows::new(&arrays);
-        let mut packed = PackedRows::new(&arrays);
-        scalar.append(&view, &config).unwrap();
-        packed
-            .append_game(s.game(), PlayerId(viewer), &config)
-            .unwrap();
-        InputRows::read(&view, &config).unwrap();
-        for table in ["effects", "effect_details", "effect_members"] {
-            let (scalar, packed) = (scalar.table(table), packed.table(table));
-            assert_eq!(packed.offsets, scalar.offsets, "{table}");
-            assert_eq!(packed.values, scalar.values, "{table}");
-        }
     }
 }
 

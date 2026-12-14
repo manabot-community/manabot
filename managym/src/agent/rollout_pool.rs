@@ -185,9 +185,9 @@ impl RolloutPool {
     pub fn policy_inputs(
         &self,
         capacity: usize,
-        overflow: super::observation_encoder::ActionOverflow,
+        overflow: super::action::ActionOverflow,
         card_frames: bool,
-    ) -> Result<(Vec<usize>, crate::PackedInputs), super::vector_env::ObservationWriteError> {
+    ) -> Result<(Vec<usize>, crate::PackedInputs), super::action::PolicyReadError> {
         let mut slots = Vec::with_capacity(self.active_count);
         let mut inputs = Vec::with_capacity(self.active_count);
         for (index, slot) in self.slots.iter().enumerate() {
@@ -198,11 +198,8 @@ impl RolloutPool {
                 .game
                 .action_space()
                 .ok_or_else(|| AgentError(format!("no decision in rollout slot {index}")))?;
-            let count = super::observation_encoder::policy_action_count(
-                space.actions.len(),
-                capacity,
-                overflow,
-            )?;
+            let count =
+                super::action::policy_action_count(space.actions.len(), capacity, overflow)?;
             let input =
                 crate::policy_input::project_with_offer_limit(&slot.game, count, card_frames)
                     .and_then(crate::PolicyInput::admit)

@@ -1,88 +1,16 @@
-//! Viewer-relative permanent state. The scalar observation carries display text,
-//! full mana costs and its list of applied effects. Packed rows need only the
-//! printed mana value and use the board's shared-effect table.
-use super::{CardTypeData, ContinuousEffectData, CopyData, Game, KeywordData, ManaCost};
+//! Viewer-relative permanent state.
+use super::{CardTypeData, ContinuousEffectData, CopyData, KeywordData, ManaCost};
 use crate::state::card::ActivatedAbilityDefinition;
-use crate::state::game_object::PermanentId;
-use std::{collections::BTreeMap, fmt::Debug, sync::Arc};
-
-pub trait Detail {
-    const SCALAR: bool;
-
-    type Name: Clone + Debug + Default + Eq;
-    type Text: Clone + Debug + Default + Eq;
-    type Cost: Clone + Debug + Default + Eq;
-    type Effects: Clone + Debug + Default + Eq;
-
-    fn name(name: &str) -> Self::Name;
-    fn text(text: &Arc<str>) -> Self::Text;
-    fn cost(cost: Option<&ManaCost>) -> Self::Cost;
-    fn mana_value(cost: &Self::Cost) -> u8;
-    fn effects(game: &Game, id: PermanentId) -> Self::Effects;
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ScalarDetail;
-
-impl Detail for ScalarDetail {
-    const SCALAR: bool = true;
-
-    type Name = String;
-    type Text = Arc<str>;
-    type Cost = ManaCost;
-    type Effects = Vec<ContinuousEffectData>;
-
-    fn name(name: &str) -> String {
-        name.to_owned()
-    }
-    fn text(text: &Arc<str>) -> Arc<str> {
-        Arc::clone(text)
-    }
-    fn cost(cost: Option<&ManaCost>) -> ManaCost {
-        cost.cloned().unwrap_or_default()
-    }
-    fn mana_value(cost: &ManaCost) -> u8 {
-        cost.mana_value
-    }
-    fn effects(game: &Game, id: PermanentId) -> Self::Effects {
-        if game.state.effects.is_empty() {
-            return Vec::new();
-        }
-        game.effects_on(id)
-            .map(|effect| ContinuousEffectData::observed(game, effect))
-            .collect()
-    }
-}
-
-pub(in crate::agent) struct PackedDetail;
-
-impl Detail for PackedDetail {
-    const SCALAR: bool = false;
-
-    type Name = ();
-    type Text = ();
-    type Cost = u8;
-    type Effects = ();
-
-    fn name(_: &str) {}
-    fn text(_: &Arc<str>) {}
-    fn cost(cost: Option<&ManaCost>) -> u8 {
-        cost.map_or(0, |cost| cost.mana_value)
-    }
-    fn mana_value(cost: &u8) -> u8 {
-        *cost
-    }
-    fn effects(_: &Game, _: PermanentId) {}
-}
+use std::{collections::BTreeMap, sync::Arc};
 
 /// Viewer-safe characteristics, effective on the battlefield. Rules text and
 /// mana cost describe the definition; this is not the engine's full layered view.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CharacteristicsData<D: Detail> {
+pub struct CharacteristicsData {
     pub printed_loyalty: Option<i32>,
-    pub name: D::Name,
+    pub name: String,
     /// Printed rules text, not a rendering of effective abilities.
-    pub text_box: D::Text,
+    pub text_box: Arc<str>,
     /// Effective P/T, including counters and continuous effects on the battlefield.
     pub power: i32,
     pub toughness: i32,
@@ -100,17 +28,17 @@ pub struct CharacteristicsData<D: Detail> {
     pub kicker_cost: i32,
     pub card_types: CardTypeData,
     pub keywords: KeywordData,
-    pub mana_cost: D::Cost,
+    pub mana_cost: ManaCost,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PermanentData<D: Detail> {
+pub struct PermanentData {
     pub chosen: Option<crate::state::permanent::ValueChoice>,
     /// Mana value from the front of a transformed permanent (CR 202.3b).
     pub front_mana_value: Option<u8>,
     /// Which physical face is up, when the object shows one of two faces.
     pub back_face_up: Option<bool>,
-    pub characteristics: CharacteristicsData<D>,
+    pub characteristics: CharacteristicsData,
     /// Underlying object identity; absent only during historical decoding.
     pub object_id: Option<i32>,
     pub owner_id: i32,
@@ -243,7 +171,7 @@ pub struct PermanentData<D: Detail> {
     pub cast_with: Option<String>,
     /// Continuous effects on this permanent, in timestamp order; the
     /// effective values above already apply them.
-    pub effects: D::Effects,
+    pub effects: Vec<ContinuousEffectData>,
     /// Its timestamp (CR 613.7d/e), the order its static abilities apply in
     /// among the records; absent while it is `id`, the timestamp it entered
     /// with (an attachment renews it).
@@ -252,10 +180,10 @@ pub struct PermanentData<D: Detail> {
     pub copy: Option<CopyData>,
 }
 
-impl<D: Detail> PermanentData<D> {
+impl PermanentData {
     pub fn mana_value(&self) -> u8 {
         self.front_mana_value
-            .unwrap_or_else(|| D::mana_value(&self.characteristics.mana_cost))
+            .unwrap_or(self.characteristics.mana_cost.mana_value)
     }
 
     /// Its timestamp: renewed by an attachment, otherwise its id.

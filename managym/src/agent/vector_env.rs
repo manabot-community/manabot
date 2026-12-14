@@ -13,41 +13,14 @@ use crate::{
         action::AgentError,
         env::{Env, HandSnapshot, Step},
         observation::Observation,
-        observation_encoder::ObservationEncodeError,
         player_policy::PlayerPolicy,
     },
     infra::profiler::{InfoDict, InfoValue},
     state::player::{GameSetup, PlayerConfig},
 };
 
-/// Preserve encoder capacity errors across the buffer boundary. Pointer/shape
-/// faults and malformed observation payloads are never disposable game outcomes.
-#[derive(Debug)]
-pub enum ObservationWriteError {
-    Encoding(ObservationEncodeError),
-    Buffer(AgentError),
-}
-
-impl From<AgentError> for ObservationWriteError {
-    fn from(error: AgentError) -> Self {
-        Self::Buffer(error)
-    }
-}
-
-impl From<ObservationEncodeError> for ObservationWriteError {
-    fn from(error: ObservationEncodeError) -> Self {
-        Self::Encoding(error)
-    }
-}
-
-impl From<ObservationWriteError> for AgentError {
-    fn from(error: ObservationWriteError) -> Self {
-        match error {
-            ObservationWriteError::Encoding(error) => Self(error.to_string()),
-            ObservationWriteError::Buffer(error) => error,
-        }
-    }
-}
+#[cfg(any(feature = "python", test))]
+use super::action::{policy_action_count, ActionOverflow, PolicyReadError};
 
 #[derive(Debug)]
 pub struct StepResult {
@@ -840,29 +813,23 @@ impl VectorEnv {
             .collect()
     }
 
-    #[cfg(feature = "python")]
+    #[cfg(any(feature = "python", test))]
     #[doc(hidden)]
     pub fn policy_inputs(
         &mut self,
         active: &[bool],
         capacity: usize,
-        overflow: crate::agent::observation_encoder::ActionOverflow,
+        overflow: ActionOverflow,
         card_frames: bool,
-    ) -> Result<
-        Vec<Option<Result<crate::PolicyInput, crate::PolicyInputError>>>,
-        ObservationWriteError,
-    > {
+    ) -> Result<Vec<Option<Result<crate::PolicyInput, crate::PolicyInputError>>>, PolicyReadError>
+    {
         self.validate_actions_len(active.len())?;
         self.map_active_slots(
             Some(active),
             || None,
             |_, env, state| {
                 state.readable()?;
-                let count = crate::agent::observation_encoder::policy_action_count(
-                    env.action_count()?,
-                    capacity,
-                    overflow,
-                )?;
+                let count = policy_action_count(env.action_count()?, capacity, overflow)?;
                 Ok(Some(env.policy_input(count, card_frames)))
             },
         )
@@ -874,14 +841,14 @@ impl VectorEnv {
         &mut self,
         players: &[Option<usize>],
         capacity: usize,
-        overflow: crate::agent::observation_encoder::ActionOverflow,
+        overflow: ActionOverflow,
         card_frames: bool,
     ) -> Result<
         (
             Vec<ObservationRead>,
             Vec<Option<Result<crate::PolicyInput, crate::PolicyInputError>>>,
         ),
-        ObservationWriteError,
+        PolicyReadError,
     > {
         let reads = self.observation_reads(players)?;
         let active: Vec<bool> = players.iter().map(Option::is_some).collect();
@@ -894,15 +861,11 @@ impl VectorEnv {
                     AgentError("active slot missing requested viewer".to_string())
                 })?;
                 let count = if env.current_agent_index() == Some(player) {
-                    crate::agent::observation_encoder::policy_action_count(
-                        env.action_count()?,
-                        capacity,
-                        overflow,
-                    )?
+                    policy_action_count(env.action_count()?, capacity, overflow)?
                 } else {
                     0
                 };
-                Ok::<_, ObservationWriteError>(Some(env.policy_input_for_player(
+                Ok::<_, PolicyReadError>(Some(env.policy_input_for_player(
                     player,
                     count,
                     card_frames,
@@ -1417,7 +1380,7 @@ fn uniform_pair(seed: u64, size: usize) -> (usize, usize) {
 mod tests {
     use std::{collections::BTreeMap, sync::Mutex};
 
-    use super::{slots::SlotLoadError, ObservationWriteError, SlotState};
+    use super::{slots::SlotLoadError, SlotState};
     use crate::{
         agent::{
             action::AgentError,
@@ -1503,14 +1466,14 @@ mod tests {
             |slot, _, _| {
                 written.push(slot);
                 if slot == 0 {
-                    return Err(AgentError("second slot write failed".into()).into());
+                    return Err(AgentError("second slot write failed".into()));
                 }
                 Ok(())
             },
         );
         assert!(matches!(
             rejected,
-            Err(ObservationWriteError::Buffer(AgentError(message)))
+            Err(AgentError(message))
                 if message == "second slot write failed"
         ));
         assert_eq!(admitted, [1, 0]);
@@ -2010,10 +1973,7 @@ mod tests {
 
     #[test]
     fn first_legal_policy_prefix_keeps_vector_execution_identity() {
-        use crate::agent::{
-            observation_encoder::{ActionOverflow, ObservationEncoderConfig},
-            observation_rows::InputRows,
-        };
+        use super::{ActionOverflow, PolicyReadError};
         let land_names: Vec<String> = format::eligible_cards()
             .filter(|card| card.types.is_land())
             .take(70)
@@ -2038,14 +1998,24 @@ mod tests {
         }
         let observation = vector.envs[0].scenario_refresh().unwrap();
         assert_eq!(observation.action_space.actions.len(), 71);
-        let mut config = ObservationEncoderConfig {
-            action_overflow: ActionOverflow::FirstLegal,
-            ..Default::default()
-        };
-        config.layout.limits.actions = 64;
-        config.layout.limits.cards_per_player = 128;
-        let encoded = InputRows::read(&observation, &config).unwrap();
-        assert_eq!(encoded.count("actions"), 64);
+        assert!(matches!(
+            vector.policy_inputs(&[true], 64, ActionOverflow::Error, false),
+            Err(PolicyReadError::Capacity {
+                count: 71,
+                capacity: 64
+            })
+        ));
+        let inputs = vector
+            .policy_inputs(&[true], 64, ActionOverflow::FirstLegal, false)
+            .unwrap();
+        let input = inputs[0].as_ref().unwrap().as_ref().unwrap();
+        let packed = crate::policy_input::packed::PackedInputs::from_inputs([input]);
+        assert_eq!(
+            packed
+                .table_words(crate::policy_input::packed::InputTable::Actions)
+                .len(),
+            64 * 2
+        );
         assert_eq!(
             vector.current_action_summaries(),
             vec![(71, "Priority".into())]
@@ -2055,10 +2025,6 @@ mod tests {
         vector
             .step_into(&[63], None, |_, obs, _, _, _| {
                 assert_eq!(obs.to_json(), expected.to_json());
-                assert_eq!(
-                    InputRows::read(obs, &config).unwrap().rows("actions"),
-                    InputRows::read(&expected, &config).unwrap().rows("actions")
-                );
                 Ok(())
             })
             .unwrap();

@@ -689,7 +689,7 @@ A permanent reports activated abilities in two mutually exclusive lists.
   basic land types. A Forest under Chromatic Lantern lists
   `["{T}: Add one mana of any color"]` alongside its printed tap.
 
-JSON omits empty lists and reads missing fields as `[]`. Scene emits the
+JSON omits empty lists and reads missing fields as `[]`. The policy input carries the
 activation programs on the permanent node. The built-in heuristic uses the
 live activations for mana production and valuation. Frozen v11 policy inputs
 exclude both fields.
@@ -708,100 +708,31 @@ its card row before embedding them.
 
 ### Layout
 
-An `ObservationConfig` (input v11) encodes into a typed
-`managym.ObservationBatch` with these logical tables. Every variable row count
-comes from [`managym.ObservationLimits`](engine.md#observation-limits); widths
-are the layout (`managym.observation_layout()` publishes logical column names
-and kinds, and `ObservationLayout.csr_fields` publishes packed CSR record
-dtypes).
-
-`ObservationBatch.from_bytes` also reads the v11 layout from before the
-Comprehensive Rules examples added these fields. Loaded rows have unrestricted
-name groups, zero previous-turn casts and exhaust activations, and no
-recorded previous active seat, double-faced orientation or chosen opponent.
-They can be gathered with live rows using the same layout.
-
-| Key | Default shape (`ObservationLimits` field) | Holds |
-| --- | --- | --- |
-| `agent_player`, `opponent_player` | 1 × 76 | Player state and public game disclosure |
-| `agent_cards`, `opponent_cards` | 60 × 58 (`cards_per_player`) | Cards outside the battlefield and stack |
-| `agent_permanents`, `opponent_permanents` | 256 × 63 (`permanents_per_player`) | Permanents with their characteristics |
-| `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
-| `player_turn_state`, `card_turn_state` | 2 × 19, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
-| `relations` | 1024 × 53 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
-| `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
-| `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
-| `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
-| `decklists`, `known_hand`, `semantic_cards` | 2 × 60 × 5, 2 × 60 × 2, 2 × 60 (`cards_per_player`) | Disclosed lists, known-hand minima, definition joins |
-| `actions`, `action_focus`, `name_candidates` | 512 × 31, 512 × 2, 512 × 5 (`actions`; `focus_objects` column width) | Legal actions, the objects each names, name choices |
-| `events` | 32 × 7, or 32 × 12 with recent events (`events`) | Public events |
+Read the live decision with `PolicySpace.encode(env)`. The engine projects
+the chooser's visible objects, instruction programs and legal offers into
+a graph. Nodes and edges refer to objects within one decision. Packing
+several decisions together preserves those local references and the order
+of each decision's offers. `Observation.toJSON()` captures the viewer's
+board for display. Replaying the game restores the live decision needed
+to build policy input.
 
 ### Observation limits and compatibility
 
-`ObservationConfig` is the flat serialized spelling of
-[`managym.ObservationLimits`](engine.md#observation-limits): every native limit
-`<name>` is exposed as `max_<name>` with its default read from
-`managym.ObservationLimits()`, and `config.limits` returns the native value:
+`DecisionSettings.max_actions` defaults to 512. Scalar games, active vector
+slots and rollout simulations all retain native action indices. The default
+`action_overflow="error"` raises `managym.ObservationCapacity` on a policy
+read if the offer count exceeds the limit. A buffered step writes outcomes
+separately, so a successful step can lead to a decision that exceeds the
+policy's capacity.
 
-```python
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ObservationConfig
+With `action_overflow="first-legal"`, the policy sees the first
+`max_actions` offers. Index 63 still selects the 64th native offer.
+The engine retains the full set of legal Commands. A reader with
+`complete_offers=True` includes every offer and grows the batch capacity
+to fit the widest decision.
 
-config = ObservationConfig(max_permanents_per_player=96)
-print(config.limits.permanents_per_player, config.limits.facts, config.limits.stack_objects)
-# 96 2048 32
-space = ObservationSpace(config)
-assert space.layout.limits == config.limits
-```
-
-All ten non-memory limits must be positive (`> 0`), and the four
-`max_decision_*` limits must be either all zero or all positive.
-`ObservationConfig.model_dump()` and checkpoint `observation_hypers` serialize
-every active field explicitly (including `max_facts`, `max_stack_objects`,
-`max_relations`, `max_effects`, `max_effect_details`, `max_effect_members`,
-`action_overflow`, `mana_payment`, `mana_floats`, and the decision-memory
-fields). To keep existing checkpoint receipts stable, `architecture_identity`
-excludes `max_relations`, `max_effects`, `max_effect_details`, and
-`max_effect_members` (at any value) and projects out historical default
-omissions (including `max_stack_objects=32`), while `max_facts` remains part of
-`architecture_identity`. Continuation resume compares saved observation headers
-semantically through `ObservationConfig.from_checkpoint`, so older saves that
-omitted default fields still resume cleanly.
-
-Checkpoint loading, scenario replay and batch preparation require the same
-buffers, dtypes, focus width and object strides (`max_cards_per_player`,
-`max_permanents_per_player`, `max_stack_objects`). Object strides set the join
-coordinates and the padded object pool read by `historical_mean` value heads and
-belief models. A saved checkpoint may read a prefix of the columns. A live
-batch supplies the full runtime widths. [Checkpoint binding rules](#what-a-checkpoint-is-bound-to)
-
-Academy reads the [live decision](engine.md#encoding-observations) with
-`complete_offers=True`. Each rollout ply reads every legal action even
-when the next chooser has more offers than the root.
-
-For self-play warm starts, kickstart teachers, shared vector evaluation,
-scalar evaluation games and `manabot sim`, checkpoints must also agree on policy history, decision-memory table presence,
-`decision_memory_include_own`, `max_actions` and `action_overflow`. Admission
-raises a `ValueError` naming the incompatible field. Fact, relation, effect,
-event and positive decision-memory row budgets may differ.
-
-A self-play run supplies the row budgets. Its checkpoint and teacher must match
-the run's `mana_payment` and `mana_floats`. A bare `ObservationSpace` passed to
-`Env` keeps its explicit limits, including a lower `max_relations`.
-
-Vector deals, scalar evaluation games, tactics scoring and `manabot sim` take
-the largest row budget across seats, with a runtime minimum of 1024 for
-relations. For example, two seats with 64 and 256 relations play at 1024. Pair
-either with a 2048 seat and both play at 2048. Evaluation applies mana settings
-per seat, while `manabot sim` requires them to match. Resume, fork and
-stored-row readers still see the checkpoint's recorded limits.
-
-Checkpoint-guided search keeps its registered policy configuration for search
-decisions. Arena registrations (`register_checkpoint`) bind the exact resolved
-evaluation shapes (including the `1024`-relation floor) while
-`CheckpointAdmission.space` keeps the checkpoint's recorded space. Create a new
-registration when the evaluation layout changes (including when a narrower
-checkpoint now resolves to `1024` relations).
+The following measurements and column descriptions apply to historical
+v11 saves. Reproduce them on their writing revision.
 
 #### Cost of `max_permanents_per_player=256` on padded forwards
 
@@ -850,9 +781,7 @@ Unbucketed padded forwards allocate for the configured limit. Each additional
 tensors at 256 rows. Frozen recipes (`elemental_self_play()`, `tla_frontier`,
 `mana_taps`, `opponent_memory`) keep `max_facts=512`.
 
-Exceeding a stack or fact limit raises `managym.ObservationCapacity` with the
-field, count and capacity. A cohort that needs deeper stacks can set
-`ObservationConfig(max_stack_objects=128)` to define new object coordinates.
+#### Historical v11 action columns
 
 In `actions`, column 22 (`pays_directly`, zero-based) marks taps that directly
 pay a cost through convoke, improvise or waterbend.
@@ -920,15 +849,7 @@ Closed opponent list rows remain zero, while public reveals still update
 checkpoint trained without it does not read it, and plays closed-list games
 out of distribution.
 
-Encode every policy observation through the supplied `ObservationSpace`'s native
-`space.layout`, on both scalar and vector paths. Fact, relation, effect and
-action overflow is a typed `managym.ObservationCapacity` error, never
-truncation; the one declared exception is the TLA pilot's first-64 action
-prefix. `agent/continuation.rs` projects the relation frames and
-`agent/observation_encoder.rs` the fact rows once per observation;
-`manabot/env/observation.py` describes their layout and writes nothing. Column names and
-value encodings for every table come from `managym.observation_layout()`
-([encoded observations](engine.md#encoded-observations)).
+The flat layout and observation batch archive require the v0.3.4 reader.
 
 ### How the network reads a column
 
@@ -1124,18 +1045,13 @@ divides by 128, independent of fact and effect capacity
 
 ### Shared effects
 
-Each active effect is one `effects` header owning bounded slices of
-`effect_details` and `effect_members`. Details hold the payload as learning
-tokens, including granted, copy-exception and captured continuation programs,
-changed colors and keyword-counter timestamps; members keep one-based public
-object joins, and duplicate memberships survive. No rules record is deleted or
-semantically coalesced. The layout, routing and sum/normalization tradeoff are
-in the torch backend's shared-effect encoder
-([`manabot/backends/torch/shared_effects.py`](../manabot/backends/torch/shared_effects.py)) and
-[shared effect inputs](../manabot/README.md#shared-effect-inputs). The transport
-is an engineering result; it establishes no learning-quality advantage.
+Viewer observations group equal effect payloads and retain each membership.
+The policy input links effect nodes to their recipients with `Affects` edges.
+The node program records the modification and duration. A `Source` edge
+identifies the source when visible. During payment for a spell cast from
+exile, a grant tied to that cast follows the announced spell onto the stack.
+Other grants retain their own sources.
 
-Encode-only benchmark: `cargo run --release --features benchmark --manifest-path managym/Cargo.toml --example bench_observation`.
 Matched full-vector benchmarks use `scripts/bench_breakdown.py --matched-corpus`
 to time a buffered step and a policy read together. Each case compares every
 packed table with the same scalar decision. The wide fixtures use distinct lands
@@ -1159,40 +1075,17 @@ equal one flat choice over every name. Single-option prompts follow the native
 trivial-decision skip. Reconnect, replay and forks restore the actual current
 prompt; Commands bound to an earlier prompt are stale.
 
-`name_candidates[A,5]` at the ordinary action capacity `A = max_actions` holds
-a one-based public name row, an optional one-based definition reference, then
-the one-based first and last name rows of a group choice (zero means absent),
-and an artifact-only flag. Group bounds always use catalog rows. With the flag
-set, only printed artifact names within the span belong to the group. No
-card/permanent row is fabricated for a name or group. These rows suppress the
-positional mode feature, so identity comes from categorical joins, never from
-magnitude.
+A naming offer carries a text token for the catalog name. A group
+offer carries a group marker and its first and last names. For a filtered
+search, the instruction specifies the filter and the bounds enclose only
+the eligible choices in that order. A name outside the installed vocabulary
+gets a null token. Names and groups never allocate game objects.
 
-The policy adds a trainable vector per name and, where present, the
-definition's learning-program embedding from the table used by game objects. A
-group's vector is the mean of its members' name vectors, computed exactly from
-a prefix sum over either the full name table or its artifact subsequence. Every
-member receives the group's gradient. Only a leaf name offer joins a
-definition program. Name vectors score
-NameCard candidates only: a card, permanent, known-hand or decklist token's
-definition is its rules program. A unit-variance name vector added onto every
-definition outweighed the rest of an object token at initialization (on
-sampled games a 9/9 creature moves its token by a median of about 21% with
-names added, about 60% without), and
-gave training a second source of card identity. The cost is that equal-rule
-cards with different public names read alike off the NameCard prompt.
-Checkpoints written before this choice add name vectors onto viewer-visible
-definitions before pooling and keep doing so (`ModelConfig.definition_names`,
-read as true when a world-bound checkpoint omits it); closed native decklist
-rows contribute no identities. Action networks score
-only legal rows, and rollouts pack legal action fields and complete behavior
-probabilities with original coordinates.
-
-A checkpoint records its naming names in row order with
-`naming_representation="public-groups-v1"` and `naming_branching`. A changed
-representation or branching bound refuses it. Added or reordered names do
-not: learned name rows bind by name, and a new name starts at the mean of the
-learned rows. The semantic observation/capture contracts are 8/6.
+The historical v11 pilot used a separate trainable vector per name.
+Adding that vector to every definition reduced the measured change in
+a token when a creature became 9/9 from about 60% to about 21% at
+initialization. See the writing revision for the pilot's name table,
+group pooling and checkpoint format.
 
 The default universe remains real non-token catalog names, including back faces.
 A separate immutable vocabulary can hold validated names without playable card

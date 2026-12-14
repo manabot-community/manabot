@@ -1,5 +1,5 @@
 //! Detached slot reads and transactional loading of fresh games and branches.
-use super::{map_chunks, ObservationWriteError, RootRoster, SlotState, VectorEnv};
+use super::{map_chunks, RootRoster, SlotState, VectorEnv};
 use crate::{
     agent::{
         action::AgentError,
@@ -32,15 +32,15 @@ pub enum SlotLoad {
 
 #[derive(Debug)]
 pub enum SlotLoadError {
-    Write(ObservationWriteError),
+    Write(AgentError),
     Restore(DeterminizeError),
 }
 
-impl From<SlotLoadError> for ObservationWriteError {
+impl From<SlotLoadError> for AgentError {
     fn from(error: SlotLoadError) -> Self {
         match error {
             SlotLoadError::Write(error) => error,
-            SlotLoadError::Restore(error) => AgentError::from(error).into(),
+            SlotLoadError::Restore(error) => error.into(),
         }
     }
 }
@@ -200,9 +200,9 @@ impl VectorEnv {
     pub fn load_slots_into(
         &mut self,
         requests: &[SlotLoad],
-        mut validate: impl FnMut(usize, &Observation) -> Result<(), ObservationWriteError>,
-        mut write: impl FnMut(usize, &Observation, bool) -> Result<(), ObservationWriteError>,
-    ) -> Result<Vec<(SlotLoadResult, InfoDict)>, ObservationWriteError> {
+        mut validate: impl FnMut(usize, &Observation) -> Result<(), AgentError>,
+        mut write: impl FnMut(usize, &Observation, bool) -> Result<(), AgentError>,
+    ) -> Result<Vec<(SlotLoadResult, InfoDict)>, AgentError> {
         let replacements = self.prepare_slots(requests, false, true, |result, obs| {
             validate(result.slot, obs.expect("strict slot load"))
         })?;
@@ -224,9 +224,9 @@ impl VectorEnv {
             .iter()
             .any(|request| !matches!(request, SlotLoad::Snapshot(..)))
         {
-            return Err(SlotLoadError::Write(
-                AgentError("rollout slots require snapshots".into()).into(),
-            ));
+            return Err(SlotLoadError::Write(AgentError(
+                "rollout slots require snapshots".into(),
+            )));
         }
         let replacements = self.prepare_slots(requests, false, false, |_, _| Ok(()))?;
         self.install_slots(replacements);
@@ -277,10 +277,7 @@ impl VectorEnv {
         requests: &[SlotLoad],
         isolated: bool,
         observe_snapshots: bool,
-        mut validate: impl FnMut(
-            &SlotLoadResult,
-            Option<&Observation>,
-        ) -> Result<(), ObservationWriteError>,
+        mut validate: impl FnMut(&SlotLoadResult, Option<&Observation>) -> Result<(), AgentError>,
     ) -> Result<Vec<SlotReplacement>, SlotLoadError> {
         if requests.is_empty() {
             return Ok(Vec::new());
@@ -290,15 +287,15 @@ impl VectorEnv {
             .any(|request| matches!(request, SlotLoad::Fresh(..)))
         {
             self.validate_ready_for_step()
-                .map_err(|error| SlotLoadError::Write(error.into()))?;
+                .map_err(SlotLoadError::Write)?;
         }
         let mut seen = HashSet::with_capacity(requests.len());
         for request in requests {
             let slot = request.slot();
             if slot >= self.len() || !seen.insert(slot) {
-                return Err(SlotLoadError::Write(
-                    AgentError(format!("invalid or duplicate slot {slot}")).into(),
-                ));
+                return Err(SlotLoadError::Write(AgentError(format!(
+                    "invalid or duplicate slot {slot}"
+                ))));
             }
         }
         let context = SlotLoadContext {

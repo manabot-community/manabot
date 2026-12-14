@@ -115,11 +115,6 @@ fn gain_control_until_end_of_turn(game: &mut Game, controller: PlayerId, object:
 
 #[test]
 fn painters_servant_projects_current_colors_only_for_disclosed_cards() {
-    use crate::agent::{
-        observation_encoder::ObservationEncoderConfig, observation_layout::configured_arrays,
-        observation_rows::PackedRows,
-    };
-
     let [a, b] = [PlayerId(0), PlayerId(1)];
     let mut game = priority_fixture(&["Gray Ogre", "Painter's Servant"]);
     let hands = [
@@ -128,9 +123,6 @@ fn painters_servant_projects_current_colors_only_for_disclosed_cards() {
     ];
     let public_ogre = hand_card(&mut game, b, "Gray Ogre");
     let public_ogre = game.move_object(public_ogre, ZoneType::Graveyard);
-    let config = ObservationEncoderConfig::default();
-    let arrays = configured_arrays(&config.layout).unwrap();
-
     let check = |game: &mut Game, colors: [&[Color]; 2]| {
         let names = |colors: &[Color]| {
             (!colors.is_empty()).then(|| colors.iter().map(|color| format!("{color:?}")).collect())
@@ -156,19 +148,6 @@ fn painters_servant_projects_current_colors_only_for_disclosed_cards() {
             assert_eq!(own[0].id, game.state[hand].id.0 as i32);
             assert_eq!(own[0].colors, names(expected));
             assert!(obs.opponent_cards.iter().all(|c| c.zone != ZoneType::Hand));
-
-            let mut scalar = PackedRows::new(&arrays);
-            scalar.append(&obs, &config).unwrap();
-            let mut packed = PackedRows::new(&arrays);
-            packed.append_game(game, viewer, &config).unwrap();
-            for (name, table) in scalar.tables() {
-                assert_eq!(
-                    packed.table(name).offsets,
-                    table.offsets,
-                    "{viewer:?} {name}"
-                );
-                assert_eq!(packed.table(name).values, table.values, "{viewer:?} {name}");
-            }
 
             let input = admitted_input(game, true);
             for (owned, definition, colors) in [

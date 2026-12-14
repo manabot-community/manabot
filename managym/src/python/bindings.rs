@@ -321,16 +321,13 @@ fn map_hypothesis_err(err: HypothesisError) -> PyErr {
 
 pyo3::create_exception!(_managym, ObservationCapacity, PyValueError);
 
-/// The one Python form of an encoding failure: `ObservationCapacity` when the
-/// observation does not fit its buffers, `ValueError` otherwise. The message
-/// is the native one.
-pub(crate) fn map_encode_err(
-    err: crate::agent::observation_encoder::ObservationEncodeError,
-) -> PyErr {
-    use crate::agent::observation_encoder::ObservationEncodeError;
+pub(crate) fn map_policy_read_error(err: crate::agent::action::PolicyReadError) -> PyErr {
+    use crate::agent::action::PolicyReadError;
     match err {
-        ObservationEncodeError::Capacity { .. } => ObservationCapacity::new_err(err.to_string()),
-        _ => PyValueError::new_err(err.to_string()),
+        PolicyReadError::Capacity { count, capacity } => ObservationCapacity::new_err(format!(
+            "observation capacity exceeded: actions {count} > {capacity}"
+        )),
+        PolicyReadError::Agent(error) => map_agent_err(error),
     }
 }
 
@@ -5197,8 +5194,8 @@ impl PyEnv {
 #[pyo3(signature = (count, capacity, action_overflow="error"))]
 fn policy_action_count(count: usize, capacity: usize, action_overflow: &str) -> PyResult<usize> {
     let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
-    crate::agent::observation_encoder::policy_action_count(count, capacity, overflow)
-        .map_err(map_encode_err)
+    crate::agent::action::policy_action_count(count, capacity, overflow)
+        .map_err(map_policy_read_error)
 }
 
 fn authored_setup(name: &str) -> PyResult<&'static crate::cards::setups::AuthoredSetup> {

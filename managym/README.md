@@ -339,8 +339,10 @@ partition of its eligible names. Choosing a group only narrows the scope.
 Dispossess and The Rise of Sozin then search the target player's zones when
 the player commits a name. Public names and optional learning definition
 references are separate from in-game objects and deck admission. The policy
-input carries name joins, group spans, and the artifact flag in
-`name_candidates[A,5]` at ordinary action capacity.
+input represents an offered catalog name with a text token. A group
+offer carries a group marker and the names at both ends of its span.
+The naming instruction retains the eligible-name filter.
+
 See [policy inputs](../docs/observation-and-model.md#catalog-naming-input).
 
 Spells and triggered abilities announce their modes in printed order before choosing targets.
@@ -1204,17 +1206,11 @@ use crate::state::player::PlayerId;
 Prefer explicit types and focused modules. Keep game behavior in enums +
 `match` expressions instead of inheritance-like abstractions.
 
-Bounded observation encoders reserve card rows after the owner's visible cards
-for outside candidates. Their seven zone bits stay zero and the explicit outside
-bit is set; action focus uses the same padded object table as the model. The
-current default has 512 action rows. Card, permanent, action and focus capacity
-excesses raise encoding errors by default; they must not be treated as a random-policy
-fallback. An explicit `action_overflow="first-legal"` policy retains the first
-`max_actions` legal actions with their original indices and Commands. The TLA
-pilot selects 64 slots and records replay-linked cutoff counts; the native and
-Academy legal action sets remain complete. Other capacity excesses still fail.
-Complete outside program bindings and public known-hand definition
-counts still require the semantic input path during the Learn migration.
+The default policy read accepts up to 512 offers. A wider decision raises
+`managym.ObservationCapacity` at read time. An explicit
+`action_overflow="first-legal"` retains the first `max_actions` legal actions
+with their original indices and Commands. Native play and Academy retain
+the complete set of legal actions. See [observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility).
 
 The optional [policy-history v1 projection](../docs/observation-and-model.md#policy-inputs) is a bounded
 derived suffix updated at the native event append. Observation reads share it;
