@@ -1,12 +1,80 @@
 //! Prepare retained Scene decisions in Rust while Python releases the GIL.
 #![allow(clippy::useless_conversion)]
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    ffi::{c_int, c_void},
+    sync::Arc,
+};
 
-use pyo3::{exceptions::PyValueError, prelude::*};
+use pyo3::{exceptions::PyValueError, ffi, prelude::*};
 
-use super::policy_input_bindings::{slab_buffers, ArrayDescriptions, SlabBuffers};
+use crate::{FloatSlab, Slabs};
 use crate::{PackedScenesHandle, SceneCatalog, SceneEncoder, ScenePreparer};
+
+// Prepared arrays may be writable NumPy views. The owner only exposes its
+// allocation and never reads, resizes or lends out references to its elements.
+enum Slab {
+    AlignedFloats(FloatSlab),
+    Indexes(Vec<i64>),
+    Masks(Vec<u8>),
+}
+
+#[pyclass(name = "_PreparedBuffer", module = "managym._managym")]
+struct PreparedBuffer(Slab);
+
+#[pymethods]
+impl PreparedBuffer {
+    unsafe fn __getbuffer__(
+        mut slf: PyRefMut<'_, Self>,
+        view: *mut ffi::Py_buffer,
+        flags: c_int,
+    ) -> PyResult<()> {
+        fn region<T>(values: &mut Vec<T>) -> (*mut c_void, isize) {
+            (
+                values.as_mut_ptr().cast(),
+                (values.len() * size_of::<T>()) as isize,
+            )
+        }
+        let (pointer, length) = match &mut slf.0 {
+            Slab::AlignedFloats(values) => {
+                let (pointer, elements) = values.raw_parts();
+                (pointer.cast(), (elements * size_of::<f32>()) as isize)
+            }
+            Slab::Indexes(values) => region(values),
+            Slab::Masks(values) => region(values),
+        };
+        // The buffer holds a reference to this owner, keeping the pointer live
+        // until all consumers release it. The initialized bytes permit writes.
+        if ffi::PyBuffer_FillInfo(view, slf.as_ptr(), pointer, length, 0, flags) < 0 {
+            Err(PyErr::fetch(slf.py()))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+type SlabBuffers = [Py<PreparedBuffer>; 3];
+type ArrayDescriptions = Vec<(String, usize, usize, Vec<usize>)>;
+
+fn slab_buffers(py: Python<'_>, slabs: Slabs) -> PyResult<(SlabBuffers, ArrayDescriptions)> {
+    let Slabs {
+        arrays,
+        floats,
+        indexes,
+        masks,
+    } = slabs;
+    let buffers = [
+        Py::new(py, PreparedBuffer(Slab::AlignedFloats(floats)))?,
+        Py::new(py, PreparedBuffer(Slab::Indexes(indexes)))?,
+        Py::new(py, PreparedBuffer(Slab::Masks(masks)))?,
+    ];
+    let descriptions = arrays
+        .into_iter()
+        .map(|a| (a.name, a.dtype, a.start, a.shape))
+        .collect();
+    Ok((buffers, descriptions))
+}
 
 type Word = (u16, i32);
 type CardRules = Vec<Vec<Vec<Word>>>;
@@ -119,6 +187,7 @@ impl Preparer {
 
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = module.py();
+    module.setattr("_PreparedBuffer", py.get_type_bound::<PreparedBuffer>())?;
     module.setattr("_PackedScenes", py.get_type_bound::<PackedScenesHandle>())?;
     module.setattr("_SceneCatalog", py.get_type_bound::<Catalog>())?;
     module.setattr("_ScenePreparer", py.get_type_bound::<Preparer>())

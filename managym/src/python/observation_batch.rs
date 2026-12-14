@@ -11,7 +11,6 @@ use crate::agent::{
     observation_encoder::{relation_count, ActionOverflow, ObservationEncoderConfig},
     observation_rows::PackedRows,
 };
-use crate::policy_input::Table;
 use pyo3::{
     exceptions::{PyRuntimeError, PyTypeError, PyValueError},
     prelude::*,
@@ -123,10 +122,9 @@ impl ObservationBatch {
             .tables
             .iter()
             .map(|(key, source)| {
-                let capacity = layout.packed[key].capacity;
                 let rows = rows
                     .iter()
-                    .map(|(batch, index)| (batch.tables[key].view(py, capacity), *index))
+                    .map(|(batch, index)| (batch.tables[key].view(py), *index))
                     .collect::<Vec<_>>();
                 (key, source.seat_axis, source.stride, rows)
             })
@@ -212,6 +210,19 @@ impl ObservationBatch {
     }
 }
 
+struct Table<'a> {
+    stride: usize,
+    offsets: &'a [u8],
+    values: &'a [u8],
+}
+
+impl Table<'_> {
+    fn end(&self, group: usize) -> i32 {
+        let start = group * 4;
+        i32::from_ne_bytes(self.offsets[start..start + 4].try_into().unwrap())
+    }
+}
+
 fn gather_table(
     rows: &[(Table<'_>, usize)],
     groups: usize,
@@ -237,24 +248,6 @@ fn gather_table(
         );
     }
     Ok((offsets, values))
-}
-
-impl ObservationBatch {
-    pub(super) fn row_count(&self) -> usize {
-        self.batch_size
-    }
-
-    pub(super) fn matches_layout(&self, py: Python<'_>, expected: &ObservationLayout) -> bool {
-        expected.accepts_layout(&self.layout.borrow(py))
-    }
-
-    pub(super) fn packed(&self, py: Python<'_>) -> BTreeMap<&str, Table<'_>> {
-        let layout = self.layout.borrow(py);
-        self.tables
-            .iter()
-            .map(|(key, table)| (key.as_str(), table.view(py, layout.packed[key].capacity)))
-            .collect()
-    }
 }
 
 pub(super) fn config(
@@ -322,9 +315,8 @@ pub(super) fn freeze(
 }
 
 impl FrozenTable {
-    fn view(&self, py: Python<'_>, capacity: usize) -> Table<'_> {
+    fn view(&self, py: Python<'_>) -> Table<'_> {
         Table {
-            capacity,
             stride: self.stride,
             offsets: self.offsets.as_bytes(py),
             values: self.values.as_bytes(py),

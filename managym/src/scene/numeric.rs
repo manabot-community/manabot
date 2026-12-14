@@ -1,4 +1,4 @@
-//! Scalar column readings shared by Scene and packed policy inputs.
+//! Apply the policy vocabulary’s numeric readings to packed node columns.
 
 #[derive(Clone, Copy)]
 pub enum ScalarReading {
@@ -7,16 +7,14 @@ pub enum ScalarReading {
     Rank,
     OneHot(usize),
     Steps(usize),
-    Skip,
 }
 
 impl ScalarReading {
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name {
-            "as_is" | "fact_value_raw" => Self::AsIs,
+            "as_is" => Self::AsIs,
             "log" => Self::Log,
             "rank" => Self::Rank,
-            "lookup" | "mask" | "own" | "gather" => Self::Skip,
             _ => {
                 let (kind, size) = name.split_once(':')?;
                 let size = size.parse().ok().filter(|n| (1..usize::MAX).contains(n))?;
@@ -54,7 +52,6 @@ impl ScalarReading {
                 let count = ((f64::from(value) * 10.0).round_ties_even() as usize).min(size);
                 out[1..1 + count].fill(1.0);
             }
-            Self::Skip => {}
         }
     }
 }

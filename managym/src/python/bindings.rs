@@ -5671,7 +5671,6 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<HandSnapshot>()?;
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
-    super::policy_input_bindings::register(m)?;
     super::scene_input_bindings::register(m)?;
     // add_function also appends to __all__, which managym re-exports.
     m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
