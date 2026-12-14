@@ -1,0 +1,82 @@
+[
+  {
+    "key": "fic.the_destined_white_mage",
+    "scryfall_id": "8b52f14c-e6b9-4ad0-8515-6644b201e2ea",
+    "name": "The Destined White Mage",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {"value": "Player", "who": "You", "quantity": "PartySize"},
+                    "op": "Ge",
+                    "right": 4
+                  },
+                  "then": [
+                    {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 3}
+                  ],
+                  "otherwise": [
+                    {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{W}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["lifelink"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Lifelink\n{W}, {T}: Another target creature you control gains lifelink until end of turn.\nWhenever you gain life, put a +1/+1 counter on target creature you control. If you have a full party, put three +1/+1 counters on that creature instead."
+  }
+]

@@ -199,10 +199,49 @@ fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -> i32 {
 }
 
 impl Game {
+    /// The size of `player`'s party (CR 700.8): the most of a Cleric, Rogue,
+    /// Warrior and Wizard that distinct creatures they control can fill, each
+    /// creature one role (CR 700.8a-b).
+    fn party_size(&self, player: PlayerId) -> i32 {
+        const ROLES: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
+        let masks: Vec<u8> = self
+            .iter_battlefield_permanents(player)
+            .filter_map(|id| {
+                let view = self.layer_view(id);
+                if !view.is_creature() {
+                    return None;
+                }
+                let mask = ROLES
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, role)| view.has_subtype(role))
+                    .fold(0u8, |mask, (slot, _)| mask | 1 << slot);
+                (mask != 0).then_some(mask)
+            })
+            .collect();
+        let slots = |creature: usize| {
+            let mask = masks[creature];
+            (0..ROLES.len()).filter(move |&slot| mask >> slot & 1 == 1)
+        };
+        let mut assigned = [None; 4];
+        let mut size = 0i32;
+        for creature in 0..masks.len() {
+            let mut seen = [false; 4];
+            if super::matching::augment(creature, &slots, &mut assigned, &mut seen) {
+                size += 1;
+                if size == ROLES.len() as i32 {
+                    break;
+                }
+            }
+        }
+        size
+    }
+
     pub(super) fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         match quantity {
             PlayerQuantity::TotalCounters => self.state.players[player.0].counters.total(),
             PlayerQuantity::Counters(kind) => self.state.players[player.0].counters.get(kind),
+            PlayerQuantity::PartySize => self.party_size(player),
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
             PlayerQuantity::Speed => self.state.players[player.0].speed as i32,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,

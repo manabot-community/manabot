@@ -42,6 +42,8 @@ mod eve;
 mod exo;
 #[path = "cards/fem.rs"]
 mod fem;
+#[path = "cards/fic.rs"]
+mod fic;
 #[path = "cards/frf.rs"]
 mod frf;
 #[path = "cards/fut.rs"]

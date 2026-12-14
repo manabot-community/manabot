@@ -3031,6 +3031,11 @@ pub enum PlayerQuantity {
     /// The number of counters of one kind on this player (CR 122.1): "three
     /// or more poison counters" (corrupted).
     Counters(crate::permanent::CounterKind),
+    /// The creatures in this player's party (CR 700.8): at most one Cleric,
+    /// Rogue, Warrior and Wizard each, every creature filling one role, as
+    /// many roles as it can (CR 700.8b). "Full party" is a count of four
+    /// (CR 700.8c).
+    PartySize,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,

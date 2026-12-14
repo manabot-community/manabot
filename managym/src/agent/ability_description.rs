@@ -3235,6 +3235,10 @@ fn player_value_description(
             "the number of counters on {}",
             player_description(triggering, who)
         ),
+        PlayerQuantity::PartySize => format!(
+            "the number of creatures in {} party",
+            possessive()
+        ),
         PlayerQuantity::Counters(kind) => format!(
             "the number of {} counters on {}",
             counter_description(kind),
