@@ -451,6 +451,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Targets => "ObjectSelector::Targets",
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
+        ObjectSelector::TriggeringDamageRecipient => "ObjectSelector::TriggeringDamageRecipient",
         ObjectSelector::TriggeringSpellTargets => "ObjectSelector::TriggeringSpellTargets",
         ObjectSelector::Stack { .. } => "ObjectSelector::Stack",
         ObjectSelector::Attached => "ObjectSelector::Attached",
@@ -496,6 +497,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::AllTargets,
         ObjectSelector::TargetAndSameName(Some(Box::new(TargetSpec::creature()))),
         ObjectSelector::Triggering,
+        ObjectSelector::TriggeringDamageRecipient,
         ObjectSelector::TriggeringSpellTargets,
         ObjectSelector::Stack {
             controller: Actor::Opponent,
@@ -1865,6 +1867,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             to: DamageRecipientFilter::Player(Actor::Opponent),
             per: managym_state::ability::Per::Object,
             min_amount: None,
+            max_amount: None,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
@@ -1872,6 +1875,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             to: DamageRecipientFilter::Any,
             per: managym_state::ability::Per::Object,
             min_amount: None,
+            max_amount: None,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
@@ -1879,6 +1883,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             to: DamageRecipientFilter::EnchantedPlayer,
             per: managym_state::ability::Per::Object,
             min_amount: None,
+            max_amount: None,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Any,
@@ -1889,6 +1894,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             }))),
             per: managym_state::ability::Per::Object,
             min_amount: Some(4),
+            max_amount: None,
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
         TriggerCondition::plays_land(

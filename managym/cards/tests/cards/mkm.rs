@@ -494,6 +494,24 @@ fn delney_doubles_entry_triggers_of_small_creatures_only() {
     s.assert_life(1, 17);
 }
 
+/// A second Delney adds one more instance to each trigger: a power-2
+/// creature entering under Ardent triggers three times (CR 603.2d).
+#[test]
+fn two_delneys_trigger_small_creature_abilities_three_times() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&[
+        "Delney, Streetwise Lookout",
+        "Delney, Streetwise Lookout",
+        "Weftstalker Ardent",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 17);
+}
+
 /// A board wipe kills Delney and a Summit Sentinel together; the Sentinel's
 /// dies trigger still triggers an additional time from its last known
 /// information (CR 603.10a).
