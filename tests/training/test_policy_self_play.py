@@ -1381,7 +1381,7 @@ def test_learner_trace_uses_first_execution_chunk_after_filtering(
 ) -> None:
     config = tla_scene_timing.reading(
         tla_scene_timing.TimingConfig(device="cpu"),
-        tla_scene_timing.Arm("scene", 1, 4),
+        tla_scene_timing.Arm(1, 4),
     ).model_copy(update={"trace_out": tmp_path})
     learning = DampedPolicyLearning(
         gradient="damped_policy", filter_scope="actor_critic"
@@ -1408,10 +1408,7 @@ def test_learner_trace_uses_first_execution_chunk_after_filtering(
         )
         # Admission sees [1, 4, 7] together. The original window ends before 4.
         targets = replace(targets, retained=np.array([1, 4, 7], dtype=np.int64))
-        with (
-            patch.object(tla_scene_timing, "trace_minibatch") as trace,
-            tla_scene_timing.trace_learner(config),
-        ):
+        with tla_scene_timing.trace_learner(config):
             result = update_damped_iteration(
                 learner,
                 batch,
@@ -1420,8 +1417,12 @@ def test_learner_trace_uses_first_execution_chunk_after_filtering(
                 targets=targets,
             )
         assert result["numerical"]["optimizer_steps"] == 2
-        trace.assert_called_once()
-        np.testing.assert_array_equal(trace.call_args.args[3], [1])
+        profile = tmp_path / "scene"
+        receipt = json.loads((profile / "sdpa_receipt.json").read_text())
+        assert receipt["row_indexes"] == [1]
+        assert receipt["learned_head_dim"] == 8
+        assert receipt["sdpa_head_dim"] == 16
+        assert (profile / "learner.json.gz").stat().st_size > 0
 
 
 def test_policy_trains_on_complete_tla_games(

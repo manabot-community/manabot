@@ -52,32 +52,44 @@ def test_strength_jobs_share_the_raw_export_grid() -> None:
     assert len(study.SEEDS) * candidate.max_usd == Decimal("4.90")
 
 
-def test_timing_is_one_job_with_alternating_matched_arms(tmp_path: Path) -> None:
+def test_timing_job_measures_the_policy_across_execution_limits() -> None:
     [request] = read_training_jobs(Path(study.__file__), ("--stage", "timing"))
     assert request.job.name == "timing"
     assert request.job.max_usd == Decimal("1.50")
     assert request.job.max_attempts == 1
 
     config = timing.TimingConfig()
-    arms = list(timing.timing_arms(config))
-    matched, probes = arms[:4], arms[4:]
-    assert [arm.scorer for arm in matched] == [
-        "scene-pre-r14",
-        "scene",
-        "scene",
-        "scene-pre-r14",
-    ]
-    assert all(arm.updates == 5 for arm in matched)
-    for arm in matched:
-        settings = timing.reading(config, arm, tmp_path).settings
-        assert (
-            settings.streams == settings.collection_rows == settings.learner_rows == 16
-        )
-        assert settings.learning.minibatch_rows is None
-        assert settings.precision == "bf16"
+    baseline, *probes = timing.timing_arms(config)
+    assert baseline.label == "scene-w64-16"
+    settings = timing.reading(config, baseline).settings
+    assert settings.streams == settings.collection_rows == settings.learner_rows == 16
+    assert settings.learning.minibatch_rows is None
+    assert settings.precision == "bf16"
     assert [arm.execution_rows for arm in probes] == [64, 128, 256, 64]
     assert probes[-1].size == "w160l8" and probes[-1].updates == 5
     assert all(arm.minibatch_rows == 256 for arm in probes)
+    smoke = timing.TimingConfig(device="cpu")
+    assert list(timing.timing_arms(smoke)) == [replace(baseline, updates=1)]
+
+
+def test_timing_smoke_records_one_policy_and_traces_it_separately(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = Mock(out=tmp_path, seed=timing.SEED)
+    monkeypatch.setattr(timing, "track", Mock(return_value=nullcontext(run)))
+    monkeypatch.setattr(timing, "probe_hardware", lambda: {})
+    measure = Mock(return_value={"recipe_settings": {}, "rows": [{"updates": 1}]})
+    monkeypatch.setattr(timing, "measure_run", measure)
+    timing.train_timing(timing.TimingConfig(device="cpu"))
+
+    timed, diagnostic = (call.args[0] for call in measure.call_args_list)
+    assert timed.trace_out is None
+    assert diagnostic.trace_out == tmp_path / "profiles"
+    assert diagnostic.settings == timed.settings
+    receipt = json.loads((tmp_path / "timing.json").read_text())
+    (reading,) = receipt["readings"]
+    assert reading["scorer"] == "scene" and reading["warm"] is None
+    assert "matched" not in receipt
 
 
 def test_program_compile_probe_replays_only_its_arm_megacache(
