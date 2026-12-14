@@ -482,7 +482,9 @@ fn phyrexian_dreadnought_declines_or_sacrifices_itself() {
 fn phyrexian_dreadnought_still_asks_after_leaving_the_battlefield() {
     use crate::support::game::{five_color_setup, move_card};
     use crate::support::inspect::zone_of;
-    use crate::support::play::{cast, choose, pass_until, resolve_top, select_card, settle, spend_colorless};
+    use crate::support::play::{
+        cast, choose, pass_until, resolve_top, select_card, settle, spend_colorless,
+    };
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::state::zone::ZoneType;
 
