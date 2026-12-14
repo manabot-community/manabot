@@ -1597,53 +1597,72 @@ fn unsettled_mariner_triggers_once_for_a_spell_targeting_only_one_thing_of_yours
 }
 
 /// 2019-06-14 ruling: a spell targeting you twice (here two modes of Kolaghan's
-/// Command naming the same player, or the same creature) triggers once.
+/// Command naming the same player, or the same permanent) triggers once.
 #[test]
 fn unsettled_mariner_triggers_once_for_a_spell_targeting_the_same_thing_twice() {
     use crate::support::{
         game::{clear_hand, five_color_unfunded_setup, force_lands},
-        play::{cast_only, choose_mode},
+        play::{cast_only, choose_mode, pay_rest},
     };
     use managym::agent::action::ActionType;
-    {
-        let mut s =
-            five_color_unfunded_setup(&["Unsettled Mariner", "Gray Ogre", "Kolaghan's Command"]);
+    // Modes are 0-indexed: 1 = discard, 2 = destroy artifact, 3 = 2 damage.
+    for (modes, aim_at_player) in [([1, 3], true), ([2, 3], false)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Unsettled Mariner",
+            "Wurmcoil Engine",
+            "Kolaghan's Command",
+        ]);
         s.force_permanent_on_battlefield(0, "Unsettled Mariner");
-        s.force_permanent_on_battlefield(0, "Gray Ogre");
-        force_lands(&mut s, 1, "Mountain", 2);
-        force_lands(&mut s, 1, "Swamp", 2);
+        let engine = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+        force_lands(&mut s, 1, "Mountain", 3);
+        force_lands(&mut s, 1, "Swamp", 3);
         clear_hand(&mut s, 0);
         clear_hand(&mut s, 1);
         s.force_card_in_hand(1, "Kolaghan's Command");
         s.advance_to_active_step(1, StepKind::Main);
+        let life = s.life(0);
         cast_only(&mut s);
-        choose_mode(&mut s, 1);
-        choose_mode(&mut s, 3);
-        let aim = Target::Player(PlayerId(0));
+        for mode in modes {
+            choose_mode(&mut s, mode);
+        }
+        let aim = if aim_at_player {
+            Target::Player(PlayerId(0))
+        } else {
+            Target::Permanent(engine)
+        };
+        let mut picks = 0;
         while s.action_space().kind == ActionSpaceKind::ChooseTarget {
             assert!(s.choose_target(aim.clone()));
+            picks += 1;
         }
+        assert_eq!(picks, 2, "modes {modes:?} name the same target twice");
+        pay_rest(&mut s);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            2,
+            "modes {modes:?}: Kolaghan's Command plus exactly one Mariner trigger"
+        );
         let mut prompts = 0;
-        for _ in 0..8 {
+        for _ in 0..12 {
             if s.action_space().kind == ActionSpaceKind::OrderTriggers {
                 s.step_action(0);
-            } else if s.action_space().kind == ActionSpaceKind::PayOrNot
-                && !s
-                    .action_space()
-                    .actions
-                    .iter()
-                    .any(|a| matches!(a, Action::TapForMana { .. }))
-            {
+            } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
                 prompts += 1;
                 assert!(s.take_action_by_type(ActionType::PayCost));
             } else {
                 s.pass_priority();
             }
         }
-        assert_eq!(
-            prompts, 1,
-            "one trigger for two modes naming the same player"
-        );
+        assert_eq!(prompts, 1, "modes {modes:?}: one trigger");
+        if aim_at_player {
+            assert_eq!(s.life(0), life - 2, "2 damage resolved");
+        } else {
+            assert!(
+                s.battlefield_permanents_named(0, "Wurmcoil Engine")
+                    .is_empty(),
+                "Wurmcoil Engine destroyed"
+            );
+        }
     }
 }
 
