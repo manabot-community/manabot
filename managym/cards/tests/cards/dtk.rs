@@ -575,6 +575,41 @@ fn kolaghans_command_resolves_the_legal_bullet_when_the_other_target_is_gone() {
     s.assert_life(1, 18);
 }
 
+/// CR 707.10c: a copy of a modal Command keeps the chosen modes, and its
+/// controller chooses new targets for each of them.
+#[test]
+fn kolaghans_command_copy_keeps_the_modes_and_chooses_new_targets() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        inspect::{top_spell, zone_of},
+        play::{cast_card, choose_mode, resolve_everything, resolve_top},
+    };
+
+    let mut s = five_color_setup(&["Kolaghan's Command", "Fork", "Gray Ogre", "Runeclaw Bear"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bear = plant_in_graveyard(&mut s, 0, "Runeclaw Bear");
+    let card = force_new_card_in_hand(&mut s, 0, "Kolaghan's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    let command = s.game().state.stack_objects.last().unwrap().as_target();
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(command));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(bear)));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert_eq!(top_spell(&s).chosen_modes, [0, 3]);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, bear), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    s.assert_life(0, 18);
+    s.assert_life(1, 18);
+}
+
 /// CR 608.2b: when every chosen bullet's target is illegal the whole spell is
 /// removed from the stack and none of its effects happen.
 #[test]
