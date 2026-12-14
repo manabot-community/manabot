@@ -256,6 +256,7 @@ _TORCH_FREE_MODULES = (
         for path in sorted((REPO_ROOT / "manabot/tactics").glob("*.py"))
         if path.stem != "__init__"
     ),
+    "manabot.eval.probe_decks",
     "manabot.eval.tla_trophy_deals",
     "manabot.eval.forge.run",
     "manabot.verify.games",

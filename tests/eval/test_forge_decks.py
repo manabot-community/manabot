@@ -7,7 +7,7 @@ import pytest
 
 from manabot.data import DataFile, DataManifest
 from manabot.eval.forge import decks, run
-from manabot.pools import Pool
+from manabot.pools import POPULATIONS, Pool, corpus_relpath
 
 
 def pool(pool_id, main, *, split="held_out"):
@@ -47,13 +47,12 @@ def test_screen_trophy_mains_not_training_or_unused_draft_cards():
     ]
 
 
-@pytest.mark.parametrize(
-    ("suite", "corpus"),
-    [("fdn-trophies", decks.FDN_POOLS), ("tla-trophies", decks.TLA_POOLS)],
-)
+@pytest.mark.parametrize("population", POPULATIONS)
 def test_trophy_cli_uses_the_same_distinct_pairs_in_both_arms(
-    tmp_path, monkeypatch, suite, corpus
+    tmp_path, monkeypatch, population
 ):
+    suite = f"{population.lower()}-trophies"
+    corpus = corpus_relpath(population)
     catalog = tmp_path / "cards.json"
     catalog.write_text('["Forest", "Island", "Swamp"]')
     manifest = DataManifest(
@@ -101,7 +100,7 @@ def test_trophy_cli_uses_the_same_distinct_pairs_in_both_arms(
         first, second = pair.games()
         assert (first.seat, second.seat) == (0, 1)
         assert first.decks == second.decks == (pair.deck, pair.deck)
-    with pytest.raises(ValueError, match=r"only 3 (FDN|TLA) trophy decks"):
+    with pytest.raises(ValueError, match=f"only 3 {population} trophy decks"):
         decks.trophy_main_decks(4, 42, corpus=corpus)
 
 

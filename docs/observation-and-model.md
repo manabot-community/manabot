@@ -932,15 +932,17 @@ A self-play run supplies the row budgets. Its checkpoint and teacher must match
 the run's `mana_payment` and `mana_floats`. A bare `ObservationSpace` passed to
 `Env` keeps its explicit limits, including a lower `max_relations`.
 
-Vector deals, scalar evaluation games and `manabot sim` take the largest row
-budget across seats, with a runtime minimum of 1024 for relations. For example,
-two seats with 64 and 256 relations play at 1024. Pair either with a 2048 seat
-and both play at 2048. Evaluation applies mana settings per seat, while
-`manabot sim` requires them to match. Resume, fork and stored-row readers
-still see the checkpoint's recorded limits.
+Vector deals, scalar evaluation games, tactics scoring and `manabot sim` take
+the largest row budget across seats, with a runtime minimum of 1024 for
+relations. For example, two seats with 64 and 256 relations play at 1024. Pair
+either with a 2048 seat and both play at 2048. Evaluation applies mana settings
+per seat, while `manabot sim` requires them to match. Resume, fork and
+stored-row readers still see the checkpoint's recorded limits.
 
 Checkpoint-guided search keeps its registered policy configuration for search
-decisions. Arena registrations bind the exact resolved shapes. Create a new
+decisions. Arena registrations (`register_checkpoint`) bind the exact resolved
+evaluation shapes (including the `1024`-relation floor) while
+`CheckpointAdmission.space` keeps the checkpoint's recorded space. Create a new
 registration when the evaluation layout changes (including when a narrower
 checkpoint now resolves to `1024` relations).
 
@@ -1801,7 +1803,7 @@ it does not make hidden cards observable.
 
 | Layer | Holds | Representation | Must not carry |
 | --- | --- | --- | --- |
-| Effective state | Current characteristics from `Game::characteristics`, zones, stack, suspended decisions, waiting triggers, hand minima, exact library positions, game-level disclosure | Object rows, library facts and the relation table (256 × 52 by default) | Raw effect bookkeeping a consumer must replay to learn the current value |
+| Effective state | Current characteristics from `Game::characteristics`, zones, stack, suspended decisions, waiting triggers, hand minima, exact library positions, game-level disclosure | Object rows, library facts and the relation table (1024 × 53 by default) | Raw effect bookkeeping a consumer must replay to learn the current value |
 | Shared records | Each active effect once: payload, duration, timestamp rank, controller, source definition, exact visible source and memberships | `effects`, `effect_details`, `effect_members`; local facts for copy exceptions and other per-object kinds | A recomputed layer result, or a merged record that loses a future difference |
 | Recent events | Chronological public events, explicitly bounded (v11 only; omitted in Scene) | At most 32 rows of arrival, damage, life, cast, resolved and countered; optional and off by default | Anything needed to know the current rules state. Effect creation is not an event kind, and an activation adds no row |
 | Decision memory | Whole-game viewer-safe decision records; optional own public signals (v11 only; omitted in Scene) | Unreleased: four decision tables and transformer/GRU summaries for board attention | Unavailable information, or a substitute for current native rules facts |

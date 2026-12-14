@@ -1285,7 +1285,9 @@ uv run --extra mlx python scripts/run_value_lens.py score \
   --backend mlx --precision bf16
 ```
 
-The first `--population` run downloads the held-out deck pools, which needs
+`--population` defaults to `tla-fdn` and accepts any lowercase set code from
+`manabot.pools.POPULATIONS` (for example `tla`, `fdn`, or `hob`). The first
+`--population` run downloads the held-out deck pools, which needs
 the R2 credentials (`doppler run -p manabot -c prd -- uv run ...`).
 `capture` never replaces a pack: give each parent checkpoint its own
 `--out-dir`.
@@ -1929,7 +1931,9 @@ zero translation errors.
   and records the checkpoint digest, device, precision and sampling mode.
   Inference is eager. Sampling uses seeded NumPy PCG64 by default.
   `--deterministic` selects greedy actions.
-- **Decks and opponent.** `--deck-suite fdn-trophies` samples distinct held-out
+- **Decks and opponent.** `--deck-suite <set>-trophies` (for example
+  `fdn-trophies` or `hob-trophies`, covering every set in
+  `manabot.pools.POPULATIONS`) samples distinct held-out
   trophy mains supported by both engines. The receipt identifies the corpus,
   excluded decks and each leg's deck ID. A cold corpus cache needs
   `uv run --extra artifacts` and artifact-store credentials. Decklists default
@@ -2052,7 +2056,7 @@ unpaired interval.
 
 | Option | Meaning |
 | --- | --- |
-| `--deck-suite` | `smoke-fdn` repeats an offline Foundations deck. `fdn-trophies` and `tla-trophies` sample distinct held-out human mains from the pinned FDN and TLA corpora. `random-pools` alternates FDN and TLA, building a deterministic two-color main from 23 screened held-out spells and 17 basic lands apportioned by mana requirements. |
+| `--deck-suite` | `smoke-fdn` repeats an offline Foundations deck. `<set>-trophies` (for any lowercase set code in `manabot.pools.POPULATIONS`, such as `fdn-trophies`, `tla-trophies`, or `hob-trophies`) samples distinct held-out human mains from that set's pinned corpus. `random-pools` alternates FDN and TLA, building a deterministic two-color main from 23 screened held-out spells and 17 basic lands apportioned by mana requirements. |
 | `--precision` | `auto` (the checkpoint's recommended evaluation precision), `float32`, or `bf16`. |
 | `--search` | `none` (default) or `flat_mirror`. Search requires a compatible checkpoint and open decklists, and does not accept `--deterministic`. |
 | `--search-budget` | Optional total rollout budget per searched decision. By default each retained offer gets `32` worlds. |

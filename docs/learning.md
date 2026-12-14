@@ -280,7 +280,8 @@ Before spending GPU hours on a clock or filter change, measure how each clock
 behaves on a fixed checkpoint with `scripts/credit_assignment_probe.py`. Both
 subcommands write `summary.json` into `--out-dir` and print formatted Markdown
 tables; `--population` chooses held-out trophy deals (`tla-fdn` by default, or
-`tla`/`fdn`, using corpora fetched via `manabot.data`) or `elemental` for the
+any lowercase set code in `manabot.pools.POPULATIONS` such as `tla`, `fdn`, or
+`hob`, using corpora fetched via `manabot.data`) or `elemental` for the
 built-in ten-deck set. With `tla-fdn`, filter replay draws each seat's set
 independently with equal TLA and FDN probability, then draws uniformly among
 that set's playable held-out pools. Branch probe alternates sets between games.

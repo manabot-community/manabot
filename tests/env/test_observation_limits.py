@@ -2,6 +2,7 @@
 
 import json
 import pickle
+from unittest.mock import Mock
 
 import numpy as np
 from pydantic import ValidationError
@@ -21,7 +22,11 @@ from manabot.model.world import checkpoint_world, validate_checkpoint_world
 from manabot.policy.captured_observations import pack_observation, unpack_observation
 from manabot.policy.game_input import game_input
 from manabot.policy.inference import InferenceLayout
+from manabot.policy.protocol import InferenceResult
 from manabot.policy.spans import ObservationSelection, batch_layout
+from manabot.tactics.admission import SUITE_ROOT
+from manabot.tactics.position import read_position
+from manabot.tactics.score import score_checkpoint
 from manabot.training.rollout.actions import PackedActions
 from manabot.training.state.continuation import resume_observation
 from manabot.verify.text_observation import reset_to_first_main
@@ -83,6 +88,34 @@ def test_game_floors_only_relations(budgets: tuple[int, ...], expected: int) -> 
         **seats[0].layout.limits.as_dict(),
         "relations": expected,
     }
+
+
+def test_checkpoint_fills_omitted_row_limits() -> None:
+    saved = ObservationConfig.from_checkpoint({"policy_input_version": 11})
+    assert (
+        saved.max_relations,
+        saved.max_effects,
+        saved.max_effect_details,
+        saved.max_effect_members,
+    ) == (1024, 128, 4096, 2048)
+
+
+def test_tactics_widens_narrow_checkpoint_for_inference() -> None:
+    position = read_position(SUITE_ROOT / "positions/lethal/burn_the_blocker.json")
+    space = ObservationSpace(ObservationConfig(max_relations=64))
+    policy = Mock(
+        observation_space=space,
+        config=ModelConfig(),
+        belief_count_buckets=0,
+        world_binding=None,
+    )
+    inference = Mock()
+    inference.infer.return_value = InferenceResult(
+        np.zeros((1, space.config.max_actions))
+    )
+    score_checkpoint(position, 0, policy, inference)
+    assert inference.infer.call_args.args[0].layout.limits.relations == 1024
+    assert space.layout.limits.relations == 64
 
 
 def test_checkpoint_keeps_run_limits_while_game_encodes_more_relations(

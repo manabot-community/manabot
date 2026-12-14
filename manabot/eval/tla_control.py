@@ -44,6 +44,7 @@ from manabot.eval.tla_trophy_deals import (
     trophy_heuristic,
 )
 from manabot.experiment.setup import machine_setup
+from manabot.recipes.limited_pools import corpus_input
 from manabot.recipes.tla_trophy_cohort import (
     ControlCheckpoint,
     ControlRun,
@@ -51,7 +52,6 @@ from manabot.recipes.tla_trophy_cohort import (
     Preset,
     cohort,
 )
-from manabot.recipes.tla_trophy_pools import corpus_input
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 
@@ -399,7 +399,7 @@ def control_evaluations[C: BaseModel](
         name = opponent.name if isinstance(opponent, CheckpointPlayer) else opponent
         groups[comparison.family, name].append(comparison)
 
-    pools = corpus_input()
+    pools = corpus_input("TLA")
     environment = trophy_environment(pools.sha256)
     setup = machine_setup(" --extra artifacts --extra evaluation")
 
@@ -594,7 +594,7 @@ def endpoint_results[C: BaseModel](
         if endpoint.comparison is not None
         for match in planned_matches(endpoint.comparison)
     ]
-    environment = trophy_environment(corpus_input().sha256)
+    environment = trophy_environment(corpus_input("TLA").sha256)
     delivered = []
     if matches:
         with statsdb(state.experiment, source) as db:
