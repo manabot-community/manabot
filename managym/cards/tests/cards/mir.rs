@@ -531,3 +531,47 @@ fn phyrexian_dreadnought_cannot_finish_below_twelve_power() {
         .iter()
         .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == spell)));
 }
+
+/// CR 101.2, 701.21a: a creature that can't be sacrificed is neither offered
+/// nor counted toward the 12 power, so only the other creatures can pay.
+#[test]
+fn phyrexian_dreadnought_never_offers_a_creature_that_cant_be_sacrificed() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::now,
+        play::{cast, pass_until, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            card::{Restriction, StaticAbility, StaticScope},
+            effect::Modification,
+        },
+    };
+
+    let mut s = five_color_setup(&["Phyrexian Dreadnought", "Hill Giant", "Gray Ogre"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+    }
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    let ability = StaticAbility::restriction(StaticScope::This, Restriction::CantBeSacrificed);
+    until_end_of_turn(&mut s, ogre, Modification::GrantStatic(Box::new(ability)));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let spell = cast(&mut s, "Phyrexian Dreadnought");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let ogre_object = now(&s, ogre_object);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert!(!offered.contains(&ogre_object));
+    assert!(offered.contains(&now(&s, spell)));
+}

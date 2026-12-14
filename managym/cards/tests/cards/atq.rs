@@ -113,3 +113,43 @@ fn the_rack_keeps_its_chosen_player_when_control_changes() {
     s.assert_life(1, theirs - 6);
     s.assert_life(0, mine);
 }
+
+/// CR 608.2h, 607.2d: the choice made as The Rack entered is its entry
+/// choice, and the trigger still uses it when The Rack is destroyed with the
+/// trigger on the stack.
+#[test]
+fn the_rack_enters_choosing_an_opponent_and_still_damages_after_leaving() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{play_and_settle, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::ValueChoice, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Rack"]);
+    let rack = play_and_settle(&mut s, "The Rack");
+    let permanent = s.battlefield_permanents_named(0, "The Rack")[0];
+    assert_eq!(
+        s.game().state.permanents[permanent]
+            .as_ref()
+            .unwrap()
+            .chosen,
+        Some(ValueChoice::Opponent(PlayerId(1)).into())
+    );
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let life = s.life(1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    // The trigger is waiting; destroy The Rack before it resolves.
+    let card = card_of(&s, permanent);
+    crate::support::game::move_card(&mut s, rack, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, card),
+        Some(ZoneType::Graveyard)
+    );
+    s.assert_life(1, life - 3);
+}

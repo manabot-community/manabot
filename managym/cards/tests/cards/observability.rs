@@ -590,6 +590,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
         PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
+        PlayerSelector::ChosenPlayer => "PlayerSelector::ChosenPlayer",
     }
 }
 
@@ -611,6 +612,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::EnchantedPlayer,
         PlayerSelector::SourceOwner,
         PlayerSelector::DamagedThisWay,
+        PlayerSelector::ChosenPlayer,
     ]
 }
 
@@ -1512,6 +1514,7 @@ fn effect_witnesses() -> Vec<Effect> {
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),
+            extremum: None,
             card_types: Vec::new(),
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachPlayer,
@@ -1800,7 +1803,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: Some(CounterKind::PlusOnePlusOne),
             subject: TriggerSubject::This,
             per: managym_state::ability::Per::Object,
-            players: None,
+            players: false,
             first_this_turn: false,
         },
         TriggerCondition::ActivatesAbility {
@@ -1961,7 +1964,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: None,
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             per: managym_state::ability::Per::Object,
-            players: None,
+            players: false,
             first_this_turn: false,
         },
         TriggerCondition::LeavesTheBattlefield {

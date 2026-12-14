@@ -824,3 +824,35 @@ fn sarulf_grows_only_when_an_opponents_permanent_hits_a_graveyard() {
     settle(&mut s);
     assert_eq!(counters(&s, sarulf), 1);
 }
+
+/// Sarulf's "If you do" (CR 608.2c): when Sarulf has left the battlefield by
+/// the time its upkeep trigger resolves, no counters are removed, so the
+/// 0-mana-value permanent is not exiled.
+#[test]
+fn sarulf_exiles_nothing_when_it_leaves_before_the_upkeep_trigger_resolves() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, zone_of},
+        play::settle,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Sarulf, Realm Eater"]);
+    let sarulf = s.force_permanent_on_battlefield(0, "Sarulf, Realm Eater");
+    let mox = s
+        .game_mut()
+        .create_token("token.treasure", managym::state::game_object::PlayerId(1))
+        .unwrap();
+    crate::support::game::set_counters(&mut s, sarulf, CounterKind::PlusOnePlusOne, 3);
+    let (mox_card, sarulf_object) = (
+        card_of(&s, mox),
+        s.game().state.permanents[sarulf].as_ref().unwrap().object,
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    move_card(&mut s, sarulf_object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mox_card), Some(ZoneType::Battlefield));
+}
