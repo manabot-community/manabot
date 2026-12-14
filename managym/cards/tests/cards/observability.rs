@@ -2347,6 +2347,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
         StaticAbility::SpellsCantTarget(_) => witnessed("StaticAbility::SpellsCantTarget", Seen::Via("the legal targets of an opposing spell"), "Autumn's Veil", "m11", "autumns_veil_stops_blue_and_black_spells_from_targeting_your_creatures_only_this_turn"),
+        StaticAbility::ControlledCreaturesSpellsCantTarget(_) => witnessed("StaticAbility::ControlledCreaturesSpellsCantTarget", Seen::Via("the legal targets of an opposing spell"), "Autumn's Veil", "m11", "autumns_veil_protects_a_creature_that_enters_afterwards"),
         StaticAbility::CantBeTargetedBy(_) => witnessed("StaticAbility::CantBeTargetedBy", Seen::Via("the legal targets of an opposing spell"), "Vines of Vastwood", "zen", "vines_of_vastwood_stops_only_the_casters_opponents_from_targeting_the_creature"),
         StaticAbility::AbilitiesCantTarget(_) => witnessed("StaticAbility::AbilitiesCantTarget", Seen::Via("its learning tokens and the legal actions"), "Species 8472", "trk", "species_8472_cannot_be_targeted_by_opponents_artifact_abilities"),
         StaticAbility::GraveyardCardsHaveScavenge => witnessed(
@@ -2784,6 +2785,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             by_spells: None,
         }),
         StaticAbility::SpellsCantTarget(managym::state::card::SourceQuality::Everything),
+        StaticAbility::ControlledCreaturesSpellsCantTarget(managym::state::card::SourceQuality::Everything),
         StaticAbility::CantBeTargetedBy(managym::state::card::SourceQuality::Everything),
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
@@ -4027,7 +4029,9 @@ fn continuously_granted_statics(ability: &StaticAbility) -> impl Iterator<Item =
 fn granted_by_spell_only(token: &str) -> bool {
     matches!(
         token,
-        "StaticAbility::SpellsCantTarget" | "StaticAbility::CantBeTargetedBy"
+        "StaticAbility::SpellsCantTarget"
+            | "StaticAbility::ControlledCreaturesSpellsCantTarget"
+            | "StaticAbility::CantBeTargetedBy"
     )
 }
 

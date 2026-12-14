@@ -3872,6 +3872,11 @@ pub enum StaticAbility {
     /// "This creature can't be the target of [quality] spells" from any
     /// player (CR 115.9, Autumn's Veil); abilities may still target it.
     SpellsCantTarget(SourceQuality),
+    /// Held by a player: "creatures you control can't be the targets of
+    /// [quality] spells" (CR 115.9, Autumn's Veil). A rule rather than a
+    /// characteristic, so it reaches the creatures its holder controls when a
+    /// spell is cast, not the set present on resolution (CR 611.2c).
+    ControlledCreaturesSpellsCantTarget(SourceQuality),
     /// "This creature can't be the target of [quality] spells or abilities"
     /// whoever controls the permanent (CR 115.9). `Opponents` binds to the
     /// granting effect's controller (Vines of Vastwood).

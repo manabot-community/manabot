@@ -40,28 +40,16 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {
-          "select": "Each",
-          "clause": {
-            "zones": ["Battlefield"],
-            "whose": {"controlled_by": "You"},
-            "card_type": "Creature"
-          }
-        },
-        "modification": {"GrantStatic": {"SpellsCantTarget": {"Color": "Blue"}}},
+        "affected": {"Players": "You"},
+        "modification": {"GrantStatic": {"ControlledCreaturesSpellsCantTarget": {"Color": "Blue"}}},
         "duration": "EndOfTurn"
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {
-          "select": "Each",
-          "clause": {
-            "zones": ["Battlefield"],
-            "whose": {"controlled_by": "You"},
-            "card_type": "Creature"
-          }
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {"ControlledCreaturesSpellsCantTarget": {"Color": "Black"}}
         },
-        "modification": {"GrantStatic": {"SpellsCantTarget": {"Color": "Black"}}},
         "duration": "EndOfTurn"
       }
     ],

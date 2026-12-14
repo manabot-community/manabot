@@ -5020,6 +5020,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::SpellsCantTarget(_)
+        | StaticAbility::ControlledCreaturesSpellsCantTarget(_)
         | StaticAbility::CantBeTargetedBy(_)
         | StaticAbility::Protection(_)
         | StaticAbility::Landwalk(_)

@@ -616,6 +616,23 @@ impl Game {
 
     /// Whether a granted "hexproof from [quality]" shields `player` from
     /// this source (CR 702.11d). The caller asks only for opponents' sources.
+    /// CR 115.9, 611.2c: whether a spell matching `source` can't target the
+    /// creatures `player` controls now. Held by the player, so a creature
+    /// that enters or changes hands after the effect began is judged by its
+    /// controller at casting.
+    pub(super) fn player_creatures_shielded_from_spell(
+        &self,
+        player: PlayerId,
+        source: &TargetingSource,
+    ) -> bool {
+        !source.from_ability
+            && self.player_effects(player).any(|effect| {
+                matches!(&effect.modification, Modification::GrantStatic(ability)
+                    if matches!(**ability, StaticAbility::ControlledCreaturesSpellsCantTarget(quality)
+                        if source.matches(quality)))
+            })
+    }
+
     pub(super) fn player_hexproof_from(&self, player: PlayerId, source: &TargetingSource) -> bool {
         self.player_effects(player).any(|effect| {
             matches!(&effect.modification, Modification::GrantStatic(ability)

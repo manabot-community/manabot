@@ -200,6 +200,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("StaticAbility::Landwalk");
     out.variant("StaticAbility::AbilitiesCantTarget");
     out.variant("StaticAbility::SpellsCantTarget");
+    out.variant("StaticAbility::ControlledCreaturesSpellsCantTarget");
     out.variant("StaticAbility::CantBeTargetedBy");
     out.variant("StaticAbility::Protection");
     out.variant("ChosenOpponent::Viewer");
@@ -490,6 +491,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &StaticAbility::SpellsCantTarget(SourceQuality::Everything),
+    );
+    register_rules(
+        out,
+        &StaticAbility::ControlledCreaturesSpellsCantTarget(SourceQuality::Everything),
     );
     register_rules(
         out,

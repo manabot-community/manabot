@@ -126,7 +126,7 @@ pub(crate) struct TargetingSource {
     types: u16,
     subtypes: SubtypeSet,
     /// The source is an ability, not a spell (CR 115.9, 113.3).
-    from_ability: bool,
+    pub(super) from_ability: bool,
 }
 
 #[inline]
@@ -7533,6 +7533,11 @@ impl Game {
                         let view = board.view(id);
                         let opposing = permanent.controller != controller;
                         let disallowed = view.keywords.has(Keyword::Shroud)
+                            || (view.is_creature()
+                                && self.player_creatures_shielded_from_spell(
+                                    permanent.controller,
+                                    source,
+                                ))
                             || (opposing && view.keywords.has(Keyword::Hexproof))
                             || view.static_abilities.iter().any(|ability| match ability {
                                 StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),

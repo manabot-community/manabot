@@ -949,9 +949,10 @@ fn autumns_veil_itself_can_be_countered() {
     assert_eq!(zone_of(&s, now(&s, veil)), Some(ZoneType::Graveyard));
 }
 
-/// Autumn's Veil covers creatures that enter after it resolves, this turn.
+/// CR 611.2c: "creatures you control can't be the targets" changes the rules,
+/// not a characteristic, so it follows the creatures controlled now: ones
+/// that enter after Veil resolves are covered.
 #[test]
-#[ignore = "66ef54: Veil locks in the creatures present on resolution"]
 fn autumns_veil_protects_a_creature_that_enters_afterwards() {
     use crate::support::game::{five_color_setup, force_new_card_in_hand};
     use crate::support::play::{cast, cast_card, settle, spend_colorless};
@@ -961,10 +962,47 @@ fn autumns_veil_protects_a_creature_that_enters_afterwards() {
     spend_colorless(&mut s);
     settle(&mut s);
     let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let their_late = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let push = force_new_card_in_hand(&mut s, 1, "Fatal Push");
     s.pass_priority();
     cast_card(&mut s, push);
     assert!(!s.choose_target(Target::Permanent(late)));
+    assert!(s.choose_target(Target::Permanent(their_late)));
+}
+
+/// CR 611.2c: the shield is the caster's, applied to whatever they control
+/// when the spell is cast: a creature taken from them is exposed and one they
+/// take is covered.
+#[test]
+fn autumns_veil_follows_control_of_the_creature() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::effect::{Affected, EffectDuration, Modification};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Fatal Push", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for (object, controller) in [(mine, PlayerId(1)), (theirs, PlayerId(0))] {
+        let card = crate::support::inspect::card_of(&s, object);
+        s.game_mut().apply_continuous(
+            None,
+            controller,
+            [Affected::Object(card)],
+            Modification::Control,
+            EffectDuration::EndOfTurn,
+        );
+    }
+    let push = force_new_card_in_hand(&mut s, 1, "Fatal Push");
+    s.pass_priority();
+    let mut other = s.clone();
+    cast_card(&mut s, push);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    cast_card(&mut other, push);
+    assert!(!other.choose_target(Target::Permanent(theirs)));
 }
 
 fn cast_lich(s: &mut Scenario) -> managym::state::game_object::ObjectId {
