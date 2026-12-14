@@ -269,6 +269,54 @@
     "text_box": "Enchant permanent\nWhen this Aura enters, draw a card.\nAs long as enchanted permanent is a creature, it has flying.\nAs long as enchanted permanent is an Equipment, it has \"Equipped creature has flying.\""
   },
   {
+    "key": "khm.sarulf_realm_eater",
+    "scryfall_id": "bcecf9ba-36da-490a-9460-99ff87d99fbd",
+    "name": "Sarulf, Realm Eater",
+    "mana_cost": "{1}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Wolf"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesTheBattlefield",
+            "subject": {"Matching": {"whose": {"controlled_by": "Opponent"}}},
+            "to": "Graveyard"
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {"if": "Compare", "left": {"value": "Property", "of": "This", "property": {"Counters": "plus_one_plus_one"}}, "op": "Ge", "right": 1},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "RemoveAllCounters", "from": "This", "kind": "plus_one_plus_one"},
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                    "except": "This",
+                    "max_mana_value": "CountersRemovedThisWay"
+                  },
+                  "to": "Exile"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a permanent an opponent controls is put into a graveyard from the battlefield, put a +1/+1 counter on Sarulf, Realm Eater.\nAt the beginning of your upkeep, if Sarulf has one or more +1/+1 counters on it, you may remove all of them. If you do, exile each other nonland permanent with mana value less than or equal to the number of counters removed this way."
+  },
+  {
     "key": "khm.seize_the_spoils",
     "scryfall_id": "b3b7a69c-75d2-49a6-ab56-ef608d0b0208",
     "name": "Seize the Spoils",

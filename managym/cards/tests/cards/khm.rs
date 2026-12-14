@@ -764,3 +764,63 @@ fn varragoth_that_already_attacked_boasts_for_its_new_controller() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, varragoth), "the new controller may boast");
 }
+
+/// Sarulf, Realm Eater: a permanent (token or not, creature or not) an
+/// opponent controls going to a graveyard adds a counter; at upkeep the
+/// counters are all removed and other nonland permanents up to that mana
+/// value are exiled, lands and Sarulf itself staying.
+#[test]
+fn sarulf_exiles_other_nonland_permanents_up_to_the_counters_removed() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::settle,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Sarulf, Realm Eater", "Gray Ogre", "Siege Wurm", "Forest"]);
+    let sarulf = s.force_permanent_on_battlefield(0, "Sarulf, Realm Eater");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Siege Wurm");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    crate::support::game::set_counters(&mut s, sarulf, CounterKind::PlusOnePlusOne, 3);
+    let (ogre_card, wurm_card, forest_card, sarulf_card) = (
+        card_of(&s, ogre),
+        card_of(&s, wurm),
+        card_of(&s, forest),
+        card_of(&s, sarulf),
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.pass_priority();
+    s.pass_priority();
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, forest_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, sarulf_card), Some(ZoneType::Battlefield));
+}
+
+/// An opponent's permanent reaching a graveyard grows Sarulf; its owner's
+/// own permanents do not.
+#[test]
+fn sarulf_grows_only_when_an_opponents_permanent_hits_a_graveyard() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{bolt, settle},
+    };
+    let mut s = five_color_setup(&["Sarulf, Realm Eater", "Gray Ogre", "Lightning Bolt"]);
+    let sarulf = s.force_permanent_on_battlefield(0, "Sarulf, Realm Eater");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    bolt(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(counters(&s, sarulf), 0);
+    bolt(&mut s, theirs);
+    settle(&mut s);
+    assert_eq!(counters(&s, sarulf), 1);
+}
