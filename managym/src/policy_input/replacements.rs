@@ -113,6 +113,11 @@ impl Projection<'_> {
                 self.edge(node, opponent, answer(AnswerLabel::Opponent));
                 return Ok(());
             }
+            ValueChoice::Player(seat) => {
+                let player = self.target(Target::Player(*seat));
+                self.edge(node, player, answer(AnswerLabel::Opponent));
+                return Ok(());
+            }
             ValueChoice::Parity(parity) => (ValueChoiceKind::Parity, program(parity)?),
             ValueChoice::CardType(t) => {
                 let kind = if *t == crate::state::card::CardType::Creature {
@@ -573,6 +578,14 @@ impl Projection<'_> {
                 (ValueChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = view.target(Target::Player(view.game.next_player(*player)));
                     return Ok((Program::new(), Some(opponent)));
+                }
+                (ValueChoiceKind::Player, Some(NameOption::Name(row))) => {
+                    let seat = if row == 0 {
+                        *player
+                    } else {
+                        view.game.next_player(*player)
+                    };
+                    return Ok((Program::new(), Some(view.target(Target::Player(seat)))));
                 }
                 (ValueChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
                     number(i32::from(*min) + row as i32)

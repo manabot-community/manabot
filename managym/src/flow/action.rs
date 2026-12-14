@@ -1095,6 +1095,9 @@ impl Game {
                 };
                 Some(match (&question.kind, scope.option(mode)?) {
                     (ValueChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
+                    (ValueChoiceKind::Player, NameOption::Name(row)) => {
+                        if row == 0 { "Choose yourself" } else { "Choose opponent" }.into()
+                    }
                     (ValueChoiceKind::Color, NameOption::Name(row)) => {
                         format!("Choose {:?}", Color::COLORS[row])
                     }

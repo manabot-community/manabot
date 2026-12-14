@@ -182,6 +182,7 @@ impl TargetingSource {
     pub(super) fn is_warded_off_by(&self, ability: &StaticAbility, protected: PlayerId) -> bool {
         ability.protects_from(|quality| match quality {
             SourceQuality::Opponents => self.controller != protected,
+            SourceQuality::Player(player) => self.controller == player,
             quality => self.matches(quality),
         })
     }
@@ -205,9 +206,9 @@ pub(crate) fn matches_source_quality(
 ) -> bool {
     match quality {
         SourceQuality::Everything => true,
-        SourceQuality::ChosenColor => false,
+        SourceQuality::ChosenColor | SourceQuality::ChosenPlayer => false,
         // A relation between controllers, never a characteristic.
-        SourceQuality::Opponents => false,
+        SourceQuality::Opponents | SourceQuality::Player(_) => false,
         SourceQuality::Monocolored => colors.count_ones() == 1,
         SourceQuality::NotColor(color) => colors & color.bit() == 0,
         SourceQuality::Color(Color::Colorless) => colors == 0,

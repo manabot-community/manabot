@@ -3191,6 +3191,7 @@ fn every_permanent_entry_choice_changes_input() {
             | ValueChoice::CreatureType(_)
             | ValueChoice::CardName(_)
             | ValueChoice::Opponent(_)
+            | ValueChoice::Player(_)
             | ValueChoice::Parity(_)
             | ValueChoice::CardType(_)
             | ValueChoice::BasicLandType(_)

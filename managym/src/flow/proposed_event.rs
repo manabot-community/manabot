@@ -1370,6 +1370,7 @@ impl EntryQuestion {
             }
             ValueChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
             ValueChoiceKind::Opponent => 1,
+            ValueChoiceKind::Player => 2,
             ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType => {
                 self.kind.card_types().len()
             }

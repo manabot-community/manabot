@@ -458,6 +458,8 @@ pub enum ValueChoice {
     /// "Choose a basic land type" (CR 305.6): the subtype name.
     BasicLandType(String),
     Opponent(PlayerId),
+    /// "Choose a player" (CR 109.4).
+    Player(PlayerId),
     Number(u32),
     /// "Choose odd or even" (CR 107.1b: zero is even).
     Parity(Parity),
@@ -880,6 +882,13 @@ impl Permanent {
     pub fn chosen_opponent(&self) -> Option<PlayerId> {
         match self.chosen.as_deref() {
             Some(ValueChoice::Opponent(player)) => Some(*player),
+            _ => None,
+        }
+    }
+
+    pub fn chosen_player(&self) -> Option<PlayerId> {
+        match self.chosen.as_deref() {
+            Some(ValueChoice::Player(player)) => Some(*player),
             _ => None,
         }
     }

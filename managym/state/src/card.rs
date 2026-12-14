@@ -1646,6 +1646,8 @@ pub enum ValueChoiceKind {
     /// "Choose a basic land type" (CR 305.6).
     BasicLandType,
     Opponent,
+    /// "Choose a player" (CR 109.4): the chooser or an opponent.
+    Player,
     /// "Choose a number between `min` and `max`" (CR 608.2d), inclusive.
     Number {
         min: u8,
@@ -3496,6 +3498,12 @@ pub enum SourceQuality {
     /// "Nongreen": a source that is not the color (CR 105.2); colorless
     /// sources match.
     NotColor(Color),
+    /// "Protection from the chosen player" (CR 702.16a): bound to `Player`
+    /// when the permanent's entry choice is read.
+    ChosenPlayer,
+    /// Sources a player controls (CR 702.16a).
+    #[author(runtime)]
+    Player(PlayerId),
 }
 
 impl SourceQuality {
@@ -3529,6 +3537,8 @@ impl SourceQuality {
         match self {
             Self::Everything => "everything",
             Self::ChosenColor => "chosen color",
+            Self::ChosenPlayer => "chosen player",
+            Self::Player(_) => "player",
             Self::Opponents => "your opponents",
             Self::Monocolored => "monocolored",
             Self::NotColor(Color::White) => "nonwhite",
@@ -3586,6 +3596,8 @@ impl SourceQuality {
             Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
             Self::Monocolored => QualityLeaf::Variant("SourceQuality::Monocolored".into()),
             Self::NotColor(color) => QualityLeaf::Variant(format!("NotColor::{color:?}")),
+            Self::ChosenPlayer => QualityLeaf::Variant("SourceQuality::ChosenPlayer".into()),
+            Self::Player(_) => QualityLeaf::Variant("SourceQuality::Player".into()),
             Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
             Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
             Self::Subtype(subtype) => QualityLeaf::Text(subtype),
@@ -3599,6 +3611,10 @@ impl SourceQuality {
                 Some(Self::Color(*color))
             }
             (Self::ChosenColor, _) => None,
+            (Self::ChosenPlayer, Some(crate::permanent::ValueChoice::Player(player))) => {
+                Some(Self::Player(*player))
+            }
+            (Self::ChosenPlayer, _) => None,
             (quality, _) => Some(quality),
         }
     }

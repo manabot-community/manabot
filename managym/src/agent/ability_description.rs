@@ -5720,6 +5720,7 @@ pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
         ValueChoiceKind::NoncreatureCardType => "Choose a noncreature card type".into(),
         ValueChoiceKind::BasicLandType => "Choose a basic land type".into(),
         ValueChoiceKind::Opponent => "Choose an opponent".into(),
+        ValueChoiceKind::Player => "Choose a player".into(),
         ValueChoiceKind::Number { min, max } => format!("Choose a number from {min} to {max}"),
         ValueChoiceKind::LifeToPay => "Choose an amount of life to pay".into(),
         ValueChoiceKind::Parity => "Choose odd or even".into(),

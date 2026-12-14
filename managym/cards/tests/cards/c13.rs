@@ -103,3 +103,35 @@ fn primal_vigor_doubles_enters_with_counters() {
     let hydra = s.battlefield_permanents_named(0, "Mossborn Hydra")[0];
     assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 2);
 }
+
+/// True-Name Nemesis has protection from the chosen player (CR 702.16a): a
+/// chosen opponent can't target it, and choosing yourself locks out your own
+/// spells instead (CR 109.4).
+fn nemesis_targetable_by_own_bolt(choice: usize) -> bool {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{observed, offered_targets},
+        play::{cast, choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["True-Name Nemesis", "Lightning Bolt"]);
+    cast(&mut s, "True-Name Nemesis");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_mode(&mut s, choice);
+    let nemesis = s.battlefield_permanents_named(0, "True-Name Nemesis")[0];
+    assert_eq!(observed(&s, nemesis).protection_from, ["player"]);
+    cast(&mut s, "Lightning Bolt");
+    offered_targets(&s).contains(&Target::Permanent(nemesis))
+}
+
+#[test]
+fn true_name_nemesis_chosen_opponent_does_not_stop_its_controller() {
+    assert!(nemesis_targetable_by_own_bolt(1));
+}
+
+#[test]
+fn true_name_nemesis_chosen_self_stops_its_controllers_spells() {
+    assert!(!nemesis_targetable_by_own_bolt(0));
+}

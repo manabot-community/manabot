@@ -4391,6 +4391,11 @@ impl Game {
                             ValueChoiceKind::Opponent => {
                                 ValueChoice::Opponent(self.next_player(*player))
                             }
+                            ValueChoiceKind::Player => ValueChoice::Player(if row == 0 {
+                                *player
+                            } else {
+                                self.next_player(*player)
+                            }),
                             ValueChoiceKind::CreatureType => {
                                 ValueChoice::CreatureType(creature_type_names()[row].into())
                             }
