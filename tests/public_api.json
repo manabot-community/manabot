@@ -3226,6 +3226,9 @@
           "nonland_permanents_left": {
             "kind": "attribute"
           },
+          "nontoken_creatures_died": {
+            "kind": "attribute"
+          },
           "permanents_left": {
             "kind": "attribute"
           },

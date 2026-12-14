@@ -2180,6 +2180,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "bent": "bent",
         "life_gained": "gained N life",
         "creatures_died": "they controlled die",
+        "nontoken_creatures_died": "nontoken creature",
         "permanents_left": "leave the battlefield",
         "nonland_permanents_left": "nonland)",
         "warped_this_turn": "cast a spell for warp",
@@ -2475,6 +2476,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
             "life_gains": 2,
             "life_gained": 5,
             "creatures_died": 1,
+            "nontoken_creatures_died": 1,
             "life_lost": 3,
         },
         "restricted_mana": [

@@ -282,6 +282,9 @@ class PlayerTurnHistoryView(ProtocolModel):
     mana_spent_casting: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_gained: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     creatures_died: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    nontoken_creatures_died: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     permanents_left: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     nonland_permanents_left: UInt32 = Field(
         default=0, exclude_if=lambda value: not value

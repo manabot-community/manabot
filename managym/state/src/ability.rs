@@ -2179,6 +2179,9 @@ pub enum TurnCount {
     CardsFromLibraryToGraveyard,
     /// Creatures that died under the player's control (CR 700.4).
     CreaturesDied,
+    /// Nontoken creatures that died under the player's control (CR 700.4,
+    /// 111.1): a token that dies is a creature that died but not a card.
+    NontokenCreaturesDied,
     /// Cards drawn (CR 121.1).
     CardsDrawn,
     /// Permanents sacrificed (CR 701.21).

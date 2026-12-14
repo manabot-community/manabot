@@ -293,6 +293,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     mana_spent_casting: 1,
     life_gained: 1,
     creatures_died: 1,
+    nontoken_creatures_died: 1,
     permanents_left: 1,
     nonland_permanents_left: 1,
     warped_this_turn: true,
@@ -541,7 +542,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
-        CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
+        CardsFromLibraryToGraveyard, CreaturesDied, NontokenCreaturesDied, CardsDrawn, PermanentsSacrificed,
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,

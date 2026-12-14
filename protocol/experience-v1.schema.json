@@ -2314,6 +2314,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "nontoken_creatures_died": {
+          "description": "The nontoken share of `creatures_died` (CR 111.1).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "permanents_left": {
           "type": "integer",
           "format": "uint32",

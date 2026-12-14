@@ -678,6 +678,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         mana_spent_casting: _,
         life_gained: _,
         creatures_died: _,
+        nontoken_creatures_died: _,
         permanents_left: _,
         nonland_permanents_left: _,
         warped_this_turn: _,
@@ -786,6 +787,9 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "history.creatures_died", Seen::Via("player turn state"),
+        ),
+        (
+            "history.nontoken_creatures_died", Seen::Via("player turn state"),
         ),
         (
             "history.permanents_left", Seen::Via("player turn state"),

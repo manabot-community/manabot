@@ -977,6 +977,7 @@ class PlayerTurnHistory:
     mana_spent_casting: int
     life_gained: int
     creatures_died: int
+    nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int
     warped_this_turn: bool

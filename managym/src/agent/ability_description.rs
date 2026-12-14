@@ -1264,6 +1264,13 @@ fn turn_history_at_least_text(
                 "+1/+1 counters on creatures"
             )
         ),
+        TurnCount::NontokenCreaturesDied => {
+            let creatures = amount("a nontoken creature", "nontoken creatures");
+            match who {
+                PlayerSelector::EachPlayer => format!("{creatures} died"),
+                _ => format!("{creatures} {subject} controlled died"),
+            }
+        }
         TurnCount::CreaturesDied => {
             let creatures = amount("a creature", "creatures");
             match who {
@@ -3159,6 +3166,12 @@ fn turn_history_description(
         }
         TurnCount::CreaturesDied => format!(
             "the number of creatures that died under the control of {prefix}{player} {when}"
+        ),
+        TurnCount::NontokenCreaturesDied if this_turn_sum && *who == PlayerSelector::EachPlayer => {
+            "the number of nontoken creatures that died this turn".into()
+        }
+        TurnCount::NontokenCreaturesDied => format!(
+            "the number of nontoken creatures that died under the control of {prefix}{player} {when}"
         ),
         TurnCount::CardsFromLibraryToGraveyard => format!(
             "the number of cards put into the graveyard from the library of {prefix}{player} {when}"

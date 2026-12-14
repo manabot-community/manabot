@@ -408,6 +408,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"had {count} creature{'' if count == 1 else 's'} they controlled die"
         )
+    if count := history.nontoken_creatures_died:
+        parts.append(
+            f"had {count} nontoken creature{'' if count == 1 else 's'} they controlled die"
+        )
     if count := history.permanents_left:
         parts.append(
             f"had {count} permanent{'' if count == 1 else 's'} they controlled leave "
