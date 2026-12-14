@@ -11,9 +11,8 @@ from manabot.env.observation import (
     ObservationSpace,
 )
 from manabot.infra.config import ModelConfig
-from manabot.verify.choice_inputs import encode, reorder_objects
 import managym
-from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.observation_rows import encode, observation_arrays, reorder_objects
 from tests.model.prepared_routes import device_input
 
 

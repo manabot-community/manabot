@@ -1,11 +1,19 @@
 """Learning decisions need paired outcome evidence, not policy drift."""
 
 from pathlib import Path
+import time
 
+import numpy as np
 import pytest
+import torch
 
 from manabot.backends import resolve
+from manabot.backends.torch.checkpoint import save_policy
+from manabot.backends.torch.runtime import scoped
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.policy.rows import PolicySpace
 from manabot.recipes.baseline import BaselineConfig, settings, train
+from manabot.verify.choice_corpus import choice_setup, collect_choices
 from manabot.verify.learning_regression import (
     BaselineReport,
     ChoiceScore,
@@ -14,6 +22,7 @@ from manabot.verify.learning_regression import (
     PolicySnapshot,
     aggregate_reports,
     family_changes,
+    inspect_policy,
     learning_evidence,
     report_recipe,
 )
@@ -114,6 +123,40 @@ def test_complete_cohort_keeps_no_update_inconclusive(tmp_path: Path) -> None:
         aggregate_reports(paths, tmp_path / "missing", expected_seeds=(1, 2, 3)).verdict
         == "error"
     )
+
+
+def test_saved_policy_scores_the_combined_mass_of_equal_copies(tmp_path: Path) -> None:
+    space = PolicySpace(card_frames=True)
+    cases, _, findings = collect_choices(
+        tmp_path, 4002, time.perf_counter() + 60, closest=True, space=space
+    )
+    assert not findings
+    grouped = next(
+        case for case in cases if any(len(group) > 1 for group in case.groups)
+    )
+    other = next(
+        case for case in cases if len(case.signatures) != len(grouped.signatures)
+    )
+    path = tmp_path / "policy.safetensors"
+    backend = resolve("torch")
+    with scoped(1, "float32", "cpu"), torch.random.fork_rng(devices=[]):
+        torch.manual_seed(15)
+        agent = ScenePolicy(16, 2, depth=1, card_frames=True).eval()
+        save_policy(agent, space, path, player_configs=choice_setup(space))
+        snapshot = inspect_policy(
+            path, [other, grouped], 0, space=space, backend=backend
+        )
+        logits, values = agent.evaluate(agent.prepare(grouped.rows))
+        with pytest.raises(ValueError, match="card frames"):
+            inspect_policy(path, [grouped], 0, space=PolicySpace(), backend=backend)
+    left, right = grouped.groups
+    expected = np.logaddexp.reduce(logits[0, left]) - np.logaddexp.reduce(
+        logits[0, right]
+    )
+    assert snapshot.choices[1].case == grouped.name
+    assert snapshot.choices[1].log_odds == pytest.approx(expected, abs=1e-6)
+    assert snapshot.choices[1].value == pytest.approx(values[0], abs=1e-6)
+    assert snapshot.maximum_invariance_error < 1e-4
 
 
 def test_recipe_report_preserves_paired_deals_and_policy_inspection(

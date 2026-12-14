@@ -19,11 +19,10 @@ from manabot.infra.config import ModelConfig
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import observation_spans
-from manabot.verify.choice_inputs import encode
 import managym
 from tests.fixtures.action_cases import decision_case
 from tests.fixtures.layouts import layout
-from tests.fixtures.observation_rows import packed_batch
+from tests.fixtures.observation_rows import encode, packed_batch
 from tests.model.prepared_routes import device_input
 
 SPACE = ObservationSpace()

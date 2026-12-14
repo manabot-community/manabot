@@ -14,13 +14,13 @@ from manabot.env.observation import (
     ObservationSpace,
 )
 from manabot.infra.config import ModelConfig
-from manabot.verify.choice_inputs import encode, reorder_offers
 from tests.fixtures.action_cases import (
     Family,
     decision_case,
     identity_removed,
     initial,
 )
+from tests.fixtures.observation_rows import encode, reorder_offers
 from tests.model.prepared_routes import device_input
 
 

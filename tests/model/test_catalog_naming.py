@@ -31,10 +31,13 @@ from manabot.policy.prepare import Prepared
 from manabot.policy.rows import step_buffers
 from manabot.policy.spans import ObservationSelection
 from manabot.semantic.text_observation import capture_text_decision
-from manabot.verify.choice_inputs import reorder_offers
 import managym
 from tests.fixtures.naming import root_span
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
+from tests.fixtures.observation_rows import (
+    observation_arrays,
+    reorder_offers,
+    vector_arrays,
+)
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 from tests.model.prepared_routes import device_input
 

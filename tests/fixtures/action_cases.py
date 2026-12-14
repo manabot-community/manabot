@@ -14,9 +14,9 @@ from manabot.env import observation as observation_schema
 from manabot.env.observation import ObservationSpace
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings, write_numeric_column
-from manabot.verify.choice_inputs import encode
 from manabot.verify.text_observation import keep_opening_hands
 import managym
+from tests.fixtures.observation_rows import encode
 
 
 def initial(

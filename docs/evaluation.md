@@ -246,6 +246,22 @@ scores = head_to_head(
 Each returned `DealScore(candidate, deal, legs)` is read back from Etude's
 `plays` table through `statsdb`.
 
+### Baseline choice inspection
+
+The nightly baseline reuses the same live decisions across checkpoints.
+Each round under `out/choices/` stores the game seeds, deck orders, action
+traces, root digests, public choice groups and two successor digests in
+`cases.json`. The corresponding `observations.npz` holds the packed policy
+tables keyed by `<case>/<table>`. To reproduce the input, replay the trace
+to the root digest and read the chooser's decision using the checkpoint's
+settings and card frames. Viewer JSON alone omits the live bindings.
+
+Each checkpoint must agree across reloads, single and batched scoring,
+reversed offer slots and relabeled graph nodes within `1e-4` in probability
+and value. Log odds compare the total probability of each public group,
+including equal copies. Only the paired game outcomes determine the learning
+verdict.
+
 ## Comparing measurements across revisions
 
 Seat an older checkpoint alongside its comparator in the same evaluation on

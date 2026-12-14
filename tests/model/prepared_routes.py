@@ -37,9 +37,8 @@ from manabot.policy.spans import (
     batch_layout,
     observation_spans,
 )
-from manabot.verify.choice_inputs import encode
 import managym
-from tests.fixtures.observation_rows import pack_rows, packed_batch
+from tests.fixtures.observation_rows import encode, pack_rows, packed_batch
 
 
 def dense_action_features(agent: ActorCritic, rows: torch.Tensor) -> torch.Tensor:

@@ -69,13 +69,15 @@ here; the guide names the revision that does both
 ([saved regimes](../docs/training.md#saved-regimes)).
 Simulation retains its presets and `--set` overrides.
 
-`manabot/recipes/baseline.py` is a complete ordinary training run: current-world Allies/Lessons self-play (128 updates by default), its horizon-dependent schedule,
-and checkpoint exports. Paired outcome evaluation is a separate call to
-`manabot.recipes.baseline.evaluate(config, directory)`; the nightly check runs
-both operations. An update is one completed
-collection/update iteration (four streams, at least 64 combined seat decisions
-each, finishing current games before updating), not an optimizer
-call. Its CPU test variant drives the [nightly learning check](../.github/workflows/baseline.yml).
+`manabot/recipes/baseline.py` trains a width-64 policy with four heads and
+two board layers on Allies/Lessons self-play. It defaults to 128 updates and
+scales the learning schedule with the requested horizon. The nightly check
+calls `manabot.recipes.baseline.evaluate(config, directory, seed=seed)` after
+training to score paired outcomes and
+[inspect frozen decisions](../docs/evaluation.md#baseline-choice-inspection).
+Each update collects at least 64 combined seat decisions per stream across four
+streams and finishes current games before learning. The CPU test variant drives
+the [nightly learning check](../.github/workflows/baseline.yml).
 `--until updates=N` and `--seconds` stop a run without changing its schedule: a
 run that reaches a deadline saves its state and exits 75, and `--resume`
 carries it on. The baseline is a versioned starting point, not a strength certification.

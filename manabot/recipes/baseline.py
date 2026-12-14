@@ -11,8 +11,8 @@ from etude.report import Report
 from etude.train.tracking import track
 from pydantic import Field
 
-from manabot.infra.config import ModelConfig, validate_training_model
-from manabot.recipes.builders import PACK, SelfPlayRecipe
+from manabot.policy.config import PolicyConfig
+from manabot.recipes.builders import SelfPlayRecipe
 from manabot.sim.matchup import selected_match
 from manabot.training.learning import DampedPolicyLearning, LearnerDecisionSchedule
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
@@ -36,20 +36,9 @@ class BaselineConfig(SelfPlayRecipe):
 
 def settings(config: BaselineConfig) -> SelfPlay:
     """Scale the measured decision horizon with the recipe length, independent of stop targets."""
-    model = ModelConfig(
-        hidden_dim=64,
-        attention_layers=2,
-        num_attention_heads=4,
-        world=PACK,
-        value_kind="scalar",
-        value_aggregation="masked_mean",
-        policy_film=True,
-        focus_film=True,
-        stream_norm=True,
-    )
     return SelfPlay(
         match=selected_match(),
-        model=validate_training_model(model),
+        scene=PolicyConfig(width=64, heads=4, depth=2),
         streams=4,
         transitions=64,
         learning_seats=config.learning_seats,

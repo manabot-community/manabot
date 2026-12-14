@@ -7,7 +7,6 @@ import json
 import math
 from pathlib import Path
 from typing import Literal
-import warnings
 
 from etude.experiment import observe
 import numpy as np
@@ -62,34 +61,24 @@ from tests.fixtures.training_records import recording
 from tests.training.offer_positions import three_offers
 
 
-def test_baseline_and_sampled_horizons_count_learner_decisions() -> None:
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        warnings.filterwarnings(
-            "ignore",
-            message=".*the v11 flat policy input is removed",
-            category=DeprecationWarning,
-        )
-        base = baseline.settings(baseline.BaselineConfig(device="cpu"))
-        half = baseline.settings(baseline.BaselineConfig(updates=64))
-        sampled = sampled_self_play(
-            world="world",
-            agent=base.v11_model,
-            observation=base.v11_observation,
-            match=gray_ogre_match(),
-            wall_seconds=61,
-            seconds_per_update=2,
-        )
+def test_baseline_and_local_share_the_policy_and_scale_decision_horizons() -> None:
+    base = baseline.settings(baseline.BaselineConfig(device="cpu"))
+    half = baseline.settings(baseline.BaselineConfig(updates=64))
+    local = baseline.settings(LocalConfig())
+    assert (
+        base.scene
+        == half.scene
+        == local.scene
+        == PolicyConfig(width=64, heads=4, depth=2)
+    )
+    assert base.scene_space == local.scene_space == PolicySpace()
     assert base.learning.decision_schedule == LearnerDecisionSchedule(
         transitions=109_116
     )
     assert half.learning.decision_schedule == LearnerDecisionSchedule(
         transitions=54_558
     )
-    assert sampled.learning.decision_schedule == LearnerDecisionSchedule(
-        transitions=30 * 256 * 64
-    )
-    assert all(s.learning.iteration_schedule is None for s in (base, half, sampled))
+    assert all(s.learning.iteration_schedule is None for s in (base, half, local))
 
 
 def test_move_learning_preserves_recorded_and_unscheduled_curves() -> None:
@@ -161,10 +150,14 @@ def test_sampled_recipe_validates_new_attention_head_widths(
             agent=model,
             observation=ObservationConfig(),
             match=gray_ogre_match(),
-            wall_seconds=60,
-            seconds_per_update=1,
+            wall_seconds=61,
+            seconds_per_update=2,
         )
         assert settings.model == model
+        assert settings.learning.decision_schedule == LearnerDecisionSchedule(
+            transitions=30 * 256 * 64
+        )
+        assert settings.learning.iteration_schedule is None
 
 
 def test_unavailable_device_refused_before_creating_run(

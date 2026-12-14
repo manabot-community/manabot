@@ -9,7 +9,7 @@ resamples training seeds. Incomplete evidence is never a passing learning result
 import argparse
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, closing
 from dataclasses import dataclass
 from pathlib import Path
 import time
@@ -20,21 +20,27 @@ from etude.train.read import read_all
 import numpy as np
 from pydantic import Field
 
-from manabot.env.observation import ActionEnum, encode_policy_batch
 from manabot.eval.head_to_head import DealScore, head_to_head, local_player
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.schema import Strict
 from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import Backend, BackendPolicy, PolicyLoader
-from manabot.policy.spans import PolicyObservation
+from manabot.policy.protocol import Backend, PolicyLoader
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.matchup import selected_decks
+from manabot.sim.player import DecisionInference
 from manabot.sim.search.flat_mc import ACTION_SPACE_KIND_NAMES
 from manabot.training.loops.self_play import Counts, SelfPlay
 from manabot.training.state.policy_sources import learner_digest
-from manabot.verify.choice_corpus import PACK, Case, collect_choices, input_collisions
-from manabot.verify.choice_inputs import reorder_objects, reorder_offers
-import managym
+from manabot.verify.choice_corpus import (
+    Case,
+    choice_setup,
+    collect_choices,
+    input_collisions,
+    reverse_nodes,
+    reverse_offers,
+)
+from managym.enums import ActionEnum
 
 
 class ExecutionScope(Protocol):
@@ -152,23 +158,33 @@ def _logsumexp(values: np.ndarray) -> float:
 
 
 def inspect_policy(
-    path: Path, cases: list[Case], updates: int, *, backend: PolicyLoader
+    path: Path,
+    cases: list[Case],
+    updates: int,
+    *,
+    space: PolicySpace,
+    backend: PolicyLoader,
 ) -> PolicySnapshot:
     """Use the checkpoint loader and exact setup; never refit weights."""
     if not cases:
         raise ValueError("empty frozen choice corpus")
-    agent, _ = backend.load_policy(path)
-    configs = [
-        managym.authored_deck_setup(PACK, key) for key in ("ur_lessons", "gw_allies")
-    ]
-    validate_agent_setup(agent, configs)
+    agent, saved = backend.load_policy(path)
+    if saved != space:
+        raise ValueError(
+            "checkpoint and frozen corpus use different decision settings or card frames"
+        )
+    validate_agent_setup(agent, choice_setup(space))
     restored, _ = backend.load_policy(path)
     choices: list[ChoiceScore] = []
     maximum = 0.0
-    for start in range(0, len(cases), 32):
-        scores, error = score_choices(agent, restored, cases[start : start + 32])
-        choices.extend(scores)
-        maximum = max(maximum, error)
+    with (
+        closing(agent.open_inference()) as first,
+        closing(restored.open_inference()) as second,
+    ):
+        for start in range(0, len(cases), 32):
+            scores, error = score_choices(first, second, cases[start : start + 32])
+            choices.extend(scores)
+            maximum = max(maximum, error)
     return PolicySnapshot(
         updates=updates,
         checkpoint_sha256=file_sha256(path),
@@ -178,50 +194,54 @@ def inspect_policy(
 
 
 def score_choices(
-    agent: BackendPolicy, restored: BackendPolicy, cases: list[Case]
+    agent: DecisionInference, restored: DecisionInference, cases: list[Case]
 ) -> tuple[list[ChoiceScore], float]:
     """Score a bounded batch and check reload, batching and permutation invariance."""
 
     def evaluate(
-        policy: BackendPolicy, observation: PolicyObservation
+        policy: DecisionInference, rows: PolicyRows
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        logits, values = policy.evaluate(policy.prepare(observation, inference=True))
+        logits, values = policy.evaluate_rows(rows)
+        legal = np.arange(rows.action_capacity) < rows.action_counts[:, None]
+        if (
+            not np.isfinite(logits[legal]).all()
+            or not np.isneginf(logits[~legal]).all()
+        ):
+            raise ValueError("checkpoint logits do not cover exactly the legal offers")
         probabilities = _softmax(logits)
         if not np.isfinite(probabilities).all() or not np.isfinite(values).all():
             raise ValueError("nonfinite frozen checkpoint output")
         return logits, probabilities, values
 
-    space = agent.observation_space
-    stacked = encode_policy_batch(space, [case.raw for case in cases])
+    stacked = PolicyRows.concatenate([case.rows for case in cases])
     _, probabilities, values = evaluate(agent, stacked)
     _, loaded_probabilities, loaded_values = evaluate(restored, stacked)
     errors = [
         float(np.abs(loaded_probabilities - probabilities).max()),
         float(np.abs(loaded_values - values).max()),
     ]
+    _, offers, offer_values = evaluate(
+        agent, PolicyRows.concatenate([reverse_offers(case.rows) for case in cases])
+    )
+    _, nodes, node_values = evaluate(
+        agent, PolicyRows.concatenate([reverse_nodes(case.rows) for case in cases])
+    )
+    errors.extend(
+        [
+            float(np.abs(nodes - probabilities).max()),
+            float(np.abs(offer_values - values).max()),
+            float(np.abs(node_values - values).max()),
+        ]
+    )
     scores: list[ChoiceScore] = []
     for row, case in enumerate(cases):
-        obs = encode_policy_batch(space, [case.raw])
-        single, p, value = evaluate(agent, obs)
-        count = len(case.raw.action_space.actions)
-        order = np.arange(count - 1, -1, -1)
-        with reorder_offers(case.raw, order):
-            _, offers, offer_value = evaluate(
-                agent, encode_policy_batch(space, [case.raw])
-            )
-        with reorder_objects(case.raw):
-            _, objects, object_value = evaluate(
-                agent, encode_policy_batch(space, [case.raw])
-            )
+        single, p, value = evaluate(agent, case.rows)
+        count = len(case.signatures)
         errors.extend(
             [
                 float(np.abs(p[0] - probabilities[row]).max()),
+                float(np.abs(offers[row, :count] - p[0, :count][::-1]).max()),
                 float(np.abs(value[0] - values[row]).max()),
-                float(np.abs(offers[0, :count] - p[0, order]).max()),
-                float(np.abs(objects - p).max()),
-                float(np.abs(offer_value - value).max()),
-                float(np.abs(object_value - value).max()),
-                float(p[0, count:].sum()),
             ]
         )
         # Log-sum-exp avoids underflow and gives identical public copies shared
@@ -336,6 +356,7 @@ def inspect_baseline(
     exported: Sequence[PolicyPoint],
     metric_rows: Sequence[Mapping[str, object]],
     *,
+    space: PolicySpace,
     backend: PolicyLoader,
 ) -> None:
     """Fill policy and exposure diagnostics in place, using the frozen native corpus."""
@@ -346,12 +367,14 @@ def inspect_baseline(
     for round_index in range(3):
         target = directory / "choices" / str(round_index)
         rows, _, findings = collect_choices(
-            target, 4000 + round_index, deadline, closest=True
+            target, 4000 + round_index, deadline, space=space, closest=True
         )
         if findings or not rows or time.perf_counter() >= deadline:
             raise ValueError(f"native corpus audit incomplete or failed: {findings}")
         collisions = {
-            case.name: groups for case in rows if (groups := input_collisions(case))
+            case.name: groups
+            for case in rows
+            if (groups := input_collisions(case.rows.inputs[0], case.signatures))
         }
         if collisions:
             raise ValueError(f"public choices lost in encoded inputs: {collisions}")
@@ -366,6 +389,7 @@ def inspect_baseline(
                 Path(checkpoint.path),
                 cases,
                 checkpoint.updates,
+                space=space,
                 backend=backend,
             )
         )
@@ -507,7 +531,12 @@ def report_recipe(
             }
             with backend.runtime.preserve_rng("cpu"):
                 inspect_baseline(
-                    report, directory, exported, [exposure], backend=backend
+                    report,
+                    directory,
+                    exported,
+                    [exposure],
+                    space=settings.scene_space,
+                    backend=backend,
                 )
     except Exception as error:
         report.error = f"{type(error).__name__}: {error}"

@@ -30,10 +30,9 @@ from manabot.infra.config import ModelConfig
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings, write_numeric_column
 from manabot.policy.rows import ACTION_TYPE_DIM
-from manabot.verify.choice_inputs import encode, reorder_objects
 import managym
 from tests.fixtures.action_cases import initial, reach
-from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.observation_rows import encode, observation_arrays, reorder_objects
 from tests.fixtures.trigger_order import ordering_root
 from tests.model.prepared_routes import device_input
 

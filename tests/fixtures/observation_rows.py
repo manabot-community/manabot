@@ -4,7 +4,8 @@ The arrays are read from the native batch through `ObservationSelection.project`
 so a test reads exactly the columns a policy is prepared from.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -13,12 +14,15 @@ from manabot.policy.spans import ObservationSelection, RowSpans, batch_layout
 import managym
 
 
+def encode(raw: managym.Observation, space: ObservationSpace) -> ObservationSelection:
+    return ObservationSelection(space, ((encode_policy_batch(space, [raw]), 0),))
+
+
 def observation_arrays(
     space: ObservationSpace, obs: managym.Observation
 ) -> dict[str, np.ndarray]:
     """Every field of `obs` in `space`, without a batch axis."""
-    batch = encode_policy_batch(space, [obs])
-    selection = ObservationSelection(space, ((batch, 0),))
+    selection = encode(obs, space)
     return {key: selection.project(key)[0] for key in selection.fields}
 
 
@@ -69,3 +73,35 @@ def packed_batch(
     for key, row in rows.items():
         raw[key] = raw[key][0], row.offsets.tobytes(), row.records.tobytes()
     return restore(layout, count, raw, first_legal)
+
+
+@contextmanager
+def reorder_offers(
+    raw: managym.Observation, order: Sequence[int] | np.ndarray
+) -> Iterator[None]:
+    """Present the same offers in another order for the duration of the read."""
+    space = raw.action_space
+    original = space.actions
+    if sorted(order) != list(range(len(original))):
+        raise ValueError("expected a permutation of all offers")
+    space.actions = [original[i] for i in order]
+    raw.action_space = space
+    try:
+        yield
+    finally:
+        space.actions = original
+        raw.action_space = space
+
+
+@contextmanager
+def reorder_objects(raw: managym.Observation) -> Iterator[None]:
+    """Reverse the occupied card and permanent slots, preserving native identities."""
+    keys = ("agent_cards", "opponent_cards", "agent_permanents", "opponent_permanents")
+    original = {key: getattr(raw, key) for key in keys}
+    try:
+        for key, rows in original.items():
+            setattr(raw, key, rows[::-1])
+        yield
+    finally:
+        for key, rows in original.items():
+            setattr(raw, key, rows)
