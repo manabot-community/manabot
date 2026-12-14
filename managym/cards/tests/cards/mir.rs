@@ -476,6 +476,41 @@ fn phyrexian_dreadnought_declines_or_sacrifices_itself() {
     assert_eq!(zone_of(&s, giants[0]), Some(ZoneType::Battlefield));
 }
 
+/// 2004-10-04 ruling: if the Dreadnought has left the battlefield before its
+/// entry trigger resolves, the controller still chooses to sacrifice or not.
+#[test]
+fn phyrexian_dreadnought_still_asks_after_leaving_the_battlefield() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, choose, pass_until, resolve_top, select_card, settle, spend_colorless};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Phyrexian Dreadnought", "Hill Giant"]);
+    let giants: Vec<_> = (0..4)
+        .map(|_| {
+            let id = s.force_permanent_on_battlefield(0, "Hill Giant");
+            s.game().state.permanents[id].as_ref().unwrap().object
+        })
+        .collect();
+    let spell = cast(&mut s, "Phyrexian Dreadnought");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // The entry trigger is on the stack; bounce the Dreadnought in response.
+    assert!(!s.game().state.stack_objects.is_empty());
+    move_card(&mut s, spell, ZoneType::Hand);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    for &giant in &giants[..4] {
+        select_card(&mut s, giant);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    for giant in giants {
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
+}
+
 /// 2004-10-04 ruling, CR 702.26d: phasing in is no zone change, so the entry
 /// trigger doesn't ask for the sacrifice again.
 #[test]
