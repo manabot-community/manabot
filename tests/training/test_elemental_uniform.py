@@ -11,13 +11,11 @@ import torch
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig
-from manabot.model.world import checkpoint_world, validate_agent_setup
-from manabot.policy.rows import PolicyRows
-from manabot.policy.spans import ObservationSelection
+from manabot.infra.config import MatchConfig, RewardConfig
+from manabot.model.world import checkpoint_setups, validate_agent_setup
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import (
     Collector,
@@ -36,7 +34,7 @@ from manabot.training.state.game_errors import (
 )
 import managym
 from managym.disclosure import DecklistDisclosure
-from tests.fixtures.rollout_arrays import trajectory_rows
+from tests.fixtures.rollout_inputs import assert_same_inputs
 
 PACK = "elemental-world-v2"
 
@@ -55,7 +53,7 @@ def _collector(
     games_per_stream: int | None = None,
 ) -> Collector:
     return open_collector(
-        ObservationSpace(),
+        PolicySpace(),
         _match("closed"),
         Reward(RewardConfig()),
         num_envs=streams,
@@ -78,10 +76,7 @@ def test_uniform_collector_changes_terminal_roots(
     learning_seats: Literal["one", "both"],
 ) -> None:
     torch.set_num_threads(1)
-    agent = ActorCritic(
-        ObservationSpace(),
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=PACK),
-    )
+    agent = Policy(16, 2, depth=1)
     # Each stream plays both the opening and its first replacement.
     first = _collector(learning_seats=learning_seats, games_per_stream=2)
     initial_pairs = first._env.current_matchup_indices()
@@ -120,13 +115,10 @@ def test_uniform_collector_changes_terminal_roots(
 @pytest.mark.parametrize("workers", [2, 4])
 def test_uniform_draws_agree_across_producer_counts(workers: int) -> None:
     torch.set_num_threads(1)
-    agent = ActorCritic(
-        ObservationSpace(),
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=PACK),
-    )
+    agent = Policy(16, 2, depth=1)
     collectors = [
         open_collector(
-            ObservationSpace(),
+            PolicySpace(),
             _match(),
             Reward(RewardConfig()),
             num_envs=4,
@@ -145,12 +137,7 @@ def test_uniform_draws_agree_across_producer_counts(workers: int) -> None:
     try:
         for _ in range(2):
             left, right = collect(one, agent, 64), collect(many, agent, 64)
-            expected, actual = (
-                trajectory_rows(left).observation,
-                trajectory_rows(right).observation,
-            )
-            for key in expected:
-                np.testing.assert_array_equal(expected[key], actual[key])
+            assert_same_inputs(left.observation_selection, right.observation_selection)
             np.testing.assert_array_equal(left.actions, right.actions)
             assert one._env.current_matchup_indices() == (
                 many._env.current_matchup_indices()
@@ -167,11 +154,8 @@ def test_uniform_256_stream_roots_and_full_roster_admission() -> None:
     collector = _collector(256)
     np.testing.assert_array_equal(collector.learner_seat, np.arange(256) % 2)
     assert sum(c["game_roots"] for c in collector.stats.exposure.values()) == 256
-    agent = ActorCritic(
-        ObservationSpace(),
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=PACK),
-    )
-    agent.world_binding = checkpoint_world(_match().to_rust(), ObservationSpace())
+    agent = Policy(16, 2, depth=1)
+    agent.world_binding = {"setups": checkpoint_setups(_match().to_rust())}
     assert len(agent.world_binding["setups"]) == 10
     roster = elemental_roster(_match())
     for a in roster:
@@ -186,7 +170,7 @@ def test_uniform_256_stream_roots_and_full_roster_admission() -> None:
     for mode, root in [("random", None), ("self", "lethal-target-v1")]:
         with pytest.raises(ValueError, match="current-self and ordinary roots"):
             open_collector(
-                ObservationSpace(),
+                PolicySpace(),
                 _match(),
                 Reward(RewardConfig()),
                 num_envs=4,
@@ -210,12 +194,9 @@ def test_uniform_crash_refill_retains_sampled_setups(
     torch.set_num_threads(1)
     policy = GameErrorPolicy()
     ledger, _ = open_ledger(tmp_path / "attempts.jsonl", policy)
-    agent = ActorCritic(
-        ObservationSpace(),
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=PACK),
-    )
+    agent = Policy(16, 2, depth=1)
     collector = open_collector(
-        ObservationSpace(),
+        PolicySpace(),
         _match("closed"),
         Reward(RewardConfig()),
         num_envs=2,
@@ -236,9 +217,8 @@ def test_uniform_crash_refill_retains_sampled_setups(
         acting: np.ndarray,
         inference: CollectionScope,
         action_types: dict[str, int],
+        observation: PolicyRows,
         operation: str = "learner_inference",
-        *,
-        observation: ObservationSelection | PolicyRows | None = None,
     ) -> np.ndarray:
         nonlocal calls
         actions = original(
@@ -247,8 +227,8 @@ def test_uniform_crash_refill_retains_sampled_setups(
             acting,
             inference,
             action_types,
+            observation,
             operation,
-            observation=observation,
         )
         calls += 1
         if calls == 4:

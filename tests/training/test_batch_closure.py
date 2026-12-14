@@ -15,15 +15,14 @@ from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
-    ObservationConfig,
     RewardConfig,
 )
+from manabot.policy.rows import PolicySpace
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.learning import BatchClosure, DampedPolicyLearning, Learning
 from manabot.training.loops import self_play as self_play_loop
@@ -47,23 +46,23 @@ from manabot.training.state.game_errors import (
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.ppo import update_iteration
 from manabot.verify.games import INTERACTIVE_DECK
-from tests.fixtures.rollout_arrays import trajectory_field
-from tests.training.test_two_seat_learning import ScriptedGames, _agent
+import managym
+from tests.fixtures.scripted_decisions import ScriptedGames
+from tests.training.test_two_seat_learning import _agent
 
 
 @pytest.mark.parametrize(
-    ("fields", "match", "history"),
+    ("fields", "match"),
     [
-        ({"learning_seats": "one", "games_per_stream": 2}, "games_per_stream", 0),
-        ({"learning_seats": "both", "games_per_stream": 2}, "games_per_stream", 0),
-        ({"learning_seats": "both", "snapshots": True}, "snapshot", 0),
+        ({"learning_seats": "one", "games_per_stream": 2}, "games_per_stream"),
+        ({"learning_seats": "both", "games_per_stream": 2}, "games_per_stream"),
+        ({"learning_seats": "both", "snapshots": True}, "snapshot"),
         (
             {
                 "learning_seats": "both",
                 "adaptive": AdaptiveConfig(signal="U", cells=(MatchConfig(),)),
             },
             "adaptive",
-            0,
         ),
         (
             {
@@ -72,9 +71,7 @@ from tests.training.test_two_seat_learning import ScriptedGames, _agent
                 "opponent_agent": _agent(),
             },
             "learning",
-            0,
         ),
-        ({"learning_seats": "both"}, "recent_events", 1),
         (
             {
                 "learning_seats": "one",
@@ -82,7 +79,6 @@ from tests.training.test_two_seat_learning import ScriptedGames, _agent
                 "record_attempt": lambda state, _: state,
             },
             "recover_capacity",
-            0,
         ),
         (
             {
@@ -91,16 +87,14 @@ from tests.training.test_two_seat_learning import ScriptedGames, _agent
                 "record_attempt": lambda state, _: state,
             },
             "recover_capacity",
-            0,
         ),
     ],
 )
 def test_collector_rejects_exact_quota_with_incompatible_settings(
     fields: dict[str, Any],
     match: str,
-    history: Literal[0, 1],
 ) -> None:
-    space = ObservationSpace(ObservationConfig(policy_history_version=history))
+    space = PolicySpace()
     kwargs = dict(fields)
     opponent_mode = kwargs.pop("opponent_mode", "self")
     with pytest.raises(ValueError, match=f"exact quota.*{match}"):
@@ -114,22 +108,6 @@ def test_collector_rejects_exact_quota_with_incompatible_settings(
             **kwargs,
             numerics=TorchCollectionSession(device="cpu", seed=0, precision="float32"),
         )
-
-
-def test_one_seat_exact_quota_accepts_recent_events() -> None:
-    # One seat bootstraps from its paused acting observation, which keeps its
-    # event history, so only two-seat cut reads need complete games.
-    collector = open_collector(
-        ObservationSpace(ObservationConfig(policy_history_version=1)),
-        Match(),
-        Reward(RewardConfig()),
-        num_envs=2,
-        opponent_mode="self",
-        learning_seats="one",
-        batch_closure="exact-quota",
-        numerics=TorchCollectionSession(device="cpu", seed=0, precision="float32"),
-    )
-    close_collector(collector)
 
 
 def _one_seat(closure: BatchClosure) -> Collector:
@@ -175,7 +153,7 @@ def test_one_seat_complete_games_end_every_trajectory_at_a_result() -> None:
     agent = _agent()
     collector = _one_seat("complete-games")
     batch = collect(collector, agent, 2)
-    assert trajectory_field(batch, "agent_player").shape[1] == 1
+    assert batch.actions.shape[1] == 1
     assert bool(batch.next_done.all())
     # Every packed trajectory closes on a terminal row, so nothing bootstraps.
     assert bool(batch.dones[-1].all())
@@ -202,15 +180,13 @@ def _two_seat_exact_collector(
     num_envs: int = 4,
     seed: int = 11,
     workers: int = 1,
-    match: Match | None = None,
-    space: ObservationSpace | None = None,
     game_errors: GameErrorPolicy | None = None,
     record_attempt: Any = None,
     snapshot: CollectorSnapshot | None = None,
 ) -> Collector:
     return open_collector(
-        space or agent.observation_space,
-        match or _interactive_match(),
+        agent.observation_space,
+        _interactive_match(),
         Reward(RewardConfig()),
         num_envs=num_envs,
         seed=seed,
@@ -313,18 +289,17 @@ def _capacity_overflow_collector(
     num_envs: int,
     seed: int,
     threshold: float,
-) -> tuple[Collector, ActorCritic, Path]:
-    space = ObservationSpace(ObservationConfig(max_permanents_per_player=1))
-    match = Match(MatchConfig(hero_deck={"Forest": 12}, villain_deck={"Forest": 12}))
-    agent = ActorCritic(space, ModelConfig(attention_on=False, hidden_dim=8))
+    overflow: Literal["error", "first-legal"] = "error",
+) -> tuple[Collector, Policy, Path]:
+    torch.manual_seed(17)
+    space = PolicySpace(DecisionSettings(max_actions=4, action_overflow=overflow))
+    agent = Policy(16, 2, depth=1, space=space)
     policy = GameErrorPolicy(threshold=threshold, recover_capacity=True)
     ledger, _ = open_ledger(tmp_path / "attempts.jsonl", policy)
     collector = _two_seat_exact_collector(
         agent,
         num_envs=num_envs,
         seed=seed,
-        match=match,
-        space=space,
         game_errors=policy,
         record_attempt=lambda state, row: append_attempt(ledger, state, row, {}),
     )
@@ -341,38 +316,37 @@ def test_two_seat_exact_quota_cross_update_failure_receipt_replays_and_keeps_lea
         threshold=0.5,
     )
     try:
-        # First update cuts mid-game before permanent capacity overflows.
-        first = collect(collector, agent, 2)
-        assert first.actions.shape == (4, 1)
+        # First update cuts mid-game before offer capacity overflows.
+        first = collect(collector, agent, 1)
+        assert first.actions.shape == (2, 1)
         assert collector.stats.idle_stream_steps == 0
         assert collector.game_error_state.crashed == 0
         # Stream-keyed learned rows count both seats combined.
         assert set(collector.stats.learned_game_rows) <= {0, 1}
-        assert sum(collector.stats.learned_game_rows.values()) == 4
+        assert sum(collector.stats.learned_game_rows.values()) == 2
         first_prefixes = [list(prefix) for prefix in collector._game_actions]
-        assert all(len(prefix) == 2 for prefix in first_prefixes)
+        assert all(len(prefix) == 1 for prefix in first_prefixes)
 
-        # Continue collecting until a cut game overflows capacity in a later update.
-        failure: GameAttempt | None = None
-        for _ in range(10):
-            batch = collect(collector, agent, 4)
-            assert batch.actions.shape == (8, 1)
-            assert batch.trajectories is not None
-            assert all(p is None for p in collector._pending)
-            attempts = [
-                GameAttempt.model_validate(json.loads(line)["attempt"])
-                for line in ledger_path.read_text().splitlines()
-            ]
-            failed = [
-                row
-                for row in attempts
-                if row.outcome == "resource_limit" and row.learned_samples > 0
-            ]
-            if failed:
-                failure = failed[0]
-                break
-        assert failure is not None
-        assert failure.learned_samples >= 2
+        # Seed 7 exceeds four offers after the next action. Quarantine it
+        # at the cut, before preparing either seat's bootstrap.
+        batch = collect(collector, agent, 1)
+        assert batch.actions.shape == (2, 1)
+        assert batch.trajectories is not None
+        assert all(p is None for p in collector._pending)
+        attempts = [
+            GameAttempt.model_validate(json.loads(line)["attempt"])
+            for line in ledger_path.read_text().splitlines()
+        ]
+        failure = next(
+            row
+            for row in attempts
+            if row.outcome == "resource_limit" and row.learned_samples
+        )
+        assert failure.scene_settings == agent.observation_space.settings
+        assert failure.error_class == managym.ObservationCapacity.__name__
+        assert failure.actions[:1] == first_prefixes[failure.stream]
+        assert failure.discarded_samples == 1
+        assert failure.learned_samples == 1
         assert len(failure.actions) > failure.learned_samples
         replayed = replay_attempt(failure)
         assert replayed["status"] == "failed"
@@ -383,11 +357,30 @@ def test_two_seat_exact_quota_cross_update_failure_receipt_replays_and_keeps_lea
         close_collector(collector)
 
 
+def test_prefix_at_the_same_quota_cut_stays_playable(tmp_path: Path) -> None:
+    collector, agent, ledger_path = _capacity_overflow_collector(
+        tmp_path, num_envs=2, seed=7, threshold=0.5, overflow="first-legal"
+    )
+    try:
+        collect(collector, agent, 1)
+        batch = collect(collector, agent, 1)
+        assert any(count > 4 for count, _ in collector._env.current_action_summaries())
+        # The seat that just acted bootstraps without offers. Only the new
+        # chooser receives the legal prefix when collection resumes.
+        assert not batch.next_obs.action_counts.any()
+        resumed = collect(collector, agent, 1)
+        assert resumed.observation_selection.action_counts.max() == 4
+        assert collector.game_error_state.crashed == 0
+        assert not ledger_path.read_bytes()
+    finally:
+        close_collector(collector)
+
+
 def test_two_seat_exact_quota_refills_a_failure_from_the_whole_pool(
     tmp_path: Path,
 ) -> None:
     """A failure's discarded rows are made up by the pool, not by one stream alone."""
-    num_envs, transitions = 4, 6
+    num_envs, transitions = 4, 12
     collector, agent, _ = _capacity_overflow_collector(
         tmp_path, num_envs=num_envs, seed=11, threshold=0.9
     )
@@ -402,10 +395,7 @@ def test_two_seat_exact_quota_refills_a_failure_from_the_whole_pool(
             batch = collect(collector, agent, transitions)
             assert batch.actions.shape == (num_envs * transitions, 1)
             selection = batch.observation_selection
-            assert (
-                selection is not None
-                and len(selection.coordinates) == batch.actions.size
-            )
+            assert selection is not None and len(selection) == batch.actions.size
             assert batch.action_data.legal_counts.size == batch.actions.size
             assert all(p is None for p in collector._pending)
             # Every decision of a self-play stream is a learner row, so the
@@ -469,17 +459,17 @@ def test_two_seat_exact_quota_mid_game_save_restore_matches_in_fresh_process(
         "from pathlib import Path\n"
         "import torch\n"
         "from manabot.backends.torch.collection import CollectionSession\n"
-        "from manabot.backends.torch.policy import ActorCritic\n"
+        "from manabot.backends.torch.policy import Policy\n"
         "from manabot.env.match import Match, Reward\n"
-        "from manabot.env.observation import ObservationSpace\n"
-        "from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig\n"
+        "from manabot.infra.config import MatchConfig, RewardConfig\n"
         "from manabot.training.rollout.collection import (\n"
         "    CollectorSnapshot, close_collector, collect, open_collector\n"
         ")\n"
         "from manabot.training.state.game_errors import GameErrorPolicy, append_attempt, open_ledger\n"
         "from manabot.verify.games import INTERACTIVE_DECK\n"
         f"root = Path({str(tmp_path)!r})\n"
-        "agent = ActorCritic(ObservationSpace(), ModelConfig(attention_on=False, hidden_dim=8))\n"
+        "torch.set_num_threads(1)\n"
+        "agent = Policy(16, 2, depth=1)\n"
         "agent.load_state_dict(torch.load(root / 'agent.pt', weights_only=True))\n"
         "snap = CollectorSnapshot.model_validate_json((root / 'snapshot.json').read_text())\n"
         "policy = GameErrorPolicy(threshold=0.5, recover_capacity=True)\n"

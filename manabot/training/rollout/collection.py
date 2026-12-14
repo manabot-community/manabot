@@ -112,6 +112,7 @@ from manabot.training.state.game_errors import (
     RecordAttempt,
     UnreadableAttempt,
 )
+import managym
 from managym import WORLD_SETUP, AgentError, Deck, GameSetup, PlayerConfig, SlotLoad
 from managym.enums import ActionEnum
 from managym.recording import DecisionAnnotation
@@ -2451,6 +2452,49 @@ def _close_horizons(
                 collector._game_start_rows[slot] = len(collector._streams[slot])
 
 
+def _settle_offer_limits(
+    collector: Collector, seeds: list[int], live: np.ndarray, failed: np.ndarray
+) -> None:
+    """Quarantine oversized decisions before a strict read can fail the whole vector.
+
+    Check the next offer set even on the last step of a quota. Either seat
+    may still need a bootstrap there. Only failed slots need a replay frame.
+    """
+    space = collector.observation_space
+    settings = space.settings
+    if space.complete_offers or settings.action_overflow != "error":
+        return
+    env = collector._env
+    errors: dict[int, str] = {}
+    for slot, (count, _) in enumerate(env.current_action_summaries()):
+        if live[slot] and count > settings.max_actions:
+            try:
+                managym.policy_action_count(
+                    count, settings.max_actions, settings.action_overflow
+                )
+            except managym.ObservationCapacity as error:
+                errors[slot] = str(error)
+    if not errors:
+        return
+    frames = env.semantic_decision_frames_json(
+        [slot in errors for slot in range(collector.num_envs)]
+    )
+    choosers = env.current_agent_indices()
+    for slot, message in errors.items():
+        _settle_attempt(
+            collector,
+            slot,
+            seeds[slot],
+            choosers[slot],
+            "resource_limit",
+            error_class=managym.ObservationCapacity.__name__,
+            error=message,
+            frame_json=frames[slot],
+            space=space,
+        )
+        failed[slot] = True
+
+
 def _settle_step(
     collector: Collector,
     actions: np.ndarray,
@@ -2475,11 +2519,7 @@ def _settle_step(
             collector._game_actions[row].append(int(actions[row]))
             outcome: GameOutcome
             if "game_error" in infos[row]:
-                outcome = (
-                    "resource_limit"
-                    if infos[row].get("game_error_kind") == "resource_limit"
-                    else "engine_error"
-                )
+                outcome = "engine_error"
             elif buffers["truncated"][row]:
                 outcome = "truncated"
             elif (
@@ -2504,6 +2544,8 @@ def _settle_step(
             )
             failed[row] = True
             done[row] = False
+        if collector.game_errors.recover_capacity:
+            _settle_offer_limits(collector, seeds, active & ~done & ~failed, failed)
     for row in np.flatnonzero(done):
         winner = infos[row].get("winner_index")
         winner = int(winner) if winner is not None else None
@@ -2699,10 +2741,10 @@ def _settle_attempt(
         make_attempt = partial(
             UnreadableAttempt,
             unreadable_site=unreadable_site,
-            scene_settings=space.settings,
             card_frames=space.card_frames,
         )
     attempt = make_attempt(
+        scene_settings=space.settings if space is not None else None,
         stream=row,
         seed=seed,
         seat=seat,

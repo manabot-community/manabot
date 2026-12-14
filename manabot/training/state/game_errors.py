@@ -339,13 +339,17 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
     env.reset(Match(attempt.matchup).to_rust())
     frame: str | None = None
     agreement = ReplayAgreement(attempt.outcome)
+    # A policy read fails on the decision reached after the committed prefix.
+    read_failure = attempt.outcome == "unreadable" or (
+        attempt.outcome == "resource_limit" and attempt.scene_settings is not None
+    )
     boundaries = interventions_by_offset(attempt)
     if any(offset > len(attempt.actions) for offset in boundaries):
         raise ValueError("intervention outside retained action prefix")
     remaining_frames = set(attempt.object_candidate_frames)
     for index, action in enumerate(attempt.actions):
         apply_boundary(env, boundaries.get(index, ()), remaining_frames)
-        if attempt.outcome != "unreadable" and index == len(attempt.actions) - 1:
+        if not read_failure and index == len(attempt.actions) - 1:
             frame = env.semantic_decision_frame_json()
             if attempt.frame_json is not None:
                 agreement.matches_binding = frame == attempt.frame_json
@@ -390,7 +394,7 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
     apply_boundary(env, boundaries.get(len(attempt.actions), ()), remaining_frames)
     if remaining_frames:
         raise ValueError("snapshot object candidate frame missing")
-    if attempt.outcome == "unreadable":
+    if read_failure:
         settings = attempt.scene_settings
         assert settings is not None
         frame = env.semantic_decision_frame_json()
@@ -407,7 +411,7 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
                     env.action_count(), settings.max_actions, settings.action_overflow
                 )
             _policy_input(env, count, viewer=attempt.seat, card_frames=card_frames)
-        except managym.AgentError as error:
+        except (managym.AgentError, managym.ObservationCapacity) as error:
             agreement.matches_error = matches_retained_error(
                 error, attempt.error_class, attempt.error
             )

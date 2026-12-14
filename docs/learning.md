@@ -5,8 +5,7 @@ Magic against copies of itself, and the only feedback is who won. This guide
 follows one training iteration from the first decision to the weight update,
 and explains how a win at the end of a game becomes a change to the network.
 
-It describes `DampedPolicyLearning`, the rule every current recipe selects
-(the `TrainSelfPlay` field itself still defaults to the PPO `Learning` control),
+It describes `DampedPolicyLearning`, the rule the baseline recipe selects,
 with worked numbers, the code behind each stage, the questions a batch boundary
 raises, and the exact [departures from the source recipe](#fidelity-to-the-sources).
 The [README](../README.md#how-a-manabot-learns) has the loop in four sentences;
@@ -83,23 +82,10 @@ seat decides again or the game ends.
 
 The expected game outcome from the acting seat's observation, under the
 policies currently playing: $V(o) \approx \mathbb{E}[\text{outcome} \mid o]$.
-From `ActorCritic.forward` in
-[`manabot/backends/torch/policy.py`](../manabot/backends/torch/policy.py):
-
-```python
-logits, raw_value = self.forward_distribution(obs)
-if self.config.value_kind == "categorical_wdl":
-    probabilities = raw_value.softmax(dim=-1)
-    value = probabilities[:, 2] - probabilities[:, 0]
-else:
-    value = raw_value.squeeze(-1)
-```
-
-`categorical_wdl` predicts loss, draw and win probabilities, and its value is
-P(win) − P(loss), so a draw counts as 0; `scalar`, used by the baseline recipe,
-predicts the outcome directly. The critic sees the same viewer-safe observation
-as the policy, never the opponent's hidden cards, and its values are recorded
-during collection and stay constant through the update.
+[`Policy.forward_distribution`](../manabot/backends/torch/policy.py) returns
+one scalar value per decision alongside the offer logits. The critic sees
+the same viewer-safe input as the policy. Collection records its predictions
+and holds them fixed throughout the update.
 
 ## Can a batch contain unfinished games?
 
@@ -363,17 +349,18 @@ iteration still counts but takes no optimizer step. Mixed snapshot batches apply
 the filter separately to eligible fresh and snapshot rows.
 [Snapshot learning rules](training-loop.md#rloo-baselines-stratified-filtering-and-plr)
 
-These are the last five decisions of a real lost game, from a batch that kept
-81 of 324 rows on an untrained network. `uv run python scripts/inspect_batch.py`
-prints this view in a few seconds:
+Run `uv run python scripts/inspect_batch.py --rows 5` to see which decisions
+survive filtering. In this seed-7 run, the filter kept 28 of 374 rows across
+four seat trajectories. The first seat lost the game. All five of its final
+decisions survived the filter.
 
-| To end | Value | Advantage | Kept |
-| ---: | ---: | ---: | --- |
-| 4 | −.132 | −.054 | |
-| 3 | −.155 | −.063 | |
-| 2 | −.160 | −.118 | Yes |
-| 1 | −.056 | −.443 | Yes |
-| 0 | .003 | −1.003 | Yes |
+| To end | Value | Advantage | Value target |
+| ---: | ---: | ---: | ---: |
+| 4 | −.002 | −.061 | −.410 |
+| 3 | .001 | −.127 | −.513 |
+| 2 | −.002 | −.250 | −.641 |
+| 1 | −.001 | −.499 | −.800 |
+| 0 | −.002 | −.998 | −1.000 |
 
 From `selected_moves` in
 [`manabot/training/updates/selection.py`](../manabot/training/updates/selection.py):

@@ -10,10 +10,10 @@ import boto3
 from botocore.exceptions import ClientError
 import pytest
 
-from manabot.backends.torch.checkpoint import load_checkpoint
 from manabot.infra.artifacts import (
     StoredArtifact,
     fetch_artifact,
+    materialize_artifact,
     publish_artifact,
 )
 
@@ -128,17 +128,14 @@ def test_bad_download_never_installs_cache(tmp_path: Path, storage: MagicMock) -
     assert not list(tmp_path.glob("download-*"))
 
 
-def test_loader_checks_cached_digest_before_deserializing(
+def test_materialization_checks_cached_digest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     reference = _reference(b"original")
     (tmp_path / reference.sha256).write_bytes(b"tampered")
     monkeypatch.setenv("MANABOT_ARTIFACT_CACHE", str(tmp_path))
-    loader = MagicMock()
-    monkeypatch.setattr("manabot.backends.torch.checkpoint.torch.load", loader)
     with pytest.raises(ValueError, match="differ"):
-        load_checkpoint(reference)
-    loader.assert_not_called()
+        materialize_artifact(reference)
 
 
 def test_r2_locations_round_trip_through_their_own_client(

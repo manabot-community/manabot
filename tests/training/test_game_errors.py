@@ -113,21 +113,38 @@ class ScriptedFailures:
                 self.always
                 or (row == 1 and self.generation[row] == self.failure_generation)
             ):
-                self.infos[row] = {
-                    "game_error": "not enough producible mana",
-                    "game_error_class": "AgentError",
-                }
                 if self.resource_limit:
-                    self.infos[row].update(
-                        game_error="observation capacity exceeded: agent_permanents 41 > 40",
-                        game_error_class="ObservationCapacity",
-                        game_error_kind="resource_limit",
-                    )
+                    self.positions[row] += 1
+                else:
+                    self.infos[row] = {
+                        "game_error": "not enough producible mana",
+                        "game_error_class": "AgentError",
+                    }
                 continue
             self.positions[row] += 1
             if self.positions[row] == 5:
                 self.buffers["terminated"][row] = 1
                 self.infos[row] = {"winner_index": 1}
+
+    def current_action_summaries(self) -> list[tuple[int, str]]:
+        return [
+            (
+                600
+                if self.resource_limit
+                and row == 1
+                and self.generation[row] == self.failure_generation
+                and pos == 4
+                else 2,
+                "Priority",
+            )
+            for row, pos in enumerate(self.positions)
+        ]
+
+    def semantic_decision_frames_json(self, active: list[bool]) -> list[str | None]:
+        return [
+            self.root.semantic_decision_frame_json() if live else None
+            for live in active
+        ]
 
     def load_slots_into_buffers(self, requests: list[managym.SlotLoad]) -> None:
         for request in requests:

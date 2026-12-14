@@ -12,8 +12,7 @@ from manabot.backends.torch.rl import (
 )
 import manabot.backends.torch.rollout as torch_rollout
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import ACTION_TYPE_DIM, PolicyRows, PolicySpace
 from manabot.training.rollout.actions import PackedActions
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.objective import damped_policy_loss
@@ -21,7 +20,7 @@ import managym
 
 
 def _batch(
-    obs: ObservationSelection,
+    obs: PolicyRows,
     packed: PackedActions,
     actions: np.ndarray,
     logs: np.ndarray,
@@ -42,26 +41,21 @@ def _batch(
     )
 
 
-def decisions(count: int = 4) -> list[managym.Observation]:
-    """Real decisions with at least two legal offers, from one seeded game."""
+def legal(rows: PolicyRows) -> np.ndarray:
+    return np.arange(rows.action_capacity) < rows.action_counts[:, None]
+
+
+def evidence() -> tuple[PolicyRows, np.ndarray, np.ndarray]:
+    space = PolicySpace()
     env = managym.Env(seed=243, skip_trivial=True)
     env.reset(Match().to_rust())
-    found = []
-    while len(found) < count:
-        obs = env.observation_for_player(env.current_agent_index())
-        if len(obs.action_space.actions) >= 2:
-            found.append(obs)
-        env.step(len(obs.action_space.actions) - 1)
-    return found
-
-
-def evidence() -> tuple[ObservationSelection, np.ndarray, np.ndarray]:
-    space = ObservationSpace()
-    batch = encode_policy_batch(space, decisions())
-    observation = ObservationSelection(
-        space, tuple((batch, row) for row in range(batch.batch_size))
-    )
-    valid = observation.project("actions_valid")
+    decisions = []
+    while len(decisions) < 4:
+        if env.action_count() >= 2:
+            decisions.append(space.encode(env))
+        env.step(env.action_count() - 1)
+    observation = PolicyRows.concatenate(decisions)
+    valid = legal(observation)
     rng = np.random.default_rng(243)
     logits = torch.from_numpy(rng.normal(size=valid.shape).astype(np.float32))
     # Retain an underflowed legal probability without replacing finite logs.
@@ -113,14 +107,14 @@ def test_packed_action_learning_loss_and_gradients_match_dense_evidence(
     batch = _batch(obs, packed, actions.reshape(4, 1), logs)
     indexes = np.array([3, 0])
     restored = batch.observations(indexes)
-    assert isinstance(restored.observation, ObservationSelection)
+    assert isinstance(restored.observation, PolicyRows)
     gradients = []
     losses = []
     for old, valid in (
-        (logs[indexes], obs.project("actions_valid")[indexes]),
+        (logs[indexes], legal(obs)[indexes]),
         (
             restored.log_probabilities,
-            restored.observation.project("actions_valid"),
+            legal(restored.observation),
         ),
     ):
         current = torch.tensor(np.where(valid, old, 0) + 0.01, requires_grad=True)
@@ -187,9 +181,14 @@ def test_selected_types_read_the_chosen_action_of_every_row() -> None:
     obs, logs, actions = evidence()
     packed = PackedActions.pack(obs, logs, validator=torch_rollout)
     batch = _batch(obs, packed, actions.reshape(2, 2), logs)
-    expected = obs.project("actions")[np.arange(4), actions, :6].argmax(-1)
+    expected = np.array(
+        [
+            row[action, 0]
+            for row, action in zip(obs.action_metadata, actions, strict=True)
+        ]
+    )
     np.testing.assert_array_equal(
-        batch.selected_action_types(6), expected.reshape(2, 2)
+        batch.selected_action_types(ACTION_TYPE_DIM), expected.reshape(2, 2)
     )
 
 
@@ -200,4 +199,4 @@ def test_selected_types_reject_an_action_outside_packed_support() -> None:
     illegal[2] = obs.action_counts[2]
     batch = _batch(obs, packed, illegal.reshape(4, 1), logs)
     with pytest.raises(ValueError, match="absent from packed support"):
-        batch.selected_action_types(6)
+        batch.selected_action_types(ACTION_TYPE_DIM)

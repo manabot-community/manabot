@@ -19,8 +19,8 @@ from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.update_metrics import metric_row
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.selection import fresh_critic_brier
+from tests.fixtures.rollout_inputs import small_agent
 from tests.training.test_snapshot_rollouts import (
-    small_agent,
     terminal_siblings,
     three_choices,
     torch_targets,
@@ -130,7 +130,7 @@ def test_unanimous_snapshot_groups_train_critic_even_with_empty_actor_filter() -
     assert control["source_selection"]["snapshot"]["critic_rows"] == 0
 
     # Grouped roots have zero actor advantage but nonzero critic error.
-    initial_value_head = agent.value_head[-1].weight.detach().clone()
+    initial_value = agent.value[-1].weight.detach().clone()
     result = update_damped_iteration(learner, batch, all_snapshots, 1, targets=targets)
     metrics = metric_row(result)
     assert metrics["actor_exposures"] == 0
@@ -139,7 +139,7 @@ def test_unanimous_snapshot_groups_train_critic_even_with_empty_actor_filter() -
     assert metrics["source_selection/snapshot/retained"] == 0
     assert metrics["source_selection/snapshot/critic_rows"] == 11
     assert metrics["numerical/optimizer_steps"] == 1
-    assert not torch.equal(agent.value_head[-1].weight, initial_value_head)
+    assert not torch.equal(agent.value[-1].weight, initial_value)
     assert not any(key.startswith("fresh_critic_brier/") for key in metrics)
 
 
@@ -169,9 +169,9 @@ def test_policy_only_teacher_skips_critic_only_restart_rows(
     forward = teacher.forward_distribution
     forwarded = []
 
-    def record(obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:
+    def record(obs: Prepared[Tensor], **kwargs) -> tuple[Tensor, Tensor]:
         forwarded.append(obs.batch)
-        return forward(obs)
+        return forward(obs, **kwargs)
 
     monkeypatch.setattr(teacher, "forward_distribution", record)
     rule = DampedPolicyLearning(

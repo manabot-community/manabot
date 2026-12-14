@@ -13,13 +13,13 @@ from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, RewardConfig
+from manabot.infra.config import RewardConfig
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.rollout.collection import close_collector, collect, open_collector
 from manabot.training.updates.damped_policy import update_damped_iteration
+from tests.fixtures.rollout_inputs import small_agent
 
 
 def test_tf32_switches_follow_training_precision() -> None:
@@ -63,9 +63,7 @@ def test_cpu_refuses_unsupported_torch_precision(precision: str) -> None:
     declared = cast(Precision, precision)  # unchecked input from a caller
     with pytest.raises(ValueError, match="precision"):
         torch_precision.forward_precision(declared, torch.device("cpu"))
-    agent = ActorCritic(
-        ObservationSpace(), ModelConfig(hidden_dim=8, num_attention_heads=2)
-    )
+    agent = Policy(16, 2, depth=1)
     with pytest.raises(ValueError, match="precision"):
         Learner(agent, "cpu", minibatch_rows=1, precision=declared)
 
@@ -92,18 +90,17 @@ def test_bf16_wraps_exactly_the_policy_forwards_and_keeps_float32_outputs(
     else:
         pytest.skip("bfloat16 collection and learning require CUDA or MPS")
     torch.manual_seed(5)
-    agent = ActorCritic(
-        ObservationSpace(),
-        ModelConfig(hidden_dim=16, num_attention_heads=2, value_kind=kind),
-    ).to(device)
+    agent = small_agent(kind=kind).to(device)
     forwards: list[bool] = []
     entries: list[bool] = []
     for name in ("forward", "forward_distribution"):
         method = getattr(agent, name)
 
-        def tracked(*args: object, _method: object = method) -> object:
+        def tracked(
+            *args: object, _method: object = method, **kwargs: object
+        ) -> object:
             forwards.append(torch.is_autocast_enabled(device))
-            return _method(*args)  # type: ignore[operator]
+            return _method(*args, **kwargs)  # type: ignore[operator]
 
         monkeypatch.setattr(agent, name, tracked)
     real = torch_precision.forward_precision
@@ -115,7 +112,7 @@ def test_bf16_wraps_exactly_the_policy_forwards_and_keeps_float32_outputs(
         return real(declared, device)
 
     for module in (
-        "manabot.backends.torch.collection",
+        "manabot.backends.torch.policy",
         "manabot.backends.torch.learner",
     ):
         monkeypatch.setattr(f"{module}.forward_precision", recorded)

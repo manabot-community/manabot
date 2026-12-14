@@ -19,10 +19,9 @@ from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import RewardConfig
 from manabot.recipes.baseline import BaselineConfig, settings
 from manabot.training.learning import DampedPolicyLearning
@@ -94,8 +93,8 @@ def main() -> None:
     torch.manual_seed(args.seed)
     torch.set_num_threads(1)
     regime = settings(BaselineConfig(updates=2, device="cpu"))
-    space = ObservationSpace(regime.observation)
-    agent = ActorCritic(space, regime.model)
+    space = regime.policy_space
+    agent = Policy.from_config(regime.policy, space=space)
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         policy_lambda=args.policy_lambda,

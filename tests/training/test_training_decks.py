@@ -16,31 +16,30 @@ import torch
 
 from manabot.backends.torch.checkpoint import (
     BACKEND as TORCH_BACKEND,
-    load_checkpoint,
-    save_checkpoint,
+    load_policy,
+    save_policy,
 )
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
-from manabot.backends.torch.policy import ActorCritic
-from manabot.env.failures import CaptureScope, capture_scope
+from manabot.backends.torch.policy import Policy
+from manabot.env.decision_settings import DecisionSettings
+from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
-    ObservationConfig,
     RewardConfig,
 )
 from manabot.infra.run_settings import RunSettings
 from manabot.model.catalog import inspect_checkpoint
 from manabot.model.world import (
-    checkpoint_world,
+    checkpoint_setups,
     validate_agent_decks,
     validate_agent_setup,
 )
-from manabot.policy.rows import PolicyRows, step_buffers
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.policy.input import input_columns
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.training.decks import UniformDecks
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import (
@@ -62,8 +61,8 @@ from managym import MAX_DECKLIST_BYTES, Deck, DeckImportError, Decklist
 from managym.disclosure import DecklistSampling
 from managym.recording import GameRecord, read_records
 from managym.replay import walk
-from tests.fixtures.rollout_arrays import trajectory_field, trajectory_rows
-from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
+from tests.fixtures.rollout_inputs import assert_same_inputs
+from tests.fixtures.scene_nodes import POOL_ZONE, word
 
 WORLD = managym.WORLD_SETUP
 ROSTER_PACK = "elemental-world-v2"
@@ -84,12 +83,9 @@ def decks() -> UniformDecks:
     return _uniform()
 
 
-def _agent() -> ActorCritic:
+def _agent() -> Policy:
     torch.set_num_threads(1)
-    return ActorCritic(
-        ObservationSpace(),
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=WORLD),
-    )
+    return Policy(16, 2, depth=1)
 
 
 def _collector(
@@ -99,8 +95,8 @@ def _collector(
     mana_payment: managym.ManaPayment = "manual",
 ) -> Collector:
     return open_collector(
-        ObservationSpace(
-            ObservationConfig(mana_floats=mana_floats, mana_payment=mana_payment)
+        PolicySpace(
+            DecisionSettings(mana_floats=mana_floats, mana_payment=mana_payment)
         ),
         Match(decks.match_config()),
         Reward(RewardConfig()),
@@ -203,7 +199,7 @@ def test_sampled_decks_agree_across_producer_counts(
     agent = _agent()
     collectors = [
         open_collector(
-            ObservationSpace(),
+            PolicySpace(),
             Match(decks.match_config()),
             Reward(RewardConfig()),
             num_envs=4,
@@ -221,12 +217,7 @@ def test_sampled_decks_agree_across_producer_counts(
     one, many = collectors
     try:
         left, right = collect(one, agent, 1), collect(many, agent, 1)
-        expected, actual = (
-            trajectory_rows(left).observation,
-            trajectory_rows(right).observation,
-        )
-        for key in expected:
-            np.testing.assert_array_equal(expected[key], actual[key])
+        assert_same_inputs(left.observation_selection, right.observation_selection)
         np.testing.assert_array_equal(left.actions, right.actions)
         assert one.stats.games == many.stats.games == 8
         assert one._env.current_game_seeds() == many._env.current_game_seeds()
@@ -259,24 +250,13 @@ def test_sampled_decks_agree_across_producer_counts(
 def test_checkpoint_plays_unseen_admitted_decks(
     decks: UniformDecks, tmp_path: Path
 ) -> None:
-    target = tmp_path / "policy.pt"
-    save_checkpoint(_agent(), ObservationSpace(), target, player_configs=None)
-    # Nothing about training travels with the model.
-    raw = read_checkpoint(target, map_location="cpu", weights_only=True)
-    binding = raw["world_binding"]
-    assert "setups" not in binding and "content_manifest" not in binding
-    assert set(binding) == {
-        "world_digest",
-        "policy_input_version",
-        "rules",
-        "input_schema",
-        "learning_schema_sha256",
-        "naming_representation",
-        "naming_branching",
-        "naming_vocabulary",
-    }
+    target = tmp_path / "policy.safetensors"
+    save_policy(_agent(), PolicySpace(), target, player_configs=None)
+    arrays, metadata = read_safetensors(target)
+    binding = json.loads(metadata["world_binding"])
+    assert binding == {"world_digest": managym.world_identity()["card_digest"]}
     assert inspect_checkpoint(target, backend=TORCH_BACKEND).compatible
-    policy, _ = load_checkpoint(str(target))
+    policy, _ = load_policy(str(target))
 
     unseen = Deck({"Swamp": 10, "Forest": 4, "Accumulate Wisdom": 1}).player()
     validate_agent_setup(policy, [unseen, decks.players()[0]])
@@ -290,33 +270,27 @@ def test_checkpoint_plays_unseen_admitted_decks(
     ):
         validate_agent_setup(policy, [unseen, other_pack])
 
-    for key, change in (
-        ("world_digest", "0" * 64),
-        ("rules", {"decision_version": -1}),
-        ("policy_input_version", -1),
-    ):
-        changed = deepcopy(raw)
-        if not isinstance(change, dict):
-            changed["world_binding"][key] = change
-        else:
-            changed["world_binding"][key] = {**binding[key], **change}
-        path = tmp_path / f"changed-{key}.pt"
-        write_checkpoint(changed, path)
+    for index, invalid in enumerate(({}, binding | {"setups": []})):
+        path = tmp_path / f"changed-{index}.safetensors"
+        write_safetensors(
+            path, arrays, metadata | {"world_binding": json.dumps(invalid)}
+        )
         assert not inspect_checkpoint(path, backend=TORCH_BACKEND).compatible
         with pytest.raises(ValueError, match="binding"):
-            load_checkpoint(str(path))
+            load_policy(path)
 
     # Producer admission for a deck run checks the world, not one pair.
     validate_agent_decks(policy, decks.players())
     # Recording exact decks restricts play to that roster.
     authored = deepcopy(policy)
-    authored.world_binding = checkpoint_world(
-        [
-            managym.authored_deck_setup(ROSTER_PACK, key)
-            for key in managym.authored_deck_keys(ROSTER_PACK)[:2]
-        ],
-        ObservationSpace(),
-    )
+    authored.world_binding = {
+        "setups": checkpoint_setups(
+            [
+                managym.authored_deck_setup(ROSTER_PACK, key)
+                for key in managym.authored_deck_keys(ROSTER_PACK)[:2]
+            ]
+        )
+    }
     with pytest.raises(ValueError, match="outside checkpoint's exact setup roster"):
         validate_agent_decks(authored, decks.players())
 
@@ -378,7 +352,7 @@ def test_failure_records_actual_sampled_decks(
     policy = GameErrorPolicy()
     ledger, _ = open_ledger(tmp_path / "attempts.jsonl", policy)
     collector = open_collector(
-        ObservationSpace(),
+        PolicySpace(),
         Match(decks.match_config()),
         Reward(RewardConfig()),
         num_envs=2,
@@ -399,9 +373,8 @@ def test_failure_records_actual_sampled_decks(
         acting: np.ndarray,
         inference: CollectionScope,
         action_types: dict[str, int],
+        observation: PolicyRows,
         operation: str = "learner_inference",
-        *,
-        observation: ObservationSelection | PolicyRows | None = None,
     ) -> np.ndarray:
         nonlocal calls
         actions = original(
@@ -410,8 +383,8 @@ def test_failure_records_actual_sampled_decks(
             acting,
             inference,
             action_types,
+            observation,
             operation,
-            observation=observation,
         )
         calls += 1
         if calls == 2:
@@ -543,7 +516,7 @@ def test_source_disclosure_preserves_open_identity(
 def test_closed_fixed_roots_survive_refill(decks: UniformDecks) -> None:
     match = Match(decks.model_copy(update={"decklists": "closed"}).match_config())
     collector = open_collector(
-        ObservationSpace(),
+        PolicySpace(),
         match,
         Reward(RewardConfig()),
         num_envs=2,
@@ -562,7 +535,17 @@ def test_closed_fixed_roots_survive_refill(decks: UniformDecks) -> None:
             pair.decklists == "closed"
             for pair in collector._env.current_player_configs()
         )
-        assert not trajectory_field(batch, "decklists")[..., 1, :, :].any()
+        # The only disclosed pools left after each refill belong to the viewer.
+        kind = word("NodeKind", "Object")
+        columns = [name for name, *_ in dict(input_columns(False))[kind]]
+        owners = set()
+        for row in batch.observation_selection.inputs:
+            for node in row.nodes:
+                if (node["kind"], node["value"]) == kind:
+                    values = row.batch.values[node["value_start"] : node["value_end"]]
+                    if values[columns.index("zone")] == POOL_ZONE:
+                        owners.add(int(values[columns.index("viewer_owns")]))
+        assert owners == {1}
     finally:
         close_collector(collector)
 
@@ -573,7 +556,7 @@ def test_collector_rejects_match_disclosure_its_source_would_ignore(
     closed = decks.model_copy(update={"decklists": "closed"})
     with pytest.raises(ValueError, match="decklists='closed'.*decklists='open'"):
         open_collector(
-            ObservationSpace(),
+            PolicySpace(),
             Match(closed.match_config()),
             Reward(RewardConfig()),
             num_envs=2,
@@ -592,32 +575,35 @@ def test_mixed_source_closed_streams_match_all_closed_inputs(
     decks: UniformDecks, viewer: int
 ) -> None:
     agent = _agent()
-    space = ObservationSpace()
-    mixed, closed = (
-        managym.VectorEnv(num_envs=8, seed=0),
-        managym.VectorEnv(num_envs=8, seed=0),
-    )
-    for vector, mode in ((mixed, "mixed"), (closed, "closed")):
-        vector.set_training_decks(decks.players())
-        vector.reset_all(
-            managym.GameSetup(Match(decks.match_config()).to_rust(), decklists=mode)
-        )
-    actual = mixed.current_player_configs()
-    mask = np.array([setup.decklists == "closed" for setup in actual])
-    assert mask.any() and not mask.all()
-    rows = np.flatnonzero(mask)
+    space = PolicySpace()
     selections = []
-    for vector in (mixed, closed):
-        vector.set_observation_layout(step_buffers(8), space.layout)
-        _, batch = vector.observations_for_players([viewer] * 8)
-        selections.append(
-            ObservationSelection(space, tuple((batch, int(row)) for row in rows))
-        )
-    for key in space.shapes:
-        np.testing.assert_array_equal(
-            selections[0].project(key), selections[1].project(key), err_msg=key
-        )
-    prepared = [agent.prepare(selection) for selection in selections]
+    for mode in ("mixed", "closed"):
+        vector = RecordedVectorEnv(num_envs=8, seed=0)
+        try:
+            vector.set_step_outcomes(step_buffers(8))
+            vector.set_training_decks(decks.players(), decks.digest)
+            vector.reset_all_into_buffers(
+                managym.GameSetup(Match(decks.match_config()).to_rust(), decklists=mode)
+            )
+            if mode == "mixed":
+                mask = np.array(
+                    [
+                        setup.decklists == "closed"
+                        for setup in vector.current_player_configs()
+                    ]
+                )
+                assert mask.any() and not mask.all()
+            _, batch, failures = space.read_vector_for_players(
+                vector, [viewer if chosen else None for chosen in mask]
+            )
+            assert not failures and len(batch) == mask.sum()
+            selections.append(batch)
+        finally:
+            vector.close()
+    assert_same_inputs(*selections)
+    prepared = [
+        agent.prepare(selection, allow_empty_actions=True) for selection in selections
+    ]
     np.testing.assert_equal(asdict(prepared[0]), asdict(prepared[1]))
 
 

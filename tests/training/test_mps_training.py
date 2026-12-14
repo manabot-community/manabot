@@ -1,44 +1,22 @@
 """MPS admission, unchanged CPU arithmetic, and one production self-play update."""
 
-from copy import deepcopy
 from dataclasses import replace
 import math
 import time
-from typing import Literal
 
 import numpy as np
 import pytest
 import torch
 
-from experiments import tla_frontier
-from manabot.backends.torch import (
-    facts as fact_encoder,
-    shared_effects,
-)
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
-from manabot.backends.torch.facts import FactEncoder
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rl import clipped_surrogate, float64_operand
-from manabot.backends.torch.semantic_cards import (
-    SemanticCardEncoder,
-)
-from manabot.backends.torch.shared_effects import SharedEffectEncoder
 from manabot.env.match import Match, Reward
-from manabot.env.observation import (
-    FACT_DETAIL_INDEX,
-    FACT_DIM,
-    FACT_EFFECT,
-    FACT_ID_INDEX,
-    FACT_KIND_INDEX,
-    FACT_OBJECT_INDEX,
-    FACT_VALID_INDEX,
-    ObservationSpace,
-)
 from manabot.infra.config import RewardConfig
-from manabot.training.learning import Learning
+from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.collection import (
     close_collector,
     collect,
@@ -46,8 +24,6 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.updates import damped_policy, ppo
 from manabot.training.updates.objective import damped_policy_loss
-import managym
-from tests.model.prepared_routes import effect_rows, fact_rows
 
 
 def test_float64_operand_keeps_cpu_tensor_ops_and_gradients_identical() -> None:
@@ -108,122 +84,16 @@ def _assert_finite(value: object) -> None:
             _assert_finite(item)
 
 
-@pytest.mark.parametrize("family", ["none", "name", "detail"])
-def test_empty_record_embedding_cpu_loss_gradients_and_adam_equivalent(
-    family: Literal["none", "name", "detail"], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Compare legacy embeddings with the MPS empty-slice algebra on CPU.
-
-    A zero contribution must retain a zero (not absent) gradient: Adam can
-    still update that parameter using momentum from an earlier minibatch.
-    """
-    torch.set_num_threads(1)
-    torch.manual_seed(17)
-    cards = SemanticCardEncoder("world", 4, records=True)
-    facts = torch.zeros(1, 4, FACT_DIM)
-    if family != "none":
-        row = facts[0, 0]
-        row[FACT_OBJECT_INDEX] = 1
-        row[FACT_KIND_INDEX] = FACT_EFFECT
-        row[FACT_VALID_INDEX] = 1
-        for column, name in (
-            (FACT_ID_INDEX, "Modification::AddKeywords"),
-            (FACT_DETAIL_INDEX, "flying"),
-        ):
-            if column == FACT_DETAIL_INDEX and family != "detail":
-                continue
-            word = managym.catalog_token_value(name) & 0xFFFFFFFF
-            row[column : column + 2] = torch.tensor([word >> 16, word & 0xFFFF])
-    encoder = FactEncoder(4, numeric=6, vocabulary="catalog")
-    with torch.no_grad():
-        encoder.output.weight.copy_(torch.eye(4))
-    original = torch.nn.ModuleList([cards, encoder])
-    rewritten = deepcopy(original)
-    current_cpu = deepcopy(original)
-
-    def legacy(embedding: torch.nn.Embedding, rows: torch.Tensor) -> torch.Tensor:
-        return embedding(rows)
-
-    def empty_slice(embedding: torch.nn.Embedding, rows: torch.Tensor) -> torch.Tensor:
-        if rows.numel() == 0:
-            return embedding.weight[:0].reshape(*rows.shape, embedding.embedding_dim)
-        return embedding(rows)
-
-    losses: list[torch.Tensor] = []
-    gradients: list[dict[str, torch.Tensor | None]] = []
-    for model, method in (
-        (original, legacy),
-        (rewritten, empty_slice),
-        (current_cpu, None),
-    ):
-        optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
-        # Seed momentum, then compare the actual fact loss with missing families.
-        sum(parameter.square().sum() for parameter in model.parameters()).backward()
-        optimizer.step()
-        optimizer.zero_grad(set_to_none=True)
-        with monkeypatch.context() as patch:
-            if method is not None:
-                patch.setattr(fact_encoder, "embedding_rows", method)
-            definitions = torch.zeros(len(cards.tokens) + 1, 4)
-            objects = torch.ones(1, 2, 4)
-            loss = (
-                model[1](
-                    fact_rows(facts, objects, model[0]),
-                    objects,
-                    model[0].token_embedding,
-                    definitions,
-                )
-                .square()
-                .mean()
-            )
-            loss.backward()
-        losses.append(loss.detach())
-        gradients.append(
-            {
-                name: None if parameter.grad is None else parameter.grad.clone()
-                for name, parameter in model.named_parameters()
-            }
-        )
-        shared_grad = model[0].token_embedding.weight.grad
-        assert shared_grad is not None
-        if family == "none":
-            assert torch.count_nonzero(shared_grad) == 0
-        optimizer.step()
-        for parameter, state in optimizer.state.items():
-            assert int(state["step"]) == (1 if parameter.grad is None else 2)
-    for index in (1, 2):
-        assert torch.equal(losses[0], losses[index])
-        for name, expected in gradients[0].items():
-            actual = gradients[index][name]
-            if expected is None:
-                assert actual is None
-            else:
-                assert actual is not None and torch.equal(actual, expected), name
-        for expected, actual in zip(
-            original.parameters(),
-            (rewritten, current_cpu)[index - 1].parameters(),
-            strict=True,
-        ):
-            assert torch.equal(actual, expected)
-
-
 @pytest.mark.skipif(not torch.backends.mps.is_available(), reason="requires Apple MPS")
-def test_mps_w64_single_selected_row_without_program_facts() -> None:
-    """Two real decisions, original w64 model/inputs, one selected update row.
-
-    Missing program facts reproduced EmbeddingBackward0's empty-placeholder
-    assertion. Exact quota avoids the production complete-game collection.
-    """
+def test_mps_w64_single_selected_row() -> None:
+    """Two real decisions, one selected update row, then a critic-only step."""
     torch.set_num_threads(1)
     torch.manual_seed(197)
-    decks = tla_frontier.corpus()
-    learning = tla_frontier.learning("w64")
-    agent = ActorCritic(
-        ObservationSpace(tla_frontier.OBSERVATION), tla_frontier.model("w64")
-    ).to("mps")
+    learning = DampedPolicyLearning(gradient="damped_policy")
+    agent = Policy(64, 4, depth=2).to("mps")
     collector = open_collector(
         agent.observation_space,
-        Match(decks.match_config()),
+        Match(),
         Reward(RewardConfig()),
         num_envs=2,
         seed=197,
@@ -231,7 +101,6 @@ def test_mps_w64_single_selected_row_without_program_facts() -> None:
         learning_seats="one",
         batch_closure="exact-quota",
         workers=1,
-        deck_source=decks,
         numerics=TorchCollectionSession(device="mps", seed=197, precision="float32"),
     )
     try:
@@ -268,87 +137,3 @@ def test_mps_w64_single_selected_row_without_program_facts() -> None:
     assert result["numerical"]["optimizer_steps"] == 1
     assert result["numerical"]["gradient_norm_critic_readout"] > 0
     _assert_finite(result)
-
-
-@pytest.mark.parametrize(
-    "device",
-    [
-        "cpu",
-        pytest.param(
-            "mps",
-            marks=pytest.mark.skipif(
-                not torch.backends.mps.is_available(), reason="requires Apple MPS"
-            ),
-        ),
-    ],
-)
-def test_empty_shared_effect_details_backward(
-    device: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A live header/member need not have detail tokens (e.g. a numeric buff)."""
-    torch.manual_seed(19)
-    shapes = ObservationSpace().shapes
-    values = {
-        key: torch.zeros(1, *shapes[key], device=device)
-        for key in ("effects", "effect_details", "effect_members")
-    }
-    values["effects"][0, 0, 10] = 1  # Controller object.
-    values["effects"][0, 0, 16:18] = 1  # One member, live header.
-    values["effect_members"][0, 0] = 1  # Object 1, ordinal 1.
-    objects = torch.ones(1, 2, 4, device=device)
-    encoder = SharedEffectEncoder(4, numeric=8).to(device)
-    before = deepcopy(encoder)
-    loss = (
-        encoder(
-            effect_rows(
-                values["effects"],
-                values["effect_details"],
-                values["effect_members"],
-                objects,
-            ),
-            objects,
-        )
-        .square()
-        .mean()
-    )
-    loss.backward()
-    assert torch.isfinite(loss)
-    for embedding in (encoder.detail, encoder.detail_kind):
-        assert embedding.weight.grad is not None
-        assert torch.count_nonzero(embedding.weight.grad) == 0
-    assert all(
-        parameter.grad is None or torch.isfinite(parameter.grad).all()
-        for parameter in encoder.parameters()
-    )
-    if device == "cpu":
-        # Exercise the workaround algebra on CPU against unchanged CPU calls.
-        def empty_slice(
-            embedding: torch.nn.Embedding, rows: torch.Tensor
-        ) -> torch.Tensor:
-            if rows.numel() == 0:
-                return embedding.weight[:0].reshape(
-                    *rows.shape, embedding.embedding_dim
-                )
-            return embedding(rows)
-
-        monkeypatch.setattr(shared_effects, "embedding_rows", empty_slice)
-        expected = (
-            before(
-                effect_rows(
-                    values["effects"],
-                    values["effect_details"],
-                    values["effect_members"],
-                    objects,
-                ),
-                objects,
-            )
-            .square()
-            .mean()
-        )
-        expected.backward()
-        assert torch.equal(loss, expected)
-        for actual, reference in zip(
-            encoder.parameters(), before.parameters(), strict=True
-        ):
-            assert actual.grad is not None and reference.grad is not None
-            assert torch.equal(actual.grad, reference.grad)

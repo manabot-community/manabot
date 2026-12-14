@@ -15,31 +15,23 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import assemble, policy_arrays
+from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.checkpoint import policy_arrays
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 import manabot.backends.torch.rl as rl
 from manabot.backends.torch.rl import NumericalError
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.memory_store import MEMORY_FIELDS, gather_memory
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
-    ModelConfig,
-    ObservationConfig,
     RewardConfig,
 )
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.run_settings import RunSettings
-from manabot.policy.checkpoint import (
-    PolicyCheckpoint,
-    from_torch_state,
-)
-from manabot.policy.decision_memory import retained_memory
 from manabot.policy.prepare import reference_distribution
-from manabot.policy.rows import step_buffers
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import DampedPolicyLearning, Learning
@@ -100,13 +92,12 @@ from manabot.training.updates.objective import damped_policy_loss
 from manabot.training.updates.ppo import update_iteration
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 import managym
+from managym._managym import _policy_input
 from managym.recording import GameInputs, PlayerSetup, read_records
 from managym.statistics import read_statistics
 from scripts.inspect_batch import _report
-from tests.fixtures.observation_rows import observation_arrays
-from tests.fixtures.rollout_arrays import projected_fields
+from tests.fixtures.rollout_inputs import assert_same_inputs, small_agent
 from tests.fixtures.training_records import recording
-from tests.model.prepared_routes import device_input
 
 
 @pytest.fixture(autouse=True)
@@ -121,19 +112,6 @@ def bounded_torch() -> Iterator[None]:
         torch.set_num_threads(previous)
 
 
-def small_agent(
-    space: ObservationSpace | None = None,
-    *,
-    kind: Literal["scalar", "categorical_wdl"] = "scalar",
-    hidden_dim: int = 16,
-) -> ActorCritic:
-    """Small ActorCritic for rollout tests; width 16 avoids all-dead ReLU value heads when catalog growth shifts RNG draws."""
-    return ActorCritic(
-        space if space is not None else ObservationSpace(),
-        ModelConfig(attention_on=False, hidden_dim=hidden_dim, value_kind=kind),
-    )
-
-
 def torch_targets(
     learner: Learner, batch: RolloutBatch, learning: Learning | DampedPolicyLearning
 ) -> BatchTargets:
@@ -142,20 +120,14 @@ def torch_targets(
     )
 
 
-def replay_root(
-    space: ObservationSpace, terminal: bool = False
-) -> tuple[SnapshotRecipe, managym.Env]:
+def replay_root(terminal: bool = False) -> tuple[SnapshotRecipe, managym.Env]:
     setup = managym.GameSetup(
         [
             managym.PlayerConfig("a", {"Mountain": 8, "Gray Ogre": 4}),
             managym.PlayerConfig("b", {"Island": 8, "Wind Drake": 4}),
         ],
     )
-    own = space.config.decision_memory_include_own
-    memory = space.config.max_decision_records > 0 or own
-    scalar = managym.Env(
-        seed=42, decision_memory=memory, decision_memory_include_own=own
-    )
+    scalar = managym.Env(seed=42)
     scalar.reset(setup)
     actions = [0, 0] + [0] * (21 if terminal else 4)
     for action in actions:
@@ -165,8 +137,7 @@ def replay_root(
             seed=42,
             players=[PlayerSetup.retain(p, "open") for p in setup],
             actions=actions,
-            decision_memory=memory,
-            decision_memory_include_own=own,
+            decision_memory=False,
         ),
         scalar.state_digest(),
         0,
@@ -176,7 +147,7 @@ def replay_root(
 
 @contextmanager
 def replay_collector(
-    space: ObservationSpace,
+    space: PolicySpace,
     recipe: SnapshotRecipe,
     *,
     num_envs: int = 1,
@@ -215,11 +186,11 @@ def replay_collector(
 
 @torch.no_grad()
 def three_choices(
-    agent: ActorCritic, *, terminal: bool = False, horizon: int = 3
+    agent: Policy, *, terminal: bool = False, horizon: int = 3
 ) -> tuple[RolloutBatch, torch.Tensor]:
     """Restore a real game and compare each collected cut to an independent scalar view."""
     space = agent.observation_space
-    recipe, scalar = replay_root(space, terminal)
+    recipe, scalar = replay_root(terminal)
     with replay_collector(space, recipe) as collector:
         batch = collect(
             collector,
@@ -253,26 +224,19 @@ def three_choices(
 
     expected = []
     for span in spans:
-        viewer = scalar.observation_for_player(span.seat)
-        encoded = observation_arrays(space, viewer)
         assert span.bootstrap_index is not None
-        frozen = batch.next_obs
-        if retained_memory(frozen) is not None:
-            dense = gather_memory(frozen.memory.prefixes)
-            # Compact memory pads only to the largest live prefix in this read.
-            for key in MEMORY_FIELDS:
-                np.testing.assert_array_equal(
-                    dense[key][span.bootstrap_index],
-                    encoded[key][: dense[key].shape[1]],
-                )
-        for key, value in projected_fields(frozen).items():
-            np.testing.assert_array_equal(
-                value[span.bootstrap_index], encoded[key], err_msg=key
-            )
-        assert bool(encoded["actions_valid"].any()) == (
+        encoded = PolicyRows.from_input(
+            _policy_input(scalar, viewer=span.seat), space.settings.max_actions
+        )
+        frozen = batch.next_obs.select(np.array([span.bootstrap_index]))
+        assert_same_inputs(frozen, encoded)
+        assert bool(encoded.action_counts[0]) == (
             scalar.current_agent_index() == span.seat
         )
-        _, prediction = agent.forward_distribution(device_input(agent, viewer))
+        inputs = agent.prepare(encoded, allow_empty_actions=True)
+        _, prediction = agent.forward_distribution(
+            on_device(inputs, torch.device("cpu"))
+        )
         expected.append(prediction[0])
     return batch, torch.stack(expected)
 
@@ -412,29 +376,6 @@ def test_terminal_targets_skip_bootstrap(
     torch.testing.assert_close(signed[:, 0], torch.tensor([1.0, 1.0, -1.0]))
 
 
-def scalar_backend_agent() -> ActorCritic:
-    space = ObservationSpace()
-    return ActorCritic(
-        space,
-        ModelConfig(
-            hidden_dim=16,
-            num_attention_heads=2,
-            value_aggregation="masked_mean",
-            world=managym.WORLD_SETUP,
-        ),
-    )
-
-
-def scalar_checkpoint(agent: ActorCritic) -> PolicyCheckpoint:
-    return from_torch_state(
-        agent.config,
-        agent.observation_space.config,
-        {k: v.detach().numpy() for k, v in agent.state_dict().items()},
-        parameter_names=dict(agent.named_parameters()),
-        readings=agent.readings,
-    )
-
-
 def test_invalid_packed_boundaries_are_rejected_at_construction() -> None:
     agent = small_agent()
     batch, _ = three_choices(agent)
@@ -456,29 +397,12 @@ def test_single_choice_cut_freezes_only_its_contributing_seat() -> None:
     assert batch.dones.tolist() == [[False]]
 
 
-def test_snapshot_bootstraps_retain_both_viewers_memory_at_the_cut() -> None:
-    space = ObservationSpace(
-        ObservationConfig(
-            max_decision_records=64,
-            max_decision_reference_details=8192,
-            max_decision_references=512,
-            max_decision_members=4096,
-        )
-    )
-    batch, _ = three_choices(small_agent(space))
-    memory = retained_memory(batch.next_obs)
-    assert memory is not None
-    assert [p.identity.viewer for p in memory.prefixes] == [0, 1]
-
-
 def test_threaded_fixed_view_reads_use_global_stream_order() -> None:
-    space = ObservationSpace()
+    space = PolicySpace()
     setup = Match().to_rust()
     vector = RecordedVectorEnv(num_envs=3, seed=42, threads=2)
     try:
-        vector.set_observation_layout(
-            step_buffers(3), space.config.action_overflow, layout=space.layout
-        )
+        vector.set_step_outcomes(step_buffers(3))
         seeds = [701, 49, 33]
         vector.reset_each_into_buffers([setup] * 3, seeds=seeds)
         assert vector.current_player_policies() == [("agent", "agent")] * 3
@@ -487,7 +411,8 @@ def test_threaded_fixed_view_reads_use_global_stream_order() -> None:
             vector.reset_each_into_buffers([setup] * 3, seeds=[800, 900, -1])
         assert vector.current_game_generations() == generations
         players = [1, 0, 1]
-        reads, frozen = vector.observations_for_players(players)
+        reads, frozen, failures = space.read_vector_for_players(vector, players)
+        assert not failures and frozen.seats == tuple(players)
         digests = vector.state_digests([True, False, True])
         for slot, read in enumerate(reads):
             assert (read.slot, read.player, read.seed, read.game_id) == (
@@ -499,24 +424,23 @@ def test_threaded_fixed_view_reads_use_global_stream_order() -> None:
             scalar = managym.Env(seed=seeds[slot])
             scalar.reset(setup)
             assert digests[slot] == (None if slot == 1 else scalar.state_digest())
-            encoded = managym.encode_observation_batch(
-                [scalar.observation_for_player(players[slot])], space.layout
+            encoded = PolicyRows.from_input(
+                _policy_input(scalar, viewer=players[slot]), space.settings.max_actions
             )
-            assert frozen.gather([(frozen, slot)]).to_bytes() == encoded.to_bytes()
+            assert_same_inputs(frozen.select(np.array([slot])), encoded)
     finally:
         vector.close()
 
 
 def test_replay_prefix_records_only_the_supplied_root(tmp_path: Path) -> None:
-    space = ObservationSpace()
-    recipe, scalar = replay_root(space)
+    recipe, scalar = replay_root()
     games = tmp_path / "games.jsonl"
     statistics = tmp_path / "statistics.jsonl"
     vector = RecordedVectorEnv(
         num_envs=1, seed=900, games_path=games, statistics_path=statistics
     )
     try:
-        vector.set_observation_layout(step_buffers(1), layout=space.layout)
+        vector.set_step_outcomes(step_buffers(1))
         replay_prefix(vector, recipe, None)
         assert vector.state_digests() == [scalar.state_digest()]
         assert vector.current_agent_indices() == [scalar.current_agent_index()]
@@ -532,9 +456,9 @@ def test_replay_prefix_records_only_the_supplied_root(tmp_path: Path) -> None:
 def test_collector_resumes_after_snapshot_branch(
     tmp_path: Path,
 ) -> None:
-    space = ObservationSpace(ObservationConfig(decision_memory_include_own=True))
+    space = PolicySpace()
     agent = small_agent(space)
-    recipe, _ = replay_root(space)
+    recipe, _ = replay_root()
     branch = SnapshotBranch(7, recipe, horizon=1)
     with replay_collector(space, recipe) as collector:
         collect(collector, agent, 1, snapshot_starts=[branch])
@@ -575,9 +499,9 @@ def test_collector_resumes_after_snapshot_branch(
 
 
 def test_slot_reuse_packs_snapshot_and_fresh_rows_and_counts_one_fresh_game() -> None:
-    space = ObservationSpace()
+    space = PolicySpace()
     agent = small_agent(space)
-    recipe, _ = replay_root(space)
+    recipe, _ = replay_root()
     branch = SnapshotBranch(3, recipe, horizon=1, branch_group_id=8)
     with replay_collector(space, recipe) as collector:
         batch = collect(
@@ -609,9 +533,9 @@ def test_slot_reuse_packs_snapshot_and_fresh_rows_and_counts_one_fresh_game() ->
 @torch.no_grad()
 def test_recorded_games_and_statistics_hold_only_fresh_games(tmp_path: Path) -> None:
     """A continuation replays its root's prefix; recording it would count it twice."""
-    space = ObservationSpace()
+    space = PolicySpace()
     agent = small_agent(space)
-    recipe, _ = replay_root(space)
+    recipe, _ = replay_root()
     branch = SnapshotBranch(3, recipe, horizon=1, branch_group_id=8)
     scope = CaptureScope(
         tmp_path / "failures",
@@ -660,9 +584,9 @@ def test_provenance_rejects_misaligned_arrays_invalid_values_and_mixed_spans() -
 
 
 def test_failed_snapshot_discards_only_its_rows_and_retains_the_replay_prefix() -> None:
-    space = ObservationSpace()
+    space = PolicySpace()
     agent = small_agent(space)
-    recipe, _ = replay_root(space)
+    recipe, _ = replay_root()
     policy = GameErrorPolicy(max_game_actions=2, window=1, warmup=1)
     attempts: list[GameAttempt] = []
 
@@ -695,9 +619,9 @@ def test_failed_snapshot_discards_only_its_rows_and_retains_the_replay_prefix() 
 
 
 def test_install_rejects_the_wrong_root_before_sampling() -> None:
-    space = ObservationSpace()
+    space = PolicySpace()
     agent = small_agent(space)
-    recipe, _ = replay_root(space)
+    recipe, _ = replay_root()
     branch = SnapshotBranch(17, replace(recipe, root_digest="another game"), horizon=1)
     with replay_collector(space, recipe) as collector:
         with pytest.raises(ValueError, match="snapshot 17 root identity mismatch"):
@@ -705,9 +629,9 @@ def test_install_rejects_the_wrong_root_before_sampling() -> None:
         assert collector.stats.micro_steps == 0
 
 
-def terminal_siblings(agent: ActorCritic) -> RolloutBatch:
+def terminal_siblings(agent: Policy) -> RolloutBatch:
     """Three two-seat continuations plus an independent trajectory pair."""
-    recipe, _ = replay_root(agent.observation_space, terminal=True)
+    recipe, _ = replay_root(terminal=True)
     with replay_collector(agent.observation_space, recipe) as collector:
         batch = collect(
             collector,
@@ -801,8 +725,8 @@ def test_sibling_roots_use_empirical_returns_and_leave_descendants_unchanged(
     assert result["optimizer_exposures"] > 0 and batch.target_residuals is None
 
 
-def cut_siblings(agent: ActorCritic) -> RolloutBatch:
-    recipe, _ = replay_root(agent.observation_space)
+def cut_siblings(agent: Policy) -> RolloutBatch:
+    recipe, _ = replay_root()
     with replay_collector(agent.observation_space, recipe) as collector:
         return collect(
             collector,
@@ -925,12 +849,12 @@ def test_mixed_sources_filter_eligible_rows_independently(
 @pytest.mark.parametrize("rule", ["ppo", "damped"])
 def test_weighted_steps_match_hand_weighted_actor_and_critic(rule: str) -> None:
     """One fractional-weight step agrees with an independent full-batch Adam step."""
-    agent = scalar_backend_agent()
+    agent = small_agent()
     batch, _ = three_choices(agent, terminal=True)
     batch = replace(batch, sample_weight=np.array([[0.2], [0.3], [0]], np.float32))
     # Separate current and behavior policies so the KL terms carry gradient.
     with torch.no_grad():
-        agent.policy_head[-1].weight.mul_(8)
+        agent.score[-1].weight.mul_(8)
     reference = Learner(deepcopy(agent), "cpu", minibatch_rows=3)
     learning = (
         Learning(root_actor_weight=3, retained_fraction=1, epochs=1, minibatches=1)
@@ -946,8 +870,9 @@ def test_weighted_steps_match_hand_weighted_actor_and_critic(rule: str) -> None:
     targets = torch_targets(reference, batch, learning)
     indices = np.array([0, 1])
     rows = batch.observations(indices)
-    logits, values = reference.agent(device_input(reference.agent, rows.observation))
-    valid = torch.tensor(rows.observation.project("actions_valid"), dtype=torch.bool)
+    inputs = on_device(reference.agent.prepare(rows.observation), torch.device("cpu"))
+    logits, raw = reference.agent.forward_distribution(inputs)
+    values, valid = raw[:, 0], inputs.legal
     behavior_logs = torch.tensor(rows.log_probabilities)
     magnet = torch.tensor(reference_distribution(rows.observation, learning.reference))
     actions = torch.tensor(batch.actions[indices, 0])
@@ -1015,8 +940,8 @@ def test_weighted_steps_match_hand_weighted_actor_and_critic(rule: str) -> None:
 
 
 def test_damped_minibatches_preserve_source_and_root_weights() -> None:
-    agent = scalar_backend_agent()
-    recipe, _ = replay_root(agent.observation_space)
+    agent = small_agent()
+    recipe, _ = replay_root()
     branch = SnapshotBranch(7, recipe, horizon=2)
     with replay_collector(agent.observation_space, recipe) as collector:
         batch = collect(collector, agent, 4, snapshot_starts=[branch, branch])
@@ -1028,7 +953,7 @@ def test_damped_minibatches_preserve_source_and_root_weights() -> None:
         sample_weight=np.array([0.1, 0.1, 1, 1], np.float32)[:, None],
     )
     with torch.no_grad():
-        agent.policy_head[-1].weight.mul_(8)
+        agent.score[-1].weight.mul_(8)
     reference = Learner(deepcopy(agent), "cpu", minibatch_rows=2)
     learning = DampedPolicyLearning(
         gradient="damped_policy",
@@ -1044,10 +969,11 @@ def test_damped_minibatches_preserve_source_and_root_weights() -> None:
     critic_weights = torch.tensor([0.1, 0.1, 1, 1])
     for ids in (np.array([0, 1]), np.array([2, 3])):
         rows = batch.observations(ids)
-        logits, values = reference.agent(
-            device_input(reference.agent, rows.observation)
+        inputs = on_device(
+            reference.agent.prepare(rows.observation), torch.device("cpu")
         )
-        mask = torch.tensor(rows.observation.project("actions_valid"), dtype=torch.bool)
+        logits, raw = reference.agent.forward_distribution(inputs)
+        values, mask = raw[:, 0], inputs.legal
         behavior = torch.tensor(rows.log_probabilities)
         magnet = torch.tensor(
             reference_distribution(rows.observation, learning.reference)
@@ -1077,8 +1003,7 @@ def test_damped_minibatches_preserve_source_and_root_weights() -> None:
         )
         reference.step(expected, learning.max_grad_norm)
 
-    checkpoint = scalar_checkpoint(agent)
-    learner = Learner(assemble(checkpoint), "cpu", minibatch_rows=2)
+    learner = Learner(deepcopy(agent), "cpu", minibatch_rows=2)
     result = update_damped_iteration(learner, batch, learning, 1)
     assert result["numerical"]["optimizer_steps"] == 2
     assert result["loss"] == pytest.approx(expected.item(), abs=1e-6)
@@ -1088,7 +1013,7 @@ def test_damped_minibatches_preserve_source_and_root_weights() -> None:
     for name, actual in policy_arrays(learner.agent).items():
         np.testing.assert_allclose(actual, expected_params[name], atol=1e-6, rtol=0)
 
-    uniform = Learner(assemble(checkpoint), "cpu", minibatch_rows=2)
+    uniform = Learner(deepcopy(agent), "cpu", minibatch_rows=2)
     control = update_damped_iteration(
         uniform,
         replace(batch, sample_weight=None),
@@ -1126,12 +1051,10 @@ def test_zero_weight_discovery_preserves_live_adam_and_ema(rule: str) -> None:
     assert result["actor_exposures"] == 0 and result["critic_exposures"] == 1
     after = {key: value.copy() for key, value in policy_arrays(learner.agent).items()}
     assert any(
-        not np.array_equal(after[k], before[k]) for k in after if k.startswith("value_")
+        not np.array_equal(after[k], before[k]) for k in after if k.startswith("value.")
     )
     assert all(
-        np.array_equal(after[k], before[k])
-        for k in after
-        if k.startswith("policy_head.")
+        np.array_equal(after[k], before[k]) for k in after if k.startswith("score.")
     )
     ema_before = deepcopy(ema.state_dict())
     adam_before = deepcopy(learner.optimizer.state_dict())
@@ -1185,8 +1108,8 @@ def test_zero_weight_discovery_preserves_live_adam_and_ema(rule: str) -> None:
 
 
 def test_saved_positional_bank_keeps_its_identity_and_warms_once() -> None:
-    space = ObservationSpace()
-    recipe, _ = replay_root(space)
+    space = PolicySpace()
+    recipe, _ = replay_root()
     config = SnapshotConfig(capacity=1, replay_fraction=1, fresh_floor=0)
     # The saved entry predates the native replay field. Its signed rollout
     # identity was computed from exactly these serialized keys.
@@ -1235,9 +1158,9 @@ def test_saved_positional_bank_keeps_its_identity_and_warms_once() -> None:
 
 
 def test_cold_bank_matches_hot_draws_scores_evictions_and_group_draining() -> None:
-    agent = scalar_backend_agent()
+    agent = small_agent()
     space = agent.observation_space
-    recipe, _ = replay_root(space)
+    recipe, _ = replay_root()
     config = SnapshotConfig(
         capacity=2,
         replay_fraction=1,
@@ -1305,16 +1228,14 @@ def test_cold_bank_matches_hot_draws_scores_evictions_and_group_draining() -> No
                                 decision_memory=game.decision_memory,
                                 decision_memory_include_own=game.decision_memory_include_own,
                             )
-                            observation, _ = scalar.reset(Match(game.match).to_rust())
+                            scalar.reset(Match(game.match).to_rust())
                             for action in game.actions:
-                                observation, *_ = scalar.step(action)
+                                scalar.step(action)
                             assert scalar.state_digest() == game.root_digest
-                            expected = observation_arrays(space, observation)
                             actual = batch.observations(
                                 np.array([candidate.row])
                             ).observation
-                            for key, value in projected_fields(actual).items():
-                                np.testing.assert_array_equal(value[0], expected[key])
+                            assert_same_inputs(actual, space.encode(scalar))
                         assert len(receipt.captures) > config.capacity
                     else:
                         [visit] = receipt.visited_groups
@@ -1361,9 +1282,9 @@ def test_cold_bank_matches_hot_draws_scores_evictions_and_group_draining() -> No
 
 
 def test_failed_episodes_discard_captures_siblings_and_frozen_views() -> None:
-    agent = scalar_backend_agent()
+    agent = small_agent()
     space = agent.observation_space
-    recipe, _ = replay_root(space)
+    recipe, _ = replay_root()
     config = SnapshotConfig(
         capacity=4,
         replay_fraction=1,
@@ -1445,8 +1366,8 @@ def test_failed_episodes_discard_captures_siblings_and_frozen_views() -> None:
 
 
 def test_numerical_error_and_unavailable_signal_leave_bank_unchanged() -> None:
-    agent = scalar_backend_agent()
-    recipe, _ = replay_root(agent.observation_space)
+    agent = small_agent()
+    recipe, _ = replay_root()
     config = SnapshotConfig(
         capacity=2,
         replay_fraction=0.5,
@@ -1506,8 +1427,8 @@ def test_numerical_error_and_unavailable_signal_leave_bank_unchanged() -> None:
 
 
 def test_bank_decays_old_scores_and_spends_only_whole_group_allowance() -> None:
-    agent = scalar_backend_agent()
-    recipe, _ = replay_root(agent.observation_space)
+    agent = small_agent()
+    recipe, _ = replay_root()
     config = SnapshotConfig(
         capacity=2,
         replay_fraction=0.9,
@@ -1574,9 +1495,9 @@ def test_bank_decays_old_scores_and_spends_only_whole_group_allowance() -> None:
 def test_full_unscored_bank_keeps_new_capture_and_evicts_oldest(
     signal: Literal["staleness", "uniform"],
 ) -> None:
-    agent = scalar_backend_agent()
+    agent = small_agent()
     learner = Learner(agent, "cpu", minibatch_rows=8)
-    recipe, _ = replay_root(agent.observation_space)
+    recipe, _ = replay_root()
     bank = SnapshotBank(
         SnapshotConfig(
             capacity=2,
@@ -1637,8 +1558,8 @@ def test_board_filter_bounds_are_a_nonempty_conjunction() -> None:
 
 @pytest.mark.parametrize("filtered", [False, True])
 def test_native_capture_reads_pre_step_board_only_until_full(filtered: bool) -> None:
-    agent = scalar_backend_agent()
-    recipe, _ = replay_root(agent.observation_space)
+    agent = small_agent()
+    recipe, _ = replay_root()
     bank = SnapshotBank(
         SnapshotConfig(
             capacity=1,
@@ -1709,9 +1630,9 @@ def test_board_filter_requires_metadata_when_the_collector_opens() -> None:
 
 
 def test_uniform_restarts_shuffle_independently_and_resume_the_saved_rng() -> None:
-    agent = scalar_backend_agent()
+    agent = small_agent()
     learner = Learner(agent, "cpu", minibatch_rows=8)
-    recipe, _ = replay_root(agent.observation_space)
+    recipe, _ = replay_root()
     config = SnapshotConfig(
         capacity=1,
         replay_fraction=1,
@@ -1772,9 +1693,9 @@ def test_uniform_restarts_shuffle_independently_and_resume_the_saved_rng() -> No
 
 
 def test_eight_streams_launch_funded_pairs_and_resume_retry_debt() -> None:
-    agent = scalar_backend_agent()
+    agent = small_agent()
     learner = Learner(agent, "cpu", minibatch_rows=8)
-    recipe, _ = replay_root(agent.observation_space)
+    recipe, _ = replay_root()
     config = SnapshotConfig(
         capacity=1,
         replay_fraction=0.5,
@@ -1831,8 +1752,8 @@ def test_eight_streams_launch_funded_pairs_and_resume_retry_debt() -> None:
 
 
 def test_coverage_cycle_and_random_draws_resume_with_the_saved_rng() -> None:
-    agent = scalar_backend_agent()
-    recipe, _ = replay_root(agent.observation_space)
+    agent = small_agent()
+    recipe, _ = replay_root()
     config = SnapshotConfig(
         capacity=3,
         replay_fraction=1,
@@ -1873,8 +1794,8 @@ def test_coverage_cycle_and_random_draws_resume_with_the_saved_rng() -> None:
 
 
 def test_mixed_batch_retries_the_same_sibling_after_the_row_floor() -> None:
-    agent = scalar_backend_agent()
-    recipe, _ = replay_root(agent.observation_space)
+    agent = small_agent()
+    recipe, _ = replay_root()
     config = SnapshotConfig(
         capacity=4,
         replay_fraction=0.875,
@@ -1968,23 +1889,6 @@ def test_native_snapshot_self_play(
             else DampedPolicyLearning(gradient="damped_policy", filter_scope="actor"),
             "workers": 2,
             "streams": group_size,
-            "model": base.model.model_copy(
-                update={
-                    "decision_memory": "gru",
-                    "policy_film": True,
-                    "world": managym.WORLD_SETUP,
-                }
-            )
-            if horizon
-            else base.model,
-            "observation": ObservationConfig(
-                max_decision_records=128,
-                max_decision_references=1024,
-                max_decision_reference_details=8192,
-                max_decision_members=4096,
-            )
-            if horizon
-            else base.observation,
             "collection_rows": 4,
             "bootstrap_rows": 4,
             "learner_rows": 4,
@@ -2112,12 +2016,9 @@ def test_snapshot_terminal_leaves_fresh_deck_exposure_and_skip_counts_intact(
     weighted: bool,
 ) -> None:
     """Play the same sampled fresh deal with and without a preceding snapshot."""
-    space = ObservationSpace()
-    agent = ActorCritic(
-        space,
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
-    )
-    terminal, _ = replay_root(space, terminal=True)
+    space = PolicySpace()
+    agent = small_agent(space)
+    terminal, _ = replay_root(terminal=True)
     decks = UniformDecks(
         decks=tuple(
             managym.Deck({land: 10}) for land in ("Forest", "Mountain", "Island")
@@ -2310,9 +2211,9 @@ def test_inspector_labels_a_cut_seat_trajectory_as_censored(
 
 
 def test_deferred_collector_cuts_beside_terminal_failed_and_parked_slots() -> None:
-    space = ObservationSpace()
+    space = PolicySpace()
     agent = small_agent(space)
-    _, source = replay_root(space)
+    _, source = replay_root()
     root = source.snapshot()
     chooser = root.acting_player
     assert chooser in (0, 1)
@@ -2370,9 +2271,9 @@ def test_deferred_collector_cuts_beside_terminal_failed_and_parked_slots() -> No
         patch.object(vector, "install_slots", wraps=vector.install_slots) as installs,
         patch.object(vector, "step_isolated_into_buffers", side_effect=fail_once),
         patch.object(
-            vector,
-            "observations_for_players",
-            wraps=vector.observations_for_players,
+            PolicySpace,
+            "read_vector_for_players",
+            wraps=space.read_vector_for_players,
         ) as reads,
         patch.object(
             torch,
@@ -2406,7 +2307,7 @@ def test_deferred_collector_cuts_beside_terminal_failed_and_parked_slots() -> No
             assert collector.stats.games == 1
             assert batch.is_root_decision.sum() == 2  # cut and sampled terminal
             assert all(
-                call.args[0][1:] == [None, None, None] for call in reads.call_args_list
+                call.args[1][1:] == [None, None, None] for call in reads.call_args_list
             )
             assert reads.called
             assert [a.valid_samples for a in attempts if a.stream == 3] == [0]
@@ -2441,8 +2342,8 @@ def test_deferred_collector_cuts_beside_terminal_failed_and_parked_slots() -> No
 
 
 def test_grouped_plan_rejects_forced_opening_before_install() -> None:
-    space = ObservationSpace()
-    recipe, _ = replay_root(space)
+    space = PolicySpace()
+    recipe, _ = replay_root()
     bank = SnapshotBank(SnapshotConfig(capacity=1, replay_fraction=1, fresh_floor=0))
     with replay_collector(space, recipe) as collector, bank.begin_batch() as plan:
         generations = collector._env.current_game_generations()

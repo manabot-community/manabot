@@ -948,8 +948,7 @@ settings = settings.model_copy(
 
 Exact quota rejects `games_per_stream`, `snapshot`, adaptive collection,
 `opponent_mode="learning"` (`collect_pair`), and `game_errors` without
-`recover_capacity=True`; with both learning seats it also rejects
-`model.recent_events=True` (viewer reads at a cut carry no event history).
+`recover_capacity=True`.
 With `game_errors` and `recover_capacity=True`, a failed game discards
 uncommitted rows from both seats and retains rows earlier updates learned from
 (counted as `learned_samples`). One seat steps the failed stream on until it
@@ -1862,10 +1861,13 @@ settings = settings.model_copy(update={"game_errors": GameErrorPolicy(
 ```
 
 An engine rejection or native panic quarantines only that stream's current
-game. Set `recover_capacity: true` in `game_errors` to also recover typed native
-observation-capacity failures during active steps, recorded as `resource_limit`
-separately from engine errors. This option defaults to false and is omitted
-from serialization when false, preserving frozen configurations.
+game. With `recover_capacity=True` and `action_overflow="error"`, the
+collector checks the next decision after each active step, including a step
+that reaches the batch quota. If the offer count exceeds `max_actions`,
+the collector records a `resource_limit` with the committed actions, the
+next chooser’s decision frame and the offer limit. Replaying the receipt
+checks that same decision. With `action_overflow="first-legal"` the policy
+receives the configured prefix and the game continues.
 
 Training records an `unreadable` game when the native projection fails
 or returns a word outside the input vocabulary. `unreadable_threshold` sets
