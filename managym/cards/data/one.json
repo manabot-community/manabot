@@ -265,7 +265,7 @@
     "keywords": ["trample"],
     "statics": [
       "CantBeCountered",
-      {"HexproofFrom": {"NotColor": "Green"}},
+      {"static": "CantBeTargetedBy", "quality": {"NotColor": "Green"}, "opponents_only": true},
       {
         "static": "Continuous",
         "scope": "This",

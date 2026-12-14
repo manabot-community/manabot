@@ -148,9 +148,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
-        | StaticAbility::SpellsCantTarget(_)
         | StaticAbility::ControlledCreaturesSpellsCantTarget(_)
-        | StaticAbility::CantBeTargetedBy(_)
+        | StaticAbility::CantBeTargetedBy { .. }
         | StaticAbility::Protection(_)
         | StaticAbility::Landwalk(_)
         | StaticAbility::PlayerHas { .. }

@@ -186,10 +186,6 @@ fn check_face(
         keywords.contains(k)
             // Scryfall omits the Protection tag when the quality is chosen.
             || (k == "Protection" && text.contains("protection from the chosen"))
-            // Scryfall tags only literal "Hexproof from <quality>"; a spelled-out
-            // "can't be the target of nongreen ..." is modeled as HexproofFrom.
-            || (matches!(k, "Hexproof" | "Hexproof from")
-                && text.contains("can't be the target of non"))
     };
     let qualified_hexproof = def
         .statics

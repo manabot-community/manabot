@@ -786,7 +786,7 @@
       {
         "effect": "ApplyContinuous",
         "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-        "modification": {"GrantStatic": {"CantBeTargetedBy": "Opponents"}},
+        "modification": {"GrantStatic": {"static": "CantBeTargetedBy", "quality": "Opponents"}},
         "duration": "EndOfTurn"
       },
       {

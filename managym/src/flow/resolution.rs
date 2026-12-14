@@ -3091,12 +3091,16 @@ impl Game {
                     (Modification::GrantStatic(ability), _)
                         if matches!(
                             **ability,
-                            StaticAbility::CantBeTargetedBy(SourceQuality::Opponents)
+                            StaticAbility::CantBeTargetedBy {
+                                quality: SourceQuality::Opponents,
+                                ..
+                            }
                         ) =>
                     {
-                        Modification::GrantStatic(Box::new(StaticAbility::CantBeTargetedBy(
-                            SourceQuality::OpponentsOf(frame.controller),
-                        )))
+                        Modification::GrantStatic(Box::new(StaticAbility::CantBeTargetedBy {
+                            quality: SourceQuality::OpponentsOf(frame.controller),
+                            opponents_only: false,
+                        }))
                     }
                     (
                         Modification::AddChosenCreatureType,
@@ -7559,13 +7563,16 @@ impl Game {
                                 StaticAbility::AbilitiesCantTarget(q) => {
                                     opposing && source.from_ability && source.matches(*q)
                                 }
-                                StaticAbility::SpellsCantTarget(q) => {
-                                    !source.from_ability && source.matches(*q)
+                                StaticAbility::CantBeTargetedBy {
+                                    quality,
+                                    opponents_only,
+                                } => {
+                                    (!*opponents_only || opposing)
+                                        && source.is_warded_off_by(
+                                            &StaticAbility::Protection(*quality),
+                                            permanent.controller,
+                                        )
                                 }
-                                StaticAbility::CantBeTargetedBy(q) => source.is_warded_off_by(
-                                    &StaticAbility::Protection(*q),
-                                    permanent.controller,
-                                ),
                                 _ => source.is_warded_off_by(ability, permanent.controller),
                             });
                         !disallowed

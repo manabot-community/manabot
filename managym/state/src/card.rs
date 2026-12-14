@@ -3873,18 +3873,21 @@ pub enum StaticAbility {
     /// "This creature can't be the target of abilities from [quality] sources
     /// your opponents control" (CR 115.9): hexproof from abilities only.
     AbilitiesCantTarget(SourceQuality),
-    /// "This creature can't be the target of [quality] spells" from any
-    /// player (CR 115.9, Autumn's Veil); abilities may still target it.
-    SpellsCantTarget(SourceQuality),
     /// Held by a player: "creatures you control can't be the targets of
     /// [quality] spells" (CR 115.9, Autumn's Veil). A rule rather than a
     /// characteristic, so it reaches the creatures its holder controls when a
     /// spell is cast, not the set present on resolution (CR 611.2c).
     ControlledCreaturesSpellsCantTarget(SourceQuality),
     /// "This creature can't be the target of [quality] spells or abilities"
-    /// whoever controls the permanent (CR 115.9). `Opponents` binds to the
-    /// granting effect's controller (Vines of Vastwood).
-    CantBeTargetedBy(SourceQuality),
+    /// (CR 115.9). Not hexproof, so losing hexproof leaves it intact.
+    /// `opponents_only` restricts the prohibition to sources the permanent's
+    /// controller's opponents control (Thrun); a quality of `Opponents` binds
+    /// to the granting effect's controller (Vines of Vastwood).
+    CantBeTargetedBy {
+        quality: SourceQuality,
+        #[serde(default)]
+        opponents_only: bool,
+    },
     Protection(SourceQuality),
     /// CR 702.14 — Can't be blocked while the defending player controls a
     /// land matching the predicate (`[type]walk`).
