@@ -1348,7 +1348,10 @@ both `BREAKING` changes and `DEPRECATED_REMOVED` drops. Once `pyproject.toml`
 advances to the next minor line (for example `0.3.0`), plain `record` accepts
 dropping entries that were already `deprecated: true` on `0.2.x`, advances
 `line`, and clears prior `breaks`, while still refusing non-deprecated breaks
-unless `--allow-break --reason "<why>"` is passed explicitly.
+unless `--allow-break --reason "<why>"` is passed explicitly. When revising an
+unpublished API already recorded on a branch, pass `--baseline <base-ref>` (for
+example `origin/main` or the prior release tag) so unpublished symbols are not
+recorded as breaks.
 
 ### Build and verify
 
@@ -1415,7 +1418,10 @@ uv run --no-project --python /tmp/manabot-release-venv/bin/python manabot-releas
 The training smoke checks one shared engine behind both import paths, catalog
 binding, gradients, a CPU update on the native lethal-target fixture, and the
 installed historical Academy extension, policy provider registration and compatible
-discovery of the checkpoint just trained. This bounded fixture
+discovery of the checkpoint just trained. When a release removes or changes
+persisted training settings, also verify resume on a copy of an explicit save
+written by the prior published release without mutating the original or
+weakening digest checks. This bounded fixture
 does not certify the default training recipe's completion time. Repeat in a separate environment with
 3.12 and its wheel. `release.yml` covers both interpreters on Linux and macOS,
 then installs and imports the optional extras. Consumer checks run outside the

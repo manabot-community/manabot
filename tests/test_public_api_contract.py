@@ -269,6 +269,73 @@ def test_record_requires_a_readable_baseline(
     assert (path.read_bytes() if path.exists() else None) == contents
 
 
+def test_record_baseline_rerecords_against_git_ref(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "manabot").mkdir()
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "0.4.0"\n')
+    snapshot = tmp_path / "tests/public_api.json"
+    snapshot.parent.mkdir()
+    keep = Symbol(kind="function", signature="(x)")
+    draft = Symbol(kind="function", signature="(y)")
+    published = Contract(line="0.3", breaks=[], modules={"lib": {"keep": keep}})
+    snapshot.write_text(published.model_dump_json(indent=2) + "\n")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "tests/public_api.json"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "baseline",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    branch_draft = Contract(
+        line="0.4", breaks=[], modules={"lib": {"keep": keep, "draft": draft}}
+    )
+    snapshot.write_text(branch_draft.model_dump_json(indent=2) + "\n")
+
+    monkeypatch.setattr("scripts.public_api.ROOT", tmp_path)
+    monkeypatch.setattr("scripts.public_api.SNAPSHOT", snapshot)
+    monkeypatch.setattr("scripts.public_api.PUBLIC_MODULES", ())
+    monkeypatch.setattr(
+        "scripts.public_api.NATIVE_STUBS", {"lib": tmp_path / "lib.pyi"}
+    )
+    monkeypatch.setattr(
+        "scripts.public_api.native_exports", lambda _name: {"keep": keep}
+    )
+
+    monkeypatch.setattr(sys, "argv", ["public_api.py", "record"])
+    assert main() == 1
+    err = capsys.readouterr().err
+    assert "BREAKING lib.draft: removed" in err
+    assert "--baseline <base-ref>" in err
+
+    monkeypatch.setattr(sys, "argv", ["public_api.py", "record", "--baseline", "HEAD"])
+    assert main() == 0
+    recorded = Contract.model_validate_json(snapshot.read_bytes())
+    assert recorded.line == "0.4"
+    assert recorded.breaks == []
+    assert recorded.modules == {"lib": {"keep": keep}}
+
+    monkeypatch.setattr(
+        sys, "argv", ["public_api.py", "record", "--baseline", "no-such-ref"]
+    )
+    assert main() == 1
+    assert "Cannot read tests/public_api.json from git ref" in capsys.readouterr().err
+
+
 def test_native_module_all_exposes_no_private_symbols() -> None:
     """Private PyO3 functions use setattr so _managym.__all__ stays public-only."""
     import managym
