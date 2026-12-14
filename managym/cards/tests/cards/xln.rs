@@ -734,3 +734,59 @@ fn crucible_carnage_tyrant_resolves_through_counterspell() {
     assert!(keywords(&s, permanent).has(Keyword::Hexproof));
     assert!(keywords(&s, permanent).has(Keyword::Trample));
 }
+
+#[test]
+fn heartless_pillage_discards_two_and_raid_is_needed_for_a_treasure() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Heartless Pillage", "Lightning Bolt", "Gray Ogre"]);
+    force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Heartless Pillage");
+    crate::support::play::target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, 0);
+    s.assert_zone_size(1, ZoneType::Graveyard, 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 0);
+}
+
+#[test]
+fn depths_of_desire_bounces_a_creature_and_creates_a_treasure() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Depths of Desire", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Depths of Desire");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Regisaur Alpha's Dinosaur token has haste immediately; Alpha does not.
+#[test]
+fn regisaur_alpha_gives_other_dinosaurs_haste() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Regisaur Alpha"]);
+    enter_and_settle(&mut s, "Regisaur Alpha");
+    let token = s.battlefield_permanents_named(0, "Dinosaur Token");
+    assert_eq!(token.len(), 1);
+    let k = keywords(&s, token[0]);
+    assert!(k.has(Keyword::Haste) && k.has(Keyword::Trample));
+    assert!(!keywords(&s, permanent_named(&s, "Regisaur Alpha")).has(Keyword::Haste));
+}

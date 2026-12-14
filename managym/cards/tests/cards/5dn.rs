@@ -24,3 +24,21 @@ fn steelshaper_s_gift_fetches_only_an_equipment() {
     settle(&mut s);
     assert_eq!(zone_of(&s, sword), Some(ZoneType::Hand));
 }
+
+/// Eternal Witness returns any card type from your graveyard, and the
+/// "may" can be declined.
+#[test]
+fn eternal_witness_returns_a_graveyard_card() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{enter_until_target, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Eternal Witness", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    enter_until_target(&mut s, "Eternal Witness");
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+}

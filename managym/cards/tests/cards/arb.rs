@@ -533,3 +533,51 @@ fn fight_to_the_death_needs_declared_blocks_and_outlives_the_other_half() {
         }
     }
 }
+
+/// Choose one: return a creature card from your graveyard to your hand.
+#[test]
+fn soul_manipulation_returns_a_creature_card() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{cast, choose_mode, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Soul Manipulation", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Soul Manipulation");
+    choose_mode(&mut s, 1);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+    }
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+}
+
+/// Choose both: counter a creature spell and return a creature card.
+#[test]
+fn soul_manipulation_can_do_both_modes() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{cast, choose_mode, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Soul Manipulation", "Gray Ogre", "Serra Angel"]);
+    let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    cast(&mut s, "Soul Manipulation");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, angel))));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
+}

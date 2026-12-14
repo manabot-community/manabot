@@ -613,3 +613,13 @@ fn treasure_vault_pays_twice_x_and_sacrifices_the_land_for_x_treasures() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
 }
+
+#[test]
+fn prosperous_innkeeper_makes_a_treasure_and_gains_life_for_other_creatures() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Prosperous Innkeeper"]);
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    s.assert_life(0, 20);
+    crate::support::cards::gains_life_when_another_creature_enters("Prosperous Innkeeper");
+}

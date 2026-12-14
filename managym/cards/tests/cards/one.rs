@@ -707,3 +707,35 @@ fn bring_the_ending_skips_the_payment_offer_when_corrupted() {
     let (offered, _) = bring_the_ending(2);
     assert!(offered);
 }
+
+fn gleeful_demolition(owner_of_artifact: usize) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Gleeful Demolition", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(owner_of_artifact, "Sol Ring");
+    cast(&mut s, "Gleeful Demolition");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s
+}
+
+/// Three Goblins only when you controlled the destroyed artifact.
+#[test]
+fn gleeful_demolition_makes_goblins_only_for_your_artifact() {
+    let s = gleeful_demolition(0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Goblin Token")
+            .len(),
+        3
+    );
+    let s = gleeful_demolition(1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Goblin Token")
+            .len(),
+        0
+    );
+}
