@@ -1995,13 +1995,15 @@ mod tests {
             if mana {
                 let activation = &mut game.state[source].activated_abilities[0];
                 activation.mana_cost = ManaCost::default();
-                activation.effects = vec![Effect::add_mana(Mana::parse("R")), Effect::gain_life(3)];
+                activation.effects =
+                    vec![Effect::add_mana(Mana::parse("R")), Effect::gain_life(3)].into();
                 game.mana_floats[player.0] = ManaFloats::All;
             }
             if modal {
                 game.state[source].activated_abilities[0].effects = vec![Effect::ChooseOne {
                     options: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
-                }];
+                }]
+                .into();
             } else {
                 for (name, additional) in [("Gray Ogre", 1), ("Mountain", 2)] {
                     let permanent = game.scenario_force_battlefield(player, name, true).unwrap();

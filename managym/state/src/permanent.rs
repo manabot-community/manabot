@@ -687,6 +687,31 @@ impl crate::walk::Walk for PermanentDesignations {
     }
 }
 
+/// This incarnation owns the source, so only set and slot are needed (CR 400.7).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
+pub struct PermanentAbilityHistory {
+    /// Power-up repeats once per activation so extra grants can count uses.
+    #[serde(rename = "exhausted", skip_serializing_if = "<[_]>::is_empty")]
+    spent_abilities: Vec<(AbilitySet, AbilitySlot)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    chosen_modes: Vec<(AbilitySet, AbilitySlot, usize)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    chosen_modes_this_turn: Vec<(AbilitySet, AbilitySlot, usize)>,
+}
+
+impl PermanentAbilityHistory {
+    fn modes(&self) -> impl Iterator<Item = &(AbilitySet, AbilitySlot, usize)> {
+        self.chosen_modes.iter().chain(&self.chosen_modes_this_turn)
+    }
+
+    pub fn ability_sets(&self) -> impl Iterator<Item = AbilitySet> + '_ {
+        self.spent_abilities
+            .iter()
+            .map(|entry| entry.0)
+            .chain(self.modes().map(|entry| entry.0))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -717,14 +742,6 @@ pub struct Permanent {
     /// Class level (CR 717.2d); `0` is the initial level 1.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub class_level: u8,
-    /// Mode indices chosen by "choose one that hasn't been chosen" triggers
-    /// (bitmask, `0..8`); kept until the permanent leaves.
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub chosen_modes: u8,
-    /// Mode indices chosen by "hasn't been chosen this turn" triggers; turn
-    /// history, cleared when the turn rolls over.
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub chosen_modes_this_turn: u8,
     #[serde(rename = "summoning_sick")]
     pub without_continuous_control: bool,
     pub damage: i32,
@@ -758,12 +775,8 @@ pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub attached_to: Option<AttachmentTarget>,
-    /// Once-per-object abilities this object has activated; a new object
-    /// starts fresh (CR 400.7). The object is the source of each, so no source
-    /// is stored. Power-up entries repeat once per activation so
-    /// extra-activation grants (e.g. Wonder Man) can count uses.
-    #[serde(rename = "exhausted", skip_serializing_if = "<[_]>::is_empty")]
-    pub spent_abilities: Box<[(AbilitySet, AbilitySlot)]>,
+    #[serde(flatten)]
+    pub ability_history: Option<Box<PermanentAbilityHistory>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
 }
@@ -814,7 +827,7 @@ impl Permanent {
         used_this_turn: bool,
     ) -> bool {
         let spent = self
-            .spent_abilities
+            .spent_abilities()
             .iter()
             .filter(|&&used| used == identity)
             .count();
@@ -842,12 +855,11 @@ impl Permanent {
     ) {
         self.loyalty_activated_this_turn |= ability.loyalty_cost().is_some();
         if ability.restrictions.once_per_object()
-            && (ability.restrictions.power_up || !self.spent_abilities.contains(&identity))
+            && (ability.restrictions.power_up || !self.spent_abilities().contains(&identity))
         {
-            let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
-            spent.push(identity);
-            spent.sort_unstable();
-            self.spent_abilities = spent.into_boxed_slice();
+            let history = self.ability_history.get_or_insert_default();
+            history.spent_abilities.push(identity);
+            history.spent_abilities.sort_unstable();
         }
     }
 
@@ -879,8 +891,6 @@ impl Permanent {
             phased_out: false,
             designations: PermanentDesignations::default(),
             class_level: 0,
-            chosen_modes: 0,
-            chosen_modes_this_turn: 0,
             // CR 302.6: control since the turn began, whatever the
             // permanent is now; `permanent_can_tap` reads whether it is a
             // creature without haste when that matters.
@@ -895,7 +905,7 @@ impl Permanent {
             attacking: false,
             spell_entry: Default::default(),
             attached_to: None,
-            spent_abilities: Default::default(),
+            ability_history: None,
             loyalty_activated_this_turn: false,
         }
     }
@@ -950,7 +960,10 @@ impl Permanent {
     pub fn has_turn_history(&self) -> bool {
         self.loyalty_activated_this_turn
             || self.history.any_this_turn()
-            || self.chosen_modes_this_turn != 0
+            || self
+                .ability_history
+                .as_ref()
+                .is_some_and(|h| !h.chosen_modes_this_turn.is_empty())
     }
 
     /// "This turn" facts end with the turn, not in the cleanup step: cleanup
@@ -958,7 +971,12 @@ impl Permanent {
     pub fn clear_turn_history(&mut self) {
         self.history.clear_turn();
         self.loyalty_activated_this_turn = false;
-        self.chosen_modes_this_turn = 0;
+        if let Some(history) = &mut self.ability_history {
+            history.chosen_modes_this_turn.clear();
+            if history.spent_abilities.is_empty() && history.chosen_modes.is_empty() {
+                self.ability_history = None;
+            }
+        }
     }
 
     pub fn is_phased_out(&self) -> bool {
@@ -993,23 +1011,49 @@ impl Permanent {
         }
     }
 
-    pub fn has_chosen_mode(&self, mode: usize) -> bool {
-        mode < 8 && (self.chosen_modes | self.chosen_modes_this_turn) & (1 << mode) != 0
+    pub fn spent_abilities(&self) -> &[(AbilitySet, AbilitySlot)] {
+        self.ability_history
+            .as_ref()
+            .map_or(&[], |h| &h.spent_abilities)
     }
 
-    pub fn record_chosen_mode(&mut self, mode: usize, this_turn: bool) {
-        debug_assert!(mode < 8);
-        let bit = 1u8 << (mode & 7);
-        if this_turn {
-            self.chosen_modes_this_turn |= bit;
+    pub fn has_chosen_mode(&self, (set, slot): (AbilitySet, AbilitySlot), mode: usize) -> bool {
+        self.ability_history.as_ref().is_some_and(|h| {
+            let key = (set, slot, mode);
+            h.chosen_modes.binary_search(&key).is_ok()
+                || h.chosen_modes_this_turn.binary_search(&key).is_ok()
+        })
+    }
+
+    pub fn record_chosen_mode(
+        &mut self,
+        (set, slot): (AbilitySet, AbilitySlot),
+        mode: usize,
+        this_turn: bool,
+    ) {
+        let history = self.ability_history.get_or_insert_default();
+        let modes = if this_turn {
+            &mut history.chosen_modes_this_turn
         } else {
-            self.chosen_modes |= bit;
+            &mut history.chosen_modes
+        };
+        let key = (set, slot, mode);
+        if let Err(index) = modes.binary_search(&key) {
+            modes.insert(index, key);
         }
     }
 
+    /// Viewer projections expose distinct indices across all abilities.
     pub fn chosen_mode_indices(&self) -> impl Iterator<Item = usize> {
-        let mask = self.chosen_modes | self.chosen_modes_this_turn;
-        (0..8).filter(move |mode| mask & (1 << mode) != 0)
+        let mut indices: Vec<_> = self
+            .ability_history
+            .iter()
+            .flat_map(|h| h.modes())
+            .map(|entry| entry.2)
+            .collect();
+        indices.sort_unstable();
+        indices.dedup();
+        indices.into_iter()
     }
 }
 

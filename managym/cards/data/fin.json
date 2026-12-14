@@ -7464,9 +7464,6 @@
   {
     "key": "fin.phoenix_down",
     "scryfall_id": "62e299b0-9ef6-49d3-aa79-384325fed89e",
-    "notes": [
-      "\"Choose one\" of an activated ability is chosen as it is activated (CR 700.2a), so each mode is its own ability with the shared cost."
-    ],
     "name": "Phoenix Down",
     "mana_cost": "{W}",
     "types": ["Artifact"],
@@ -7476,41 +7473,38 @@
           {"cost": "Object", "what": "This", "how": "Tapped"},
           {"cost": "Object", "what": "This", "how": "Exiled"}
         ],
-        "modal": true,
         "mana_cost": "{1}{W}",
-        "effects": [
-          {
-            "effect": "Move",
-            "what": {
-              "select": "Target",
-              "zones": ["Graveyard"],
-              "whose": {"owned_by": "You"},
-              "card_type": "Creature",
-              "max_mana_value": 4
-            },
-            "to": "Battlefield",
-            "tapped": true
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature",
+                    "max_mana_value": 4
+                  },
+                  "to": "Battlefield",
+                  "tapped": true
+                }
+              ],
+              [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "subtypes_any": ["Skeleton", "Spirit", "Zombie"]
+                  },
+                  "to": "Exile"
+                }
+              ]
+            ]
           }
-        ]
-      },
-      {
-        "costs": [
-          {"cost": "Object", "what": "This", "how": "Tapped"},
-          {"cost": "Object", "what": "This", "how": "Exiled"}
-        ],
-        "modal": true,
-        "mana_cost": "{1}{W}",
-        "effects": [
-          {
-            "effect": "Move",
-            "what": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "subtypes_any": ["Skeleton", "Spirit", "Zombie"]
-            },
-            "to": "Exile"
-          }
-        ]
+        }
       }
     ],
     "text_box": "{1}{W}, {T}, Exile this artifact: Choose one —\n• Return target creature card with mana value 4 or less from your graveyard to the battlefield tapped.\n• Exile target Skeleton, Spirit, or Zombie."

@@ -11,7 +11,7 @@ use crate::state::{
     ability::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
-        DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+        DamageRecipientFilter, DayNight, DelayedEventRef, DelayedExpiry, DelayedFrequency, Effect,
         EffectValue, EntersUnder, EntryCounters, Except, ExileStop, ExileViewer, HistoryTurn,
         KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ManaTypeSource, ObjectClause,
         ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
@@ -225,6 +225,9 @@ pub(super) fn trigger_body_description(body: &TriggerRuleBody) -> String {
     }
 }
 
+pub(crate) fn program_description(program: &Program) -> String {
+    trigger_program_description_in(TriggerText::symbolic("permanent"), program)
+}
 fn trigger_program_description_in(triggering: TriggerText, program: &Program) -> String {
     match program {
         Program::Effects(effects) => effects_description_in(triggering, effects),
@@ -334,6 +337,24 @@ fn event_player_condition_text(condition: Option<&Condition>) -> String {
             condition_text("card", condition)
         )
     })
+}
+
+fn delayed_event_description(event: DelayedEventRef<'_>) -> String {
+    match event {
+        DelayedEventRef::Dies | DelayedEventRef::DiesUnderControl(Actor::AnyPlayer) => {
+            "When that creature dies".into()
+        }
+        DelayedEventRef::DiesUnderControl(Actor::You) => {
+            "When that creature dies under your control".into()
+        }
+        DelayedEventRef::DiesUnderControl(Actor::Opponent) => {
+            "When that creature dies under an opponent's control".into()
+        }
+        DelayedEventRef::Whenever(condition) => condition_description(condition, ""),
+        DelayedEventRef::OnYourNextTurn(condition) => {
+            format!("{} on your next turn", condition_description(condition, ""))
+        }
+    }
 }
 
 pub(super) fn condition_description(condition: &TriggerCondition, attached: &str) -> String {
@@ -4209,22 +4230,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             format!("{event}{condition}: {}", trigger_program_description_in(triggering, program))
         },
         CreateDelayedTrigger { event, frequency, expiry, remember, x, program, intervening_if } => format!(
-            "{}{}{}{}{} ({}), {}",
+            "{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
             x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
-            if matches!(event, DelayedEvent::Dies | DelayedEvent::DiesUnderControl(_)) { "When " } else { "" },
-            match event {
-                DelayedEvent::Dies => "that creature dies".into(),
-                DelayedEvent::DiesUnderControl(actor) => match actor {
-                    Actor::You => "that creature dies under your control".into(),
-                    Actor::Opponent => "that creature dies under an opponent's control".into(),
-                    Actor::AnyPlayer => "that creature dies".into(),
-                },
-                DelayedEvent::Whenever(condition) => condition_description(condition, ""),
-                DelayedEvent::OnYourNextTurn(condition) => {
-                    format!("{} on your next turn", condition_description(condition, ""))
-                }
-            },
+            delayed_event_description(event.as_ref()),
             match expiry {
                 DelayedExpiry::ThisTurn => " this turn",
                 DelayedExpiry::UntilYourNextTurn => " until your next turn",
@@ -4670,7 +4679,6 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         cant_be_copied,
         restrictions,
         effects,
-        modal,
     } = ability;
     let ActivationRestrictions {
         sorcery_timing,
@@ -4708,12 +4716,11 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     if paid.is_empty() {
         paid.push("{0}".into());
     }
-    // A modal row is one bullet of its printed ability (CR 700.2a).
-    let choice = if *modal { "Choose one — • " } else { "" };
+
     let mut text = format!(
-        "{prefix}{}: {choice}{}",
+        "{prefix}{}: {}",
         paid.join(", "),
-        effects_description(effects)
+        program_description(effects)
     );
 
     let mut riders: Vec<String> = cost_modifications
@@ -5486,7 +5493,7 @@ mod tests {
                 once_each_turn: true,
                 ..Default::default()
             },
-            effects: vec![Effect::draw_cards(1.into())],
+            effects: vec![Effect::draw_cards(1.into())].into(),
             ..Default::default()
         };
         assert_eq!(
@@ -5536,7 +5543,7 @@ mod tests {
         let describe = |effect| {
             activated_ability_description(&ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![effect],
+                effects: vec![effect].into(),
                 ..Default::default()
             })
         };
@@ -6428,7 +6435,7 @@ mod tests {
                 .definition(catalog.definition_id(name).unwrap())
                 .unwrap()
                 .printed;
-            effects_description(&face.activated_abilities[0].effects)
+            program_description(&face.activated_abilities[0].effects)
         };
         assert_eq!(
             activated("Gleaming Splendor"),
@@ -6571,7 +6578,7 @@ mod tests {
             .definition(catalog.definition_id("Chandra, Flameshaper").unwrap())
             .unwrap()
             .printed;
-        let chandra = effects_description(&face.activated_abilities[2].effects);
+        let chandra = program_description(&face.activated_abilities[2].effects);
         assert!(
             chandra.starts_with(
                 "Choose any number of target (creature or planeswalker) permanent dividing 8 for this clause:"

@@ -4300,6 +4300,7 @@ fn phoenix_down_exiles_itself_to_reanimate_small_creatures_or_exile_undead() {
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
     activate(&mut s, down, 0);
+    choose_mode(&mut s, 0);
     let targets = offered_targets(&s);
     assert!(
         !targets.contains(&Target::GraveyardCard(wurm)),
@@ -4317,7 +4318,8 @@ fn phoenix_down_exiles_itself_to_reanimate_small_creatures_or_exile_undead() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let zombie = s.force_permanent_on_battlefield(1, "Qutrub Forayer");
     let zombie_card = card_of(&s, zombie);
-    activate(&mut s, down, 1);
+    activate(&mut s, down, 0);
+    choose_mode(&mut s, 1);
     let targets = offered_targets(&s);
     assert!(!targets.contains(&Target::Permanent(ogre)), "not undead");
     assert!(s.choose_target(Target::Permanent(zombie)));
@@ -5850,7 +5852,8 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                     ObjectSelector::Paid(How::Sacrificed)
                         .property(ObjectProperty::Power, Aggregate::Sum),
                 ),
-            ],
+            ]
+            .into(),
             ..Default::default()
         }];
         let gogo_card = card_of(&s, gogo);
@@ -5984,7 +5987,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
             .abilities
             .push(Ability::when_enters(
                 TriggerSubject::you_control(CardPredicate::creature()),
-                Program::Modes(Modes {
+                Program::from(Modes {
                     min: 1,
                     up_to: Some(1.into()),
                     unchosen: false,
@@ -7100,6 +7103,7 @@ fn phoenix_down_and_phoenix_treat_graveyard_x_as_zero() {
     let mut down = s.clone();
     let source = down.force_permanent_on_battlefield(0, "Phoenix Down");
     activate(&mut down, source, 0);
+    choose_mode(&mut down, 0);
     assert!(down.choose_target(Target::GraveyardCard(scourge)));
     spend_colorless(&mut down);
     settle(&mut down);
@@ -14362,7 +14366,8 @@ fn cloud_midgar_mercenary_linked_equipment_triggers_share_exiled_set() {
     equip.activated_abilities.push(ActivatedAbilityDefinition {
         effects: vec![Effect::gain_life(
             ObjectSelector::ExiledWithSource.property(ObjectProperty::ManaValue, Aggregate::Sum),
-        )],
+        )]
+        .into(),
         ..Default::default()
     });
 
@@ -16961,7 +16966,8 @@ fn absolute_virtue_treats_controllerless_graveyard_object_as_controlled_by_its_o
         effects: vec![Effect::deal_damage(
             3,
             ObjectSelector::Players(PlayerSelector::EachPlayer),
-        )],
+        )]
+        .into(),
         ..Default::default()
     };
     s.game_mut().state[opp_gy].activated_abilities = vec![ability.clone()];
@@ -20395,7 +20401,7 @@ fn cloud_midgar_mercenary_doubles_jitte_charge_counters_on_a_hit() {
     let cloud = ready(&mut s, 0, "Cloud, Midgar Mercenary");
     let jitte = s.force_permanent_on_battlefield(0, "Umezawa's Jitte");
     s.set_player_mana_pool(0, "2");
-    activate(&mut s, jitte, 3);
+    activate(&mut s, jitte, 1);
     assert!(s.choose_target(Target::Permanent(cloud)));
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -20564,4 +20570,38 @@ fn cloud_midgar_mercenary_only_doubles_the_equipment_on_the_dying_cloud() {
         assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Graveyard));
         assert_eq!(hand(&s, 0).len(), before + if cloud_dies { 4 } else { 2 });
     }
+}
+
+#[test]
+fn modal_activated_copy_keeps_repeated_bullets_without_reannouncement() {
+    use crate::support::inspect::top_activation;
+    use managym::state::{
+        ability::{EffectValue, Modes},
+        card::ActivatedAbilityDefinition,
+    };
+    let mut s = five_color_setup(&["Gogo, Master of Mimicry", "Gray Ogre"]);
+    let gogo = ready_gogo(&mut s);
+    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, source);
+    s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
+        effects: Modes {
+            modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
+            min: 2,
+            up_to: Some(EffectValue::Fixed(2)),
+            allow_repeat: true,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }];
+    let life = s.life(0);
+    activate(&mut s, source, 0);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    let original = top_ability(&s);
+    mimic(&mut s, gogo, 1, original);
+    assert_ne!(top_ability(&s), original);
+    assert_eq!(top_activation(&s).chosen_modes, [0, 0]);
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 4);
 }

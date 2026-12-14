@@ -488,7 +488,7 @@ fn setup_library_effect(
     s.game_mut().state[host_obj]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects,
+            effects: effects.into(),
             ..Default::default()
         });
     let pinned = pin_top(&mut s, top_cards);

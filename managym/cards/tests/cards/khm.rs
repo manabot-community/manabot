@@ -3,7 +3,7 @@
 use crate::support::{
     game::five_color_setup,
     inspect::{keywords, offered_targets},
-    play::{activate, offers_ability, settle},
+    play::{activate, choose_mode, offers_ability, settle},
 };
 use managym::{
     flow::turn::StepKind,
@@ -39,6 +39,7 @@ fn koma_coils_each_upkeep_and_sacrifices_them_to_lock_or_protect() {
     assert!(offers_ability(&mut s, clue, 0));
 
     activate(&mut s, koma, 0);
+    choose_mode(&mut s, 0);
     assert!(
         offered_targets(&s).contains(&Target::Permanent(koma)),
         "\"tap target permanent\" may name Koma itself"
@@ -55,7 +56,8 @@ fn koma_coils_each_upkeep_and_sacrifices_them_to_lock_or_protect() {
     );
 
     s.game_mut().create_token("token.komas_coil", PlayerId(0));
-    activate(&mut s, koma, 1);
+    activate(&mut s, koma, 0);
+    choose_mode(&mut s, 1);
     settle(&mut s);
     assert!(keywords(&s, koma).has(Keyword::Indestructible));
 
@@ -468,8 +470,8 @@ fn koma_remains_on_stack_when_a_counterspell_draws_its_card() {
     s.set_player_mana_pool(1, "4UU");
     s.pass_priority();
     cast_card(&mut s, epiphany);
-    crate::support::play::choose_mode(&mut s, 0);
-    crate::support::play::choose_mode(&mut s, 4);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 4);
     assert!(s.choose_target(Target::StackSpell(koma)));
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     let hand = s.zone_size(1, ZoneType::Hand);
@@ -501,7 +503,7 @@ fn koma_locks_mana_abilities_of_a_tapped_permanent_but_keeps_its_static_and_trig
     s.game_mut().state[object]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
             ..Default::default()
         });
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
@@ -517,6 +519,7 @@ fn koma_locks_mana_abilities_of_a_tapped_permanent_but_keeps_its_static_and_trig
     s.game_mut().create_token("token.komas_coil", PlayerId(0));
     assert!(offers_ability(&mut s, elves, 1));
     activate(&mut s, koma, 0);
+    choose_mode(&mut s, 0);
     assert!(s.choose_target(Target::Permanent(elves)));
     settle(&mut s);
     assert!(!offers_ability(&mut s, elves, 1));

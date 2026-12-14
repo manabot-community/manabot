@@ -434,7 +434,7 @@ fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
             count: 2,
             attached_to_source: false,
         })],
-        effects: vec![Effect::gain_life(1)],
+        effects: vec![Effect::gain_life(1)].into(),
         ..Default::default()
     }];
     game.state
@@ -554,7 +554,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             Some(Condition::Not(Box::new(Condition::SourceTapped))),
             ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse(if announces_x { "{X}{R}" } else { "{R}" }),
-                effects: vec![damage.clone()],
+                effects: vec![damage.clone()].into(),
                 ..Default::default()
             },
         )];
@@ -562,7 +562,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             grants.push(grant(
                 None,
                 ActivatedAbilityDefinition {
-                    effects: vec![Effect::gain_life(5)],
+                    effects: vec![Effect::gain_life(5)].into(),
                     ..Default::default()
                 },
             ));
@@ -578,7 +578,8 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
         assert_eq!(
             game.characteristics(source).activated_abilities[0]
                 .effects
-                .as_slice(),
+                .selected(&[])
+                .as_ref(),
             std::slice::from_ref(&damage)
         );
         step_action(
@@ -605,7 +606,10 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
         .unwrap();
         let view = game.characteristics(source);
         if other_grant {
-            assert_eq!(view.activated_abilities[0].effects, [Effect::gain_life(5)]);
+            assert_eq!(
+                view.activated_abilities[0].effects.selected(&[]).as_ref(),
+                [Effect::gain_life(5)]
+            );
         } else {
             assert!(view.activated_abilities.is_empty());
         }
@@ -658,7 +662,7 @@ fn phyrexian_mana_fee_leaves_the_saved_callers_life_choice() {
         game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("{B/P}"),
             costs,
-            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
             ..Default::default()
         }];
         assert_eq!(game.payment_model(player, None).coupled.is_some(), coupled);
@@ -755,7 +759,7 @@ fn mana_upfront_fee_can_remove_the_activated_ability() {
             ActivatedAbilityDefinition {
                 mana_cost: cost,
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::add_mana(Mana::parse("BB"))],
+                effects: vec![Effect::add_mana(Mana::parse("BB"))].into(),
                 ..Default::default()
             },
         ))],
@@ -867,7 +871,8 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
             )),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     assert_eq!(
@@ -940,7 +945,7 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("GGR"),
-        effects: vec![Effect::gain_life(1)],
+        effects: vec![Effect::gain_life(1)].into(),
         ..Default::default()
     }];
     let citadel_damage = |game: &Game| {
@@ -996,7 +1001,7 @@ fn tapped_land_keeps_non_tap_mana_abilities() {
     let object = game.permanent_object(land).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
-        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     }];
     assert!(can_pay(&game, "R"));
@@ -1158,12 +1163,12 @@ fn mana_trigger_reads_keyword_changed_by_another_activation() {
         .keyword = Some(Keyword::Trample);
     game.state[mountain_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::remove_counters(CounterKind::Trample, 1)],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }];
     game.state[ogre_object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("GRR"),
-        effects: vec![Effect::gain_life(1)],
+        effects: vec![Effect::gain_life(1)].into(),
         ..Default::default()
     }];
     game.state
@@ -1522,7 +1527,7 @@ fn fixed_mana_bonus_choice_resumes_upfront_payment() {
     game.state[ogre_object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("UR"),
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }];
     game.activate_mana_ability(player, ogre, 0).unwrap();
@@ -1574,7 +1579,8 @@ fn repeatable_mana_suffix_uses_the_stack() {
             Effect::add_mana(Mana::parse("G")),
             Effect::create_tokens("token.clue", 1),
             Effect::untap(ObjectSelector::This),
-        ],
+        ]
+        .into(),
         ..Default::default()
     }];
     assert!(!game.characteristics(permanent).activated_abilities[0].pays_inline());
@@ -1682,22 +1688,22 @@ fn counter_removal_reservation_protects_chosen_and_source_counters_from_mana() {
                         count: 1,
                     }
                 }],
-                effects: vec![Effect::gain_life(1)],
+                effects: vec![Effect::gain_life(1)].into(),
                 ..Default::default()
             },
             ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::remove_counters(kind, 2)],
-                effects: vec![Effect::add_mana(Mana::parse("G"))],
+                effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
                 ..Default::default()
             },
             ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
-                effects: vec![Effect::add_mana(Mana::parse("G"))],
+                effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
                 ..Default::default()
             },
             ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::add_mana(Mana::parse("G"))],
+                effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
                 ..Default::default()
             },
         ];
@@ -1761,12 +1767,12 @@ fn counter_removal_and_source_cost_leave_a_creature_available_for_tapped_return(
                     attached_to_source: false,
                 }),
             ],
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         },
         ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
             ..Default::default()
         },
     ];
@@ -1925,7 +1931,7 @@ fn counter_cost_cannot_be_replenished_by_another_counter_only_mana_ability() {
     ] {
         let ability = ActivatedAbilityDefinition {
             costs,
-            effects: green(),
+            effects: green().into(),
             ..Default::default()
         };
         assert!(!ability.pays_inline());
@@ -1934,7 +1940,7 @@ fn counter_cost_cannot_be_replenished_by_another_counter_only_mana_ability() {
     }
     let ability = ActivatedAbilityDefinition {
         costs: vec![remove(plus)],
-        effects: green(),
+        effects: green().into(),
         ..Default::default()
     };
     assert!(ability.pays_inline());
@@ -1986,7 +1992,7 @@ fn counter_replacement_mana_setup(output: Effect) -> (Env, PermanentId) {
                 count: 1,
             },
         ],
-        effects: vec![output],
+        effects: vec![output].into(),
         ..Default::default()
     }];
     game.mana_floats[player.0] = ManaFloats::All;
@@ -2121,7 +2127,7 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
                     count: 1,
                 },
             ],
-            effects: vec![output],
+            effects: vec![output].into(),
             ..Default::default()
         }];
         game.tick().unwrap();
@@ -2155,6 +2161,8 @@ fn mana_counter_cost_preserves_enclosing_payment() {
         let ogre_object = game.permanent_object(ogre).unwrap();
         game.state[ogre_object].activated_abilities[0]
             .effects
+            .effects_mut()
+            .unwrap()
             .push(Effect::deal_damage(1, ObjectSelector::you()));
         game.state[ogre_object].replacement_effects =
             [DamageTransform::Double, DamageTransform::PreventAll]
@@ -2176,17 +2184,17 @@ fn mana_counter_cost_preserves_enclosing_payment() {
             ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::remove_counters(counter, 1)],
                 mana_cost: ManaCost::parse("G"),
-                effects: vec![Effect::add_mana(Mana::parse("RRR"))],
+                effects: vec![Effect::add_mana(Mana::parse("RRR"))].into(),
                 ..Default::default()
             },
             ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::remove_counters(counter, 1)],
-                effects: vec![Effect::add_mana(Mana::parse("B"))],
+                effects: vec![Effect::add_mana(Mana::parse("B"))].into(),
                 ..Default::default()
             },
             ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
-                effects: vec![Effect::add_mana(Mana::parse("B"))],
+                effects: vec![Effect::add_mana(Mana::parse("B"))].into(),
                 ..Default::default()
             },
         ];
@@ -2372,7 +2380,7 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
             count: 2,
             attached_to_source: false,
         })],
-        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     }];
     game.begin_mana_activation(player, source, 0);
@@ -2419,7 +2427,7 @@ fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
             1,
         )],
         mana_cost: ManaCost::parse("G"),
-        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()
     }];
     game.begin_mana_activation(player, source, 0);
@@ -2471,12 +2479,12 @@ fn spent_mana_ability_stays_spent_after_losing_nonmana_abilities() {
             [Effect::gain_life(1), Effect::add_mana(Mana::parse("U"))]
                 .map(|effect| ActivatedAbilityDefinition {
                     restrictions: restrictions.clone(),
-                    effects: vec![effect],
+                    effects: vec![effect].into(),
                     ..Default::default()
                 })
                 .to_vec();
         let view = game.characteristics(ogre);
-        game.record_activation(ogre, &view.activated_abilities[1]);
+        game.record_activation(ogre, &view.activated_abilities[1], &[]);
         game.apply_continuous(
             None,
             player,
@@ -2572,7 +2580,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
             sorcery_timing: true,
             ..Default::default()
         },
-        effects: vec![Effect::add_mana(Mana::parse("U"))],
+        effects: vec![Effect::add_mana(Mana::parse("U"))].into(),
         ..Default::default()
     };
     game.state[object].activated_abilities = vec![ability.clone()];
@@ -2586,7 +2594,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     assert!(blue(&game));
 
     let mut fork = game.clone();
-    fork.record_activation(ogre, &EffectiveActivation::printed(0, ability));
+    fork.record_activation(ogre, &EffectiveActivation::printed(0, ability), &[]);
     assert!(!blue(&fork));
     assert!(blue(&game));
     let mut fork = game.clone();
@@ -2628,7 +2636,7 @@ fn tap_ceiling_rejects_a_shortfall_before_indexing_and_keeps_the_boundary_payabl
     // The land's two modes compete for the same tap. The Ogre can waterbend.
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::add_mana(Mana::parse("UUU"))],
+        effects: vec![Effect::add_mana(Mana::parse("UUU"))].into(),
         ..Default::default()
     }];
     let pool = Mana::parse("W");
@@ -2658,12 +2666,12 @@ fn summoning_sick_sources_can_waterbend_or_pay_a_nontap_mana_cost() {
     game.state[object].activated_abilities = vec![
         ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::add_mana(Mana::parse("U"))],
+            effects: vec![Effect::add_mana(Mana::parse("U"))].into(),
             ..Default::default()
         },
         ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Sacrificed)],
-            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
             ..Default::default()
         },
     ];
@@ -2729,7 +2737,7 @@ fn pending_mana_activation_reserves_its_counter() {
     let activation = ActivatedAbilityDefinition {
         costs: vec![PaymentCost::remove_counters(kind, 1)],
         mana_cost: ManaCost::parse("U"),
-        effects: vec![Effect::add_mana(Mana::parse("GG"))],
+        effects: vec![Effect::add_mana(Mana::parse("GG"))].into(),
         ..Default::default()
     };
     game.state[object].activated_abilities = vec![
@@ -2737,12 +2745,12 @@ fn pending_mana_activation_reserves_its_counter() {
         ActivatedAbilityDefinition {
             costs: vec![PaymentCost::remove_counters(kind, 1)],
             mana_cost: ManaCost::default(),
-            effects: vec![Effect::add_mana(Mana::parse("U"))],
+            effects: vec![Effect::add_mana(Mana::parse("U"))].into(),
             ..Default::default()
         },
         ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Sacrificed)],
-            effects: vec![Effect::add_mana(Mana::parse("U"))],
+            effects: vec![Effect::add_mana(Mana::parse("U"))].into(),
             ..Default::default()
         },
     ];
@@ -2796,7 +2804,7 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
             ..Default::default()
         },
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }];
     let offers_mana = |game: &Game| game.can_activate_mana_ability(player, source, 0);
@@ -2852,7 +2860,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
             },
             Toward::Printed,
         )],
-        effects: vec![Effect::add_mana(Mana::parse("RRR"))],
+        effects: vec![Effect::add_mana(Mana::parse("RRR"))].into(),
         ..Default::default()
     }];
     cast_only_card(game, player, "Gray Ogre");
@@ -2999,4 +3007,108 @@ fn opposing_equip_alternative_leaves_life_paying_sources_on_the_pure_solver() {
         })
         .collect();
     assert_eq!(taps, vec![lands[1]]);
+}
+
+#[test]
+fn modal_activation_card_prices_base_and_bullet_once() {
+    use crate::state::{ability::Modes, card::ActivationZone};
+    let player = PlayerId(0);
+    for (taxed, available) in [(true, "4"), (false, "1")] {
+        let mut game = payment_game(491, [("Forest", 38), ("Gray Ogre", 2)]);
+        game.keep_opening_hands();
+        game.mana_payment[0] = ManaPayment::Auto;
+        let card = only_card_in_main(&mut game, player, "Gray Ogre");
+        let mut ability = ActivatedAbilityDefinition {
+            zone: ActivationZone::Hand,
+            costs: vec![PaymentCost::source(How::Discarded)],
+            mana_cost: ManaCost::parse("{1}"),
+            effects: Modes {
+                modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
+                costs: vec![ManaCost::parse("{2}"), ManaCost::parse("{3}")],
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        };
+        if taxed {
+            let source = game
+                .scenario_force_battlefield(player, "Gray Ogre", true)
+                .unwrap();
+            let object = game.live_permanent(source).object;
+            game.state[object].statics.push(
+                CostModification::increase(CostSubject::activated(CardPredicate::default()), 1)
+                    .into(),
+            );
+        } else {
+            ability.cost_modifications =
+                vec![CostModification::reduce(CostSubject::This, 2)].into_boxed_slice();
+        }
+        game.state[card].activated_abilities = vec![ability];
+        game.state
+            .mana_pool_mut(player)
+            .add(&Mana::parse(available), None);
+        game.scenario_refresh_priority().unwrap();
+        step_action(
+            &mut game,
+            Action::ActivateCardAbility {
+                player,
+                object: card,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+        let pick = Action::ChooseMode { player, mode: 0 };
+        assert_eq!(game.action_space().unwrap().actions, [pick.clone()]);
+        step_action(&mut game, pick).unwrap();
+        assert_eq!(game.pooled_mana(player), Mana::default());
+        assert!(
+            matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.chosen_modes == [0])
+        );
+    }
+}
+
+#[test]
+fn modal_activation_discount_applies_to_the_required_pair() {
+    use crate::state::ability::Modes;
+    let player = PlayerId(0);
+    let mut game = payment_game(492, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Auto;
+    let permanent = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.live_permanent(permanent).object;
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        cost_modifications: vec![CostModification::reduce(CostSubject::This, 1)].into_boxed_slice(),
+        effects: Modes {
+            modes: (1..=3).map(|n| vec![Effect::gain_life(n)]).collect(),
+            costs: ["{2}", "{1}", "{1}"].map(ManaCost::parse).to_vec(),
+            min: 2,
+            up_to: Some(EffectValue::Fixed(2)),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }];
+    game.scenario_refresh_priority().unwrap();
+    let activate = Action::ActivateAbility {
+        player,
+        permanent,
+        ability_index: 0,
+    };
+    assert!(!game.action_space().unwrap().actions.contains(&activate));
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("1"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate).unwrap();
+    for mode in [1, 2] {
+        let pick = Action::ChooseMode { player, mode };
+        assert_eq!(game.action_space().unwrap().actions, [pick.clone()]);
+        step_action(&mut game, pick).unwrap();
+    }
+    assert_eq!(game.pooled_mana(player), Mana::default());
+    assert!(
+        matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.chosen_modes == [1,2])
+    );
 }

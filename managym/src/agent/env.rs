@@ -212,7 +212,7 @@ pub fn external_announced(
     let modes = match item {
         StackObject::Spell(spell) => spell.chosen_modes.clone(),
         StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
-        StackObject::ActivatedAbility(_) => Vec::new(),
+        StackObject::ActivatedAbility(a) => a.chosen_modes.clone(),
     };
     Ok((
         game.stack_target_requirements(item, None).len(),

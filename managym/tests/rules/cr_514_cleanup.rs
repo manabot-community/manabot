@@ -118,7 +118,7 @@ fn cr_514_3a_turn_history_holds_during_cleanup_priority() {
     until_end_of_turn(&mut s, other, Modification::Nonlegendary);
     let object = card_of(&s, ogre);
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        effects: vec![Effect::gain_life(1)],
+        effects: vec![Effect::gain_life(1)].into(),
         restrictions: ActivationRestrictions::once_each_turn(),
         ..Default::default()
     }];

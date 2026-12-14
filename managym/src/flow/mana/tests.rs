@@ -390,7 +390,7 @@ fn plain_intrinsic_mana_is_excluded_from_utility_land_reluctance() {
         [game.affected_permanent(depths).unwrap()],
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("1"),
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             ..Default::default()
         })),
         EffectDuration::Indefinite,
@@ -2751,7 +2751,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     convoke_game.scenario_clear_hand(player);
     let tap_for_c = ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![crate::state::ability::Effect::add_mana(Mana::parse("C"))],
+        effects: vec![crate::state::ability::Effect::add_mana(Mana::parse("C"))].into(),
         ..Default::default()
     };
     let green = convoke_game
@@ -3166,7 +3166,7 @@ fn sacrifice_couples_only_when_a_mana_ability_reads_the_departing_permanent() {
                     ..Default::default()
                 },
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::add_mana(Mana::parse("G"))],
+                effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
                 ..Default::default()
             });
     };
