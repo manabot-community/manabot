@@ -996,6 +996,7 @@ impl ReadSet {
                 POWER
             }
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
+            Some(SourceRelation::Other) => 0,
         };
         if p.named.is_some() {
             fields |= NAME;
@@ -5355,6 +5356,7 @@ fn permanent_predicate_view<'a>(
         dealt_damage_this_turn: permanent.history.taken_this_turn(),
         derived,
         counters: &permanent.counters,
+        object: Some(permanent.object),
     }
 }
 
@@ -5382,6 +5384,8 @@ struct CharacteristicView<'a> {
     dealt_damage_this_turn: bool,
     derived: DerivedStatus<'a>,
     counters: &'a Counters,
+    /// The candidate's exact appearance, read by `SourceRelation::Other`.
+    object: Option<ObjectId>,
 }
 
 /// A live permanent supplies these facts on demand. A departure recorded them.
@@ -5568,6 +5572,7 @@ pub(super) fn matches_departure(
         dealt_damage_this_turn: lki.dealt_damage_this_turn,
         derived: DerivedStatus::Departed { facts, turn },
         counters: &lki.counters,
+        object: Some(lki.object),
     }
     .matches(p, source.as_ref())
 }
@@ -5667,6 +5672,7 @@ impl CharacteristicView<'_> {
                     |t| self.types.types.contains(&t),
                     || self.derived.mana_value(),
                     || self.power,
+                    self.object,
                 )
         })
     }

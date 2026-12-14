@@ -74,6 +74,10 @@ pub enum SourceRelation {
     /// Mana value equal to the number the source chose (CR 607.2d, 202.3e: a
     /// spell's X counts on the stack, and cost changes never alter it).
     ManaValueEqualsChosenNumber,
+    /// Any object but the asking source itself ("another", CR 109.1).
+    /// Candidates without an object identity (printings) are never the
+    /// source.
+    Other,
 }
 
 #[derive(Clone, Copy)]
@@ -108,8 +112,10 @@ impl SourceRelation {
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
         power: impl FnOnce() -> i32,
+        candidate: Option<ObjectId>,
     ) -> bool {
         match self {
+            Self::Other => source.object.is_none_or(|own| candidate != Some(own)),
             Self::Namesake => !name.is_empty() && name == source.name,
             Self::ChosenColor => {
                 matches!(source.chosen, Some(ValueChoice::Color(c)) if has_color(*c))
@@ -821,6 +827,7 @@ impl CardPredicate {
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
         power: impl FnOnce() -> i32,
+        candidate: Option<ObjectId>,
     ) -> bool {
         self.source_relation.is_none_or(|relation| {
             source.is_some_and(|source| {
@@ -832,6 +839,7 @@ impl CardPredicate {
                     has_type,
                     mana_value,
                     power,
+                    candidate,
                 )
             })
         })
@@ -962,6 +970,7 @@ impl CardPredicate {
                     has_type,
                     || mana_value,
                     || power,
+                    None,
                 )
         })
     }
