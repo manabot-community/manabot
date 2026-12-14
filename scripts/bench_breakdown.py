@@ -5,24 +5,18 @@ Profile the active Rust vector-env path, with or without model inference.
 """
 
 import argparse
-from contextlib import closing
+from contextlib import closing, nullcontext
 import json
 
 from bench_observation_support import identity, matched_breakdown
 import numpy as np
 import torch
 
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import (
-    POLICY_INPUT_VERSION,
-    ModelConfig,
-)
 from manabot.infra.profiler import Profiler
-from manabot.policy.rows import step_buffers
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PolicySpace, step_buffers
 import managym
 
 
@@ -33,17 +27,20 @@ def run_breakdown(
     seed: int,
 ) -> tuple[dict[str, dict[str, float]], float]:
     profiler = Profiler(enabled=True)
-    space = ObservationSpace()
+    space = PolicySpace()
     buffers = step_buffers(num_envs)
-    agent = ActorCritic(space, ModelConfig()).eval() if with_inference else None
-    with closing(
-        RecordedVectorEnv(
-            num_envs=num_envs, seed=seed, player_policies=("agent", "random")
-        )
-    ) as env:
-        env.set_observation_layout(
-            buffers, action_overflow=space.config.action_overflow, layout=space.layout
-        )
+    torch.manual_seed(seed)
+    with (
+        closing(
+            RecordedVectorEnv(
+                num_envs=num_envs, seed=seed, player_policies=("agent", "random")
+            )
+        ) as env,
+        closing(SceneInference(ScenePolicy(16, 2, depth=1).eval()))
+        if with_inference
+        else nullcontext() as inference,
+    ):
+        env.set_step_outcomes(buffers, space.settings)
         env.reset_all_into_buffers(Match().to_rust())
         actions = [0] * num_envs
 
@@ -60,13 +57,11 @@ def run_breakdown(
         with profiler.track("update"):
             for _ in range(total_steps):
                 with profiler.track("step"):
-                    if agent is not None:
+                    if inference is not None:
                         with profiler.track("inference"):
-                            rows = ObservationSelection(
-                                space, tuple(env.observation_rows())
-                            )
-                            actions = agent.sample(
-                                agent.prepare(rows, inference=True)
+                            rows = space.read(env.native, [True] * num_envs, "error")
+                            actions = inference.sample_rows(
+                                rows, deterministic=False
                             ).tolist()
                     with profiler.track("step_and_refill"):
                         step()
@@ -128,7 +123,7 @@ def main() -> None:
     parser.add_argument(
         "--with-inference",
         action="store_true",
-        help="Include a torch forward pass per step",
+        help="Include a width-16, one-layer Torch policy read and forward pass per step",
     )
     parser.add_argument(
         "--matched-corpus",
@@ -148,13 +143,9 @@ def main() -> None:
             )
         torch.set_num_threads(1)
         torch.set_num_interop_threads(1)
-        space = ObservationSpace()
+        space = PolicySpace()
         with closing(RecordedVectorEnv(num_envs=args.num_envs, seed=args.seed)) as env:
-            env.set_observation_layout(
-                step_buffers(args.num_envs),
-                action_overflow=space.config.action_overflow,
-                layout=space.layout,
-            )
+            env.set_step_outcomes(step_buffers(args.num_envs), space.settings)
             env.reset_all_into_buffers(Match().to_rust())
             before = identity()
             rows = matched_breakdown(env, space, args.num_envs, args.steps)
@@ -165,7 +156,7 @@ def main() -> None:
                         "identity_after": identity(),
                         "num_envs": args.num_envs,
                         "steps": args.steps,
-                        "policy_input_version": POLICY_INPUT_VERSION,
+                        "policy_input": "scene",
                         "cases": rows,
                     }
                 )
@@ -186,7 +177,7 @@ def main() -> None:
                     "num_envs": args.num_envs,
                     "steps": args.steps,
                     "warmup_steps": 20,
-                    "policy_input_version": POLICY_INPUT_VERSION,
+                    "policy_input": "scene",
                     "inference": args.with_inference,
                     "stats": stats,
                     "steps_per_second": sps,

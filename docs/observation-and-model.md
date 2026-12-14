@@ -1292,8 +1292,11 @@ is an engineering result; it establishes no learning-quality advantage.
 
 Encode-only benchmark: `cargo run --release --features benchmark --manifest-path managym/Cargo.toml --example bench_observation`.
 Matched full-vector benchmarks use `scripts/bench_breakdown.py --matched-corpus`
-to compare packed output with the same scalar decision. A release extension built
-with the `benchmark` feature also reports Rust allocation counts.
+to time a buffered step and a policy read together. Each case compares every
+packed table with the same scalar decision. The wide fixtures use distinct lands
+to produce 33 offers. The `--with-inference` option on the steady-game benchmark
+uses a width-16, one-layer Torch policy. A release extension built with the
+`benchmark` feature also reports Rust allocation counts.
 
 ### Catalog naming input
 

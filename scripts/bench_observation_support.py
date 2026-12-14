@@ -21,11 +21,10 @@ import numpy as np
 import torch
 
 from manabot.env.failures import RecordedVectorEnv
-from manabot.env.observation import ObservationSpace
-import manabot.managym._managym as native
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PackedInputs, PolicySpace
 from manabot.semantic.decision_contract import SemanticDecisionContract
 import managym
+from managym import _managym as native
 
 
 @dataclass
@@ -39,6 +38,12 @@ def digest(value: object) -> str:
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+
+
+def packed_digest(tables: dict[str, bytes]) -> str:
+    return digest(
+        {name: hashlib.sha256(data).hexdigest() for name, data in tables.items()}
+    )
 
 
 def identity() -> dict[str, object]:
@@ -61,9 +66,47 @@ def identity() -> dict[str, object]:
     }
 
 
+# Identical cards share a play offer. Freeze distinct lands for the wide priority fixture.
+_LANDS = (
+    "A.I.M. Labs",
+    "Abandoned Air Temple",
+    "Adagia, Windswept Bastion",
+    "Adventurer's Inn",
+    "Agna Qel'a",
+    "Airship Engine Room",
+    "Amonkhet Raceway",
+    "Ancient Tomb",
+    "Andoria",
+    "Arid Mesa",
+    "Artificial Anomaly",
+    "Asgardian Citadel",
+    "Avengers Hangar",
+    "Avengers Tower",
+    "Avishkar Raceway",
+    "Azorius Guildgate",
+    "Ba Sing Se",
+    "Bajor",
+    "Balamb Garden, SeeD Academy",
+    "Baron, Airship Kingdom",
+    "Baxter Building",
+    "Birnin Zana Plaza",
+    "Blast Zone",
+    "Bleachbone Verge",
+    "Blinkmoth Nexus",
+    "Blood Crypt",
+    "Bloodfell Caves",
+    "Blossoming Sands",
+    "Boiling Rock Prison",
+    "Bonders' Enclave",
+    "Boros Guildgate",
+)
+
+
 def _root(large: bool) -> managym.Env:
     env = managym.Env(seed=23)
     deck = {"Swamp": 20, "Deadly Precision": 40, "Gray Ogre": 4}
+    if large:
+        deck.update(dict.fromkeys(_LANDS, 1))
     env.reset([managym.PlayerConfig(name, deck) for name in ("a", "b")])
     # Both seats keep the seeded deal before the scenario installs its board.
     env.step(0)
@@ -72,29 +115,43 @@ def _root(large: bool) -> managym.Env:
     actor = env.current_agent_index()
     assert actor is not None
     env.scenario_clear_hand(actor)
-    for _ in range(32 if large else 1):
-        env.scenario_force_card_in_hand(actor, "Deadly Precision")
+    env.scenario_force_card_in_hand(actor, "Deadly Precision")
     env.scenario_force_battlefield(actor, "Swamp", ready=True)
-    env.scenario_force_battlefield(actor, "Gray Ogre", ready=True)
+    # Two sacrifice candidates keep additional payment a decision.
+    for _ in range(2):
+        env.scenario_force_battlefield(actor, "Gray Ogre", ready=True)
     env.scenario_force_battlefield(1 - actor, "Gray Ogre", ready=True)
+    if large:
+        for name in _LANDS:
+            env.scenario_force_card_in_hand(actor, name)
     env.scenario_refresh()
     return env
 
 
 def decision_cases() -> list[DecisionCase]:
     root = _root(False)
-    cast = next(
-        i
-        for i, action in enumerate(
-            root.observation_for_player(root.current_agent_index()).action_space.actions
+
+    def cast_index(root: managym.Env) -> int:
+        return next(
+            i
+            for i, action in enumerate(
+                root.observation_for_player(
+                    root.current_agent_index()
+                ).action_space.actions
+            )
+            if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
         )
-        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
-    )
+
+    cast = cast_index(root)
     target = root.clone_env()
     target.step(cast)
     payment = target.clone_env()
-    payment.step(0)
+    prompt = payment.step(0)[0]
+    assert (
+        prompt.action_space.action_space_type == managym.ActionSpaceEnum.LOOK_AND_SELECT
+    )
     large = _root(True)
+    assert large.action_count() == 33
     # Retain an upstream Command whose *returned* tensor has 33 legal actions.
     # Casting from the large root covers a large input/offer set but returns a
     # small target decision, so it alone cannot measure large-output encoding.
@@ -122,13 +179,13 @@ def decision_cases() -> list[DecisionCase]:
         DecisionCase("priority", root, cast),
         DecisionCase("target", target, 0),
         DecisionCase("additional_cost", payment, 0),
-        DecisionCase("large_legal", large, cast),
+        DecisionCase("large_legal", large, cast_index(large)),
         large_output,
     ]
 
 
 def matched_breakdown(
-    vector: RecordedVectorEnv, space: ObservationSpace, streams: int, steps: int
+    vector: RecordedVectorEnv, space: PolicySpace, streams: int, steps: int
 ) -> list[dict[str, Any]]:
     """Return per-family exact-match proofs, timings and separate allocation data."""
     rows: list[dict[str, Any]] = []
@@ -145,17 +202,23 @@ def matched_breakdown(
         positional = root.clone_env()
         post_observation = positional.step(case.action)[0]
         assert semantic.state_digest() == positional.state_digest()
-        expected = managym.encode_observation_batch([post_observation], space.layout)
-        encoded = managym.encode_observation_batch([observation], space.layout)
+        expected = native._policy_input(positional)
+        encoded = space.encode(root)
         actions = [case.action] * streams
+        active = [True] * streams
         snapshot = root.snapshot()
         loads = [managym.SlotLoad.snapshot(slot, snapshot) for slot in range(streams)]
+
+        def step_and_read() -> PackedInputs:
+            vector.step_into_buffers(actions)
+            return space.read(vector.native, active, "error").inputs[0].batch
+
         vector.load_slots_into_buffers(loads)
-        vector.step_into_buffers(actions)
-        actual = ObservationSelection(space, tuple(vector.observation_rows())).batch
-        assert actual.tables() == expected.gather([(expected, 0)] * streams).tables(), (
-            case.name
-        )
+        actual = step_and_read()
+        tables = actual.handle.tables()
+        assert (
+            tables == PackedInputs.from_inputs([expected] * streams).handle.tables()
+        ), case.name
         frames = vector.semantic_decision_frames_json()
         assert all(
             json.loads(frame) == json.loads(positional.semantic_decision_frame_json())
@@ -163,12 +226,12 @@ def matched_breakdown(
         )
         for _ in range(20):
             vector.load_slots_into_buffers(loads)
-            vector.step_into_buffers(actions)
+            step_and_read()
         samples = []
         for _ in range(steps):
             vector.load_slots_into_buffers(loads)
             start = time.perf_counter_ns()
-            vector.step_into_buffers(actions)
+            step_and_read()
             samples.append(time.perf_counter_ns() - start)
 
         native_allocations = {}
@@ -176,7 +239,7 @@ def matched_breakdown(
             vector.load_slots_into_buffers(loads)
             vector.native._benchmark_allocations_start()
             try:
-                vector.step_into_buffers(actions)
+                step_and_read()
             finally:
                 allocations, allocated_bytes = (
                     vector.native._benchmark_allocations_stop()
@@ -187,22 +250,19 @@ def matched_breakdown(
             }
         vector.load_slots_into_buffers(loads)
         tracemalloc.start()
-        vector.step_into_buffers(actions)
+        step_and_read()
         python_live, python_peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
         vector.load_slots_into_buffers(loads)
         with torch.profiler.profile(
             activities=[torch.profiler.ProfilerActivity.CPU], profile_memory=True
         ) as profile:
-            vector.step_into_buffers(actions)
+            step_and_read()
         events = profile.events()
         torch_allocations = [
             e.self_cpu_memory_usage for e in events if e.self_cpu_memory_usage > 0
         ]
-        tables = actual.tables()
-        output_bytes = sum(
-            len(offsets) + len(data) for _, offsets, data in tables.values()
-        )
+        output_bytes = sum(map(len, tables.values()))
         rows.append(
             {
                 "case": case.name,
@@ -216,10 +276,12 @@ def matched_breakdown(
                 )
                 if hasattr(observation, "continuation_json")
                 else None,
-                "packed_input_sha256": hashlib.sha256(encoded.to_bytes()).hexdigest(),
+                "packed_input_sha256": packed_digest(encoded.tables()),
                 "command": json.loads(command.to_json()),
                 "command_digest": digest(json.loads(command.to_json())),
-                "packed_output_sha256": hashlib.sha256(expected.to_bytes()).hexdigest(),
+                "packed_output_sha256": packed_digest(
+                    space.encode(positional).tables()
+                ),
                 "post_state_digest": positional.state_digest(),
                 "warmup_steps": 20,
                 "samples_ns_per_batch": samples,
@@ -238,8 +300,7 @@ def matched_breakdown(
                 },
                 "bytes": {
                     "packed_tables_per_batch": output_bytes,
-                    "relations_per_batch": len(tables["relations"][1])
-                    + len(tables["relations"][2]),
+                    "edges_per_batch": len(tables["edges"]),
                     "scope": "Logical output/copy bytes, not physical memory-bus traffic or repeated stores. Python peaks are not allocation traffic.",
                 },
             }
