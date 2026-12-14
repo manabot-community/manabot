@@ -1187,6 +1187,7 @@ def test_cold_bank_matches_hot_draws_scores_evictions_and_group_draining() -> No
     ):
         banks = [SnapshotBank(config), SnapshotBank(config)]
         warm_ids: set[int] = set()
+        cold_ids: set[int] = set()
         for generation in range(1, 4):
             retained = []
             assignments = []
@@ -1252,9 +1253,12 @@ def test_cold_bank_matches_hot_draws_scores_evictions_and_group_draining() -> No
                         # A row floor of two drains K=5 on both slots in three waves.
                         requests = [call.args[0] for call in installs.call_args_list]
                         assert [len(wave) for wave in requests] == [2, 2, 1]
-                        assert replayed.call_count == int(
-                            generation == 2 and bank is banks[1]
-                        )
+                        # The restored bank may draw its other cold root next.
+                        if bank is banks[1] and visit.snapshot_id in cold_ids:
+                            replayed.assert_called_once_with(requests[0][0].recipe)
+                            cold_ids.remove(visit.snapshot_id)
+                        else:
+                            replayed.assert_not_called()
                         handles = [req.hot_handle for wave in requests for req in wave]
                         assert isinstance(handles[0], managym.GameSnapshot)
                         assert all(h is handles[0] for h in handles)
@@ -1272,12 +1276,17 @@ def test_cold_bank_matches_hot_draws_scores_evictions_and_group_draining() -> No
                         state.generation == generation
                         and len(state.entries) == config.capacity
                     )
+                    if bank is banks[1]:
+                        cold_ids.difference_update(
+                            root_id(c.snapshot.recipe) for c in receipt.captures
+                        )
                     retained.append(state.model_dump_json())
             assert retained[0] == retained[1] and assignments[0] == assignments[1]
             if generation == 2:
                 assert warm_ids - {e.snapshot_id for e in banks[0].state().entries}
             if generation == 1:
                 warm_ids = {e.snapshot_id for e in banks[0].state().entries}
+                cold_ids = warm_ids.copy()
                 banks[1].close()
                 banks[1] = SnapshotBank.from_state(
                     config, SnapshotBankState.model_validate_json(retained[0])

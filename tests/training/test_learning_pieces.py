@@ -26,6 +26,7 @@ from manabot.training.updates.health import (
     StepRecorder,
     StepSample,
 )
+from tests.fixtures.rollout_inputs import small_agent
 
 
 def test_squared_value_loss_accepts_column_predictions() -> None:
@@ -133,21 +134,17 @@ def test_gradient_step_clips_steps_and_records_when_observed() -> None:
     assert health["optimizer_steps"] == 1 and health["sampled_steps"] == 1
 
 
-@pytest.mark.parametrize(
-    "readouts", [("value_head", "value_readout"), ("value", "value_node")]
-)
 @pytest.mark.parametrize("separate_critic_clip", [False, True])
 def test_critic_clipping_preserves_the_shared_gradient_budget(
-    readouts: tuple[str, str], separate_critic_clip: bool
+    separate_critic_clip: bool,
 ) -> None:
-    model = torch.nn.ModuleDict(
-        {name: torch.nn.Linear(1, 1, bias=False) for name in (*readouts, "actor")}
-    )
-    token = torch.nn.Parameter(torch.zeros(1))
-    model.register_parameter("value_token", token)
-    first, second = (model[name].weight for name in readouts)
-    actor = model["actor"].weight
-    loss = (3 * first + 4 * second + 0.5 * actor + 0.75 * token).sum()
+    model = small_agent()
+    first = next(model.value.parameters())
+    second = model.value_node.weight
+    actor = next(model.score.parameters())
+    shared = model.words.weight
+    gradients = ((first, 3.0), (second, 4.0), (actor, 0.5), (shared, 0.75))
+    loss = torch.stack([p.flatten()[0] * g for p, g in gradients]).sum()
     optimizer = torch.optim.SGD(model.parameters(), lr=1.0)
     health = _health()
 
@@ -166,14 +163,10 @@ def test_critic_clipping_preserves_the_shared_gradient_budget(
     assert health["gradient_norm_critic_readout"] == pytest.approx(5.0)
     critic_scale = 1 / 5 if separate_critic_clip else 1 / global_norm
     shared_scale = 1 if separate_critic_clip else 1 / global_norm
-    for param, expected in (
-        (first, 3 * critic_scale),
-        (second, 4 * critic_scale),
-        (actor, 0.5 * shared_scale),
-        (token, 0.75 * shared_scale),
-    ):
+    for param, gradient in gradients:
+        scale = critic_scale if param is first or param is second else shared_scale
         assert param.grad is not None
-        assert param.grad.item() == pytest.approx(expected)
+        assert param.grad.norm().item() == pytest.approx(gradient * scale)
 
 
 class _Sections:

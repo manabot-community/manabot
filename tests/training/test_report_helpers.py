@@ -229,7 +229,13 @@ def test_local_report_draws_sparse_combat_probe_readings(
     ) as run:
         self_play(gray_ogre_self_play(horizon=10), run, updates=10)
     recorded = read(track, "local", "probe")
-    for key in ("combat/attack/gap", "time/combat_probe"):
+    for key in (
+        "combat/attack/gap",
+        "combat/attack/saturated",
+        "combat/block/gap",
+        "combat/block/saturated",
+        "time/combat_probe",
+    ):
         assert list(recorded.points(key, "updates").x) == [5, 10]
 
     # Render in the CLI's process so Etude can reload the recipe's neighbours.
@@ -252,12 +258,13 @@ def test_local_report_draws_sparse_combat_probe_readings(
     html = page.read_text()
     for label in (
         "Attack and block log-odds",
-        "Attack gap shift under board edits",
-        "Block gap shift under board edits",
+        "Saturated combat decisions",
         "time/combat_probe",
         "Head and readout parameter norms",
-        "Object and record encoder gradient norms",
-        "Attention layer parameter norms",
+        "Board input gradient norms",
+        "Card programs gradient norms",
+        "Program layer parameter norms",
+        "Board layer parameter norms",
         "Max module relative parameter change",
         "Policy logit z-loss",
     ):
