@@ -204,30 +204,22 @@ impl Game {
     /// creature one role (CR 700.8a-b).
     fn party_size(&self, player: PlayerId) -> i32 {
         const ROLES: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
-        let masks: Vec<u8> = self
-            .iter_battlefield_permanents(player)
-            .filter_map(|id| {
-                let view = self.layer_view(id);
-                if !view.is_creature() {
-                    return None;
-                }
-                let mask = ROLES
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, role)| view.has_subtype(role))
-                    .fold(0u8, |mask, (slot, _)| mask | 1 << slot);
-                (mask != 0).then_some(mask)
-            })
-            .collect();
-        let slots = |creature: usize| {
-            let mask = masks[creature];
-            (0..ROLES.len()).filter(move |&slot| mask >> slot & 1 == 1)
-        };
-        let mut assigned = [None; 4];
+        let slots = |mask: u8| (0..ROLES.len()).filter(move |&slot| mask >> slot & 1 == 1);
+        let mut assigned = [None; ROLES.len()];
         let mut size = 0i32;
-        for creature in 0..masks.len() {
-            let mut seen = [false; 4];
-            if super::matching::augment(creature, &slots, &mut assigned, &mut seen) {
+        for id in self.iter_battlefield_permanents(player) {
+            let view = self.layer_view(id);
+            if !view.is_creature() {
+                continue;
+            }
+            let mask = ROLES
+                .iter()
+                .enumerate()
+                .filter(|(_, role)| view.has_subtype(role))
+                .fold(0u8, |mask, (slot, _)| mask | 1 << slot);
+            if mask != 0
+                && super::matching::augment(mask, &slots, &mut assigned, &mut [false; ROLES.len()])
+            {
                 size += 1;
                 if size == ROLES.len() as i32 {
                     break;
