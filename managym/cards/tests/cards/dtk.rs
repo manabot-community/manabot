@@ -511,3 +511,36 @@ fn twin_bolt_divides_two_damage_and_keeps_the_division() {
         }
     }
 }
+
+/// Two distinct bullets chosen at cast, each with its own target (CR 700.2,
+/// 601.2c): the creature card returns to its owner's hand and 2 damage hits a
+/// player; bullets with no legal target are not offered.
+#[test]
+fn kolaghans_command_resolves_both_chosen_bullets() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Kolaghan's Command", "Gray Ogre"]);
+    let ogre = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Kolaghan's Command");
+    cast_card(&mut s, card);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 2, .. })),
+        "no artifact to destroy"
+    );
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 3);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(crate::support::inspect::zone_of(&s, ogre), Some(ZoneType::Hand));
+    s.assert_life(1, 18);
+}

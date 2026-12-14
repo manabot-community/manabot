@@ -99,6 +99,64 @@
     "text_box": "Draw a card for each creature you control with a +1/+1 counter on it. Those creatures gain indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy them.)"
   },
   {
+    "key": "dtk.kolaghans_command",
+    "scryfall_id": "7c884e1e-fecb-4330-b3de-5fc2a60f7173",
+    "name": "Kolaghan's Command",
+    "mana_cost": "{1}{B}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"}, "min": 1, "max": 1},
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "SelectCards",
+                      "from": {"Zone": "Hand"},
+                      "min": 1,
+                      "max": 1,
+                      "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Artifact"}, "min": 1, "max": 1},
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer", "zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker", "Battle"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Return target creature card from your graveyard to your hand.\n• Target player discards a card.\n• Destroy target artifact.\n• Kolaghan's Command deals 2 damage to any target."
+  },
+  {
     "key": "dtk.rending_volley",
     "scryfall_id": "8234090e-9df1-4915-90ef-8a4bc6212655",
     "name": "Rending Volley",
