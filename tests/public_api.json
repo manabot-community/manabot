@@ -1,6 +1,20 @@
 {
-  "breaks": [],
-  "line": "0.3",
+  "breaks": [
+    {
+      "changes": [
+        "BREAKING manabot.backends.torch.collection.CollectionSession.__init__: parameter layout removed",
+        "BREAKING manabot.training.rollout.collection.RolloutBatch.__init__: parameter layout removed",
+        "BREAKING manabot.training.rollout.collection.RolloutBatch.__init__: parameter observation_needs removed",
+        "BREAKING manabot.training.rollout.collection.RolloutBatch.layout: removed",
+        "BREAKING manabot.training.rollout.collection.RolloutBatch.observation_needs: removed",
+        "BREAKING manabot.training.state.game_errors.GameAttempt.decision_memory: removed",
+        "BREAKING manabot.training.state.game_errors.GameAttempt.observation: removed",
+        "BREAKING managym.VectorEnv.step_isolated_into_buffers: parameter recover_capacity removed"
+      ],
+      "reason": "Retire v11 in 0.4.0. Graph inputs need no collection layout, rollout buffer sizing or flat replay settings. Offer capacity is checked on reads. See release/v0.4.0/NOTES.md for each migration."
+    }
+  ],
+  "line": "0.4",
   "modules": {
     "manabot.backends.torch.arrays": {
       "on_device": {
@@ -8,23 +22,14 @@
         "signature": "(batch, device)"
       }
     },
-    "manabot.backends.torch.bot": {
-      "evaluate_observation": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(scope, space, observation)"
-      }
-    },
     "manabot.backends.torch.checkpoint": {
-      "load_checkpoint": {
-        "deprecated": true,
+      "load_policy": {
         "kind": "function",
-        "signature": "(path, *, include_belief_binding=..., bucketed_shapes=..., live_tokens=...)"
+        "signature": "(path)"
       },
-      "save_checkpoint": {
-        "deprecated": true,
+      "save_policy": {
         "kind": "function",
-        "signature": "(agent, obs_space, path, *, player_configs, extra=..., belief_schema=...)"
+        "signature": "(agent, obs_space, path, *, player_configs, extra=...)"
       }
     },
     "manabot.backends.torch.collection": {
@@ -33,7 +38,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, *, device, seed, precision=..., layout=...)"
+            "signature": "(self, *, device, seed, precision=...)"
           },
           "check_packed": {
             "kind": "staticmethod",
@@ -62,139 +67,106 @@
       }
     },
     "manabot.backends.torch.policy": {
-      "ActorCritic": {
-        "deprecated": true,
+      "Policy": {
         "kind": "class",
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, observation_space, config, *, readings=..., fact_kinds=..., bucketed_shapes=..., live_tokens=...)"
-          },
-          "admit_belief": {
-            "kind": "method",
-            "signature": "(self, belief_schema)"
-          },
-          "architecture_receipt": {
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "cache_programs": {
-            "kind": "method",
-            "signature": "(self)"
+            "signature": "(self, width=..., heads=..., *, depth=..., encoder=..., card_frames=..., program_depth=..., mlp_mult=..., backbone=..., space=...)"
           },
           "check_observation": {
             "kind": "method",
-            "signature": "(self, obs, *, layout=..., belief=...)"
-          },
-          "clear_cache": {
-            "kind": "method",
-            "signature": "(self)"
+            "signature": "(self, rows)"
           },
           "device_type": {
             "kind": "property"
           },
-          "encode_decision_memory": {
+          "encode_batch": {
             "kind": "method",
-            "signature": "(self, obs)"
+            "signature": "(self, graph, programs, max_nodes)"
+          },
+          "encode_boards": {
+            "kind": "method",
+            "signature": "(self, graphs, programs)"
+          },
+          "encode_card_rules": {
+            "kind": "method",
+            "signature": "(self, definitions, *, batch=..., compiled=...)"
+          },
+          "encode_nodes": {
+            "kind": "method",
+            "signature": "(self, graph, programs)"
+          },
+          "encode_program_tokens": {
+            "kind": "method",
+            "signature": "(self, table, *, compiled=...)"
+          },
+          "encode_programs": {
+            "kind": "method",
+            "signature": "(self, table, inference=...)"
           },
           "evaluate": {
             "kind": "method",
             "signature": "(self, batch)"
           },
-          "evaluate_probabilities": {
-            "kind": "method",
-            "signature": "(self, batch)"
-          },
           "forward": {
             "kind": "method",
-            "signature": "(self, obs)"
+            "signature": "(self, graph)"
           },
           "forward_distribution": {
             "kind": "method",
-            "signature": "(self, obs)"
+            "signature": "(self, obs, *, inference=...)"
           },
-          "get_action_and_value": {
+          "forward_many": {
             "kind": "method",
-            "signature": "(self, obs, action=..., deterministic=...)"
+            "signature": "(self, graphs)"
           },
-          "get_value": {
-            "kind": "method",
-            "signature": "(self, obs)"
-          },
-          "has_programs": {
-            "kind": "property"
-          },
-          "inference_scope": {
-            "kind": "method",
-            "signature": "(self, *, cache_catalog=..., layout=...)"
-          },
-          "memory_gates": {
-            "kind": "method",
-            "signature": "(self)"
+          "from_config": {
+            "kind": "classmethod",
+            "signature": "(cls, config, *, space=...)"
           },
           "normalize_logits": {
             "kind": "staticmethod",
             "signature": "(logits, *, double=...)"
           },
-          "object_trimming": {
+          "open_inference": {
             "kind": "method",
             "signature": "(self)"
+          },
+          "pack_inputs": {
+            "kind": "method",
+            "signature": "(self, graphs)"
           },
           "parameter_count": {
             "kind": "property"
           },
+          "pool_nodes": {
+            "kind": "staticmethod",
+            "signature": "(graph, live)"
+          },
+          "pool_programs": {
+            "kind": "staticmethod",
+            "signature": "(table, states)"
+          },
           "prepare": {
             "kind": "method",
-            "signature": "(self, obs, *, inference=..., layout=..., belief=..., memory_roots=..., program_definitions=...)"
+            "signature": "(self, graph, *, inference=..., allow_empty_actions=...)"
           },
           "prepare_admitted": {
             "kind": "method",
-            "signature": "(self, obs, *, inference=..., layout=..., belief=..., needs=..., memory_roots=...)"
+            "signature": "(self, rows)"
           },
-          "resident_bytes": {
-            "kind": "property"
-          },
-          "sample": {
+          "prepare_many": {
             "kind": "method",
-            "signature": "(self, batch, *, deterministic=..., temperature=..., sampling=...)"
+            "signature": "(self, graphs)"
           },
-          "sample_logits": {
+          "readout": {
             "kind": "method",
-            "signature": "(self, logits, *, deterministic=..., temperature=..., sampling=...)"
+            "signature": "(self, graph, encoded)"
           },
-          "sample_rows": {
-            "kind": "staticmethod",
-            "signature": "(logits, masks, seeds, deterministic)"
-          },
-          "win_probabilities": {
+          "score_batch": {
             "kind": "method",
-            "signature": "(self, batch)"
-          }
-        }
-      },
-      "PolicyInference": {
-        "deprecated": true,
-        "kind": "class",
-        "members": {
-          "__init__": {
-            "kind": "method",
-            "signature": "(self, agent, *, cache_catalog=..., layout=...)"
-          },
-          "cache_programs": {
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "check": {
-            "kind": "method",
-            "signature": "(self, agent)"
-          },
-          "infer": {
-            "kind": "method",
-            "signature": "(self, obs, *, span=...)"
-          },
-          "prepare": {
-            "kind": "method",
-            "signature": "(self, obs)"
+            "signature": "(self, graph, table, inference=...)"
           }
         }
       }
@@ -246,6 +218,29 @@
           "rows": {
             "kind": "method",
             "signature": "(self, indexes, device)"
+          }
+        }
+      }
+    },
+    "manabot.env.decision_settings": {
+      "DecisionSettings": {
+        "kind": "class",
+        "members": {
+          "action_overflow": {
+            "kind": "field",
+            "required": false
+          },
+          "mana_floats": {
+            "kind": "field",
+            "required": false
+          },
+          "mana_payment": {
+            "kind": "field",
+            "required": false
+          },
+          "max_actions": {
+            "kind": "field",
+            "required": false
           }
         }
       }
@@ -318,83 +313,6 @@
         }
       }
     },
-    "manabot.env.memory_store": {
-      "MemoryArchive": {
-        "deprecated": true,
-        "kind": "opaque"
-      },
-      "MemoryCapacities": {
-        "deprecated": true,
-        "kind": "type_alias"
-      },
-      "Prefix": {
-        "deprecated": true,
-        "kind": "opaque"
-      },
-      "archive_memory": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(prefixes, capacities)"
-      },
-      "restore_memory": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(archive)"
-      }
-    },
-    "manabot.env.observation": {
-      "ObservationSpace": {
-        "deprecated": true,
-        "kind": "class",
-        "members": {
-          "__init__": {
-            "kind": "method",
-            "signature": "(self, config=...)"
-          },
-          "items": {
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "keys": {
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "sample": {
-            "kind": "method",
-            "signature": "(self, mask=...)"
-          },
-          "values": {
-            "kind": "method",
-            "signature": "(self)"
-          }
-        }
-      },
-      "column": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(array, name)"
-      },
-      "column_names": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(array)"
-      },
-      "columns": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(array, *names)"
-      },
-      "encode_policy_batch": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(space, observations, *, blank_decision_memory=...)"
-      },
-      "width": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(array)"
-      }
-    },
     "manabot.infra.config": {
       "MatchConfig": {
         "kind": "class",
@@ -461,229 +379,6 @@
           }
         }
       },
-      "ModelConfig": {
-        "deprecated": true,
-        "kind": "class",
-        "members": {
-          "attention_exclusive": {
-            "kind": "field",
-            "required": false
-          },
-          "attention_feedforward_dim": {
-            "kind": "field",
-            "required": false
-          },
-          "attention_layers": {
-            "kind": "field",
-            "required": false
-          },
-          "attention_on": {
-            "kind": "field",
-            "required": false
-          },
-          "attention_qk_norm": {
-            "kind": "field",
-            "required": false
-          },
-          "attention_qk_norm_scale": {
-            "kind": "field",
-            "required": false
-          },
-          "belief_card_vocab_size": {
-            "kind": "field",
-            "required": false
-          },
-          "belief_count_buckets": {
-            "kind": "field",
-            "required": false
-          },
-          "belief_hidden_zone_vocab_size": {
-            "kind": "field",
-            "required": false
-          },
-          "belief_owner_role_vocab_size": {
-            "kind": "field",
-            "required": false
-          },
-          "catalog_records": {
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "checkpoint_payload": {
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "decision_memory": {
-            "kind": "field",
-            "required": false
-          },
-          "decision_memory_gate_scale": {
-            "kind": "field",
-            "required": false
-          },
-          "decision_memory_summaries": {
-            "kind": "field",
-            "required": false
-          },
-          "definition_names": {
-            "kind": "field",
-            "required": false
-          },
-          "focus_film": {
-            "kind": "field",
-            "required": false
-          },
-          "from_checkpoint": {
-            "kind": "classmethod",
-            "signature": "(cls, payload)"
-          },
-          "hidden_dim": {
-            "kind": "field",
-            "required": false
-          },
-          "num_attention_heads": {
-            "kind": "field",
-            "required": false
-          },
-          "policy_film": {
-            "kind": "field",
-            "required": false
-          },
-          "recent_events": {
-            "kind": "field",
-            "required": false
-          },
-          "record_vocabulary": {
-            "kind": "field",
-            "required": false
-          },
-          "stream_norm": {
-            "kind": "field",
-            "required": false
-          },
-          "value_aggregation": {
-            "kind": "field",
-            "required": false
-          },
-          "value_kind": {
-            "kind": "field",
-            "required": false
-          },
-          "world": {
-            "kind": "field",
-            "required": false
-          }
-        }
-      },
-      "ObservationConfig": {
-        "deprecated": true,
-        "kind": "class",
-        "members": {
-          "__init__": {
-            "kind": "method",
-            "signature": "(self, **data)"
-          },
-          "action_overflow": {
-            "kind": "field",
-            "required": false
-          },
-          "decision_memory_include_own": {
-            "kind": "field",
-            "required": false
-          },
-          "from_checkpoint": {
-            "kind": "classmethod",
-            "signature": "(cls, payload)"
-          },
-          "limits": {
-            "kind": "property"
-          },
-          "mana_floats": {
-            "kind": "field",
-            "required": false
-          },
-          "mana_payment": {
-            "kind": "field",
-            "required": false
-          },
-          "max_actions": {
-            "kind": "field",
-            "required": false
-          },
-          "max_cards_per_player": {
-            "kind": "field",
-            "required": false
-          },
-          "max_decision_members": {
-            "kind": "field",
-            "required": false
-          },
-          "max_decision_records": {
-            "kind": "field",
-            "required": false
-          },
-          "max_decision_reference_details": {
-            "kind": "field",
-            "required": false
-          },
-          "max_decision_references": {
-            "kind": "field",
-            "required": false
-          },
-          "max_effect_details": {
-            "kind": "field",
-            "required": false
-          },
-          "max_effect_members": {
-            "kind": "field",
-            "required": false
-          },
-          "max_effects": {
-            "kind": "field",
-            "required": false
-          },
-          "max_events": {
-            "kind": "field",
-            "required": false
-          },
-          "max_facts": {
-            "kind": "field",
-            "required": false
-          },
-          "max_focus_objects": {
-            "kind": "field",
-            "required": false
-          },
-          "max_permanents_per_player": {
-            "kind": "field",
-            "required": false
-          },
-          "max_relations": {
-            "kind": "field",
-            "required": false
-          },
-          "max_stack_objects": {
-            "kind": "field",
-            "required": false
-          },
-          "policy_history_version": {
-            "kind": "field",
-            "required": false
-          },
-          "policy_input_version": {
-            "kind": "field",
-            "required": false
-          }
-        }
-      },
-      "POLICY_INPUT_VERSION": {
-        "deprecated": true,
-        "kind": "value"
-      },
-      "PolicyInputVersion": {
-        "deprecated": true,
-        "kind": "type_alias"
-      },
       "RewardConfig": {
         "kind": "class",
         "members": {
@@ -736,14 +431,56 @@
             "required": false
           }
         }
-      },
-      "UnsupportedPolicyInput": {
-        "deprecated": true,
+      }
+    },
+    "manabot.policy.config": {
+      "PolicyConfig": {
         "kind": "class",
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, version)"
+            "signature": "(self, width, heads, depth, encoder=..., card_frames=..., program_depth=..., mlp_mult=..., backbone=...)"
+          },
+          "backbone": {
+            "kind": "field",
+            "required": false
+          },
+          "card_frames": {
+            "kind": "field",
+            "required": false
+          },
+          "depth": {
+            "kind": "field",
+            "required": true
+          },
+          "encoder": {
+            "kind": "field",
+            "required": false
+          },
+          "feedforward_dim": {
+            "kind": "property"
+          },
+          "heads": {
+            "kind": "field",
+            "required": true
+          },
+          "mlp_mult": {
+            "kind": "field",
+            "required": false
+          },
+          "program_depth": {
+            "kind": "field",
+            "required": false
+          },
+          "program_feedforward_dim": {
+            "kind": "property"
+          },
+          "uses_swiglu": {
+            "kind": "property"
+          },
+          "width": {
+            "kind": "field",
+            "required": true
           }
         }
       }
@@ -755,6 +492,57 @@
       "reference_distribution": {
         "kind": "function",
         "signature": "(obs, kind)"
+      }
+    },
+    "manabot.policy.rows": {
+      "PolicySpace": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self, settings=..., card_frames=..., complete_offers=...)"
+          },
+          "card_frames": {
+            "kind": "field",
+            "required": false
+          },
+          "complete_offers": {
+            "kind": "field",
+            "required": false
+          },
+          "concatenate": {
+            "kind": "method",
+            "signature": "(self, selections)"
+          },
+          "encode": {
+            "kind": "method",
+            "signature": "(self, env)"
+          },
+          "read": {
+            "kind": "method",
+            "signature": "(self, vector, live, action_overflow)"
+          },
+          "read_pool": {
+            "kind": "method",
+            "signature": "(self, pool)"
+          },
+          "read_slots": {
+            "kind": "method",
+            "signature": "(self, vector, live, action_overflow)"
+          },
+          "read_vector_for_players": {
+            "kind": "method",
+            "signature": "(self, env, players)"
+          },
+          "settings": {
+            "kind": "field",
+            "required": false
+          },
+          "vector_rows": {
+            "kind": "method",
+            "signature": "(self, env, slots)"
+          }
+        }
       }
     },
     "manabot.training.decks": {
@@ -878,7 +666,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=..., clock_readings=..., layout=...)"
+            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., clock_readings=...)"
           },
           "action_columns": {
             "kind": "method",
@@ -936,10 +724,6 @@
             "kind": "field",
             "required": false
           },
-          "layout": {
-            "kind": "field",
-            "required": false
-          },
           "logprobs": {
             "kind": "field",
             "required": true
@@ -951,10 +735,6 @@
           "next_obs": {
             "kind": "field",
             "required": true
-          },
-          "observation_needs": {
-            "kind": "field",
-            "required": false
           },
           "observation_selection": {
             "kind": "field",
@@ -1051,10 +831,6 @@
             "kind": "field",
             "required": false
           },
-          "decision_memory": {
-            "kind": "field",
-            "required": false
-          },
           "decks_digest": {
             "kind": "field",
             "required": false
@@ -1092,10 +868,6 @@
             "required": false
           },
           "object_candidate_frames": {
-            "kind": "field",
-            "required": false
-          },
-          "observation": {
             "kind": "field",
             "required": false
           },
@@ -2967,79 +2739,6 @@
           }
         }
       },
-      "ObservationArrayLayout": {
-        "deprecated": true,
-        "kind": "typed_dict",
-        "members": {
-          "axes": {
-            "kind": "field",
-            "required": true
-          },
-          "columns": {
-            "kind": "field",
-            "required": true
-          },
-          "dtype": {
-            "kind": "field",
-            "required": true
-          },
-          "element": {
-            "kind": "field",
-            "required": false
-          },
-          "program_token_kinds": {
-            "kind": "field",
-            "required": false
-          },
-          "row_kind_names": {
-            "kind": "field",
-            "required": true
-          },
-          "row_kinds": {
-            "kind": "field",
-            "required": true
-          },
-          "shape": {
-            "kind": "field",
-            "required": true
-          }
-        }
-      },
-      "ObservationBatch": {
-        "deprecated": true,
-        "kind": "class",
-        "members": {
-          "action_counts": {
-            "kind": "property"
-          },
-          "batch_size": {
-            "kind": "property"
-          },
-          "blank_decision_memory": {
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "from_bytes": {
-            "kind": "staticmethod",
-            "signature": "(data)"
-          },
-          "gather": {
-            "kind": "method",
-            "signature": "(self, rows)"
-          },
-          "layout": {
-            "kind": "property"
-          },
-          "tables": {
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "to_bytes": {
-            "kind": "method",
-            "signature": "(self)"
-          }
-        }
-      },
       "ObservationCapacity": {
         "kind": "class"
       },
@@ -3090,184 +2789,6 @@
           },
           "ward_program": {
             "kind": "attribute"
-          }
-        }
-      },
-      "ObservationColumnLayout": {
-        "deprecated": true,
-        "kind": "typed_dict",
-        "members": {
-          "encoding": {
-            "kind": "field",
-            "required": true
-          },
-          "index": {
-            "kind": "field",
-            "required": true
-          },
-          "kind": {
-            "kind": "field",
-            "required": true
-          },
-          "range": {
-            "kind": "field",
-            "required": true
-          },
-          "scale": {
-            "kind": "field",
-            "required": false
-          },
-          "size": {
-            "kind": "field",
-            "required": false
-          }
-        }
-      },
-      "ObservationLayout": {
-        "deprecated": true,
-        "kind": "class",
-        "members": {
-          "__init__": {
-            "kind": "method",
-            "signature": "(self, *, policy_input_version=..., policy_history=..., focus_objects=..., limits=..., max_cards_per_player=..., max_permanents_per_player=..., max_stack_objects=..., max_actions=..., max_focus_objects=..., max_events=..., max_facts=..., max_decision_records=..., max_decision_references=..., max_decision_reference_details=..., max_decision_members=...)"
-          },
-          "accepts_layout": {
-            "kind": "method",
-            "signature": "(self, other)"
-          },
-          "accepts_shape": {
-            "kind": "method",
-            "signature": "(self, key, shape, *, column_prefix=...)"
-          },
-          "arrays": {
-            "kind": "property"
-          },
-          "axis_buffers": {
-            "kind": "property"
-          },
-          "csr_fact_divisors": {
-            "kind": "property"
-          },
-          "csr_fields": {
-            "kind": "property"
-          },
-          "dtypes": {
-            "kind": "property"
-          },
-          "focus_objects": {
-            "kind": "property"
-          },
-          "limits": {
-            "kind": "property"
-          },
-          "policy_history": {
-            "kind": "property"
-          },
-          "shapes": {
-            "kind": "property"
-          }
-        }
-      },
-      "ObservationLimits": {
-        "deprecated": true,
-        "kind": "class",
-        "members": {
-          "__init__": {
-            "kind": "method",
-            "signature": "(self, *, cards_per_player=..., permanents_per_player=..., stack_objects=..., actions=..., events=..., facts=..., relations=..., effects=..., effect_details=..., effect_members=..., decision_records=..., decision_references=..., decision_reference_details=..., decision_members=...)"
-          },
-          "actions": {
-            "kind": "property"
-          },
-          "as_dict": {
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "cards_per_player": {
-            "kind": "property"
-          },
-          "decision_members": {
-            "kind": "property"
-          },
-          "decision_records": {
-            "kind": "property"
-          },
-          "decision_reference_details": {
-            "kind": "property"
-          },
-          "decision_references": {
-            "kind": "property"
-          },
-          "effect_details": {
-            "kind": "property"
-          },
-          "effect_members": {
-            "kind": "property"
-          },
-          "effects": {
-            "kind": "property"
-          },
-          "events": {
-            "kind": "property"
-          },
-          "facts": {
-            "kind": "property"
-          },
-          "permanents_per_player": {
-            "kind": "property"
-          },
-          "relations": {
-            "kind": "property"
-          },
-          "stack_objects": {
-            "kind": "property"
-          }
-        }
-      },
-      "ObservationRead": {
-        "deprecated": true,
-        "kind": "class",
-        "members": {
-          "game_id": {
-            "kind": "property"
-          },
-          "player": {
-            "kind": "property"
-          },
-          "revision": {
-            "kind": "property"
-          },
-          "seed": {
-            "kind": "property"
-          },
-          "slot": {
-            "kind": "property"
-          }
-        }
-      },
-      "ObservationValueLayout": {
-        "deprecated": true,
-        "kind": "typed_dict",
-        "members": {
-          "encoding": {
-            "kind": "field",
-            "required": true
-          },
-          "kind": {
-            "kind": "field",
-            "required": true
-          },
-          "range": {
-            "kind": "field",
-            "required": true
-          },
-          "scale": {
-            "kind": "field",
-            "required": false
-          },
-          "size": {
-            "kind": "field",
-            "required": false
           }
         }
       },
@@ -3929,11 +3450,6 @@
           "active_count": {
             "kind": "property"
           },
-          "encode_active_batch": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self)"
-          },
           "finish_random": {
             "kind": "method",
             "signature": "(self)"
@@ -3954,16 +3470,6 @@
           "scores": {
             "kind": "method",
             "signature": "(self)"
-          },
-          "set_observation_layout": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self, layout, action_overflow=...)"
-          },
-          "step_active_batch": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self, actions)"
           }
         }
       },
@@ -4485,16 +3991,6 @@
             "kind": "method",
             "signature": "(self)"
           },
-          "decision_memory_counts": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "decision_memory_cursors": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self)"
-          },
           "decision_observations": {
             "kind": "method",
             "signature": "(self, active)"
@@ -4531,16 +4027,6 @@
             "kind": "method",
             "signature": "(self)"
           },
-          "observation_rows": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "observations_for_players": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self, players)"
-          },
           "profiler_enabled": {
             "kind": "property"
           },
@@ -4576,10 +4062,9 @@
             "kind": "method",
             "signature": "(self, weights)"
           },
-          "set_observation_layout": {
-            "deprecated": true,
+          "set_step_outcomes": {
             "kind": "method",
-            "signature": "(self, state, layout, action_overflow=...)"
+            "signature": "(self, state)"
           },
           "set_training_decks": {
             "kind": "method",
@@ -4619,12 +4104,7 @@
           },
           "step_isolated_into_buffers": {
             "kind": "method",
-            "signature": "(self, actions, active, recover_capacity=...)"
-          },
-          "step_observation_batch": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self, actions, layout, action_overflow=...)"
+            "signature": "(self, actions, active)"
           },
           "take_exposure": {
             "kind": "method",
@@ -4738,19 +4218,9 @@
         "kind": "function",
         "signature": "(name)"
       },
-      "decision_memory_names": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "()"
-      },
       "definitions_digest": {
         "kind": "function",
         "signature": "(names)"
-      },
-      "encode_observation_batch": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(envs, layout, action_overflow=...)"
       },
       "format": {
         "kind": "reexport"
@@ -4759,11 +4229,6 @@
         "kind": "function",
         "signature": "()"
       },
-      "observation_layout": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(*, policy_history=..., decision_memory=...)"
-      },
       "parse_continuation_frames_json": {
         "kind": "function",
         "signature": "(text)"
@@ -4771,11 +4236,6 @@
       "policy_action_count": {
         "kind": "function",
         "signature": "(count, capacity, action_overflow=...)"
-      },
-      "record_vocabulary": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "()"
       },
       "resolve_decklists": {
         "kind": "function",
@@ -4792,11 +4252,6 @@
       "token_definitions": {
         "kind": "function",
         "signature": "()"
-      },
-      "unrepresentable_state": {
-        "deprecated": true,
-        "kind": "function",
-        "signature": "(obs)"
       },
       "unsupported_cards": {
         "kind": "function",
