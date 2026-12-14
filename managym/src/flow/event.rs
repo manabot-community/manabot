@@ -211,7 +211,7 @@ pub enum GameEvent {
     /// A player committed a crime (CR 700.13): a spell they cast or an
     /// ability they activated or put on the stack targeted an opponent or
     /// something an opponent controls or owns in a graveyard. At most once
-    /// per spell or ability (CR 700.13a). Trigger-only.
+    /// per spell or ability (CR 700.13). Trigger-only.
     CrimeCommitted {
         player: PlayerId,
     },

@@ -4242,7 +4242,7 @@ impl Game {
     /// CR 700.13: `controller` commits a crime when the spell or ability they
     /// just put on the stack targets an opponent, a permanent, spell, or
     /// ability an opponent controls, or a card in an opponent's graveyard.
-    /// One crime per stack object however many targets qualify (CR 700.13a);
+    /// One crime per stack object however many targets qualify (CR 700.13);
     /// retargeting and uncast copies never reach this call.
     pub(crate) fn emit_crime_if_committed(&mut self, targets: &[Target], controller: PlayerId) {
         if targets.is_empty() {

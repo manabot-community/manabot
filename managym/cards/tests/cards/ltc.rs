@@ -69,7 +69,7 @@ fn galadriels_dismissal_phases_out_one_creature_or_every_creature_when_kicked() 
 }
 
 /// Galadriel's Dismissal: the phased-out creature phases back in during its
-/// controller's next untap step (CR 502.12).
+/// controller's next untap step (CR 502.1).
 #[test]
 fn galadriels_dismissal_creature_phases_in_at_its_controllers_untap() {
     use crate::support::{
