@@ -146,6 +146,39 @@
     "text_box": "Whenever you cast an instant or sorcery spell, create a 1/1 blue Bird Illusion creature token with flying."
   },
   {
+    "key": "grn.nullhide_ferox",
+    "scryfall_id": "24c30bb0-06ba-432b-a20c-6fa79b0dc68a",
+    "name": "Nullhide Ferox",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["hexproof"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "restrictions": {"any_player_may_activate": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "LoseAllAbilities",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "modification": {"CantCast": {"none_of": [{"card_type": "Creature"}]}}
+      }
+    ],
+    "replacement_effects": [{"replace": "DiscardedInstead", "by": "Opponent", "to": "Battlefield"}],
+    "text_box": "Hexproof\nYou can't cast noncreature spells.\n{2}: This creature loses all abilities until end of turn. Any player may activate this ability.\nIf a spell or ability an opponent controls causes you to discard this card, put it onto the battlefield instead of putting it into your graveyard."
+  },
+  {
     "key": "grn.swiftblade_vindicator",
     "scryfall_id": "285c4d9e-0f22-49a8-b68c-150fd0d4b617",
     "name": "Swiftblade Vindicator",

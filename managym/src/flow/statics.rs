@@ -681,6 +681,9 @@ pub(super) struct LayerBoard {
     /// fixed activations retain their finalized entry across state writes
     /// that leave the board unchanged.
     dynamic_activations: bool,
+    /// Permanents with an ability "any player may activate" (CR 602.2), so an
+    /// opponent's activation offers visit only these, never the whole board.
+    shared_activations: Vec<PermanentId>,
     pub(super) arithmetic: BoardArithmeticProfile,
     /// Phased-in sources of effective triggered mana abilities, in battlefield order.
     pub(super) mana_trigger_sources: [Vec<PermanentId>; 2],
@@ -805,6 +808,11 @@ impl LayerBoard {
             .get(id.0)
             .and_then(Clone::clone)
             .unwrap_or_else(|| Arc::clone(default_characteristics_slot()))
+    }
+
+    /// Permanents carrying an ability any player may activate (CR 602.2).
+    pub(super) fn shared_activations(&self) -> &[PermanentId] {
+        &self.shared_activations
     }
 
     #[inline]
@@ -1145,6 +1153,7 @@ impl Game {
             let mut legends = 0usize;
             let mut has_auras = false;
             let mut final_chapters = Vec::new();
+            let mut shared_activations = Vec::new();
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
                     objects.push(None);
@@ -1218,6 +1227,14 @@ impl Game {
                         final_chapters.push((id, chapter));
                     }
                 }
+                if entry
+                    .view
+                    .activated_abilities
+                    .iter()
+                    .any(|ability| ability.restrictions.any_player_may_activate)
+                {
+                    shared_activations.push(id);
+                }
                 objects.push(Some(entry.view));
             }
             let mut static_sources = StaticSources {
@@ -1275,6 +1292,7 @@ impl Game {
                 reads,
                 stack_revision: reads.stack.then_some(self.state.stack_revision),
                 dynamic_activations,
+                shared_activations,
                 arithmetic,
                 mana_trigger_sources,
                 restrictions,

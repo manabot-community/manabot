@@ -4992,6 +4992,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         condition,
         once_only,
         once_each_turn,
+        any_player_may_activate,
         exhaust,
         power_up,
     } = restrictions;
@@ -5066,6 +5067,9 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     }
     if *once_each_turn {
         riders.push("Activate only once each turn".into());
+    }
+    if *any_player_may_activate {
+        riders.push("Any player may activate this ability".into());
     }
     for rider in riders {
         text.push_str(". ");

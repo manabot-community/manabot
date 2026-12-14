@@ -517,3 +517,41 @@ fn murmuring_mystic_makes_a_bird_illusion_for_each_instant_or_sorcery_cast() {
         1
     );
 }
+
+/// CR 602.2: "any player may activate this ability" lets the opponent of the
+/// source's controller activate it and pay for it. A permanent whose ability
+/// lacks the clause stays the controller's alone.
+#[test]
+fn nullhide_ferox_offers_its_ability_to_the_opponent_who_pays() {
+    use crate::support::{game::response_priority_setup, inspect::has_action, play::activate};
+    use managym::agent::action::Action;
+    let mut s = response_priority_setup(&["Nullhide Ferox", "Hedron Archive"]);
+    let ferox = s.force_permanent_on_battlefield(0, "Nullhide Ferox");
+    let archive = s.force_permanent_on_battlefield(0, "Hedron Archive");
+    s.set_player_mana_pool(1, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let offered = |s: &crate::support::game::Scenario, source| {
+        has_action(s, |a| {
+            matches!(a, Action::ActivateAbility { player, permanent, .. }
+                if *permanent == source && *player == PlayerId(1))
+        })
+    };
+    assert!(offered(&s, ferox));
+    // Negative control: the controller-only artifact is not offered.
+    assert!(!offered(&s, archive));
+
+    activate(&mut s, ferox, 0);
+    crate::support::play::pay_rest(&mut s);
+    // The opponent paid; the source's controller still controls it.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().state.stack_objects[0].controller(), PlayerId(1));
+    assert_eq!(
+        s.game().state.permanents[ferox].as_ref().unwrap().controller,
+        PlayerId(0)
+    );
+    settle(&mut s);
+    // Without abilities it has no activation left for anyone.
+    assert!(!offered(&s, ferox));
+}

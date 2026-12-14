@@ -3432,6 +3432,10 @@ pub struct ActivationRestrictions {
     /// "Activate only once each turn" (CR 602.5b); counted per object.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub once_each_turn: bool,
+    /// "Any player may activate this ability" (CR 602.2): a player who does
+    /// not control the source activates it and controls the ability.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub any_player_may_activate: bool,
     /// Exhaust: each object may activate this ability only once (CR 702.177a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub exhaust: bool,
