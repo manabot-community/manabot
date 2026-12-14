@@ -1,11 +1,11 @@
 """Bounded fixed-position local-search timing and pre-change receipt comparison.
 
 Run `uv run python scripts/bench_local_update.py` to compare compact and full evidence.
-No games are played: both teachers search the same two seeded opening positions
-at depth 20, on one CPU thread. By default the policy is initialized (64 x 2),
-not trained; --checkpoint selects an admitted observation-only checkpoint.
-An explicit --reference uses code from git and requires compatible local imports.
-Timings are unprofiled; a separate search profiles the largest allocation.
+Both teachers search two seeded opening positions at depth 20 on one CPU
+thread. The default policy has width 64 and two layers with initialized weights.
+Use --checkpoint for a trained policy. An explicit --reference loads compatible
+search and Torch policy modules from git with the current native runtime.
+With --reference a separate search profiles the largest allocation.
 For native attribution, build the extension with --features python,benchmark;
 ordinary wheels omit those timers. Instrumented builds also include existing
 layer/allocation instrumentation, so use an ordinary wheel for final latency.
@@ -17,9 +17,6 @@ returned observation build and Python conversion are separate from rules work.
 Semantic categories separate fixed-viewer projection, canonical serialization
 and SHA-256 from composite construction/serialization skipped by direct hashes.
 
-A reference whose config predates the evidence mode is compared with full
-evidence; any other reference uses the defaults.
-
 --rollout-evidence compares full and compact evidence against the compact
 default under the current code, with no git reference. Every
 arm searches the same openings and seeds; an unprofiled parity pass checks
@@ -30,8 +27,8 @@ rollout counts, seeds and values before any timing.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from collections.abc import Iterator
+from contextlib import contextmanager
 import cProfile
 from dataclasses import asdict, dataclass, replace
 import json
@@ -42,7 +39,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 import types
-from typing import Literal, ParamSpec, Sequence, TypedDict, TypeVar, cast
+from typing import Literal, Sequence, TypedDict, cast
 from unittest.mock import patch
 
 import numpy as np
@@ -50,12 +47,11 @@ from pydantic import TypeAdapter
 import torch
 
 from manabot.backends import resolve
-from manabot.backends.torch.checkpoint import save_checkpoint
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.checkpoint import save_policy
+from manabot.backends.torch.policy import Policy
 from manabot.belief.state import ViewerHistory
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ModelConfig
+from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.model.world import validate_agent_setup
 from manabot.sim.search.local_update import LocalUpdateTeacher
@@ -120,7 +116,7 @@ class Timing:
 class Cost:
     calls: int = 0
     seconds: float = 0.0
-    self_seconds: float = 0.0
+    self_seconds: float | None = 0.0
 
 
 class _NativeCost(TypedDict):
@@ -144,65 +140,6 @@ def _native_profile() -> Iterator[dict[str, _NativeCost] | None]:
                 managym.SelectedBranchRuntime.finish_benchmark_json()
             )
         )
-
-
-_P = ParamSpec("_P")
-_T = TypeVar("_T")
-
-
-def _timed(function: Callable[_P, _T], cost: Cost) -> Callable[_P, _T]:
-    def measured(*args: _P.args, **kwargs: _P.kwargs) -> _T:
-        started = time.perf_counter()
-        try:
-            return function(*args, **kwargs)
-        finally:
-            cost.calls += 1
-            cost.seconds += time.perf_counter() - started
-
-    return measured
-
-
-@contextmanager
-def object_embedding_costs(agent: ActorCritic) -> Iterator[dict[str, Cost]]:
-    """Instrument encoder components only during the separate CPU profile.
-
-    These inclusive times overlap gather_object_embeddings, not each other.
-    Patching bound methods also measures the retained reference model without
-    changing its source. No hooks or timers survive into unprofiled searches.
-    """
-    components: list[tuple[str, object | None, str]] = [
-        ("players", agent.player_embedding, "forward"),
-        ("cards", agent.card_embedding, "forward"),
-        ("permanents", agent.perm_embedding, "forward"),
-        ("generic_definitions", agent, "_generic_definitions"),
-        ("permanent_links", agent, "_join_permanent_links"),
-        ("facts", agent.facts, "forward"),
-        ("shared_effects", agent.shared_effects, "forward"),
-        ("recent_events", agent.recent_events, "forward"),
-        ("semantic_cards", agent.semantic_cards, "forward"),
-        ("semantic_programs", agent.semantic_cards, "definitions"),
-    ]
-    if agent.continuation is not None:
-        if hasattr(agent.continuation, "encode_rows"):
-            components.extend(
-                (name, agent.continuation, method)
-                for name, method in (
-                    ("continuation_rows", "encode_rows"),
-                    ("continuation_frames", "frame_context"),
-                )
-            )
-        else:
-            components.append(("continuation", agent.continuation, "forward"))
-    costs: dict[str, Cost] = {}
-    with ExitStack() as stack:
-        for name, owner, method in components:
-            if owner is None:
-                continue
-            cost = costs[name] = Cost()
-            # nn.Module and the reference loaded from git have dynamic methods.
-            function = cast(Callable[..., object], getattr(owner, method))
-            stack.enter_context(patch.object(owner, method, _timed(function, cost)))
-        yield costs
 
 
 def compare(before: LocalUpdateReceipt, after: LocalUpdateReceipt) -> Parity:
@@ -257,11 +194,29 @@ def _prediction_error(
     return float(np.max(np.abs(left - right), initial=0.0))
 
 
+@contextmanager
+def measure_network(policy: Policy) -> Iterator[Cost]:
+    """Time every batch directly. cProfile can miss calls from rollout callbacks."""
+    score = policy.score_batch
+    cost = Cost(self_seconds=None)
+
+    def timed(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return score(*args, **kwargs)
+        finally:
+            cost.calls += 1
+            cost.seconds += time.perf_counter() - start
+
+    with patch.object(policy, "score_batch", timed):
+        yield cost
+
+
 def profile_costs(profile: cProfile.Profile) -> dict[str, Cost]:
     """Inclusive and self costs, from a separate instrumented search.
 
-    Model subcosts overlap ``network``; do not add them to it. Tensor assembly
-    counts NumPy stacking and Torch's zero-copy wrappers, not model operations.
+    Model subcosts overlap the total network time. Input preparation and
+    encoding are separate from the network.
     Native stepping includes Command validation, audit and returned observation.
     Semantic serialization includes the native viewer hash; direct hashes have
     a separate bucket so composite reads and hash-only reads remain visible.
@@ -275,17 +230,14 @@ def profile_costs(profile: cProfile.Profile) -> dict[str, Cost]:
                 ("semantic_observation_json", "semantic_json_and_hash"),
                 ("semantic_viewer_state_hash", "semantic_direct_hash"),
                 ("observation_for_player", "native_observation"),
-                ("encode_observation_batch", "observation_encoding"),
                 ("apply_policy_choice", "native_step_and_audit"),
                 ("as_tensor", "tensor_assembly"),
             ):
                 if method in code:
                     name = group
                     break
-        elif code.co_qualname == "ActorCritic.forward" and code.co_filename.endswith(
-            "backends/torch/policy.py"
-        ):
-            name = "network"
+        elif code.co_qualname in ("PolicySpace.encode", "PolicySpace.read_slots"):
+            name = "policy_input"
         elif code.co_name == "snapshot" and code.co_filename.endswith(
             "search/branch.py"
         ):
@@ -294,26 +246,21 @@ def profile_costs(profile: cProfile.Profile) -> dict[str, Cost]:
             "managym/decision.py"
         ):
             name = "semantic_python_parsing"
-        elif code.co_qualname == "ObservationSpace.encode":
-            name = "observation_encoding"
-        elif code.co_qualname == "ObservationSpace.allocate":
-            name = "observation_allocation"
-        elif code.co_name == "stack" and "numpy" in code.co_filename:
-            name = "tensor_assembly"
+        elif code.co_qualname == "Policy.prepare":
+            name = "prepare"
         elif code.co_filename.endswith("backends/torch/policy.py") and code.co_name in (
-            "_gather_object_embeddings",
-            "_attend_objects",
-            "_gather_informed_actions",
-            "_value_from_objects",
+            "encode_card_rules",
+            "encode_nodes",
+            "readout",
         ):
-            name = "model/" + code.co_name.removeprefix("_")
+            name = "model/" + code.co_name
         else:
             name = None
         if name is not None:
             bucket = groups.setdefault(name, Cost())
             bucket.calls += entry.callcount
             bucket.seconds += entry.totaltime
-            bucket.self_seconds += entry.inlinetime
+            bucket.self_seconds = (bucket.self_seconds or 0.0) + entry.inlinetime
     return groups
 
 
@@ -338,18 +285,8 @@ def opening_position(match: Match, seed: int) -> tuple[managym.Env, ViewerHistor
 
 def _initialized_checkpoint(path: Path, match: Match) -> Path:
     """An untrained 64 x 2 policy; it measures cost, never playing strength."""
-    space = ObservationSpace()
-    agent = ActorCritic(
-        space,
-        ModelConfig(hidden_dim=64, num_attention_heads=4, attention_layers=2),
-    )
-    save_checkpoint(
-        agent,
-        space,
-        path,
-        player_configs=match.to_rust(),
-        extra={"value_semantic": "signed_outcome"},
-    )
+    agent = Policy(64, 4, depth=2)
+    save_policy(agent, agent.observation_space, path, player_configs=match.to_rust())
     return path
 
 
@@ -553,10 +490,6 @@ def main() -> None:
     reference_model = reference_module(
         args.reference, "manabot/backends/torch/policy.py"
     )
-    reference_facts = reference_module(
-        args.reference, "manabot/backends/torch/facts.py"
-    )
-    reference_model.FactEncoder = reference_facts.FactEncoder
     match = _bench_match()
     with TemporaryDirectory(prefix="local-update-bench-") as temporary:
         checkpoint = args.checkpoint
@@ -565,18 +498,8 @@ def main() -> None:
                 Path(temporary) / "initialized.safetensors", match
             )
         digest = file_sha256(checkpoint)
-        # References predating the evidence mode only know full evidence.
-        evidence: RolloutEvidence = (
-            "compact"
-            if "rollout_evidence" in reference_search.LocalSearchConfig.model_fields
-            else "full"
-        )
-        config = LocalSearchConfig(
-            depth=20, decision_seconds=120, rollout_evidence=evidence
-        )
-        with patch(
-            "manabot.backends.torch.checkpoint.ActorCritic", reference_model.ActorCritic
-        ):
+        config = LocalSearchConfig(depth=20, decision_seconds=120)
+        with patch("manabot.backends.torch.checkpoint.Policy", reference_model.Policy):
             before = reference(
                 checkpoint, digest, _reference_config(config), backend=resolve("torch")
             )
@@ -590,7 +513,6 @@ def main() -> None:
             validate_agent_setup(teacher.agent, match.to_rust())
         results: list[Timing] = []
         profiles: dict[str, dict[str, Cost]] = {}
-        object_profiles: dict[str, dict[str, Cost]] = {}
         native_profiles: dict[str, dict[str, _NativeCost]] = {}
         original_timings: list[Timing] = []
         original_runtime_sha256: str | None = None
@@ -659,14 +581,13 @@ def main() -> None:
                     profiler = cProfile.Profile()
                     with (
                         _native_profile() as native_costs,
-                        object_embedding_costs(teacher.agent) as object_costs,
+                        measure_network(teacher.agent) as network,
                         profiler,
                     ):
                         teacher.search(engine, history, seed=17)
-                    object_profiles[name] = object_costs
                     if native_costs is not None:
                         native_profiles[name] = native_costs
-                    profiles[name] = profile_costs(profiler)
+                    profiles[name] = profile_costs(profiler) | {"network": network}
         print(
             json.dumps(
                 {
@@ -675,7 +596,7 @@ def main() -> None:
                     "torch": torch.__version__,
                     "checkpoint_sha256": digest,
                     "initialized_policy": args.checkpoint is None,
-                    "model": teachers["after"].agent.config.model_dump(mode="json"),
+                    "model": asdict(teachers["after"].agent.config),
                     "depth": 20,
                     "threads": threads,
                     "runtime_sha256": receipts["after"].runtime_sha256,
@@ -704,13 +625,6 @@ def main() -> None:
                         and singleton.worlds == 1
                     },
                     "native_profile_at_max_worlds": native_profiles,
-                    "object_embedding_profile_at_max_worlds": {
-                        name: {
-                            key: {"calls": cost.calls, "seconds": cost.seconds}
-                            for key, cost in costs.items()
-                        }
-                        for name, costs in object_profiles.items()
-                    },
                     "profile_at_max_worlds": {
                         name: {key: asdict(cost) for key, cost in costs.items()}
                         for name, costs in profiles.items()
