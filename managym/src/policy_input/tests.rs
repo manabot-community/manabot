@@ -5536,8 +5536,8 @@ fn modal_activation_projects_picks_targets_and_payment() {
             |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source),
         );
         for (index, &mode) in chosen.iter().enumerate() {
-            let scene = admitted_scene(&game, false);
-            let picks = scene.nodes[scene.ask.holder]
+            let input = admitted_input(&game, false);
+            let picks = input.nodes[input.ask.holder]
                 .programs
                 .iter()
                 .filter(|p| p[0] == TextTerm::ChosenMode.word())
@@ -5549,8 +5549,8 @@ fn modal_activation_projects_picks_targets_and_payment() {
             );
         }
         let check = |game: &Game| {
-            let scene = admitted_scene(game, false);
-            assert!(scene
+            let input = admitted_input(game, false);
+            assert!(input
                 .nodes
                 .iter()
                 .any(|n| n.programs.first() == Some(&selected)));
