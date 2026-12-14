@@ -880,3 +880,46 @@ fn leyline_of_anticipation_changes_suspend_but_not_land_or_equip_timing() {
         );
     }
 }
+
+#[test]
+fn autumns_veil_stops_blue_spells_from_countering_but_not_red_ones() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Lightning Bolt", "Counterspell"]);
+    cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    s.choose_target(Target::Player(PlayerId(1)));
+    spend_colorless(&mut s);
+    let bolt = match s.game().state.stack_objects.last().unwrap() {
+        managym::state::stack_object::StackObject::Spell(spell) => spell.object,
+        _ => panic!("a spell"),
+    };
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    s.choose_target(Target::StackSpell(bolt));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 17);
+}
+
+#[test]
+fn autumns_veil_stops_blue_and_black_spells_from_targeting_your_creatures_only_this_turn() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Fatal Push", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let push = force_new_card_in_hand(&mut s, 1, "Fatal Push");
+    s.pass_priority();
+    cast_card(&mut s, push);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+}

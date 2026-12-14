@@ -1762,7 +1762,7 @@ impl Game {
         let mut exiled = Vec::new();
         let events: Vec<_> = spells
             .into_iter()
-            .filter(|object| self.spell_can_be_countered(*object))
+            .filter(|object| self.spell_can_be_countered(*object, by))
             .map(|object| {
                 let to = if exile(object) {
                     exiled.push(object);
@@ -1776,7 +1776,7 @@ impl Game {
         self.event_batch(EventBinding::Countered { by, exiled }, events)
     }
 
-    fn spell_can_be_countered(&self, object: ObjectId) -> bool {
+    fn spell_can_be_countered(&self, object: ObjectId, by: Option<ObjectId>) -> bool {
         let Some(spell) = self.spell_on_stack(object) else {
             return false;
         };
@@ -1797,17 +1797,28 @@ impl Game {
         }
         // "Spells you control can't be countered this turn" is a player's
         // granted static, so it covers spells cast afterwards too.
+        // "Can't be countered by [spells]" only protects against a countering
+        // spell (CR 701.6a); an ability from the same source still counters.
+        let protects = |protection: &managym_state::card::UncounterableSpells, asker: Asker<'_>| {
+            self.object_matches_predicate(object, &protection.predicate, asker)
+                && protection.by_spells.as_ref().is_none_or(|by_spells| {
+                    by.is_some_and(|source| {
+                        self.spell_on_stack(source).is_some()
+                            && self.object_matches_predicate(source, by_spells, Asker::Rules)
+                    })
+                })
+        };
         let granted = self.player_effects(spell.controller).any(|effect| {
             matches!(&effect.modification, Modification::GrantStatic(ability)
                 if matches!(&**ability, StaticAbility::SpellsCantBeCountered(protection)
                     if protection.who.includes(spell.controller, spell.controller)
-                        && self.object_matches_predicate(object, &protection.predicate, Asker::Rules)))
+                        && protects(protection, Asker::Rules)))
         });
         !granted
             && !self.has_functioning_static(None, |source, ability| {
                 matches!(ability, StaticAbility::SpellsCantBeCountered(protection)
                     if protection.who.includes(source.controller, spell.controller)
-                        && self.object_matches_predicate(object, &protection.predicate, Asker::Source(source.object)))
+                        && protects(protection, Asker::Source(source.object)))
             })
     }
 
@@ -7501,6 +7512,9 @@ impl Game {
                                 StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
                                 StaticAbility::AbilitiesCantTarget(q) => {
                                     opposing && source.from_ability && source.matches(*q)
+                                }
+                                StaticAbility::SpellsCantTarget(q) => {
+                                    !source.from_ability && source.matches(*q)
                                 }
                                 _ => source.is_warded_off_by(ability, permanent.controller),
                             });

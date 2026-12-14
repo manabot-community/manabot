@@ -5013,6 +5013,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::AnyNumberInDeck
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
+        | StaticAbility::SpellsCantTarget(_)
         | StaticAbility::Protection(_)
         | StaticAbility::Landwalk(_)
         | StaticAbility::PlayerHas { .. }

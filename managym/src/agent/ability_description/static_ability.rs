@@ -67,6 +67,12 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 quality.wire_name()
             )
         }
+        StaticAbility::SpellsCantTarget(quality) => {
+            format!(
+                "Can't be the target of {} spells",
+                quality.wire_name()
+            )
+        }
         StaticAbility::Protection(quality) => {
             format!("Protection from {}", protection_quality(*quality))
         }

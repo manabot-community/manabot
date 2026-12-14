@@ -199,6 +199,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("StaticAbility::HexproofFrom");
     out.variant("StaticAbility::Landwalk");
     out.variant("StaticAbility::AbilitiesCantTarget");
+    out.variant("StaticAbility::SpellsCantTarget");
     out.variant("StaticAbility::Protection");
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
@@ -482,6 +483,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &StaticAbility::AbilitiesCantTarget(SourceQuality::Everything),
+    );
+    register_rules(
+        out,
+        &StaticAbility::SpellsCantTarget(SourceQuality::Everything),
     );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));

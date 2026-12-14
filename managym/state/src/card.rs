@@ -3766,6 +3766,10 @@ pub struct UncounterableSpells {
     pub who: Actor,
     #[author(flatten)]
     pub predicate: CardPredicate,
+    /// "can't be countered by [spells]" (CR 701.6a): only spells matching this
+    /// predicate lose the ability to counter. `None` means nothing counters it.
+    #[author(default)]
+    pub by_spells: Option<CardPredicate>,
 }
 
 impl serde::Serialize for UncounterableSpells {
@@ -3773,12 +3777,15 @@ impl serde::Serialize for UncounterableSpells {
         use serde::ser::SerializeStruct;
 
         // Controller-only protection recorded the predicate directly.
-        if self.who.is_you() {
+        if self.who.is_you() && self.by_spells.is_none() {
             return self.predicate.serialize(serializer);
         }
-        let mut state = serializer.serialize_struct("UncounterableSpells", 2)?;
+        let mut state = serializer.serialize_struct("UncounterableSpells", 3)?;
         state.serialize_field("who", &self.who)?;
         state.serialize_field("predicate", &self.predicate)?;
+        if let Some(by) = &self.by_spells {
+            state.serialize_field("by_spells", by)?;
+        }
         state.end()
     }
 }
@@ -3829,6 +3836,9 @@ pub enum StaticAbility {
     /// "This creature can't be the target of abilities from [quality] sources
     /// your opponents control" (CR 115.9): hexproof from abilities only.
     AbilitiesCantTarget(SourceQuality),
+    /// "This creature can't be the target of [quality] spells" from any
+    /// player (CR 115.9, Autumn's Veil); abilities may still target it.
+    SpellsCantTarget(SourceQuality),
     Protection(SourceQuality),
     /// CR 702.14 — Can't be blocked while the defending player controls a
     /// land matching the predicate (`[type]walk`).
