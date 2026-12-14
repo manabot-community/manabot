@@ -642,14 +642,26 @@ fn thrun_ignores_nongreen_opponent_spells_but_not_green_ones() {
     let mut s = five_color_setup(&[
         "Thrun, Breaker of Silence",
         "Lightning Bolt",
-        "Giant Growth",
     ]);
     let thrun = s.force_permanent_on_battlefield(0, "Thrun, Breaker of Silence");
     assert!(crate::support::inspect::keywords(&s, thrun).has(Keyword::Indestructible));
     let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
-    let growth = force_new_card_in_hand(&mut s, 1, "Giant Growth");
     s.pass_priority();
     cast_card(&mut s, bolt);
     assert!(!s.choose_target(Target::Permanent(thrun)));
-    let _ = growth;
+}
+
+#[test]
+fn thrun_can_be_targeted_by_a_green_opponent_spell() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::offered_targets;
+    use crate::support::play::cast_card;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Thrun, Breaker of Silence", "Giant Growth"]);
+    let thrun = s.force_permanent_on_battlefield(0, "Thrun, Breaker of Silence");
+    let growth = force_new_card_in_hand(&mut s, 1, "Giant Growth");
+    s.pass_priority();
+    cast_card(&mut s, growth);
+    assert!(offered_targets(&s).contains(&Target::Permanent(thrun)));
 }
