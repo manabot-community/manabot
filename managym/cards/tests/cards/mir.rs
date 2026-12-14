@@ -476,6 +476,35 @@ fn phyrexian_dreadnought_declines_or_sacrifices_itself() {
     assert_eq!(zone_of(&s, giants[0]), Some(ZoneType::Battlefield));
 }
 
+/// 2004-10-04 ruling, CR 702.26d: phasing in is no zone change, so the entry
+/// trigger doesn't ask for the sacrifice again.
+#[test]
+fn phyrexian_dreadnought_phasing_back_in_does_not_trigger_again() {
+    use crate::support::play::{choose, select_card, settle};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+
+    let (mut s, giants, spell) = dreadnought_asking(4);
+    for &giant in &giants {
+        select_card(&mut s, giant);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let dreadnought = s.battlefield_permanents_named(0, "Phyrexian Dreadnought")[0];
+    let _ = spell;
+    s.game_mut().phase_out([dreadnought]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let permanent = s.game().state.permanents[dreadnought].as_ref().unwrap();
+    assert!(!permanent.phased_out, "phased back in at its untap step");
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::LookAndSelect,
+        "phasing in asks for no second sacrifice"
+    );
+}
+
 /// With two giants (6 power) the Dreadnought's own 12 is needed to finish, so
 /// it is the only creature left once both giants are chosen.
 #[test]
