@@ -439,11 +439,10 @@ impl KnownDecklist {
             condition.accepts(deck.main.keys().map(|name| card(name).printed.as_ref()))
         };
         if let Some(companion) = source.state.players[self.opponent.0].companion {
-            let (_, printed) =
-                source.state[source.state.object_of(companion.card)].retained_definition();
-            if printed
-                .companion_condition()
-                .is_some_and(|condition| !accepts(condition))
+            if !content
+                .definition(companion.definition)
+                .and_then(|row| row.printed.companion_condition())
+                .is_some_and(accepts)
             {
                 return Err(HypothesisError::InvalidDeck(
                     "main deck violates the revealed companion's condition".into(),

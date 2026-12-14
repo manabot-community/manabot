@@ -5518,3 +5518,94 @@ fn opening_reveal_source_remains_public_in_turn_one_scene_and_sampled_worlds() {
         check(&branch);
     }
 }
+
+#[test]
+fn companion_declaration_is_public_without_identifying_a_hidden_copy() {
+    let name = "Kaheera, the Orphanguard";
+    let definition = default_content_pack().definition_id(name).unwrap().0;
+    let owner = PlayerId(0);
+    let opponent = PlayerId(1);
+    let deck = BTreeMap::from([("Forest".to_owned(), 20)]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("owner", deck.clone()).with_sideboard([(name.into(), 1)].into()),
+        PlayerConfig::new("opponent", deck),
+    ]);
+    setup.decklists = DecklistMode::Closed;
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let mut game = Game::new(setup, 7, false);
+    let marker = TextTerm::RevealedCompanion.word();
+    let declaration = [marker, (TokenKind::DefinitionRef as u16, definition as i32)];
+    let check = |game: &Game, declared: bool, outside: bool| {
+        for viewer in [owner, opponent] {
+            let scene = project_for_player(game, viewer, usize::MAX, true)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let mut declarations = 0;
+            let mut outside_cards = 0;
+            let mut hand_copies = 0;
+            for (index, node) in scene.nodes.iter().enumerate() {
+                for program in &node.programs {
+                    assert!(!program.contains(&(TokenKind::Text as u16, name_value(name))));
+                    if program.first() == Some(&marker) {
+                        match &node.data {
+                            NodeData::Player(player) => {
+                                assert_eq!(player.is_viewer, i32::from(viewer == owner));
+                                assert_eq!(program.as_slice(), declaration);
+                                declarations += 1;
+                            }
+                            NodeData::Object(row) => {
+                                assert!(outside && row.zone == 0);
+                                assert_eq!(node.definition, Some(definition));
+                            }
+                            _ => panic!("unexpected companion marker"),
+                        }
+                    }
+                }
+                if let NodeData::Object(row) = &node.data {
+                    if row.zone == 0 && node.definition == Some(definition) {
+                        outside_cards += 1;
+                        assert_eq!(node.programs.contains(&vec![marker]), declared);
+                    }
+                    if row.zone != ZoneType::Hand as i32 + 1 {
+                        continue;
+                    }
+                    if node.definition == Some(definition) {
+                        hand_copies += 1;
+                    }
+                    // A known count in the opponent's hand has no physical links.
+                    if viewer == opponent && row.viewer_owns == 0 {
+                        assert!(scene
+                            .edges
+                            .iter()
+                            .all(|e| e.target != index && e.source != index));
+                    }
+                }
+            }
+            assert_eq!(declarations, usize::from(declared));
+            assert_eq!(hand_copies, usize::from(declared && !outside));
+            assert_eq!(
+                outside_cards,
+                usize::from(outside || (!declared && viewer == owner))
+            );
+        }
+    };
+    check(&game, false, false);
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    check(&game, true, true);
+    game.keep_opening_hands();
+    while !game.can_cast_sorceries(owner) {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    game.state.players[owner.0]
+        .mana_pool
+        .add(&Mana::parse("CCC"), None);
+    game.tick().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::TakeCompanion { .. }));
+    let companion = game.state.players[owner.0].companion.unwrap();
+    assert!(game
+        .state
+        .zones
+        .contains(game.state.object_of(companion.card), ZoneType::Hand, owner));
+    check(&game, true, false);
+}
