@@ -308,12 +308,7 @@ fn blackmail_keeps_the_unrevealed_fourth_card_hidden_from_the_caster() {
     };
     use managym::{agent::observation::Observation, state::game_object::Target};
 
-    let mut s = five_color_setup(&[
-        "Blackmail",
-        "Gray Ogre",
-        "Savannah Lions",
-        "Llanowar Elves",
-    ]);
+    let mut s = five_color_setup(&["Blackmail", "Gray Ogre", "Savannah Lions", "Llanowar Elves"]);
     let cards: Vec<_> = ["Gray Ogre", "Savannah Lions", "Island", "Llanowar Elves"]
         .iter()
         .map(|name| force_new_card_in_hand(&mut s, 1, name))
@@ -329,7 +324,10 @@ fn blackmail_keeps_the_unrevealed_fourth_card_hidden_from_the_caster() {
     let caster = Observation::for_player(s.game(), PlayerId(0));
     assert!(caster.validate());
     assert!(
-        caster.opponent_cards.iter().all(|card| card.characteristics.name != "Llanowar Elves"),
+        caster
+            .opponent_cards
+            .iter()
+            .all(|card| card.characteristics.name != "Llanowar Elves"),
         "caster's observation named the unrevealed card"
     );
     let known = s.game().known_decklist(PlayerId(0)).unwrap();
