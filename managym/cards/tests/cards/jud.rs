@@ -62,3 +62,130 @@ fn lava_dart_flashback_includes_a_tax_without_changing_mana_value() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, dart)), Some(ZoneType::Exile));
 }
+
+mod wishes {
+    use crate::support::{
+        game::{deck, force_new_card_in_hand, Scenario},
+        inspect::{hand, offered_cards, zone_of},
+        play::{cast_card, choose, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::{action::Action, observation::Observation},
+        flow::turn::StepKind,
+        state::{
+            game_object::PlayerId,
+            player::{DecklistDisclosure, ManaPayment},
+            zone::ZoneType,
+        },
+    };
+
+    /// Casts `wish` for player 0 with `sideboard` outside the game; stops at the selection.
+    fn cast_wish(wish: &str, pool: &str, sideboard: &[(&str, usize)]) -> Scenario {
+        let mut s = Scenario::with_sideboards(
+            deck(&[("Island", 35), (wish, 4)]),
+            deck(&[("Island", 40)]),
+            deck(sideboard),
+            deck(&[]),
+            71,
+        );
+        s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, pool);
+        let spell = force_new_card_in_hand(&mut s, 0, wish);
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        s
+    }
+
+    fn offered_names(s: &Scenario) -> Vec<String> {
+        let mut names: Vec<_> = offered_cards(s)
+            .into_iter()
+            .map(|card| s.game().state[card].name.clone())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn exiled(s: &Scenario, wish: &str) -> bool {
+        crate::support::inspect::zone_of(s, wish_object(s, wish)) == Some(ZoneType::Exile)
+    }
+
+    fn wish_object(s: &Scenario, wish: &str) -> managym::state::game_object::ObjectId {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(0))
+            .iter()
+            .copied()
+            .find(|&card| s.game().state[card].name == wish)
+            .unwrap_or_else(|| panic!("{wish} is not in exile"))
+    }
+
+    #[test]
+    fn cunning_wish_offers_only_outside_game_instants_and_exiles_itself() {
+        let mut s = cast_wish(
+            "Cunning Wish",
+            "2U",
+            &[("Opt", 1), ("Gray Ogre", 1), ("Bear Cub", 1)],
+        );
+        assert_eq!(offered_names(&s), ["Opt"]);
+        assert!(Observation::for_player(s.game(), PlayerId(1))
+            .agent_sideboard
+            .is_empty());
+        let opt = offered_cards(&s)[0];
+        select_card(&mut s, opt);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, opt), Some(ZoneType::Hand));
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&card| s.game().state[card].name == "Opt"));
+        assert!(exiled(&s, "Cunning Wish"));
+    }
+
+    #[test]
+    fn declining_a_wish_still_exiles_it() {
+        let mut s = cast_wish("Cunning Wish", "2U", &[("Opt", 1)]);
+        choose(&mut s, |action| {
+            !matches!(action, Action::SelectCard { .. })
+        });
+        settle(&mut s);
+        assert!(hand(&s, 0)
+            .iter()
+            .all(|&card| s.game().state[card].name != "Opt"));
+        assert!(exiled(&s, "Cunning Wish"));
+    }
+
+    #[test]
+    fn living_wish_offers_creatures_and_lands_not_other_cards() {
+        let mut s = cast_wish(
+            "Living Wish",
+            "1G",
+            &[("Opt", 1), ("Gray Ogre", 1), ("Forest", 1)],
+        );
+        assert_eq!(offered_names(&s), ["Forest", "Gray Ogre"]);
+        let forest = offered_cards(&s)
+            .into_iter()
+            .find(|&card| s.game().state[card].name == "Forest")
+            .unwrap();
+        select_card(&mut s, forest);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+        assert!(exiled(&s, "Living Wish"));
+    }
+
+    #[test]
+    fn living_wish_removes_the_fetched_card_from_the_sideboard_in_both_views() {
+        let mut s = cast_wish("Living Wish", "1G", &[("Gray Ogre", 1)]);
+        let ogre = offered_cards(&s)[0];
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert!(Observation::for_player(s.game(), PlayerId(0))
+            .agent_sideboard
+            .is_empty());
+        for player in [PlayerId(0), PlayerId(1)] {
+            assert!(Observation::for_player(s.game(), player).validate());
+        }
+    }
+}

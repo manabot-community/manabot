@@ -1,5 +1,28 @@
 [
   {
+    "key": "jud.cunning_wish",
+    "scryfall_id": "ca097675-5e82-493d-beab-9fc11efd7492",
+    "name": "Cunning Wish",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": "OutsideGame",
+        "predicate": {"card_type": "Instant"},
+        "min": 1,
+        "max": 1,
+        "may": true,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"}
+        ]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "You may reveal an instant card you own from outside the game and put it into your hand.\nExile Cunning Wish."
+  },
+  {
     "key": "jud.lava_dart",
     "scryfall_id": "865bb1d3-5b7d-40e9-87cc-96be9524a105",
     "name": "Lava Dart",
@@ -34,5 +57,28 @@
       }
     ],
     "text_box": "Lava Dart deals 1 damage to any target.\nFlashback—Sacrifice a Mountain. (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "jud.living_wish",
+    "scryfall_id": "2478a8d2-ca44-4c42-8d75-dd9cb1b59f61",
+    "name": "Living Wish",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": "OutsideGame",
+        "predicate": {"any_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
+        "min": 1,
+        "max": 1,
+        "may": true,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"}
+        ]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "You may reveal a creature or land card you own from outside the game and put it into your hand.\nExile Living Wish."
   }
 ]
