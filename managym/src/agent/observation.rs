@@ -1605,7 +1605,7 @@ impl Observation {
         observation
     }
 
-    /// Rebase an absolute-seat public board for the shared policy encoder.
+    /// Rebase an absolute-seat public board for the requested viewer.
     #[cfg(any(feature = "python", test))]
     pub(super) fn public_for_viewer(mut self, viewer: PlayerId) -> Self {
         if viewer == PlayerId(1) {

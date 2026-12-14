@@ -41,25 +41,18 @@ impl PublicBoard {
         }
     }
 
-    fn contains(&self, id: PublicId) -> bool {
-        let id = id.0 as i32;
+    fn object_ids(&self) -> impl Iterator<Item = i32> + '_ {
         let obs = &self.observation;
-        obs.agent_permanents
-            .iter()
-            .chain(&obs.opponent_permanents)
-            .any(|row| row.id == id || row.object_id == Some(id))
-            || obs
-                .agent_cards
-                .iter()
-                .chain(&obs.opponent_cards)
-                .any(|row| row.id == id)
-            || obs.stack_objects.iter().any(|row| {
-                row.stack_object_id == id
-                    || row
-                        .spell
-                        .as_ref()
-                        .is_some_and(|spell| spell.object_id == id)
-            })
+        let cards = obs.agent_cards.iter().chain(&obs.opponent_cards);
+        let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
+        [obs.agent.id, obs.opponent.id]
+            .into_iter()
+            .chain(cards.map(|card| card.id))
+            .chain(permanents.flat_map(|row| std::iter::once(row.id).chain(row.object_id)))
+            .chain(obs.stack_objects.iter().flat_map(|row| {
+                std::iter::once(row.stack_object_id)
+                    .chain(row.spell.as_ref().map(|spell| spell.object_id))
+            }))
     }
 
     fn same_position(&self, other: &Self) -> bool {
@@ -224,7 +217,7 @@ fn paid_roles(game: &Game, receipt: &PaymentReceipt, board: &PublicBoard) -> Vec
             game.object_event_ref(object)
                 .map(|reference| reference.entity)
         })
-        .filter(|&id| board.contains(id))
+        .filter(|&id| board.object_ids().any(|object| object == id.0 as i32))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .enumerate()

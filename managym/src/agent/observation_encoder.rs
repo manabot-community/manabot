@@ -260,7 +260,7 @@ fn observed_sideboard(
     })
 }
 
-#[cfg(any(feature = "python", test))]
+#[cfg(test)]
 pub(super) fn object_coordinates(
     obs: &Observation,
     limits: super::observation_limits::ObservationLimits,

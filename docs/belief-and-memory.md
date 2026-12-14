@@ -131,9 +131,11 @@ to the correct turn.
    the current board. Reconstruct a stream by replaying the game record
    with capture enabled.
 
-   The internal scalar reader `_public_groups(env, layout, viewer, since=0)`
-   reads viewer-relative groups from a fact cursor and packs the slice's
-   commit boards followed by the current board into v11 rows. The named
+   The internal scalar reader `_public_groups(env, viewer, since=0)` reads
+   viewer-relative groups from a fact cursor. Its `boards` list contains
+   public `Observation` snapshots in commitment order, with the current board
+   last even for an empty suffix. Each role's `object` is a public ID on
+   its commit board. Swapping viewers rebases seats and preserves IDs. The named
    `group_header` columns include the inclusive range `first_fact` through
    `last_fact` and the slice-local `board` index. Use `role_offsets` to slice
    the `roles` columns (`object`, `role`, `ordinal`) and `pass_offsets` to slice

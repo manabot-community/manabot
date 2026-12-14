@@ -1,8 +1,6 @@
 #[cfg(feature = "python")]
 use crate::agent::decision_surface::DecisionSubmission;
 #[cfg(feature = "python")]
-use crate::agent::observation_limits::ObservationLimits;
-#[cfg(feature = "python")]
 #[doc(hidden)]
 pub use crate::agent::public_facts::groups::{PublicGroupError, PublicGroupSlice};
 #[cfg(feature = "python")]
@@ -2075,12 +2073,11 @@ impl Env {
         &self,
         since: u32,
         viewer: usize,
-        limits: ObservationLimits,
     ) -> Result<PublicGroupSlice, PublicGroupError> {
         self.game
             .as_ref()
             .ok_or(PublicGroupError::EnvNotReset)?
-            .public_groups(since, PlayerId(viewer), limits)
+            .public_groups(since, PlayerId(viewer))
     }
 
     // ------------------------------------------------------------------

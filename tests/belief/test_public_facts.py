@@ -1,5 +1,7 @@
 """Read the private native public fact stream through a scalar game."""
 
+import pytest
+
 import managym
 import managym._managym as native
 
@@ -14,10 +16,15 @@ def test_public_facts_export_rebases_the_committed_land_and_pass() -> None:
         decklists="closed",
     )
     obs, _ = env.reset(setup)
+    with pytest.raises(managym.AgentError, match="public facts are not enabled"):
+        native._public_groups(env, 0)
     native._enable_public_facts(env)
-    layout = managym.ObservationLayout()
-    initial = native._public_groups(env, layout, 0)
-    assert initial["boards"].batch_size == 1
+    with pytest.raises(ValueError, match="viewer"):
+        native._public_groups(env, 2)
+    with pytest.raises(ValueError, match="cursor"):
+        native._public_groups(env, 0, since=1)
+    initial = native._public_groups(env, 0)
+    assert len(initial["boards"]) == 1
     assert initial["cursor"] == 0
     assert initial["game_over"] is initial["won"] is False
     assert all(len(column) == 0 for column in initial["group_header"].values())
@@ -41,12 +48,12 @@ def test_public_facts_export_rebases_the_committed_land_and_pass() -> None:
     ):
         obs = choose(managym.ActionEnum.PRIORITY_PASS_PRIORITY)
 
-    before = native._public_groups(env, layout, 0)["cursor"]
+    before = native._public_groups(env, 0)["cursor"]
     obs = choose(managym.ActionEnum.PRIORITY_PLAY_LAND)
     obs = choose(managym.ActionEnum.PRIORITY_PASS_PRIORITY)
 
-    first = native._public_groups(env, layout, 0, since=before)
-    second = native._public_groups(env, layout, 1, since=before)
+    first = native._public_groups(env, 0, since=before)
+    second = native._public_groups(env, 1, since=before)
     assert first["cursor"] == second["cursor"] == before + 2
     header = first["group_header"]
     pass_step = first["passes"]["step"][0]
@@ -71,25 +78,32 @@ def test_public_facts_export_rebases_the_committed_land_and_pass() -> None:
     assert second["passes"] == {"step": [pass_step], "seat": [1]}
     assert first["tail_closed"] is second["tail_closed"] is False
     assert first["role_offsets"] == second["role_offsets"] == [0, 1]
-    first_object = first["roles"]["object"][0]
-    second_object = second["roles"]["object"][0]
-    assert second_object > first_object > 0
-    assert first["roles"] == {"object": [first_object], "role": [1], "ordinal": [0]}
-    assert second["roles"] == {"object": [second_object], "role": [1], "ordinal": [0]}
-    assert first["lands_played"] == [1, 1]
-    assert first["boards"].batch_size == 2
-    assert first["boards"].tables()["decklists"][2] == b""
+    assert first["roles"] == second["roles"]
+    (subject,) = first["roles"]["object"]
+    assert first["roles"] == {"object": [subject], "role": [1], "ordinal": [0]}
+    for viewer, groups in enumerate((first, second)):
+        assert groups["lands_played"] == [1, 1]
+        committed, current = groups["boards"]
+        for board in (committed, current):
+            assert board.agent.player_index == viewer
+            assert board.agent_cards == board.opponent_cards == []
+            assert board.agent.main_counts is board.opponent.main_counts is None
+            assert board.action_space.actions == []
+        (land,) = (
+            committed.opponent_permanents if viewer else committed.agent_permanents
+        )
+        assert subject in (land.id, land.object_id)
     assert not hasattr(managym, "_public_groups")
     assert not hasattr(managym, "_enable_public_facts")
 
-    end = native._public_groups(env, layout, 0, since=first["cursor"])
+    end = native._public_groups(env, 0, since=first["cursor"])
     assert end["cursor"] == first["cursor"]
     assert all(len(column) == 0 for column in end["group_header"].values())
-    assert end["boards"].batch_size == 1
+    assert len(end["boards"]) == 1
 
     for _ in range(8):
         obs = choose(managym.ActionEnum.PRIORITY_PASS_PRIORITY)
-        extended = native._public_groups(env, layout, 0, since=before)
+        extended = native._public_groups(env, 0, since=before)
         if len(extended["group_header"]["kind"]) > 1:
             break
     assert extended["group_header"]["passers"][0] == 3
