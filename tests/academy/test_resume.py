@@ -338,82 +338,26 @@ def test_numbers_of_an_unfinished_game_follow_its_stored_steps(
     assert server.get_game_numbers(identifier)["numbers"]["complete"] is False
 
 
-def test_legacy_sqlite_trace_replays_resumes_and_rewrites_on_save(
-    tmp_path: Path,
-) -> None:
-    game = start(tmp_path)
+def test_resume_leaves_an_older_canonical_record_untouched(tmp_path: Path) -> None:
+    game = start(tmp_path, commands=0)
     identifier = game.match_id
-    digest = game.env.state_digest()
-    compact = game.attempt_store.load(identifier)
-    original = Recording(identifier, compact)
-    # Write the former SQLite shape directly, including the duplicate frames,
-    # per-event beats, and viewer tracks kept alongside the canonical decisions.
-    legacy = json.loads(json.dumps(compact))
-    identity = legacy.pop("frame_identity")
-    tracks = legacy.pop("presentation_tracks")
-    decisions = []
-    by_revision = {}
-    for beat in tracks["0"]:
-        by_revision.setdefault(beat["from_revision"], []).append(beat)
-    for event in legacy["events"]:
-        del event["digest"]
-        revision = event.pop("revision")
-        event["presentation"] = by_revision.get(revision, [])
-        if decision := event.pop("decision", None):
-            frame = {
-                **identity,
-                **decision["frame"],
-                "revision": revision,
-                "projection": event["observation"],
-            }
-            command = decision["command"]
-            decisions.append(
-                {
-                    **decision,
-                    "frame": frame,
-                    "ordinal": len(decisions),
-                    "viewer": frame["prompt"]["actor"],
-                    "revision": revision,
-                    "offer_id": command["offer_id"],
-                    "command_id": command["command_id"],
-                    "prompt_id": command["prompt_id"],
-                    "offer": next(
-                        o for o in frame["offers"] if o["id"] == command["offer_id"]
-                    ),
-                }
-            )
-    legacy["canonical_replay"] = {
-        **identity,
+    trace = game.attempt_store.load(identifier)
+    trace["canonical_replay"] = {
+        **trace.pop("frame_identity"),
         "version": 1,
         "replay_id": f"replay.{identifier}",
-        "decisions": decisions,
+        "decisions": [],
         "presentation_tracks": [
             {"viewer": int(viewer), "head": len(track), "events": track}
-            for viewer, track in tracks.items()
+            for viewer, track in trace.pop("presentation_tracks").items()
         ],
     }
-    old_json = json.dumps(legacy)
-    rewrite(
-        tmp_path, identifier, "UPDATE attempts SET trace_json=? WHERE id=?", old_json
-    )
-    read = Recording(identifier, game.attempt_store.load(identifier))
-    for position in original.positions:
-        if position.kind == "choice":
-            assert read.read(position.key) == original.read(position.key)
-    assert row(tmp_path, identifier)["trace_json"] == old_json
+    saved = json.dumps(trace)
+    rewrite(tmp_path, identifier, "UPDATE attempts SET trace_json=? WHERE id=?", saved)
 
-    resumed = server.GameSession(tmp_path)
-    resumed.resume(identifier)
-    assert resumed.env.state_digest() == digest
-    assert row(tmp_path, identifier)["trace_json"] == old_json
-    play(resumed, random.Random(5), commands=1, tag="upgrade")
-    rewritten = json.loads(row(tmp_path, identifier)["trace_json"])
-    assert "canonical_replay" not in rewritten
-    assert len(rewritten["events"]) > len(compact["events"])
-    assert "digest" not in rewritten["events"][0] and rewritten["events"][-1]["digest"]
-    assert all("presentation" not in event for event in rewritten["events"])
-    assert rewritten["presentation_tracks"]["0"][: len(tracks["0"])] == tracks["0"]
-    resumed_read = Recording(identifier, rewritten)
-    for position in original.positions:
-        if position.kind == "choice":
-            assert resumed_read.read(position.key) == original.read(position.key)
+    with pytest.raises(ValueError, match="no record to resume"):
+        server.GameSession(tmp_path).resume(identifier)
+
+    stored = row(tmp_path, identifier)
+    assert stored["trace_json"] == saved
+    assert stored["status"] == "active"

@@ -1975,13 +1975,12 @@ production cannot be resumed.
 
 #### Older recordings
 
-Older recordings use the same viewer with the frames they retained. SQLite
-traces saved in the earlier `canonical_replay` layout replay, analyse, play on
-and resume without manual migration. The next save after resuming rewrites
-the row in the compact format. Legacy JSON traces stay read-only. An older
-decision link opens the latest saved position. Missing
-legal offers, consequences or policy outputs are explicitly
-unavailable; they are never inferred from a later frame. Reading an existing
+Replay shows the boards an older recording retained. To resume a SQLite
+game saved with `canonical_replay`, use Academy 0.3.4. Resuming and making a
+move there saves the game in the compact format that 0.4.0 can resume.
+Legacy JSON traces stay read-only. If a bookmarked decision is unavailable,
+select a saved position in Replay. Replay marks missing offers, consequences
+and policy outputs as unavailable. Reading an existing
 recording needs no original checkpoint or policy provider. Import verification
 and live continuation have their own prerequisites below.
 

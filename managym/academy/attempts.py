@@ -1,8 +1,7 @@
 """SQLite authority for game attempts, their two players, traces and analyses.
 
-A game is named by its attempt id. Every game in the store is readable; a
-played game nothing has ended is unfinished (`UNFINISHED_SQL`) and can be
-taken up again from its stored steps.
+A game is named by its attempt id. An unfinished played game
+(`UNFINISHED_SQL`) can resume from its stored steps and presentation tracks.
 
 Databases written by earlier builds also hold `feedback`, `players`,
 `play_sessions`, `session_games` and `continuation_receipts` tables and the
@@ -22,8 +21,6 @@ import secrets
 import sqlite3
 import threading
 from typing import Any
-
-from .trace import stored_frame
 
 PROCESS_ID = secrets.token_hex(16)
 RECORD_VERSION = 2
@@ -144,38 +141,6 @@ def decode_cursor(cursor: str | None) -> tuple[str, str] | None:
         return tuple(value)
     except (ValueError, TypeError) as exc:
         raise ValueError("Invalid history cursor.") from exc
-
-
-# compatibility: remove in 0.4.0 (legacy canonical replay records)
-def _upgrade_trace(trace: dict[str, Any]) -> None:
-    replay = trace.pop("canonical_replay", None)
-    if replay is None:
-        return
-    events = trace["events"]
-    choices = [event for event in events if not event.get("auto")]
-    if len(choices) != len(replay["decisions"]):
-        raise ValueError("recording decisions and transitions differ")
-    trace["frame_identity"] = {
-        key: replay[key] for key in ("match_id", "content_hash", "asset_manifest_hash")
-    }
-    trace["presentation_tracks"] = {
-        str(track["viewer"]): track["events"] for track in replay["presentation_tracks"]
-    }
-    for event in events:
-        if presentation := event.pop("presentation", None):
-            event["revision"] = presentation[0]["from_revision"]
-        if spectator := event.pop("analysis_observation", None):
-            event["opponent_hand"] = spectator["opponent"]["hand"]
-    for event, row in zip(choices, replay["decisions"], strict=True):
-        event["revision"] = row["revision"]
-        event["decision"] = {
-            "source": row["source"],
-            "presentation_cursor": row["presentation_cursor"],
-            "command": row["command"],
-            "frame": stored_frame(row["frame"], trace["frame_identity"]),
-        }
-        if "native_command" in row:
-            event["decision"]["native_command"] = row["native_command"]
 
 
 class AttemptStore:
@@ -461,7 +426,6 @@ class AttemptStore:
         if row is None:
             return None
         trace = json.loads(row["trace_json"])
-        _upgrade_trace(trace)
         # A row closed without its trace being rewritten (a legacy restart, a
         # record that stopped replaying) reads with the row's ending.
         if trace["end_reason"] == "active" and row["ending_reason"]:
