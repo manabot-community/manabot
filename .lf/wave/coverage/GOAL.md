@@ -6,6 +6,21 @@ Give human play and training one faithful, reproducible rules world covering
 Standard, selected cubes and every paper card available on Arena, while
 preserving complete choices, viewer privacy and actual consumer workloads.
 
+## Scope update — 2026-12-14
+
+Maintain Standard support and progress the 18-month cube staples union
+(`cube-staples`) alongside Crucible and Elemental, ahead of Arena paper parity.
+The union covers every paper-available mainboard card present even once across
+`2025-06-14` through `2026-12-14` in Samp's Arena Cube (CubeCobra `samp`),
+Gaelaria (`sealed`), LSV's Vintage Cube (`LSVCube`), official MTGO Vintage
+Cube, and Arena Powered Cube — including removed cards and singletons,
+deduplicated by Oracle ID, and excluding digital-only and distinct rebalanced
+`A-` cards. `targets/gaelaria.tsv` remains as a closure list while unassigned
+union cards route to `cube-staples` without duplicating `main`, `vow`,
+Standard, `elemental`, or `crucible` work. The reproducible archive lives under
+`research/cube-staples-2026-12/` and the CLI and archive contract are
+documented in the [cube staples guide](../../../managym/cards/tests/cards/README.md#cube-staples-union).
+
 ## Scope update — 2026-12-01
 
 Jack Heart set the sequence as full post-rotation Standard with release
