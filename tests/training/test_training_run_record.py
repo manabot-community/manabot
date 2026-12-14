@@ -82,22 +82,11 @@ def record_settings(
     )
 
 
-def test_decision_horizon_stays_out_of_update_horizon(tmp_path: Path) -> None:
-    schedule = LearnerDecisionSchedule(transitions=16_000)
-    settings = record_settings(
-        DampedPolicyLearning(gradient="damped_policy", decision_schedule=schedule)
-    )
-    train(tmp_path, settings, updates=1)
-    attempt = tmp_path / "out/runs/test/portable/_training/attempts/0.json"
-    record = json.loads(attempt.read_bytes())
-    assert record["horizon"] is None
-    assert record["settings"]["learning"]["decision_schedule"] == schedule.model_dump()
-
-
 def test_resume_explicit_034_decision_schedules(tmp_path: Path) -> None:
+    schedule = LearnerDecisionSchedule(transitions=32)
     learning = DampedPolicyLearning(
         gradient="damped_policy",
-        decision_schedule=LearnerDecisionSchedule(transitions=32),
+        decision_schedule=schedule,
         warmup_transitions=4,
         wsd_schedule=WsdSchedule(
             peak_lr=1e-3, final_lr=1e-4, decay_start_transitions=4, decay_transitions=16
@@ -108,19 +97,25 @@ def test_resume_explicit_034_decision_schedules(tmp_path: Path) -> None:
     settings = record_settings(learning).model_copy(update={"teacher": teacher})
     train(tmp_path, settings, updates=1)
 
+    attempt = tmp_path / "out/runs/test/portable/_training/attempts/0.json"
+    record = json.loads(attempt.read_bytes())
+    saved = record["settings"]["learning"]
+    current = learning.model_dump(mode="json")
+    assert record["horizon"] is None
+    assert saved["decision_schedule"] == schedule.model_dump()
+    assert saved == current
+
     # Both receipts in 0.3.4 included the unused update clocks.
-    saved = learning.model_dump(mode="json")
     saved.update(iteration_schedule=None, warmup_updates=0)
     saved["wsd_schedule"].update(decay_start_update=None, decay_updates=None)
     saved["kickstart"]["fade_updates"] = None
-    attempt = tmp_path / "out/runs/test/portable/_training/attempts/0.json"
-    record = json.loads(attempt.read_bytes())
-    record["settings"]["learning"] = saved
-    attempt.write_bytes(canonical_json(record))
+    original = canonical_json(record)
+    attempt.write_bytes(original)
     folder = latest(tmp_path).path
-    state = json.loads((folder / "state.json").read_bytes())
+    state_path = folder / "state.json"
+    state = json.loads(state_path.read_bytes())
     state["extra"]["learning"] = saved
-    (folder / "state.json").write_bytes(canonical_json(state))
+    state_path.write_bytes(canonical_json(state))
 
     # Even inert fields are covered by the digest of the original counts.
     with pytest.raises(ValueError, match="counts_sha256.*damaged or mixed"):
@@ -134,10 +129,10 @@ def test_resume_explicit_034_decision_schedules(tmp_path: Path) -> None:
     resumed = latest(tmp_path)
     assert resumed.record.at["updates"] == 2
     assert resumed.record.extra is not None
-    assert resumed.record.extra["learning"] == learning.model_dump(mode="json")
+    assert resumed.record.extra["learning"] == current
     metadata = read_safetensor_metadata(resumed.path / "learner.safetensors")
     assert metadata["counts_sha256"] == canonical_sha256(resumed.record.extra)
-    assert json.loads(attempt.read_bytes()) == record
+    assert attempt.read_bytes() == original
 
 
 @pytest.mark.parametrize(

@@ -640,23 +640,23 @@ def create(
 
 
 def resume_learning(saved: dict[str, object], current: dict[str, object]) -> None:
+    if saved == current:
+        return
     if saved.get("gradient") == "damped_policy":
-        # 0.3.4 wrote inactive update clocks even for decision schedules.
-        # The continuation digest covers the original counts, including these keys.
+        # The counts digest includes 0.3.4's inactive update clocks.
         saved = deepcopy(saved)
-        if saved.get("iteration_schedule") is None:
-            saved.pop("iteration_schedule", None)
+        wsd = saved.get("wsd_schedule")
+        for section, key in (
+            (saved, "iteration_schedule"),
+            (wsd, "decay_start_update"),
+            (wsd, "decay_updates"),
+            (saved.get("kickstart"), "fade_updates"),
+        ):
+            if isinstance(section, dict) and section.get(key) is None:
+                section.pop(key, None)
         warmup = saved.get("warmup_updates")
         if type(warmup) is int and warmup == 0:
             del saved["warmup_updates"]
-        wsd = saved.get("wsd_schedule")
-        if isinstance(wsd, dict):
-            for key in ("decay_start_update", "decay_updates"):
-                if wsd.get(key) is None:
-                    wsd.pop(key, None)
-        kickstart = saved.get("kickstart")
-        if isinstance(kickstart, dict) and kickstart.get("fade_updates") is None:
-            kickstart.pop("fade_updates", None)
     if saved != current:
         raise ValueError(
             "resumed learning settings differ from the saved run; "
