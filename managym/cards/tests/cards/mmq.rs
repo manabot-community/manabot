@@ -471,3 +471,92 @@ fn invigorate_pays_tax_on_the_alternative_and_keeps_its_mana_value() {
     );
     assert_eq!(top_spell(&s).spent.total(), 1);
 }
+
+#[test]
+fn crucible_misdirection_redirects_a_single_target_spell_to_itself() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_to_hand},
+        inspect::zone_of,
+        play::{cast, cast_card, pay_rest, settle, target_opponent},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Misdirection", "Counterspell", "Lightning Bolt"]);
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    let blue = move_to_hand(&mut s, "Counterspell");
+    let bolt = cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    pay_rest(&mut s);
+    s.pass_priority();
+    let misdirection = cast(&mut s, "Misdirection");
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, blue), Some(ZoneType::Exile));
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::StackSpell(misdirection)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn crucible_misdirection_keeps_the_target_when_no_other_is_legal() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, cast_card, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Giant Growth", "Gray Ogre", "Misdirection"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let misdirection = force_new_card_in_hand(&mut s, 1, "Misdirection");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    cast_card(&mut s, misdirection);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+}
+
+#[test]
+fn crucible_misdirection_moves_a_spell_off_an_illegal_target_and_triggers_the_new_one() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::card_of,
+        play::{cast, cast_card, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&[
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Bonecrusher Giant",
+        "Misdirection",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let giant = s.force_permanent_on_battlefield(1, "Bonecrusher Giant");
+    let giant_card = card_of(&s, giant);
+    let misdirection = force_new_card_in_hand(&mut s, 1, "Misdirection");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    s.pass_priority();
+    cast_card(&mut s, misdirection);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    s.assert_life(0, 18);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, giant_card),
+        Some(ZoneType::Graveyard)
+    );
+}

@@ -363,6 +363,7 @@ pub(super) struct StateReads {
     pub counters: bool,
     /// The current phase and step, which move without any other write.
     pub step: bool,
+    pub stack: bool,
     /// History facts the board watches, or facts that changed.
     pub history: HistoryReads,
     pub graveyard: GraveyardReads,
@@ -377,6 +378,7 @@ impl StateReads {
         self.combat |= other.combat;
         self.speed |= other.speed;
         self.step |= other.step;
+        self.stack |= other.stack;
         self.counters |= other.counters;
         self.history.include(other.history);
         self.graveyard.merge(other.graveyard);
@@ -391,6 +393,7 @@ impl StateReads {
             || self.speed
             || self.counters
             || self.step
+            || self.stack
             || !self.history.is_empty()
             || self.graveyard.any
     }
@@ -403,6 +406,7 @@ impl StateReads {
             || (self.combat && other.combat)
             || (self.speed && other.speed)
             || (self.step && other.step)
+            || (self.stack && other.stack)
             || (self.counters && other.counters)
             || self.history.reads(other.history)
             || (self.graveyard.any && other.graveyard.any)
@@ -1083,6 +1087,7 @@ impl ReadSet {
 
     fn zone(&mut self, zone: ZoneType) -> bool {
         self.state.hand |= zone == ZoneType::Hand;
+        self.state.stack |= zone == ZoneType::Stack;
         let changes_on_delve = matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
         self.state.graveyard.any |= changes_on_delve;
         changes_on_delve
@@ -1130,6 +1135,10 @@ impl ReadSet {
                         self.fields |= CONTROL;
                     }
                     self.predicate(&branch.predicate);
+                }
+                for branch in clause.branches_in(ZoneType::Stack) {
+                    self.zone(ZoneType::Stack);
+                    self.selector_predicate(&branch.predicate, false);
                 }
                 if controller.is_none() {
                     for zone in [ZoneType::Graveyard, ZoneType::Exile] {
@@ -1391,6 +1400,7 @@ impl ReadSet {
             | Condition::TargetMatches { .. }
             | Condition::AllTargetsLegal { .. }
             | Condition::MovedMatching { .. }
+            | Condition::SourceSuspended
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
             | Condition::SourceSaddled { .. }
@@ -1627,6 +1637,7 @@ impl SourcePlan {
                 speed: true,
                 counters: true,
                 step: true,
+                stack: true,
                 history: HistoryReads::ALL,
                 graveyard: GraveyardReads {
                     any: true,
@@ -2160,6 +2171,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::Firebending(_)
         | Modification::GrantActivated(_)
         | Modification::GrantTriggered(_)
+        | Modification::SetEnchant(_)
         | Modification::GrantStatic(_)
         | Modification::HasAbilitiesOfSource
         | Modification::StateBasedActionDoesntApply(_) => Layer::Ability,
@@ -3195,6 +3207,19 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                         {
                             visit(object, Some(id));
                         }
+                    }
+                }
+                for object in game.matching_spells(
+                    clause,
+                    controller,
+                    except.as_ref(),
+                    |player, object| chosen.is_none_or(|seat| seat == player) && !is_source(object),
+                    |object, predicate| self.card_matcher(predicate)(object),
+                ) {
+                    if super::value::matches_mana_value(exact, max, || {
+                        i32::from(game.object_mana_value(object))
+                    }) {
+                        visit(object, None);
                     }
                 }
                 if bound.is_none() {
@@ -4814,6 +4839,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         true,
                     );
                 }
+                Modification::SetEnchant(enchant) => {
+                    if let crate::state::effect::EnchantCreature::Exact(host) = enchant.as_ref() {
+                        self.view_mut(id).details_mut().enchant_creature = Some(*host);
+                    }
+                }
                 Modification::GrantTriggered(ability) => {
                     push_granted_trigger(
                         &mut self.view_mut(id).details_mut().triggered_abilities,
@@ -4905,7 +4935,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         view.keywords = Keywords::default();
         view.keyword_grants.clear();
         view.firebending = 0;
-        if view.ward.is_some()
+        if view.enchant_creature.is_some()
+            || view.ward.is_some()
             || !view.mana_abilities.is_empty()
             || !view.triggered_abilities.is_empty()
             || view
@@ -4915,6 +4946,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         {
             let details = view.details_mut();
             details.ward = None;
+            details.enchant_creature = None;
             if !details.mana_abilities.is_empty() {
                 let slot = details
                     .activated_abilities
@@ -4985,6 +5017,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Landwalk(_)
         | StaticAbility::PlayerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)
+        | StaticAbility::GraveyardCardsHaveScavenge
         | StaticAbility::PlayPermission(_)
         | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::BlockRestriction(_)
@@ -4992,8 +5025,10 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::CantBeCountered
         | StaticAbility::CantBeCopied
         | StaticAbility::FlashIf(_)
+        | StaticAbility::FlashWithCleanupSacrifice
         | StaticAbility::CastOnlyIf(_)
         | StaticAbility::Foretell(_)
+        | StaticAbility::Plot(_)
         | StaticAbility::Morph(_)
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
@@ -5894,4 +5929,71 @@ fn ability_writes_separate_loss_from_grants() {
         .writes(),
         0
     );
+}
+
+#[cfg(test)]
+#[test]
+fn stack_spell_count_invalidates_the_layer_board() {
+    use crate::state::{
+        ability::ObjectClause,
+        effect::{Affected, EffectDuration},
+        player::PlayerConfig,
+        stack_object::TargetAnswers,
+        zone::ZoneSet,
+    };
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let opponent = PlayerId(1);
+    let deck = BTreeMap::from([("Gray Ogre".into(), 20), ("Lightning Bolt".into(), 20)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        710,
+        true,
+    );
+    game.keep_opening_hands();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.scenario_force_card_in_hand(opponent, "Lightning Bolt")
+        .unwrap();
+    let bolt = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, opponent)
+        .iter()
+        .copied()
+        .find(|&object| game.state[object].name == "Lightning Bolt")
+        .unwrap();
+    game.push_spell_to_stack(
+        game.latest_appearance(bolt).unwrap(),
+        opponent,
+        TargetAnswers::default(),
+        &Default::default(),
+    )
+    .unwrap();
+    let mut clause = ObjectClause::new(ZoneSet::single(ZoneType::Stack), CardPredicate::default());
+    clause.whose = Whose::controlled_by(Actor::Opponent);
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(game.permanent_object(ogre).unwrap())],
+        Modification::GrantStatic(Box::new(StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::ModifyPt {
+                power: ObjectSelector::each(clause).count(),
+                toughness: EffectValue::Fixed(0),
+            }],
+        ))),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(game.characteristics(ogre).pt(), (3, 2));
+    let spell = game.state.stack_objects_mut().pop().unwrap();
+    assert_eq!(game.characteristics(ogre).pt(), (2, 2));
+    game.push_to_stack(spell);
+    assert_eq!(game.characteristics(ogre).pt(), (3, 2));
 }

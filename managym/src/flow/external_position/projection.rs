@@ -236,7 +236,7 @@ impl ExternalPosition {
                         .map(|(_, p)| &p.counters)
                         .or_else(|| game.state.object_counters.get(&object));
                     let attached_to = match permanent.and_then(|(_, p)| p.attached_to) {
-                        Some(AttachmentTarget::Permanent(host)) => {
+                        Some(AttachmentTarget::Permanent(host) | AttachmentTarget::Card(host)) => {
                             Some(Ref::card(current_object(game, host, "attachment host")?))
                         }
                         Some(AttachmentTarget::Player(index)) => Some(Ref {

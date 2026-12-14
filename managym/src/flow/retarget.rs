@@ -485,6 +485,8 @@ impl Game {
                     .spent
                     .clear_cast_keyword(crate::state::permission::PlayKeyword::Dash);
                 spell.extra_entry_counters = None;
+                // CR 707.10: the copy did not use a casting permission.
+                spell.flash_cleanup_sacrifice = false;
                 spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;
             }

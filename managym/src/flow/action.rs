@@ -64,6 +64,22 @@ impl Game {
             return opening.action_description(self, action);
         }
         match action {
+            Action::ActivateCardAbility {
+                object,
+                player,
+                ability_index,
+            } => {
+                let card = self.state.card_of(*object)?;
+                let ability = self.card_ability_in_zone(*player, card, *ability_index)?;
+                ability.scavenge.then(|| {
+                    format!(
+                        "Scavenge {} ({}, Exile: Put {} +1/+1 counters on target creature)",
+                        self.observed_object_name(*object),
+                        cost_description(&self.card_activation_cost(*player, card, &ability)),
+                        self.scavenge_amount(*object),
+                    )
+                })
+            }
             Action::ChooseTarget { target, .. } => {
                 let decision = &self.state.suspended_decision.as_ref()?.decision;
                 let label = || match *target {
@@ -103,6 +119,7 @@ impl Game {
                 route: None,
                 ..
             } if self.state.suspended_decision.is_none()
+                && !action.flash_cleanup_sacrifice()
                 && let Some(source) = self.preparation_source(*object) =>
             {
                 Some(format!(
@@ -110,8 +127,10 @@ impl Game {
                     self.state[*object].name, self.state[source].name, self.state[source].id.0
                 ))
             }
-            Action::CastSpell { object, .. } | Action::PlayLand { object, .. }
-                if let Some(route) = self.resolved_play_route(action) =>
+            Action::CastSpell { object, player, .. } | Action::PlayLand { object, player, .. }
+                if let Some(route) = self.resolved_play_route(action).or_else(|| {
+                    action.flash_cleanup_sacrifice().then_some(PlayRoute::Hand)
+                }) =>
             {
                 use crate::flow::cast_permission::PlayRoute;
                 let card = default_content_pack()
@@ -127,19 +146,31 @@ impl Game {
                     ),
                     PlayRoute::Grant(key) => {
                         let grant = self.grant_by_key(*object, *key)?;
-                        let price = if matches!(action.spell_profile(), SpellProfile::Swapped(_)) {
-                            None // The text-swap label already names its cost.
+                        let price = if matches!(action, Action::CastSpell { .. })
+                            && !matches!(action.spell_profile(), SpellProfile::Swapped(_))
+                        {
+                            self.priority_cast_price(*player, *object, action.spell_profile(), Some(route), action.flash_cleanup_sacrifice())
+                                .and_then(|price| {
+                                    price.mana.map(|cost| match price.spending {
+                                        Some(spending) => cost.spent_as(spending),
+                                        None => cost,
+                                    })
+                                })
                         } else {
-                            grant.cast_cost(card)
+                            None
                         };
                         let route = if grant.is_keyword(PlayKeyword::Foretold) {
                             "using foretell".to_string()
+                        } else if grant.is_keyword(PlayKeyword::Plot) {
+                            "from exile (plotted)".to_string()
                         } else if grant.until
                             == crate::state::permission::PlayDuration::WhileInExileAfterThisTurn
                         {
                             "from exile after warp".to_string()
                         } else if grant.is_keyword(PlayKeyword::Adventure) {
                             "from exile on an adventure".to_string()
+                        } else if grant.is_keyword(PlayKeyword::Flashback) {
+                            "with granted flashback".to_string()
                         } else if grant.is_keyword(PlayKeyword::Harmonize) {
                             "with granted harmonize".to_string()
                         } else {
@@ -162,6 +193,7 @@ impl Game {
                         let permission = self.resolve_play_permission(*object, route)?;
                         let play = permission.static_play()?;
                         match (route, &play.from, play.keyword) {
+                            (_, _, Some(PlayKeyword::Aftermath)) => "with aftermath".into(),
                             (_, _, Some(PlayKeyword::Flashback)) => "with printed flashback".into(),
                             (_, _, Some(PlayKeyword::Warp)) => {
                                 let PlayCost::Mana(cost) = &play.terms.cost else {
@@ -262,10 +294,15 @@ impl Game {
                     }
                 };
                 let verb = if card.types.is_land() { "Play" } else { "Cast" };
+                let timing = if action.flash_cleanup_sacrifice() {
+                    " with its own flash (sacrifice at cleanup)"
+                } else {
+                    ""
+                };
                 Some(format!(
-                    "{verb} {}{} {terms}",
+                    "{verb} {}{} {terms}{timing}",
                     card.name,
-                    text_swap_label(action.spell_profile(), card)
+                    spell_profile_label(action.spell_profile(), card)
                 ))
             }
             Action::CastSpell {
@@ -290,7 +327,7 @@ impl Game {
                 Some(format!(
                     "{verb} {}{}",
                     face.name,
-                    text_swap_label(action.spell_profile(), face)
+                    spell_profile_label(action.spell_profile(), face)
                 ))
             }
             Action::ActivateAbility {
@@ -417,6 +454,7 @@ impl Game {
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
             }
+            Action::Plot { object, .. } => Some(format!("Plot {} {}", self.state[*object].name, cost_description(self.state[*object].plot()?))),
             Action::Foretell {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
@@ -462,7 +500,7 @@ impl Game {
                             cost_description(cost)
                         ),
                         AlternativeCost::Evoke(cost) => {
-                            format!("Evoke {}", cost_description(cost))
+                            format!("Evoke {}", payment_description(cost))
                         }
                         AlternativeCost::Dash(cost) => {
                             format!("Dash {}", cost_description(cost))
@@ -1347,7 +1385,18 @@ impl Game {
         // Collect card activations during the same visit as casts. Their
         // public action indices follow every cast and battlefield activation.
         let mut card_activations = Vec::new();
+        let mut plots = Vec::new();
+        let sorcery_timing = self.can_cast_sorceries(player);
         for zone in [ZoneType::Hand, ZoneType::Graveyard] {
+            let scavenge_grants = if zone == ZoneType::Graveyard
+                && rules.scavenge_grants > 0
+                && !locked
+                && sorcery_timing
+            {
+                rules.scavenge_grants
+            } else {
+                0
+            };
             for holder in [player, self.next_player(player)] {
                 let zone_permission = rules.play_permissions.iter().any(|entry| {
                     entry.ability.from.places().iter().any(|place| {
@@ -1358,6 +1407,10 @@ impl Game {
                 if holder != player && !zone_permission {
                     continue;
                 }
+                let plot_window = zone == ZoneType::Hand
+                    && holder == player
+                    && sorcery_timing
+                    && self.state.priority.holder == player;
                 for card in self.state.zone_cards(zone, holder) {
                     let object = self.state.object_of(card);
                     let definition = &self.state[object];
@@ -1366,12 +1419,20 @@ impl Game {
                         || self.issued_grants(object).next().is_some()
                         || definition
                             .play_permissions()
-                            .any(|play| play.from == PlayScope::ThisCard(zone))
+                            .any(|play| play.from.places().contains(&PlayScope::ThisCard(zone)))
                     {
                         self.priority_actions_for_object(player, object, locked, rules, &mut offer);
                     }
+                    if plot_window
+                        && definition
+                            .plot()
+                            .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                    {
+                        plots.push(Action::Plot { player, object });
+                    }
                     if holder == player
-                        && (!definition.activated_abilities.is_empty()
+                        && ((scavenge_grants > 0 && definition.types.is_creature())
+                            || !definition.activated_abilities.is_empty()
                             || self
                                 .state
                                 .effects
@@ -1384,6 +1445,7 @@ impl Game {
                             card,
                             zone,
                             lock,
+                            scavenge_grants,
                             &mut card_activations,
                         );
                     }
@@ -1393,7 +1455,7 @@ impl Game {
         for card in self.state.zone_cards(ZoneType::Exile, player) {
             let object = self.state.object_of(card);
             if self
-                .card_abilities(object)
+                .card_abilities(object, 0)
                 .any(|ability| ability.zone == ActivationZone::Exile)
             {
                 self.append_priority_card_abilities(
@@ -1401,6 +1463,7 @@ impl Game {
                     card,
                     ZoneType::Exile,
                     lock,
+                    0,
                     &mut card_activations,
                 );
             }
@@ -1440,6 +1503,7 @@ impl Game {
                     object: self.state.object_of(card),
                 }),
         );
+        actions.extend(plots);
         debug_assert!(
             self.pool_morph_or_suspend
                 || self
@@ -1507,14 +1571,14 @@ impl Game {
             } => self.state.card_id(object).is_some_and(|card| {
                 self.card_ability_in_zone(player, card, ability_index)
                     .is_some_and(|ability| {
-                        spends(&self.card_activation_cost(player, card, ability))
+                        spends(&self.card_activation_cost(player, card, &ability))
                     })
             }),
             Action::TurnFaceUp { object, .. } => self
                 .turn_up_mana_costs(object)
                 .iter()
                 .any(|cost| cost.mana_value > 0),
-            Action::Foretell { .. } | Action::TakeCompanion { .. } => true,
+            Action::Foretell { .. } | Action::TakeCompanion { .. } | Action::Plot { .. } => true,
             Action::Suspend { .. } => true,
             _ => false,
         }
@@ -1696,6 +1760,7 @@ impl Game {
         card: CardId,
         zone: ZoneType,
         lock: ActivationLock,
+        scavenge_grants: usize,
         actions: &mut Vec<Action>,
     ) {
         if lock == ActivationLock::All {
@@ -1703,19 +1768,19 @@ impl Game {
         }
         let object = self.state.object_of(card);
         let source = ActivationSource::Card(card);
-        for (ability_index, ability) in self.card_abilities(object).enumerate() {
+        for (ability_index, ability) in self.card_abilities(object, scavenge_grants).enumerate() {
             if ability.zone.zone() != zone
                 || ((lock != ActivationLock::None || self.nonmana_source_prohibited(object))
                     && !ability.is_mana_ability())
                 || self
-                    .check_unlocked_activation_terms(player, object, ability)
+                    .check_unlocked_activation_terms(player, object, &ability)
                     .is_err()
-                || !self.activation_costs_payable(player, object, ability)
+                || !self.activation_costs_payable(player, object, &ability)
             {
                 continue;
             }
-            // Off the battlefield the printed slot is the list position.
-            let ability = &EffectiveActivation::printed(ability_index, ability.clone());
+            // Off the battlefield the action slot is the list position.
+            let ability = &EffectiveActivation::printed(ability_index, ability.into_owned());
             let announceable = if ability.announces_x() {
                 self.legal_activation_x_values(player, source, ability_index, ability)
                     .next()
@@ -1755,7 +1820,7 @@ impl Game {
                 continue;
             };
             let overlapping = casts.peek().is_some();
-            for cast in std::iter::once(first).chain(casts) {
+            for cast in std::iter::once(first).chain(&mut casts) {
                 let route = overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand));
                 let spell = cast.spell(&self.state[object]);
                 let types = &spell.types;
@@ -1786,6 +1851,7 @@ impl Game {
                                 player,
                                 object,
                                 route,
+                                flash_cleanup_sacrifice: cast.flash_cleanup_sacrifice,
                             },
                             value,
                             cast,
@@ -1806,7 +1872,9 @@ impl Game {
         cast: &CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Option<u8> {
-        if self.cast_source_prohibited(player, object) {
+        if self.cast_source_prohibited(player, object)
+            || self.aftermath_prohibits(object, cast.spell(&self.state[object]))
+        {
             return None;
         }
         if self.free_cast_offered(player, object, cast) {
@@ -2298,7 +2366,10 @@ impl Game {
                 object,
                 route,
                 profile,
-            } => self.cast_spell_action(*player, *object, *route, *profile),
+                flash_cleanup_sacrifice,
+            } => {
+                self.cast_spell_action(*player, *object, *route, *profile, *flash_cleanup_sacrifice)
+            }
             Action::ActivateAbility {
                 player,
                 permanent,
@@ -2343,6 +2414,7 @@ impl Game {
                 )
             }
             Action::TakeCompanion { player, object } => self.take_companion(*player, *object),
+            Action::Plot { player, object } => self.plot(*player, *object),
             Action::Suspend { player, object } => self.suspend(*player, self.chosen_card(*object)?),
             Action::Foretell { player, object } => {
                 if self.state.priority.holder != *player {
@@ -2633,7 +2705,12 @@ fn face_down_label(card: &PrintedCharacteristics) -> String {
 
 /// A cast with changed text keeps the card's name (CR 702.96a, 702.148a), so
 /// its offer names the cost that selects that text.
-fn text_swap_label(profile: SpellProfile, face: &PrintedCharacteristics) -> String {
+fn spell_profile_label(profile: SpellProfile, face: &PrintedCharacteristics) -> String {
+    if profile == SpellProfile::Prototype {
+        if let Some(cost) = &face.mana_cost {
+            return format!(" (prototype {})", cost_description(cost));
+        }
+    }
     if let SpellProfile::Swapped(keyword) = profile {
         if let Some(cost) = face.text_swap_cost(keyword) {
             return format!(
@@ -3187,6 +3264,7 @@ mod identity_tests {
             player,
             object: exiled,
             route: None,
+            flash_cleanup_sacrifice: false,
             profile: SpellProfile::Adventure,
         };
         game.state.suspended_decision = Some(SuspendedResolution {
@@ -3219,6 +3297,7 @@ mod identity_tests {
             player,
             object: exiled,
             route: Some(crate::flow::cast_permission::PlayRoute::Grant(0)),
+            flash_cleanup_sacrifice: false,
             profile: SpellProfile::Adventure,
         };
         assert_eq!(game.resolved_play_route(&forged), None);

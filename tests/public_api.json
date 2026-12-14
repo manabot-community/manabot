@@ -1632,6 +1632,9 @@
           "player_id": {
             "kind": "attribute"
           },
+          "plotted": {
+            "kind": "attribute"
+          },
           "prepared": {
             "kind": "attribute"
           },
@@ -3457,6 +3460,9 @@
           "protection_from": {
             "kind": "attribute"
           },
+          "prototype_mana_cost": {
+            "kind": "property"
+          },
           "registry_key": {
             "kind": "attribute"
           },
@@ -4168,6 +4174,9 @@
           "effective_mana_value": {
             "kind": "attribute"
           },
+          "flash_cleanup_sacrifice": {
+            "kind": "property"
+          },
           "flashback": {
             "kind": "property"
           },
@@ -4197,6 +4206,9 @@
           },
           "paid_amount": {
             "kind": "attribute"
+          },
+          "prototype_mana_cost": {
+            "kind": "property"
           },
           "sneak_defender": {
             "kind": "property"

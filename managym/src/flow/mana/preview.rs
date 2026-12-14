@@ -172,7 +172,13 @@ impl Game {
                     ..
                 },
                 _,
-            ) => Some(self.selected_priority_cast(player, *object, *profile, *route)?),
+            ) => Some(self.selected_priority_cast(
+                player,
+                *object,
+                *profile,
+                *route,
+                action.flash_cleanup_sacrifice(),
+            )?),
             _ => None,
         };
         let cost = match action {

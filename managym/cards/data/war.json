@@ -81,6 +81,48 @@
     "text_box": "This spell can't be countered.\nCounter target noncreature spell."
   },
   {
+    "key": "war.dreadhorde_arcanist",
+    "scryfall_id": "fd97b3cf-924e-4f77-bb82-0bf19592389f",
+    "name": "Dreadhorde Arcanist",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Instant", "Sorcery"]
+                },
+                "min": 1,
+                "max": 1,
+                "max_mana_value": {"value": "Property", "of": "This", "property": "Power"}
+              },
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Target"},
+                  "cost": "WithoutPayingManaCost",
+                  "leave_stack": "ExileInsteadOfGraveyard"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhenever this creature attacks, you may cast target instant or sorcery card with mana value less than or equal to this creature's power from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead."
+  },
+  {
     "key": "war.finale_of_revelation",
     "scryfall_id": "6630c34a-1a97-4e31-9d2c-1150b0aa903e",
     "name": "Finale of Revelation",

@@ -693,7 +693,8 @@ fn per_permanent_fee_discount_uses_each_asking_source() {
                     CardPredicate::namesake(),
                 ))
                 .count(),
-            )],
+            )]
+            .into_boxed_slice(),
             effects: vec![Effect::add_mana(Mana::parse("G"))],
             ..Default::default()
         }];
@@ -728,7 +729,8 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
                 ..Default::default()
             })
             .count(),
-        )],
+        )]
+        .into_boxed_slice(),
         effects: vec![Effect::add_mana(Mana::parse("GG"))],
         ..Default::default()
     }];

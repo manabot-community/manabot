@@ -143,5 +143,25 @@
       }
     ],
     "text_box": "When this creature dies, create two 2/2 black Zombie creature tokens."
+  },
+  {
+    "key": "avr.misthollow_griffin",
+    "scryfall_id": "2db4fe28-e580-479b-910f-b719d69468b1",
+    "name": "Misthollow Griffin",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Griffin"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Exile"},
+        "who": "You",
+        "terms": {"face": "FrontOnly"}
+      }
+    ],
+    "text_box": "Flying\nYou may cast this card from exile."
   }
 ]

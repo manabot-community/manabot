@@ -149,6 +149,21 @@
     "text_box": "If you control a Forest, rather than pay this spell's mana cost, you may have an opponent gain 3 life.\nTarget creature gets +4/+4 until end of turn."
   },
   {
+    "key": "mmq.misdirection",
+    "scryfall_id": "581ad59c-29e9-4498-a6fd-33bf21e8e7c4",
+    "name": "Misdirection",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Pay": {"cost": {"cost": "ExileFromHand", "colors_any": ["Blue"]}}}],
+    "spell_effects": [
+      {
+        "effect": "ChangeTarget",
+        "what": {"select": "Target", "zones": ["Stack"], "single_target": true}
+      }
+    ],
+    "text_box": "You may exile a blue card from your hand rather than pay this spell's mana cost.\nChange the target of target spell with a single target."
+  },
+  {
     "key": "mmq.rishadan_port",
     "scryfall_id": "477a1f53-5cdf-4b45-b584-2e36b31a3fdb",
     "name": "Rishadan Port",

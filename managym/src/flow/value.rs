@@ -4,12 +4,13 @@
 use super::game::Game;
 use crate::state::{
     ability::{
-        Actor, Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector,
-        PlayerQuantity, PlayerSelector, ValueNeeds,
+        Actor, Aggregate, ArithmeticOp, EffectValue, Except, ObjectClause, ObjectProperty,
+        ObjectSelector, PlayerQuantity, PlayerSelector, ValueNeeds,
     },
     game_object::{ObjectId, PlayerId, Target},
     mana::Colors,
     predicate::CardPredicate,
+    stack_object::StackObject,
     zone::ZoneType,
 };
 
@@ -216,6 +217,44 @@ impl Game {
             }
             PlayerQuantity::TurnsTaken => self.state.turn.own_turn_round(player.0) as i32,
         }
+    }
+
+    /// Layers and resolution supply their own bindings and characteristic reads.
+    pub(super) fn matching_spells<'a>(
+        &'a self,
+        clause: &'a ObjectClause,
+        controller: PlayerId,
+        except: Option<&'a Except>,
+        eligible: impl Fn(PlayerId, ObjectId) -> bool + 'a,
+        matches: impl Fn(ObjectId, &CardPredicate) -> bool + 'a,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        let stack = if clause.accepts_zone(ZoneType::Stack) {
+            self.state.stack_objects.as_slice()
+        } else {
+            &[]
+        };
+        stack.iter().filter_map(move |item| {
+            let StackObject::Spell(spell) = item else {
+                return None;
+            };
+            let object = spell.object;
+            if !eligible(spell.controller, object) {
+                return None;
+            }
+            let owner = self.state[object].owner;
+            if matches!(except, Some(Except::Matching { whose, predicate })
+                if whose.matches(controller, spell.controller, || Some(owner))
+                    && matches(object, predicate))
+            {
+                return None;
+            }
+            let from_hand =
+                spell.cast_from == Some(ZoneType::Hand) && self.state.card_of(object).is_some();
+            clause
+                .spell_predicates(controller, spell.controller, owner, Some(from_hand))
+                .any(|predicate| matches(object, predicate))
+                .then_some(object)
+        })
     }
 }
 

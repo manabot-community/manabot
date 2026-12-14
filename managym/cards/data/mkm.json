@@ -157,6 +157,26 @@
     "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nEach nonland permanent you control is all colors.\nLands you control are every basic land type in addition to their other types."
   },
   {
+    "key": "mkm.long_goodbye",
+    "scryfall_id": "c3896705-bbd2-4ffb-a590-ee78e0eabdc5",
+    "name": "Long Goodbye",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"],
+          "max_mana_value": 3
+        }
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered. (This includes by the ward ability.)\nDestroy target creature or planeswalker with mana value 3 or less."
+  },
+  {
     "key": "mkm.make_your_move",
     "scryfall_id": "73475d29-2673-4614-86d3-404232426aa8",
     "name": "Make Your Move",

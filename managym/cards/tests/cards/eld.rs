@@ -1548,3 +1548,194 @@ fn escape_to_the_wilds_keeps_normal_timing_and_unplayed_cards_stay_exiled() {
     assert!(!can_play_land(&s, land));
     assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
 }
+
+#[test]
+fn crucible_stomp_resolves_into_adventure_and_bonecrusher_punishes_targeting() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::permanent_of;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, cast_card, cast_profile, pay_rest, resolve_top, settle};
+    use managym::state::card::SpellProfile;
+    use managym::state::game_object::PlayerId;
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Bonecrusher Giant", "Giant Growth", "Counterspell"]);
+    let counter =
+        crate::support::game::move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    let card = crate::support::game::move_to_hand(&mut s, "Bonecrusher Giant");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let giant = permanent_of(&s, card).unwrap();
+    let growth = cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pay_rest(&mut s);
+    let mut countered = s.clone();
+    countered.pass_priority();
+    cast_card(&mut countered, counter);
+    let spell = crate::support::inspect::now(&countered, growth);
+    assert!(countered.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut countered);
+    settle(&mut countered);
+    countered.assert_life(0, 18);
+    assert_eq!(countered.game().characteristics(giant).pt(), (4, 3));
+
+    resolve_top(&mut s);
+    s.assert_life(0, 18);
+    assert_eq!(zone_of(&s, growth), Some(ZoneType::Stack));
+    settle(&mut s);
+}
+
+#[test]
+fn crucible_petty_theft_targets_only_opponents_nonland_permanents() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::card_of;
+    use crate::support::inspect::offered_targets;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast_profile, pay_rest, settle};
+    use managym::state::card::SpellProfile;
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Brazen Borrower", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = crate::support::game::move_to_hand(&mut s, "Brazen Borrower");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(mine)));
+    let bounced = card_of(&s, theirs);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bounced), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn crucible_mesmeric_glare_counters_a_three_mana_spell() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::top_spell;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, cast_profile, pay_rest, settle};
+    use managym::state::card::SpellProfile;
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Hypnotic Sprite", "Divination"]);
+    let card =
+        crate::support::game::move_from_library(&mut s, 1, "Hypnotic Sprite", ZoneType::Hand);
+    let divination = cast(&mut s, "Divination");
+    pay_rest(&mut s);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, divination), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn crucible_stomp_stops_prevention_only_if_it_resolves() {
+    use crate::support::game::{five_color_setup, move_card, move_to_hand};
+    use crate::support::inspect::{card_of, permanent, zone_of};
+    use crate::support::play::{cast, cast_profile, pay_rest, settle};
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Bonecrusher Giant", "Hill Giant", "Progenitus", "Pyroclasm"]);
+    let hydra = s.force_permanent_on_battlefield(1, "Progenitus");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let stomp = move_to_hand(&mut s, "Bonecrusher Giant");
+    cast_profile(&mut s, stomp, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pay_rest(&mut s);
+
+    let mut illegal = s.clone();
+    let giant_card = card_of(&illegal, giant);
+    move_card(&mut illegal, giant_card, ZoneType::Hand);
+    settle(&mut illegal);
+    assert_eq!(zone_of(&illegal, stomp), Some(ZoneType::Graveyard));
+    cast(&mut illegal, "Pyroclasm");
+    settle(&mut illegal);
+    assert_eq!(permanent(&illegal, hydra).damage, 0);
+
+    settle(&mut s);
+    cast(&mut s, "Pyroclasm");
+    settle(&mut s);
+    assert_eq!(permanent(&s, hydra).damage, 2);
+}
+
+#[test]
+fn crucible_bonecrusher_triggers_once_for_repeated_target() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast_card, pay_rest, settle};
+    use managym::state::{
+        ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec},
+        game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Bonecrusher Giant", "Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(0, "Bonecrusher Giant");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().state[spell].spell_effects = (0..2)
+        .map(|_| Effect::TargetClause {
+            requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
+            effects: vec![Effect::deal_damage(1, ObjectSelector::Target(None))],
+        })
+        .collect::<Vec<_>>()
+        .into();
+    cast_card(&mut s, spell);
+    for _ in 0..2 {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    pay_rest(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    s.assert_life(0, 18);
+}
+
+#[test]
+fn crucible_borrower_without_a_target_offers_neither_face_for_two_islands() {
+    use crate::support::game::{five_color_unfunded_setup, move_to_hand};
+    use crate::support::play::cast_profiles;
+
+    let mut s = five_color_unfunded_setup(&["Brazen Borrower"]);
+    s.force_permanent_on_battlefield(0, "Island");
+    s.force_permanent_on_battlefield(0, "Island");
+    let borrower = move_to_hand(&mut s, "Brazen Borrower");
+    assert!(cast_profiles(&mut s, borrower).is_empty());
+}
+
+#[test]
+fn crucible_thranduils_decree_counters_stomp_as_an_instant() {
+    use crate::support::game::{five_color_setup, move_from_library, move_to_hand};
+    use crate::support::inspect::{current_object, top_spell, zone_of};
+    use crate::support::play::{cast_card, cast_profile, pay_rest, settle, target_opponent};
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Bonecrusher Giant", "Thranduil's Decree"]);
+    let decree = move_from_library(&mut s, 1, "Thranduil's Decree", ZoneType::Hand);
+    let giant = move_to_hand(&mut s, "Bonecrusher Giant");
+    cast_profile(&mut s, giant, SpellProfile::Adventure);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    let stomp = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, decree);
+    assert!(s.choose_target(Target::StackSpell(stomp)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    assert_eq!(current_object(&s, giant).name, "Bonecrusher Giant");
+    assert!(current_object(&s, giant).types.is_creature());
+    s.assert_life(1, 20);
+}

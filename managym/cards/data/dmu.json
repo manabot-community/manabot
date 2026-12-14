@@ -696,6 +696,57 @@
     "text_box": "This spell costs {1} less to cast for each instant and sorcery card in your graveyard.\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)"
   },
   {
+    "key": "dmu.twinferno",
+    "scryfall_id": "bc531409-26cb-4c58-ba69-f39dd8aee3d1",
+    "name": "Twinferno",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {
+                "Whenever": {
+                  "when": "Casts",
+                  "who": "You",
+                  "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                }
+              },
+              "frequency": "Once",
+              "expiry": "ThisTurn",
+              "program": [{"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["double_strike"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• When you cast your next instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.\n• Target creature you control gains double strike until end of turn. (It deals both first-strike and regular combat damage.)"
+  },
+  {
     "key": "dmu.vodalian_mindsinger",
     "scryfall_id": "211a9db2-8b5f-419d-8032-ac2a571dbb53",
     "name": "Vodalian Mindsinger",

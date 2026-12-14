@@ -192,6 +192,7 @@ scene_words!(TextTerm {
     PayLifeToAddMana => variant("Action::PayLifeToAddMana"),
     Companion => variant("Action::TakeCompanion"),
     RevealedCompanion => variant("StaticAbility::Companion"),
+    Plot => variant("Action::Plot"),
     Suspend => variant("Action::Suspend"),
     LearnTakeLesson => variant("Action::LearnTakeLesson"),
     PassPriority => variant("Action::PassPriority"),

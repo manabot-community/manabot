@@ -632,6 +632,7 @@ fn format_offer_label(
         Action::TakeCompanion { object, .. } => {
             format!("Take companion {}", game.observed_object_name(*object))
         }
+        Action::Plot { object, .. } => format!("Plot {}", game.observed_object_name(*object)),
         Action::Foretell { object, .. } => {
             format!("Foretell {}", game.observed_object_name(*object))
         }

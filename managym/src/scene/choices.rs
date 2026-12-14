@@ -38,7 +38,7 @@ use crate::{
     },
     state::{
         ability::{Effect, LibraryEnd, ObjectSelector, PaymentCost, TriggerRule},
-        card::{ActivatedAbilityDefinition, SpellProfile},
+        card::{ActivatedAbilityDefinition, LoyaltyCost, SpellProfile},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
@@ -119,27 +119,160 @@ fn tap_payment(paid: TapPayment, cost: &ManaCost) -> Result<Program, SceneReadEr
     }
 }
 
+fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, SceneReadError> {
+    match component {
+        CostComponent::Mana { cost, help } if help.waterbend > 0 => {
+            Ok(PaymentCost::waterbend(cost.generic()))
+        }
+        CostComponent::Mana { cost, .. } => {
+            let mut cost = cost.clone();
+            cost.purpose = Default::default();
+            Ok(PaymentCost::Mana(cost))
+        }
+        CostComponent::Discard => Ok(PaymentCost::Discard),
+        CostComponent::DiscardAtRandom => Ok(PaymentCost::DiscardAtRandom),
+        CostComponent::DiscardHand => Ok(PaymentCost::DiscardHand),
+        CostComponent::DiscardMatching(predicate) => {
+            Ok(PaymentCost::DiscardMatching(predicate.clone()))
+        }
+        CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
+        CostComponent::OpponentGainsLife(life) => Ok(PaymentCost::OpponentGainsLife(*life)),
+        CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
+        CostComponent::GetCounters(kind, count) => Ok(PaymentCost::GetCounters {
+            kind: *kind,
+            count: *count,
+        }),
+        CostComponent::Blight(count) => Ok(PaymentCost::Blight(*count)),
+        CostComponent::Sacrifice(cost, _) => Ok(PaymentCost::Sacrifice(cost.clone())),
+        CostComponent::ReturnToHand(cost, _) => Ok(PaymentCost::ReturnToHand(cost.clone())),
+        CostComponent::Tap(cost, toward) => Ok(PaymentCost::Tap(cost.clone(), *toward)),
+        CostComponent::TapPower { power, toward, .. } => Ok(PaymentCost::TapPower {
+            power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+            toward: *toward,
+        }),
+        CostComponent::Exile { what } => Ok(PaymentCost::Exile { what: what.clone() }),
+        CostComponent::ExileFromHand(predicate) => {
+            Ok(PaymentCost::ExileFromHand(predicate.clone()))
+        }
+        CostComponent::Unattach(predicate) => Ok(PaymentCost::Unattach(predicate.clone())),
+        CostComponent::ExileFromGraveyard {
+            predicate,
+            remaining,
+        } => Ok(PaymentCost::ExileFromGraveyard {
+            predicate: predicate.clone(),
+            count: *remaining,
+        }),
+        CostComponent::ExileFromGraveyardSymbols {
+            predicate,
+            color,
+            min_symbols,
+            ..
+        } => Ok(PaymentCost::ExileFromGraveyardSymbols {
+            predicate: predicate.clone(),
+            color: *color,
+            min_symbols: *min_symbols,
+        }),
+        CostComponent::Forage { .. } => Ok(PaymentCost::Forage),
+        CostComponent::Behold {
+            predicate,
+            remaining,
+            exile,
+            ..
+        } => Ok(PaymentCost::Behold {
+            predicate: (**predicate).clone(),
+            count: *remaining,
+            exile: *exile,
+        }),
+        CostComponent::BeholdChosenType {
+            predicate, count, ..
+        } => Ok(PaymentCost::BeholdChosenType {
+            predicate: (**predicate).clone(),
+            count: *count,
+        }),
+        CostComponent::Choose(clause) => Ok(PaymentCost::Choose(clause.clone())),
+        CostComponent::Reveal(predicate) => Ok(PaymentCost::Reveal((**predicate).clone())),
+        CostComponent::RemoveCounters {
+            from,
+            kind,
+            remaining,
+            ..
+        } => Ok(PaymentCost::RemoveCounters {
+            from: from.clone(),
+            kind: *kind,
+            count: *remaining,
+        }),
+        CostComponent::RemoveSourceCounters(kind, count) => Ok(PaymentCost::RemoveCounters {
+            from: ObjectSelector::This,
+            kind: Some(*kind),
+            count: (*count).clamp(0, i32::from(u16::MAX)) as u16,
+        }),
+        CostComponent::AddCounters(kind, count) => Ok(PaymentCost::AddCounters {
+            kind: *kind,
+            count: *count,
+        }),
+        CostComponent::Loyalty(delta) => Ok(PaymentCost::Loyalty(LoyaltyCost::Fixed(
+            (*delta).clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16,
+        ))),
+        CostComponent::Source(how) => Ok(PaymentCost::Object {
+            what: ObjectSelector::This,
+            how: *how,
+        }),
+        CostComponent::ExileGrantor(_) => Ok(PaymentCost::Object {
+            what: ObjectSelector::Grantor,
+            how: How::Exiled,
+        }),
+        CostComponent::TapGrantor(_) => Ok(PaymentCost::Object {
+            what: ObjectSelector::Grantor,
+            how: How::Tapped,
+        }),
+        CostComponent::AnyOf(branches) => {
+            let options = branches
+                .iter()
+                .map(|branch| {
+                    let parts = branch
+                        .iter()
+                        .map(resolution_cost)
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let mut iter = parts.into_iter();
+                    Ok(match (iter.next(), iter.next()) {
+                        (Some(single), None) => single,
+                        (first, second) => {
+                            PaymentCost::All(first.into_iter().chain(second).chain(iter).collect())
+                        }
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(PaymentCost::AnyOf(options))
+        }
+        CostComponent::TapPays { .. } => Err(SceneReadError::projection("unknown resolving cost")),
+    }
+}
+
+fn public_cost_component(component: &CostComponent) -> CostComponent {
+    match component {
+        CostComponent::Mana { cost, help } => {
+            let mut cost = cost.clone();
+            cost.purpose = Default::default();
+            let mut help = *help;
+            help.delve = None;
+            CostComponent::Mana { cost, help }
+        }
+        CostComponent::AnyOf(branches) => CostComponent::AnyOf(
+            branches
+                .iter()
+                .map(|branch| branch.iter().map(public_cost_component).collect())
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError> {
     // Use the printed payment vocabulary for the parts still owed.
     let costs = payment
         .owed
         .iter()
-        .map(|component| match component {
-            CostComponent::Mana { cost, help } if help.waterbend > 0 => {
-                Ok(PaymentCost::waterbend(cost.generic()))
-            }
-            CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
-            CostComponent::Discard => Ok(PaymentCost::Discard),
-            CostComponent::DiscardAtRandom => Ok(PaymentCost::DiscardAtRandom),
-            CostComponent::DiscardHand => Ok(PaymentCost::DiscardHand),
-            CostComponent::DiscardMatching(predicate) => {
-                Ok(PaymentCost::DiscardMatching(predicate.clone()))
-            }
-            CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
-            CostComponent::OpponentGainsLife(life) => Ok(PaymentCost::OpponentGainsLife(*life)),
-            CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
-            _ => Err(SceneReadError::projection("unknown resolving cost")),
-        })
+        .map(resolution_cost)
         .collect::<Result<Vec<_>, _>>()?;
     program(&costs)
 }
@@ -584,13 +717,17 @@ impl<'game> Projection<'game> {
         } else if matches!(component, CostComponent::Unattach(_)) {
             self.ask_term = Some(AskTerm::Unattach);
         } else {
-            self.ask_text = program(component)?;
+            self.ask_text = program(&public_cost_component(component))?;
         }
         self.offers(actions, |view, action| match action {
             Action::SelectCard { object, .. } => Ok((Vec::new(), Some(view.card(*object)?))),
             Action::ChooseMode { mode, .. } => {
                 let text = match component {
-                    CostComponent::AnyOf(costs) => program(&costs[*mode])?,
+                    CostComponent::AnyOf(costs) => {
+                        let branch: Vec<_> =
+                            costs[*mode].iter().map(public_cost_component).collect();
+                        program(&branch)?
+                    }
                     CostComponent::BeholdChosenType { .. } => {
                         match view.game.behold_type_option(*mode) {
                             Some(BeholdTypeOption::Type(name)) => program(&name)?,
@@ -634,12 +771,15 @@ impl<'game> Projection<'game> {
             component @ (CostComponent::AnyOf(_)
             | CostComponent::BeholdChosenType { .. }
             | CostComponent::Exile { .. }
+            | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Choose(_)
+            | CostComponent::Unattach(_)
             | CostComponent::Sacrifice(..)
-            | CostComponent::ReturnToHand(..)),
+            | CostComponent::ReturnToHand(..)
+            | CostComponent::Tap(..)),
         ) = payment.current()
         {
             return self.component_offers(component, actions);
@@ -1375,6 +1515,7 @@ impl<'game> Projection<'game> {
                     distinct_names,
                     max_total_mana_value,
                     slots,
+                    walk,
                     ..
                 } => {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
@@ -1413,6 +1554,9 @@ impl<'game> Projection<'game> {
                         });
                         program(&(ask, budget, slots.as_deref()))?
                     };
+                    if let Some(card_type) = walk.as_ref().and_then(|walk| walk.card_type) {
+                        self.ask_text.extend(program(&card_type)?);
+                    }
                     if let Some(from) = whole_zone {
                         let owner = self.target(Target::Player(from.owner));
                         let role = if is_search {
@@ -1722,7 +1866,9 @@ impl<'game> Projection<'game> {
                                 self.resolving_choice(&suspended.frame, &suspended.decision)?;
                             self.cost_objects(node, &payment.receipt)?;
                         }
-                        SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
+                        SpendCompletion::Foretell(card)
+                        | SpendCompletion::Suspend(card)
+                        | SpendCompletion::Plot(card) => {
                             let subject = self.card(game.state.object_of(*card))?;
                             self.ask_on(subject);
                         }
@@ -2366,6 +2512,12 @@ impl<'game> Projection<'game> {
                             Some(view.card(*object)?),
                         ))
                     }
+                    Action::Plot { object, .. } => {
+                        let cost = game.state[*object].plot().ok_or_else(|| {
+                            unsupported(a)
+                        })?;
+                        Ok((literal(Some(TextTerm::Plot.word()), pips(cost)?), Some(view.card(*object)?)))
+                    }
                     Action::Suspend { object, .. } => {
                         let (_, cost) = game
                             .state
@@ -2397,14 +2549,19 @@ impl<'game> Projection<'game> {
                         player,
                     } => {
                         let card = game.state.card_of(*object).ok_or_else(|| unsupported(a))?;
-                        let ability = game
+                        let mut ability = game
                             .card_ability_in_zone(*player, card, *ability_index)
                             .ok_or_else(|| unsupported(a))?;
-                        let cost = game.card_activation_cost(*player, card, ability);
+                        let cost = game.card_activation_cost(*player, card, &ability);
+                        if ability.scavenge {
+                            ability.to_mut().effects = ActivatedAbilityDefinition::scavenge_effects(
+                                game.scavenge_amount(*object).into(),
+                            );
+                        }
                         Ok((
                             literal(
                                 Some(TextTerm::ActivateAbility.word()),
-                                activation_program(ability, Some(cost))?,
+                                activation_program(&ability, Some(cost))?,
                             ),
                             Some(view.card(*object)?),
                         ))
@@ -2439,7 +2596,7 @@ impl<'game> Projection<'game> {
                         let (mut text, focus) =
                             view.play_offer(*object, *profile, Some(role.word()), permission)?;
                         if let Some(price) = (!land)
-                            .then(|| game.priority_cast_price(*player, *object, *profile, route))
+                            .then(|| game.priority_cast_price(*player, *object, *profile, route, a.flash_cleanup_sacrifice()))
                             .flatten()
                         {
                             let mut terms = price
@@ -2451,8 +2608,10 @@ impl<'game> Projection<'game> {
                             if price.warped {
                                 terms.extend(program(&PlayKeyword::Warp)?);
                             }
-                            if price.harmonize {
-                                terms.extend(program(&PlayKeyword::Harmonize)?);
+                            if let Some(keyword @ (PlayKeyword::Escape | PlayKeyword::Harmonize)) =
+                                price.keyword
+                            {
+                                terms.extend(program(&keyword)?);
                             } else if price.leave_stack == LeaveStack::Exile {
                                 match route {
                                     Some(PlayRoute::SelfCard(_)) => {
@@ -2479,6 +2638,15 @@ impl<'game> Projection<'game> {
                                     literal(Some(TextTerm::PayCost.word()), terms),
                                 );
                             }
+                            if price.flash_cleanup_sacrifice {
+                                append_term(
+                                    &mut text,
+                                    literal(
+                                        Some(TextTerm::Permission.word()),
+                                        program(&crate::state::card::StaticAbility::FlashWithCleanupSacrifice)?,
+                                    ),
+                                );
+                            }
                             if price.leave_stack != LeaveStack::Normal {
                                 append_term(
                                     &mut text,
@@ -2502,4 +2670,107 @@ impl<'game> Projection<'game> {
 #[track_caller]
 pub(super) fn unsupported(action: &Action) -> SceneReadError {
     SceneReadError::projection(format!("unsupported offer {:?}", action.action_type()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flow::payment::Help;
+    use crate::scene::admit_words;
+    use crate::state::{card::CardType, mana::SpendingContext};
+
+    #[test]
+    fn resolution_cost_projects_counters_any_of_and_clamped_counts() {
+        let mut mana = ManaCost::parse("2U");
+        mana.purpose = SpendingContext::cast([], [CardType::Instant]);
+        let any_of = CostComponent::AnyOf(vec![
+            vec![CostComponent::GetCounters(CounterKind::Poison, 2)],
+            vec![
+                CostComponent::Mana {
+                    cost: mana,
+                    help: Help::default(),
+                },
+                CostComponent::Discard,
+            ],
+        ]);
+        let projected = resolution_cost(&any_of).expect("project AnyOf resolution cost");
+        let encoded = program(&[projected]).expect("encode AnyOf resolution cost");
+        assert!(admit_words(encoded).is_ok());
+
+        let tap_power = resolution_cost(&CostComponent::TapPower {
+            power: i64::MAX,
+            toward: Toward::Crew,
+            selected: Vec::new(),
+        })
+        .expect("clamp TapPower");
+        assert_eq!(
+            tap_power,
+            PaymentCost::TapPower {
+                power: i32::MAX,
+                toward: Toward::Crew,
+            }
+        );
+
+        let remove_source =
+            resolution_cost(&CostComponent::RemoveSourceCounters(CounterKind::Time, -5))
+                .expect("clamp negative source counters");
+        assert_eq!(
+            remove_source,
+            PaymentCost::RemoveCounters {
+                from: ObjectSelector::This,
+                kind: Some(CounterKind::Time),
+                count: 0,
+            }
+        );
+
+        let loyalty = resolution_cost(&CostComponent::Loyalty(i32::MIN)).expect("clamp loyalty");
+        assert_eq!(loyalty, PaymentCost::Loyalty(LoyaltyCost::Fixed(i16::MIN)));
+    }
+
+    #[test]
+    fn public_cost_component_strips_internal_mana_fields_inside_any_of() {
+        use crate::flow::game::Game;
+        use crate::state::player::{GameSetup, PlayerConfig};
+        use std::collections::BTreeMap;
+
+        let deck = BTreeMap::from([("Island".to_owned(), 40)]);
+        let game = Game::new(
+            GameSetup::from(vec![
+                PlayerConfig::new("a", deck.clone()),
+                PlayerConfig::new("b", deck),
+            ]),
+            1,
+            false,
+        );
+        let object = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))[0];
+
+        let mut mana = ManaCost::parse("3B");
+        mana.purpose = SpendingContext::cast([], [CardType::Sorcery]);
+        let component = CostComponent::AnyOf(vec![
+            vec![CostComponent::Mana {
+                cost: mana,
+                help: Help {
+                    delve: Some(object),
+                    ..Help::default()
+                },
+            }],
+            vec![CostComponent::Life(LifePayment::LIFE)],
+        ]);
+        let raw = program(&component).expect("encode unsanitized component");
+        assert!(admit_words(raw).is_err());
+        let sanitized = public_cost_component(&component);
+        let CostComponent::AnyOf(branches) = &sanitized else {
+            panic!("expected AnyOf");
+        };
+        let CostComponent::Mana { cost, help } = &branches[0][0] else {
+            panic!("expected Mana branch");
+        };
+        assert_eq!(cost.purpose, SpendingContext::default());
+        assert_eq!(help.delve, None);
+        let cleaned = program(&sanitized).expect("encode sanitized component");
+        assert!(admit_words(cleaned).is_ok());
+    }
 }

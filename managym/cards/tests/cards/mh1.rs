@@ -1426,3 +1426,47 @@ fn force_of_despair_exiles_a_black_card_only_off_turn_and_destroys_recent_creatu
     assert_eq!(zone_of(&s, animated), Some(ZoneType::Graveyard));
     assert!(s.game().state.permanents[old].is_some());
 }
+
+#[test]
+fn crucible_lesser_masticore_persists_after_its_first_death() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{card_of, permanent_of, zone_of};
+    use crate::support::play::{cast, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Lesser Masticore", "Pyroclasm"]);
+    let masticore = s.force_permanent_on_battlefield(0, "Lesser Masticore");
+    let card = card_of(&s, masticore);
+    cast(&mut s, "Pyroclasm");
+    settle(&mut s);
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_of(&s, card).unwrap())
+            .pt(),
+        (1, 1)
+    );
+    cast(&mut s, "Pyroclasm");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn crucible_lesser_masticore_requires_a_card_to_discard_before_casting() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::inspect::{permanent_of, zone_of};
+    use crate::support::play::{cast_card, castable, pay_rest, select_card, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Lesser Masticore", "Hill Giant", "Gray Ogre"]);
+    let masticore = move_to_hand(&mut s, "Lesser Masticore");
+    assert!(!castable(&mut s, masticore));
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_card(&mut s, masticore);
+    select_card(&mut s, giant);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, masticore).is_some());
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+}

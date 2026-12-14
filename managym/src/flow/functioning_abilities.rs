@@ -14,7 +14,7 @@ use crate::{
         card::{EntryCopyScope, EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         permission::PlayScope,
-        zone::ZoneType,
+        zone::{ZoneSet, ZoneType},
     },
 };
 
@@ -49,6 +49,8 @@ pub(crate) enum FunctionZones {
     /// CR 113.6: an ability restricted to a single zone, such as foretell
     /// in hand or flashback in the graveyard.
     InZone(ZoneType),
+    /// CR 113.6f: a self-cast permission can name several origin zones.
+    InZones(ZoneSet),
     /// CR 113.6f: spell cost modifiers and `FlashIf` function in any zone from
     /// which the spell can be cast and on the stack.
     Casting,
@@ -84,6 +86,7 @@ fn ability_functions_in(
         },
         FunctionZones::OutsideGame => zone.is_none() && kind == ObjectKind::Card,
         FunctionZones::InZone(expected) => zone == Some(expected),
+        FunctionZones::InZones(zones) => zone.is_some_and(|zone| zones.contains(zone)),
         FunctionZones::Casting => matches!(
             zone,
             Some(
@@ -107,6 +110,16 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         }
         StaticAbility::PlayPermission(play) => match play.from {
             PlayScope::ThisCard(zone) => FunctionZones::InZone(zone),
+            PlayScope::AnyOf(ref places) => {
+                let mut zones = ZoneSet::EMPTY;
+                for place in places {
+                    let PlayScope::ThisCard(zone) = *place else {
+                        return FunctionZones::Default;
+                    };
+                    zones = zones.union(ZoneSet::single(zone));
+                }
+                FunctionZones::InZones(zones)
+            }
             _ => FunctionZones::Default,
         },
         StaticAbility::CantBeCountered | StaticAbility::CantBeCopied => {
@@ -118,6 +131,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::OpeningHandReveal { .. }
         | StaticAbility::Foretell(_)
+        | StaticAbility::Plot(_)
         | StaticAbility::Morph(_)
         | StaticAbility::Suspend { .. } => FunctionZones::InZone(ZoneType::Hand),
         StaticAbility::CostModification(modifier)
@@ -128,13 +142,16 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         {
             FunctionZones::Casting
         }
-        StaticAbility::FlashIf(_) | StaticAbility::CastOnlyIf(_) => FunctionZones::Casting,
+        StaticAbility::FlashIf(_)
+        | StaticAbility::FlashWithCleanupSacrifice
+        | StaticAbility::CastOnlyIf(_) => FunctionZones::Casting,
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::Protection(_)
         | StaticAbility::Landwalk(_)
         | StaticAbility::PlayerHas { .. }
+        | StaticAbility::GraveyardCardsHaveScavenge
         | StaticAbility::SpellsCantBeCountered(_)
         | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::GrantsAnyColorManaAbility(_)

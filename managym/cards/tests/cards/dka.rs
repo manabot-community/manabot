@@ -578,3 +578,48 @@ fn werewolf_ransacker_transforms_back_after_two_spells() {
     assert_eq!(s.game().state[deserter_card].name, "Afflicted Deserter");
     s.assert_life(0, 14);
 }
+
+#[test]
+fn crucible_gravecrawler_requires_a_zombie_you_control() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::{card_of, permanent_of};
+    use crate::support::play::{cast_card, castable, pay_rest, settle};
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Gravecrawler", "Rotting Rats"]);
+    let card = plant_in_graveyard(&mut s, 0, "Gravecrawler");
+    s.set_player_mana_pool(0, "");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    assert!(!castable(&mut s, card));
+    s.force_permanent_on_battlefield(1, "Rotting Rats");
+    assert!(!castable(&mut s, card));
+    let zombie = s.force_permanent_on_battlefield(0, "Rotting Rats");
+    let zombie = card_of(&s, zombie);
+    let mut combat = s.clone();
+    combat.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    combat.set_player_mana_pool(0, "B");
+    assert!(!castable(&mut combat, card));
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    crate::support::game::move_card(&mut s, zombie, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(permanent_of(&s, card).is_some());
+}
+
+#[test]
+fn crucible_lingering_souls_flashes_back_for_black_and_creates_two_spirits() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast_card, pay_rest, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Lingering Souls"]);
+    let card = plant_in_graveyard(&mut s, 0, "Lingering Souls");
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 2);
+}

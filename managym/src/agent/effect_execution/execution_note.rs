@@ -233,6 +233,9 @@ impl ExecutionNote for SpellProfile {
             SpellProfile::Swapped(TextSwap::Cleave) => "cleaved",
             SpellProfile::Swapped(TextSwap::Overload) => "overloaded",
             SpellProfile::FaceDown => "face down",
+            SpellProfile::SplitLeft => "left half",
+            SpellProfile::SplitRight => "right half",
+            SpellProfile::Prototype => "prototype",
         }
         .into()
     }
@@ -370,6 +373,7 @@ impl ExecutionNote for CastChoices {
             profile,
             route,
             limited_route,
+            flash_cleanup_sacrifice,
             from_prepared,
             alternative,
             x,
@@ -386,7 +390,11 @@ impl ExecutionNote for CastChoices {
         } = self;
         let mut facts = Vec::new();
         if let Some(keyword) = window_keyword {
-            facts.push(format!("cast with {}", keyword.note()));
+            if *keyword == PlayKeyword::Plot {
+                facts.push("cast from exile as a plotted card".into());
+            } else {
+                facts.push(format!("cast with {}", keyword.note()));
+            }
         }
         if !profile.is_front() {
             facts.push(format!("{} face", profile.note()));
@@ -396,6 +404,10 @@ impl ExecutionNote for CastChoices {
         }
         for (set, words) in [
             (*limited_route, "uses a limited permission"),
+            (
+                *flash_cleanup_sacrifice,
+                "uses its own flash and sacrifices at cleanup",
+            ),
             (*from_prepared, "a prepared copy"),
             (
                 announced_costs.has_flash_surcharge(),

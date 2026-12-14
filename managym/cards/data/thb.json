@@ -25,6 +25,91 @@
     "text_box": "Reach\nWhenever an opponent casts an instant or sorcery spell, create a 1/2 green Spider creature token with reach."
   },
   {
+    "key": "thb.kroxa_titan_of_deaths_hunger",
+    "scryfall_id": "cee0459b-9aac-4d2f-abe4-4d5fedde7eb8",
+    "name": "Kroxa, Titan of Death's Hunger",
+    "mana_cost": "{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Giant"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "Not": {
+                  "AllOf": [{"if": "CastFrom", "zone": "Graveyard"}, {"CastWithKeyword": "Escape"}]
+                }
+              },
+              "then": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {"effect": "Discard"},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "Not": {"if": "CardsThisWayMatch", "none_of": [{"card_type": "Land"}]}
+                  },
+                  "then": [{"effect": "LoseLife", "player": "You", "amount": 3}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {"effect": "Discard"},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "Not": {"if": "CardsThisWayMatch", "none_of": [{"card_type": "Land"}]}
+                  },
+                  "then": [{"effect": "LoseLife", "player": "You", "amount": 3}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{B}{B}{R}{R}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 5}]
+        }
+      }
+    ],
+    "text_box": "When Kroxa enters, sacrifice it unless it escaped.\nWhenever Kroxa enters or attacks, each opponent discards a card, then each opponent who didn't discard a nonland card this way loses 3 life.\nEscape—{B}{B}{R}{R}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
     "key": "thb.nessian_hornbeetle",
     "scryfall_id": "8200fcda-e30c-460f-9964-47e657b7c758",
     "name": "Nessian Hornbeetle",

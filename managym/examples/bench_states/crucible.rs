@@ -1,292 +1,471 @@
 use super::{
-    actions, before_resolution, follow,
+    actions, advance_to, before_resolution, follow,
     msh::{choose, permanent},
-    msh_connive::cast,
-    settle, Action, CounterKind, Env, ManaFloats, Recipe, Seat, State,
+    settle, until, Action, ActionSpaceKind, Env, PlayerId, Recipe, Seat, State, StepKind, Target,
+    ZoneType,
 };
-use managym::state::{
-    mana::{Color, Mana},
-    player::ManaPayment,
+use managym::{
+    flow::{trigger::ExileLink, zones::TransformCause},
+    state::{ability::AbilitySet, mana::Mana, permanent::CounterKind, player::ManaPayment},
 };
+
+const AJANI: &str = "Ajani, Nacatl Pariah";
+const BOLT: &str = "Lightning Bolt";
+const FLESH: &str = "Phyrexian Fleshgorger";
+const IMAGE: &str = "Phantasmal Image";
+const VAROLZ: &str = "Varolz, the Scar-Striped";
+const EMPEROR: &str = "Emperor of Bones";
+const STORM: &str = "Sea Gate Stormcaller";
+const SPLIT: &str = "Consign // Oblivion";
+const SQUEE: &str = "Squee, the Immortal";
 
 pub(super) const STATES: &[State] = &[
-    State::new("channel-ballista-x", "Walking Ballista after Channel with a Treasure Vault and 2N+12 life"),
-    State::new("flash-hybrid-payment", "Flash selecting Karn, Gilded Guardian with N lands"),
-    State::new("food-chain-wide", "Food Chain funds Shivan Dragon from N creatures of mixed mana values"),
-    State::new("improvise-treasures", "Two improvise spells beside N artifacts, alternating Treasures and Equipment"),
-    State::new("guildpact-lands", "N nonbasic lands under Magus of the Moon and Leyline of the Guildpact"),
-    State::new("independent-kicker-prices", "Vodalian Mindsinger with both kicker colors and N generic sources"),
-    State::new("escalate-brutality", "Collective Brutality with N discards and N opposing creatures"),
-    State::new("alternative-cast-costs", "Bushwhacker and Invigorate after Opt with N Forests"),
-    State::new("summons-land-x", "Devastating Summons with N lands and a floating red mana"),
-    State::new("counter-discount", "Lumbering Megasloth beside N creatures with counters"),
-    State::new("chancellor-swarm", "Chancellor of the Forge doubles a board of N creatures plus three listeners before Fumigate"),
-    State::new("nongeneric-payment", "Jegantha and N lands fund Karn's monocolored hybrid cost"),
-    State::new("pooled-producer-choice", "Devour Intellect with N Swamps and a sacrificed Treasure floating black"),
-    State::sized("companion-setup", "Both players choose among six companions with N basic lands", &[15, 30, 60]),
+    State::new(
+        "precursor-storm",
+        "Two Precursor Golems and N Golem tokens, order copies of Lightning Bolt",
+    ),
+    State::new(
+        "varolz-grave",
+        "Varolz grants scavenge across N mixed creature cards",
+    ),
+    State::new(
+        "varolz-control",
+        "Same graveyard with Gray Ogre instead of Varolz",
+    ),
+    State::new(
+        "plot-control",
+        "4N Gray Ogres in hand without Plot, at sorcery speed",
+    ),
+    State::new(
+        "crucible-profiles",
+        "N sets of split, prototype, Adventure, plot, graveyard and exile spells under Aven Interrupter",
+    ),
+    State::new(
+        "image-chain",
+        "N Images successively copy a prototype, then the opponent targets the last",
+    ),
+    State::new(
+        "image-control",
+        "N Images copying the original prototype directly, opponent targets the last",
+    ),
+    State::new(
+        "stormcaller-targets",
+        "Kicked Stormcaller copies a Bolt twice among N creatures",
+    ),
+    State::new(
+        "emperor-links",
+        "Emperor adapts beside N linked cards alternating creatures and lands",
+    ),
+    State::new(
+        "counterflux-stack",
+        "Overload against N instants interleaved with Guttersnipe triggers",
+    ),
+    State::new(
+        "fury-division",
+        "Evoked Fury divides four damage among N creatures",
+    ),
+    State::new(
+        "ajani-cats",
+        "Ajani creates N Cats under Parallel Lives with a red permanent (powers of two)",
+    ),
+    State::new(
+        "ajani-keep",
+        "Ajani leaves one permanent per type among N mixed nonlands and two planeswalkers",
+    ),
+    State::new(
+        "grave-auras",
+        "Animate Dead and Necromancy with flash and N creatures in each graveyard",
+    ),
 ];
 
-const LANDS: &[&str] = &["Island", "Mountain", "Plains", "Swamp", "Forest"];
+fn cycle(cards: &[&str], n: usize) -> Vec<String> {
+    cards
+        .iter()
+        .cycle()
+        .take(n)
+        .map(|s| s.to_string())
+        .collect()
+}
 
-pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
-    let [a, b] = seats;
-    let hand: &[&str] = match name {
-        "channel-ballista-x" => {
-            a.add("Treasure Vault", 1);
-            &["Channel", "Walking Ballista"]
+pub(super) fn seats(name: &str, n: usize, [s, o]: &mut [Seat; 2]) {
+    match name {
+        "precursor-storm" => {
+            s.add("Precursor Golem", 2);
+            s.tokens = vec!["token.golem_3_3".into(); n];
+            s.hand.push(BOLT.into());
         }
-        "flash-hybrid-payment" => {
-            a.cycle(LANDS, n);
-            &["Flash", "Karn, Gilded Guardian"]
+        "varolz-grave" | "varolz-control" => {
+            s.add(
+                if name == "varolz-grave" {
+                    VAROLZ
+                } else {
+                    "Gray Ogre"
+                },
+                1,
+            );
+            s.graveyard = cycle(&["Gray Ogre", "Marketback Walker", "Dryad Arbor"], n);
         }
-        "food-chain-wide" => {
-            a.add("Food Chain", 1);
-            a.cycle(
+        "plot-control" => s.hand = vec!["Gray Ogre".into(); 4 * n],
+        "crucible-profiles" => {
+            s.hand = cycle(
                 &[
-                    "Llanowar Elves",
+                    SPLIT,
+                    FLESH,
+                    "Bonecrusher Giant",
+                    "Slickshot Show-Off",
+                    SQUEE,
+                ],
+                5 * n,
+            );
+            s.graveyard = cycle(
+                &[SPLIT, "Gravecrawler", "Kroxa, Titan of Death's Hunger"],
+                3 * n,
+            );
+            s.add("Gravecrawler", 1);
+            o.add("Aven Interrupter", 1);
+        }
+        "image-chain" | "image-control" => {
+            s.hand.push("Opt".into());
+            s.hand.push(FLESH.into());
+            s.hand.extend(vec![IMAGE.into(); n]);
+        }
+        "stormcaller-targets" => {
+            s.hand.extend([STORM, BOLT].map(String::from));
+            o.battlefield = super::hob::vanilla_creatures(n);
+        }
+        "emperor-links" => {
+            s.add(EMPEROR, 1);
+            s.graveyard = cycle(&["Gray Ogre", "Island"], n);
+        }
+        "counterflux-stack" => {
+            s.add("Guttersnipe", 1);
+            s.hand = vec!["Opt".into(); n + 1];
+            o.hand.push("Counterflux".into());
+        }
+        "fury-division" => {
+            s.hand.extend(["Fury", "Hill Giant"].map(String::from));
+            o.battlefield = super::hob::vanilla_creatures(n);
+        }
+        "ajani-cats" => {
+            assert!(n.is_power_of_two());
+            s.add(AJANI, 1);
+            s.add("Parallel Lives", n.ilog2() as usize);
+            s.add("Hill Giant", 1);
+        }
+        "ajani-keep" => {
+            s.add(AJANI, 1);
+            o.add("Chandra, Torch of Defiance", 1);
+            o.add("The Theorist, Jace Beleren", 1);
+            o.cycle(
+                &[
+                    "Solemn Simulacrum",
                     "Gray Ogre",
-                    "Hill Giant",
-                    "token.goblin_1_1_r",
+                    "Howling Mine",
+                    "Goblin Oriflamme",
                 ],
                 n,
             );
-            &["Shivan Dragon"]
         }
-        "improvise-treasures" => {
-            a.cycle(&["token.treasure", "Kyoshi Battle Fan"], n);
-            a.add("Island", 1);
-            a.add("Swamp", 2);
-            &["Bastion Inventor", "Herald of Anguish"]
-        }
-        "guildpact-lands" => {
-            a.add("Magus of the Moon", 1);
-            a.add("Leyline of the Guildpact", 1);
-            a.cycle(&["Treasure Vault", "Ancient Tomb"], n);
-            &["Gray Ogre"]
-        }
-        "independent-kicker-prices" => {
-            a.add("Plains", n);
-            a.cycle(&["Island", "Island", "Forest", "Mountain"], 4);
-            &["Vodalian Mindsinger"]
-        }
-        "escalate-brutality" => {
-            a.hand.extend(std::iter::repeat_n("Hill Giant".into(), n));
-            b.add("Gray Ogre", n);
-            &["Collective Brutality"]
-        }
-        "alternative-cast-costs" => {
-            a.add("Forest", n);
-            a.add("Gray Ogre", 1);
-            &["Opt", "Reckless Bushwhacker", "Invigorate"]
-        }
-        "summons-land-x" => {
-            a.cycle(LANDS, n);
-            &["Devastating Summons"]
-        }
-        "counter-discount" => {
-            a.add("Gray Ogre", n);
-            &["Lumbering Megasloth"]
-        }
-        "chancellor-swarm" => {
-            a.add("Gray Ogre", n);
-            a.cycle(
-                &[
-                    "Krenko, Baron of Tin Street",
-                    "Marionette Apprentice",
-                    "Warren Soultrader",
-                ],
-                3,
-            );
-            &["Chancellor of the Forge", "Fumigate"]
-        }
-        "nongeneric-payment" => {
-            a.add("Jegantha, the Wellspring", 1);
-            a.cycle(LANDS, n);
-            &["Karn, Gilded Guardian"]
-        }
-        "pooled-producer-choice" => {
-            a.add("Swamp", n);
-            a.cycle(&["token.treasure"], 1);
-            b.hand.extend(["Gray Ogre".into(), "Hill Giant".into()]);
-            &["Devour Intellect"]
-        }
-        "companion-setup" => {
-            let sideboard = [
-                "Jegantha, the Wellspring",
-                "Kaheera, the Orphanguard",
-                "Lurrus of the Dream-Den",
-                "Obosh, the Preypiercer",
-                "Umori, the Collector",
-                "Zirda, the Dawnwaker",
-            ];
-            for seat in [a, b] {
-                seat.sideboard = sideboard.map(String::from).into();
-                seat.library_top = vec!["Forest".into(); n];
-            }
-            return;
+        "grave-auras" => {
+            s.add("High Fae Trickster", 1);
+            s.add("Swamp", 4);
+            s.hand
+                .extend(["Animate Dead", "Necromancy"].map(String::from));
+            s.graveyard =
+                super::hob::distinct_cards(n, |c| c.types.is_creature() && c.supertypes.is_empty());
+            o.graveyard = s.graveyard.clone();
         }
         _ => unreachable!(),
-    };
-    a.hand.extend(hand.iter().map(|s| s.to_string()));
-    if matches!(
-        name,
-        "flash-hybrid-payment" | "chancellor-swarm" | "independent-kicker-prices"
-    ) {
-        b.add("Mountain", 1);
-        b.hand.push("Lightning Bolt".into());
     }
+    o.add("Mountain", 1);
+    o.hand.push(BOLT.into());
 }
 
 pub(super) fn prepare(r: &Recipe, env: &mut Env) {
+    let name = r.state.as_str();
+    if name.starts_with("ajani-") {
+        let id = permanent(env, AJANI);
+        let g = env.fixture_game_mut();
+        g.transform_permanent(id, TransformCause::Instruction);
+        g.state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::Loyalty, 5);
+    }
+    if name == "ajani-keep" {
+        for walker in ["Chandra, Torch of Defiance", "The Theorist, Jace Beleren"] {
+            let id = permanent(env, walker);
+            env.fixture_game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::Loyalty, 4);
+        }
+    }
     let g = env.fixture_game_mut();
-    g.mana_floats[0] = ManaFloats::All;
-    let pool = match r.state.as_str() {
-        "channel-ballista-x" => {
-            g.state.players[0].life = (2 * r.size + 12) as i32;
-            "GG"
-        }
-        "counter-discount" => {
-            for p in g.state.permanents.iter_mut().flatten() {
-                p.change_counters(CounterKind::PlusOnePlusOne, 1);
+    g.mana_payment = [ManaPayment::Auto; 2];
+    if name == "emperor-links" || name == "crucible-profiles" {
+        let source = g.state.zones.battlefield_objects(PlayerId(0))[0];
+        let ability_set = AbilitySet::Printed(g.state[source].definition_id);
+        let zone = if name == "emperor-links" {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Hand
+        };
+        for card in g.state.zones.zone_objects(zone, PlayerId(0)).to_vec() {
+            if name == "crucible-profiles" && g.state[card].name != SQUEE {
+                continue;
             }
-            "10GG"
+            let exiled_object = g.move_object(card, ZoneType::Exile);
+            if name == "emperor-links" {
+                let turn = g.state.turn.turn_number;
+                g.state.exile_links.push(ExileLink {
+                    source,
+                    ability_set,
+                    exiled_object,
+                    turn,
+                    return_to: None,
+                });
+            }
         }
-        "escalate-brutality" => "1B",
-        "alternative-cast-costs" => "URR",
-        "summons-land-x" => "R",
-        "chancellor-swarm" => "RRRWWWWWWWWW",
-        "flash-hybrid-payment" => "1U",
-        _ => return,
+    }
+    let pool = match name {
+        "fury-division" | "grave-auras" => return,
+        "counterflux-stack" => {
+            g.state.players[1].mana_pool.add(&Mana::parse("CUUR"), None);
+            "U".repeat(r.size + 1)
+        }
+        "image-chain" | "image-control" => format!("CBB{}", "UU".repeat(r.size + 1)),
+        _ => "CCCCCCUUUUBBBBRRRRGG".into(),
     };
-    g.state.players[0].mana_pool.add(&Mana::parse(pool), None);
+    g.state.players[0].mana_pool.add(&Mana::parse(&pool), None);
+}
+
+fn cast(env: &mut Env, name: &str, front: bool) {
+    let offered = actions(env);
+    let g = env.fixture_game_mut();
+    let i = offered
+        .iter()
+        .position(|a| {
+            matches!(a, Action::CastSpell { object, profile, .. }
+        if g.state[*object].name == name && profile.is_front() == front)
+        })
+        .unwrap_or_else(|| panic!("{name}: {offered:?}"));
+    env.step(i as i64).unwrap();
+}
+
+fn target(env: &mut Env, t: Target) {
+    choose(
+        env,
+        |a| matches!(a, Action::ChooseTarget { target, .. } if *target == t),
+    );
+}
+
+fn last_pass(env: Env, depth: usize) -> Env {
+    until(env, "resolution pass", |e| {
+        let g = e.fixture_game_mut();
+        g.state.stack_objects.len() == depth
+            && g.state.priority.consecutive_passes == 1
+            && e.action_space_kind() == Some(ActionSpaceKind::Priority)
+    })
+}
+
+pub(super) fn image_choice(e: &mut Env, r: &Recipe, checkpoint: &str) -> usize {
+    let g = e.fixture_game_mut();
+    let board = g.state.zones.battlefield_objects(PlayerId(0));
+    let object = if checkpoint == "copy" && r.state == "image-control" {
+        board[0]
+    } else {
+        *board.last().unwrap()
+    };
+    let source = g.state.permanent_of(object).unwrap();
+    actions(e)
+        .iter()
+        .position(|a| {
+            matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == source)
+        })
+        .expect("the selected copy source or last Image must be targetable")
 }
 
 pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut e = root.fork().unwrap();
-    let name = r.state.as_str();
-    match name {
-        "companion-setup" => {
-            assert!(actions(&mut e)
-                .iter()
-                .any(|a| matches!(a, Action::SelectCard { .. })));
-            let next = follow(&e, &[("choice", 0)]);
-            return vec![("declaration".into(), e), ("second-seat".into(), next)];
+    let n = r.size;
+    let mut points = vec![];
+    match r.state.as_str() {
+        "varolz-grave" | "varolz-control" | "plot-control" | "crucible-profiles" => {
+            points.push(("priority".into(), e));
         }
-        "channel-ballista-x" | "alternative-cast-costs" => {
-            e.fixture_game_mut().mana_payment[0] = ManaPayment::Auto;
-            cast(
-                &mut e,
-                if name == "channel-ballista-x" {
-                    "Channel"
-                } else {
-                    "Opt"
-                },
+        "grave-auras" => {
+            e = until(e, "end step", |e| {
+                e.fixture_game_mut().state.turn.current_step_kind() == StepKind::End
+                    && e.current_agent_index() == Some(0)
+            });
+            assert!(
+                actions(&mut e)
+                    .iter()
+                    .filter(|a| matches!(a, Action::CastSpell { .. }))
+                    .count()
+                    >= 2
             );
-            e = settle(e);
-            e.fixture_game_mut().mana_payment[0] = ManaPayment::Manual;
+            points.push(("end".into(), e.fork().unwrap()));
+            cast(&mut e, "Animate Dead", true);
+            assert_eq!(actions(&mut e).len(), 2 * n);
+            points.push(("targets".into(), e.fork().unwrap()));
+            e.step(0).unwrap();
+            points.push(("resolution".into(), before_resolution(e, false)));
         }
-        "pooled-producer-choice" => {
-            for _ in 0..r.size {
-                choose(&mut e, |a| matches!(a, Action::TapForMana { .. }));
+        "ajani-cats" | "ajani-keep" | "emperor-links" => {
+            let index = match r.state.as_str() {
+                "ajani-cats" => 1,
+                "ajani-keep" => 2,
+                _ => 0,
+            };
+            choose(
+                &mut e,
+                |a| matches!(a, Action::ActivateAbility { ability_index, .. } if *ability_index == index),
+            );
+            e = before_resolution(e, false);
+            points.push(("resolution".into(), e.fork().unwrap()));
+            e = follow(&e, &[("resolve", 0)]);
+            if r.state == "emperor-links" {
+                e = before_resolution(e, false);
+                points.push(("resolution-trigger".into(), e.fork().unwrap()));
+                e = follow(&e, &[("resolve", 0)]);
+                assert_eq!(actions(&mut e).len(), n.div_ceil(2));
             }
-            let id = permanent(&mut e, "Treasure Token");
-            choose(
-                &mut e,
-                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == id),
-            );
-            choose(
-                &mut e,
-                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == Color::Black as usize),
-            );
+            points.push(("selection".into(), e.fork().unwrap()));
+            if r.state == "ajani-cats" {
+                e = advance_to(e, ActionSpaceKind::ChooseTarget);
+                assert_eq!(
+                    e.fixture_game_mut()
+                        .state
+                        .zones
+                        .battlefield_objects(PlayerId(0))
+                        .len(),
+                    n + 2 + n.ilog2() as usize
+                );
+                points.push(("cat-target".into(), e.fork().unwrap()));
+            }
+            if r.state == "ajani-keep" {
+                for i in 1..4 {
+                    if e.action_space_kind() == Some(ActionSpaceKind::Priority) {
+                        break;
+                    }
+                    e.step(0).unwrap();
+                    if e.action_space_kind() != Some(ActionSpaceKind::Priority) {
+                        points.push((format!("keep-{i}"), e.fork().unwrap()));
+                    }
+                }
+            }
         }
-        "nongeneric-payment" => {
-            let id = permanent(&mut e, "Jegantha, the Wellspring");
-            choose(
-                &mut e,
-                |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == id),
-            );
+        "counterflux-stack" => {
+            for _ in 0..n {
+                cast(&mut e, "Opt", true);
+            }
+            e = advance_to(e, ActionSpaceKind::Priority);
+            if e.current_agent_index() == Some(0) {
+                e = follow(&e, &[("resolve", 0)]);
+            }
+            cast(&mut e, "Counterflux", false);
+            points.push(("resolution".into(), last_pass(e, 2 * n + 1)));
         }
-        _ => {}
-    }
-    let mut rows = vec![("priority".into(), e.fork().unwrap())];
-    if name == "chancellor-swarm" || name == "flash-hybrid-payment" {
-        e.fixture_game_mut().mana_payment[0] = ManaPayment::Auto;
-        cast(
-            &mut e,
-            if name == "chancellor-swarm" {
-                "Chancellor of the Forge"
+        "image-chain" | "image-control" => {
+            cast(&mut e, FLESH, false);
+            e = settle(e);
+            for i in 0..n {
+                cast(&mut e, IMAGE, true);
+                e = advance_to(e, ActionSpaceKind::ChooseTarget);
+                if i + 1 == n {
+                    points.push(("copy".into(), e.fork().unwrap()));
+                }
+                let pick = image_choice(&mut e, r, "copy");
+                e.step(pick as i64).unwrap();
+                e = settle(e);
+            }
+            if e.current_agent_index() == Some(0) {
+                e = follow(&e, &[("resolve", 0)]);
+            }
+            cast(&mut e, BOLT, true);
+            points.push(("target".into(), e.fork().unwrap()));
+            let pick = image_choice(&mut e, r, "target");
+            e.step(pick as i64).unwrap();
+            points.push(("triggers".into(), e));
+        }
+        "fury-division" => {
+            cast(&mut e, "Fury", true);
+            e = advance_to(e, ActionSpaceKind::ChooseTarget);
+            assert_eq!(actions(&mut e).len(), n + 2); // Fury itself and decline.
+            points.push(("divide".into(), e));
+        }
+        "precursor-storm" | "stormcaller-targets" => {
+            let storm = r.state == "stormcaller-targets";
+            if storm {
+                cast(&mut e, STORM, true);
+                choose(&mut e, |a| matches!(a, Action::PayCost { .. }));
+                e = settle(e);
+            }
+            cast(&mut e, BOLT, true);
+            let p = permanent(&mut e, if storm { STORM } else { "Precursor Golem" });
+            target(&mut e, Target::Permanent(p));
+            e = last_pass(e, if storm { 2 } else { 3 });
+            points.push(("resolution".into(), e.fork().unwrap()));
+            e = follow(&e, &[("resolve", 0)]);
+            if storm {
+                e = advance_to(e, ActionSpaceKind::ChooseTarget);
+                points.push(("first-copy".into(), e.fork().unwrap()));
+                target(&mut e, Target::Player(PlayerId(1)));
+                e = advance_to(e, ActionSpaceKind::ChooseTarget);
             } else {
-                "Flash"
-            },
-        );
-        e = before_resolution(e, false);
-        rows.push(("resolution".into(), e.fork().unwrap()));
-        if name == "chancellor-swarm" {
-            e = before_resolution(follow(&e, &[("resolve", 0)]), false);
-            rows.push(("resolution-trigger".into(), e.fork().unwrap()));
-            e = settle(e);
-            cast(&mut e, "Fumigate");
-            rows.push(("resolution-wipe".into(), before_resolution(e, false)));
-        } else {
-            let mut selection = follow(&e, &[("resolve", 0)]);
-            rows.push(("select-creature".into(), selection.fork().unwrap()));
-            choose(&mut selection, |a| matches!(a, Action::SelectCard { .. }));
-            rows.push(("hybrid".into(), selection));
-        }
-    } else {
-        if name == "alternative-cast-costs" {
-            let mut invigorate = e.fork().unwrap();
-            cast(&mut invigorate, "Invigorate");
-            rows.push(("invigorate".into(), invigorate));
-            cast(&mut e, "Reckless Bushwhacker");
-            rows.push(("surge".into(), e));
-            return rows;
-        }
-        if name == "independent-kicker-prices" {
-            e.fixture_game_mut().mana_payment[0] = ManaPayment::Auto;
-        }
-        let mut paid = follow(&e, &[("cast", 0)]);
-        if matches!(name, "summons-land-x" | "channel-ballista-x") {
-            let mut payment = paid.fork().unwrap();
-            choose(
-                &mut payment,
-                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == r.size / 2),
-            );
-            rows.push(("pay-x".into(), payment));
-        }
-        if name == "independent-kicker-prices" {
-            let mut both = paid.fork().unwrap();
-            choose(&mut both, |a| matches!(a, Action::PayCost { .. }));
-            rows.push(("second-kicker".into(), both.fork().unwrap()));
-            choose(&mut both, |a| matches!(a, Action::PayCost { .. }));
-            rows.push(("resolution-entry".into(), before_resolution(both, false)));
-        }
-        if name == "pooled-producer-choice" {
-            if actions(&mut paid)
-                .iter()
-                .any(|a| matches!(a, Action::PayCost { .. }))
-            {
-                choose(&mut paid, |a| matches!(a, Action::PayCost { .. }));
+                assert_eq!(actions(&mut e).len(), n + 1);
             }
-            assert_eq!(actions(&mut paid).len(), 2);
+            points.push(("copies".into(), e));
         }
-        rows.push(("cast".into(), paid));
+        _ => unreachable!(),
     }
-    rows
+    points
 }
 
 #[test]
-fn crucible_reaches_each_decision() {
-    for state in STATES {
-        for &size in state.sizes {
-            let recipe = super::recipe(state.name, size);
-            for (label, env) in checkpoints(&super::build(&recipe), &recipe) {
-                assert!(
-                    env.action_count().unwrap() > 1,
-                    "{} {label} at {size}",
-                    state.name
-                );
+fn image_chain_inherits_each_sacrifice_trigger() {
+    for (name, count) in [("image-chain", 8), ("image-control", 1)] {
+        let recipe = super::recipe(name, 8);
+        let mut points = checkpoints(&super::build(&recipe), &recipe);
+        let (label, mut e) = points.pop().unwrap();
+        assert_eq!(label, "triggers");
+        let observation = e.observation_for_player(0).unwrap();
+        let images = observation
+            .agent_permanents
+            .iter()
+            .filter_map(|p| p.copy.as_ref().map(|copy| (p.timestamp(), copy)));
+        let mut seen = 0;
+        for (timestamp, copy) in images {
+            seen += 1;
+            let repetitions = if name == "image-chain" { seen } else { 1 };
+            assert_eq!(copy.exceptions.len(), 2 * repetitions);
+            for pair in copy.exceptions.chunks_exact(2) {
+                assert_eq!(pair[0].subtypes, ["Illusion"]);
+                assert_eq!(pair[1].modification, "GrantTriggered");
+                assert!(!pair[1].program.is_empty());
+                assert!(pair[1]
+                    .description
+                    .as_ref()
+                    .unwrap()
+                    .contains("Sacrifice this"));
+                for row in pair {
+                    assert_eq!(row.timestamp, timestamp);
+                    assert_eq!(row.source_name.as_deref(), Some(FLESH));
+                    assert_eq!(row.source_registry_key, Some(copy.registry_key));
+                }
             }
         }
+        assert_eq!(seen, 8);
+        let g = e.fixture_game_mut();
+        let last = *g
+            .state
+            .zones
+            .battlefield_objects(PlayerId(0))
+            .last()
+            .unwrap();
+        assert_eq!(g.state[last].abilities.len(), count);
+        assert_eq!(g.state[last].mana_cost.as_ref().unwrap().mana_value, 3);
     }
 }

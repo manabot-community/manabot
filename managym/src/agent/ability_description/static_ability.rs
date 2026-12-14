@@ -126,6 +126,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 .join("; ");
             while_condition(condition.as_ref(), sentences)
         }
+        StaticAbility::GraveyardCardsHaveScavenge => {
+            "Each creature card in your graveyard has scavenge. The scavenge cost is equal to its mana cost.".into()
+        }
         StaticAbility::PlayPermission(play) => play_permission_description(play),
         StaticAbility::CastSpellsAsThoughFlash {
             predicate,
@@ -165,6 +168,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::CostModification(modifier) => static_cost_description(modifier),
         StaticAbility::CantBeCountered => "This spell can't be countered".into(),
         StaticAbility::CantBeCopied => "This spell can't be copied".into(),
+        StaticAbility::FlashWithCleanupSacrifice => "you may cast this as though it had flash. If you use this permission, sacrifice it at the beginning of the next cleanup step".into(),
         StaticAbility::FlashIf(condition) => format!(
             "If {}, you may cast this spell as though it had flash",
             condition_text("spell", condition)
@@ -173,6 +177,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "You can't cast this spell unless {}",
             condition_text("spell", condition)
         ),
+        StaticAbility::Plot(cost) => format!("Plot {}", cost_description(cost)),
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
         StaticAbility::Companion(_) => "Companion".into(),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
@@ -393,7 +398,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                     )
                 }
                 AlternativeCost::Surge(cost) => format!("have surge {}", cost_description(cost)),
-                AlternativeCost::Evoke(cost) => format!("have evoke {}", cost_description(cost)),
+                AlternativeCost::Evoke(cost) => format!("have evoke {}", payment_description(cost)),
                 AlternativeCost::Dash(cost) => format!("have dash {}", cost_description(cost)),
                 AlternativeCost::Sneak(cost) => format!("have sneak {}", cost_description(cost)),
                 AlternativeCost::WebSlinging(cost) => {
@@ -488,6 +493,7 @@ fn scope_subject(scope: &StaticScope) -> (String, ObjectSelector) {
 fn static_cost_description(modifier: &CostModification) -> String {
     let CostModification {
         subject,
+        activation_zone,
         who,
         target,
         condition,
@@ -508,6 +514,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
                 CastOrigin::Any => String::new(),
                 CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
                 CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
+                CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
             };
             let spells = predicate_description(predicate, "spells");
             let cast = agree(*who, "cast", "casts");
@@ -521,8 +528,15 @@ fn static_cost_description(modifier: &CostModification) -> String {
             any_zone,
         } => {
             let other = if *other { "other " } else { "" };
-            let noun = if *any_zone { "sources" } else { "permanents" };
-            let source = predicate_description(source, noun);
+            let source = match activation_zone {
+                None if *any_zone => predicate_description(source, "sources"),
+                None | Some(ZoneType::Battlefield) => predicate_description(source, "permanents"),
+                Some(zone) => format!(
+                    "{} in {}",
+                    predicate_description(source, "cards"),
+                    zone_phrase(*zone)
+                ),
+            };
             let non_mana = if *non_mana { "nonmana " } else { "" };
             let activate = agree(*who, "activate", "activates");
             (
@@ -592,6 +606,7 @@ fn play_permission_description(play: &StaticPlay) -> String {
         cost_increase: _,
         lands_enter_tapped: _,
         warped: _,
+        sorcery_only: _,
     } = terms;
     let verb = if *play_lands { "play" } else { "cast" };
     let noun = if *play_lands { "cards" } else { "spells" };
@@ -738,7 +753,9 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
             cost_description(increase)
         ));
     }
-    if *own_turn_only {
+    if terms.sorcery_only {
+        text.push_str(". Only as a sorcery");
+    } else if *own_turn_only {
         text.push_str(". Only during your turn");
     }
 }

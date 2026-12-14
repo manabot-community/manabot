@@ -1271,6 +1271,8 @@ pub enum Condition {
     /// The resolving spell was cast with mana from a matching producer
     /// (CR 601.2h, 106.3).
     SpellManaFrom(CardPredicate),
+    /// CR 702.62b: this card is suspended.
+    SourceSuspended,
 }
 
 /// "You've cast" serializes as its predicate alone, so definitions keep their
@@ -1770,7 +1772,8 @@ impl Condition {
             Self::SourceTapped | Self::SourceOnBattlefield | Self::SourceMatches(_) => {
                 read == ContextRead::SourceLki
             }
-            Self::OwnsMeldPair { .. }
+            Self::SourceSuspended
+            | Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
             | Self::SourceDealtDamage
             | Self::SourceDamagedCreatureThisTurn
@@ -1843,6 +1846,7 @@ impl Condition {
             | Self::SourceHarnessed
             | Self::SourceTapped
             | Self::SourceOnBattlefield
+            | Self::SourceSuspended
             | Self::SourceAttackingAlone
             | Self::SourceAttacking
             | Self::SourceSaddled
@@ -2130,6 +2134,8 @@ pub enum TurnStep {
     End,
     EndOfCombat,
     SecondMain,
+    /// CR 514.3a: a cleanup trigger gives players priority.
+    Cleanup,
 }
 
 /// A per-player count of this turn's committed events, as
@@ -3849,8 +3855,8 @@ pub enum ObjectSelector {
         #[serde(skip_serializing_if = "Option::is_none")]
         except: Option<Except>,
     },
-    /// Every matching permanent or public-zone card, fixed as the instruction
-    /// resolves. A bound controller narrows battlefield matches only.
+    /// Every matching permanent, graveyard or exile card, or spell (CR 112.1).
+    /// A bound controller narrows battlefield and stack matches.
     Each {
         clause: Box<ObjectClause>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -3872,6 +3878,10 @@ pub enum ObjectSelector {
     /// `ClauseTarget` for targeted players so the verb reads the target slots
     /// directly, including any divided amounts.
     Players(PlayerSelector),
+    /// CR 601.3b, 611.2c: the next spell you cast with this type.
+    NextSpellOfType(crate::card::CardType),
+    /// CR 113.7a: sources of abilities countered by the preceding instruction.
+    CounteredAbilitySources,
 }
 
 /// A player binding that further restricts the controller of an `Each` match.
@@ -4161,6 +4171,8 @@ impl ObjectSelector {
             | Self::LibraryTop(_)
             | Self::Paid(_)
             | Self::Zone(_)
+            | Self::NextSpellOfType(_)
+            | Self::CounteredAbilitySources
             | Self::NextSpellYouCast
             | Self::Players(_)
             | Self::Chosen { .. }
@@ -4949,6 +4961,10 @@ pub enum Effect {
         max: Option<EffectValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_power: Option<i32>,
+        /// CR 101.4: each chooser makes a separate choice for each listed type.
+        /// The same object may satisfy multiple choices.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        card_types: Vec<CardType>,
         effects: Vec<Effect>,
     },
     /// Name a card, then search the target player's graveyard, hand and
@@ -5185,6 +5201,13 @@ pub enum Effect {
     /// triggers where it appears, so it only runs if the instruction before
     /// it happened; its targets are chosen as it is put on the stack.
     WhenYouDo {
+        /// CR 603.12: trigger once per token of this definition actually
+        /// created by the preceding instruction, after replacements.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        per_created_token: Option<String>,
+        /// CR 603.4: checked when the occurrence fires and when it resolves.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        intervening_if: Option<Box<Condition>>,
         /// A reflexive trigger can capture an instruction result for its own X.
         #[serde(skip_serializing_if = "Option::is_none")]
         x: Option<Box<EffectValue>>,
@@ -5673,6 +5696,10 @@ pub enum Effect {
     May {
         effects: Vec<Effect>,
     },
+    /// CR 702.170c–d: each exiled card becomes plotted.
+    BecomePlotted {
+        what: ObjectSelector,
+    },
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -5967,8 +5994,12 @@ impl ObjectClause {
             .map(|branch| &branch.predicate)
     }
 
-    pub const BATCH_ZONES: [ZoneType; 3] =
-        [ZoneType::Battlefield, ZoneType::Graveyard, ZoneType::Exile];
+    pub const BATCH_ZONES: [ZoneType; 4] = [
+        ZoneType::Battlefield,
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+        ZoneType::Stack,
+    ];
 
     /// Zones an entering card may copy from: the battlefield and graveyards.
     pub fn only_entry_copy_zones(&self) -> bool {
@@ -6615,6 +6646,8 @@ impl ObjectSelector {
             | Self::Paid(_)
             | Self::OutsideGame
             | Self::DamagedThisWay
+            | Self::NextSpellOfType(_)
+            | Self::CounteredAbilitySources
             | Self::NextSpellYouCast => Needs::FRAME,
         }
     }
@@ -6674,6 +6707,8 @@ impl ObjectSelector {
             | Self::DrawnThisTurn
             | Self::Zone(_)
             | Self::OutsideGame
+            | Self::NextSpellOfType(_)
+            | Self::CounteredAbilitySources
             | Self::NextSpellYouCast
             | Self::Stack { .. }
             | Self::Affected => false,
@@ -7064,10 +7099,18 @@ impl Effect {
             // The reflexive program resolves later with its own selection;
             // it keeps this resolution's other context, and an announced X
             // only when it captures none of its own.
-            Self::WhenYouDo { x, program } => {
+            Self::WhenYouDo {
+                x,
+                program,
+                intervening_if,
+                ..
+            } => {
                 read != ContextRead::Selected
                     && !(read == ContextRead::AnnouncedX && x.is_some())
-                    && program.reads(read)
+                    && (program.reads(read)
+                        || intervening_if
+                            .as_deref()
+                            .is_some_and(|condition| condition.reads(read)))
             }
             // Deferred programs run later from this source.
             Self::CreateDelayedTrigger {
@@ -7105,6 +7148,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm
@@ -7276,6 +7320,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm
@@ -7461,6 +7506,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm
@@ -7606,6 +7652,7 @@ impl Effect {
             | Effect::Unattach { what: selector }
             | Effect::Destroy { what: selector, .. }
             | Effect::Airbend { what: selector }
+            | Effect::BecomePlotted { what: selector }
             | Effect::GainControl { what: selector, .. }
             | Effect::ExchangeControl { what: selector }
             | Effect::Counter { what: selector, .. }
@@ -7784,6 +7831,7 @@ impl Effect {
             | Self::DiscardCards { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm
@@ -8083,6 +8131,7 @@ impl Effect {
             | Self::DiscardHand { .. }
             | Self::Destroy { .. }
             | Self::Airbend { .. }
+            | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
             | Self::Paradigm
@@ -8289,6 +8338,7 @@ impl Effect {
             min: count.clone(),
             max: Some(count),
             max_total_power: None,
+            card_types: Vec::new(),
             effects,
         }
     }
@@ -9705,6 +9755,7 @@ mod tests {
                 min: x(),
                 max: None,
                 max_total_power: None,
+                card_types: Vec::new(),
                 effects: vec![],
             },
             Effect::EachPlayerChooses {
@@ -9717,6 +9768,7 @@ mod tests {
                 min: 0.into(),
                 max: Some(x()),
                 max_total_power: None,
+                card_types: Vec::new(),
                 effects: vec![],
             },
             Effect::SelectObjects {
@@ -9755,6 +9807,8 @@ mod tests {
                 if_declined: vec![],
             },
             Effect::WhenYouDo {
+                per_created_token: None,
+                intervening_if: None,
                 x: Some(Box::new(x())),
                 program: vec![].into(),
             },
@@ -9875,6 +9929,7 @@ mod tests {
                 min: 0.into(),
                 max: None,
                 max_total_power: None,
+                card_types: Vec::new(),
                 effects: vec![],
             },
         ] {
@@ -10179,6 +10234,8 @@ mod tests {
 
         // A reflexive trigger keeps its program's reads but not the selection.
         let when_you_do = |x| Effect::WhenYouDo {
+            per_created_token: None,
+            intervening_if: None,
             x,
             program: Program::Effects(vec![Effect::until_end_of_turn(
                 ObjectSelector::Selected,

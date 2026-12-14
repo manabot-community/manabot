@@ -277,6 +277,10 @@ impl Game {
             CastOrigin::Any => true,
             CastOrigin::OutsideHand => self.casting_zone(object) != Some(ZoneType::Hand),
             CastOrigin::Graveyard => self.casting_zone(object) == Some(ZoneType::Graveyard),
+            CastOrigin::GraveyardOrExile => matches!(
+                self.casting_zone(object),
+                Some(ZoneType::Graveyard | ZoneType::Exile)
+            ),
         };
         from_origin
             && cast.matches_spell(self, object, predicate, Asker::if_present(source))
@@ -638,7 +642,8 @@ impl Game {
             .iter()
             .filter(|source| {
                 source.modifier.target.is_none()
-                    && (matches!(source.modifier.change, CostChange::Increase(_))
+                    && (source.modifier.activation_zone.is_some()
+                        || matches!(source.modifier.change, CostChange::Increase(_))
                         || matches!(
                             source.modifier.subject,
                             CostSubject::Activated { any_zone: true, .. }
@@ -671,7 +676,11 @@ impl Game {
             .iter()
             .filter_map(|source| {
                 let modifier = &source.modifier;
-                if modifier.target.is_some() {
+                if modifier.target.is_some()
+                    || modifier
+                        .activation_zone
+                        .is_some_and(|zone| zone != ZoneType::Battlefield)
+                {
                     return None;
                 }
                 let subject = match &modifier.subject {
@@ -766,7 +775,12 @@ impl Game {
             }
             CostSubject::This | CostSubject::Spells { .. } => false,
         };
-        subject && self.modifier_condition(&source.modifier, source.controller, Some(source.object))
+        subject
+            && source
+                .modifier
+                .activation_zone
+                .is_none_or(|zone| zone == ability.zone.zone())
+            && self.modifier_condition(&source.modifier, source.controller, Some(source.object))
     }
 
     /// The printed and battlefield prices are already fixed. Target choices

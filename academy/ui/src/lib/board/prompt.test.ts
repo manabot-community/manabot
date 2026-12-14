@@ -58,6 +58,8 @@ describe('promptLine', () => {
     base.projection.decision_context!.instruction = 'Exile a card from your hand.';
     expect(line('opening_exile')).toBe('Exile a card from your hand');
     expect(line('resolution_cast')).toMatch(/^Cast a spell now, or decline/);
+    base.projection.decision_context!.instruction = 'Choose a permanent of type artifact.';
+    expect(line('each_player_chooses')).toBe('Choose a permanent of type artifact');
     for (const stage of ['private_inspection', 'additional_cost', 'select_cards']) expect(line(stage)).not.toMatch(/reveal/i);
   });
 

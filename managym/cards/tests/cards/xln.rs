@@ -723,3 +723,24 @@ fn captain_lannery_storm_pumps_for_a_treasure_sacrificed_as_a_cost() {
     assert!(s.game().state.permanents[treasure].is_none());
     assert_eq!(s.game().characteristics(captain).pt(), (3, 2));
 }
+
+#[test]
+fn crucible_carnage_tyrant_resolves_through_counterspell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{keywords, permanent_of},
+        play::{cast, cast_card, pay_rest, settle},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Carnage Tyrant", "Counterspell"]);
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    let tyrant = cast(&mut s, "Carnage Tyrant");
+    pay_rest(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let permanent = permanent_of(&s, tyrant).unwrap();
+    assert!(keywords(&s, permanent).has(Keyword::Hexproof));
+    assert!(keywords(&s, permanent).has(Keyword::Trample));
+}

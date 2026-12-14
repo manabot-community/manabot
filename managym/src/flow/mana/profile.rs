@@ -230,9 +230,11 @@ impl BoardArithmeticProfile {
             | CantBeCountered
             | CantBeCopied
             | FlashIf(_)
+            | FlashWithCleanupSacrifice
             | CastOnlyIf(_)
             | Foretell(_)
             | Companion(_)
+            | Plot(_)
             | Morph(_)
             | Suspend { .. }
             | Ward(_)
@@ -252,6 +254,7 @@ impl BoardArithmeticProfile {
             | SpellsHaveCasualty { .. }
             | SpellsHaveConspire { .. }
             | SpellsHaveAlternative { .. }
+            | GraveyardCardsHaveScavenge
             | CardsInHandHaveMiracle { .. } => return None,
         }
         profile.reads_keywords |= reads.reads_keywords();
@@ -397,6 +400,7 @@ impl BoardArithmeticProfile {
             | CantLoseAndOpponentsCantWin
             | DamageLifeFloor
             | PayLifeToAddMana
+            | SetEnchant(_)
             | Hexproof => {}
         }
     }

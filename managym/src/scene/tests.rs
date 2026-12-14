@@ -14,7 +14,7 @@ use crate::{
         proposed_event::{DiscardCause, EventBinding, EventCause},
     },
     state::{
-        ability::{Aggregate, DayNight, Effect, ObjectProperty, ObjectSelector},
+        ability::{Aggregate, DayNight, Effect, ObjectProperty, ObjectSelector, TargetSpec},
         card::{CardDefId, CardTypes, Keyword, Keywords, Restriction},
         effect::EffectDuration,
         game_object::{ObjectId, PermanentId},
@@ -755,6 +755,43 @@ fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
         assert_eq!(exile.len(), 1);
         assert_eq!(branch.state[exile[0]].name, "Fire Nation Attacks");
     }
+}
+
+#[test]
+fn scene_names_escape_on_the_graveyard_cast_offer() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Underworld Breach",
+        "Gray Ogre",
+        "Forest",
+        "Forest",
+        "Forest",
+    ]);
+    game.scenario_force_battlefield(player, "Underworld Breach", true)
+        .unwrap();
+    let ogre = hand_card(&mut game, player, "Gray Ogre");
+    let ogre = game.move_object(ogre, ZoneType::Graveyard);
+    for _ in 0..3 {
+        let forest = hand_card(&mut game, player, "Forest");
+        game.move_object(forest, ZoneType::Graveyard);
+    }
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("2R"), None);
+    game.scenario_refresh_priority().unwrap();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let actions = &game.action_space().unwrap().actions;
+    let offer = offers(&scene)
+        .find(|offer| {
+            matches!(actions[offer.offered.unwrap()],
+                Action::CastSpell { object, .. } if object == ogre)
+        })
+        .unwrap();
+    let escape = program(&PlayKeyword::Escape).unwrap();
+    assert!(offer
+        .literal
+        .windows(escape.len())
+        .any(|part| part == escape));
 }
 
 #[test]
@@ -5608,4 +5645,54 @@ fn companion_declaration_is_public_without_identifying_a_hidden_copy() {
         .zones
         .contains(game.state.object_of(companion.card), ZoneType::Hand, owner));
     check(&game, true, false);
+}
+
+#[test]
+fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
+    use crate::{cards::tokens::public_activation, state::card::ActivatedAbilityDefinition};
+
+    let player = PlayerId(0);
+    let varolz = "Varolz, the Scar-Striped";
+    let mut game = priority_fixture(&[varolz, "Gray Ogre"]);
+    game.scenario_force_battlefield(player, varolz, true)
+        .unwrap();
+    let ogre = hand_card(&mut game, player, "Gray Ogre");
+    let ogre = game.move_object(ogre, ZoneType::Graveyard);
+    *game.state.mana_pool_mut(player) = Mana::parse("2R").into();
+    game.scenario_refresh_priority().unwrap();
+
+    let slot = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::ActivateCardAbility { object, .. } if *object == ogre))
+        .unwrap();
+    let observation = Observation::for_player(&game, player);
+    let action = &observation.action_space.actions[slot];
+    assert!(action
+        .description
+        .as_deref()
+        .unwrap()
+        .contains("Scavenge Gray Ogre ({2}{R}, Exile: Put 2 +1/+1 counters"));
+    assert_eq!(action.focus.as_slice(), &[game.state[ogre].id.0 as i32]);
+
+    let mut activation = ActivatedAbilityDefinition::scavenge(ManaCost::parse("{2}{R}"));
+    activation.effects = vec![Effect::PutCounters {
+        on: ObjectSelector::target(TargetSpec::creature()),
+        kind: CounterKind::PlusOnePlusOne,
+        amount: 2.into(),
+    }];
+    let expected = program(&public_activation(&activation)).unwrap();
+    for card_frames in [false, true] {
+        let scene = admitted_scene(&game, card_frames);
+        let offer = offers(&scene)
+            .find(|edge| edge.offered == Some(slot))
+            .unwrap();
+        assert_eq!(
+            scene.nodes[offer.target].definition,
+            Some(game.state[ogre].definition_id.0),
+        );
+        assert!(offer.literal.ends_with(&expected));
+    }
 }

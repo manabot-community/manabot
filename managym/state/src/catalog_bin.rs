@@ -222,7 +222,7 @@ macro_rules! collections {
     )+};
 }
 
-collections!(<T> Vec<T>, <T: Ord> BTreeSet<T>);
+collections!(<T> Vec<T>, <T> Box<[T]>, <T: Ord> BTreeSet<T>);
 
 impl<A: smallvec::Array> CatalogBin for SmallVec<A>
 where

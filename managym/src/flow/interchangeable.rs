@@ -500,15 +500,20 @@ impl<'a> ReferenceCensus<'a> {
                 source: _,
                 controller: _,
                 affected,
-                modification: _,
+                modification,
                 duration: _,
                 source_object,
             } = effect;
             match affected {
-                Affected::Player(_) | Affected::NextSpell(_) => {}
+                Affected::Player(_) | Affected::NextSpell(_) | Affected::NextSpellOfType(_, _) => {}
                 Affected::Object(object) => self.mark_object(*object),
             }
             self.mark_opt_object(*source_object);
+            if let Modification::SetEnchant(enchant) = modification {
+                if let crate::state::effect::EnchantCreature::Exact(host) = enchant.as_ref() {
+                    self.mark_opt_object(*host);
+                }
+            }
         }
 
         self.walk_cast_permissions(cast_permissions);
@@ -722,6 +727,7 @@ impl<'a> ReferenceCensus<'a> {
             profile: _,
             route,
             limited_route: _,
+            flash_cleanup_sacrifice: _,
             from_prepared: _,
             alternative: _,
             x: _,
@@ -798,6 +804,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
+            flash_cleanup_sacrifice: _,
             leave_stack: _,
             cast_from: _,
             from_prepared: _,
@@ -1534,6 +1541,7 @@ impl<'a> ReferenceCensus<'a> {
             counters_moved: _,
             countered: _,
             countered_abilities: _,
+            countered_ability_sources,
             applied_replacements,
             this_way,
             // A subset of `this_way`, marked with it.
@@ -1603,7 +1611,11 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_object(source.object());
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
-        for &object in this_way.iter().chain(damaged) {
+        for &object in this_way
+            .iter()
+            .chain(damaged)
+            .chain(countered_ability_sources)
+        {
             self.mark_object(object);
         }
         for &object in selected {
@@ -2017,9 +2029,9 @@ impl<'a> ReferenceCensus<'a> {
                     SpendCompletion::Announced(payment) => self.walk_payment(payment),
                     SpendCompletion::Upfront(inner) => self.walk_decision(inner, false),
                     SpendCompletion::Resolution(progress) => self.walk_payment_progress(progress),
-                    SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
-                        self.mark_card(*card)
-                    }
+                    SpendCompletion::Foretell(card)
+                    | SpendCompletion::Suspend(card)
+                    | SpendCompletion::Plot(card) => self.mark_card(*card),
                 }
             }
             Decision::ManaUpfront {
@@ -2526,6 +2538,7 @@ fn same_characteristics_ignoring_own_grantor(
         added_subtypes: l_added_subtypes,
         creature_types: l_creature_types,
         ward: l_ward,
+        enchant_creature: l_enchant,
         activated_abilities: l_activated,
     } = l_details.as_ref();
     let CharacteristicDetails {
@@ -2540,9 +2553,11 @@ fn same_characteristics_ignoring_own_grantor(
         added_subtypes: r_added_subtypes,
         creature_types: r_creature_types,
         ward: r_ward,
+        enchant_creature: r_enchant,
         activated_abilities: r_activated,
     } = r_details.as_ref();
-    l_mana == r_mana
+    l_enchant == r_enchant
+        && l_mana == r_mana
         && l_trig_mana == r_trig_mana
         && l_colors == r_colors
         && l_color_origins == r_color_origins
@@ -2739,10 +2754,14 @@ enum ActionShell {
         player: PlayerId,
         profile: SpellProfile,
         route: Option<PlayRoute>,
+        flash_cleanup_sacrifice: bool,
     },
     ActivateCardAbility {
         player: PlayerId,
         ability_index: usize,
+    },
+    Plot {
+        player: PlayerId,
     },
     Foretell {
         player: PlayerId,
@@ -2826,11 +2845,13 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
             player,
             object,
             route,
+            flash_cleanup_sacrifice,
         } => Some((
             ActionShell::CastSpell {
                 player,
                 profile,
                 route,
+                flash_cleanup_sacrifice,
             },
             FoldSubject::ZoneCard(object, None),
         )),
@@ -2847,6 +2868,10 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
         )),
         Action::Suspend { player, object } => Some((
             ActionShell::Suspend { player },
+            FoldSubject::ZoneCard(object, Some(ZoneType::Hand)),
+        )),
+        Action::Plot { player, object } => Some((
+            ActionShell::Plot { player },
             FoldSubject::ZoneCard(object, Some(ZoneType::Hand)),
         )),
         Action::Foretell { player, object } => Some((

@@ -59,6 +59,51 @@
     "text_box": "When this creature enters, return target creature to its owner's hand."
   },
   {
+    "key": "vis.necromancy",
+    "scryfall_id": "311a6257-dd77-4bb6-81cb-c8e7862350f3",
+    "name": "Necromancy",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "SourceOnBattlefield",
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddSubtypes": ["Aura"]},
+              "duration": "Indefinite"
+            },
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"},
+              "to": "Battlefield"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"SetEnchant": {"Selected": "Moved"}},
+              "duration": "Indefinite"
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "LeavesTheBattlefield", "subject": "This"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "Moved",
+              "program": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Remembered"}]
+            },
+            {"effect": "Attach", "attachment": "This", "what": "Moved"}
+          ]
+        }
+      }
+    ],
+    "statics": ["FlashWithCleanupSacrifice"],
+    "text_box": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nWhen this enchantment enters, if it's on the battlefield, it becomes an Aura with \"enchant creature put onto the battlefield with Necromancy.\" Put target creature card from a graveyard onto the battlefield under your control and attach this enchantment to it. When this enchantment leaves the battlefield, that creature's controller sacrifices it."
+  },
+  {
     "key": "vis.prosperity",
     "scryfall_id": "3fa5e806-3cf2-4241-b45d-a05d2b715efd",
     "name": "Prosperity",

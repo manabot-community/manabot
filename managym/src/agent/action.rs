@@ -60,6 +60,9 @@ pub enum Action {
         object: ObjectId,
         #[serde(skip_serializing_if = "Option::is_none")]
         route: Option<crate::flow::cast_permission::PlayRoute>,
+        /// The spell's own flash permission schedules a cleanup sacrifice (CR 603.7a).
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        flash_cleanup_sacrifice: bool,
     },
     ActivateAbility {
         player: PlayerId,
@@ -171,9 +174,25 @@ pub enum Action {
     PayLifeToAddMana {
         player: PlayerId,
     },
+    /// Plot this card from hand as a special action (CR 116.2k, 702.170a).
+    Plot {
+        player: PlayerId,
+        #[serde(rename = "card", serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+    },
 }
 
 impl Action {
+    pub(crate) fn flash_cleanup_sacrifice(&self) -> bool {
+        matches!(
+            self,
+            Self::CastSpell {
+                flash_cleanup_sacrifice: true,
+                ..
+            }
+        )
+    }
+
     pub(crate) fn spell_profile(&self) -> SpellProfile {
         match self {
             Self::CastSpell { profile, .. } | Self::PlayLand { profile, .. } => *profile,
@@ -193,6 +212,7 @@ impl Action {
             | Action::TurnFaceUp { player, .. }
             | Action::TakeCompanion { player, .. }
             | Action::Foretell { player, .. }
+            | Action::Plot { player, .. }
             | Action::Suspend { player, .. }
             | Action::PassPriority { player, .. }
             | Action::DeclareAttacker { player, .. }
@@ -229,7 +249,8 @@ impl Action {
             | Action::Suspend { .. }
             | Action::TurnFaceUp { .. }
             | Action::TakeCompanion { .. }
-            | Action::Foretell { .. } => ActionType::PriorityActivateAbility,
+            | Action::Foretell { .. }
+            | Action::Plot { .. } => ActionType::PriorityActivateAbility,
             Action::PassPriority { .. } => ActionType::PriorityPassPriority,
             Action::DeclareAttacker { .. } => ActionType::DeclareAttacker,
             Action::DeclareBlocker { .. } => ActionType::DeclareBlocker,

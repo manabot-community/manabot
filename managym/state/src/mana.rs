@@ -1119,6 +1119,30 @@ impl ManaCost {
             })
     }
 
+    /// The mana symbols of both halves of a split card (CR 709.4b).
+    pub(crate) fn combine_printed(&self, other: &Self) -> Self {
+        let mut combined = self.clone();
+        for (total, amount) in combined.cost.iter_mut().zip(other.cost) {
+            *total += amount;
+        }
+        for (total, amount) in combined.phyrexian.iter_mut().zip(other.phyrexian) {
+            *total += amount;
+        }
+        combined.hybrid.extend(&other.hybrid);
+        if let Some(pips) = &other.monocolored_hybrid {
+            Arc::make_mut(
+                combined
+                    .monocolored_hybrid
+                    .get_or_insert_with(Default::default),
+            )
+            .extend(pips.iter().copied());
+        }
+        combined.mana_value += other.mana_value;
+        combined.x += other.x;
+        combined.phyrexian_any += other.phyrexian_any;
+        combined
+    }
+
     /// Mana value on the stack, counting each printed {X} at its announced value.
     pub fn mana_value_at(&self, x: u8) -> u8 {
         self.mana_value.saturating_add(self.x.saturating_mul(x))

@@ -3174,6 +3174,11 @@ fn run(
             .permanents_per_player
             .max(4 * recipe.size + 6);
     }
+    if recipe.state == "counterflux-stack" {
+        // The vector step can add another Opt and Guttersnipe trigger above Counterflux.
+        config.layout.limits.stack_objects =
+            config.layout.limits.stack_objects.max(2 * recipe.size + 3);
+    }
     if recipe.state == "storm-copies" {
         // The final retarget leaves N earlier casts, the triggering spell and N copies.
         config.layout.limits.stack_objects =
@@ -3288,6 +3293,9 @@ fn run(
             ("clive-red-devotion", "discard-and-draw", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::PayCost { .. })),
+            ("image-chain" | "image-control", "copy" | "target", "step:choice") => {
+                Some(crucible::image_choice(&mut probe, recipe, checkpoint))
+            }
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
             _ => layer
                 .strip_prefix("step:")

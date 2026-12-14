@@ -228,6 +228,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     cast_with => Term(TextTerm::CastWith),
     sneak_defender => Edge(EdgeKind::Attacks),
     from_prepared => Column("from_prepared"),
+    flash_cleanup_sacrifice => Term(TextTerm::CastWith),
     flashback => Program,
     chosen_creature_type => Program,
     colors => Term(TextTerm::EffectiveColors),
