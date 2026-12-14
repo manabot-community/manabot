@@ -17,10 +17,10 @@ from manabot.policy.checkpoint import (
     read_metadata,
 )
 from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicyRows
 from manabot.scene.checkpoint import read_policy_checkpoint
-from manabot.scene.rows import SceneRows
 from manabot.verify.text_observation import priority_root
-from managym._managym import _scene
+from managym._managym import _policy_input
 from tests.fixtures.scene_nodes import enable_messages, reordered_opt_rows
 from tests.model.scene_reference import ProgramRanges
 
@@ -114,7 +114,9 @@ def test_metal_scene_caches_card_rules_across_games_and_skips_critic(
     run = policy.host_forward(Profiler(enabled=False))
     batches = [
         policy.prepare(
-            SceneRows.from_scene(_scene(priority_root((name,), ("Island",))), 64)
+            PolicyRows.from_input(
+                _policy_input(priority_root((name,), ("Island",))), 64
+            )
         )
         for name in ("Opt", "Unsummon")
     ]
@@ -161,15 +163,15 @@ def test_metal_scene_reuses_board_traces_across_graph_shapes(tmp_path: Path) -> 
         reference, reference.observation_space, path, player_configs=None, extra=None
     )
     cast = reordered_opt_rows().select(slice(0, 2))
-    opening = SceneRows.from_scene(
-        _scene(
+    opening = PolicyRows.from_input(
+        _policy_input(
             priority_root(
                 ("Opt", "Unsummon", "Consider"), ("Island", "Island", "Hill Giant")
             )
         ),
         64,
     )
-    rows = SceneRows.concatenate((cast, opening))
+    rows = PolicyRows.concatenate((cast, opening))
 
     compile_board = mx.compile
     traces = []
@@ -255,7 +257,9 @@ def test_metal_scene_scores_without_runtime_text_or_printed_rules() -> None:
     reference = ScenePolicy(16, 2, depth=1)
     policy = MLXScenePolicy(reference.config, reference.observation_space)
     policy.prepare_inference()
-    rows = SceneRows.from_scene(_scene(priority_root(("Opt",), ("Island",))), 64)
+    rows = PolicyRows.from_input(
+        _policy_input(priority_root(("Opt",), ("Island",))), 64
+    )
     batch = policy.prepare(rows)
     graph = batch.graph
     empty = replace(

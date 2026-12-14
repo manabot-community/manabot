@@ -36,7 +36,7 @@ from manabot.policy.inference import (
     PolicyEvaluator,
     ScenePolicy,
 )
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.registration import EvalPrecision
 import managym
 from managym.policy import (
@@ -290,7 +290,7 @@ class BaselineSession:
         estimate = ValueEstimate(float(values[0]), view.seat)
         return choose_checkpoint(self.spec, self._rng, view, probabilities, estimate)
 
-    def observation_layout(self) -> SceneSpace:
+    def observation_layout(self) -> PolicySpace:
         """Academy searches over every live offer, past the training limit."""
         if self.evaluator is None:
             raise ValueError("Policy session is closed.")
@@ -301,7 +301,7 @@ class BaselineSession:
     ) -> tuple[np.ndarray, np.ndarray]:
         if self.evaluator is None:
             raise ValueError("Policy session is closed.")
-        return self.evaluator.forward(self.evaluator.prepare(cast("SceneRows", batch)))
+        return self.evaluator.forward(self.evaluator.prepare(cast("PolicyRows", batch)))
 
     def close(self) -> None:
         if self.evaluator is not None:

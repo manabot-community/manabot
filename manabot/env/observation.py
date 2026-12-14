@@ -108,7 +108,6 @@ def width(array: str) -> int:
 
 # Action rows: one-hot family, declaration, mode/ability selectors,
 # continuation join, validity, then appended columns.
-ACTION_TYPE_DIM = v11_column("actions", "declared")
 ACTION_DECLARED_INDEX = v11_column("actions", "declared")
 ACTION_MODE_INDEX = v11_column("actions", "mode")
 ACTION_ABILITY_INDEX = v11_column("actions", "ability")
@@ -322,7 +321,9 @@ def shared_space(
     """
     limits = first.layout.limits.as_dict()
     # Older checkpoints reserved too few relations for crowded games.
-    limits["relations"] = max(limits["relations"], managym.ObservationLimits().relations)
+    limits["relations"] = max(
+        limits["relations"], managym.ObservationLimits().relations
+    )
     for other in others:
         if mismatch := policy_input_mismatch(other, first, seat_mana=seat_mana):
             raise ValueError(f"players have different observation layouts ({mismatch})")
@@ -334,15 +335,6 @@ def shared_space(
         if count > getattr(first.layout.limits, name)
     }
     return ObservationSpace(first.config.model_copy(update=wider)) if wider else first
-
-
-def step_buffers(n: int) -> dict[str, np.ndarray]:
-    """Per-stream outcomes the native vector writes beside its observation rows."""
-    return {
-        "rewards": np.zeros(n, dtype=np.float64),
-        "terminated": np.zeros(n, dtype=np.uint8),
-        "truncated": np.zeros(n, dtype=np.uint8),
-    }
 
 
 # compatibility: remove in 0.4.0 (retire-v11-flat)

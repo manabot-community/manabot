@@ -19,8 +19,8 @@ from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.checkpoint import memory_parameter, pretrained_memory_branch
 from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicySpace
 from manabot.scene.checkpoint import SceneCheckpoint
-from manabot.scene.rows import SceneSpace
 from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
 
@@ -80,7 +80,7 @@ def create_policy(
 
 
 def create_scene_policy(
-    space: SceneSpace,
+    space: PolicySpace,
     config: PolicyConfig,
     *,
     pretrained: SceneCheckpoint | None = None,

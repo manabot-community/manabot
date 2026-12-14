@@ -38,23 +38,19 @@ from manabot.env.match import Match, Reward
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
+from manabot.policy import rows as scene_rows
 from manabot.policy.checkpoint import (
     LEARNER_KIND,
     read_safetensors,
     write_safetensors,
 )
 from manabot.policy.config import Backbone, Encoder, PolicyConfig
+from manabot.policy.input import JaggedPrograms, ProgramTable, prepare_card_batch
+from manabot.policy.prepare import Prepared
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
-from manabot.scene import rows as scene_rows
-from manabot.scene.input import (
-    JaggedPrograms,
-    PreparedScene,
-    ProgramTable,
-    prepare_card_batch,
-)
-from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
@@ -72,16 +68,15 @@ from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.targets import compute_batch_targets
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _PackedScenes, _Scene, _scene
+from managym._managym import _PackedInputs, _policy_input, _PolicyInput
 from managym.recording import GameRecord
 from tests.fixtures.scene_nodes import reordered_opt_rows
 from tests.fixtures.self_play import attempt, latest, same_arrays, train
 from tests.model.scene_reference import ProgramRanges
 from tests.training.test_tla_trophy_recipe import fixture_pools
-from tests.training.test_two_seat_learning import _agent, _collector
 
 WORD = "(1, 1234567)"
-ERROR = f"unadmitted Scene program word {WORD}"
+ERROR = f"unadmitted policy input program word {WORD}"
 PARITY_REGROUP = (13, 3, 8, 1, 15)
 BF16_KERNEL_VALUE_ATOL = 1e-2
 
@@ -159,7 +154,7 @@ def test_scene_publishes_and_forks_from_learner_milestones(
         restored, space = TorchBackend().load_policy(raw)
         assert isinstance(restored, ScenePolicy)
         assert restored.config == settings.scene
-        assert isinstance(space, SceneSpace) and space.card_frames is card_frames
+        assert isinstance(space, PolicySpace) and space.card_frames is card_frames
         milestone = policy.with_name(f"{update:08d}-learner.safetensors")
         arrays, header = read_safetensors(milestone)
         policy_record = json.loads(header["policy"])
@@ -187,9 +182,9 @@ def test_scene_publishes_and_forks_from_learner_milestones(
     assert fork_header["param_steps"] == parent_header["param_steps"]
 
 
-def _parity_rows(*, card_frames: bool = False) -> tuple[SceneRows, SceneRows]:
-    warm = SceneRows.from_scene(
-        _scene(priority_root((), ("Island",)), card_frames=card_frames), 64
+def _parity_rows(*, card_frames: bool = False) -> tuple[PolicyRows, PolicyRows]:
+    warm = PolicyRows.from_input(
+        _policy_input(priority_root((), ("Island",)), card_frames=card_frames), 64
     )
     return warm, reordered_opt_rows(card_frames=card_frames)
 
@@ -325,7 +320,7 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
     backend = TorchBackend()
     with backend.runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = create_scene_policy(SceneSpace(card_frames=scene.card_frames), scene)
+        model = create_scene_policy(PolicySpace(card_frames=scene.card_frames), scene)
         _assert_collection_learner_parity(
             backend, model, device, precision, atol, monkeypatch, tmp_path
         )
@@ -373,7 +368,7 @@ def test_stabilized_scene_collection_learner_parity(
     backend = TorchBackend()
     with backend.runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = create_scene_policy(SceneSpace(), scene)
+        model = create_scene_policy(PolicySpace(), scene)
         _assert_collection_learner_parity(
             backend,
             model,
@@ -482,7 +477,7 @@ PROGRAM_TOKEN_ATOL = 2e-2
 
 
 def _assert_compiled_programs(
-    collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
+    collection: CollectionScope, rows: PolicyRows, *, label: str, atol: float
 ) -> None:
     """Compare collection tokens and learner gradients on the same program table."""
     inference = collection.inference
@@ -490,7 +485,7 @@ def _assert_compiled_programs(
     model = inference.policy
     assert inference.compiled and model._compile_programs
     obs = collection._prepare(rows)
-    assert isinstance(obs, PreparedScene)
+    assert isinstance(obs, Prepared)
     table = obs.programs
     assert isinstance(table.schedule, JaggedPrograms)
     watched = {"words": model.words.weight, "number": model.number.weight}
@@ -542,7 +537,7 @@ def _assert_compiled_programs(
 
 @torch.no_grad()
 def _assert_compiled_board(
-    collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
+    collection: CollectionScope, rows: PolicyRows, *, label: str, atol: float
 ) -> None:
     """Compare both board scorers on identical collection programs and graph tensors."""
     inference = collection.inference
@@ -550,7 +545,7 @@ def _assert_compiled_board(
     if not inference.compiled:
         return
     obs = collection._prepare(rows)
-    assert isinstance(obs, PreparedScene)
+    assert isinstance(obs, Prepared)
     model = inference.policy
     precision = collection.session.precision
     with forward_precision(precision, collection.session.device):
@@ -677,7 +672,7 @@ def _assert_collection_learner_parity(
                     collection, rows, label=f"{label} warm", atol=atol
                 )
         admitted = on_device(model.prepare_admitted(rows), device)
-        assert isinstance(admitted, PreparedScene)
+        assert isinstance(admitted, Prepared)
         if encoder == "transformer":
             schedule = admitted.programs.schedule
             assert isinstance(schedule, JaggedPrograms)
@@ -864,7 +859,7 @@ def test_bf16_scene_gate_checks_regrouping_without_float32_reference(
         forward = model.forward_distribution
 
         def without_reference(
-            inputs: PreparedScene,
+            inputs: Prepared,
             *,
             inference: SceneInference | None = None,
         ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -1287,7 +1282,7 @@ def test_scene_block_attribution(
             f"inputs {digest.hexdigest()}, weights {tla_scene_timing.weight_digest(model)}"
         )
         admitted = on_device(host, device)
-        assert isinstance(admitted, PreparedScene)
+        assert isinstance(admitted, Prepared)
         table = admitted.programs
         with torch.no_grad(), learner.forward_precision():
             previous_tf32 = torch.backends.cudnn.allow_tf32
@@ -1312,7 +1307,7 @@ def test_scene_block_attribution(
 def _compare_block_forwards(
     model: ScenePolicy,
     learner: Learner,
-    admitted: PreparedScene[torch.Tensor],
+    admitted: Prepared[torch.Tensor],
     atol: float,
 ) -> None:
     runs: list[dict[str, torch.Tensor]] = []
@@ -1401,16 +1396,25 @@ def test_learner_trace_uses_first_execution_chunk_after_filtering(
 ) -> None:
     config = tla_scene_timing.reading(
         tla_scene_timing.TimingConfig(device="cpu"),
-        tla_scene_timing.Arm("v11", 1, 4),
+        tla_scene_timing.Arm("scene", 1, 4),
     ).model_copy(update={"trace_out": tmp_path})
     learning = DampedPolicyLearning(
         gradient="damped_policy", filter_scope="actor_critic"
     )
     with TorchBackend().runtime.scoped(1, "float32", "cpu"):
-        agent = _agent()
-        collector = _collector(agent)
+        agent = ScenePolicy(16, 2, depth=1)
+        collector = open_collector(
+            agent.observation_space,
+            Match(),
+            Reward(RewardConfig()),
+            num_envs=2,
+            batch_closure="exact-quota",
+            opponent_mode="self",
+            learning_seats="both",
+            numerics=CollectionSession(device="cpu", seed=0),
+        )
         try:
-            batch = collect(collector, agent, 1)
+            batch = collect(collector, agent, 4)
         finally:
             close_collector(collector)
         learner = Learner(agent, "cpu", minibatch_rows=4, execution_rows=4)
@@ -1482,7 +1486,7 @@ def test_scene_trains_on_complete_tla_games(
         finally:
             close_collector(collector)
         rows = batch.observation_selection
-        assert isinstance(rows, SceneRows)
+        assert isinstance(rows, PolicyRows)
         assert batch.trajectories is not None
         assert {span.seat for span in batch.trajectories} == {0, 1}
         assert not len(batch.next_done)
@@ -1490,7 +1494,7 @@ def test_scene_trains_on_complete_tla_games(
             assert batch.dones[span.stop - 1, 0]
             assert all(
                 scene.viewer == span.seat
-                for scene in rows.scenes[span.start : span.stop]
+                for scene in rows.inputs[span.start : span.stop]
             )
         np.testing.assert_array_equal(batch.rewards[~batch.dones], 0)
         np.testing.assert_array_equal(
@@ -1498,7 +1502,7 @@ def test_scene_trains_on_complete_tla_games(
         )
         assert all(
             np.count_nonzero(scene.edges["offered"] == action) == 1
-            for scene, action in zip(rows.scenes, batch.actions.ravel(), strict=True)
+            for scene, action in zip(rows.inputs, batch.actions.ravel(), strict=True)
         )
         critic = learner.agent.value_node.weight
         before = critic.detach().clone()
@@ -1543,18 +1547,18 @@ def unreadable_slots(
         def __getattr__(self, name: str) -> Any:
             return getattr(native, name)
 
-        def _scene_rows(
+        def _policy_inputs(
             self, mask: list[bool], capacity: int, overflow: str, card_frames: bool
-        ) -> tuple[_PackedScenes, list[tuple[int, str, str]]]:
+        ) -> tuple[_PackedInputs, list[tuple[int, str, str]]]:
             nonlocal calls
             calls += 1
             slot = reads.get(calls)
             if slot is None or card_frames != required_card_frames:
-                return native._scene_rows(mask, capacity, overflow, card_frames)
+                return native._policy_inputs(mask, capacity, overflow, card_frames)
             assert mask[slot]
             readable = mask.copy()
             readable[slot] = False
-            packed, failures = native._scene_rows(
+            packed, failures = native._policy_inputs(
                 readable, capacity, overflow, card_frames
             )
             return packed, [*failures, (slot, WORD, ERROR)]
@@ -1565,7 +1569,7 @@ def unreadable_slots(
 def test_scene_replays_unreadable_decision_with_captured_layout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    space = SceneSpace(card_frames=True)
+    space = PolicySpace(card_frames=True)
     errors = GameErrorPolicy()
     ledger, _ = open_ledger(tmp_path / "attempts.jsonl", errors)
     record = Mock(wraps=partial(append_attempt, ledger, context={}))
@@ -1598,13 +1602,13 @@ def test_scene_replays_unreadable_decision_with_captured_layout(
 
     projected_layouts: list[bool] = []
 
-    def reject_word(env: managym.Env, count: int, *, card_frames: bool) -> _Scene:
+    def reject_word(env: managym.Env, count: int, *, card_frames: bool) -> _PolicyInput:
         projected_layouts.append(card_frames)
         if card_frames:
             raise managym.AgentError(ERROR)
-        return _scene(env, count, card_frames=card_frames)
+        return _policy_input(env, count, card_frames=card_frames)
 
-    monkeypatch.setattr(scene_rows, "_scene", reject_word)
+    monkeypatch.setattr(scene_rows, "_policy_input", reject_word)
     _, captured = record.call_args.args
     assert game_errors.replay_attempt(captured)["matches_error"]
     monkeypatch.setattr(
@@ -1636,7 +1640,7 @@ def test_scene_replays_unreadable_decision_with_captured_layout(
 def test_scene_stops_past_unreadable_bound_and_reopens_receipts(
     threshold: float, failures: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    space = SceneSpace()
+    space = PolicySpace()
     agent = ScenePolicy(16, 2, depth=1, space=space)
     errors = GameErrorPolicy(unreadable_threshold=threshold)
     ledger, _ = open_ledger(tmp_path / "first.jsonl", errors)
@@ -1674,7 +1678,7 @@ def test_scene_projection_error_aborts_update_with_current_decision(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     scope = CaptureScope(tmp_path)
-    space = SceneSpace()
+    space = PolicySpace()
     agent = ScenePolicy(16, 2, depth=1, space=space)
     numerics = CollectionSession(device="cpu", seed=609)
     with capture_scope(scope):
@@ -1691,7 +1695,7 @@ def test_scene_projection_error_aborts_update_with_current_decision(
         unreadable_slots(env, monkeypatch, {2: 0})
         try:
             with pytest.raises(
-                managym.AgentError, match="unadmitted Scene program word"
+                managym.AgentError, match="unadmitted policy input program word"
             ):
                 collect(collector, agent, 2)
             (receipt,) = scope.paths
@@ -1757,7 +1761,7 @@ def test_scene_exact_quota_bootstraps_resumes_and_probes_combat(
         tmp_path / "out/policies/00000003-ema.safetensors"
     )
     assert isinstance(restored, ScenePolicy)
-    assert isinstance(space, SceneSpace)
+    assert isinstance(space, PolicySpace)
 
 
 # compatibility: remove in 0.4.0 (retire-v11-flat)

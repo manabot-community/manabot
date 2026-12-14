@@ -14,8 +14,8 @@ import numpy as np
 from manabot.infra.profiler import Profiler
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import BackendPolicy
+from manabot.policy.rows import PolicyRows
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows
 from manabot.training.rollout.actions import ActionValidator
 
 
@@ -29,7 +29,7 @@ class SampledRows:
     needs: np.ndarray | None
 
 
-def prepared_chunks[T, R: (ObservationSelection, SceneRows)](
+def prepared_chunks[T, R: (ObservationSelection, PolicyRows)](
     observation: R,
     execution_rows: int | None,
     prepare: Callable[[R], T],
@@ -56,14 +56,14 @@ def prepared_chunks[T, R: (ObservationSelection, SceneRows)](
 class CollectionScope(Protocol):
     def sample(
         self,
-        observation: ObservationSelection | SceneRows,
+        observation: ObservationSelection | PolicyRows,
         profiler: Profiler,
         *,
         execution_rows: int | None = None,
     ) -> SampledRows: ...
     def opponent_actions(
         self,
-        observation: ObservationSelection | SceneRows,
+        observation: ObservationSelection | PolicyRows,
         *,
         execution_rows: int | None = None,
     ) -> np.ndarray: ...

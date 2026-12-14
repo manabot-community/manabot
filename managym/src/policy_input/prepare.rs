@@ -13,13 +13,13 @@ use std::{
 
 use super::{
     numeric::ScalarReading,
-    packed::PackedScenes,
+    packed::PackedInputs,
     slabs::{FloatSlab, Slabs},
     Word,
 };
 use programs::{CardPrograms, Expansion, ProgramPool, Token};
 
-pub use programs::SceneCatalog;
+pub use programs::ProgramCatalog;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Encoder {
@@ -34,8 +34,8 @@ struct NodeLayout {
     readings: Vec<ScalarReading>,
 }
 
-pub struct ScenePreparer {
-    catalog: Arc<SceneCatalog>,
+pub struct Preparer {
+    catalog: Arc<ProgramCatalog>,
     columns: Vec<NodeLayout>,
     kinds: HashMap<Token, usize>,
     player_kind: usize,
@@ -61,7 +61,7 @@ impl Reservation {
     }
 }
 
-pub struct PreparedScene {
+pub struct Prepared {
     pub slabs: Slabs,
     pub node_lengths: Vec<usize>,
     pub program_steps: Vec<usize>,
@@ -69,9 +69,9 @@ pub struct PreparedScene {
     pub card_steps: Option<Vec<usize>>,
 }
 
-impl ScenePreparer {
+impl Preparer {
     pub fn new(
-        catalog: Arc<SceneCatalog>,
+        catalog: Arc<ProgramCatalog>,
         columns: Vec<(Word, Vec<String>)>,
         (player_kind, viewer_column): (Word, usize),
         card_frames: bool,
@@ -84,7 +84,7 @@ impl ScenePreparer {
                 .iter()
                 .map(|name| {
                     ScalarReading::parse(name)
-                        .ok_or_else(|| format!("unknown Scene input reading {name}"))
+                        .ok_or_else(|| format!("unknown input reading {name}"))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             let key = token(kind);
@@ -92,7 +92,7 @@ impl ScenePreparer {
             let width = readings.iter().try_fold(0usize, |width, reading| {
                 width
                     .checked_add(reading.width())
-                    .ok_or("Scene reading width exceeds address space")
+                    .ok_or("policy input reading width exceeds address space")
             })?;
             layouts.push(NodeLayout {
                 word_row: catalog.word(key)?,
@@ -104,7 +104,7 @@ impl ScenePreparer {
             .get(&token(player_kind))
             .copied()
             .filter(|&kind| viewer_column < layouts[kind].readings.len())
-            .ok_or("Scene viewer column is absent from the vocabulary layout")?;
+            .ok_or("policy input viewer column is absent from the vocabulary layout")?;
         Ok(Self {
             catalog,
             columns: layouts,
@@ -117,18 +117,20 @@ impl ScenePreparer {
 
     pub fn prepare_rows(
         &self,
-        owners: &[&PackedScenes],
+        owners: &[&PackedInputs],
         selection: &[(usize, usize)],
         action_capacity: usize,
         encoder: Encoder,
         prepare_cards: bool,
-    ) -> Result<PreparedScene, String> {
+    ) -> Result<Prepared, String> {
         let mut programs = ProgramPool::new(&self.catalog, encoder);
         let mut graph = Graph::new(self, selection.len());
         let mut texts = Texts::default();
         for &(owner, row) in selection {
-            let batch = owners.get(owner).ok_or("invalid Scene owner index")?;
-            graph.add_scene(batch, owner, row, &mut programs, &mut texts)?;
+            let batch = owners
+                .get(owner)
+                .ok_or("invalid policy input owner index")?;
+            graph.add_input(batch, owner, row, &mut programs, &mut texts)?;
         }
         let cards = (prepare_cards && !programs.definitions.is_empty())
             .then(|| CardPrograms::new(&self.catalog, &programs.definitions, encoder))
@@ -146,7 +148,7 @@ impl ScenePreparer {
         let card_steps = cards.map(|cards| cards.write(&mut slabs));
         #[cfg(test)]
         assert_eq!(expected, (slabs.indexes.len(), slabs.masks.len()));
-        Ok(PreparedScene {
+        Ok(Prepared {
             slabs,
             node_lengths: graph.games.iter().map(|game| game.nodes.len()).collect(),
             program_steps,
@@ -156,7 +158,7 @@ impl ScenePreparer {
     }
 }
 
-impl SceneCatalog {
+impl ProgramCatalog {
     pub fn prepare_card_batch(
         &self,
         definitions: &[i32],
@@ -179,7 +181,7 @@ fn bounds(start: i32, end: i32, len: usize) -> Option<Range<usize>> {
 fn section<T>(rows: &[T], start: i32, end: i32) -> Result<&[T], String> {
     bounds(start, end, rows.len())
         .map(|range| &rows[range])
-        .ok_or_else(|| "invalid Scene table range".into())
+        .ok_or_else(|| "invalid policy input table range".into())
 }
 
 #[derive(Default)]
@@ -197,9 +199,9 @@ struct Source<'a> {
 impl<'a> Texts<'a> {
     fn reference(
         &mut self,
-        catalog: &SceneCatalog,
+        catalog: &ProgramCatalog,
         pool: &mut ProgramPool<'a>,
-        batch: &'a PackedScenes,
+        batch: &'a PackedInputs,
         key: (usize, i32),
         span: Option<(i32, i32)>,
     ) -> Result<i64, String> {
@@ -210,7 +212,7 @@ impl<'a> Texts<'a> {
                     .program_offsets
                     .get(key.1 as usize..)
                     .and_then(|offsets| offsets.get(..2))
-                    .ok_or("invalid Scene program index")?;
+                    .ok_or("invalid policy input program index")?;
                 let tokens = section(&batch.tokens, offsets[0][0], offsets[1][0])?;
                 entry.insert(Source {
                     tokens,
@@ -222,7 +224,7 @@ impl<'a> Texts<'a> {
         let len = program.tokens.len();
         let span = match span {
             Some((start, end)) => {
-                bounds(start, end, len).ok_or("Scene instruction outside its source text")?
+                bounds(start, end, len).ok_or("policy input instruction outside its source text")?
             }
             None => 0..len,
         };
@@ -277,7 +279,7 @@ struct Decision {
 }
 
 struct Graph<'a> {
-    layout: &'a ScenePreparer,
+    layout: &'a Preparer,
     games: Vec<Decision>,
     nodes: Vec<Node<'a>>,
     text: Vec<i64>,
@@ -288,7 +290,7 @@ struct Graph<'a> {
 }
 
 impl<'a> Graph<'a> {
-    fn new(layout: &'a ScenePreparer, games: usize) -> Self {
+    fn new(layout: &'a Preparer, games: usize) -> Self {
         Self {
             layout,
             games: Vec::with_capacity(games),
@@ -301,24 +303,26 @@ impl<'a> Graph<'a> {
         }
     }
 
-    fn add_scene(
+    fn add_input(
         &mut self,
-        batch: &'a PackedScenes,
+        batch: &'a PackedInputs,
         owner: usize,
         row: usize,
         pool: &mut ProgramPool<'a>,
         texts: &mut Texts<'a>,
     ) -> Result<(), String> {
-        let &[ns, ne, es, ee, acs, ace, turn, _holder, _viewer, flags] =
-            batch.scenes.get(row).ok_or("invalid Scene row index")?;
+        let &[ns, ne, es, ee, acs, ace, turn, _holder, _viewer, flags] = batch
+            .inputs
+            .get(row)
+            .ok_or("invalid policy input row index")?;
         if (flags & 1 != 0) != self.layout.card_frames {
-            return Err("Scene rows and vocabulary have different card frame layouts".into());
+            return Err("policy rows and vocabulary have different card frame layouts".into());
         }
         let nodes = section(&batch.nodes, ns, ne)?;
         let edges = section(&batch.edges, es, ee)?;
         let actions = section(&batch.actions, acs, ace)?.len();
         if turn as usize >= nodes.len() {
-            return Err("invalid Scene turn node".into());
+            return Err("invalid policy input turn node".into());
         }
         let catalog = &self.layout.catalog;
         let node_base = self.nodes.len();
@@ -328,11 +332,11 @@ impl<'a> Graph<'a> {
                 .layout
                 .kinds
                 .get(&[code, value])
-                .ok_or("Scene node kind is absent from the vocabulary layout")?;
+                .ok_or("policy input node kind is absent from the vocabulary layout")?;
             let layout = &self.layout.columns[kind];
             let raw = section(&batch.values, vs, ve)?
                 .get(..layout.readings.len())
-                .ok_or("invalid Scene node value width")?;
+                .ok_or("invalid policy input node value width")?;
             if kind == self.layout.player_kind && raw[self.layout.viewer_column][0] != 0 {
                 self.viewers.push(self.nodes.len() as i64);
             }
@@ -351,10 +355,10 @@ impl<'a> Graph<'a> {
         }
         for &[source, target, kind, value, slot, program, start, end, _, _, _, offered] in edges {
             if source as usize >= nodes.len() || target as usize >= nodes.len() {
-                return Err("invalid Scene edge node index".into());
+                return Err("invalid policy input edge node index".into());
             }
             if offered >= 0 && offered as usize >= actions {
-                return Err("invalid Scene offered action index".into());
+                return Err("invalid policy input offered action index".into());
             }
             let span = if program >= 0 {
                 texts.reference(catalog, pool, batch, (owner, program), Some((start, end)))?
@@ -400,7 +404,7 @@ impl<'a> Graph<'a> {
         );
         let legal = b
             .checked_mul(action_capacity)
-            .ok_or("Scene legal mask exceeds address space")?;
+            .ok_or("policy input legal mask exceeds address space")?;
         Ok(Reservation {
             floats,
             indexes: 2 * self.text.len()
@@ -412,7 +416,7 @@ impl<'a> Graph<'a> {
                 + self.viewers.len(),
             masks: legal
                 .checked_add(e)
-                .ok_or("Scene masks exceed address space")?,
+                .ok_or("policy input masks exceed address space")?,
         })
     }
 

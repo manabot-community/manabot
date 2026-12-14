@@ -29,7 +29,7 @@ from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import MatchConfig, ObservationConfig
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 import managym
 from managym.recording import Intervention, read_record, runtime_identities
 from managym.replay import (
@@ -450,7 +450,7 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
             return {**asdict(agreement), "status": "binding_mismatch", "frame": frame}
         try:
             card_frames = isinstance(attempt, UnreadableAttempt) and attempt.card_frames
-            SceneSpace(settings, card_frames=card_frames).decision_rows(
+            PolicySpace(settings, card_frames=card_frames).decision_rows(
                 env, env.observation_for_player(attempt.seat)
             )
         except managym.AgentError as error:

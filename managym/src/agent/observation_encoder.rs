@@ -2080,7 +2080,7 @@ mod tests {
                 focused.sort_unstable();
                 assert_eq!(focused, replacements);
             }
-            crate::scene::project(&game).unwrap();
+            crate::policy_input::project(&game).unwrap();
             game.step(0).unwrap();
             assert!(game.state.stack_objects.is_empty());
         }

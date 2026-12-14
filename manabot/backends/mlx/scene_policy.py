@@ -20,20 +20,19 @@ from manabot.backends.mlx.policy import Projection
 from manabot.infra.profiler import Profiler
 from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import HostForward
-from manabot.policy.prepare import Prepared
-from manabot.policy.protocol import Precision
-from manabot.policy.readings import input_width
-from manabot.scene.input import (
+from manabot.policy.input import (
+    InputBatch,
     JaggedPrograms,
-    PreparedScene,
     ProgramTable,
     RecurrentPrograms,
-    SceneBatch,
     prepare_card_batch,
     prepare_rows,
     program_vocabulary,
 )
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.policy.prepare import Prepared
+from manabot.policy.protocol import Precision
+from manabot.policy.readings import input_width
+from manabot.policy.rows import PolicyRows, PolicySpace
 
 
 def _indices(rows: np.ndarray) -> mx.array:
@@ -191,7 +190,7 @@ class MLXScenePolicy(nn.Module):
     def __init__(
         self,
         config: PolicyConfig,
-        space: SceneSpace,
+        space: PolicySpace,
         *,
         precision: Precision | None = None,
     ) -> None:
@@ -234,8 +233,8 @@ class MLXScenePolicy(nn.Module):
         self._card_cached = np.zeros(len(self.vocabulary.catalog.card_bank), dtype=bool)
 
     def prepare(
-        self, rows: SceneRows, *, inference: bool = True
-    ) -> PreparedScene[np.ndarray]:
+        self, rows: PolicyRows, *, inference: bool = True
+    ) -> Prepared[np.ndarray]:
         return prepare_rows(
             rows,
             self.vocabulary,
@@ -336,7 +335,7 @@ class MLXScenePolicy(nn.Module):
         return pooled
 
     def _encode_nodes(
-        self, scene: SceneBatch[np.ndarray], programs: mx.array
+        self, scene: InputBatch[np.ndarray], programs: mx.array
     ) -> mx.array:
         nodes = self.words(_indices(scene.node_kind))
         cards = self.printed_norm(programs[_indices(scene.node_card)])
@@ -358,7 +357,7 @@ class MLXScenePolicy(nn.Module):
         )
 
     def _encode_bindings(
-        self, scene: SceneBatch[np.ndarray], programs: mx.array
+        self, scene: InputBatch[np.ndarray], programs: mx.array
     ) -> mx.array:
         return self.edge_norm(
             self.words(_indices(scene.edge_kind))
@@ -384,7 +383,7 @@ class MLXScenePolicy(nn.Module):
         inputs = mx.concatenate((pooled, nodes[viewer], nodes[turn]), axis=-1)
         return self.value(inputs).squeeze(-1)
 
-    def _prepare_board(self, batch: PreparedScene[np.ndarray]) -> Board:
+    def _prepare_board(self, batch: Prepared[np.ndarray]) -> Board:
         scene = batch.graph
         programs = self._programs(batch.programs)
         encoded = self._encode_nodes(scene, programs)
@@ -451,7 +450,7 @@ class MLXScenePolicy(nn.Module):
 
     def _forward(
         self,
-        batch: PreparedScene[np.ndarray],
+        batch: Prepared[np.ndarray],
         values: bool,
         score_board: Callable[[Board, bool], tuple[mx.array, mx.array | None]],
     ) -> tuple[mx.array, mx.array | None]:
@@ -469,8 +468,6 @@ class MLXScenePolicy(nn.Module):
         def run(
             batch: Prepared[np.ndarray], values: bool
         ) -> tuple[np.ndarray, np.ndarray | None]:
-            if not isinstance(batch, PreparedScene):
-                raise TypeError("Scene checkpoint requires prepared Scene rows")
             with mx.stream(mx.gpu):
                 with profiler.track("model"):
                     logits, critic = self._forward(batch, values, score_board)

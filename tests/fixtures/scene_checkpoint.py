@@ -6,7 +6,7 @@ from pathlib import Path
 from manabot.backends.torch.checkpoint import BACKEND
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 import managym
 
 
@@ -17,7 +17,7 @@ def save_scene_checkpoint(
     player_configs: Sequence[managym.PlayerConfig] | None = None,
 ) -> None:
     """Bind to `player_configs` when given, otherwise to the world decks."""
-    space = SceneSpace(settings)
+    space = PolicySpace(settings)
     BACKEND.save_policy(
         ScenePolicy(16, 2, depth=1, space=space),
         space,

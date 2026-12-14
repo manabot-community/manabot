@@ -8,7 +8,8 @@ from typing import Any, Never
 
 import pytest
 
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
+from manabot.policy.rows import step_buffers
 import managym
 from managym.card_capture import CapturedCards
 from managym.decision import Command, DecisionFrame

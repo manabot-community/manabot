@@ -2740,7 +2740,7 @@ fn simultaneous_connives_finish_one_at_a_time_in_apnap_order() {
                                                     game.permanent_object(second).unwrap()]
     ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
-    crate::scene::project(&game).expect("the next conniver choice projects");
+    crate::policy_input::project(&game).expect("the next conniver choice projects");
     checked_command(
         &mut game,
         Action::ChooseMode {
@@ -7283,7 +7283,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                 },
             });
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
-            crate::scene::tests::check_execution_choice(&game, case, choice, first, second);
+            crate::policy_input::tests::check_execution_choice(&game, case, choice, first, second);
             let obs = Observation::for_player(&game, player);
             let input = InputRows::read(&obs, &config).unwrap();
             let relations: Vec<_> = input
@@ -12066,11 +12066,12 @@ fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
         let context = game.decision_context(opponent).unwrap();
         assert!(context.instruction.contains(category));
         for card_frames in [false, true] {
-            let scene = crate::scene::project_with_offer_limit(&game, usize::MAX, card_frames)
-                .unwrap()
-                .admit()
-                .unwrap();
-            assert_eq!(scene.viewer, opponent);
+            let input =
+                crate::policy_input::project_with_offer_limit(&game, usize::MAX, card_frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+            assert_eq!(input.viewer, opponent);
         }
         let observed = crate::agent::observation::Observation::for_player(&game, opponent);
         use crate::cards::tokens::{name_value, TokenKind};

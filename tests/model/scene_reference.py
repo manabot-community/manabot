@@ -9,26 +9,25 @@ from typing import NamedTuple
 import numpy as np
 
 from manabot.policy.config import Encoder
-from manabot.policy.prepare import pack
-from manabot.policy.readings import ColumnReading, input_width, read_numeric, signed_log
-from manabot.scene.input import (
+from manabot.policy.input import (
     CardBatch,
+    InputBatch,
+    InputGraph,
     JaggedPrograms,
-    PreparedScene,
+    PolicyInput,
     Program,
     ProgramCatalog,
     ProgramTable,
     RecurrentPrograms,
-    SceneBatch,
-    SceneGraph,
-    SceneInput,
     Vocabulary,
     Word,
     program_catalog,
 )
-from manabot.scene.rows import PackedScenes, SceneRow, SceneRows
+from manabot.policy.prepare import Prepared, pack
+from manabot.policy.readings import ColumnReading, input_width, read_numeric, signed_log
+from manabot.policy.rows import PackedInputs, PolicyRow, PolicyRows
 from manabot.semantic.learning import TOKEN_KINDS
-from managym._managym import _Scene
+from managym._managym import _PolicyInput
 
 _NUMBER_KINDS = (TOKEN_KINDS["integer"], TOKEN_KINDS["boolean"])
 _DEFINITION = TOKEN_KINDS["definition_ref"]
@@ -65,7 +64,9 @@ class ReferenceCatalog(ProgramCatalog):
             if definition in ancestors:
                 return (marker,)
             if not 0 <= definition < len(self.card_rules):
-                raise ValueError(f"unadmitted Scene definition reference {definition}")
+                raise ValueError(
+                    f"unadmitted policy input definition reference {definition}"
+                )
             path = ancestors | {definition}
             return tuple(
                 word
@@ -92,7 +93,9 @@ class ReferenceCatalog(ProgramCatalog):
         if kind != _DEFINITION:
             return (word,)
         if not 0 <= definition < len(self.card_rules):
-            raise ValueError(f"unadmitted Scene definition reference {definition}")
+            raise ValueError(
+                f"unadmitted policy input definition reference {definition}"
+            )
         # A runtime instruction can introduce a card reference absent from the
         # catalog's rules. Read its descendants from the expanded card bank.
         expanded = self.definition_text.get(definition)
@@ -124,7 +127,9 @@ class ReferenceCatalog(ProgramCatalog):
             try:
                 words.append(self.words[key])
             except KeyError:
-                raise ValueError(f"unadmitted Scene program word {key}") from None
+                raise ValueError(
+                    f"unadmitted policy input program word {key}"
+                ) from None
             numbers.append(value if numeric else 0)
         return BoundProgram(tuple(words), tuple(numbers))
 
@@ -183,7 +188,7 @@ class ProgramRanges:
     def reference(self, text: Program, span: tuple[int, int] | None = None) -> int:
         start, end = span if span is not None else (0, len(text))
         if not 0 <= start <= end <= len(text):
-            raise ValueError("Scene instruction outside its source text")
+            raise ValueError("policy input instruction outside its source text")
         # Spans address native tokens. Translate their boundaries after each
         # referenced definition has contributed its full public text.
         if text not in self.expansions and any(kind == _DEFINITION for kind, _ in text):
@@ -282,12 +287,12 @@ def prepare_card_batch[A](
 
 
 def prepare_graph(
-    scenes: Sequence[SceneRow], vocabulary: Vocabulary, ranges: ProgramRanges
-) -> tuple[SceneBatch[np.ndarray], np.ndarray]:
+    scenes: Sequence[PolicyRow], vocabulary: Vocabulary, ranges: ProgramRanges
+) -> tuple[InputBatch[np.ndarray], np.ndarray]:
     """Assemble selected scenes in order, including repeated rows and mixed owners."""
     owner = scenes[0].batch
     if any(scene.card_frames != vocabulary.card_frames for scene in scenes):
-        raise ValueError("Scene rows and vocabulary have different card frame layouts")
+        raise ValueError("policy rows and vocabulary have different card frame layouts")
     node_rows = [scene.nodes for scene in scenes]
     edge_rows = [scene.edges for scene in scenes]
     node_lengths = tuple(map(len, node_rows))
@@ -332,7 +337,7 @@ def prepare_graph(
         if kind == player_kind:
             viewers = selected[raw[:, viewer_column] != 0]
     if sum(map(len, value_nodes)) != len(nodes):
-        raise ValueError("Scene node kind is absent from the vocabulary layout")
+        raise ValueError("policy input node kind is absent from the vocabulary layout")
 
     # Intern text in scene order. A node's card rules follow its runtime
     # programs, then edges contribute spans, literals and labels in that order.
@@ -387,7 +392,7 @@ def prepare_graph(
     origins = node_offsets[edge_games]
     offered = edges["offered"] >= 0
     offer_edges = np.flatnonzero(offered)
-    graph = SceneBatch(
+    graph = InputBatch(
         node_text=np.asarray(node_text, dtype=np.int64),
         text_node=np.repeat(
             np.arange(len(nodes), dtype=np.int64),
@@ -425,29 +430,29 @@ def prepare_graph(
 
 
 def prepare[A](
-    scenes: Sequence[_Scene | SceneRow],
+    scenes: Sequence[_PolicyInput | PolicyRow],
     vocabulary: Vocabulary,
     array: Callable[[np.ndarray], A],
     *,
     encoder: Encoder,
     prepare_cards: bool = True,
-) -> list[SceneInput[A]]:
-    native = [scene for scene in scenes if isinstance(scene, _Scene)]
-    packed: Iterator[SceneRow] = iter(())
+) -> list[PolicyInput[A]]:
+    native = [scene for scene in scenes if isinstance(scene, _PolicyInput)]
+    packed: Iterator[PolicyRow] = iter(())
     if native:
-        batch = PackedScenes.from_scenes(native)
+        batch = PackedInputs.from_inputs(native)
         packed = (batch.row(i) for i in range(len(native)))
-    rows = [scene if isinstance(scene, SceneRow) else next(packed) for scene in scenes]
+    rows = [scene if isinstance(scene, PolicyRow) else next(packed) for scene in scenes]
     ranges = ProgramRanges(encoder, vocabulary.catalog)
     graphs = [prepare_graph((row,), vocabulary, ranges) for row in rows]
     table = ranges.table(array, prepare_cards=prepare_cards)
-    graph_fields = fields(SceneGraph)
+    graph_fields = fields(InputGraph)
 
     def move(value: np.ndarray | tuple[np.ndarray, ...]) -> A | tuple[A, ...]:
         return tuple(map(array, value)) if isinstance(value, tuple) else array(value)
 
     return [
-        SceneInput(
+        PolicyInput(
             **{field.name: move(getattr(graph, field.name)) for field in graph_fields},
             viewer_player=int(graph.viewer_players[0]),
             turn=int(graph.turns[0]),
@@ -467,21 +472,21 @@ def read_node_values(
 
 
 def prepare_rows(
-    rows: SceneRows,
+    rows: PolicyRows,
     vocabulary: Vocabulary,
     *,
     encoder: Encoder,
     prepare_cards: bool = True,
-) -> PreparedScene[np.ndarray]:
+) -> Prepared[np.ndarray]:
     rows.check_action_support()
     counts = rows.action_counts
     ranges = ProgramRanges(encoder, vocabulary.catalog)
-    graph, slots = prepare_graph(rows.scenes, vocabulary, ranges)
+    graph, slots = prepare_graph(rows.inputs, vocabulary, ranges)
     offer_slots = (
         graph.node_games[graph.edge_source[graph.offer_edges]] * rows.action_capacity
         + slots
     )
-    return PreparedScene(
+    return Prepared(
         len(rows),
         np.arange(rows.action_capacity) < counts[:, None],
         graph,

@@ -7,9 +7,9 @@ from typing import Literal
 
 import numpy as np
 
+from manabot.policy.input import input_columns
+from manabot.policy.rows import PolicyRows
 from manabot.policy.spans import ObservationSelection, RowSpans, batch_layout
-from manabot.scene.input import scene_columns
-from manabot.scene.rows import SceneRows
 from managym import ObservationBatch
 from managym.enums import ActionEnum, PhaseEnum as Phase
 
@@ -25,7 +25,7 @@ def _scene_timing_layout(
     """Resolve Player(is_viewer, active) and Turn(phase) columns from the native schema."""
     player_kind: tuple[int, int] | None = None
     viewer_col = active_col = phase_col = -1
-    for kind, fields in scene_columns(card_frames):
+    for kind, fields in input_columns(card_frames):
         names = [name for name, *_ in fields]
         if "is_viewer" in names and "active" in names:
             player_kind = kind
@@ -62,10 +62,10 @@ class CastOpportunity:
 
 
 def _scene_cast_opportunities(
-    observations: SceneRows, indexes: Iterable[int]
+    observations: PolicyRows, indexes: Iterable[int]
 ) -> Iterator[CastOpportunity]:
     for index in indexes:
-        scene = observations.scenes[index]
+        scene = observations.inputs[index]
         kinds = scene.action_metadata[:, 0]
         casts = kinds == ActionEnum.PRIORITY_CAST_SPELL
         passes = kinds == ActionEnum.PRIORITY_PASS_PRIORITY
@@ -96,11 +96,11 @@ def _scene_cast_opportunities(
 
 
 def cast_opportunities(
-    observations: ObservationSelection | SceneRows,
+    observations: ObservationSelection | PolicyRows,
     indexes: Iterable[int] | None = None,
 ) -> Iterator[CastOpportunity]:
     """Yield choices between casting and passing in the requested row order."""
-    if isinstance(observations, SceneRows):
+    if isinstance(observations, PolicyRows):
         yield from _scene_cast_opportunities(
             observations,
             range(len(observations)) if indexes is None else indexes,
@@ -137,7 +137,7 @@ def cast_opportunities(
 
 
 def sampled_pass_timing(
-    observations: ObservationSelection | SceneRows, action_types: np.ndarray
+    observations: ObservationSelection | PolicyRows, action_types: np.ndarray
 ) -> np.ndarray:
     """Timing bucket for each sampled pass with a cast available, in flat row order."""
     # Native priority puts every cast before pass, even with a truncated prefix.

@@ -12,10 +12,11 @@ import pytest
 from manabot import managym
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
 from manabot.eval.admission import register_anchor
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
+from manabot.policy.rows import step_buffers
 from manabot.sim import anchors
 from manabot.sim.heuristic import (
     HEURISTIC_VERSION,

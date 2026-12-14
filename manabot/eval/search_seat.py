@@ -10,7 +10,7 @@ import numpy as np
 
 from manabot.eval.agents import ForwardError, ResidentPolicy, checked_logits
 from manabot.policy.game_input import GamePolicyInput, rollout_format
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
 from managym.decision import DecisionFrame
@@ -82,7 +82,7 @@ def search_actions(
     first = requests[0]
     policy = first.policy
     seat = policy.inputs.space
-    space = seat if isinstance(seat, SceneSpace) else game.v11
+    space = seat if isinstance(seat, PolicySpace) else game.v11
     assert space is not None
     deadline = max(request.deadline for request in requests)
 

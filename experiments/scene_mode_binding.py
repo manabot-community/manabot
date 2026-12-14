@@ -25,7 +25,7 @@ from torch.nn import functional as F
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.policy.config import Encoder
-from manabot.scene.input import SceneInput
+from manabot.policy.input import PolicyInput
 from manabot.verify.scene_modes import (
     AZULA,
     EPIPHANY,
@@ -36,7 +36,7 @@ from manabot.verify.scene_modes import (
     pay,
 )
 from manabot.verify.text_observation import priority_root
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 
 TRAIN = (
     "Gray Ogre",
@@ -62,11 +62,11 @@ type Decision = Literal["priority", "target"]
 class Example:
     spell: str
     decision: Decision
-    scene: SceneInput[Tensor]
+    scene: PolicyInput[Tensor]
     action: int
 
 
-def shuffle_scene(scene: SceneInput[Tensor], seed: int) -> SceneInput[Tensor]:
+def shuffle_scene(scene: PolicyInput[Tensor], seed: int) -> PolicyInput[Tensor]:
     """Reorder nodes and offered edges while preserving their joins."""
     rng = torch.Generator().manual_seed(seed)
     nodes = torch.randperm(len(scene.node_kind), generator=rng)
@@ -114,7 +114,7 @@ def examples(
             )
             branch.step(0 if f"({attacker})" in attack else 1)
         announce(branch, spell)
-        raw: list[tuple[Decision, _Scene, int, int]] = []
+        raw: list[tuple[Decision, _PolicyInput, int, int]] = []
         # The two bindings see the same random permutation at each decision.
         priority_order, target_order = rng.getrandbits(63), rng.getrandbits(63)
         for first, second in (creatures, creatures[::-1]):

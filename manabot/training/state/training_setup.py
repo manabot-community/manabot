@@ -21,10 +21,10 @@ from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.model.world import input_columns
+from manabot.policy.input import program_vocabulary
 from manabot.policy.readings import Readings, legacy_readings
+from manabot.policy.rows import PolicySpace
 from manabot.scene.checkpoint import training_input
-from manabot.scene.input import program_vocabulary
-from manabot.scene.rows import SceneSpace
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import BatchClosure
 from manabot.training.rollout.matchups import Curriculum
@@ -191,7 +191,7 @@ def resume_buffers(saved: Mapping[str, object], built: Mapping[str, object]) -> 
 def resume_setup(
     saved: AdmittedSetup | TrainingInputs | None,
     current: AdmittedSetup,
-    space: ObservationSpace | SceneSpace,
+    space: ObservationSpace | PolicySpace,
     *,
     # compatibility: remove in 0.4.0 (implicit training saves)
     legacy_match: MatchConfig | None = None,
@@ -237,7 +237,7 @@ def resume_setup(
                 previous_input["readings"], current_input["readings"], space
             )
         resume_buffers(previous_input["buffers"], current_input["buffers"])
-    elif isinstance(space, SceneSpace):
+    elif isinstance(space, PolicySpace):
         raise ValueError("resumed run carries no Scene input binding")
 
 

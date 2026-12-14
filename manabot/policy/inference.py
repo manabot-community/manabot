@@ -10,16 +10,12 @@ import numpy as np
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.admission import Spec, native_rows
-from manabot.policy.prepare import AttentionLayout, FactLayout, Prepared, prepare
+from manabot.policy.prepare import AttentionLayout, FactLayout, Prepared
 from manabot.policy.protocol import BackendName
-from manabot.policy.spans import PolicyObservation
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.registration import EvalPrecision
 
 EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
-type PolicyRows = PolicyObservation | SceneRows
-type CheckpointProjection = Callable[[PolicyRows], Prepared[np.ndarray]]
 type HostForward = Callable[
     [Prepared[np.ndarray], bool], tuple[np.ndarray, np.ndarray | None]
 ]
@@ -75,35 +71,6 @@ class InferenceExecution:
     compiled: bool = False
 
 
-def checkpoint_projection(
-    spec: Spec,
-    *,
-    layout: InferenceLayout = InferenceLayout.PADDED,
-) -> CheckpointProjection:
-    """Bind the host layout once. The placed checkpoint already owns its catalog."""
-    binding = spec.binding
-    model = spec.model
-
-    def project(batch: PolicyRows) -> Prepared[np.ndarray]:
-        if isinstance(batch, SceneRows):
-            raise TypeError("v11 checkpoint requires v11 rows")
-        return prepare(
-            native_rows(batch, spec, bucketed=layout.bucketed_shapes),
-            spec.packed_input,
-            binding=binding,
-            attention=layout.attention,
-            facts=layout.facts,
-            include_programs=False,
-            value_token=model.value_aggregation == "value_token",
-            memory_summaries=model.decision_memory_summaries
-            if model.decision_memory != "none"
-            else 0,
-            memory_fold=model.decision_memory == "gru",
-        )
-
-    return project
-
-
 class Evaluator(Protocol):
     """A fixed policy that projects its own rows and serves host predictions."""
 
@@ -137,7 +104,7 @@ class V11Policy(CriticPolicy, Protocol):
 
 class ScenePolicy(CriticPolicy, Protocol):
     @property
-    def observation_space(self) -> SceneSpace: ...
+    def observation_space(self) -> PolicySpace: ...
 
 
 @dataclass(frozen=True)
@@ -146,7 +113,7 @@ class PolicyEvaluator[P: CriticPolicy]:
 
     policy: P
     execution: InferenceExecution
-    project: CheckpointProjection
+    project: Callable[[PolicyRows], Prepared[np.ndarray]]
     run: HostForward
     profiler: Profiler
     metrics: ForwardMetrics | None

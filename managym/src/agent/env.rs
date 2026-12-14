@@ -1733,29 +1733,34 @@ impl Env {
 
     #[cfg(feature = "python")]
     #[doc(hidden)]
-    pub fn scene(
+    pub fn policy_input(
         &self,
         limit: usize,
         card_frames: bool,
-    ) -> Result<crate::Scene, crate::SceneReadError> {
+    ) -> Result<crate::PolicyInput, crate::PolicyInputError> {
         let game = self.game.as_ref().ok_or_else(|| {
-            crate::scene::SceneReadError::projection("Scene requires an active game")
+            crate::policy_input::PolicyInputError::projection(
+                "policy input requires an active game",
+            )
         })?;
-        crate::scene::project_with_offer_limit(game, limit, card_frames)?.admit()
+        crate::policy_input::project_with_offer_limit(game, limit, card_frames)?.admit()
     }
 
     #[cfg(feature = "python")]
     #[doc(hidden)]
-    pub fn scene_for_player(
+    pub fn policy_input_for_player(
         &self,
         player_index: usize,
         limit: usize,
         card_frames: bool,
-    ) -> Result<crate::Scene, crate::SceneReadError> {
+    ) -> Result<crate::PolicyInput, crate::PolicyInputError> {
         let game = self.game.as_ref().ok_or_else(|| {
-            crate::scene::SceneReadError::projection("Scene requires an active game")
+            crate::policy_input::PolicyInputError::projection(
+                "policy input requires an active game",
+            )
         })?;
-        crate::scene::project_for_player(game, PlayerId(player_index), limit, card_frames)?.admit()
+        crate::policy_input::project_for_player(game, PlayerId(player_index), limit, card_frames)?
+            .admit()
     }
 
     /// Manifest of the catalog this match runs on.

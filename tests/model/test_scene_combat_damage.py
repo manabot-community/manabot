@@ -8,7 +8,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -52,7 +52,7 @@ def blocked_attack(blocks: dict[str, tuple[str, ...]]) -> managym.Env:
     raise AssertionError("combat failed to reach a damage split")
 
 
-def damage_offers(scene: _Scene, total: int, minimum: int = 0) -> dict[int, int]:
+def damage_offers(scene: _PolicyInput, total: int, minimum: int = 0) -> dict[int, int]:
     assert ask_text(scene)[0] == word("variant", "Rule::CombatDamage")
     integer = TOKEN_KINDS["integer"]
     assert ask_terms(scene) == [(integer, total)]

@@ -28,12 +28,12 @@ from manabot.policy.checkpoint import (
     safetensor_parts,
     take_checkpoint_buffers,
 )
+from manabot.policy.input import program_vocabulary
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
     require_policy_input,
     scene_from_arrays,
 )
-from manabot.scene.input import program_vocabulary
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
 from manabot.training.state.training_setup import (
     AdmittedSetup,

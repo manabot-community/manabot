@@ -7,7 +7,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -30,7 +30,7 @@ def name_token(candidate: managym.NameCandidate) -> tuple[int, int]:
 
 
 @torch.no_grad()
-def score(policy: ScenePolicy, scene: _Scene, count: int) -> torch.Tensor:
+def score(policy: ScenePolicy, scene: _PolicyInput, count: int) -> torch.Tensor:
     position = policy.prepare(scene)
     assert tuple(position.actions) == tuple(range(count))
     logits, value = policy(position)
@@ -119,10 +119,10 @@ def test_spyglass_inspects_only_on_its_question_and_keeps_its_name() -> None:
         torch.manual_seed(609)
         policy = ScenePolicy(32, 4, depth=1).eval()
 
-    def knows_forest(scene: _Scene) -> bool:
+    def knows_forest(scene: _PolicyInput) -> bool:
         return hand_counts(env, scene) == {"Forest": 1}
 
-    def forest_pool(scene: _Scene) -> float:
+    def forest_pool(scene: _PolicyInput) -> float:
         return sum(
             node.count
             for i, node in enumerate(scene.nodes)

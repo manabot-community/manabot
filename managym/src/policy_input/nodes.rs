@@ -1,11 +1,8 @@
-//! Columns and learned words for the scalar Scene. Each column has one
+//! Columns and learned words for the scalar PolicyInput. Each column has one
 //! meaning within its node type. Category codes start at one (zero is absent).
 use super::{Program, Word};
 use crate::{
-    agent::{
-        observation::{KeywordData, KEYWORD_COUNT},
-        observation_layout::ValueKind,
-    },
+    agent::observation::{KeywordData, KEYWORD_COUNT},
     cards::tokens::{name_value, TokenKind},
     flow::turn::{PhaseKind, StepKind},
     state::{
@@ -22,6 +19,7 @@ macro_rules! words {
         pub(crate) enum $group { $($name),+ }
         impl $group {
             pub(crate) fn word(self) -> Word {
+                // This prefix participates in the word IDs stored in checkpoints.
                 let label = match self { $(Self::$name => concat!("Scene::", stringify!($group), "::", stringify!($name))),+ };
                 (TokenKind::Variant as u16, name_value(label))
             }
@@ -53,21 +51,33 @@ words!(EventWord {
     Destroy,
     BeginExtraTurn
 });
-const FLAG: ValueKind = ValueKind::Flag;
-const NUMBER: ValueKind = ValueKind::Number { scale: 1 };
-const COUNT: ValueKind = ValueKind::Count { scale: 1 };
-const RANK: ValueKind = ValueKind::Rank;
+#[derive(Clone, Copy)]
+enum ValueKind {
+    Flag,
+    Number,
+    Count,
+    Rank,
+    Category(u16),
+}
+
+impl ValueKind {
+    fn column(self, name: &'static str) -> Column {
+        match self {
+            Self::Flag => (name, "flag", None, None),
+            Self::Number => (name, "number", Some(1), None),
+            Self::Count => (name, "count", Some(1), None),
+            Self::Rank => (name, "rank", None, None),
+            Self::Category(size) => (name, "category", None, Some(size)),
+        }
+    }
+}
+
+use ValueKind::{Count as COUNT, Flag as FLAG, Number as NUMBER, Rank as RANK};
 // The disclosed pool is the remaining multiset across hidden zones.
 pub(super) const POOL_ZONE: i32 = ZoneType::Command as i32 + 2;
-const ZONE: ValueKind = ValueKind::Category {
-    size: POOL_ZONE as u16,
-};
-const PHASE: ValueKind = ValueKind::Category {
-    size: PhaseKind::Ending as u16 + 1,
-};
-const STEP: ValueKind = ValueKind::Category {
-    size: StepKind::Cleanup as u16 + 1,
-};
+const ZONE: ValueKind = ValueKind::Category(POOL_ZONE as u16);
+const PHASE: ValueKind = ValueKind::Category(PhaseKind::Ending as u16 + 1);
+const STEP: ValueKind = ValueKind::Category(StepKind::Cleanup as u16 + 1);
 
 pub(crate) type Column = (&'static str, &'static str, Option<u16>, Option<u16>);
 
@@ -82,7 +92,7 @@ macro_rules! columns {
         }
         impl $name {
             fn columns() -> Vec<Column> {
-                let columns = [$((stringify!($field), $kind.name(), $kind.scale(), $kind.size())),+];
+                let columns = [$($kind.column(stringify!($field))),+];
                 $(let columns = columns.into_iter().chain(Self::$keywords());)?
                 columns.into_iter().collect()
             }
@@ -152,7 +162,7 @@ impl CardFrame {
     fn keywords() -> impl Iterator<Item = Column> {
         Keyword::ALL[..KEYWORD_COUNT]
             .iter()
-            .map(|keyword| (keyword.name(), FLAG.name(), FLAG.scale(), FLAG.size()))
+            .map(|keyword| FLAG.column(keyword.name()))
     }
 
     pub(super) fn new(

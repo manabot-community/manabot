@@ -7,11 +7,9 @@ from fastapi.testclient import TestClient
 import numpy as np
 import pytest
 
-from manabot.env.observation import (
-    ObservationSpace,
-    step_buffers,
-)
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ObservationConfig
+from manabot.policy.rows import step_buffers
 from manabot.semantic.decision_contract import SemanticDecisionContract
 from manabot.semantic.text_observation import capture_text_decision
 import managym

@@ -31,9 +31,9 @@ from manabot.backends.torch.scene_policy import (
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
-from manabot.policy.game_input import PolicySpace, rollout_format
+from manabot.policy.game_input import rollout_format
+from manabot.policy.rows import PolicyRow, PolicyRows, PolicySpace, ReadFailure
 from manabot.policy.spans import BatchRow, ObservationSelection
-from manabot.scene.rows import SceneReadFailure, SceneRow, SceneRows, SceneSpace
 from manabot.sim.search.decision_bucket import (
     SEARCH_GATES,
     DecisionBucket,
@@ -85,7 +85,7 @@ from managym.search import (
 )
 
 type ExitPolicy = ActorCritic | ScenePolicy
-type SearchBatch = managym.ObservationBatch | SceneRows
+type SearchBatch = managym.ObservationBatch | PolicyRows
 
 
 class SearchTeacher(SearchBudget, BaseModel):
@@ -307,7 +307,7 @@ class SearchSelection:
     contested: int
     gate_skipped: int
     prefix_overflows: int
-    unreadable: dict[int, SceneReadFailure]  # Scene decisions the engine refused
+    unreadable: dict[int, ReadFailure]  # Scene decisions the engine refused
     anchors: list[SelectedAnchor] = field(default_factory=list)
 
 
@@ -319,7 +319,7 @@ def evaluate_search_batch(
     *,
     clip_value: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
-    if isinstance(batch, SceneRows):
+    if isinstance(batch, PolicyRows):
         assert isinstance(inference, SceneInference)
         device = inference.policy.words.weight.device
         cuda_timing = profiler.enabled and device.type == "cuda"
@@ -420,9 +420,9 @@ def select_search_roots(
     first_legal = overflow == "first-legal"
     live = [slot for slot, enabled in enumerate(active) if enabled]
     actions = [0] * len(active)
-    unreadable: dict[int, SceneReadFailure] = {}
+    unreadable: dict[int, ReadFailure] = {}
     overflows: set[int] = set()
-    if isinstance(space, SceneSpace):
+    if isinstance(space, PolicySpace):
         batch, unreadable = space.read_slots(vector, active, overflow)
         live = [slot for slot in live if slot not in unreadable]
         if not live:
@@ -566,7 +566,7 @@ def score_search_roots(
     teacher: SearchTeacher,
     roots: Sequence[DeterminizedRoot],
     evaluate: Evaluate,
-    layout: managym.ObservationLayout | SceneSpace,
+    layout: managym.ObservationLayout | PolicySpace,
     profiler: Profiler,
     check: Callable[[], None],
     *,
@@ -628,7 +628,7 @@ def score_search_roots(
 
 def start_search_games(
     base: SelfPlay,
-    layout: managym.ObservationLayout | SceneSpace,
+    layout: managym.ObservationLayout | PolicySpace,
     size: int,
     seed: int,
 ) -> tuple[managym.VectorEnv, list[GameTrace], dict[str, np.ndarray]]:
@@ -800,10 +800,10 @@ def collect_search_targets(
                 if roots:
                     batch = selected.batch
                     assert batch is not None
-                    observations: list[BatchRow] | list[SceneRow]
-                    if isinstance(batch, SceneRows):
+                    observations: list[BatchRow] | list[PolicyRow]
+                    if isinstance(batch, PolicyRows):
                         observations = [
-                            batch.scenes[item.decision.row] for item in roots
+                            batch.inputs[item.decision.row] for item in roots
                         ]
                     else:
                         compact = batch.gather(
@@ -846,10 +846,10 @@ def collect_search_targets(
                     if selected.anchors:
                         batch = selected.batch
                         assert batch is not None
-                        anchor_observations: list[BatchRow] | list[SceneRow]
-                        if isinstance(batch, SceneRows):
+                        anchor_observations: list[BatchRow] | list[PolicyRow]
+                        if isinstance(batch, PolicyRows):
                             anchor_observations = [
-                                batch.scenes[anchor.row] for anchor in selected.anchors
+                                batch.inputs[anchor.row] for anchor in selected.anchors
                             ]
                         else:
                             compact = batch.gather(

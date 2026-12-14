@@ -29,7 +29,7 @@ from manabot.env.memory_store import (
     record_tail,
     restore_prefix,
 )
-from manabot.env.observation import ACTION_TYPE_DIM, ObservationSpace, column
+from manabot.env.observation import ObservationSpace, column
 from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
@@ -37,6 +37,7 @@ from manabot.infra.config import (
     RewardConfig,
 )
 from manabot.policy.returns import transition_gae
+from manabot.policy.rows import ACTION_TYPE_DIM
 from manabot.policy.spans import ObservationSelection
 from manabot.sim.child import ChildProcess
 from manabot.training.rollout.actions import PackedActions

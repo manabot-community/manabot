@@ -15,7 +15,7 @@ from manabot.eval import agent_loader
 from manabot.eval.agent_loader import EvalTarget, load_with_precision, select_device
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
-from manabot.scene.rows import SceneRows
+from manabot.policy.rows import PolicyRows
 from manabot.sim.registration import (
     ETUDE_COMPUTE_CLASS,
     EvalPrecision,
@@ -47,7 +47,7 @@ def test_loader_batches_live_decisions_and_clips_signed_critic(tmp_path: Path) -
         space.encode(priority_root(hand, ("Mountain",)))
         for hand in [("Lightning Bolt",), ("Lightning Bolt", "Command the Stage")]
     ]
-    batch = evaluator.prepare(SceneRows.concatenate(rows))
+    batch = evaluator.prepare(PolicyRows.concatenate(rows))
     logits, values = evaluator.forward(batch)
     assert logits.shape == batch.legal.shape and logits.dtype == np.float32
     assert np.isneginf(logits[~batch.legal]).all()

@@ -5,29 +5,16 @@ the policy layout, saved vocabularies and optional memory and belief inputs.
 """
 
 from dataclasses import dataclass
-from functools import cached_property
 
 import numpy as np
 
 from manabot.belief.encoding import BeliefRows
-from manabot.env.decision_memory import MEMORY_FIELDS
-from manabot.env.memory_store import RetainedMemory
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.policy.buckets import object_trimming
-from manabot.policy.decision_memory import validate_retained_memory
 from manabot.policy.prepare import (
-    PackedInput,
     Tables,
-    bind_packed_input,
 )
 from manabot.policy.readings import Readings
-from manabot.policy.spans import (
-    ObservationSelection,
-    ObservationSpans,
-    observation_spans,
-)
-import managym
 
 
 def binding(model: ModelConfig, space: ObservationSpace, readings: Readings) -> str:
@@ -98,76 +85,6 @@ class Spec:
     @property
     def binding(self) -> str:
         return binding(self.model, self.space, self.tables.layout.readings)
-
-    def __getstate__(self) -> dict[str, object]:
-        """Copy or serialize the spec without its process-local native cache."""
-        state = self.__dict__.copy()
-        state.pop("packed_input", None)
-        return state
-
-    @cached_property
-    def packed_input(self) -> PackedInput:
-        return bind_packed_input(
-            self.space.layout,
-            self.tables,
-            self.definition_count,
-            include_own=self.space.config.decision_memory_include_own,
-            read_memory=self.model.decision_memory != "none",
-            read_events=self.model.recent_events,
-        )
-
-
-def admit(
-    batch: managym.ObservationBatch | ObservationSelection,
-    spec: Spec,
-    *,
-    bucketed: bool,
-    belief: BeliefRows[np.ndarray] | None = None,
-) -> ObservationSpans:
-    """The encoder owns row boundaries and native joins. Admit model-dependent lookups."""
-    rows = native_rows(batch, spec, bucketed=bucketed, belief=belief)
-    spec.packed_input.native.admit(rows.batch)
-    return rows
-
-
-def native_rows(
-    batch: managym.ObservationBatch | ObservationSelection,
-    spec: Spec,
-    *,
-    bucketed: bool,
-    minimum_needs: np.ndarray | None = None,
-    admit: bool = True,
-    belief: BeliefRows[np.ndarray] | None = None,
-) -> ObservationSpans:
-    """Select packed extents; the native plan checks checkpoints during projection."""
-    rows = observation_spans(
-        batch,
-        spec.space,
-        bucketed=bucketed,
-        objects=object_trimming(spec.model),
-        minimum_needs=minimum_needs,
-    )
-    if admit:
-        if rows.memory is not None:
-            check_memory_contract(rows.memory, rows.capacities, spec)
-        beliefs(belief, spec.model, rows.batch.batch_size)
-    return rows
-
-
-def check_memory_contract(
-    memory: RetainedMemory, capacities: dict[str, int], spec: Spec
-) -> None:
-    if not all(
-        capacities.get(key) == capacity
-        for key, capacity in zip(MEMORY_FIELDS, memory.capacities, strict=True)
-    ):
-        raise ValueError("decision-memory capacity mismatch")
-    validate_retained_memory(
-        memory,
-        spec.tables,
-        spec.definition_count,
-        spec.space.config.decision_memory_include_own,
-    )
 
 
 def definition_ids(

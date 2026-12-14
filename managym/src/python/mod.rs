@@ -3,6 +3,6 @@ pub mod convert;
 pub mod heuristic_bindings;
 pub mod layout_bindings;
 mod observation_batch;
-mod scene_input_bindings;
+mod policy_input_bindings;
 mod snapshot_bindings;
 pub mod vector_env_bindings;

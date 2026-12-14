@@ -26,7 +26,8 @@ from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import load_with_precision
 from manabot.infra.identity import file_sha256
 from manabot.policy.inference import InferenceLayout, PolicyEvaluator
-from manabot.scene.input import JaggedPrograms, PreparedScene
+from manabot.policy.input import JaggedPrograms
+from manabot.policy.prepare import Prepared
 import managym
 from tests.fixtures.scene_nodes import reordered_opt_rows
 from tests.model.policy_fixture import recipe
@@ -459,7 +460,7 @@ def _scene_replay() -> None:
         inference = SceneInference(model, compiled=True)
         for size in (1, 2):
             obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
-            assert isinstance(obs, PreparedScene)
+            assert isinstance(obs, Prepared)
             table = obs.programs
             assert isinstance(table.schedule, JaggedPrograms)
             with torch.no_grad():
@@ -538,7 +539,7 @@ def _scene_cuda_replay() -> None:
                             ),
                             "cuda",
                         )
-                        assert isinstance(obs, PreparedScene)
+                        assert isinstance(obs, Prepared)
                         assert obs.programs.card_batch is not None
                         assert isinstance(
                             obs.programs.card_batch.programs.schedule, JaggedPrograms

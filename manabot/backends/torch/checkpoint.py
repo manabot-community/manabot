@@ -47,19 +47,19 @@ from manabot.policy.checkpoint import (
     torch_name,
     write_safetensors,
 )
+from manabot.policy.rows import PolicySpace
 from manabot.scene.checkpoint import (
     PolicyVocabulary,
     SceneCheckpoint,
     policy_architecture,
     read_policy_checkpoint,
 )
-from manabot.scene.rows import SceneSpace
 import managym
 
 __all__ = ["load_policy", "save_policy"]
 
 
-def load_etude_checkpoint(record_path: Path) -> tuple[ScenePolicy, SceneSpace]:
+def load_etude_checkpoint(record_path: Path) -> tuple[ScenePolicy, PolicySpace]:
     """Admit the exact policy named by an Etude checkpoint record.
 
     Require digest and size before loading weights. Local SDK snapshots and S3/R2
@@ -222,7 +222,7 @@ def save_checkpoint(
 
 def save_policy(
     agent: ScenePolicy,
-    obs_space: SceneSpace,
+    obs_space: PolicySpace,
     path: str | Path,
     *,
     player_configs: Sequence[managym.PlayerConfig] | None,
@@ -279,7 +279,7 @@ def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
 
 def load_policy(
     path: str | Path | SceneCheckpoint,
-) -> tuple[ScenePolicy, SceneSpace]:
+) -> tuple[ScenePolicy, PolicySpace]:
     """Load an explicit portable policy and its saved decision settings."""
     checkpoint = (
         path if isinstance(path, SceneCheckpoint) else read_policy_checkpoint(path)

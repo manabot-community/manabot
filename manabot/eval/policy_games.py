@@ -10,12 +10,11 @@ from typing import Literal
 
 import numpy as np
 
-from manabot.env.observation import shared_space, step_buffers
+from manabot.env.observation import shared_space
 from manabot.eval.agents import checked_logits, sample_action
-from manabot.policy.game_input import PolicyRows, PolicySpace
 from manabot.policy.prepare import Prepared
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneSpace
 import managym
 
 type Failure = Literal["capacity", "truncated", "step_limit", "game_error"]
@@ -66,7 +65,7 @@ def play_policy_games(
     """Return outcomes in slot order after visiting every playable decision wave."""
     n = len(games)
     buffers = step_buffers(n)
-    if isinstance(space, SceneSpace):
+    if isinstance(space, PolicySpace):
         vector = managym.VectorEnv(n)
         space.register(vector, buffers)
     else:
@@ -134,7 +133,7 @@ def play_policy_games(
             break
         actors = np.asarray(vector.current_agent_indices())[slots]
         rows: PolicyRows
-        if isinstance(space, SceneSpace):
+        if isinstance(space, PolicySpace):
             live = np.zeros(n, dtype=bool)
             live[slots] = True
             rows, read_failures = space.read_slots(

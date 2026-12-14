@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.policy.config import Encoder
     from manabot.policy.prepare import Prepared
-    from manabot.scene.rows import SceneSpace
+    from manabot.policy.rows import PolicySpace
     from manabot.training.learning import Precision
     from manabot.training.rollout.actions import ActionRows
 
@@ -162,7 +162,7 @@ def load_source(name: str, path: Path, stack: ExitStack) -> ModuleType:
 @contextmanager
 def historical_scorer(directory: Path) -> Iterator[ModuleType]:
     """Load the pinned scorer with its own preparer and the installed engine."""
-    from manabot.scene import input as installed_input
+    from manabot.policy import input as installed_input
 
     with ExitStack() as stack:
         source, policy = HISTORICAL_FILES
@@ -204,7 +204,7 @@ def use_historical_scorer(directory: Path) -> Iterator[None]:
                 depth: int,
                 encoder: Encoder,
                 card_frames: bool = False,
-                space: SceneSpace | None = None,
+                space: PolicySpace | None = None,
             ) -> None:
                 if card_frames:
                     raise ValueError(

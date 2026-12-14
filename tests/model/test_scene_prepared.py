@@ -9,7 +9,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from tests.fixtures.scene_nodes import (
     about,
     answer,
@@ -27,7 +27,7 @@ from tests.fixtures.scene_nodes import (
 )
 
 
-def spells(scene: _Scene) -> list[int]:
+def spells(scene: _PolicyInput) -> list[int]:
     return [i for i, node in enumerate(scene.nodes) if object_in(node, "spell")]
 
 
@@ -122,7 +122,7 @@ def test_announced_prepared_spell_asks_for_its_own_target() -> None:
 
 
 @pytest.fixture(scope="module")
-def copy_pair() -> tuple[_Scene, _Scene]:
+def copy_pair() -> tuple[_PolicyInput, _PolicyInput]:
     # Leave one of each inset in exile in both branches. Their programs are
     # then packed identically even when we blank the stack copy's text gather.
     creatures = ("Konstrari Improviser", "Fatehold Chronologist") * 2
@@ -182,7 +182,7 @@ def copy_pair() -> tuple[_Scene, _Scene]:
 
 
 def test_lower_copy_program_reaches_counter_or_pass(
-    copy_pair: tuple[_Scene, _Scene],
+    copy_pair: tuple[_PolicyInput, _PolicyInput],
 ) -> None:
     policy = seeded_policy()
     readings = []

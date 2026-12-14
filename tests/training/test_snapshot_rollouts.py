@@ -25,10 +25,7 @@ from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.env.memory_store import MEMORY_FIELDS, gather_memory
-from manabot.env.observation import (
-    ObservationSpace,
-    step_buffers,
-)
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     ModelConfig,
     ObservationConfig,
@@ -42,6 +39,7 @@ from manabot.policy.checkpoint import (
 )
 from manabot.policy.decision_memory import retained_memory
 from manabot.policy.prepare import reference_distribution
+from manabot.policy.rows import step_buffers
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import DampedPolicyLearning, Learning

@@ -51,7 +51,7 @@ from manabot.verify.text_observation import (
     target_payment_branches,
 )
 import managym
-from managym._managym import _scene
+from managym._managym import _policy_input
 from managym.academy.attempts import AttemptStore
 from managym.academy.server import GameSession
 from managym.academy.trace import GameConfig
@@ -4093,7 +4093,7 @@ def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
     restricted: bool,
 ) -> None:
     from manabot.semantic.learning import TOKEN_KINDS
-    from managym._managym import _scene
+    from managym._managym import _policy_input
     from tests.fixtures.scene_nodes import ask_terms, mana_remaining, word
 
     env = priority_root(
@@ -4146,7 +4146,7 @@ def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
             retained_rows[:, column("relations", "mana_remaining")],
         )
         for card_frames in (False, True):
-            scene = _scene(env, card_frames=card_frames)
+            scene = _policy_input(env, card_frames=card_frames)
             terms = ask_terms(scene)
             assert terms[terms.index(word("field", "mana_value")) + 1] == (
                 TOKEN_KINDS["integer"],
@@ -4228,7 +4228,7 @@ def test_necromancy_flash_labels_reach_text_scene_and_academy() -> None:
         assert cast["description"] in decision.actions[cast["index"]].description
     sacrifice = word("variant", "StaticAbility::FlashWithCleanupSacrifice")
     for card_frames in (False, True):
-        offers = offer_edges(_scene(env, card_frames=card_frames))
+        offers = offer_edges(_policy_input(env, card_frames=card_frames))
         assert sacrifice not in offers[regular["index"]].literal
         assert sacrifice in offers[cleanup["index"]].literal
 
@@ -4345,7 +4345,7 @@ def test_eoe_hand_offers_are_private_to_the_chooser(
     assert env.current_agent_index() == actor
     own, opposing = (env.observation_for_player(seat) for seat in (actor, other))
     decision = capture_text_decision(env)
-    scene = _scene(env)
+    scene = _policy_input(env)
     scene_offers = offer_edges(scene)
     offers = academy_actions(own, actor)
     private = [
@@ -4398,13 +4398,13 @@ def test_eoe_hand_offers_are_private_to_the_chooser(
             }
             _choose(branch, "Pass priority")
             assert branch.current_agent_index() == other
-            assert hand_counts(branch, _scene(branch)) == {None: 2}
+            assert hand_counts(branch, _policy_input(branch)) == {None: 2}
     else:
         # Scene is chooser-only. Pass without revealing the hand to inspect
         # the other seat's first eligible Scene at the same priority window.
         _choose(env, "Pass priority")
         assert env.current_agent_index() == other
-        assert hand_counts(env, _scene(env)) == {None: 1}
+        assert hand_counts(env, _policy_input(env)) == {None: 1}
         assert secret not in capture_text_decision(env).text
 
 
@@ -4459,7 +4459,7 @@ def test_station_charge_loss_removes_colored_funding_from_live_offers() -> None:
         assert (
             any(
                 edge.offered is not None and cast in edge.literal
-                for edge in _scene(env).edges
+                for edge in _policy_input(env).edges
             )
             == funded
         )
@@ -5581,7 +5581,7 @@ def test_a_chosen_behold_type_is_public_on_the_stack() -> None:
         ]
     stack, _ = _stack_and_continuation(env)
     assert stack.startswith("S1") and "chosen Elf" in stack
-    assert _scene(env)
+    assert _policy_input(env)
 
 
 def _choose_until(env: managym.Env, done: str, *wordings: str) -> None:
@@ -5661,7 +5661,7 @@ def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
 
 def test_opposition_agent_search_and_exile_permission_reach_scene_and_text() -> None:
     from manabot.verify.scene_modes import choose
-    from managym._managym import _scene
+    from managym._managym import _policy_input
     from tests.fixtures.scene_nodes import answer, definition_names, resolve, word
 
     env = priority_root(
@@ -5682,14 +5682,14 @@ def test_opposition_agent_search_and_exile_permission_reach_scene_and_text() -> 
         "While an opponent is searching their library, they exile each card"
         in capture.text
     )
-    search = _scene(env)
+    search = _policy_input(env)
     pick = choose(env, "Select Bitterblossom")
     assert any(edge.offered == pick for edge in search.edges)
     capture = capture_text_decision(env)
     assert "may be played from exile by Opponent" in capture.text
     assert "spending mana as though it were mana of any color" in capture.text
     assert render_decision(capture.capture_json).text == capture.text
-    scene = _scene(env)
+    scene = _policy_input(env)
     [grant] = [edge for edge in scene.edges if answer(edge, "grantee")]
     assert (
         definition_names(env)[scene.nodes[grant.source].definition] == "Bitterblossom"

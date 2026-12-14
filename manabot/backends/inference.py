@@ -19,11 +19,10 @@ from manabot.policy.inference import (
     EvalTarget as EvalTarget,
     InferenceExecution,
     PolicyEvaluator,
-    PolicyRows,
     ScenePolicy,
 )
+from manabot.policy.rows import PolicyRows
 from manabot.scene.checkpoint import read_policy_checkpoint
-from manabot.scene.rows import SceneRows
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
@@ -203,8 +202,6 @@ def load_evaluator(
         )
 
     def project(rows: PolicyRows) -> Prepared[np.ndarray]:
-        if not isinstance(rows, SceneRows):
-            raise TypeError("Scene checkpoint requires Scene rows")
         return model.prepare(rows, inference=True)
 
     return PolicyEvaluator(

@@ -8,7 +8,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -30,7 +30,7 @@ policy = pytest.fixture(scope="module")(seeded_policy)
 
 
 @torch.no_grad()
-def score(policy: ScenePolicy, scene: _Scene) -> tuple[int, ...]:
+def score(policy: ScenePolicy, scene: _PolicyInput) -> tuple[int, ...]:
     prepared = policy.prepare(scene)
     logits, value = policy(prepared)
     assert prepared.actions == tuple(range(len(offer_edges(scene))))
@@ -46,7 +46,7 @@ def pay_and_stack(
     price: list[tuple[int, int]],
     name: str,
     paid: int,
-) -> tuple[_Scene, _Scene]:
+) -> tuple[_PolicyInput, _PolicyInput]:
     paying = observe(env)
     assert ask_text(paying)[0] == word("variant", "CostComponent::Mana")
     assert ask_terms(paying) == price

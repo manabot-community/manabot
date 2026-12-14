@@ -1,4 +1,4 @@
-"""Bind packed Scene rows to shared runtime programs and card rules.
+"""Bind packed policy rows to shared runtime programs and card rules.
 
 Node, offer and edge references select rows in one embedding table. The
 card bank supplies one row per visible definition. Runtime text and card
@@ -23,20 +23,20 @@ from manabot.policy.readings import (
     kind_reading,
     signed_log,
 )
-from manabot.scene.rows import PackedScenes, SceneRow, SceneRows
+from manabot.policy.rows import PackedInputs, PolicyRow, PolicyRows
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
 from managym._managym import (
-    _PackedScenes,
+    _PackedInputs,
+    _PolicyInput,
     _PreparedBuffer,
-    _Scene,
-    _SceneCatalog,
-    _ScenePreparer,
+    _Preparer,
+    _ProgramCatalog,
 )
 
 type Word = tuple[int, int]
 type Program = tuple[Word, ...]
-type SceneColumns = tuple[
+type InputColumns = tuple[
     tuple[Word, tuple[tuple[str, str, int | None, int | None], ...]], ...
 ]
 _NUMBER_KINDS = (TOKEN_KINDS["integer"], TOKEN_KINDS["boolean"])
@@ -45,7 +45,7 @@ _DEFINITION = TOKEN_KINDS["definition_ref"]
 
 @dataclass(frozen=True)
 class ProgramCatalog:
-    """Installed word rows and card rules shared by all Scene layouts."""
+    """Installed word rows and card rules shared by both card frame layouts."""
 
     words: dict[Word, int]
     card_rules: tuple[tuple[Program, ...], ...]
@@ -59,8 +59,8 @@ class ProgramCatalog:
         return tuple(sorted(self.words, key=self.words.__getitem__))
 
     @cached_property
-    def binding(self) -> _SceneCatalog:
-        return _SceneCatalog(
+    def binding(self) -> _ProgramCatalog:
+        return _ProgramCatalog(
             self.words, self.card_rules, signed_log(np.arange(256)).tolist()
         )
 
@@ -84,21 +84,21 @@ class Vocabulary:
     def columns(self) -> dict[Word, tuple[ColumnReading, ...]]:
         return {
             kind: tuple(kind_reading(ColumnKind(*field)) for field in fields)
-            for kind, fields in scene_columns(self.card_frames)
+            for kind, fields in input_columns(self.card_frames)
         }
 
     @cached_property
     def viewer_column(self) -> tuple[Word, int]:
         return next(
             (kind, column)
-            for kind, fields in scene_columns(self.card_frames)
+            for kind, fields in input_columns(self.card_frames)
             for column, (name, *_) in enumerate(fields)
             if name == "is_viewer"
         )
 
     @cached_property
-    def preparer(self) -> _ScenePreparer:
-        return _ScenePreparer(
+    def preparer(self) -> _Preparer:
+        return _Preparer(
             self.catalog.binding,
             [
                 (kind, tuple(map(str, readings)))
@@ -115,7 +115,7 @@ def program_catalog() -> ProgramCatalog:
     tokens = tuple(zip(catalog["token_kind"], catalog["token_value"], strict=True))
     words = set(tokens)
     words.update((kind, value) for kind, _, value in managym.runtime_tokens())
-    words.update(_Scene.words())
+    words.update(_PolicyInput.words())
     categories = {
         word for word in words if word[0] not in (*_NUMBER_KINDS, _DEFINITION)
     }
@@ -144,8 +144,10 @@ def program_catalog() -> ProgramCatalog:
 
 
 @cache
-def scene_columns(card_frames: bool) -> SceneColumns:
-    return tuple((kind, tuple(fields)) for kind, fields in _Scene.columns(card_frames))
+def input_columns(card_frames: bool) -> InputColumns:
+    return tuple(
+        (kind, tuple(fields)) for kind, fields in _PolicyInput.columns(card_frames)
+    )
 
 
 @cache
@@ -190,7 +192,7 @@ class CardBatch[A](NamedTuple):
 
 
 @dataclass(frozen=True)
-class SceneGraph[A]:
+class InputGraph[A]:
     # Gather each distinct program once per use, then sum at its owning node.
     node_text: A
     text_node: A
@@ -213,7 +215,7 @@ class SceneGraph[A]:
 
 
 @dataclass(frozen=True)
-class SceneInput[A](SceneGraph[A]):
+class PolicyInput[A](InputGraph[A]):
     viewer_player: int
     turn: int
     actions: tuple[int, ...]
@@ -221,7 +223,7 @@ class SceneInput[A](SceneGraph[A]):
 
 
 @dataclass(frozen=True)
-class SceneBatch[A](SceneGraph[A]):
+class InputBatch[A](InputGraph[A]):
     """One execution chunk in a shared node and edge coordinate space."""
 
     node_offsets: A
@@ -231,74 +233,63 @@ class SceneBatch[A](SceneGraph[A]):
     turns: A
 
 
-@dataclass(frozen=True)
-class PreparedScene[A](Prepared[A]):
-    batch: int
-    legal: A
-    graph: SceneBatch[A]
-    programs: ProgramTable[A]
-    offer_slots: A
-    legal_support: bool = True
-    bucket_needs: None = None
-
-
 def pack_nodes[A](
-    scenes: Sequence[SceneInput[A]],
+    inputs: Sequence[PolicyInput[A]],
     concatenate: Callable[[tuple[A, ...]], A],
     indices: Callable[[np.ndarray], A],
-) -> SceneBatch[A]:
+) -> InputBatch[A]:
     """Rebase joins after selection, which can reorder or repeat native rows."""
-    lengths = tuple(len(scene.node_kind) for scene in scenes)
+    lengths = tuple(len(item.node_kind) for item in inputs)
     offsets = tuple(accumulate(lengths, initial=0))
     positions = offsets[:-1]
-    edges = tuple(accumulate((len(scene.edge_source) for scene in scenes), initial=0))[
+    edges = tuple(accumulate((len(item.edge_source) for item in inputs), initial=0))[
         :-1
     ]
-    return SceneBatch(
-        node_text=concatenate(tuple(s.node_text for s in scenes)),
+    return InputBatch(
+        node_text=concatenate(tuple(s.node_text for s in inputs)),
         text_node=concatenate(
-            tuple(s.text_node + i for s, i in zip(scenes, positions, strict=True))
+            tuple(s.text_node + i for s, i in zip(inputs, positions, strict=True))
         ),
-        node_kind=concatenate(tuple(s.node_kind for s in scenes)),
-        node_count=concatenate(tuple(s.node_count for s in scenes)),
-        node_card=concatenate(tuple(s.node_card for s in scenes)),
+        node_kind=concatenate(tuple(s.node_kind for s in inputs)),
+        node_count=concatenate(tuple(s.node_count for s in inputs)),
+        node_card=concatenate(tuple(s.node_card for s in inputs)),
         value_nodes=tuple(
             concatenate(
                 tuple(group + i for group, i in zip(groups, positions, strict=True))
             )
-            for groups in zip(*(s.value_nodes for s in scenes), strict=True)
+            for groups in zip(*(s.value_nodes for s in inputs), strict=True)
         ),
         node_values=tuple(
             concatenate(groups)
-            for groups in zip(*(s.node_values for s in scenes), strict=True)
+            for groups in zip(*(s.node_values for s in inputs), strict=True)
         ),
         edge_source=concatenate(
-            tuple(s.edge_source + i for s, i in zip(scenes, positions, strict=True))
+            tuple(s.edge_source + i for s, i in zip(inputs, positions, strict=True))
         ),
         edge_target=concatenate(
-            tuple(s.edge_target + i for s, i in zip(scenes, positions, strict=True))
+            tuple(s.edge_target + i for s, i in zip(inputs, positions, strict=True))
         ),
-        edge_span=concatenate(tuple(s.edge_span for s in scenes)),
-        edge_label=concatenate(tuple(s.edge_label for s in scenes)),
-        edge_literal=concatenate(tuple(s.edge_literal for s in scenes)),
-        edge_kind=concatenate(tuple(s.edge_kind for s in scenes)),
-        edge_slot=concatenate(tuple(s.edge_slot for s in scenes)),
-        edge_offered=concatenate(tuple(s.edge_offered for s in scenes)),
+        edge_span=concatenate(tuple(s.edge_span for s in inputs)),
+        edge_label=concatenate(tuple(s.edge_label for s in inputs)),
+        edge_literal=concatenate(tuple(s.edge_literal for s in inputs)),
+        edge_kind=concatenate(tuple(s.edge_kind for s in inputs)),
+        edge_slot=concatenate(tuple(s.edge_slot for s in inputs)),
+        edge_offered=concatenate(tuple(s.edge_offered for s in inputs)),
         offer_edges=concatenate(
-            tuple(s.offer_edges + i for s, i in zip(scenes, edges, strict=True))
+            tuple(s.offer_edges + i for s, i in zip(inputs, edges, strict=True))
         ),
         node_offsets=indices(np.asarray(offsets, dtype=np.int64)),
         node_lengths=lengths,
-        node_games=indices(np.repeat(np.arange(len(scenes), dtype=np.int64), lengths)),
+        node_games=indices(np.repeat(np.arange(len(inputs), dtype=np.int64), lengths)),
         viewer_players=indices(
             np.asarray(
-                [s.viewer_player + i for s, i in zip(scenes, positions, strict=True)],
+                [s.viewer_player + i for s, i in zip(inputs, positions, strict=True)],
                 dtype=np.int64,
             )
         ),
         turns=indices(
             np.asarray(
-                [s.turn + i for s, i in zip(scenes, positions, strict=True)],
+                [s.turn + i for s, i in zip(inputs, positions, strict=True)],
                 dtype=np.int64,
             )
         ),
@@ -383,16 +374,16 @@ def prepare_card_batch[A](
 
 
 def _prepare_batch[A](
-    rows: SceneRows,
+    rows: PolicyRows,
     vocabulary: Vocabulary,
     array: Callable[[np.ndarray], A],
     encoder: Encoder,
     prepare_cards: bool,
-) -> tuple[SceneBatch[np.ndarray], np.ndarray, np.ndarray, ProgramTable[A]]:
-    owner_indexes: dict[_PackedScenes, int] = {}
+) -> tuple[InputBatch[np.ndarray], np.ndarray, np.ndarray, ProgramTable[A]]:
+    owner_indexes: dict[_PackedInputs, int] = {}
     selection = [
         (owner_indexes.setdefault(row.batch.handle, len(owner_indexes)), row.index)
-        for row in rows.scenes
+        for row in rows.inputs
     ]
     buffers, descriptions, node_lengths, steps, definitions, card_steps = (
         vocabulary.preparer.prepare_rows(
@@ -401,7 +392,7 @@ def _prepare_batch[A](
     )
     arrays = _slab_arrays(buffers, descriptions)
     kinds = range(len(vocabulary.columns))
-    graph = SceneBatch(
+    graph = InputBatch(
         node_text=arrays["node_text"],
         text_node=arrays["text_node"],
         node_kind=arrays["node_kind"],
@@ -441,43 +432,43 @@ def _prepare_batch[A](
 
 
 def prepare_rows(
-    rows: SceneRows,
+    rows: PolicyRows,
     vocabulary: Vocabulary,
     *,
     encoder: Encoder,
     prepare_cards: bool = True,
     allow_empty_actions: bool = False,
-) -> PreparedScene[np.ndarray]:
+) -> Prepared[np.ndarray]:
     rows.check_action_support(allow_empty=allow_empty_actions)
-    if not rows.scenes:
+    if not rows.inputs:
         raise IndexError("tuple index out of range")
     graph, legal, offer_slots, programs = _prepare_batch(
         rows, vocabulary, np.asarray, encoder, prepare_cards
     )
-    return PreparedScene(len(rows), legal, graph, programs, offer_slots)
+    return Prepared(len(rows), legal, graph, programs, offer_slots)
 
 
 def prepare[A](
-    scenes: Sequence[_Scene | SceneRow],
+    inputs: Sequence[_PolicyInput | PolicyRow],
     vocabulary: Vocabulary,
     array: Callable[[np.ndarray], A],
     *,
     encoder: Encoder,
     prepare_cards: bool = True,
-) -> list[SceneInput[A]]:
-    if not scenes:
+) -> list[PolicyInput[A]]:
+    if not inputs:
         return []
-    projected = [scene for scene in scenes if isinstance(scene, _Scene)]
-    packed: Iterator[SceneRow] = iter(())
+    projected = [item for item in inputs if isinstance(item, _PolicyInput)]
+    packed: Iterator[PolicyRow] = iter(())
     if projected:
-        batch = PackedScenes.from_scenes(projected)
+        batch = PackedInputs.from_inputs(projected)
         packed = (batch.row(i) for i in range(len(projected)))
     selected = tuple(
-        scene if isinstance(scene, SceneRow) else next(packed) for scene in scenes
+        item if isinstance(item, PolicyRow) else next(packed) for item in inputs
     )
     capacity = max(row.action_count for row in selected)
     graph, _, offer_slots, programs = _prepare_batch(
-        SceneRows(selected, capacity), vocabulary, array, encoder, prepare_cards
+        PolicyRows(selected, capacity), vocabulary, array, encoder, prepare_cards
     )
 
     # The scalar interface uses local coordinates and shares the batch program table.
@@ -498,7 +489,7 @@ def prepare[A](
             slice(offsets[game], offsets[game + 1]) for offsets in value_offsets
         )
         result.append(
-            SceneInput(
+            PolicyInput(
                 node_text=array(graph.node_text[text]),
                 text_node=array(graph.text_node[text] - node_start),
                 node_kind=array(graph.node_kind[nodes]),

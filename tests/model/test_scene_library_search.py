@@ -7,7 +7,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -129,7 +129,7 @@ def test_finishing_a_partial_search_applies_the_selected_branch() -> None:
 
 
 def zone_printings(
-    names: dict[int, str], scene: _Scene, zone: managym.ZoneEnum
+    names: dict[int, str], scene: _PolicyInput, zone: managym.ZoneEnum
 ) -> list[str]:
     return [
         printing(names, scene, node)

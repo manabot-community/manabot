@@ -13,9 +13,8 @@ import numpy as np
 
 from manabot.env.observation import encode_policy_batch
 from manabot.infra.identity import file_sha256
-from manabot.policy.game_input import PolicySpace
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.sim.player import SceneDecisionPolicy, encode_decisions
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
 from manabot.sim.registration import ETUDE_COMPUTE_CLASSES, PlayerRegistration
@@ -41,7 +40,7 @@ class PolicyPriorRandomLeafEvaluator:
     ) -> None:
         if agent.device_type != "cpu":
             raise ValueError("policy-prior evaluator requires a CPU model")
-        if isinstance(observation_space, SceneSpace):
+        if isinstance(observation_space, PolicySpace):
             if not isinstance(agent, SceneDecisionPolicy):
                 raise ValueError("policy-prior evaluator requires a Torch Scene policy")
             self._inference = agent.scene_inference()
@@ -59,7 +58,7 @@ class PolicyPriorRandomLeafEvaluator:
     ) -> np.ndarray:
         if action_count < 1:
             raise RuntimeError("policy-prior node has no legal actions")
-        if isinstance(self.observation_space, SceneSpace):
+        if isinstance(self.observation_space, PolicySpace):
             logits, _discarded_value = self._inference.evaluate_rows(
                 encode_decisions(self.observation_space, [env])
             )

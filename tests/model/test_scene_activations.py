@@ -8,7 +8,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -33,7 +33,7 @@ activation_policy = pytest.fixture(scope="module")(seeded_policy)
 @torch.no_grad()
 def tap_offers(
     policy: ScenePolicy,
-    scene: _Scene,
+    scene: _PolicyInput,
     names: dict[int, str],
     remaining: int,
 ) -> dict[str, int]:
@@ -56,7 +56,7 @@ def tap_offers(
     return offers
 
 
-def cost_taps(names: dict[int, str], scene: _Scene) -> set[str]:
+def cost_taps(names: dict[int, str], scene: _PolicyInput) -> set[str]:
     subject = about(scene)
     return {
         printing(names, scene, edge.target)
@@ -228,7 +228,7 @@ def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
 
 
 def check_discard_receipt(
-    scene: _Scene,
+    scene: _PolicyInput,
     names: dict[int, str],
     subject_name: str,
     card_name: str,

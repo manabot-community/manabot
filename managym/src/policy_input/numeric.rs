@@ -30,7 +30,6 @@ impl ScalarReading {
     pub fn width(self) -> usize {
         match self {
             Self::OneHot(size) | Self::Steps(size) => size + 1,
-            Self::Skip => 0,
             _ => 1,
         }
     }

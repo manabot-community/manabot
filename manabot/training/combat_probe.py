@@ -10,13 +10,13 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from manabot.env.observation import ACTION_TYPE_DIM, ObservationSpace
+from manabot.env.observation import ObservationSpace
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.readings import write_numeric_column
+from manabot.policy.rows import ACTION_TYPE_DIM, PolicyRows, PolicySpace
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.rollout.collection import RolloutBatch
 import managym
 
@@ -181,7 +181,7 @@ def combat_samples(
 
 def scene_combat_samples(
     policy: BackendPolicy,
-    rows: SceneRows,
+    rows: PolicyRows,
     layout: InferenceLayout | None,
 ) -> Iterator[tuple[str, str, np.ndarray]]:
     """Per-decision declare–decline gaps and saturation for Scene observations."""
@@ -205,7 +205,7 @@ def scene_combat_samples(
 
 def scene_gaps(
     policy: BackendPolicy,
-    chunks: Iterable[SceneRows],
+    chunks: Iterable[PolicyRows],
     *,
     layout: InferenceLayout | None = None,
 ) -> dict[str, float | int]:
@@ -237,7 +237,7 @@ def combat_probe(
     """
     if execution_rows is not None and execution_rows < 1:
         raise ValueError("execution_rows must be positive")
-    if isinstance(policy.observation_space, SceneSpace):
+    if isinstance(policy.observation_space, PolicySpace):
         metrics: dict[str, float | int] = {}
         for kind, index in (
             ("attack", int(managym.ActionEnum.DECLARE_ATTACKER)),

@@ -8,13 +8,13 @@ import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import ObservationSpace, column
-from manabot.scene.input import SceneInput
+from manabot.policy.input import PolicyInput
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.observation_rows import observation_arrays
 from tests.fixtures.scene_nodes import (
@@ -38,7 +38,7 @@ from tests.model.scene_reference import reference_catalog
 CAST_FROM_EXILE = [word("field", "cast_from"), word("variant", "ZoneType::Exile")]
 
 
-def programs_about(scene: _Scene) -> list[list[tuple[int, int]]]:
+def programs_about(scene: _PolicyInput) -> list[list[tuple[int, int]]]:
     return scene.nodes[about(scene)].programs
 
 
@@ -376,7 +376,9 @@ def test_etali_scores_remaining_exile_casts_after_charring_bite(
 
     names = definition_names(env)
 
-    def score_group(remaining: set[str], count: int) -> tuple[_Scene, tuple[int, ...]]:
+    def score_group(
+        remaining: set[str], count: int
+    ) -> tuple[_PolicyInput, tuple[int, ...]]:
         scene = observe(env)
         assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
         assert printing(names, scene, about(scene)) == etali
@@ -554,7 +556,7 @@ def test_planetarium_scores_private_top_and_uses_cast_once_per_turn(
         assert names[own.agent.known_library[0]] == other
         assert own.turn.turn_number == root.turn.turn_number
 
-    for field in fields(SceneInput):
+    for field in fields(PolicyInput):
         torch.testing.assert_close(
             getattr(concealed[0], field.name), getattr(concealed[1], field.name)
         )

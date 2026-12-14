@@ -457,7 +457,7 @@ impl PyVectorEnv {
         // compatibility: remove in 0.4.0 (retire-v11-flat)
         crate::agent::observation_limits::warn_retire_v11(py, "VectorEnv.set_observation_layout")?;
         let config = observation_batch::config(&layout.borrow(py), action_overflow)?;
-        self._set_step_outcomes(state)?;
+        self.set_step_outcomes(state)?;
         self.packed = Some(PackedVector {
             layout,
             slots: (0..self.num_envs).map(|_| None).collect(),
@@ -467,7 +467,7 @@ impl PyVectorEnv {
     }
 
     /// Register outcome buffers for a caller that reads each decision separately.
-    fn _set_step_outcomes(&mut self, state: Bound<'_, PyDict>) -> PyResult<()> {
+    fn set_step_outcomes(&mut self, state: Bound<'_, PyDict>) -> PyResult<()> {
         if state.len() != 3 {
             return Err(PyValueError::new_err("expected three step outcome buffers"));
         }
@@ -481,29 +481,29 @@ impl PyVectorEnv {
     }
 
     #[pyo3(signature = (active, capacity, action_overflow, card_frames=false))]
-    fn _scene_rows(
+    fn _policy_inputs(
         &mut self,
         py: Python<'_>,
         active: Vec<bool>,
         capacity: usize,
         action_overflow: &str,
         card_frames: bool,
-    ) -> PyResult<(crate::PackedScenesHandle, Vec<(usize, String, String)>)> {
+    ) -> PyResult<(crate::PackedInputsHandle, Vec<(usize, String, String)>)> {
         if capacity == 0 {
             return Err(PyValueError::new_err(
-                "Scene action capacity must be positive",
+                "policy action capacity must be positive",
             ));
         }
         let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
         let (batch, errors) = py
             .allow_threads(|| {
-                let scenes = self
+                let inputs = self
                     .inner
-                    .scene_rows(&active, capacity, overflow, card_frames)?;
+                    .policy_inputs(&active, capacity, overflow, card_frames)?;
                 let mut errors = Vec::new();
-                let batch = crate::PackedScenes::from_scenes(scenes.iter().enumerate().filter_map(
+                let batch = crate::PackedInputs::from_inputs(inputs.iter().enumerate().filter_map(
                     |(slot, result)| match result.as_ref()? {
-                        Ok(scene) => Some(scene),
+                        Ok(input) => Some(input),
                         Err(error) => {
                             errors.push((slot, error.site(), error.to_string()));
                             None
@@ -517,7 +517,7 @@ impl PyVectorEnv {
     }
 
     #[pyo3(signature = (players, capacity, action_overflow, card_frames=false))]
-    fn _scene_rows_for_players(
+    fn _policy_inputs_for_players(
         &mut self,
         py: Python<'_>,
         players: Vec<Option<usize>>,
@@ -526,24 +526,27 @@ impl PyVectorEnv {
         card_frames: bool,
     ) -> PyResult<(
         Vec<ObservationRead>,
-        crate::PackedScenesHandle,
+        crate::PackedInputsHandle,
         Vec<(usize, String, String)>,
     )> {
         if capacity == 0 {
             return Err(PyValueError::new_err(
-                "Scene action capacity must be positive",
+                "policy action capacity must be positive",
             ));
         }
         let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
         let (reads, batch, errors) = py
             .allow_threads(|| {
-                let (reads, scenes) =
-                    self.inner
-                        .scene_rows_for_players(&players, capacity, overflow, card_frames)?;
+                let (reads, inputs) = self.inner.policy_inputs_for_players(
+                    &players,
+                    capacity,
+                    overflow,
+                    card_frames,
+                )?;
                 let mut errors = Vec::new();
-                let batch = crate::PackedScenes::from_scenes(scenes.iter().enumerate().filter_map(
+                let batch = crate::PackedInputs::from_inputs(inputs.iter().enumerate().filter_map(
                     |(slot, result)| match result.as_ref()? {
-                        Ok(scene) => Some(scene),
+                        Ok(input) => Some(input),
                         Err(error) => {
                             errors.push((slot, error.site(), error.to_string()));
                             None
@@ -1089,7 +1092,7 @@ fn validate_disjoint_buffers(buffers: &Bound<'_, PyDict>) -> PyResult<()> {
 }
 
 fn unregistered_outcomes() -> PyErr {
-    PyRuntimeError::new_err("set_observation_layout() must be called first")
+    PyRuntimeError::new_err("set_step_outcomes() must be called first")
 }
 
 fn map_slot_load_error(error: SlotLoadError) -> PyErr {

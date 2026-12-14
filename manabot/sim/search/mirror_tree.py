@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from manabot.env.observation import step_buffers
+from manabot.policy.rows import step_buffers
 import managym
 from managym.decision import DecisionFrame, PublicCommitment
 from managym.search import (

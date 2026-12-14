@@ -26,9 +26,10 @@ from manabot.backends.torch.policy import ActorCritic
 # Local imports
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.prepare import Prepared
+from manabot.policy.rows import step_buffers
 from manabot.policy.spans import ObservationSelection
 from tests.model.prepared_routes import device_input
 

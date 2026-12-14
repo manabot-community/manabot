@@ -1,7 +1,7 @@
-//! Scene terms constructed outside the serialized rules programs.
+//! Policy terms constructed outside the serialized rules programs.
 use super::{field, variant, Word};
 
-macro_rules! scene_words {
+macro_rules! input_words {
     ($name:ident { $($variant:ident => $word:expr),+ $(,)? }) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub(super) enum $name {
@@ -21,7 +21,7 @@ macro_rules! scene_words {
     };
 }
 
-scene_words!(AnswerLabel {
+input_words!(AnswerLabel {
     Ability => field("ability"),
     Accepting => field("accepting"),
     Beheld => field("beheld"),
@@ -64,7 +64,7 @@ scene_words!(AnswerLabel {
     CounterRemoved => field("counter_removed"),
 });
 
-scene_words!(AskTerm {
+input_words!(AskTerm {
     AdditionalCosts => field("additional_costs"),
     AlternativeCosts => field("alternative_costs"),
     AttachedTo => field("attached_to"),
@@ -119,7 +119,7 @@ scene_words!(AskTerm {
     Library => variant("ZoneType::Library"),
 });
 
-scene_words!(TextTerm {
+input_words!(TextTerm {
     AbilitiesLost => field("abilities_lost"),
     AbilityResolved => field("ability_resolved"),
     AbilityTriggered => field("ability_triggered"),

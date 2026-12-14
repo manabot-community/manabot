@@ -8,16 +8,13 @@ import numpy as np
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.observation import ObservationSpace, encode_policy_batch, shared_space
 from manabot.infra.config import ObservationConfig
+from manabot.policy.rows import PolicySpace
 from manabot.policy.spans import BatchRow, ObservationSelection
-from manabot.scene.rows import SceneRows, SceneSpace
 import managym
-
-type PolicySpace = ObservationSpace | SceneSpace
-type PolicyRows = ObservationSelection | SceneRows
 
 
 def decision_settings(space: PolicySpace) -> DecisionSettings:
-    if isinstance(space, SceneSpace):
+    if isinstance(space, PolicySpace):
         return space.settings
     return DecisionSettings.from_config(space.config)
 
@@ -79,9 +76,9 @@ class VectorDecisions:
         return tuple(result)
 
 
-def rollout_format(space: PolicySpace) -> managym.ObservationLayout | SceneSpace:
+def rollout_format(space: PolicySpace) -> managym.ObservationLayout | PolicySpace:
     """What `rollout_values` reads this policy's decisions through."""
-    return space if isinstance(space, SceneSpace) else space.layout
+    return space if isinstance(space, PolicySpace) else space.layout
 
 
 def require_v11_space(space: PolicySpace) -> ObservationSpace:

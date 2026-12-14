@@ -24,8 +24,8 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import read_safetensors
 from manabot.policy.config import Encoder, PolicyConfig
+from manabot.policy.rows import PolicyRow, PolicySpace, ReadFailure
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.scene.rows import SceneReadFailure, SceneRow, SceneSpace
 from manabot.sim.search.decision_bucket import classify_decision
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops import search_exit as exit_loop, self_play as play_loop
@@ -615,7 +615,7 @@ def test_scene_rollouts_distill_under_graph_budgets(
         assert collection.game_errors.completed == collection.games == 2
         for target in targets:
             row = target.observation
-            assert isinstance(row, SceneRow)
+            assert isinstance(row, PolicyRow)
             assert row.viewer == target.viewer
             assert row.card_frames == card_frames
             assert row.action_count == len(target.prior)
@@ -687,7 +687,7 @@ def test_scene_unreadable_decision_settles_its_game(
         }
     )
     ex = ex.model_copy(update={"self_play": base})
-    read_slots = SceneSpace.read_slots
+    read_slots = PolicySpace.read_slots
     refused = False
 
     def refuse_first(self, vector, live, action_overflow):
@@ -697,10 +697,10 @@ def test_scene_unreadable_decision_settles_its_game(
             return rows, failures
         refused = True
         return rows.select(slice(1, None)), {
-            0: SceneReadFailure("fixture", "unreadable fixture")
+            0: ReadFailure("fixture", "unreadable fixture")
         }
 
-    monkeypatch.setattr(SceneSpace, "read_slots", refuse_first)
+    monkeypatch.setattr(PolicySpace, "read_slots", refuse_first)
     attempts: list[GameAttempt] = []
 
     def record_attempt(state: GameErrorState, attempt: GameAttempt) -> GameErrorState:

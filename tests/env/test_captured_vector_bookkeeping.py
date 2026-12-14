@@ -5,10 +5,8 @@ import pytest
 
 from manabot import managym
 from manabot.env.failures import RecordedVectorEnv
-from manabot.env.observation import (
-    ObservationSpace,
-    step_buffers,
-)
+from manabot.env.observation import ObservationSpace
+from manabot.policy.rows import step_buffers
 from managym.recording import GameRecord
 from managym.replay import replay_failure_inputs
 

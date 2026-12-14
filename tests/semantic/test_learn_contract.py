@@ -12,7 +12,7 @@ from manabot.belief.population import BeliefTrainingExample, pack_belief_example
 from manabot.belief.range import BeliefState
 from manabot.belief.state import ViewerHistory
 from manabot.belief.tracker import BeliefTracker
-from manabot.env.observation import step_buffers
+from manabot.policy.rows import step_buffers
 from manabot.semantic.decision_contract import SemanticDecisionContract
 import managym
 from managym.decision import (

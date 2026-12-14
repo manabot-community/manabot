@@ -13,12 +13,9 @@ from manabot.env.failures import (
     ScalarCapture,
     capture_scope,
 )
-from manabot.env.observation import (
-    ACTION_MODE_INDEX,
-    ObservationSpace,
-    step_buffers,
-)
+from manabot.env.observation import ACTION_MODE_INDEX, ObservationSpace
 from manabot.infra.config import ObservationConfig
+from manabot.policy.rows import step_buffers
 from manabot.policy.spans import ObservationSelection
 import managym
 from managym.recording import GameInputs

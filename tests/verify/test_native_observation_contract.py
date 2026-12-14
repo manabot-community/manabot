@@ -12,7 +12,6 @@ import json
 import numpy as np
 import pytest
 
-# Local imports
 from manabot.env.observation import (
     ACTION_MODE_INDEX,
     ACTION_PAYS_DIRECTLY_INDEX,
@@ -37,10 +36,12 @@ from manabot.env.observation import (
     ObservationConfig,
     ObservationSpace,
     column,
-    step_buffers,
 )
 from manabot.infra.config import UnsupportedPolicyInput
 from manabot.managym.enums import ActionEnum
+
+# Local imports
+from manabot.policy.rows import step_buffers
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.verify.text_observation import priority_root
 import managym

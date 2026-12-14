@@ -74,7 +74,7 @@ pub(crate) type Word = (u16, i32);
 pub(crate) type Program = Vec<Word>;
 
 #[derive(Debug)]
-pub enum SceneReadError {
+pub enum PolicyInputError {
     Projection {
         site: String,
         message: String,
@@ -83,19 +83,19 @@ pub enum SceneReadError {
     Word(Word),
 }
 
-impl std::fmt::Display for SceneReadError {
+impl std::fmt::Display for PolicyInputError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Projection { site, message } => {
-                write!(formatter, "Scene projection at {site}: {message}")
+                write!(formatter, "policy input projection at {site}: {message}")
             }
             #[cfg(any(feature = "python", test))]
-            Self::Word(word) => write!(formatter, "unadmitted Scene program word {word:?}"),
+            Self::Word(word) => write!(formatter, "unadmitted policy input program word {word:?}"),
         }
     }
 }
 
-impl SceneReadError {
+impl PolicyInputError {
     #[track_caller]
     pub(crate) fn projection(message: impl Into<String>) -> Self {
         let location = std::panic::Location::caller();
@@ -115,7 +115,7 @@ impl SceneReadError {
 }
 
 #[cfg(any(feature = "python", test))]
-fn admit_words(words: impl IntoIterator<Item = Word>) -> Result<(), SceneReadError> {
+fn admit_words(words: impl IntoIterator<Item = Word>) -> Result<(), PolicyInputError> {
     use crate::agent::record_vocabulary::PROGRAM_VOCABULARY;
     use std::sync::LazyLock;
 
@@ -127,17 +127,17 @@ fn admit_words(words: impl IntoIterator<Item = Word>) -> Result<(), SceneReadErr
     for word in words {
         let kind = TokenKind::of(word.0);
         if !kind.is_numeric() && kind != TokenKind::DefinitionRef && !SCENE_WORDS.contains(&word) {
-            return Err(SceneReadError::Word(word));
+            return Err(PolicyInputError::Word(word));
         }
     }
     Ok(())
 }
 
-impl Scene {
+impl PolicyInput {
     #[cfg(any(feature = "python", test))]
-    pub(crate) fn admit(self) -> Result<Self, SceneReadError> {
+    pub(crate) fn admit(self) -> Result<Self, PolicyInputError> {
         // The remaining words are typed node, edge and answer labels declared
-        // by Scene itself. Verify runtime text before packing loses ownership.
+        // by policy input itself. Verify runtime text before packing loses ownership.
         let programs = self.nodes.iter().flat_map(|node| &node.programs);
         let literals = self.edges.iter().map(|edge| &edge.literal);
         admit_words(programs.chain(literals).flatten().copied())?;
@@ -151,7 +151,7 @@ fn unadmitted_word_is_a_read_failure() {
     use crate::state::player::PlayerConfig;
 
     #[derive(Serialize)]
-    struct SceneAdmissionFixture;
+    struct AdmissionFixture;
 
     let deck = std::collections::BTreeMap::from([("Island".to_owned(), 24)]);
     let game = Game::new(
@@ -161,11 +161,11 @@ fn unadmitted_word_is_a_read_failure() {
         609,
         true,
     );
-    let mut scene = project(&game).unwrap();
-    let text = program(&SceneAdmissionFixture).unwrap();
+    let mut input = project(&game).unwrap();
+    let text = program(&AdmissionFixture).unwrap();
     let word = text[0];
-    scene.nodes[scene.turn].programs.push(text);
-    assert!(matches!(scene.admit(), Err(SceneReadError::Word(missing)) if missing == word));
+    input.nodes[input.turn].programs.push(text);
+    assert!(matches!(input.admit(), Err(PolicyInputError::Word(missing)) if missing == word));
 }
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
@@ -241,9 +241,9 @@ pub(crate) struct Ask {
     pub remaining: Option<i32>,
 }
 
-#[cfg_attr(feature = "python", pyclass(frozen, name = "_Scene"))]
+#[cfg_attr(feature = "python", pyclass(frozen, name = "_PolicyInput"))]
 #[derive(Clone, Debug, PartialEq)]
-pub struct Scene {
+pub struct PolicyInput {
     pub viewer: PlayerId,
     nodes: Vec<Node>,
     edges: Vec<Edge>,
@@ -256,10 +256,13 @@ pub struct Scene {
 
 #[cfg(feature = "python")]
 #[pymethods]
-impl Scene {
+impl PolicyInput {
+    #[classattr]
+    const ACTION_TYPE_COUNT: usize = <crate::agent::action::ActionType as strum::EnumCount>::COUNT;
+
     #[staticmethod]
-    fn pack(scenes: Vec<PyRef<'_, Self>>) -> packed::PackedScenesHandle {
-        packed::PackedScenes::from_scenes(scenes.iter().map(|scene| &**scene)).into()
+    fn pack(inputs: Vec<PyRef<'_, Self>>) -> packed::PackedInputsHandle {
+        packed::PackedInputs::from_inputs(inputs.iter().map(|input| &**input)).into()
     }
 
     #[staticmethod]
@@ -376,9 +379,9 @@ fn effective_colors(game: &Game, id: ObjectId, added: u8) -> Option<Vec<Color>> 
     })
 }
 
-pub(crate) fn program(value: &impl Serialize) -> Result<Program, SceneReadError> {
+pub(crate) fn program(value: &impl Serialize) -> Result<Program, PolicyInputError> {
     rules_tokens_unchecked(value, default_content_pack())
-        .map_err(|error| SceneReadError::projection(error.to_string()))
+        .map_err(|error| PolicyInputError::projection(error.to_string()))
 }
 
 fn number(value: i32) -> Program {
@@ -461,7 +464,7 @@ impl Projection<'_> {
         profile: SpellProfile,
         effects: &[Effect],
         leave_stack: LeaveStack,
-    ) -> Result<usize, SceneReadError> {
+    ) -> Result<usize, PolicyInputError> {
         let node = self.node(NodeData::Object(data), Some(definition), program(&effects)?);
         if let Some(word) = inset_word(profile) {
             self.nodes[node].programs.push(vec![word]);
@@ -482,7 +485,7 @@ impl Projection<'_> {
         grant: &PlayGrant,
         caster: PlayerId,
         face: &PrintedCharacteristics,
-    ) -> Result<Program, SceneReadError> {
+    ) -> Result<Program, PolicyInputError> {
         let terms = CastPermissionData::from_grant(self.game, grant, caster, face);
         program(&PlayGrantTerms::of(
             &terms,
@@ -491,7 +494,7 @@ impl Projection<'_> {
         ))
     }
 
-    fn play_permissions(&mut self) -> Result<(), SceneReadError> {
+    fn play_permissions(&mut self) -> Result<(), PolicyInputError> {
         let game = self.game;
         for grant in &game.state.cast_permissions.grants {
             if grant.is_keyword(crate::state::permission::PlayKeyword::Prepared)
@@ -517,7 +520,7 @@ impl Projection<'_> {
         Ok(())
     }
 
-    fn board(&mut self, actions: &[Action]) -> Result<(), SceneReadError> {
+    fn board(&mut self, actions: &[Action]) -> Result<(), PolicyInputError> {
         let game = self.game;
         let seats = [self.viewer, game.next_player(self.viewer)];
         let decision = game.state.suspended_decision.as_ref().map(|s| &s.decision);
@@ -744,7 +747,7 @@ impl Projection<'_> {
                     let mut text = vec![TextTerm::Copy.word()];
                     text.extend(
                         definition_tokens_unchecked(&values.definition, default_content_pack())
-                            .map_err(|error| SceneReadError::projection(error.to_string()))?
+                            .map_err(|error| PolicyInputError::projection(error.to_string()))?
                             .into_iter()
                             .map(|(kind, value)| (kind as u16, value)),
                     );
@@ -812,7 +815,7 @@ impl Projection<'_> {
         permanent: PermanentId,
         view: &Characteristics,
         shown: Option<&PrintedCharacteristics>,
-    ) -> Result<(), SceneReadError> {
+    ) -> Result<(), PolicyInputError> {
         let programs = &mut self.nodes[node].programs;
         if Color::bits(&view.colors) != shown.map_or(0, PrintedCharacteristics::color_bits) {
             programs.push(fact(TextTerm::EffectiveColors, program(&view.colors)?));
@@ -887,7 +890,7 @@ impl Projection<'_> {
         item: &StackObject,
         stack_depth: i32,
         copy_face: Option<&Object>,
-    ) -> Result<usize, SceneReadError> {
+    ) -> Result<usize, PolicyInputError> {
         let viewer_controls = (item.controller() == self.viewer).into();
         let ability = EffectNode {
             viewer_controls,
@@ -988,7 +991,7 @@ impl Projection<'_> {
         node: usize,
         item: &StackObject,
         text: &Instructions<'_>,
-    ) -> Result<(), SceneReadError> {
+    ) -> Result<(), PolicyInputError> {
         match item {
             StackObject::Spell(s) => {
                 self.cost_objects(node, &s.spent)?;
@@ -1093,7 +1096,7 @@ impl Projection<'_> {
         &mut self,
         subject: usize,
         receipt: &PaymentReceipt,
-    ) -> Result<(), SceneReadError> {
+    ) -> Result<(), PolicyInputError> {
         for paid in receipt.contributions() {
             let role = match (paid.how, paid.toward) {
                 (
@@ -1135,9 +1138,9 @@ impl Projection<'_> {
         Ok(())
     }
 
-    fn card(&self, object: ObjectId) -> Result<usize, SceneReadError> {
+    fn card(&self, object: ObjectId) -> Result<usize, PolicyInputError> {
         self.cards.get(&object).copied().ok_or_else(|| {
-            SceneReadError::projection("offer names a card outside the viewer's board")
+            PolicyInputError::projection("offer names a card outside the viewer's board")
         })
     }
 
@@ -1296,7 +1299,7 @@ impl Projection<'_> {
         targets: &[Target],
         requirements: &[usize],
         divisions: &[i32],
-    ) -> Result<(), SceneReadError> {
+    ) -> Result<(), PolicyInputError> {
         for (slot, target) in targets.iter().enumerate() {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
             self.bind_target(
@@ -1319,7 +1322,7 @@ impl Projection<'_> {
         target: Target,
         role: Relation,
         division: Option<&i32>,
-    ) -> Result<(), SceneReadError> {
+    ) -> Result<(), PolicyInputError> {
         let (span, operand) = text.binding(requirement, &self.nodes[source].programs[0])?;
         let target = self.target(target);
         let edge = self.instruction_edge(source, span, role, target, operand);
@@ -1333,7 +1336,7 @@ impl Projection<'_> {
 /// Read the full viewer-safe position and its published question. The caller
 /// can request a first-legal prefix after enforcing its own action capacity.
 #[cfg(test)]
-pub(crate) fn project(game: &Game) -> Result<Scene, SceneReadError> {
+pub(crate) fn project(game: &Game) -> Result<PolicyInput, PolicyInputError> {
     project_with_offer_limit(game, usize::MAX, true)
 }
 
@@ -1341,13 +1344,13 @@ pub(crate) fn project_with_offer_limit(
     game: &Game,
     limit: usize,
     card_frames: bool,
-) -> Result<Scene, SceneReadError> {
+) -> Result<PolicyInput, PolicyInputError> {
     let space = game
         .action_space()
-        .ok_or_else(|| SceneReadError::projection("Scene requires a decision"))?;
+        .ok_or_else(|| PolicyInputError::projection("policy input requires a decision"))?;
     let viewer = space
         .player
-        .ok_or_else(|| SceneReadError::projection("Scene requires a chooser"))?;
+        .ok_or_else(|| PolicyInputError::projection("policy input requires a chooser"))?;
     project_view(game, viewer, Some((space, limit)), card_frames)
 }
 
@@ -1360,9 +1363,9 @@ pub(crate) fn project_for_player(
     viewer: PlayerId,
     limit: usize,
     card_frames: bool,
-) -> Result<Scene, SceneReadError> {
+) -> Result<PolicyInput, PolicyInputError> {
     if viewer.0 >= game.state.players.len() {
-        return Err(SceneReadError::projection(format!(
+        return Err(PolicyInputError::projection(format!(
             "player index {} is out of bounds",
             viewer.0
         )));
@@ -1379,7 +1382,7 @@ fn project_view(
     viewer: PlayerId,
     decision: Option<(&crate::agent::action::ActionSpace, usize)>,
     card_frames: bool,
-) -> Result<Scene, SceneReadError> {
+) -> Result<PolicyInput, PolicyInputError> {
     let full_actions = decision.map_or(&[][..], |(space, _)| space.actions.as_slice());
     let actions = decision.map_or(&[][..], |(space, limit)| {
         &space.actions[..space.actions.len().min(limit)]
@@ -1490,7 +1493,7 @@ fn project_view(
             offered: Some(action),
         });
     }
-    let mut scene = Scene {
+    let mut input = PolicyInput {
         viewer,
         nodes: view.nodes,
         edges: view.edges,
@@ -1515,11 +1518,11 @@ fn project_view(
     stack_objects(
         game,
         viewer,
-        &mut scene,
+        &mut input,
         view.cards,
         &view.remembered_library,
     );
-    Ok(scene)
+    Ok(input)
 }
 
 /// Only fold appearances that have no individual graph bindings. A rules
@@ -1527,7 +1530,7 @@ fn project_view(
 fn stack_objects(
     game: &Game,
     viewer: PlayerId,
-    view: &mut Scene,
+    view: &mut PolicyInput,
     objects: HashMap<ObjectId, usize>,
     remembered_library: &[usize],
 ) {

@@ -5,8 +5,8 @@ import pytest
 
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.observation import ObservationSpace
+from manabot.policy.rows import PolicySpace
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneSpace
 from manabot.sim.search.mirror_tree import Leaf, Node, back_up, mirror_tree
 import managym
 from managym.search import FloatArray, regularized_update
@@ -175,14 +175,14 @@ def test_pooled_hero_tolerates_batch_rounding_of_one_input(
             p /= p.sum()
         return priors, values
 
-    layout: managym.ObservationLayout | SceneSpace
+    layout: managym.ObservationLayout | PolicySpace
     if policy_input == "scene":
         settings = (
             DecisionSettings(max_actions=2, action_overflow="first-legal")
             if action_overflow == "first-legal"
             else DecisionSettings()
         )
-        layout, capacity = SceneSpace(settings), settings.max_actions
+        layout, capacity = PolicySpace(settings), settings.max_actions
     else:
         layout = (
             managym.ObservationLayout(limits=managym.ObservationLimits(actions=2))

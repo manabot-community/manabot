@@ -17,7 +17,7 @@ const INTEGER: i32 = TokenKind::Integer as i32;
 const BOOLEAN: i32 = TokenKind::Boolean as i32;
 const DEFINITION: i32 = TokenKind::DefinitionRef as i32;
 
-pub struct SceneCatalog {
+pub struct ProgramCatalog {
     words: HashMap<Token, i64>,
     definitions: Vec<Vec<usize>>,
     programs: Vec<StaticProgram>,
@@ -30,7 +30,7 @@ struct StaticProgram {
     bound: Vec<(i64, f32)>,
 }
 
-impl SceneCatalog {
+impl ProgramCatalog {
     pub fn new(
         words: HashMap<(u16, i32), i64>,
         card_rules: Vec<Vec<Vec<(u16, i32)>>>,
@@ -112,7 +112,7 @@ impl SceneCatalog {
         self.words
             .get(&[kind, value])
             .copied()
-            .ok_or_else(|| format!("unadmitted Scene program word ({kind}, {value})"))
+            .ok_or_else(|| format!("unadmitted policy input program word ({kind}, {value})"))
     }
 
     fn bind(&self, text: &[Token]) -> Result<Vec<(i64, f32)>, String> {
@@ -152,7 +152,7 @@ impl SceneCatalog {
 }
 
 fn unadmitted_definition(id: i32) -> String {
-    format!("unadmitted Scene definition reference {id}")
+    format!("unadmitted policy input definition reference {id}")
 }
 
 type Rules = [Vec<Vec<(u16, i32)>>];
@@ -190,7 +190,7 @@ pub(super) struct Expansion {
 }
 
 impl Expansion {
-    pub fn new(source: &[Token], catalog: &SceneCatalog) -> Result<Option<Self>, String> {
+    pub fn new(source: &[Token], catalog: &ProgramCatalog) -> Result<Option<Self>, String> {
         if !source.iter().any(|word| word[0] == DEFINITION) {
             return Ok(None);
         }
@@ -211,7 +211,7 @@ struct PoolRow {
 }
 
 pub(super) struct ProgramPool<'a> {
-    catalog: &'a SceneCatalog,
+    catalog: &'a ProgramCatalog,
     encoder: Encoder,
     programs: HashMap<Cow<'a, [Token]>, usize>,
     bound: Vec<Cow<'a, [(i64, f32)]>>,
@@ -226,7 +226,7 @@ pub(super) struct ProgramPool<'a> {
 }
 
 impl<'a> ProgramPool<'a> {
-    pub fn new(catalog: &'a SceneCatalog, encoder: Encoder) -> Self {
+    pub fn new(catalog: &'a ProgramCatalog, encoder: Encoder) -> Self {
         Self {
             catalog,
             encoder,
@@ -443,7 +443,7 @@ pub(super) struct CardPrograms<'a> {
 
 impl<'a> CardPrograms<'a> {
     pub fn new(
-        catalog: &'a SceneCatalog,
+        catalog: &'a ProgramCatalog,
         definitions: &[i32],
         encoder: Encoder,
     ) -> Result<Self, String> {

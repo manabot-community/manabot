@@ -46,7 +46,7 @@ from manabot.eval.tla_trophy_deals import (
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_model
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.inference import PolicyRows
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.pools import Pool
 from manabot.recipes.tla_trophy_pools import (
     corpus_input,
@@ -55,7 +55,6 @@ from manabot.recipes.tla_trophy_pools import (
     read_playable_pools,
     read_pools,
 )
-from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.panels import ML, PERF
 import managym
 
@@ -325,9 +324,9 @@ def report() -> Report:
 
 
 def check_writer_scene(rows: PolicyRows) -> None:
-    assert isinstance(rows, SceneRows)
+    assert isinstance(rows, PolicyRows)
     failed = tuple(
-        index for index, scene in enumerate(rows.scenes) if scene.writer_graph_changed
+        index for index, scene in enumerate(rows.inputs) if scene.writer_graph_changed
     )
     if failed:
         raise UnadmittedPolicyRows(
@@ -338,7 +337,7 @@ def check_writer_scene(rows: PolicyRows) -> None:
 
 def read_scoring_checkpoint(ref: CheckpointRef) -> CheckpointInputs:
     inputs = read_checkpoint_inputs(ref)
-    if isinstance(inputs.space, SceneSpace) and inputs.writer_revision == V1_REVISION:
+    if isinstance(inputs.space, PolicySpace) and inputs.writer_revision == V1_REVISION:
         return replace(inputs, check_rows=check_writer_scene)
     return inputs
 

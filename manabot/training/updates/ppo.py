@@ -20,8 +20,8 @@ from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.prepare import reference_distribution
+from manabot.policy.rows import ACTION_TYPE_DIM
 from manabot.training.learning import Learning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.cohort_telemetry import (

@@ -18,7 +18,7 @@ from manabot.eval.forge.run import main
 from manabot.eval.forge.seats import EvaluationSeat, SearchMetrics, checkpoint_seat
 from manabot.eval.forge.translate import DecisionMetrics, translate
 from manabot.infra.config import ObservationConfig
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 from managym import ActionEnum as A, Env, GameSetup, PlayerConfig, StackObjectKindEnum
 from managym._managym import _build_external_position
@@ -36,7 +36,7 @@ class UniformEvaluator:
         )
 
 
-@pytest.fixture(params=[ObservationSpace(), SceneSpace()], ids=["v11", "scene"])
+@pytest.fixture(params=[ObservationSpace(), PolicySpace()], ids=["v11", "scene"])
 def search_seat(request):
     policy = Sampler(
         "uniform",

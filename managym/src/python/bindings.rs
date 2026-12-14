@@ -3199,12 +3199,16 @@ impl PyDecisionCapture {
 
 #[pyfunction]
 #[pyo3(signature = (env, offer_limit=None, *, card_frames=false))]
-fn _scene(env: &PyEnv, offer_limit: Option<usize>, card_frames: bool) -> PyResult<crate::Scene> {
+fn _policy_input(
+    env: &PyEnv,
+    offer_limit: Option<usize>,
+    card_frames: bool,
+) -> PyResult<crate::PolicyInput> {
     let env = env
         .inner
         .lock()
         .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-    env.scene(offer_limit.unwrap_or(usize::MAX), card_frames)
+    env.policy_input(offer_limit.unwrap_or(usize::MAX), card_frames)
         .map_err(|error| map_agent_err(AgentError(error.to_string())))
 }
 
@@ -5671,10 +5675,10 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<HandSnapshot>()?;
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
-    super::scene_input_bindings::register(m)?;
+    super::policy_input_bindings::register(m)?;
     // add_function also appends to __all__, which managym re-exports.
-    m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
-    m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
+    m.setattr("_PolicyInput", py.get_type_bound::<crate::PolicyInput>())?;
+    m.setattr("_policy_input", wrap_pyfunction!(_policy_input, m)?)?;
     m.setattr(
         "_build_external_position",
         wrap_pyfunction!(_build_external_position, m)?,

@@ -9,8 +9,8 @@ from torch import Tensor
 from experiments.scene_mode_binding import examples, shuffle_scene
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.policy.config import Encoder
+from manabot.policy.input import PolicyInput
 from manabot.policy.readings import input_width
-from manabot.scene.input import SceneInput
 from manabot.verify.scene_modes import (
     AZULA,
     EPIPHANY,
@@ -22,7 +22,7 @@ from manabot.verify.scene_modes import (
 )
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from tests.fixtures.scene_nodes import (
     about,
     answer,
@@ -130,7 +130,7 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
 ) -> None:
     target_role = policy.vocabulary.catalog.words[word("variant", "Edge::Answers")]
 
-    def spell_targets(scene: SceneInput[Tensor]) -> Tensor:
+    def spell_targets(scene: PolicyInput[Tensor]) -> Tensor:
         return scene.edge_target[
             (scene.edge_kind == target_role)
             & ~scene.edge_offered
@@ -162,7 +162,7 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
             kinds = list(policy.vocabulary.columns)
             kind = word("NodeKind", "Object")
             group = kinds.index(kind)
-            fields = [field[0] for field in dict(_Scene.columns())[kind]]
+            fields = [field[0] for field in dict(_PolicyInput.columns())[kind]]
             attacking = e.scene.node_values[group][
                 :,
                 sum(
@@ -233,7 +233,7 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
         if answer(a, "target") and a.source != view.turn and a.span is not None
     ] == [b[1:-1] for b in bullets]
 
-    games: list[SceneInput[Tensor]] = []
+    games: list[PolicyInput[Tensor]] = []
     for pump in (False, True):
         branch = env.clone_env()
         if pump:
@@ -353,7 +353,7 @@ def test_chooser_reads_pile_members_only_when_revealed(policy: ScenePolicy) -> N
     # public history, and one Curator can be put face up in each world.
     viewer = env.current_agent_index()
     assert viewer is not None
-    positions: list[SceneInput[Tensor]] = []
+    positions: list[PolicyInput[Tensor]] = []
     inspected: list[list[int]] = []
     revealed: list[list[int]] = []
     for seed in (1, 2):
@@ -413,7 +413,7 @@ def test_chooser_reads_pile_members_only_when_revealed(policy: ScenePolicy) -> N
         revealed.append(faces)
     assert inspected == revealed and revealed[0] != revealed[1]
     # Includes all packed words, roles, card joins, node order and native actions.
-    for field in fields(SceneInput):
+    for field in fields(PolicyInput):
         torch.testing.assert_close(
             getattr(positions[0], field.name), getattr(positions[1], field.name)
         )

@@ -646,7 +646,7 @@ pub struct StackObjectData {
 }
 
 /// Keep newer profiles outside the frozen v11 policy category. The live
-/// observation and Scene retain the full profile.
+/// observation and policy input retain the full profile.
 pub(super) fn legacy_spell_profile_code(code: u8) -> i64 {
     if code < 6 {
         i64::from(code)

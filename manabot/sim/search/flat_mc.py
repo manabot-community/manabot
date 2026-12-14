@@ -31,8 +31,9 @@ from manabot.infra.config import (
     MatchConfig,
     RewardConfig,
 )
-from manabot.policy.game_input import PolicySpace, game_input, require_v11_space
+from manabot.policy.game_input import game_input, require_v11_space
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
+from manabot.policy.rows import PolicySpace
 from manabot.sim.anchors import RandomMatchupPlayer
 from manabot.sim.player import ModelPlayer, SceneDecisionPolicy
 from manabot.sim.search.runtime import DEFAULT_MAX_PLAYOUT_STEPS, SearchStats

@@ -31,15 +31,11 @@ from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.model.world import validate_setup_binding
 from manabot.policy.checkpoint import UnsupportedPolicy, read_metadata
-from manabot.policy.game_input import PolicySpace, v11_decision_rows
-from manabot.policy.inference import (
-    Evaluator,
-    InferenceExecution,
-    PolicyRows,
-)
+from manabot.policy.game_input import v11_decision_rows
+from manabot.policy.inference import Evaluator, InferenceExecution
 from manabot.policy.prepare import Prepared
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.scene.checkpoint import read_policy_checkpoint
-from manabot.scene.rows import SceneSpace
 from manabot.sim.agent import GameChoice
 from manabot.sim.anchors import RandomMatchupPlayer, ScriptedGreedyPlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
@@ -340,7 +336,7 @@ class Sampler:
             space.decision_rows(
                 engine, obs, blank_decision_memory=self.blank_decision_memory
             )
-            if isinstance(space, SceneSpace)
+            if isinstance(space, PolicySpace)
             else v11_decision_rows(
                 v11_space or space,
                 obs,
@@ -431,7 +427,7 @@ def blank_decision_memory(player: CheckpointPlayer) -> bool:
 def checkpoint_sampler(player: CheckpointPlayer, forward: ResidentPolicy) -> Sampler:
     """Seat a checkpoint; a `local_update` config makes it a pooled-search seat."""
     blank = blank_decision_memory(player)
-    if blank and isinstance(forward.inputs.space, SceneSpace):
+    if blank and isinstance(forward.inputs.space, PolicySpace):
         raise ValueError("Scene does not support decision-memory ablation")
     search = None
     if "local_update" in player.config:

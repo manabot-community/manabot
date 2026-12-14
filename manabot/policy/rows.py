@@ -1,4 +1,4 @@
-"""Retained Scene decisions keep their native offer slots through an update."""
+"""Retained policy decisions keep their native offer slots through an update."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -8,16 +8,28 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from manabot.env.decision_settings import DecisionSettings
-from manabot.env.observation import ACTION_TYPE_DIM
 import managym
-from managym._managym import _PackedScenes, _Scene, _scene
+from managym._managym import _PackedInputs, _policy_input, _PolicyInput
 
 if TYPE_CHECKING:
     from manabot.env.failures import RecordedVectorEnv
 
 
+# Native action types distinguish offers within a single decision kind.
+ACTION_TYPE_DIM = _PolicyInput.ACTION_TYPE_COUNT
+
+
+def step_buffers(n: int) -> dict[str, np.ndarray]:
+    """Per-stream outcomes the native vector writes at each step."""
+    return {
+        "rewards": np.zeros(n, dtype=np.float64),
+        "terminated": np.zeros(n, dtype=np.uint8),
+        "truncated": np.zeros(n, dtype=np.uint8),
+    }
+
+
 @dataclass(frozen=True)
-class SceneReadFailure:
+class ReadFailure:
     site: str
     message: str
 
@@ -27,8 +39,8 @@ _ALL_OFFERS = 2**31 - 1
 
 
 @dataclass(frozen=True)
-class SceneSpace:
-    """Native match and offer settings, and the reader for Scene decisions.
+class PolicySpace:
+    """Native match and offer settings, and the reader for policy decisions.
 
     Implements `managym.search.DecisionFormat`. `complete_offers` keeps every
     live offer; otherwise reads stop at `settings.max_actions` under the
@@ -45,35 +57,35 @@ class SceneSpace:
         observation: managym.Observation,
         *,
         blank_decision_memory: bool = False,
-    ) -> "SceneRows":
+    ) -> "PolicyRows":
         if engine is None:
-            raise ValueError("Scene play requires the live decision")
+            raise ValueError("policy evaluation requires the live decision")
         if blank_decision_memory:
-            raise ValueError("Scene does not support decision-memory ablation")
+            raise ValueError("The policy does not support decision-memory ablation")
         return self.encode(engine)
 
-    def encode(self, env: managym.Env) -> "SceneRows":
+    def encode(self, env: managym.Env) -> "PolicyRows":
         count = env.action_count()
         if not self.complete_offers:
             count = managym.policy_action_count(
                 count, self.settings.max_actions, self.settings.action_overflow
             )
-        return SceneRows.from_scene(
-            _scene(env, count, card_frames=self.card_frames),
+        return PolicyRows.from_input(
+            _policy_input(env, count, card_frames=self.card_frames),
             max(count, self.settings.max_actions),
         )
 
     def register(
         self, vector: managym.VectorEnv, outcomes: dict[str, np.ndarray]
     ) -> None:
-        vector._set_step_outcomes(outcomes)
+        vector.set_step_outcomes(outcomes)
 
     def read(
         self,
         vector: managym.VectorEnv,
         live: Sequence[bool],
         action_overflow: str,
-    ) -> "SceneRows":
+    ) -> "PolicyRows":
         rows, failures = self.read_slots(vector, live, action_overflow)
         if failures:
             raise managym.AgentError(next(iter(failures.values())).message)
@@ -84,28 +96,28 @@ class SceneSpace:
         vector: managym.VectorEnv,
         live: Sequence[bool],
         action_overflow: str,
-    ) -> tuple["SceneRows", dict[int, SceneReadFailure]]:
+    ) -> tuple["PolicyRows", dict[int, ReadFailure]]:
         """Return the readable live slots in slot order and the rest by slot."""
-        packed, errors = vector._scene_rows(
+        packed, errors = vector._policy_inputs(
             list(live),
             _ALL_OFFERS if self.complete_offers else self.settings.max_actions,
             action_overflow,
             self.card_frames,
         )
-        batch = PackedScenes(packed)
-        rows = tuple(batch.row(i) for i in range(len(batch.scenes)))
+        batch = PackedInputs(packed)
+        rows = tuple(batch.row(i) for i in range(len(batch.inputs)))
         capacity = self.settings.max_actions
         if self.complete_offers:
             capacity = max((capacity, *(row.action_count for row in rows)))
-        return SceneRows(rows, capacity), {
-            slot: SceneReadFailure(site, message) for slot, site, message in errors
+        return PolicyRows(rows, capacity), {
+            slot: ReadFailure(site, message) for slot, site, message in errors
         }
 
-    def concatenate(self, selections: Sequence["SceneRows"]) -> "SceneRows":
+    def concatenate(self, selections: Sequence["PolicyRows"]) -> "PolicyRows":
         """Join reads; complete reads each carry their own widest offer set."""
         capacity = max(rows.action_capacity for rows in selections)
-        return SceneRows(
-            tuple(scene for rows in selections for scene in rows.scenes), capacity
+        return PolicyRows(
+            tuple(item for rows in selections for item in rows.inputs), capacity
         )
 
     def configure(
@@ -114,7 +126,7 @@ class SceneSpace:
         env.set_step_outcomes(buffers, self.settings)
         env.identities["policy_input"] = "scene"
 
-    def vector_rows(self, env: "RecordedVectorEnv", slots: np.ndarray) -> "SceneRows":
+    def vector_rows(self, env: "RecordedVectorEnv", slots: np.ndarray) -> "PolicyRows":
         """Read chosen slots, with strict failure evidence for policy evaluation."""
         rows, failures = self.read_vector(env, slots)
         if failures:
@@ -126,7 +138,7 @@ class SceneSpace:
 
     def read_vector(
         self, env: "RecordedVectorEnv", slots: np.ndarray
-    ) -> tuple["SceneRows", dict[int, SceneReadFailure]]:
+    ) -> tuple["PolicyRows", dict[int, ReadFailure]]:
         """Return readable decisions in request order and failures by native slot."""
         active = np.zeros(len(env.games), dtype=bool)
         active[slots] = True
@@ -144,58 +156,56 @@ class SceneSpace:
 
     def read_vector_for_players(
         self, env: "RecordedVectorEnv", players: Sequence[int | None]
-    ) -> tuple[list[managym.ObservationRead], "SceneRows", dict[int, SceneReadFailure]]:
+    ) -> tuple[list[managym.ObservationRead], "PolicyRows", dict[int, ReadFailure]]:
         """Project requested seats without advancing games; return reads, rows, and failures."""
-        reads, packed, errors = env.native._scene_rows_for_players(
+        reads, packed, errors = env.native._policy_inputs_for_players(
             list(players),
             self.settings.max_actions,
             self.settings.action_overflow,
             self.card_frames,
         )
-        failures = {
-            slot: SceneReadFailure(site, message) for slot, site, message in errors
-        }
-        batch = PackedScenes(packed)
+        failures = {slot: ReadFailure(site, message) for slot, site, message in errors}
+        batch = PackedInputs(packed)
         surviving = sum(1 for read in reads if read.slot not in failures)
         rows = tuple(batch.row(i) for i in range(surviving))
-        return reads, SceneRows(rows, self.settings.max_actions), failures
+        return reads, PolicyRows(rows, self.settings.max_actions), failures
 
 
-def _scene_dtype(fields: str, *, real: tuple[str, ...] = ()) -> np.dtype:
+def _table_dtype(fields: str, *, real: tuple[str, ...] = ()) -> np.dtype:
     return np.dtype(
         [(name, "=f4" if name in real else "=i4") for name in fields.split()]
     )
 
 
-_SCENES = _scene_dtype(
+_INPUTS = _table_dtype(
     "node_start node_end edge_start edge_end action_start action_end turn holder viewer flags"
 )
-_NODES = _scene_dtype(
+_NODES = _table_dtype(
     "kind value definition program_start program_end value_start value_end count",
     real=("count",),
 )
-_EDGES = _scene_dtype(
+_EDGES = _table_dtype(
     "source target kind value slot program start end label_kind label_value literal offered"
 )
 
 
 @dataclass(frozen=True)
-class PackedScenes:
+class PackedInputs:
     """Immutable native tables, shared by the decisions that reference them."""
 
-    handle: _PackedScenes
+    handle: _PackedInputs
 
     @classmethod
-    def from_scenes(cls, scenes: Sequence[_Scene]) -> "PackedScenes":
-        return cls(_Scene.pack(scenes))
+    def from_inputs(cls, inputs: Sequence[_PolicyInput]) -> "PackedInputs":
+        return cls(_PolicyInput.pack(inputs))
 
     @classmethod
-    def from_tables(cls, tables: Mapping[str, bytes]) -> "PackedScenes":
-        return cls(_PackedScenes.from_bytes(dict(tables)))
+    def from_tables(cls, tables: Mapping[str, bytes]) -> "PackedInputs":
+        return cls(_PackedInputs.from_bytes(dict(tables)))
 
     @cached_property
-    def scenes(self) -> np.ndarray:
-        return np.frombuffer(self.handle.table_view("scenes"), dtype=_SCENES)
+    def inputs(self) -> np.ndarray:
+        return np.frombuffer(self.handle.table_view("scenes"), dtype=_INPUTS)
 
     @cached_property
     def nodes(self) -> np.ndarray:
@@ -229,18 +239,18 @@ class PackedScenes:
             -1, 2
         )
 
-    def row(self, index: int) -> "SceneRow":
-        return SceneRow(self, range(len(self.scenes))[index])
+    def row(self, index: int) -> "PolicyRow":
+        return PolicyRow(self, range(len(self.inputs))[index])
 
 
 @dataclass(frozen=True)
-class SceneRow:
-    batch: PackedScenes
+class PolicyRow:
+    batch: PackedInputs
     index: int
 
     @property
     def bounds(self) -> np.void:
-        return self.batch.scenes[self.index]
+        return self.batch.inputs[self.index]
 
     @property
     def card_frames(self) -> bool:
@@ -261,7 +271,7 @@ class SceneRow:
 
     @property
     def turn_number(self) -> int:
-        """Game turn number from the Scene's Turn node (not its node index)."""
+        """Game turn number from the input's Turn node (not its node index)."""
         turn_node = self.nodes[self.turn]
         return int(self.batch.values[turn_node["value_start"]])
 
@@ -301,81 +311,79 @@ class SceneRow:
 
 
 @dataclass(frozen=True)
-class SceneRows:
-    scenes: tuple[SceneRow, ...]
+class PolicyRows:
+    inputs: tuple[PolicyRow, ...]
     action_capacity: int
 
     def __len__(self) -> int:
-        return len(self.scenes)
+        return len(self.inputs)
 
     @classmethod
-    def from_scene(cls, scene: _Scene, capacity: int) -> "SceneRows":
-        return cls((PackedScenes.from_scenes([scene]).row(0),), capacity)
+    def from_input(cls, item: _PolicyInput, capacity: int) -> "PolicyRows":
+        return cls((PackedInputs.from_inputs([item]).row(0),), capacity)
 
     @property
     def seats(self) -> tuple[int, ...]:
-        return tuple(scene.viewer for scene in self.scenes)
+        return tuple(item.viewer for item in self.inputs)
 
     @cached_property
     def action_metadata(self) -> tuple[np.ndarray, ...]:
         # Retain these independently of model preparation. The learning reference
-        # and combat statistics use the same native action kinds as v11.
-        return tuple(scene.action_metadata for scene in self.scenes)
+        # and combat statistics both read the native action kinds.
+        return tuple(item.action_metadata for item in self.inputs)
 
     @cached_property
     def turns(self) -> np.ndarray:
         return np.fromiter(
-            (row.turn_number for row in self.scenes), np.int32, len(self)
+            (row.turn_number for row in self.inputs), np.int32, len(self)
         )
 
     @cached_property
     def action_counts(self) -> np.ndarray:
         return np.fromiter(
-            (row.action_count for row in self.scenes), np.int32, len(self)
+            (row.action_count for row in self.inputs), np.int32, len(self)
         )
 
     @cached_property
     def node_counts(self) -> np.ndarray:
-        return np.fromiter((row.node_count for row in self.scenes), np.int64, len(self))
+        return np.fromiter((row.node_count for row in self.inputs), np.int64, len(self))
 
     @cached_property
     def edge_counts(self) -> np.ndarray:
-        return np.fromiter((row.edge_count for row in self.scenes), np.int64, len(self))
+        return np.fromiter((row.edge_count for row in self.inputs), np.int64, len(self))
 
     def tables(self) -> dict[str, bytes]:
-        (scene,) = self.scenes
-        assert len(scene.batch.scenes) == 1, "comparison needs one encoded decision"
-        return scene.batch.handle.tables()
+        (item,) = self.inputs
+        assert len(item.batch.inputs) == 1, "comparison needs one encoded decision"
+        return item.batch.handle.tables()
 
     def check_action_support(self, *, allow_empty: bool = False) -> None:
         counts = self.action_counts
         minimum = 0 if allow_empty else 1
         if ((counts < minimum) | (counts > self.action_capacity)).any():
-            raise ValueError("Scene offers exceed the admitted action support")
+            raise ValueError("Policy offers exceed the admitted action support")
 
-    def select(self, indexes: np.ndarray | slice) -> "SceneRows":
-        scenes = (
-            self.scenes[indexes]
+    def select(self, indexes: np.ndarray | slice) -> "PolicyRows":
+        inputs = (
+            self.inputs[indexes]
             if isinstance(indexes, slice)
-            else tuple(self.scenes[int(index)] for index in indexes)
+            else tuple(self.inputs[int(index)] for index in indexes)
         )
-        return SceneRows(scenes, self.action_capacity)
+        return PolicyRows(inputs, self.action_capacity)
 
     @classmethod
-    def concatenate(cls, selections: Sequence["SceneRows"]) -> "SceneRows":
+    def concatenate(cls, selections: Sequence["PolicyRows"]) -> "PolicyRows":
         capacity = selections[0].action_capacity
         if any(rows.action_capacity != capacity for rows in selections):
-            raise ValueError("incompatible Scene action capacities")
-        return cls(
-            tuple(scene for rows in selections for scene in rows.scenes), capacity
-        )
+            raise ValueError("incompatible policy action capacities")
+        return cls(tuple(item for rows in selections for item in rows.inputs), capacity)
 
     def action_columns(
         self, rows: np.ndarray, slots: np.ndarray, columns: Sequence[int]
     ) -> np.ndarray:
         if any(column < 0 or column > ACTION_TYPE_DIM for column in columns):
             raise ValueError(
-                "Scene action columns support kinds and combat declarations"
+                "policy action columns support kinds and combat declarations"
             )
         kinds, declared = (
             np.asarray(
@@ -397,24 +405,24 @@ class SceneRows:
 class RecordedScenes:
     """Own the Scene rows retained from the current collection."""
 
-    def __init__(self, space: SceneSpace) -> None:
+    def __init__(self, space: PolicySpace) -> None:
         self.action_capacity = space.settings.max_actions
-        self.scenes: list[SceneRow] = []
+        self.inputs: list[PolicyRow] = []
 
-    def append(self, rows: SceneRows, needs: np.ndarray | None = None) -> int:
-        start = len(self.scenes)
-        self.scenes.extend(rows.scenes)
+    def append(self, rows: PolicyRows, needs: np.ndarray | None = None) -> int:
+        start = len(self.inputs)
+        self.inputs.extend(rows.inputs)
         return start
 
     @property
     def rows(self) -> int:
-        return len(self.scenes)
+        return len(self.inputs)
 
-    def arrays(self, indexes: np.ndarray | None = None) -> SceneRows:
+    def arrays(self, indexes: np.ndarray | None = None) -> PolicyRows:
         if indexes is None:
-            return SceneRows(tuple(self.scenes), self.action_capacity)
-        return SceneRows(
-            tuple(self.scenes[int(index)] for index in indexes), self.action_capacity
+            return PolicyRows(tuple(self.inputs), self.action_capacity)
+        return PolicyRows(
+            tuple(self.inputs[int(index)] for index in indexes), self.action_capacity
         )
 
     @property

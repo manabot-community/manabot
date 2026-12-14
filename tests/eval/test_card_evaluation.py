@@ -63,7 +63,7 @@ from manabot.eval.vector import admit_active_match
 from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.provenance import runtime_fingerprints
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.sim.card_evidence import (
     EvidenceRef,
     GameEvidence,
@@ -737,7 +737,7 @@ def test_registered_card_game_matches_vector_layout(
         display_name="tiny",
     )
     if relations is None:
-        assert isinstance(admitted.space, SceneSpace)
+        assert isinstance(admitted.space, PolicySpace)
     else:
         assert isinstance(admitted.space, ObservationSpace)
         assert admitted.space.layout.limits.relations == relations

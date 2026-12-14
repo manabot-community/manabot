@@ -20,13 +20,13 @@ from manabot.policy.checkpoint import (
     write_safetensors,
 )
 from manabot.policy.config import Backbone, PolicyConfig
+from manabot.policy.prepare import Prepared
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.scene.checkpoint import PolicyVocabulary, training_input
-from manabot.scene.input import PreparedScene
-from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene
+from managym._managym import _policy_input
 from tests.fixtures.representation import advance_to_next_turn
 from tests.fixtures.scene_nodes import TOKEN_KINDS, columns, resolve, word
 from tests.model.scene_reference import reference_catalog
@@ -52,17 +52,17 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     ]
     env = managym.Env(seed=609)
     env.reset(players)
-    space = SceneSpace(
+    space = PolicySpace(
         DecisionSettings(max_actions=64, action_overflow="first-legal"), card_frames
     )
     policy = ScenePolicy(
         16, 2, depth=1, encoder="gru", space=space, card_frames=card_frames
     ).eval()
-    rows = SceneRows.from_scene(
-        _scene(env, card_frames=card_frames),
+    rows = PolicyRows.from_input(
+        _policy_input(env, card_frames=card_frames),
         space.settings.max_actions,
     )
-    assert (rows.scenes[0].nodes["count"] > 1).any()
+    assert (rows.inputs[0].nodes["count"] > 1).any()
 
     def scores(agent: ScenePolicy) -> tuple[torch.Tensor, torch.Tensor]:
         return agent.forward_distribution(on_device(agent.prepare(rows), "cpu"))
@@ -215,14 +215,14 @@ def test_rebound_scene_scores_flag_and_count_history(
         choose(env, "Target Opponent")
         resolve(env)
         advance_to_next_turn(env)
-        scene = _scene(env, card_frames=card_frames)
+        scene = _policy_input(env, card_frames=card_frames)
         assert [flag_word] in scene.nodes[1].programs
         assert columns(scene, 0)["life"] == 17
         assert (history in scene.nodes[0].programs) is reads_history
 
-        rows = SceneRows.from_scene(scene, space.settings.max_actions)
+        rows = PolicyRows.from_input(scene, space.settings.max_actions)
         prepared = on_device(rebound.prepare(rows), "cpu")
-        assert isinstance(prepared, PreparedScene)
+        assert isinstance(prepared, Prepared)
         graph, table = prepared.graph, prepared.programs
         first_words = table.words[
             table.pool_tokens[table.pool_offsets[graph.node_text]]
@@ -262,7 +262,7 @@ def test_scene_transformer_checkpoint_requires_rotary_architecture(
     config = PolicyConfig(30, 5, depth=1)
     assert create_scene_policy(space, config).config == policy.config == config
     assert config.encoder == "transformer" and not config.card_frames
-    rows = SceneRows.from_scene(_scene(env), space.settings.max_actions)
+    rows = PolicyRows.from_input(_policy_input(env), space.settings.max_actions)
     expected = policy.forward_distribution(on_device(policy.prepare(rows), "cpu"))
     path = tmp_path / "transformer.safetensors"
     BACKEND.save_policy(policy, space, path, player_configs=None)
@@ -304,7 +304,7 @@ def test_scene_custom_transformer_checkpoint(
     tmp_path: Path, backbone: Backbone
 ) -> None:
     config = PolicyConfig(32, 4, 2, program_depth=4, mlp_mult=3, backbone=backbone)
-    policy = create_scene_policy(SceneSpace(), config).eval()
+    policy = create_scene_policy(PolicySpace(), config).eval()
     assert policy.config == config
     assert len(policy.transformer) == 4
     assert len(policy.blocks) == 2

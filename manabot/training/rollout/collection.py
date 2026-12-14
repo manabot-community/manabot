@@ -52,23 +52,23 @@ from manabot.env.memory_store import (
     RetainedMemory,
     memory_capacities,
 )
-from manabot.env.observation import (
-    ACTION_TYPE_DIM,
-    ActionEnum,
-    ObservationSpace,
-    step_buffers,
-)
+from manabot.env.observation import ActionEnum, ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
 from manabot.policy.buckets import AXES
 from manabot.policy.credit_clock import ENGINE_CLOCKS
-from manabot.policy.game_input import PolicyRows
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.returns import TrajectoryBoundaries
+from manabot.policy.rows import (
+    ACTION_TYPE_DIM,
+    PolicyRows,
+    PolicySpace,
+    RecordedScenes,
+    step_buffers,
+)
 from manabot.policy.spans import BatchRow, ObservationSelection
 from manabot.scene.collection import SceneCollection
-from manabot.scene.rows import RecordedScenes, SceneRows, SceneSpace
 from manabot.sim.rollout import (
     BatchedSampler,
     RandomBatchController,
@@ -314,13 +314,13 @@ class RolloutBatch:
     scalar fields and packed behavior with explicit `trajectory_spans`.
     """
 
-    observation_selection: ObservationSelection | SceneRows
+    observation_selection: ObservationSelection | PolicyRows
     actions: np.ndarray
     logprobs: np.ndarray
     rewards: np.ndarray
     dones: np.ndarray
     values: np.ndarray
-    next_obs: ObservationSelection | SceneRows
+    next_obs: ObservationSelection | PolicyRows
     next_done: np.ndarray
     action_data: PackedActions
     # Collection-time loss/draw/win probabilities [T,E,3], absent for scalar.
@@ -504,7 +504,7 @@ class RolloutBatch:
 
         if explicit:
             spans: list[TrajectorySpan] = []
-            bootstraps: list[ObservationSelection | SceneRows] = []
+            bootstraps: list[ObservationSelection | PolicyRows] = []
             row_offset = bootstrap_offset = 0
             for batch in batches:
                 assert batch.trajectories is not None
@@ -641,8 +641,8 @@ def trajectory_boundaries(batch: RolloutBatch) -> TrajectoryBoundaries:
 
 
 def concatenate_observations(
-    rows: Sequence[ObservationSelection | SceneRows],
-) -> ObservationSelection | SceneRows:
+    rows: Sequence[ObservationSelection | PolicyRows],
+) -> ObservationSelection | PolicyRows:
     family = type(rows[0])
     if any(type(selection) is not family for selection in rows):
         raise ValueError("cannot combine rollouts from different policy inputs")
@@ -898,7 +898,7 @@ class Collector:
     or `2 * stream + seat` when both seats learn.
     """
 
-    observation_space: ObservationSpace | SceneSpace
+    observation_space: ObservationSpace | PolicySpace
     match: Match
     reward: Reward
     num_envs: int
@@ -1159,7 +1159,7 @@ def _reverse_cells(adaptive: AdaptiveConfig) -> list[int]:
 
 
 def open_collector(
-    observation_space: ObservationSpace | SceneSpace,
+    observation_space: ObservationSpace | PolicySpace,
     match: Match,
     reward: Reward,
     *,
@@ -1234,7 +1234,7 @@ def open_collector(
 
 
 def open_weighted_collector(
-    observation_space: ObservationSpace | SceneSpace,
+    observation_space: ObservationSpace | PolicySpace,
     match: Match,
     reward: Reward,
     *,
@@ -1742,7 +1742,7 @@ def retain_spans(
 
 def _retain_obs_rows(
     collector: Collector, rows: np.ndarray
-) -> ObservationSelection | SceneRows:
+) -> ObservationSelection | PolicyRows:
     """Retain the selected live rows with their decision-memory prefixes."""
     with collector.profiler.track("Observation retention"):
         return collector._input.retain(collector, rows)
@@ -1751,7 +1751,7 @@ def _retain_obs_rows(
 def _count_action_types(
     collector: Collector,
     counter: dict[str, int],
-    live: ObservationSelection | SceneRows,
+    live: ObservationSelection | PolicyRows,
     rows: np.ndarray,
     actions: np.ndarray,
 ) -> None:
@@ -3063,7 +3063,7 @@ def _read_scene_rows(
     rows: np.ndarray,
     active: np.ndarray,
     acting: np.ndarray,
-) -> SceneRows:
+) -> PolicyRows:
     """Settle unreadable games at the published decision and pause their slots."""
     env = collector._env
     with (
@@ -3103,7 +3103,7 @@ def _sample_learning_rows(
     action_types: dict[str, int],
     operation: str = "learner_inference",
     *,
-    observation: ObservationSelection | SceneRows | None = None,
+    observation: ObservationSelection | PolicyRows | None = None,
 ) -> np.ndarray:
     with collector.operation(operation, per_step=True):
         if observation is None:

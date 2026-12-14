@@ -26,9 +26,8 @@ from manabot.backends.torch.learner import Learner, execution_spans
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.prepare import reference_distribution
-from manabot.scene.rows import SceneRows
+from manabot.policy.rows import ACTION_TYPE_DIM, PolicyRows
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.cohort_telemetry import (
@@ -336,7 +335,7 @@ def update_damped_iteration(
             (graphs.node_counts, learner.execution_nodes),
             (graphs.edge_counts, learner.execution_edges),
         )
-        if isinstance(graphs, SceneRows)
+        if isinstance(graphs, PolicyRows)
         else ()
     )
     with track("Minibatches"):

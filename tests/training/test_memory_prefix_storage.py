@@ -28,9 +28,10 @@ from manabot.env.memory_store import (
     gather_memory,
     restore_memory,
 )
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ObservationConfig, RewardConfig
 from manabot.policy.decision_memory import retained_memory
+from manabot.policy.rows import step_buffers
 from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import BatchClosure
 from manabot.training.rollout.collection import (

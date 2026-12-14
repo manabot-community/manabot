@@ -37,7 +37,7 @@ from manabot.eval.behaviour import Play, PlayCounts, checkpoint_counts
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.sim.card_evidence import EvidenceRef, encode_evidence, read_evidence
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
@@ -96,7 +96,7 @@ def fixture_scene_checkpoint(
     directory: Path, observation: ObservationConfig, *, card_frames: bool = False
 ) -> CheckpointRef:
     path = directory / "scene.safetensors"
-    space = SceneSpace(DecisionSettings.from_config(observation), card_frames)
+    space = PolicySpace(DecisionSettings.from_config(observation), card_frames)
     save_policy(
         ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames),
         space,

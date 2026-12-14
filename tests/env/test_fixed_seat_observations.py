@@ -4,11 +4,9 @@ import numpy as np
 import pytest
 
 from manabot.env.failures import RecordedVectorEnv
-from manabot.env.observation import (
-    ObservationSpace,
-    step_buffers,
-)
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ObservationConfig
+from manabot.policy.rows import step_buffers
 import managym
 from managym.disclosure import DecklistDisclosure
 from tests.fixtures.observation_rows import observation_arrays, vector_arrays

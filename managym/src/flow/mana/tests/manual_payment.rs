@@ -171,7 +171,10 @@ fn phyrexian_cast_waits_for_the_player_in_auto_mode() {
         .payment_preview(player, frame.revision, &frame.fingerprint, index)
         .unwrap();
     assert_eq!(preview.state, PaymentPreviewState::NotApplicable);
-    crate::scene::project(&game).unwrap().admit().unwrap();
+    crate::policy_input::project(&game)
+        .unwrap()
+        .admit()
+        .unwrap();
     assert_eq!(game.state.players[player.0].life, 20);
     assert!(!game.state.permanents[forest].as_ref().unwrap().tapped);
     assert!(!game.state.permanents[swamp].as_ref().unwrap().tapped);
@@ -691,7 +694,10 @@ fn phyrexian_mana_fee_leaves_the_saved_callers_life_choice() {
             Some("Pay 2 life for {B/P}")
         );
         assert_eq!(game.state.players[0].life, 20);
-        crate::scene::project(&game).unwrap().admit().unwrap();
+        crate::policy_input::project(&game)
+            .unwrap()
+            .admit()
+            .unwrap();
 
         for (fee, life_left, swamp_tapped) in [(pay.clone(), 20, true), (fee_life, 18, false)] {
             let mut branch = game.clone();
@@ -1451,7 +1457,7 @@ fn fixed_mana_tap_can_open_a_bonus_choice() {
     let Operation::Spell { object, .. } = &game.pending_payment(player).unwrap().operation else {
         panic!("an announced spell");
     };
-    crate::scene::tests::check_bonus_mana_choice(
+    crate::policy_input::tests::check_bonus_mana_choice(
         &game,
         heartbeat_object,
         mountain_object,
@@ -1537,7 +1543,7 @@ fn fixed_mana_bonus_choice_resumes_upfront_payment() {
             ..
         }) if matches!(resume.as_ref(), Decision::ManaUpfront { permanent, .. } if *permanent == ogre)
     ));
-    crate::scene::tests::check_bonus_mana_choice(
+    crate::policy_input::tests::check_bonus_mana_choice(
         &game,
         heartbeat_object,
         mountain_object,

@@ -27,13 +27,13 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import DeckMatchup
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene
+from managym._managym import _policy_input
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import columns, resolve
 
@@ -112,7 +112,7 @@ def test_tla_schedule_preserves_deal_seeds_and_uses_earlier_checkpoint() -> None
 
 
 def v1_checkpoint(path: Path) -> CheckpointRef:
-    space = SceneSpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
+    space = PolicySpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
     with torch.random.fork_rng():
         torch.manual_seed(609)
         policy = ScenePolicy(16, 2, depth=1, space=space)
@@ -143,7 +143,7 @@ def test_tla_scorer_isolates_unsupported_v1_match(
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
     ref = v1_checkpoint(tmp_path / "v1.safetensors")
     inputs = read_checkpoint_inputs(ref)
-    assert isinstance(inputs.space, SceneSpace) and not inputs.space.card_frames
+    assert isinstance(inputs.space, PolicySpace) and not inputs.space.card_frames
     _, space = BACKEND.load_policy(ref.path)
     assert space == inputs.space
 
@@ -194,7 +194,7 @@ def test_tla_scoring_keeps_frozen_scene_registration_abi() -> None:
     frozen = "55a0852ec9fb1d2c50a27bbd1b89b25a31ae2cf4ad72e254cd1e61be2582b928"
     for card_frames in (False, True):
         runtime = runtime_fingerprints(
-            observation_space=SceneSpace(card_frames=card_frames)
+            observation_space=PolicySpace(card_frames=card_frames)
         )
         assert runtime["observation_abi_sha256"] == frozen
 
@@ -207,7 +207,7 @@ def test_remembered_library_rank_preserves_unrelated_stacking() -> None:
     choose(env, "Mazemind Tome")
     resolve(env)
     choose(env, "on top")
-    scene = _scene(env)
+    scene = _policy_input(env)
     names = definition_names(env)
     hand = int(managym.ZoneEnum.HAND) + 1
     hand_counts = [

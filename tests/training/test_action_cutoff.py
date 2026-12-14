@@ -15,13 +15,14 @@ from manabot.backends.torch.policy import ActorCritic
 from manabot.env.env import Env
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
     ObservationConfig,
     RewardConfig,
 )
+from manabot.policy.rows import step_buffers
 from manabot.sim.heuristic import HeuristicPlayer
 from manabot.training.rollout.collection import (
     close_collector,

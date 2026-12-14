@@ -58,11 +58,11 @@ from manabot.eval.vector import play_pairings
 from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.inference import CriticPolicy, Evaluator, PolicyEvaluator
+from manabot.policy.input import program_vocabulary
 from manabot.policy.prepare import Prepared
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.policy.spans import ObservationSelection
 from manabot.scene.checkpoint import training_input
-from manabot.scene.input import program_vocabulary
-from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.card_evidence import (
     EvidenceRef,
     GameTrace,
@@ -354,11 +354,11 @@ def test_local_update_pools_waiting_paired_legs(
     def count_roots(
         roots: Sequence[Root],
         evaluate: Evaluate,
-        layout: managym.ObservationLayout | SceneSpace,
+        layout: managym.ObservationLayout | PolicySpace,
         **settings: Any,
     ) -> list[RolloutValues]:
         if policy_input == "scene":
-            assert isinstance(layout, SceneSpace)
+            assert isinstance(layout, PolicySpace)
         else:
             assert isinstance(layout, managym.ObservationLayout)
             assert layout.limits.relations == 1024
@@ -555,7 +555,7 @@ def test_quick_search_matches_academy_on_cpu(
 
 def test_scene_only_vector_opens_without_v11_layout() -> None:
     config = ObservationConfig(max_actions=1, action_overflow="first-legal")
-    space = SceneSpace(DecisionSettings.from_config(config))
+    space = PolicySpace(DecisionSettings.from_config(config))
     game = vector_runner.game_input(space, space, seat_mana=False)
     assert game.v11 is None
     settings = game.replay_config().model_dump()
@@ -674,11 +674,11 @@ def test_scene_and_v11_share_paired_tla_games(
 
         def compare(
             prepared: Prepared[np.ndarray],
-            rows: ObservationSelection | SceneRows,
+            rows: ObservationSelection | PolicyRows,
             policy: agent_module.ResidentPolicy,
             logits: np.ndarray,
         ) -> None:
-            if isinstance(rows, SceneRows):
+            if isinstance(rows, PolicyRows):
                 for i in range(len(rows)):
                     single = policy.prepare(rows.select(slice(i, i + 1)))
                     legal = prepared.legal[i]

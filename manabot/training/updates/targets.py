@@ -22,13 +22,13 @@ from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.credit_clock import clock_counter
 from manabot.policy.returns import (
     TrajectoryBoundaries,
     categorical_lambda_returns,
     transition_gae,
 )
+from manabot.policy.rows import ACTION_TYPE_DIM
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.collection import (
     RolloutBatch,

@@ -20,8 +20,9 @@ from manabot.env.failures import (
     ScalarCapture,
     capture_scope,
 )
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.rows import step_buffers
 import managym
 from managym.recording import (
     GameRecord,

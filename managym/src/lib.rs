@@ -24,9 +24,9 @@ pub mod infra;
 pub mod known_decklist;
 pub mod match_fixtures;
 mod permanent_details;
-pub mod possible_worlds;
 #[cfg(any(feature = "python", test))]
-mod scene;
+mod policy_input;
+pub mod possible_worlds;
 pub mod search_state;
 pub mod state;
 pub mod world;
@@ -35,15 +35,15 @@ pub use agent::env::Env;
 pub use flow::game::Game;
 #[cfg(feature = "python")]
 #[doc(hidden)]
-pub use scene::packed::{PackedScenes, PackedScenesHandle};
+pub use policy_input::packed::{PackedInputs, PackedInputsHandle};
 #[cfg(feature = "python")]
 #[doc(hidden)]
-pub use scene::prepare::{Encoder as SceneEncoder, PreparedScene, SceneCatalog, ScenePreparer};
+pub use policy_input::prepare::{Encoder as ProgramEncoder, Prepared, Preparer, ProgramCatalog};
 #[cfg(feature = "python")]
 #[doc(hidden)]
-pub use scene::slabs::{FloatSlab, Slabs};
+pub use policy_input::slabs::{FloatSlab, Slabs};
 #[cfg(feature = "python")]
 #[doc(hidden)]
-pub use scene::{Scene, SceneReadError};
+pub use policy_input::{PolicyInput, PolicyInputError};
 pub use state::hash::MATCH_STATE_HASH_VERSION;
 pub use state::player::PlayerConfig;

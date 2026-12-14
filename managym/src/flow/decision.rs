@@ -7514,7 +7514,10 @@ mod payment_tests {
                 game.action_description(&life).as_deref(),
                 Some("Pay 2 life for {U/P}")
             );
-            crate::scene::project(&game).unwrap().admit().unwrap();
+            crate::policy_input::project(&game)
+                .unwrap()
+                .admit()
+                .unwrap();
 
             let before = game.state.zones.size(ZoneType::Hand, player);
             for (action, life_left, tapped, cards) in [
@@ -7569,7 +7572,10 @@ mod payment_tests {
             game.action_description(life).as_deref(),
             Some("Pay 2 life for {B}")
         );
-        crate::scene::project(&game).unwrap().admit().unwrap();
+        crate::policy_input::project(&game)
+            .unwrap()
+            .admit()
+            .unwrap();
 
         let before = game.state.zones.size(ZoneType::Hand, player);
         apply_payment_action(&mut game, |a| matches!(a, Action::ChooseMode { .. }));

@@ -25,24 +25,23 @@ from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.policy import ActorCritic, ProjectionLayer, layer_init
 from manabot.policy.config import Backbone, Encoder, PolicyConfig
 from manabot.policy.inference import InferenceLayout
-from manabot.policy.prepare import Prepared
-from manabot.policy.readings import input_width
-from manabot.scene.input import (
+from manabot.policy.input import (
     CardBatch,
+    InputBatch,
+    InputGraph,
     JaggedPrograms,
-    PreparedScene,
+    PolicyInput,
     ProgramTable,
-    SceneBatch,
-    SceneGraph,
-    SceneInput,
     pack_nodes,
     prepare,
     prepare_card_batch,
     prepare_rows,
     program_vocabulary,
 )
-from manabot.scene.rows import SceneRow, SceneRows, SceneSpace
-from managym._managym import _Scene
+from manabot.policy.prepare import Prepared
+from manabot.policy.readings import input_width
+from manabot.policy.rows import PolicyRow, PolicyRows, PolicySpace
+from managym._managym import _PolicyInput
 
 
 class _IndexAdd(torch.autograd.Function):
@@ -285,7 +284,7 @@ class ScenePolicy(nn.Module):
 
     @classmethod
     def from_config(
-        cls, config: PolicyConfig, *, space: SceneSpace | None = None
+        cls, config: PolicyConfig, *, space: PolicySpace | None = None
     ) -> Self:
         """Build the policy with its saved architecture and decision settings."""
         return cls(**asdict(config), space=space)
@@ -301,7 +300,7 @@ class ScenePolicy(nn.Module):
         program_depth: int = PolicyConfig.program_depth,
         mlp_mult: int | None = PolicyConfig.mlp_mult,
         backbone: Backbone = PolicyConfig.backbone,
-        space: SceneSpace | None = None,
+        space: PolicySpace | None = None,
     ) -> None:
         super().__init__()
         # Learner opt-in for compiled program encoding (CUDA BF16 only).
@@ -319,7 +318,7 @@ class ScenePolicy(nn.Module):
             mlp_mult=mlp_mult,
             backbone=backbone,
         )
-        self.observation_space = space or SceneSpace(card_frames=card_frames)
+        self.observation_space = space or PolicySpace(card_frames=card_frames)
         if self.observation_space.card_frames != card_frames:
             raise ValueError("Scene space and policy have different card frame layouts")
         self.world_binding: dict | None = None
@@ -381,28 +380,28 @@ class ScenePolicy(nn.Module):
         return sum(parameter.numel() for parameter in self.parameters())
 
     @overload
-    def prepare(self, scene: _Scene) -> SceneInput[Tensor]: ...
+    def prepare(self, scene: _PolicyInput) -> PolicyInput[Tensor]: ...
 
     @overload
     def prepare(
         self,
-        scene: SceneRows,
+        scene: PolicyRows,
         *,
         inference: bool = False,
         layout: InferenceLayout | None = None,
         allow_empty_actions: bool = False,
-    ) -> PreparedScene[np.ndarray]: ...
+    ) -> Prepared[np.ndarray]: ...
 
     # Scene rows have one layout; a v11 `layout` does not apply to them.
     def prepare(
         self,
-        scene: _Scene | SceneRows,
+        scene: _PolicyInput | PolicyRows,
         *,
         inference: bool = False,
         layout: InferenceLayout | None = None,
         allow_empty_actions: bool = False,
-    ) -> SceneInput[Tensor] | PreparedScene[np.ndarray]:
-        if isinstance(scene, SceneRows):
+    ) -> PolicyInput[Tensor] | Prepared[np.ndarray]:
+        if isinstance(scene, PolicyRows):
             return prepare_rows(
                 scene,
                 self.vocabulary,
@@ -413,9 +412,7 @@ class ScenePolicy(nn.Module):
         return self.prepare_many([scene])[0]
 
     @torch.no_grad()
-    def evaluate(
-        self, batch: PreparedScene[np.ndarray]
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         """Run one admitted Scene batch without gradients and return host arrays."""
         inputs = on_device(batch, self.words.weight.device)
         logits, values = self.forward_distribution(inputs)
@@ -423,19 +420,19 @@ class ScenePolicy(nn.Module):
         return to_numpy(logits), to_numpy(values[:, 0])
 
     def check_observation(
-        self, rows: SceneRows, *, layout: InferenceLayout | None = None
+        self, rows: PolicyRows, *, layout: InferenceLayout | None = None
     ) -> None:
-        if not isinstance(rows, SceneRows):
+        if not isinstance(rows, PolicyRows):
             raise TypeError("ScenePolicy requires native Scene rows")
         rows.check_action_support()
 
     def prepare_admitted(
         self,
-        rows: SceneRows,
+        rows: PolicyRows,
         *,
         layout: InferenceLayout | None = None,
         needs: np.ndarray | None = None,
-    ) -> PreparedScene[np.ndarray]:
+    ) -> Prepared[np.ndarray]:
         return prepare_rows(
             rows,
             self.vocabulary,
@@ -446,8 +443,8 @@ class ScenePolicy(nn.Module):
         return SceneInference(self)
 
     def prepare_many(
-        self, scenes: Sequence[_Scene | SceneRow]
-    ) -> list[SceneInput[Tensor]]:
+        self, scenes: Sequence[_PolicyInput | PolicyRow]
+    ) -> list[PolicyInput[Tensor]]:
         device = self.words.weight.device
         return prepare(
             scenes,
@@ -591,7 +588,7 @@ class ScenePolicy(nn.Module):
         cards = programs.new_zeros((len(definitions), self.config.width))
         return cards.index_add(0, batch.card_slots, programs[batch.program_rows])
 
-    def encode_nodes(self, scene: SceneGraph[Tensor], programs: Tensor) -> Tensor:
+    def encode_nodes(self, scene: InputGraph[Tensor], programs: Tensor) -> Tensor:
         nodes = self.words(scene.node_kind)
         cards = self.printed_norm(programs[scene.node_card])
         text = nodes.new_zeros(nodes.shape).index_add(
@@ -617,11 +614,11 @@ class ScenePolicy(nn.Module):
             0, torch.cat(scene.value_nodes), self.column_norm(columns).to(nodes.dtype)
         )
 
-    def forward(self, scene: SceneInput[Tensor]) -> tuple[Tensor, Tensor]:
+    def forward(self, scene: PolicyInput[Tensor]) -> tuple[Tensor, Tensor]:
         return self.forward_many([scene])[0]
 
     def forward_many(
-        self, scenes: Sequence[SceneInput[Tensor]]
+        self, scenes: Sequence[PolicyInput[Tensor]]
     ) -> list[tuple[Tensor, Tensor]]:
         """Evaluate scenes prepared together, with one differentiable program table per update."""
         table = scenes[0].programs
@@ -639,8 +636,6 @@ class ScenePolicy(nn.Module):
     def forward_distribution(
         self, obs: Prepared[Tensor], *, inference: "SceneInference | None" = None
     ) -> tuple[Tensor, Tensor]:
-        if not isinstance(obs, PreparedScene):
-            raise TypeError("ScenePolicy requires prepared Scene rows")
         logits, values = self.score_batch(obs.graph, obs.programs, inference)
         scores = logits.new_zeros(obs.legal.numel()).index_copy(
             0, obs.offer_slots, logits
@@ -649,7 +644,7 @@ class ScenePolicy(nn.Module):
 
     def score_batch(
         self,
-        scene: SceneBatch[Tensor],
+        scene: InputBatch[Tensor],
         table: ProgramTable[Tensor],
         inference: "SceneInference | None" = None,
     ) -> tuple[Tensor, Tensor]:
@@ -666,7 +661,7 @@ class ScenePolicy(nn.Module):
 
     def _score_board(
         self,
-        scene: SceneBatch[Tensor],
+        scene: InputBatch[Tensor],
         programs: Tensor,
         max_nodes: int,
     ) -> tuple[Tensor, Tensor]:
@@ -674,12 +669,12 @@ class ScenePolicy(nn.Module):
         encoded = self.encode_batch(scene, programs, max_nodes)
         return self.readout(scene, encoded)
 
-    def pack_inputs(self, scenes: Sequence[SceneInput[Tensor]]) -> SceneBatch[Tensor]:
+    def pack_inputs(self, scenes: Sequence[PolicyInput[Tensor]]) -> InputBatch[Tensor]:
         device = self.words.weight.device
         return pack_nodes(scenes, torch.cat, lambda array: from_numpy(array, device))
 
     def encode_scenes(
-        self, scenes: Sequence[SceneInput[Tensor]], programs: Tensor
+        self, scenes: Sequence[PolicyInput[Tensor]], programs: Tensor
     ) -> tuple[EncodedScene, ...]:
         """Return per-game states for probes that inspect or blank exact spans."""
         batch = self.pack_inputs(scenes)
@@ -695,7 +690,7 @@ class ScenePolicy(nn.Module):
 
     def encode_batch(
         self,
-        scene: SceneBatch[Tensor],
+        scene: InputBatch[Tensor],
         programs: Tensor,
         max_nodes: int,
     ) -> EncodedScene:
@@ -727,7 +722,7 @@ class ScenePolicy(nn.Module):
         return EncodedScene(self.norm(nodes), bindings)
 
     def readout(
-        self, scene: SceneBatch[Tensor], encoded: EncodedScene
+        self, scene: InputBatch[Tensor], encoded: EncodedScene
     ) -> tuple[Tensor, Tensor]:
         offers = scene.offer_edges
         source = encoded.nodes[scene.edge_source[offers]]
@@ -779,7 +774,7 @@ class SceneInference:
         self.card_vector_misses = 0
 
     def score_board(
-        self, scene: SceneBatch[Tensor], programs: Tensor, max_nodes: int
+        self, scene: InputBatch[Tensor], programs: Tensor, max_nodes: int
     ) -> tuple[Tensor, Tensor]:
         from torch._dynamo.decorators import mark_unbacked
 
@@ -823,7 +818,7 @@ class SceneInference:
         return self.policy.forward_distribution(obs, inference=self)
 
     @torch.inference_mode()
-    def evaluate_rows(self, rows: SceneRows) -> tuple[np.ndarray, np.ndarray]:
+    def evaluate_rows(self, rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
         inputs = on_device(
             self.policy.prepare(rows, inference=True), self.policy.words.weight.device
         )
@@ -832,7 +827,7 @@ class SceneInference:
         return to_numpy(logits), to_numpy(values[:, 0].float())
 
     @torch.inference_mode()
-    def sample_scene(self, rows: SceneRows, *, deterministic: bool) -> int:
+    def sample_scene(self, rows: PolicyRows, *, deterministic: bool) -> int:
         # Sample on the policy's device, so its generator drives the draw.
         logits = torch.from_numpy(self.evaluate_rows(rows)[0]).to(
             self.policy.words.weight.device

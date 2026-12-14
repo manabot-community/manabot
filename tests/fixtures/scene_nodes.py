@@ -8,13 +8,13 @@ import torch
 from torch import Tensor, nn
 
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.input import ProgramTable, SceneInput
-from manabot.scene.rows import PackedScenes, SceneRows
+from manabot.policy.input import PolicyInput, ProgramTable
+from manabot.policy.rows import PackedInputs, PolicyRows
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene
+from managym._managym import _policy_input, _PolicyInput
 from managym.decision import DecisionFrame
 from managym.experience_projection import definition_names
 
@@ -26,18 +26,18 @@ def tokens_in_program(table: ProgramTable[Tensor], row: int) -> Tensor:
     return table.pool_tokens[start:end]
 
 
-def replace_packed(packed: PackedScenes, **tables: np.ndarray) -> PackedScenes:
+def replace_packed(packed: PackedInputs, **tables: np.ndarray) -> PackedInputs:
     """Rebuild test fixtures with edited native tables."""
-    return PackedScenes.from_tables(
+    return PackedInputs.from_tables(
         packed.handle.tables()
         | {name: table.tobytes() for name, table in tables.items()}
     )
 
 
-def reordered_opt_rows(*, card_frames: bool = False) -> SceneRows:
+def reordered_opt_rows(*, card_frames: bool = False) -> PolicyRows:
     """Alternate two native buffers in post-cast, opening order."""
     env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
-    opening = SceneRows.from_scene(_scene(env, card_frames=card_frames), 64)
+    opening = PolicyRows.from_input(_policy_input(env, card_frames=card_frames), 64)
     opening_offers = DecisionFrame.from_json(env.semantic_decision_frame_json()).offers
     opt = next(
         offer["id"]
@@ -49,8 +49,8 @@ def reordered_opt_rows(*, card_frames: bool = False) -> SceneRows:
         if offer["verb"] == "pay_cost":
             env.step(offer["id"])
             break
-    after_cast = SceneRows.from_scene(_scene(env, card_frames=card_frames), 64)
-    retained = SceneRows.concatenate((opening, after_cast))
+    after_cast = PolicyRows.from_input(_policy_input(env, card_frames=card_frames), 64)
+    retained = PolicyRows.concatenate((opening, after_cast))
     return retained.select(np.tile([1, 0], 8))
 
 
@@ -93,7 +93,7 @@ def answer(edge: Edge, label: str) -> bool:
     return relation(edge, "Answers") and edge.label == word("field", label)
 
 
-def about(scene: _Scene) -> int:
+def about(scene: _PolicyInput) -> int:
     if scene.ask.holder == scene.turn:
         top = [
             edge.target
@@ -105,16 +105,16 @@ def about(scene: _Scene) -> int:
     return scene.ask.holder
 
 
-def ask_text(scene: _Scene) -> list[Word]:
+def ask_text(scene: _PolicyInput) -> list[Word]:
     span = scene.ask.span
     return scene.nodes[scene.ask.holder].programs[span.text][span.start : span.end]
 
 
-def ask_terms(scene: _Scene) -> list[Word]:
+def ask_terms(scene: _PolicyInput) -> list[Word]:
     return ask_text(scene)[1:]
 
 
-def offer_edges(scene: _Scene) -> list[OfferedEdge]:
+def offer_edges(scene: _PolicyInput) -> list[OfferedEdge]:
     offers = [
         cast(OfferedEdge, edge) for edge in scene.edges if edge.offered is not None
     ]
@@ -145,7 +145,7 @@ BARE_TERMS = {word("variant", name) for name in ("Action::Decline", "Effect::Tap
 }
 
 
-def pile_members(scene: _Scene, offer: Edge) -> list[int]:
+def pile_members(scene: _PolicyInput, offer: Edge) -> list[int]:
     return [
         edge.target
         for edge in scene.edges
@@ -200,7 +200,7 @@ def object_in(node: Node, location: str) -> bool:
     )
 
 
-def hand_counts(env: managym.Env, scene: _Scene) -> dict[str | None, float]:
+def hand_counts(env: managym.Env, scene: _PolicyInput) -> dict[str | None, float]:
     """A viewer's read of opposing hand mass, including unnamed backs."""
     names = definition_names(env)
     counts: dict[str | None, float] = {}
@@ -217,13 +217,13 @@ def hand_counts(env: managym.Env, scene: _Scene) -> dict[str | None, float]:
     return counts
 
 
-def columns(scene: _Scene, index: int) -> dict[str, int]:
+def columns(scene: _PolicyInput, index: int) -> dict[str, int]:
     node = scene.nodes[index]
     schema = dict(scene.columns(scene.card_frames))[node.kind]
     return dict(zip((field[0] for field in schema), node.values, strict=True))
 
 
-def mana_remaining(scene: _Scene) -> int:
+def mana_remaining(scene: _PolicyInput) -> int:
     (balance,) = [
         program
         for index, node in enumerate(scene.nodes)
@@ -236,7 +236,7 @@ def mana_remaining(scene: _Scene) -> int:
     return amount
 
 
-def printing(names: dict[int, str], scene: _Scene, node: int) -> str:
+def printing(names: dict[int, str], scene: _PolicyInput, node: int) -> str:
     definition = scene.nodes[node].definition
     assert definition is not None
     return names[definition]
@@ -262,7 +262,7 @@ def enable_messages(policy: ScenePolicy) -> None:
 
 
 def read_priority(
-    policy: ScenePolicy, position: SceneInput[Tensor], pending: int
+    policy: ScenePolicy, position: PolicyInput[Tensor], pending: int
 ) -> tuple[Tensor, Tensor, Tensor]:
     """Return turn, actor-diff, and critic features; verify head gradients at pending."""
     inputs: list[Tensor] = []

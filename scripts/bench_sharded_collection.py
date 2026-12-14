@@ -9,7 +9,8 @@ from time import perf_counter
 
 import numpy as np
 
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
+from manabot.policy.rows import step_buffers
 from manabot.policy.spans import ObservationSelection
 import managym
 from managym.recording import RecordedVectorEnv

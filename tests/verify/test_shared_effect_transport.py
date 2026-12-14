@@ -8,13 +8,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from manabot.env.observation import (
-    ObservationSpace,
-    column,
-    step_buffers,
-)
+from manabot.env.observation import ObservationSpace, column
 from manabot.infra.config import ObservationConfig
 from manabot.policy.prepare import record_word
+from manabot.policy.rows import step_buffers
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.text_observation import reset_to_first_main
 import managym

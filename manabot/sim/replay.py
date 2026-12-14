@@ -25,7 +25,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.policy.game_input import GamePolicyInput, game_input
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.sim.frames import (
     VIEWER_FRAME_VERSION,
     build_command,
@@ -195,7 +195,7 @@ def replay_environment(
         settings = game.get("observation_hypers", {})
         observation_space = (
             game_input(
-                SceneSpace(DecisionSettings.model_validate(settings)), seat_mana=True
+                PolicySpace(DecisionSettings.model_validate(settings)), seat_mana=True
             )
             if settings.keys() == DecisionSettings.model_fields.keys()
             else ObservationSpace(ObservationConfig.from_checkpoint(settings))

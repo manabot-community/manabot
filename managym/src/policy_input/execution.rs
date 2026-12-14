@@ -1,7 +1,7 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
     answer, instructions::effect_program, nodes::EffectNode, number, program, runtime_facts,
-    AnswerLabel, EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError, Span,
+    AnswerLabel, EdgeKind, EventWord, NodeData, PolicyInputError, Program, Projection, Span,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
@@ -65,7 +65,7 @@ impl Projection<'_> {
         &mut self,
         frame: &EffectFrame,
         choice: &Decision,
-    ) -> Result<usize, SceneReadError> {
+    ) -> Result<usize, PolicyInputError> {
         let node = self.resolving_node(frame, choice)?;
         // A move that only reorders a library asks its order beside an
         // empty batch; only a pending event is the prompt.
@@ -86,7 +86,7 @@ impl Projection<'_> {
         &mut self,
         frame: &EffectFrame,
         choice: &Decision,
-    ) -> Result<usize, SceneReadError> {
+    ) -> Result<usize, PolicyInputError> {
         let game = self.game;
         let source = frame.source_ref().or(frame.source());
         let definition = source.and_then(|id| game.visible_reference(id, self.viewer).definition);
@@ -190,7 +190,7 @@ impl Projection<'_> {
                     GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
                     GameEvent::Connived { player } => ("GameEvent::Connived", player),
                     GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
-                    _ => return Err(SceneReadError::projection("unknown operation completion")),
+                    _ => return Err(PolicyInputError::projection("unknown operation completion")),
                 };
                 self.nodes[node]
                     .programs

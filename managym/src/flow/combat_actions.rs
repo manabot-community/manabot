@@ -892,7 +892,7 @@ impl Game {
 
     /// Visit the assignments already determined for this damage step, stopping at
     /// the first unanswered split. Only discretionary splits consume a choice.
-    /// Scene reads the same source, recipient and amount that CR 510.2 will deal.
+    /// The policy reads the same source, recipient and amount that CR 510.2 will deal.
     pub(crate) fn visit_combat_damage(
         &self,
         pass: CombatDamagePass,

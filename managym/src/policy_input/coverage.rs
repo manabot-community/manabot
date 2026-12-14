@@ -1,4 +1,4 @@
-//! Observation coverage for Scene's direct reads from Game. These typed
+//! Observation coverage for the policy input’s direct reads from Game. These typed
 //! declarations force a decision on schema changes without building an Observation.
 use super::{EdgeKind, TextTerm};
 use crate::agent::observation::{
@@ -29,7 +29,7 @@ macro_rules! coverage {
     };
 }
 
-// Scene omits these v11 buffers whole. Rules that read history reach it through
+// The policy input omits these v11 buffers whole. Rules that read history reach it through
 // `HistoryReads`-gated programs and `Answers` edges, and inference about the
 // opponent belongs to the public fact log.
 const _: fn(Observation) = |Observation {
@@ -260,7 +260,7 @@ const _: () = {
 
 #[cfg(test)]
 #[test]
-fn scene_coverage_columns_and_gap_count() {
+fn input_coverage_columns_and_gap_count() {
     use super::nodes::NodeKind;
 
     let columns: std::collections::HashMap<_, _> =
@@ -280,7 +280,7 @@ fn scene_coverage_columns_and_gap_count() {
             match projection {
                 Column(name) => assert!(
                     columns[&kind.word()].iter().any(|column| column.0 == name),
-                    "{record}.{field} uses missing Scene column {name}"
+                    "{record}.{field} uses missing policy input column {name}"
                 ),
                 Term(term) => assert!(words.contains(&term.word())),
                 Edge(kind) => assert!(words.contains(&kind.word())),
@@ -301,12 +301,12 @@ fn scene_coverage_columns_and_gap_count() {
             "StackObjectData uses missing Effect column {name}"
         );
     }
-    assert_eq!(omissions.len(), 8, "Scene omissions: {omissions:?}");
+    assert_eq!(omissions.len(), 8, "Policy input omissions: {omissions:?}");
 }
 
 #[cfg(test)]
 #[test]
-fn every_object_history_bit_maps_to_a_scene_fact() {
+fn every_object_history_bit_maps_to_a_input_fact() {
     use super::{admit_words, program, AnswerLabel};
     use crate::{
         agent::effect_execution::ManaSpent,

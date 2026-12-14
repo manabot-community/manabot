@@ -16,11 +16,11 @@ from manabot.backends.mlx.arrays import precision_dtype
 from manabot.backends.mlx.scene_policy import MLXScenePolicy
 from manabot.policy.checkpoint import ParameterArrays
 from manabot.policy.protocol import Precision
+from manabot.policy.rows import PolicySpace
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
     read_policy_checkpoint,
 )
-from manabot.scene.rows import SceneSpace
 
 _SEQUENTIAL = re.compile(r"(^|\.)(projection|mlp|score|value)\.(\d+)\.")
 _GRU = {
@@ -88,7 +88,7 @@ class MLXBackend:
 
     def load_policy(
         self, path: str | Path | SceneCheckpoint
-    ) -> tuple[MLXScenePolicy, SceneSpace]:
+    ) -> tuple[MLXScenePolicy, PolicySpace]:
         checkpoint = (
             path if isinstance(path, SceneCheckpoint) else read_policy_checkpoint(path)
         )

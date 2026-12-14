@@ -44,11 +44,11 @@ def test_flow_and_agent_index_effective_activated_abilities() -> None:
     assert violations == []
 
 
-def test_scene_token_writers_use_unchecked_serializers() -> None:
-    """Scene writers use unchecked serializers so unreadable slots stay recoverable."""
+def test_policy_input_token_writers_use_unchecked_serializers() -> None:
+    """Policy input writers use unchecked serializers so unreadable slots stay recoverable."""
     checked = re.compile(r"\b(?:into_rules_tokens|definition_tokens|rules_tokens)\s*\(")
     violations: list[str] = []
-    for path in sorted((ROOT / "managym/src/scene").rglob("*.rs")):
+    for path in sorted((ROOT / "managym/src/policy_input").rglob("*.rs")):
         if path.name == "tests.rs":
             continue
         code = path.read_text().split("#[cfg(test)]")[0]

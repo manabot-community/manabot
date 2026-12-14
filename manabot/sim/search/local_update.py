@@ -42,7 +42,7 @@ from manabot.infra.identity import file_sha256
 from manabot.model.world import validate_agent_setup
 from manabot.policy.game_input import rollout_format
 from manabot.policy.protocol import PolicyLoader
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.player import SceneDecisionPolicy, encode_decisions
 from manabot.sim.search.branch import SelectedFullCloneBackend
 from manabot.sim.search.local_update_receipt import (
@@ -86,7 +86,7 @@ def local_search_source_sha256() -> str:
         "manabot/sim/search/sampling.py",
         "manabot/backends/torch/policy.py",
         "manabot/backends/torch/scene_policy.py",
-        "manabot/scene/rows.py",
+        "manabot/policy/rows.py",
         "manabot/sim/player.py",
         "manabot/backends/torch/facts.py",
         "manabot/backends/torch/belief.py",
@@ -188,7 +188,7 @@ class LocalUpdateTeacher:
         """
         if not engines:
             return []
-        if isinstance(self.space, SceneSpace):
+        if isinstance(self.space, PolicySpace):
             encodings = encode_decisions(self.space, engines)
         else:
             encodings = managym.encode_observation_batch(engines, self.space.layout)
@@ -209,9 +209,9 @@ class LocalUpdateTeacher:
         return predictions
 
     def evaluate(
-        self, batch: managym.ObservationBatch | SceneRows
+        self, batch: managym.ObservationBatch | PolicyRows
     ) -> tuple[np.ndarray, np.ndarray]:
-        if isinstance(batch, SceneRows):
+        if isinstance(batch, PolicyRows):
             return self.likelihood.scene_inference.evaluate_rows(batch)
         return self.agent.evaluate(self.agent.prepare(batch, inference=True))
 

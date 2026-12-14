@@ -18,15 +18,15 @@ from manabot.infra.identity import file_sha256
 from manabot.model.catalog import discover_checkpoints
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicyRows
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.scene.rows import SceneRows
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import DampedPolicyLearning, IterationSchedule, Kickstart
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene
+from managym._managym import _policy_input
 from tests.fixtures.self_play import latest, same_arrays, train
 from tests.fixtures.training_records import recording
 
@@ -183,8 +183,8 @@ def test_shipped_scene_fork_restarts_schedule_and_recovers(
     original, space = load_policy(parent_out / "policies/00000001-raw.safetensors")
     started, _ = load_policy(initial.with_name("00000000-raw.safetensors"))
     assert isinstance(original, ScenePolicy) and isinstance(started, ScenePolicy)
-    rows = SceneRows.from_scene(
-        _scene(
+    rows = PolicyRows.from_input(
+        _policy_input(
             priority_root(("Gray Ogre",), ("Mountain",)), card_frames=scene.card_frames
         ),
         space.settings.max_actions,

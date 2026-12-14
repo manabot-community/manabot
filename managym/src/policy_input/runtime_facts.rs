@@ -1,7 +1,7 @@
 //! Sparse facts read from the live game.
 use super::{
-    answer, fact, field, number, program, variant, AnswerLabel, Program, Projection,
-    SceneReadError, TextTerm,
+    answer, fact, field, number, program, variant, AnswerLabel, PolicyInputError, Program,
+    Projection, TextTerm,
 };
 use crate::{
     agent::effect_execution::ManaSpent,
@@ -54,7 +54,7 @@ pub(super) fn graveyard_card_programs(
 
 pub(super) fn source_power_program(
     evaluate: impl FnOnce(&EffectValue) -> i32,
-) -> Result<Program, SceneReadError> {
+) -> Result<Program, PolicyInputError> {
     let value = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
     program(&(&value, evaluate(&value)))
 }
@@ -64,7 +64,7 @@ pub(super) fn stack_object_programs(
     item: &StackObject,
     reads: HistoryReads,
     programs: &mut Vec<Program>,
-) -> Result<(), SceneReadError> {
+) -> Result<(), PolicyInputError> {
     match item {
         StackObject::Spell(spell) => {
             if let Some(zone) = spell.cast_from.filter(|&zone| zone != ZoneType::Hand) {
@@ -112,7 +112,7 @@ pub(super) fn player_programs(
     seat: PlayerId,
     reads: HistoryReads,
     programs: &mut Vec<Program>,
-) -> Result<(), SceneReadError> {
+) -> Result<(), PolicyInputError> {
     let turn = &game.state.turn;
     let player = &game.state.players[seat.0];
     for counter in player.counters.iter() {
@@ -205,7 +205,7 @@ fn scheduled_programs<T: serde::Serialize>(
     programs: &mut Vec<Program>,
     term: TextTerm,
     schedule: impl Iterator<Item = Option<T>>,
-) -> Result<(), SceneReadError> {
+) -> Result<(), PolicyInputError> {
     let mut groups: Vec<(Program, i32)> = Vec::new();
     for scheduled in schedule {
         let text = scheduled
@@ -234,7 +234,7 @@ fn player_history(
     turn: &TurnState,
     when: HistoryTurn,
     seat: PlayerId,
-) -> Result<(), SceneReadError> {
+) -> Result<(), PolicyInputError> {
     use PlayerHistoryFact::*;
     let Some(histories) = turn.histories(when) else {
         return Ok(());
@@ -357,7 +357,7 @@ pub(super) fn permanent_programs(
     spent_types: &[(PlayerId, CardType)],
     activation_limits: &[OnceCell<ActivationLimits>; 2],
     programs: &mut Vec<Program>,
-) -> Result<(), SceneReadError> {
+) -> Result<(), PolicyInputError> {
     let turn = &game.state.turn;
     let permanent = game.state.permanents[id].as_ref().unwrap();
     if permanent.transforms > 0 {
@@ -507,7 +507,7 @@ fn ability_use(
     term: TextTerm,
     count: i32,
     ability: &impl serde::Serialize,
-) -> Result<(), SceneReadError> {
+) -> Result<(), PolicyInputError> {
     let mut text = fact(term, number(count));
     text.extend(program(ability)?);
     programs.push(text);

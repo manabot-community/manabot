@@ -52,12 +52,9 @@ from manabot.eval.tla_trophy_deals import (
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.game_input import (
-    PolicySpace,
-    game_input,
-    rollout_format,
-)
+from manabot.policy.game_input import game_input, rollout_format
 from manabot.policy.inference import Evaluator
+from manabot.policy.rows import PolicySpace
 from manabot.recipes.limited_pools import corpus_input, corpus_path
 from manabot.sim.heuristic import HEURISTIC_VERSION, require_heuristic_version
 from manabot.sim.registration import EvalPrecision

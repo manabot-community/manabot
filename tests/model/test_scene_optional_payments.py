@@ -8,7 +8,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay as pay_mana
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -31,7 +31,7 @@ from tests.fixtures.scene_nodes import (
 policy = pytest.fixture(scope="module")(seeded_policy)
 
 
-def source_permanent(scene: _Scene) -> int:
+def source_permanent(scene: _PolicyInput) -> int:
     (source,) = [
         arrow.target
         for arrow in scene.edges

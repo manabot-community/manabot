@@ -1,4 +1,4 @@
-use super::super::{nodes, packed::SceneTable, project_with_offer_limit, vocabulary_words};
+use super::super::{nodes, packed::InputTable, project_with_offer_limit, vocabulary_words};
 use super::*;
 use crate::state::{
     ability::DayNight,
@@ -30,8 +30,8 @@ fn floats<'a>(slabs: &'a Slabs, name: &str) -> &'a [f32] {
     &slabs.floats[range]
 }
 
-fn table_bytes(packed: &PackedScenes) -> [Vec<u8>; 8] {
-    SceneTable::ALL.map(|table| {
+fn table_bytes(packed: &PackedInputs) -> [Vec<u8>; 8] {
+    InputTable::ALL.map(|table| {
         packed
             .table_words(table)
             .iter()
@@ -40,9 +40,9 @@ fn table_bytes(packed: &PackedScenes) -> [Vec<u8>; 8] {
     })
 }
 
-fn fixture() -> (ScenePreparer, PackedScenes) {
+fn fixture() -> (Preparer, PackedInputs) {
     let catalog = Arc::new(
-        SceneCatalog::new(
+        ProgramCatalog::new(
             HashMap::from([
                 (KIND, 0),
                 (EDGE, 1),
@@ -58,7 +58,7 @@ fn fixture() -> (ScenePreparer, PackedScenes) {
         )
         .unwrap(),
     );
-    let preparer = ScenePreparer::new(
+    let preparer = Preparer::new(
         catalog,
         vec![(
             KIND,
@@ -70,8 +70,8 @@ fn fixture() -> (ScenePreparer, PackedScenes) {
         false,
     )
     .unwrap();
-    let packed = PackedScenes {
-        scenes: vec![[0, 2, 0, 2, 0, 2, 1, 0, 0, 0]],
+    let packed = PackedInputs {
+        inputs: vec![[0, 2, 0, 2, 0, 2, 1, 0, 0, 0]],
         nodes: vec![
             [
                 i32::from(KIND.0),
@@ -126,10 +126,10 @@ fn fixture() -> (ScenePreparer, PackedScenes) {
 }
 
 #[test]
-fn definition_spans_keep_scene_order_and_card_cycles() {
+fn definition_spans_keep_input_order_and_card_cycles() {
     let (preparer, packed) = fixture();
     let tables = table_bytes(&packed);
-    let copied = PackedScenes::from_raw_bytes(tables.each_ref().map(Vec::as_slice)).unwrap();
+    let copied = PackedInputs::from_raw_bytes(tables.each_ref().map(Vec::as_slice)).unwrap();
     assert_eq!(table_bytes(&copied), tables);
     for encoder in [Encoder::Gru, Encoder::SeparateGru, Encoder::Transformer] {
         let out = preparer
@@ -217,8 +217,8 @@ fn definition_spans_keep_scene_order_and_card_cycles() {
 }
 
 #[test]
-fn packed_scene_errors_are_reported_before_writing() {
-    let check = |edit: fn(&mut PackedScenes), expected: &str| {
+fn packed_input_errors_are_reported_before_writing() {
+    let check = |edit: fn(&mut PackedInputs), expected: &str| {
         let (preparer, mut packed) = fixture();
         edit(&mut packed);
         let error = preparer
@@ -228,40 +228,40 @@ fn packed_scene_errors_are_reported_before_writing() {
         assert_eq!(error, expected);
     };
     check(
-        |packed| packed.scenes[0][9] = 1,
-        "Scene rows and vocabulary have different card frame layouts",
+        |packed| packed.inputs[0][9] = 1,
+        "policy rows and vocabulary have different card frame layouts",
     );
     check(
         |packed| packed.nodes[0][1] = 0,
-        "Scene node kind is absent from the vocabulary layout",
+        "policy input node kind is absent from the vocabulary layout",
     );
     check(
         |packed| packed.edges[0][7] = 4,
-        "Scene instruction outside its source text",
+        "policy input instruction outside its source text",
     );
     check(
         |packed| packed.nodes[0][2] = 2,
-        "unadmitted Scene definition reference 2",
+        "unadmitted policy input definition reference 2",
     );
     check(
         |packed| packed.tokens[1][1] = -1,
-        "unadmitted Scene definition reference -1",
+        "unadmitted policy input definition reference -1",
     );
     check(
         |packed| packed.tokens[0] = [6, 123],
-        "unadmitted Scene program word (6, 123)",
+        "unadmitted policy input program word (6, 123)",
     );
     check(
-        |packed| packed.scenes[0][1] = -1,
-        "invalid Scene table range",
+        |packed| packed.inputs[0][1] = -1,
+        "invalid policy input table range",
     );
     check(
         |packed| packed.edges[0][11] = 2,
-        "invalid Scene offered action index",
+        "invalid policy input offered action index",
     );
     check(
         |packed| packed.node_programs[0][0] = 3,
-        "invalid Scene program index",
+        "invalid policy input program index",
     );
     let (preparer, packed) = fixture();
     let capped = preparer
@@ -276,8 +276,8 @@ fn packed_scene_errors_are_reported_before_writing() {
     let mut bytes = tables.each_ref().map(Vec::as_slice);
     bytes[0] = &bytes[0][1..];
     assert_eq!(
-        PackedScenes::from_raw_bytes(bytes).err().unwrap(),
-        "invalid Scene scenes table length"
+        PackedInputs::from_raw_bytes(bytes).err().unwrap(),
+        "invalid scenes table length"
     );
 }
 
@@ -307,11 +307,11 @@ fn prepares_projected_runtime_effects_in_both_card_layouts() {
     game.set_day_night(DayNight::Day);
     game.scenario_refresh_priority().unwrap();
     for card_frames in [false, true] {
-        let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
+        let input = project_with_offer_limit(&game, usize::MAX, card_frames)
             .unwrap()
             .admit()
             .unwrap();
-        let packed = PackedScenes::from_scenes([&scene]);
+        let packed = PackedInputs::from_inputs([&input]);
         let mut words = vocabulary_words();
         words.extend(packed.tokens.iter().filter_map(|&[kind, value]| {
             let kind = kind as u16;
@@ -331,7 +331,7 @@ fn prepares_projected_runtime_effects_in_both_card_layouts() {
         words.sort_unstable();
         words.dedup();
         let definition_count = packed.nodes.iter().map(|node| node[2]).max().unwrap() + 1;
-        let catalog = SceneCatalog::new(
+        let catalog = ProgramCatalog::new(
             words
                 .into_iter()
                 .enumerate()
@@ -353,13 +353,13 @@ fn prepares_projected_runtime_effects_in_both_card_layouts() {
             })
             .collect();
         let preparer =
-            ScenePreparer::new(Arc::new(catalog), columns, viewer.unwrap(), card_frames).unwrap();
-        let actions = scene.action_metadata.len();
+            Preparer::new(Arc::new(catalog), columns, viewer.unwrap(), card_frames).unwrap();
+        let actions = input.action_metadata.len();
         let out = preparer
             .prepare_rows(&[&packed], &[(0, 0)], actions, Encoder::Transformer, true)
             .unwrap();
-        assert_eq!(out.node_lengths, [scene.nodes.len()]);
-        assert_eq!(indexes(&out.slabs, "turns"), [scene.turn as i64]);
+        assert_eq!(out.node_lengths, [input.nodes.len()]);
+        assert_eq!(indexes(&out.slabs, "turns"), [input.turn as i64]);
         assert_eq!(
             indexes(&out.slabs, "offer_slots"),
             (0..actions as i64).collect::<Vec<_>>()

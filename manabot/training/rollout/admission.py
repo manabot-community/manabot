@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING, Protocol
 import numpy as np
 from numpy.typing import NDArray
 
+from manabot.policy.rows import PolicyRows
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows
 
 if TYPE_CHECKING:
     from manabot.policy.inference import InferenceLayout
@@ -23,20 +23,20 @@ if TYPE_CHECKING:
 class RowPolicy(Protocol):
     def check_observation(
         self,
-        obs: ObservationSelection | SceneRows,
+        obs: ObservationSelection | PolicyRows,
         *,
         layout: InferenceLayout | None = None,
     ) -> np.ndarray | None: ...
     def prepare(
         self,
-        obs: ObservationSelection | SceneRows,
+        obs: ObservationSelection | PolicyRows,
         *,
         inference: bool = False,
         layout: InferenceLayout | None = None,
     ) -> Prepared[np.ndarray]: ...
     def prepare_admitted(
         self,
-        obs: ObservationSelection | SceneRows,
+        obs: ObservationSelection | PolicyRows,
         *,
         layout: InferenceLayout | None = None,
         needs: np.ndarray | None = None,
@@ -133,7 +133,7 @@ class AdmittedRows:
         for start in range(0, count, size):
             indexes = slice(start, start + size)
             chunk = self.batch.next_obs.select(indexes)
-            if isinstance(chunk, SceneRows):
+            if isinstance(chunk, PolicyRows):
                 yield self.agent.prepare(
                     chunk,
                     inference=True,

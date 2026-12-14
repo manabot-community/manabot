@@ -7,7 +7,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
-from managym._managym import _scene as observe
+from managym._managym import _policy_input as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,

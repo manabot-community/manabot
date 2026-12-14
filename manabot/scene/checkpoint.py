@@ -18,8 +18,8 @@ from manabot.policy.checkpoint import (
     read_safetensors,
 )
 from manabot.policy.config import PolicyConfig
-from manabot.scene.input import SceneColumns, Vocabulary, Word, scene_columns
-from manabot.scene.rows import SceneSpace
+from manabot.policy.input import InputColumns, Vocabulary, Word, input_columns
+from manabot.policy.rows import PolicySpace
 
 PROGRAM_TRANSFORMER_ARCHITECTURE = "rope_qk_norm"
 # These omissions are part of the serialized training input digest.
@@ -36,13 +36,13 @@ class PolicyVocabulary(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     words: tuple[Word, ...]
-    columns: SceneColumns
+    columns: InputColumns
 
     @classmethod
     def from_vocabulary(cls, vocabulary: Vocabulary) -> "PolicyVocabulary":
         return cls(
             words=vocabulary.catalog.ordered_words,
-            columns=scene_columns(vocabulary.card_frames),
+            columns=input_columns(vocabulary.card_frames),
         )
 
 
@@ -84,7 +84,7 @@ def training_input(model: PolicyConfig, vocabulary: Vocabulary) -> str:
 @dataclass(frozen=True)
 class SceneCheckpoint:
     model: PolicyConfig
-    space: SceneSpace
+    space: PolicySpace
     vocabulary: PolicyVocabulary
     parameters: ParameterArrays
     world_binding: dict[str, Any]
@@ -184,7 +184,7 @@ def scene_from_arrays(
         raise ValueError(
             "Policy architecture receipt differs from its model configuration"
         )
-    if vocabulary.columns != scene_columns(model.card_frames):
+    if vocabulary.columns != input_columns(model.card_frames):
         raise UnsupportedPolicy(
             f"Policy checkpoint uses a different node layout; {written_at(record)}"
         )
@@ -204,5 +204,5 @@ def scene_from_arrays(
             )
     settings = DecisionSettings.model_validate(hypers["observation_hypers"])
     return SceneCheckpoint(
-        model, SceneSpace(settings, model.card_frames), vocabulary, parameters, binding
+        model, PolicySpace(settings, model.card_frames), vocabulary, parameters, binding
     )

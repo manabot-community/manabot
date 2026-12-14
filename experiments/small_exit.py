@@ -1044,7 +1044,7 @@ def report() -> Report:
             "Compact w160l8-p4 Scene pure-RL climbed from 46.3% to 68.6% vs "
             "native-v4 in 6 active hours (2 seeds, 17,408 replay-verified games). "
             "Both ExIt arms collapsed (exit-pure 6.2%, exit-hybrid 27.9% H2H vs "
-            "pure-RL), but a SceneRows.turns bug (now fixed) cut every end-of-turn "
+            "pure-RL), but a PolicyRows.turns bug (now fixed) cut every end-of-turn "
             "rollout to 1 ply, so the ExIt question stays open. Unsearched-state "
             "forgetting and alpha=0.02 entropy drift need fixing before a replication."
         ),
@@ -1052,7 +1052,7 @@ def report() -> Report:
         tags=("scene", "search", "expert-iteration", "tla", "defect"),
         revisit=(
             "clean Stage 2 + Stage 3 replication on the existing u400 anchors after "
-            "the SceneRows.turns fix (and deciding whether to anchor unsearched states "
+            "the PolicyRows.turns fix (and deciding whether to anchor unsearched states "
             "or lower alpha in search_exit)",
             "mature u1402/u1446 pure-rl endpoints already saved in R2 if u400 true "
             "end-of-turn ExIt shows positive lift",
@@ -1068,7 +1068,7 @@ def report() -> Report:
             title="Held-out TLA vs native-v4 (hourly active time)",
             caption=(
                 "Compact w160l8-p4 pure-RL rose from 46.3% to 68.6% over 6 active "
-                "hours across both seeds; SceneRows.turns truncated ExIt rollouts "
+                "hours across both seeds; PolicyRows.turns truncated ExIt rollouts "
                 "to 1 ply, causing immediate collapse."
             ),
             matches=tuple(Matches(tag=f"{h}h-native") for h in range(ACTIVE_HOURS + 1)),

@@ -11,8 +11,8 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import NDArray
 
+from manabot.policy.rows import PolicyRows
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows
 
 __all__ = [
     "PackedActions",
@@ -40,7 +40,7 @@ class ActionValidator(Protocol):
 @dataclass
 class ActionRows:
     # A legal-support mask alone (`{"actions_valid": ...}`) for behavior checks.
-    observation: ObservationSelection | SceneRows | Mapping[str, NDArray[np.generic]]
+    observation: ObservationSelection | PolicyRows | Mapping[str, NDArray[np.generic]]
     log_probabilities: NDArray[np.generic]
 
 
@@ -54,7 +54,7 @@ class PackedActions:
     @classmethod
     def pack(
         cls,
-        observation: ObservationSelection | SceneRows,
+        observation: ObservationSelection | PolicyRows,
         log_probabilities: NDArray[np.generic],
         *,
         validator: ActionValidator,

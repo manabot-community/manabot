@@ -19,11 +19,11 @@
 - Search clones omit statistics/recording sinks and copy provenance; rollback snapshots restore them. Use `fork_unobserved` for rollouts/rules probes, `fork_observed` for previews/presentation, and `Game::clone` only when pending events and viewer history must survive.
 - Install retained vector roots via `reset_each_into_buffers(setups, seeds=seeds)`; a plain reset then seed reset logs a spurious interrupted game.
 - Focus convention: resolution payments (ward/"unless pays") and off-battlefield activations focus `object_id`; battlefield activations focus `permanent.id`.
-- Scene reader binds either card-frame layout from checkpoint metadata and fingerprints their shared projection contract; other layouts need their writing revision.
+- The policy input reader binds either card-frame layout from checkpoint metadata and fingerprints their shared projection contract; other layouts need their writing revision.
 - Native priority orders every spell cast before pass, so a sampled pass confirms the retained action prefix still contains all cast offers.
 - Open-ended vocabularies (counters, added subtypes, sets, used abilities, continuous/copy effects) belong in fact rows, never fixed columns.
 - A stacked activation owns its chosen effects (catalog joins are observation provenance, never resolution authority); project effective activated abilities with `cards::tokens::public_activation` before encoding text.
-- Model rules state/observations directly after the CR, not derived consequence flags. Extend wire/checkpoint enums by name (or append discriminants); keep legacy `v11` policy inputs frozen for `0.4.0` removal (project new state into `Observation`, `Experience`, `Scene`, `text_observation`, `Academy`).
+- Model rules state/observations directly after the CR, not derived consequence flags. Extend wire/checkpoint enums by name (or append discriminants). Project new state into `Observation`, `Experience`, `PolicyInput`, `text_observation`, and Academy.
 - Record hidden-info reveals at their rules site and update the viewer ledger before moves/shuffles erase evidence. Deal unseen opponent zones (hand/library/face-down exile/manifests/morphs) jointly respecting slot constraints; unexposed pending moves keep source zones.
 - Face-down exile can emit `CardMoved` before look-at resolves — public board capture must honor `face_down`. Only `FaceDownExile` grants look-at permission, never play grants.
 - Card names (`Decision::NameCard`) are not game objects; never allocate card slots or invent definitions for them.

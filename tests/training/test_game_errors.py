@@ -18,13 +18,14 @@ from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import transition_gae
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
     ObservationConfig,
     RewardConfig,
 )
+from manabot.policy.rows import step_buffers
 from manabot.policy.spans import BatchRow
 from manabot.training.learning import BatchClosure, Learning
 from manabot.training.rollout.collection import (

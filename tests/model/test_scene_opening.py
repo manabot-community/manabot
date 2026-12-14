@@ -6,10 +6,10 @@ from dataclasses import fields
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.input import SceneInput
+from manabot.policy.input import PolicyInput
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     ask_terms,
@@ -30,7 +30,7 @@ def opening_game() -> managym.Env:
     return env
 
 
-def known_library(scene: _Scene, seat_row: int) -> dict[int, int]:
+def known_library(scene: _PolicyInput, seat_row: int) -> dict[int, int]:
     facts = {}
     for row, node in enumerate(scene.nodes):
         if not object_in(node, "card"):
@@ -157,7 +157,7 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
         } == {axe, quicksilver}
         assert len(known_library(scene, 0)) == 2 and not known_library(scene, 1)
 
-    for field in fields(SceneInput):
+    for field in fields(PolicyInput):
         torch.testing.assert_close(*(getattr(p, field.name) for p in opponent_inputs))
     left, right = policy.prepare_many(private_inputs)
     programs = policy.encode_programs(left.programs)

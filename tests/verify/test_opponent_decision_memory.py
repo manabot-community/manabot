@@ -9,13 +9,10 @@ import pytest
 
 from manabot.env.match import Match
 from manabot.env.memory_store import MemoryStore, PrefixIdentity, gather_memory
-from manabot.env.observation import (
-    ObservationSpace,
-    encode_policy_batch,
-    step_buffers,
-)
+from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ObservationConfig
 from manabot.policy.decision_memory import MemoryCursor, admit_chunk
+from manabot.policy.rows import step_buffers
 from manabot.policy.spans import ObservationSelection
 from manabot.verify.text_observation import reset_to_first_main
 import managym

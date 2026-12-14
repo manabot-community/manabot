@@ -9,14 +9,11 @@ import torch
 from manabot.backends.torch.checkpoint import load_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match
-from manabot.env.observation import (
-    ACTION_DECLARED_INDEX,
-    ACTION_TYPE_DIM,
-    ObservationSpace,
-)
+from manabot.env.observation import ACTION_DECLARED_INDEX, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.model.world import checkpoint_world
 from manabot.policy.prepare import reference_distribution
+from manabot.policy.rows import ACTION_TYPE_DIM
 from manabot.verify.choice_inputs import encode, reorder_offers
 from tests.fixtures.action_cases import (
     DecisionCase,

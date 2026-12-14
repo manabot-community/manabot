@@ -10,7 +10,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -326,7 +326,7 @@ def test_enter_as_copy_scores_and_executes_each_offer(
 
 
 @torch.no_grad()
-def score_entry(env: managym.Env, entrant: str, kind: str) -> _Scene:
+def score_entry(env: managym.Env, entrant: str, kind: str) -> _PolicyInput:
     scene = observe(env)
     assert ask_text(scene)[0] == word("field", "chosen")
     assert printing(definition_names(env), scene, about(scene)) == entrant
@@ -493,7 +493,7 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
             if p.characteristics.name == voice
         ]
 
-    def color_prompt(game: managym.Env) -> _Scene:
+    def color_prompt(game: managym.Env) -> _PolicyInput:
         space = game.decision_observation().action_space
         assert not space.focus
         assert all(not offer.focus for offer in space.actions)
@@ -559,7 +559,9 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
             fork.step(offer_edges(second_prompt)[next_action].offered)
 
             after = voices(fork)
-            assert [p.protection_from for p in after if p.id == original.id] == [["black"]]
+            assert [p.protection_from for p in after if p.id == original.id] == [
+                ["black"]
+            ]
             assert sorted(p.protection_from for p in after if p.id != original.id) == [
                 ["green"],
                 ["red"],

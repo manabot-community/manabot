@@ -10,7 +10,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -29,7 +29,7 @@ from tests.fixtures.scene_nodes import (
 
 
 def target_amounts(
-    names: dict[int, str], scene: _Scene, node: int, role: str = "Target"
+    names: dict[int, str], scene: _PolicyInput, node: int, role: str = "Target"
 ) -> dict[str, int | None]:
     edges = [
         edge
@@ -49,7 +49,7 @@ def target_amounts(
 
 
 def division_actions(
-    names: dict[int, str], scene: _Scene, target: str, remaining: int
+    names: dict[int, str], scene: _PolicyInput, target: str, remaining: int
 ) -> dict[int, int]:
     assert ask_text(scene)[0] == word("field", "division")
     integer = TOKEN_KINDS["integer"]

@@ -25,7 +25,7 @@ from manabot.backends.torch.collection import (
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.failures import CaptureScope, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
@@ -39,8 +39,8 @@ from manabot.model.world import (
     validate_agent_decks,
     validate_agent_setup,
 )
+from manabot.policy.rows import PolicyRows, step_buffers
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows
 from manabot.training.decks import UniformDecks
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import (
@@ -155,7 +155,8 @@ def test_experiment_builds_a_source_and_checks_its_decks_in_one_batch(
     checked = managym.check_decks([*admitted.decks, unsupported])
     assert checked[:3] == [[], [], []]
     assert any(
-        issue.code == "unsupported" and "Ally Token" in issue.message for issue in checked[3]
+        issue.code == "unsupported" and "Ally Token" in issue.message
+        for issue in checked[3]
     )
     stored = source.model_copy(update={"decks": (*source.decks, unsupported)})
     with pytest.raises(ValueError, match="not admitted"):
@@ -242,7 +243,8 @@ def test_sampled_decks_agree_across_producer_counts(
         before = many._env.current_player_configs()
         with pytest.raises(managym.AgentError, match="Ally Token"):
             many._env.set_training_decks(
-                [decks.players()[0], Deck({"Swamp": 10, "Ally Token": 1}).player()], "bad"
+                [decks.players()[0], Deck({"Swamp": 10, "Ally Token": 1}).player()],
+                "bad",
             )
         many._env.reset_seeds_into_buffers(many._env.current_game_seeds())
         assert [
@@ -399,7 +401,7 @@ def test_failure_records_actual_sampled_decks(
         action_types: dict[str, int],
         operation: str = "learner_inference",
         *,
-        observation: ObservationSelection | SceneRows | None = None,
+        observation: ObservationSelection | PolicyRows | None = None,
     ) -> np.ndarray:
         nonlocal calls
         actions = original(

@@ -5,7 +5,7 @@ from typing import Protocol
 
 from manabot.env.env import Env
 from manabot.infra.config import MatchConfig
-from manabot.policy.game_input import PolicySpace
+from manabot.policy.rows import PolicySpace
 import managym
 
 type GameChoice = Callable[[Env, managym.Observation, int], int]

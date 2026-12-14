@@ -8,7 +8,7 @@ from manabot.semantic.text_observation import capture_text_decision, submit_resp
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene as observe
+from managym._managym import _policy_input as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,

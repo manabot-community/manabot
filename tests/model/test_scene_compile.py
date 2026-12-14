@@ -14,7 +14,8 @@ from manabot.backends.torch.compile_cache import scene_cache_key
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.policy.config import Backbone
-from manabot.scene.input import JaggedPrograms, PreparedScene
+from manabot.policy.input import JaggedPrograms
+from manabot.policy.prepare import Prepared
 from manabot.training.learning import Precision
 from tests.fixtures.scene_nodes import reordered_opt_rows
 
@@ -114,7 +115,7 @@ def test_scene_learner_compile_default(
 def test_scene_learner_opt_in_still_runs_eager_on_cpu() -> None:
     model = ScenePolicy(16, 2, depth=1)
     obs = on_device(model.prepare_admitted(reordered_opt_rows()), "cpu")
-    assert isinstance(obs, PreparedScene)
+    assert isinstance(obs, Prepared)
     assert isinstance(obs.programs.schedule, JaggedPrograms)
     model._compile_programs = True
     with (
@@ -161,7 +162,7 @@ def test_compiled_board_traces_without_owning_weights(
     ):
         for size in (1, 2, 3):
             obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
-            assert isinstance(obs, PreparedScene)
+            assert isinstance(obs, Prepared)
             inference = SceneInference(model, compiled=True)
             programs = model.encode_programs(obs.programs, inference)
             max_nodes = max(obs.graph.node_lengths)

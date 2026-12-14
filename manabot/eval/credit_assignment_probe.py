@@ -13,7 +13,6 @@ from typing import Literal, Protocol, TypedDict
 
 import numpy as np
 
-from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.eval.policy_games import (
     DecisionWave,
     PolicyGame,
@@ -26,9 +25,9 @@ from manabot.policy.cast_timing import (
     cast_opportunities,
 )
 from manabot.policy.credit_clock import Clock, clock_counter, trace_name
-from manabot.policy.game_input import PolicyRows, PolicySpace
 from manabot.policy.prepare import Prepared
 from manabot.policy.returns import TrajectoryBoundaries, selection_mask, transition_gae
+from manabot.policy.rows import ACTION_TYPE_DIM, PolicyRows, PolicySpace
 import managym
 from managym.enums import ActionEnum
 

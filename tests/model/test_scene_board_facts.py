@@ -5,12 +5,12 @@ import torch
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import BACKEND
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.input import PreparedScene
-from manabot.scene.rows import SceneRows
+from manabot.policy.prepare import Prepared
+from manabot.policy.rows import PolicyRows
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.decision import Command, DecisionFrame
 from managym.experience_projection import decision_surface_view, definition_names
 from tests.fixtures.representation import sylvan_library_draw_root
@@ -29,7 +29,7 @@ from tests.fixtures.scene_nodes import (
 )
 
 
-def battlefield(env: managym.Env, scene: _Scene, name: str) -> list[int]:
+def battlefield(env: managym.Env, scene: _PolicyInput, name: str) -> list[int]:
     names = definition_names(env)
     return [
         i
@@ -38,7 +38,7 @@ def battlefield(env: managym.Env, scene: _Scene, name: str) -> list[int]:
     ]
 
 
-def land_plays(scene: _Scene) -> tuple[int, int]:
+def land_plays(scene: _PolicyInput) -> tuple[int, int]:
     players = sorted(
         (columns(scene, i) for i in range(2)), key=lambda row: row["active"]
     )
@@ -67,7 +67,7 @@ def test_card_frame_follows_cda_from_scry_through_casting() -> None:
     env.scenario_refresh()
     names = definition_names(env)
 
-    def check_suki(scene: _Scene, index: int) -> None:
+    def check_suki(scene: _PolicyInput, index: int) -> None:
         assert printing(names, scene, index) == suki
         frame = columns(scene, index)
         assert (frame["power"], frame["toughness"], frame["mana_value"]) == (2, 4, 4)
@@ -288,7 +288,7 @@ def test_exhaust_and_earthbending_follow_the_effective_board() -> None:
     choose(env, "(Island)")
     unspent_branch = env.clone_env()
 
-    def effective_words(scene: _Scene, node: int) -> list[tuple[int, int]]:
+    def effective_words(scene: _PolicyInput, node: int) -> list[tuple[int, int]]:
         (text,) = [
             words
             for words in scene.nodes[node].programs
@@ -374,11 +374,11 @@ def test_scene_scores_mayhem_for_the_discarded_copy() -> None:
             } == history
 
         policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
-        rows = SceneRows.from_scene(
+        rows = PolicyRows.from_input(
             scene, policy.observation_space.settings.max_actions
         )
         prepared = on_device(policy.prepare(rows), "cpu")
-        assert isinstance(prepared, PreparedScene)
+        assert isinstance(prepared, Prepared)
         graph, table = prepared.graph, prepared.programs
         first_words = table.words[
             table.pool_tokens[table.pool_offsets[graph.node_text]]
@@ -424,11 +424,11 @@ def test_scene_binds_entry_controller_after_control_changes() -> None:
         assert not columns(scene, entry.target)["is_viewer"]
 
         policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
-        rows = SceneRows.from_scene(
+        rows = PolicyRows.from_input(
             scene, policy.observation_space.settings.max_actions
         )
         prepared = on_device(policy.prepare(rows), "cpu")
-        assert isinstance(prepared, PreparedScene)
+        assert isinstance(prepared, Prepared)
         entry_label = policy.vocabulary.catalog.words[word("field", "entry_controller")]
         table = prepared.programs
         labels = prepared.graph.edge_label
@@ -489,7 +489,7 @@ def test_scene_policy_reads_drawn_this_turn_in_both_card_layouts() -> None:
         )
 
         policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
-        rows = SceneRows.from_scene(
+        rows = PolicyRows.from_input(
             scene, policy.observation_space.settings.max_actions
         )
         prepared = on_device(policy.prepare(rows), "cpu")

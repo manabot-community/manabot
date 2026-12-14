@@ -39,7 +39,6 @@ from pydantic_core import to_jsonable_python
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import PolicyActionCutoffs, RecordedVectorEnv
 from manabot.env.match import Match as EnvMatch
-from manabot.env.observation import step_buffers
 from manabot.eval.agents import (
     CodeSeat,
     ForwardError,
@@ -75,8 +74,8 @@ from manabot.policy.game_input import (
 )
 from manabot.policy.inference import InferenceExecution
 from manabot.policy.prepare import Prepared
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.agent import GameChoice
 from manabot.sim.card_evidence import LegContext
 from manabot.sim.search.local_update import local_search_seed
@@ -382,7 +381,7 @@ class PlayedRound[M: Match]:
 type ObserveForward = Callable[
     [
         Prepared[np.ndarray],
-        ObservationSelection | SceneRows,
+        ObservationSelection | PolicyRows,
         ResidentPolicy,
         np.ndarray,
     ],
@@ -534,7 +533,7 @@ def step_round[M: Match](
                     slots = np.asarray([state.slot for state, _ in members])
                     selection = (
                         seat_space.vector_rows(vector, slots)
-                        if isinstance(seat_space, SceneSpace)
+                        if isinstance(seat_space, PolicySpace)
                         else ObservationSelection(
                             seat_space,
                             decisions.select(

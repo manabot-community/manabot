@@ -15,7 +15,7 @@ from manabot.belief.range import BeliefState
 from manabot.env.observation import encode_policy_batch
 from manabot.infra.identity import file_sha256
 from manabot.policy.protocol import PolicyLoader
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.sim.player import SceneDecisionPolicy, encode_decisions
 from managym.decision import DecisionFrame, PublicCommitment, SemanticContractError
 
@@ -112,7 +112,7 @@ class FrozenPolicyLikelihood:
         self.counterfactual_seed = counterfactual_seed
         self.batch_observer = batch_observer
         self.agent, self.obs_space = backend.load_policy(str(path))
-        scene = isinstance(self.obs_space, SceneSpace)
+        scene = isinstance(self.obs_space, PolicySpace)
         if scene and not isinstance(self.agent, SceneDecisionPolicy):
             raise ValueError("frozen likelihood requires a Torch Scene policy")
         self.agent.to(self.device)
@@ -155,7 +155,7 @@ class FrozenPolicyLikelihood:
             legal_batch: list[int],
             row_batch: list[int],
         ) -> None:
-            if isinstance(space, SceneSpace):
+            if isinstance(space, PolicySpace):
                 logits, _ = self.scene_inference.evaluate_rows(
                     space.concatenate(decisions)
                 )
@@ -197,7 +197,7 @@ class FrozenPolicyLikelihood:
                 matching, legal_count = _matching_offer_indexes(frame, commitment)
                 decisions.append(
                     encode_decisions(space, [hypothesis])
-                    if isinstance(space, SceneSpace)
+                    if isinstance(space, PolicySpace)
                     else hypothesis.observation_for_player(opponent)
                 )
                 matching_batch.append(matching)

@@ -416,7 +416,7 @@ def game_receipt(game: GameEvidence) -> GameReceipt:
         replayed=game.replay.get("passed") is True and game.replay.get("games") == 1,
         dropped_actions=sum(count.dropped_actions for count in counts.values()),
         unreadable=isinstance(failure, str)
-        and re.search(r"unreadable|SceneReadFailure", failure, re.I) is not None,
+        and re.search(r"unreadable|ReadFailure", failure, re.I) is not None,
     )
 
 

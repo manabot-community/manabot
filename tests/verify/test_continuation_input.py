@@ -17,13 +17,13 @@ from manabot.env.observation import (
     RELATION_VALID_INDEX,
     ObservationSpace,
     encode_policy_batch,
-    step_buffers,
 )
 from manabot.infra.config import (
     ModelConfig,
     ObservationConfig,
     UnsupportedPolicyInput,
 )
+from manabot.policy.rows import step_buffers
 from manabot.policy.spans import ObservationSelection
 from manabot.semantic.decision_contract import SemanticDecisionContract
 from manabot.semantic.text_observation import render_decision

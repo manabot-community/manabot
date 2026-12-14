@@ -4,11 +4,11 @@ import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.input import SceneInput
+from manabot.policy.input import PolicyInput
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene as observe
+from managym._managym import _policy_input as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.representation import advance_to_next_turn
 from tests.fixtures.scene_nodes import (
@@ -62,7 +62,7 @@ def test_hand_nodes_include_unplayable_cards_and_conceal_opponent_printings() ->
             c.registry_key for c in expected if c.zone == managym.ZoneEnum.HAND
         )
         positions.append(policy.prepare(scene))
-    for field in fields(SceneInput):
+    for field in fields(PolicyInput):
         torch.testing.assert_close(
             getattr(positions[0], field.name), getattr(positions[1], field.name)
         )
@@ -211,7 +211,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
     assert value.isfinite()
     assert len({logits[offer.offered].item() for offer in foretell.values()}) == 2
     labels = choices(env)
-    cases: dict[str, list[SceneInput[torch.Tensor]]] = {"R": [], "G": []}
+    cases: dict[str, list[PolicyInput[torch.Tensor]]] = {"R": [], "G": []}
     for card, offer in foretell.items():
         assert labels[offer.offered].endswith(f"Foretell {card}")
         branch = env.clone_env()
@@ -324,7 +324,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
         assert printing(names, revealed, about(revealed)) == card
 
     for left, right in cases.values():
-        for field in fields(SceneInput):
+        for field in fields(PolicyInput):
             torch.testing.assert_close(
                 getattr(left, field.name), getattr(right, field.name)
             )

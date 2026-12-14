@@ -3,7 +3,7 @@
 Replicates the compact `w160l8-p4` RMSNorm+SwiGLU Scene ExIt comparison after
 fixing all four defects diagnosed in `small_exit`:
 
-1. `SceneRows.turns` now returns `clock.turn_number` (true ~2.7-ply end-of-turn
+1. `PolicyRows.turns` now returns `clock.turn_number` (true ~2.7-ply end-of-turn
    rollouts instead of 1-ply).
 2. `target_alpha=0.0` removes the 16.7% uniform magnet from distillation targets
    (pure mirror descent `pi_prior * exp(Q / target_beta)`).

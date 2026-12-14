@@ -11,7 +11,7 @@
 //!
 //! Legacy `v11` columns and widths are frozen for `0.4.0` removal: do not
 //! append columns or bump ABI widths. Project new mechanic state into
-//! `Observation`, `Experience`, `Scene`, `text_observation`, and `Academy`,
+//! `Observation`, `Experience`, `PolicyInput`, `text_observation`, and `Academy`,
 //! and mark it `Excluded("v11 policy inputs are frozen")` in `observability.rs`.
 
 use std::collections::BTreeMap;

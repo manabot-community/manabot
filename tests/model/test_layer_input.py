@@ -29,10 +29,10 @@ from manabot.env.observation import (
     FACT_VALID_INDEX,
     FACT_VALUE_INDEX,
     ObservationSpace,
-    step_buffers,
 )
 from manabot.eval.admission import register_checkpoint
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
+from manabot.policy.rows import step_buffers
 from manabot.recipes.baseline import settings
 from manabot.recipes.local import LocalConfig
 from manabot.semantic.text_observation import capture_text_decision, submit_response

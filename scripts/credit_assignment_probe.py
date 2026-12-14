@@ -16,7 +16,6 @@ from manabot.backends.torch.checkpoint import BACKEND
 from manabot.backends.torch.placement import torch_forward_context
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.eval.agent_loader import validate_eval_precision
 from manabot.eval.credit_assignment_probe import (
     BranchSummary,
@@ -36,9 +35,9 @@ from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.model.world import validate_agent_decks
 from manabot.policy.cast_timing import sampled_pass_timing
-from manabot.policy.game_input import PolicyRows, PolicySpace, decision_settings
+from manabot.policy.game_input import decision_settings
 from manabot.policy.prepare import Prepared
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.policy.rows import ACTION_TYPE_DIM, PolicyRows, PolicySpace
 from manabot.training.decks import UniformDecks
 from manabot.training.rollout.collection import (
     BatchClosure,
@@ -54,7 +53,7 @@ import managym
 class _SceneProbeAdapter:
     """Expose ScenePolicy through ProbePolicy with cached card-rule vectors."""
 
-    def __init__(self, agent: ScenePolicy, space: SceneSpace) -> None:
+    def __init__(self, agent: ScenePolicy, space: PolicySpace) -> None:
         self._agent = agent
         self.observation_space: PolicySpace = space
         self._inference = agent.scene_inference()
@@ -62,7 +61,7 @@ class _SceneProbeAdapter:
     def prepare(
         self, obs: PolicyRows, *, inference: bool = False
     ) -> Prepared[np.ndarray]:
-        assert isinstance(obs, SceneRows)
+        assert isinstance(obs, PolicyRows)
         return self._agent.prepare(obs, inference=inference)
 
     def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
@@ -287,7 +286,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     agent.to(args.device).eval()
     probe: ProbePolicy = (
         _SceneProbeAdapter(agent, space)
-        if isinstance(agent, ScenePolicy) and isinstance(space, SceneSpace)
+        if isinstance(agent, ScenePolicy) and isinstance(space, PolicySpace)
         else agent
     )
 
@@ -316,7 +315,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if args.batch_closure == "auto":
             closure: BatchClosure = (
                 "complete-games"
-                if isinstance(space, SceneSpace)
+                if isinstance(space, PolicySpace)
                 or space.config.policy_history_version == 1
                 else "exact-quota"
             )

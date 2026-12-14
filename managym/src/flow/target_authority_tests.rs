@@ -1584,7 +1584,7 @@ fn trigger_order_beyond_256_relations_encodes_under_default_limits() {
 #[test]
 fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
     use crate::agent::{observation::Observation, observation_rows::InputRows};
-    use crate::scene::{project, tests::check_trigger_causes};
+    use crate::policy_input::{project, tests::check_trigger_causes};
     let (mut game, source, other, ..) = fixture();
     let mut first = trigger(source, vec![Effect::gain_life(1)], 900);
     first.source_identity = Some(AbilitySource::new(
@@ -1614,8 +1614,8 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
     assert_eq!(frames[0].ability, frames[2].ability);
     assert_ne!(frames[0].context, frames[2].context);
     let encoded = InputRows::read(&observation, &Default::default()).unwrap();
-    let scene = project(&game).unwrap();
-    check_trigger_causes(&scene, &[2, 2, 1]);
+    let input = project(&game).unwrap();
+    check_trigger_causes(&input, &[2, 2, 1]);
     // Occurrence counters bind Commands but are not policy features.
     for trigger in &mut game.state.trigger_placement.as_mut().unwrap().remaining {
         trigger.id.0 += 10_000;
@@ -1627,7 +1627,7 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
         encoded,
         InputRows::read(&renumbered, &Default::default()).unwrap()
     );
-    assert_eq!(scene, project(&game).unwrap());
+    assert_eq!(input, project(&game).unwrap());
     let other_view = Observation::for_player(&game, PlayerId(1));
     assert!(other_view.continuation.iter().all(|frame| frame.kind <= 3));
 
@@ -1639,9 +1639,9 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
 }
 
 #[test]
-fn trigger_order_scene_keeps_public_departures_and_omits_unavailable_context() {
+fn trigger_order_input_keeps_public_departures_and_omits_unavailable_context() {
     use crate::cards::content_pack::default_content_pack;
-    use crate::scene::{project, tests::check_trigger_reference};
+    use crate::policy_input::{project, tests::check_trigger_reference};
 
     let (mut game, source, other, ..) = fixture();
     let departure = trigger(source, vec![Effect::gain_life(1)], 900);
@@ -1656,15 +1656,15 @@ fn trigger_order_scene_keeps_public_departures_and_omits_unavailable_context() {
     game.state.pending_triggers[0].context = Some(Target::StackSpell(other));
     let space = game.flush_triggers();
     game.set_unfolded_action_space(space);
-    let scene = project(&game).unwrap();
+    let input = project(&game).unwrap();
     let ogre = default_content_pack().definition_id("Gray Ogre").unwrap();
-    check_trigger_reference(&scene, ogre);
+    check_trigger_reference(&input, ogre);
 
     // Deliberately supply an unavailable event operand. Its private identity
     // must not add a row or give the viewer an otherwise absent edge.
     game.state.trigger_placement.as_mut().unwrap().remaining[1].context =
         Some(Target::GraveyardCard(hidden_card));
-    assert_eq!(scene, project(&game).unwrap());
+    assert_eq!(input, project(&game).unwrap());
 }
 
 #[test]
@@ -2761,7 +2761,7 @@ fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
     assert_eq!(announcement.active_clause, Some(0));
     assert_eq!(announcement.division_remaining, 3);
     assert_eq!(
-        crate::scene::project(&game)
+        crate::policy_input::project(&game)
             .unwrap()
             .admit()
             .unwrap()
@@ -3048,7 +3048,7 @@ fn diaochan_replays_object_bound_commands_across_the_chooser_switch() {
 }
 
 #[test]
-fn crashing_wave_replays_pending_counters_in_scene_context_and_heuristic() {
+fn crashing_wave_replays_pending_counters_in_input_context_and_heuristic() {
     use crate::{agent::heuristic::Heuristic, flow::state_edit::GameStateEdit};
 
     let (mut env, caster) = replayable_announcement(&[("Crashing Wave", 20), ("Island", 20)]);
@@ -3084,7 +3084,7 @@ fn crashing_wave_replays_pending_counters_in_scene_context_and_heuristic() {
         let mut branch = env.fork().unwrap();
         branch.step(slot).unwrap();
         let mut restored = cold_restore(&branch);
-        crate::scene::tests::check_pending_stun_counters(
+        crate::policy_input::tests::check_pending_stun_counters(
             restored.fork().unwrap().fixture_game_mut(),
             PlayerId(caster),
             same,
@@ -3194,7 +3194,7 @@ fn gandalf_division_replays_with_the_v16_cursor_on_the_divided_clause() {
     assert_eq!(placing["requirement_index"], 0);
     assert_eq!(placing["target_req_indices"], serde_json::json!([0, 0]));
     assert_eq!(
-        crate::scene::project(game)
+        crate::policy_input::project(game)
             .unwrap()
             .admit()
             .unwrap()
@@ -3957,14 +3957,14 @@ fn conspire_replays_ninth_grant_during_bargain() {
     }
     let mut prompt = env.fork().unwrap();
     let game = prompt.fixture_game_mut();
-    crate::scene::tests::check_grant_source(game, "Raiding Schemes");
+    crate::policy_input::tests::check_grant_source(game, "Raiding Schemes");
     let instruction = game.decision_context(PlayerId(caster)).unwrap().instruction;
     execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PayCost);
     execute_offer(&mut env, |offer| offer.verb == DecisionVerb::ChooseTarget);
     let mut restored = cold_restore(&env);
     let mut branch = restored.fork().unwrap();
     let game = branch.fixture_game_mut();
-    crate::scene::tests::check_grant_source(game, "Raiding Schemes");
+    crate::policy_input::tests::check_grant_source(game, "Raiding Schemes");
     let (object, _) = game.pending_spell_cast().unwrap();
     let spell = game.spell_on_stack(object).unwrap();
     assert!(spell.announced_costs.was_bargained());
@@ -4034,7 +4034,7 @@ fn casualty_replays_ninth_grant_and_requires_the_announced_static() {
     }
     let mut prompt = env.fork().unwrap();
     let game = prompt.fixture_game_mut();
-    crate::scene::tests::check_grant_source(game, SOURCE);
+    crate::policy_input::tests::check_grant_source(game, SOURCE);
     let instruction = game.decision_context(PlayerId(caster)).unwrap().instruction;
     execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PayCost);
     execute_offer(&mut env, |offer| offer.verb == DecisionVerb::ChooseTarget);
@@ -4056,7 +4056,7 @@ fn casualty_replays_ninth_grant_and_requires_the_announced_static() {
 
     let mut restored = cold_restore(&env);
     let game = restored.fixture_game_mut();
-    crate::scene::tests::check_grant_source(game, SOURCE);
+    crate::policy_input::tests::check_grant_source(game, SOURCE);
     let (object, _) = game.pending_spell_cast().unwrap();
     let mut grant = game
         .spell_on_stack(object)

@@ -1,14 +1,14 @@
 //! A waiting occurrence owns the condition it matches and the body it will run.
 //! Its object operands join exact nodes already projected for the acting viewer.
 use super::{
-    answer, nodes::EffectNode, program, AnswerLabel, EventWord, NodeData, Program, Projection,
-    SceneReadError,
+    answer, nodes::EffectNode, program, AnswerLabel, EventWord, NodeData, PolicyInputError,
+    Program, Projection,
 };
 use crate::{flow::trigger::DelayedTriggerEvent, state::ability::DelayedEvent};
 
 /// Use the printed rule's vocabulary. The exception is earthbend, whose
 /// dies-or-is-exiled watcher is created by the rules rather than printed.
-fn predicate(event: &DelayedTriggerEvent) -> Result<Program, SceneReadError> {
+fn predicate(event: &DelayedTriggerEvent) -> Result<Program, PolicyInputError> {
     let printed = match event {
         DelayedTriggerEvent::Leaves {
             or_exiled: true, ..
@@ -31,7 +31,7 @@ fn predicate(event: &DelayedTriggerEvent) -> Result<Program, SceneReadError> {
 }
 
 impl Projection<'_> {
-    pub(super) fn delayed_triggers(&mut self) -> Result<(), SceneReadError> {
+    pub(super) fn delayed_triggers(&mut self) -> Result<(), PolicyInputError> {
         let game = self.game;
         for trigger in &game.state.delayed_triggers {
             let object = trigger.source_object();

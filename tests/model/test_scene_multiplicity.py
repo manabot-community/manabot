@@ -16,14 +16,14 @@ from manabot.backends.torch.scene_policy import (
 from manabot.env.observation import ObservationSpace, column
 from manabot.infra.profiler import Profiler
 from manabot.policy.config import Backbone, Encoder
+from manabot.policy.input import prepare
+from manabot.policy.rows import PackedInputs, PolicyRows
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.input import prepare
-from manabot.scene.rows import PackedScenes, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     columns,
@@ -104,7 +104,7 @@ def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
 
 def _stack_and_expansion(
     source: str, card_frames: bool
-) -> tuple[_Scene, PackedScenes, PackedScenes]:
+) -> tuple[_PolicyInput, PackedInputs, PackedInputs]:
     if source == "battlefield":
         env = priority_root(
             ("Opt",), ("Island", "Island", "Island", "Hill Giant", "Hare Apparent")
@@ -130,7 +130,7 @@ def _stack_and_expansion(
             env.scenario_force_battlefield(actor, "Island", ready=True)
         env.scenario_refresh()
     scene = observe(env, card_frames=card_frames)
-    packed = PackedScenes.from_scenes([scene])
+    packed = PackedInputs.from_inputs([scene])
     definition = next(
         key for key, name in definition_names(env).items() if name == printing_name
     )
@@ -148,7 +148,7 @@ def _stack_and_expansion(
     link = packed.edges[-1:].copy()
     link["source"], link["target"], link["offered"] = 0, stack, -1
     link["program"] = -1
-    bounds = packed.scenes.copy()
+    bounds = packed.inputs.copy()
     bounds["edge_end"] += 1
     packed = replace_packed(
         packed, edges=np.concatenate((packed.edges, link)), scenes=bounds
@@ -162,7 +162,7 @@ def _stack_and_expansion(
     nodes["count"][-copies:] = 1
     links = np.repeat(link, copies)
     links["target"] = np.arange(len(packed.nodes), len(nodes))
-    bounds = packed.scenes.copy()
+    bounds = packed.inputs.copy()
     bounds["node_end"] += copies
     bounds["edge_end"] += copies
     expanded = replace_packed(
@@ -248,7 +248,7 @@ def test_compiled_cuda_scene_multiplicity(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("MANABOT_TORCH_COMPILE", "1")
     monkeypatch.setenv("MANABOT_COMPILE_CACHE", "0")
     _, packed, expanded = _stack_and_expansion("battlefield", card_frames=True)
-    rows = [SceneRows((tables.row(0),), 64) for tables in (packed, expanded)]
+    rows = [PolicyRows((tables.row(0),), 64) for tables in (packed, expanded)]
 
     torch.manual_seed(609)
     policy = ScenePolicy(

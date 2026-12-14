@@ -6,7 +6,7 @@ from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
 from managym import StackObjectKindEnum
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -24,7 +24,7 @@ from tests.fixtures.scene_nodes import (
 )
 
 
-def links(scene: _Scene, source: int, role: str) -> list[int]:
+def links(scene: _PolicyInput, source: int, role: str) -> list[int]:
     return [
         edge.target
         for edge in scene.edges

@@ -15,12 +15,9 @@ import pytest
 import torch
 
 from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import (
-    ObservationSpace,
-    encode_policy_batch,
-    step_buffers,
-)
+from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig
+from manabot.policy.rows import step_buffers
 import managym
 from managym.academy import server, trace as trace_store
 from managym.experience import ExperienceFrame, InteractionOffer

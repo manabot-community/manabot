@@ -24,11 +24,11 @@ from manabot.env.observation import (
     NAME_DIM,
     ObservationSpace,
     encode_policy_batch,
-    step_buffers,
 )
 from manabot.infra.config import ModelConfig
 from manabot.model.world import deck_world
 from manabot.policy.prepare import Prepared
+from manabot.policy.rows import step_buffers
 from manabot.policy.spans import ObservationSelection
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.choice_inputs import reorder_offers

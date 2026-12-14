@@ -11,19 +11,19 @@ import torch
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
 from manabot.policy.config import Encoder
-from manabot.policy.readings import input_width
-from manabot.scene.input import (
+from manabot.policy.input import (
     JaggedPrograms,
+    PolicyInput,
     RecurrentPrograms,
-    SceneInput,
     prepare,
 )
-from manabot.scene.rows import PackedScenes, SceneRows
+from manabot.policy.readings import input_width
+from manabot.policy.rows import PackedInputs, PolicyRows
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import AZULA, announce, choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene as observe
+from managym._managym import _policy_input as observe
 from tests.fixtures.scene_nodes import (
     columns,
     enable_messages,
@@ -258,7 +258,7 @@ def test_node_normalization_keeps_card_rules_live_text_and_columns_separate() ->
         one, node_text=references, text_node=one.text_node.repeat(len(references))
     )
 
-    def text_stream(scene: SceneInput[torch.Tensor]) -> torch.Tensor:
+    def text_stream(scene: PolicyInput[torch.Tensor]) -> torch.Tensor:
         text = programs.new_zeros((len(scene.node_kind), programs.shape[-1]))
         return policy.text_norm(
             text.index_add(0, scene.text_node, programs[scene.node_text])
@@ -297,7 +297,7 @@ def test_owner_and_controller_columns_reach_the_scorer() -> None:
         if all(columns(native, focused_target(edge))[flag] == 0 for flag in flags)
     )
     target = focused_target(offer)
-    packed = PackedScenes.from_scenes([native])
+    packed = PackedInputs.from_inputs([native])
     node = packed.nodes[target]
     model = ScenePolicy(16, 2, depth=0, encoder="gru").eval()
     kind = native.nodes[target].kind
@@ -339,7 +339,7 @@ def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
         model = ScenePolicy(32, 4, depth=1, encoder="transformer").eval()
-    rows = SceneRows.from_scene(observe(env), 64)
+    rows = PolicyRows.from_input(observe(env), 64)
     inputs = on_device(model.prepare(rows, inference=True), "cpu")
     assert inputs.programs.card_batch is None
     definitions = inputs.programs.card_definitions
@@ -523,7 +523,7 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
     counts[target] = 2
     programs = policy.encode_programs(scene.programs)
 
-    def copies(n: int) -> SceneInput[torch.Tensor]:
+    def copies(n: int) -> PolicyInput[torch.Tensor]:
         return replace(
             scene,
             edge_source=scene.edge_source[committed].repeat(n),
@@ -615,7 +615,7 @@ def test_vocabulary_survives_copy_and_pickle_after_binding():
     from copy import deepcopy
     import pickle
 
-    from manabot.scene.input import program_vocabulary
+    from manabot.policy.input import program_vocabulary
 
     vocabulary = program_vocabulary()
     vocabulary.preparer  # populate the cached Rust handles

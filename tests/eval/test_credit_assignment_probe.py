@@ -32,9 +32,9 @@ from manabot.policy.cast_timing import CAST_TIMING_BUCKETS, cast_opportunities
 from manabot.policy.inference import Evaluator
 from manabot.policy.prepare import Prepared
 from manabot.policy.returns import TrajectoryBoundaries
+from manabot.policy.rows import PolicySpace
 from manabot.policy.spans import ObservationSelection
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
-from manabot.scene.rows import SceneSpace
 from manabot.sim.registration import EvalPrecision
 import managym
 from managym.enums import ActionEnum
@@ -380,7 +380,7 @@ def test_timing_callback_keeps_parent_rows_fixed_across_forks(
 
 def save_test_scene_policy(path: Path, seed: int) -> Path:
     torch.manual_seed(seed)
-    space = SceneSpace()
+    space = PolicySpace()
     agent = ScenePolicy(
         width=16,
         heads=2,
@@ -403,7 +403,7 @@ def test_scene_cast_opportunities_match_v11_on_live_game() -> None:
     env = managym.Env(seed=42)
     obs, _ = env.reset(setup)
     v11_space = ObservationSpace()
-    scene_space = SceneSpace()
+    scene_space = PolicySpace()
     seen_buckets: set[str] = set()
     rng = np.random.default_rng(42)
     for _ in range(400):

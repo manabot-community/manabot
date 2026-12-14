@@ -76,7 +76,7 @@ def test_evaluation_environment_hashes_playing_code(
         "manabot/backends/torch/facts.py",
         "manabot/backends/torch/shared_effects.py",
         "manabot/recipes/limited_pools.py",
-        "manabot/scene/input.py",
+        "manabot/policy/input.py",
         "manabot/eval/tla_trophy_deals.py",
         "manabot/eval/vector.py",
         "manabot/eval/pairing.py",

@@ -7,7 +7,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -27,7 +27,7 @@ def library_end(end: str) -> list[tuple[int, int]]:
     return [(TOKEN_KINDS["variant"], managym.catalog_token_value(f"LibraryEnd::{end}"))]
 
 
-def inspected(scene: _Scene) -> dict[int, int]:
+def inspected(scene: _PolicyInput) -> dict[int, int]:
     subject = about(scene)
     return {
         edge.target: edge.slot
@@ -36,7 +36,7 @@ def inspected(scene: _Scene) -> dict[int, int]:
     }
 
 
-def draft(scene: _Scene, end: str) -> list[tuple[int, int]]:
+def draft(scene: _PolicyInput, end: str) -> list[tuple[int, int]]:
     subject = about(scene)
     ranks = inspected(scene)
     destination = library_end(end)

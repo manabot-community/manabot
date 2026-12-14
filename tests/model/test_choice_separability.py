@@ -20,7 +20,6 @@ from manabot.env.observation import (
     ACTION_CONTINUATION_INDEX,
     ACTION_DECLARED_INDEX,
     ACTION_PAYS_DIRECTLY_INDEX,
-    ACTION_TYPE_DIM,
     PERMANENT_DEFINITION_INDEX,
     PERMANENT_MANA_VALUE_INDEX,
     PERMANENT_TIMESTAMP_INDEX,
@@ -30,6 +29,7 @@ from manabot.env.observation import (
 from manabot.infra.config import ModelConfig
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings, write_numeric_column
+from manabot.policy.rows import ACTION_TYPE_DIM
 from manabot.verify.choice_inputs import encode, reorder_objects
 import managym
 from tests.fixtures.action_cases import initial, reach

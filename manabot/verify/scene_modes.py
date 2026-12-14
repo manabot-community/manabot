@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from manabot.semantic.text_observation import capture_text_decision
 import managym
-from managym._managym import _scene as observe
+from managym._managym import _policy_input as observe
 
 
 def choices(env: managym.Env) -> list[str]:

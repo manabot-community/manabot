@@ -27,11 +27,11 @@ from manabot.eval.policy_games import DecisionWave, PolicyGame, play_policy_game
 from manabot.eval.tla_trophy_deals import Deal, filtered_pool_pairing
 from manabot.infra.provenance import process_fingerprints
 from manabot.policy.cast_timing import CAST_TIMING_BUCKETS, cast_opportunities
-from manabot.policy.game_input import PolicyRows, decision_settings
+from manabot.policy.game_input import decision_settings
 from manabot.policy.prepare import Prepared
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.policy.spans import ObservationSelection
 from manabot.recipes.limited_pools import read_playable_pools
-from manabot.scene.rows import SceneSpace
 from manabot.sim.registration import EvalPrecision
 import managym
 
@@ -105,8 +105,8 @@ def timing_drift(
     if type(space) is not type(fork_inputs.space):
         raise ValueError("timing drift requires matching policy input families")
     if (
-        isinstance(space, SceneSpace)
-        and isinstance(fork_inputs.space, SceneSpace)
+        isinstance(space, PolicySpace)
+        and isinstance(fork_inputs.space, PolicySpace)
         and space.card_frames != fork_inputs.space.card_frames
     ):
         raise ValueError("timing drift requires matching Scene card_frames layouts")

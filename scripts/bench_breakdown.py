@@ -15,12 +15,13 @@ import torch
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     POLICY_INPUT_VERSION,
     ModelConfig,
 )
 from manabot.infra.profiler import Profiler
+from manabot.policy.rows import step_buffers
 from manabot.policy.spans import ObservationSelection
 import managym
 

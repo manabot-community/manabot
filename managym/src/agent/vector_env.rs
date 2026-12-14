@@ -919,14 +919,16 @@ impl VectorEnv {
 
     #[cfg(feature = "python")]
     #[doc(hidden)]
-    pub fn scene_rows(
+    pub fn policy_inputs(
         &mut self,
         active: &[bool],
         capacity: usize,
         overflow: crate::agent::observation_encoder::ActionOverflow,
         card_frames: bool,
-    ) -> Result<Vec<Option<Result<crate::Scene, crate::SceneReadError>>>, ObservationWriteError>
-    {
+    ) -> Result<
+        Vec<Option<Result<crate::PolicyInput, crate::PolicyInputError>>>,
+        ObservationWriteError,
+    > {
         self.validate_actions_len(active.len())?;
         self.map_active_slots(
             Some(active),
@@ -938,14 +940,14 @@ impl VectorEnv {
                     capacity,
                     overflow,
                 )?;
-                Ok(Some(env.scene(count, card_frames)))
+                Ok(Some(env.policy_input(count, card_frames)))
             },
         )
     }
 
     #[cfg(feature = "python")]
     #[doc(hidden)]
-    pub fn scene_rows_for_players(
+    pub fn policy_inputs_for_players(
         &mut self,
         players: &[Option<usize>],
         capacity: usize,
@@ -954,13 +956,13 @@ impl VectorEnv {
     ) -> Result<
         (
             Vec<ObservationRead>,
-            Vec<Option<Result<crate::Scene, crate::SceneReadError>>>,
+            Vec<Option<Result<crate::PolicyInput, crate::PolicyInputError>>>,
         ),
         ObservationWriteError,
     > {
         let reads = self.observation_reads(players)?;
         let active: Vec<bool> = players.iter().map(Option::is_some).collect();
-        let scenes = self.map_active_slots(
+        let inputs = self.map_active_slots(
             Some(&active),
             || None,
             |slot, env, state| {
@@ -977,14 +979,14 @@ impl VectorEnv {
                 } else {
                     0
                 };
-                Ok::<_, ObservationWriteError>(Some(env.scene_for_player(
+                Ok::<_, ObservationWriteError>(Some(env.policy_input_for_player(
                     player,
                     count,
                     card_frames,
                 )))
             },
         )?;
-        Ok((reads, scenes))
+        Ok((reads, inputs))
     }
 
     /// Retain the exact surfaced offers before a strict batch can mutate any row.

@@ -13,10 +13,10 @@ from manabot.policy.inference import (
     Evaluator,
     InferenceExecution,
     InferenceLayout,
-    PolicyRows,
     checkpoint_projection,
 )
 from manabot.policy.prepare import Layout, Prepared, Tables
+from manabot.policy.rows import PolicyRows
 from manabot.sim.registration import EvalPrecision
 
 type Logits = Callable[[Prepared[np.ndarray]], np.ndarray]

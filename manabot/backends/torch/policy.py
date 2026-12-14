@@ -11,8 +11,8 @@ valid objects for attention. The forward dispatches from the prepared rows
 and returns logits at full action capacity. Both layouts use the same weights.
 """
 
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import partial
 from types import TracebackType
@@ -24,7 +24,7 @@ import torch
 import torch.nn as nn
 from typing_extensions import deprecated
 
-from manabot.backends.torch.arrays import device_of, on_device, to_numpy, transfer
+from manabot.backends.torch.arrays import device_of, on_device, to_numpy
 from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
 from manabot.backends.torch.compile_cache import cache_key
 from manabot.backends.torch.continuation import ContinuationEncoder
@@ -55,19 +55,11 @@ from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import (
-    AttentionLayout,
-    FactLayout,
     Layout,
     Tables,
     V11Prepared as Prepared,
-    prepare,
 )
-from manabot.policy.protocol import InferenceResult
 from manabot.policy.readings import Readings, fresh_readings
-from manabot.policy.spans import (
-    ObservationSelection,
-    PolicyObservation,
-)
 from manabot.sim.registration import EvalPrecision
 import managym
 
@@ -514,136 +506,6 @@ class ActorCritic(nn.Module):
         )
         self._spec_cache = (key, spec)
         return spec
-
-    def prepare(
-        self,
-        obs: PolicyObservation,
-        *,
-        inference: bool = False,
-        layout: InferenceLayout | None = None,
-        belief: BeliefRows[np.ndarray] | None = None,
-        memory_roots: Mapping[str, int] | None = None,
-        program_definitions: np.ndarray | None = None,
-    ) -> Prepared[np.ndarray]:
-        """Validate host buffers and build the shared policy input exactly once.
-
-        `layout` is the caller's execution choice; omitted, it is this
-        device's one-row layout. `program_definitions` supplies extra one-based
-        transport definition IDs for a consumer that scores cards outside the
-        observation.
-        """
-        return self._prepare_observation(
-            obs,
-            self._admission_spec(),
-            inference,
-            self._execution_layout(layout),
-            belief,
-            memory_roots,
-            program_definitions,
-        )
-
-    def _execution_layout(self, layout: InferenceLayout | None) -> InferenceLayout:
-        if layout is not None:
-            return layout
-        device = self.device_type
-        assert device in ("cpu", "cuda", "mps")
-        return InferenceLayout.fastest(device, self.config.attention_on, rows=1)
-
-    def check_observation(
-        self,
-        obs: PolicyObservation,
-        *,
-        layout: InferenceLayout | None = None,
-        belief: BeliefRows[np.ndarray] | None = None,
-    ) -> np.ndarray | None:
-        """Validate the rows and return their measured extents when bucketed."""
-        return admission.admit(
-            obs,
-            self._admission_spec(),
-            bucketed=self._execution_layout(layout).bucketed_shapes,
-            belief=belief,
-        ).needs
-
-    def prepare_admitted(
-        self,
-        obs: PolicyObservation,
-        *,
-        inference: bool = False,
-        layout: InferenceLayout | None = None,
-        belief: BeliefRows[np.ndarray] | None = None,
-        needs: np.ndarray | None = None,
-        memory_roots: Mapping[str, int] | None = None,
-    ) -> Prepared[np.ndarray]:
-        """Prepare unchanged admitted rows for learning or inference.
-
-        Inference prepares the layout's own routes. Learning keeps its row
-        extents and live-token attention; bucketed CUDA learners keep a fixed
-        catalog schedule, and MPS learners use bucketed live fact routes.
-        """
-        return self._prepare_observation(
-            obs,
-            self._admission_spec(),
-            inference,
-            self._execution_layout(layout),
-            belief,
-            memory_roots,
-            admit=False,
-            needs=needs,
-        )
-
-    def _prepare_observation(
-        self,
-        obs: PolicyObservation,
-        spec: admission.Spec,
-        inference: bool,
-        layout: InferenceLayout,
-        belief: BeliefRows[np.ndarray] | None,
-        memory_roots: Mapping[str, int] | None,
-        program_definitions: np.ndarray | None = None,
-        *,
-        admit: bool = True,
-        needs: np.ndarray | None = None,
-        include_programs: bool = True,
-    ) -> Prepared[np.ndarray]:
-        rows = admission.native_rows(
-            obs,
-            spec,
-            bucketed=layout.bucketed_shapes,
-            admit=admit,
-            belief=belief,
-            minimum_needs=needs,
-        )
-        device = self.device_type
-        attention: AttentionLayout = layout.attention
-        facts: FactLayout = layout.facts
-        if not inference:
-            attention = (
-                "live_tokens"
-                if self.config.attention_on and layout.attention == "live_tokens"
-                else "padded"
-            )
-            facts = "bucketed_live_rows" if device == "mps" else "padded"
-        if inference and self._program_cache is not None:
-            program_definitions = None
-        full_catalog = program_definitions is None and (
-            inference or (layout.bucketed_shapes and device == "cuda")
-        )
-        return prepare(
-            rows,
-            spec.packed_input,
-            admit=admit,
-            include_programs=include_programs,
-            attention=attention,
-            belief=belief,
-            facts=facts,
-            value_token=self.value_token is not None,
-            memory_summaries=self.memory_summaries,
-            memory_fold=self.config.decision_memory == "gru",
-            memory_roots=memory_roots,
-            binding=self._binding(),
-            select_programs=not full_catalog,
-            program_definitions=program_definitions,
-        )
 
     def _evaluate_outputs(
         self, batch: Prepared[np.ndarray]
@@ -1397,7 +1259,6 @@ class PolicyInference:
     ) -> None:
         self.agent = agent
         self.cache_catalog = cache_catalog
-        self.layout = agent._execution_layout(layout)
         self.device = device_of(agent)
         self._closed = False
         self._modes = tuple((module, module.training) for module in agent.modules())
@@ -1462,7 +1323,6 @@ class PolicyInference:
             self.agent._cache_programs(self._spec)
 
     def __enter__(self) -> "PolicyInference":
-        _ = self._spec.packed_input
         self.cache_programs()
         return self
 
@@ -1475,58 +1335,6 @@ class PolicyInference:
         self._closed = True
         self.memory.clear()
         self.agent.clear_cache()
-
-    @torch.no_grad()
-    def infer(
-        self,
-        obs: PolicyObservation,
-        *,
-        span: Callable[[str], AbstractContextManager[object]] | None = None,
-    ) -> InferenceResult:
-        measure = span or (lambda name: nullcontext())
-        with measure("input_admission_and_transfer_host"):
-            prepared = self.prepare(obs)
-        with measure("forward_host"):
-            logits, _ = self.agent(prepared)
-        with measure("output_transfer_host"):
-            return InferenceResult(
-                to_numpy(logits), self.transfer_bytes, self.transfers
-            )
-
-    @torch.no_grad()
-    def prepare(self, obs: PolicyObservation) -> Prepared[torch.Tensor]:
-        return prepare_inference(self, obs, self.memory)
-
-
-def prepare_inference(
-    inference: PolicyInference,
-    obs: PolicyObservation,
-    memory: CollectionMemory[torch.Tensor],
-) -> Prepared[torch.Tensor]:
-    """Prepare frozen policy rows with the supplied GRU state cache."""
-    inference.check(inference.agent)
-    if type(obs) not in (managym.ObservationBatch, ObservationSelection):
-        raise TypeError(
-            "inference preparation requires a native ObservationBatch or ObservationSelection"
-        )
-    roots = (
-        memory.roots(obs) if inference.agent.config.decision_memory == "gru" else None
-    )
-    batch = inference.agent._prepare_observation(
-        obs,
-        inference._spec,
-        inference=True,
-        layout=inference.layout,
-        belief=None,
-        memory_roots=roots,
-        include_programs=not inference.cache_catalog,
-    )
-    moved, inference.transfer_bytes, inference.transfers = transfer(
-        batch, inference.device
-    )
-    if roots is not None:
-        moved = memory.bind(moved, obs, roots)
-    return replace(moved, guard=inference._forward_check)
 
 
 # -----------------------------------------------------------------------------

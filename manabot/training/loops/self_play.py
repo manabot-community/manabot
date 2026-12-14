@@ -85,11 +85,11 @@ from manabot.model.world import (
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import InferenceLayout
+from manabot.policy.rows import PolicySpace
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
     read_policy_checkpoint,
 )
-from manabot.scene.rows import SceneSpace
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.combat_probe import combat_probe
 from manabot.training.corpus import (
@@ -503,9 +503,9 @@ class SelfPlay(BaseModel):
         return self.observation
 
     @property
-    def scene_space(self) -> SceneSpace:
+    def scene_space(self) -> PolicySpace:
         assert self.scene is not None and self.decisions is not None
-        return SceneSpace(self.decisions, self.scene.card_frames)
+        return PolicySpace(self.decisions, self.scene.card_frames)
 
 
 def root_match(settings: SelfPlay) -> MatchConfig:
@@ -747,7 +747,7 @@ def validate_policy_decks(
 
 
 def teacher_policy(
-    settings: SelfPlay, space: ObservationSpace | SceneSpace
+    settings: SelfPlay, space: ObservationSpace | PolicySpace
 ) -> ActorCritic:
     """The frozen teacher can use its own architecture for distillation."""
     assert settings.teacher is not None

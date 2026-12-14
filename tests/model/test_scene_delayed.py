@@ -7,7 +7,7 @@ import torch
 
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from tests.fixtures.scene_nodes import (
     about,
     answer,
@@ -22,7 +22,7 @@ from tests.fixtures.scene_nodes import (
 )
 
 
-def watchers(scene: _Scene) -> list[int]:
+def watchers(scene: _PolicyInput) -> list[int]:
     return [
         i
         for i, node in enumerate(scene.nodes)
@@ -31,7 +31,7 @@ def watchers(scene: _Scene) -> list[int]:
 
 
 @pytest.fixture(scope="module")
-def priority_pair() -> tuple[_Scene, _Scene]:
+def priority_pair() -> tuple[_PolicyInput, _PolicyInput]:
     jace, garruk = "Jace, Reality Sculptor", "Garruk, Curse Breaker"
     env = priority_root(
         (jace, garruk, "Opt", "Counterspell", "Sublime Epiphany"),
@@ -73,7 +73,7 @@ def priority_pair() -> tuple[_Scene, _Scene]:
 
 
 def test_delayed_predicate_and_body_reach_counter_or_pass(
-    priority_pair: tuple[_Scene, _Scene],
+    priority_pair: tuple[_PolicyInput, _PolicyInput],
 ) -> None:
     policy = seeded_policy()
     readings = []

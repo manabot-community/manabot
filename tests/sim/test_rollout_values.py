@@ -9,7 +9,7 @@ import pytest
 from manabot.belief.deck_belief import UniformDeckBelief, deck_evidence
 from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.profiler import Profiler
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.search.deck_worlds import hypothesized_worlds
 from manabot.sim.search.flat_mirror import turn_reader
 import managym
@@ -214,9 +214,9 @@ def test_reused_rollout_vector_works_with_scene_space(
     viewer = snapshot.acting_player
     assert viewer is not None
     root = Root(viewer, [snapshot] * 3, [1 / 3] * 3, [0, 1], [[1, 2], [3, 4], [5, 6]])
-    space = SceneSpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
+    space = PolicySpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
 
-    def evaluate(batch: SceneRows) -> tuple[np.ndarray, np.ndarray]:
+    def evaluate(batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
         counts = batch.action_counts
         return np.zeros((len(counts), max(counts))), np.linspace(0.1, 0.9, len(counts))
 
@@ -387,13 +387,13 @@ def test_turn_limits_follow_each_root_and_leave_terminal_outcomes_exact() -> Non
     assert ended.terminal.item() and ended.commands.item() == 1
     np.testing.assert_array_equal(ended.by_depth, terminal_score)
 
-    # SceneSpace.turns must report game turn numbers (not the Turn node index)
+    # PolicySpace.turns must report game turn numbers (not the Turn node index)
     # so end-of-turn rollouts match v11 instead of terminating at ply 1.
-    scene_space = SceneSpace()
+    scene_space = PolicySpace()
     assert scene_space.encode(early.worlds[0].restore()).turns.item() == 1
     assert scene_space.encode(late.worlds[0].restore()).turns.item() == 2
 
-    def choose_last_scene(rows: SceneRows) -> tuple[np.ndarray, np.ndarray]:
+    def choose_last_scene(rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
         counts = rows.action_counts
         logits = np.full((len(counts), rows.action_capacity), -np.inf)
         logits[np.arange(len(counts)), counts - 1] = 0
@@ -419,7 +419,7 @@ def test_turn_limits_follow_each_root_and_leave_terminal_outcomes_exact() -> Non
     np.testing.assert_array_equal(s_ended.by_depth, terminal_score)
 
 
-def board(rows: SceneRows) -> tuple[np.ndarray, np.ndarray]:
+def board(rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
     """Uniform play with a value that depends on each row's own board."""
     return np.zeros((len(rows), rows.action_capacity)), rows.node_counts / 4096
 
@@ -438,7 +438,7 @@ def test_format_rollouts_match_across_pools_and_chunks(complete_offers: bool) ->
         for seed in range(2)
     ]
     root = Root(viewer, worlds, [0.5, 0.5], actions, seeds)
-    space = SceneSpace(complete_offers=complete_offers)
+    space = PolicySpace(complete_offers=complete_offers)
     [whole] = rollout_values(
         [root], board, space, depth=5, threads=1, check=lambda: None
     )
@@ -467,7 +467,7 @@ def test_format_rollouts_cap_or_keep_offers_past_the_action_limit() -> None:
     root = Root(viewer, [engine], [1.0], [0], [[0]])
     narrow = DecisionSettings(max_actions=1)
 
-    def run(space: SceneSpace, overflow: str) -> int:
+    def run(space: PolicySpace, overflow: str) -> int:
         [result] = rollout_values(
             [root],
             board,
@@ -478,8 +478,8 @@ def test_format_rollouts_cap_or_keep_offers_past_the_action_limit() -> None:
         )
         return result.truncated_decisions
 
-    assert run(SceneSpace(narrow, complete_offers=True), "error") == 0
-    capped = SceneSpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
+    assert run(PolicySpace(narrow, complete_offers=True), "error") == 0
+    capped = PolicySpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
     assert run(capped, "first-legal") > 0
     with pytest.raises(managym.ObservationCapacity):
-        run(SceneSpace(narrow), "error")
+        run(PolicySpace(narrow), "error")

@@ -2452,9 +2452,9 @@ fn convoke_pip(pip: CostPip) {
         tap_label.contains(&symbol),
         "expected {symbol} in tap offer label, got {tap_label:?}"
     );
-    crate::scene::project(&game)
-        .and_then(crate::scene::Scene::admit)
-        .expect("scene admits convoke tap offer");
+    crate::policy_input::project(&game)
+        .and_then(crate::policy_input::PolicyInput::admit)
+        .expect("input admits convoke tap offer");
 
     step_action(&mut game, tap_action).unwrap();
     let payment = TapPayment {
@@ -2472,9 +2472,9 @@ fn convoke_pip(pip: CostPip) {
         mode_label.contains(&symbol),
         "expected {symbol} in mode label, got {mode_label:?}"
     );
-    crate::scene::project(&game)
-        .and_then(crate::scene::Scene::admit)
-        .expect("scene admits convoke mode choice");
+    crate::policy_input::project(&game)
+        .and_then(crate::policy_input::PolicyInput::admit)
+        .expect("input admits convoke mode choice");
 
     step_action(&mut game, mode_action).unwrap();
     let context = game.decision_context(PAYER).unwrap();

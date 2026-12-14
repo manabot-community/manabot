@@ -23,7 +23,7 @@ from manabot.backends.torch.scene_policy import (
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
 from manabot.policy.config import PolicyConfig
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import (
     RolloutBatch,
@@ -45,7 +45,7 @@ def float32_cpu() -> Iterator[None]:
 
 def scene_batch(streams: int, horizon: int) -> tuple[ScenePolicy, RolloutBatch]:
     torch.manual_seed(609)
-    space = SceneSpace()
+    space = PolicySpace()
     agent = ScenePolicy(16, 2, depth=2, space=space)
     collector = open_collector(
         space,
@@ -103,7 +103,7 @@ def test_split_update_matches_unsplit_update(
 ) -> None:
     agent, batch = scene_batch(2, 16)
     graphs = batch.observation_selection
-    assert isinstance(graphs, SceneRows)
+    assert isinstance(graphs, PolicyRows)
     count = batch.actions.size
     batch = replace(
         batch,
@@ -192,7 +192,7 @@ def saved_activations(learner: Learner[ScenePolicy]) -> Iterator[list[int]]:
 def test_default_budget_splits_only_large_minibatches() -> None:
     agent, batch = scene_batch(8, 256)
     graphs = batch.observation_selection
-    assert isinstance(graphs, SceneRows)
+    assert isinstance(graphs, PolicyRows)
     assert graphs.node_counts.sum() > 32_768
     learning = DampedPolicyLearning(
         gradient="damped_policy",

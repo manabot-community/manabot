@@ -1,4 +1,4 @@
-//! Prepare retained Scene decisions in Rust while Python releases the GIL.
+//! Prepare retained policy input decisions in Rust while Python releases the GIL.
 #![allow(clippy::useless_conversion)]
 
 use std::{
@@ -10,7 +10,7 @@ use std::{
 use pyo3::{exceptions::PyValueError, ffi, prelude::*};
 
 use crate::{FloatSlab, Slabs};
-use crate::{PackedScenesHandle, SceneCatalog, SceneEncoder, ScenePreparer};
+use crate::{PackedInputsHandle, Preparer, ProgramCatalog, ProgramEncoder};
 
 // Prepared arrays may be writable NumPy views. The owner only exposes its
 // allocation and never reads, resizes or lends out references to its elements.
@@ -79,19 +79,19 @@ fn slab_buffers(py: Python<'_>, slabs: Slabs) -> PyResult<(SlabBuffers, ArrayDes
 type Word = (u16, i32);
 type CardRules = Vec<Vec<Vec<Word>>>;
 
-fn scene_encoder(name: &str) -> PyResult<SceneEncoder> {
+fn program_encoder(name: &str) -> PyResult<ProgramEncoder> {
     match name {
-        "gru" => Ok(SceneEncoder::Gru),
-        "separate-gru" => Ok(SceneEncoder::SeparateGru),
-        "transformer" => Ok(SceneEncoder::Transformer),
+        "gru" => Ok(ProgramEncoder::Gru),
+        "separate-gru" => Ok(ProgramEncoder::SeparateGru),
+        "transformer" => Ok(ProgramEncoder::Transformer),
         _ => Err(PyValueError::new_err(format!(
-            "unknown Scene encoder {name}"
+            "unknown policy input encoder {name}"
         ))),
     }
 }
 
-#[pyclass(name = "_SceneCatalog", frozen, module = "managym._managym")]
-struct Catalog(Arc<SceneCatalog>);
+#[pyclass(name = "_ProgramCatalog", frozen, module = "managym._managym")]
+struct Catalog(Arc<ProgramCatalog>);
 
 #[pymethods]
 impl Catalog {
@@ -102,7 +102,7 @@ impl Catalog {
         card_rules: CardRules,
         log_counts: Vec<f32>,
     ) -> PyResult<Self> {
-        py.allow_threads(|| SceneCatalog::new(words, card_rules, log_counts))
+        py.allow_threads(|| ProgramCatalog::new(words, card_rules, log_counts))
             .map(|catalog| Self(Arc::new(catalog)))
             .map_err(PyValueError::new_err)
     }
@@ -117,7 +117,7 @@ impl Catalog {
         definitions: Vec<i32>,
         encoder: &str,
     ) -> PyResult<(SlabBuffers, ArrayDescriptions, Vec<usize>)> {
-        let encoder = scene_encoder(encoder)?;
+        let encoder = program_encoder(encoder)?;
         let (slabs, steps) = py
             .allow_threads(|| self.0.prepare_card_batch(&definitions, encoder))
             .map_err(PyValueError::new_err)?;
@@ -126,8 +126,8 @@ impl Catalog {
     }
 }
 
-#[pyclass(name = "_ScenePreparer", frozen, module = "managym._managym")]
-struct Preparer(ScenePreparer);
+#[pyclass(name = "_Preparer", frozen, module = "managym._managym")]
+struct PyPreparer(Preparer);
 
 type Prepared = (
     SlabBuffers,
@@ -139,7 +139,7 @@ type Prepared = (
 );
 
 #[pymethods]
-impl Preparer {
+impl PyPreparer {
     #[new]
     fn new(
         catalog: &Catalog,
@@ -147,7 +147,7 @@ impl Preparer {
         viewer_column: (Word, usize),
         card_frames: bool,
     ) -> PyResult<Self> {
-        ScenePreparer::new(Arc::clone(&catalog.0), columns, viewer_column, card_frames)
+        Preparer::new(Arc::clone(&catalog.0), columns, viewer_column, card_frames)
             .map(Self)
             .map_err(PyValueError::new_err)
     }
@@ -155,13 +155,13 @@ impl Preparer {
     fn prepare_rows(
         &self,
         py: Python<'_>,
-        owners: Vec<Py<PackedScenesHandle>>,
+        owners: Vec<Py<PackedInputsHandle>>,
         selection: Vec<(usize, usize)>,
         action_capacity: usize,
         encoder: &str,
         prepare_cards: bool,
     ) -> PyResult<Prepared> {
-        let encoder = scene_encoder(encoder)?;
+        let encoder = program_encoder(encoder)?;
         let owners: Vec<_> = owners
             .iter()
             .map(|owner| Arc::clone(&owner.borrow(py).0))
@@ -188,7 +188,7 @@ impl Preparer {
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = module.py();
     module.setattr("_PreparedBuffer", py.get_type_bound::<PreparedBuffer>())?;
-    module.setattr("_PackedScenes", py.get_type_bound::<PackedScenesHandle>())?;
-    module.setattr("_SceneCatalog", py.get_type_bound::<Catalog>())?;
-    module.setattr("_ScenePreparer", py.get_type_bound::<Preparer>())
+    module.setattr("_PackedInputs", py.get_type_bound::<PackedInputsHandle>())?;
+    module.setattr("_ProgramCatalog", py.get_type_bound::<Catalog>())?;
+    module.setattr("_Preparer", py.get_type_bound::<PyPreparer>())
 }

@@ -16,8 +16,8 @@ from manabot.env.match import Match
 from manabot.env.observation import ActionEnum, ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
-from manabot.policy.game_input import GamePolicyInput, PolicySpace
-from manabot.scene.rows import SceneSpace
+from manabot.policy.game_input import GamePolicyInput
+from manabot.policy.rows import PolicySpace
 from manabot.verify.games import INTERACTIVE_DECK
 import managym
 from managym.experience import UNVERSIONED_CONTENT_HASH
@@ -114,15 +114,15 @@ def runtime_fingerprints(
     action_abi: dict[str, object] = {
         "enum": {member.name: int(member.value) for member in ActionEnum},
     }
-    if obs_space is None or isinstance(obs_space, SceneSpace):
-        from managym._managym import _Scene
+    if obs_space is None or isinstance(obs_space, PolicySpace):
+        from managym._managym import _PolicyInput
 
         settings = game.settings if game is not None else obs_space.settings
         observation_schema = {
             "policy_input": "scene",
             # Both Scene layouts read prefixes of this projection contract.
             # Checkpoint metadata binds the exact columns each policy reads.
-            "columns": _Scene.columns(True),
+            "columns": _PolicyInput.columns(True),
             "edge_labels": "separate",
             "node_attention": "log_count",
         }

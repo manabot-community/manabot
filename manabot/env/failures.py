@@ -258,7 +258,7 @@ class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
         self, buffers: dict[str, np.ndarray], settings: DecisionSettings
     ) -> None:
         """Register vector outcomes without a fused policy encoder."""
-        self.native._set_step_outcomes(buffers)
+        self.native.set_step_outcomes(buffers)
         self._register_outcomes(buffers, settings.action_overflow, settings.max_actions)
 
     @contextmanager

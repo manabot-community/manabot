@@ -14,7 +14,7 @@ import numpy as np
 from manabot.env.observation import ObservationSpace
 from manabot.policy.game_input import v11_decision_rows
 from manabot.policy.protocol import BackendPolicy
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.policy.rows import PolicyRows, PolicySpace
 import managym
 
 
@@ -27,17 +27,17 @@ class Player(Protocol):
 
 
 class SceneDecisionInference(Protocol):
-    def evaluate_rows(self, rows: SceneRows) -> tuple[np.ndarray, np.ndarray]:
+    def evaluate_rows(self, rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
         """Offer logits (-inf past each row's offers) and signed values, float32."""
         ...
 
-    def sample_scene(self, rows: SceneRows, *, deterministic: bool) -> int: ...
+    def sample_scene(self, rows: PolicyRows, *, deterministic: bool) -> int: ...
     def close(self) -> None: ...
 
 
 @runtime_checkable
 class SceneDecisionPolicy(Protocol):
-    observation_space: SceneSpace
+    observation_space: PolicySpace
     value_semantic: str | None
     world_binding: dict | None
 
@@ -58,7 +58,7 @@ class SceneDecisionPolicy(Protocol):
     def scene_inference(self) -> SceneDecisionInference: ...
 
 
-def encode_decisions(space: SceneSpace, engines: Sequence[managym.Env]) -> SceneRows:
+def encode_decisions(space: PolicySpace, engines: Sequence[managym.Env]) -> PolicyRows:
     """Read each live actor's decision for search, refusing a partial offer set."""
     rows = []
     for engine in engines:
@@ -113,7 +113,7 @@ class ModelPlayer:
             yield
 
     def _scene_choice(
-        self, scene_space: SceneSpace, inference: SceneDecisionInference
+        self, scene_space: PolicySpace, inference: SceneDecisionInference
     ) -> Callable[
         [managym.Observation, ObservationSpace | None, managym.Env | None, bool], int
     ]:

@@ -28,9 +28,8 @@ from manabot.env.observation import (
 )
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import PolicySpace
 from manabot.policy.protocol import BackendPolicy
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.sim.player import SceneDecisionPolicy, encode_decisions
 from manabot.sim.search.branch import (
     SELECTED_BRANCH_DRIVER_ID,
@@ -56,7 +55,7 @@ def puct_source_sha256() -> str:
         "manabot/backends/torch/scene_policy.py",
         "manabot/model/world.py",
         "manabot/env/observation.py",
-        "manabot/scene/rows.py",
+        "manabot/policy/rows.py",
         "manabot/sim/player.py",
     )
     return canonical_sha256({path: file_sha256(root / path) for path in paths})
@@ -193,7 +192,7 @@ class AgentLeafEvaluator:
             raise ValueError(
                 "agent leaf evaluator value_mode must be learned or neutral"
             )
-        if isinstance(observation_space, SceneSpace):
+        if isinstance(observation_space, PolicySpace):
             if not isinstance(agent, SceneDecisionPolicy):
                 raise ValueError("PUCT requires a Torch Scene policy")
             self._inference = agent.scene_inference()
@@ -224,7 +223,7 @@ class AgentLeafEvaluator:
     def _forward(
         self, env: Any, observation: managym.Observation | None, action_count: int
     ) -> tuple[np.ndarray, np.ndarray]:
-        if isinstance(self.observation_space, SceneSpace):
+        if isinstance(self.observation_space, PolicySpace):
             if env.action_count() != action_count:
                 raise ValueError(
                     "PUCT policy cannot represent the complete legal offers"

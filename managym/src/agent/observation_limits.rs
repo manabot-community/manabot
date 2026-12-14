@@ -86,7 +86,7 @@ pub fn warn_retire_v11(py: pyo3::Python<'_>, name: &str) -> pyo3::PyResult<()> {
     pyo3::PyErr::warn_bound(
         py,
         &py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
-        &format!("{name} is deprecated: the v11 flat policy input is removed in 0.4.0; the Scene replacement is published in 0.4.0"),
+        &format!("{name} is deprecated: the v11 flat policy input is removed in 0.4.0; the graph replacement is published in 0.4.0"),
         1,
     )
 }

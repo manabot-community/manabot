@@ -20,8 +20,8 @@ from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared, reference_distribution
+from manabot.policy.rows import PolicyRow, PolicyRows
 from manabot.policy.spans import BatchRow
-from manabot.scene.rows import SceneRow, SceneRows
 from managym.search import FloatArray, regularized_update
 
 
@@ -52,7 +52,7 @@ class SearchScores:
 
 @dataclass(frozen=True)
 class SearchTarget(SearchScores):
-    observation: BatchRow | SceneRow
+    observation: BatchRow | PolicyRow
     viewer: int
     played_action: int
     decision_index: int  # zero-based position in the live game's action trace
@@ -64,7 +64,7 @@ class AnchorTarget:
     """Unsearched live decision anchored to its pre-update prior (self-KL)."""
 
     prior: FloatArray  # full legal support
-    observation: BatchRow | SceneRow
+    observation: BatchRow | PolicyRow
     viewer: int
     played_action: int
     decision_index: int  # zero-based position in the live game's action trace
@@ -271,14 +271,14 @@ def search_target_loss(
 
 def _target_inputs(
     learner: Learner[ActorCritic | ScenePolicy],
-    observations: Sequence[BatchRow] | Sequence[SceneRow],
+    observations: Sequence[BatchRow] | Sequence[PolicyRow],
     layout: InferenceLayout | None,
-) -> tuple[Prepared[Tensor], np.ndarray | SceneRows]:
+) -> tuple[Prepared[Tensor], np.ndarray | PolicyRows]:
     """Prepare differentiable inputs, and the host rows the reference reads."""
     agent, device = learner.agent, learner.device
     if isinstance(agent, ScenePolicy):
         capacity = agent.observation_space.settings.max_actions
-        rows = SceneRows(tuple(observations), capacity)
+        rows = PolicyRows(tuple(observations), capacity)
         return on_device(agent.prepare(rows), device), rows
     batch = observations[0][0].gather(observations)
     return on_device(agent.prepare(batch, layout=layout), device), batch
@@ -286,7 +286,7 @@ def _target_inputs(
 
 def _graph_spans(
     learner: Learner[ActorCritic | ScenePolicy],
-    observations: Sequence[BatchRow] | Sequence[SceneRow],
+    observations: Sequence[BatchRow] | Sequence[PolicyRow],
 ) -> list[tuple[int, int]]:
     """Split a Scene minibatch that exceeds the learner's forward budgets."""
     count = len(observations)

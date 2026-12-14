@@ -735,6 +735,7 @@ class VectorEnv:
     def step(
         self, actions: List[int]
     ) -> List[Tuple[Observation, float, bool, bool, Dict[str, Any]]]: ...
+    def set_step_outcomes(self, state: dict[str, np.ndarray]) -> None: ...
     # compatibility: remove in 0.4.0 (retire-v11-flat)
     # Deprecated: v11 flat policy input, removed in 0.4.0.
     def step_observation_batch(

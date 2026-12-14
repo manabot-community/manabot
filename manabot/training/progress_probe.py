@@ -24,14 +24,14 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import read_safetensor_metadata
 from manabot.policy.game_input import decision_settings
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.deck_schedule import DeckSchedule, StageCohorts, stage_cohorts
 from manabot.training.decks import UniformDecks
 import managym
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 PROBE_MAX_STEPS = 4_000
 
 # Log probabilities [rows, actions] of one wave of decisions; padding is -inf.
-type Forward = Callable[[ObservationSelection | SceneRows], np.ndarray]
+type Forward = Callable[[ObservationSelection | PolicyRows], np.ndarray]
 
 
 @dataclass(frozen=True)
@@ -211,7 +211,7 @@ class _Game:
 
 
 def play_probe_legs(
-    space: ObservationSpace | SceneSpace,
+    space: ObservationSpace | PolicySpace,
     legs: Sequence[ProbeLeg],
     candidate: Forward,
     opponent: Forward | None,
@@ -239,7 +239,7 @@ def play_probe_legs(
         return _Game(index, leg, (first, second))
 
     count = min(slots, len(legs))
-    scene = space if isinstance(space, SceneSpace) else None
+    scene = space if isinstance(space, PolicySpace) else None
     v11 = space if isinstance(space, ObservationSpace) else None
     vector = managym.VectorEnv(
         count,
@@ -252,7 +252,7 @@ def play_probe_legs(
     )
     buffers = step_buffers(count)
     if v11 is None:
-        vector._set_step_outcomes(buffers)
+        vector.set_step_outcomes(buffers)
     else:
         vector.set_observation_layout(
             buffers, v11.layout, action_overflow=v11.config.action_overflow
@@ -400,7 +400,7 @@ def run_progress_probe(
 ) -> list[dict[str, str | int | float]]:
     """One row per (cohort, opponent) for the weights after the update."""
     space = candidate.observation_space
-    assert isinstance(space, (ObservationSpace, SceneSpace))
+    assert isinstance(space, (ObservationSpace, PolicySpace))
     rows: list[dict[str, str | int | float]] = []
     with ExitStack() as scopes:
         forwards: list[Forward] = []

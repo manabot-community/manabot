@@ -11,7 +11,7 @@ from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene as observe
+from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names, serialize_observation
 from tests.fixtures.scene_nodes import (
     about,
@@ -31,7 +31,7 @@ from tests.fixtures.scene_nodes import (
 )
 
 
-def source_node(scene: _Scene, role: str) -> int:
+def source_node(scene: _PolicyInput, role: str) -> int:
     (node,) = [
         edge.target
         for edge in scene.edges

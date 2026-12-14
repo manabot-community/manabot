@@ -11,12 +11,10 @@ from manabot import managym
 from manabot.env.env import Env
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match, Reward
-from manabot.env.observation import (
-    ObservationSpace,
-    step_buffers,
-)
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.managym.decision import Command, DecisionFrame
+from manabot.policy.rows import step_buffers
 from managym.disclosure import DecklistDisclosure
 from tests.fixtures.observation_rows import observation_arrays, vector_arrays
 

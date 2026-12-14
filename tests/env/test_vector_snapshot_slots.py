@@ -11,11 +11,9 @@ import pytest
 
 from manabot.env.match import Match
 from manabot.env.memory_store import MemoryStore, Prefix, gather_memory
-from manabot.env.observation import (
-    ObservationSpace,
-    step_buffers,
-)
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ObservationConfig
+from manabot.policy.rows import step_buffers
 from manabot.policy.spans import ObservationSelection, observation_spans
 from manabot.training.rollout.matchups import elemental_roster
 from manabot.training.rollout.snapshot_vector import (
