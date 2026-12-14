@@ -659,7 +659,7 @@ fn failed_producer_remembers_the_replayed_output_choice() {
     let (mut game, permanent, _) = board();
     let object = game.permanent_object(permanent).unwrap();
     game.state[object].activated_abilities[0].effects =
-        vec![Effect::mana_choice(["G", "R"].map(Mana::parse))];
+        vec![Effect::mana_choice(["G", "R"].map(Mana::parse))].into();
     let producer = ManaProducer {
         before: &game,
         permanent,
