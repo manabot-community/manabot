@@ -25,6 +25,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _policy_input as observe
 from tests.fixtures.input_nodes import (
+    board_nodes,
     columns,
     enable_messages,
     focused_target,
@@ -145,7 +146,10 @@ def test_live_target_offers_read_context_from_the_holders_program(
         before_span in tokens_in_program(table, row) for row in holder_rows.tolist()
     )
     table = table._replace(numbers=table.numbers.detach().requires_grad_())
-    states = model._encode_boards([graph], model.encode_programs(table))[0]
+    batch = model._pack_inputs([graph])
+    states = model.encode_batch(
+        batch, model.encode_programs(table), max(batch.node_lengths)
+    )
     (grad,) = torch.autograd.grad(
         states.bindings[graph.offer_edges, 0].sum(), table.numbers
     )
@@ -538,13 +542,13 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
             actions=(),
         )
 
-    weighted, twice, thrice = policy._encode_boards(
-        [replace(copies(1), node_count=counts), copies(2), copies(3)], programs
+    weighted, twice, thrice = board_nodes(
+        policy, [replace(copies(1), node_count=counts), copies(2), copies(3)], programs
     )
-    torch.testing.assert_close(weighted.nodes[source], twice.nodes[source])
-    torch.testing.assert_close(weighted.nodes[target], thrice.nodes[target])
-    assert not torch.allclose(weighted.nodes[source], thrice.nodes[source])
-    assert not torch.allclose(weighted.nodes[target], twice.nodes[target])
+    torch.testing.assert_close(weighted[source], twice[source])
+    torch.testing.assert_close(weighted[target], thrice[target])
+    assert not torch.allclose(weighted[source], thrice[source])
+    assert not torch.allclose(weighted[target], twice[target])
 
 
 def test_wide_offers_have_their_own_incoming_degree() -> None:

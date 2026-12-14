@@ -797,21 +797,6 @@ class Policy(BoardEncoder):
         device = self.words.weight.device
         return pack_nodes(graphs, torch.cat, lambda array: from_numpy(array, device))
 
-    def _encode_boards(
-        self, graphs: Sequence[PolicyInput[Tensor]], programs: Tensor
-    ) -> tuple[EncodedBoard, ...]:
-        """Return per-game states for probes that inspect or blank exact spans."""
-        batch = self._pack_inputs(graphs)
-        nodes, bindings = self.encode_batch(batch, programs, max(batch.node_lengths))
-        return tuple(
-            EncodedBoard(*states)
-            for states in zip(
-                nodes.split(batch.node_lengths),
-                bindings.split([len(s.edge_source) for s in graphs]),
-                strict=True,
-            )
-        )
-
     def _readout(
         self, graph: InputBatch[Tensor], encoded: EncodedBoard
     ) -> tuple[Tensor, Tensor]:

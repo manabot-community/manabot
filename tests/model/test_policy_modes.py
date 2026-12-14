@@ -27,6 +27,7 @@ from tests.fixtures.input_nodes import (
     about,
     answer,
     ask_text,
+    board_nodes,
     columns,
     enable_messages,
     focused_target,
@@ -88,41 +89,35 @@ def test_swapping_targets_exchanges_their_printed_instructions(
             for a in bindings
         ] == [b[1:-1] for b in bullets]
         assert [a.slot for a in bindings] == [0, 0]
-        ends.append(policy.prepare(graph))
+        ends.append(graph)
 
-    left, right = ends
+    left, right = policy.prepare_many(ends)
     role = policy.vocabulary.catalog.words[word("variant", "Edge::Answers")]
     bindings = [
         (p.edge_kind == role)
         & ~p.edge_offered
         & (p.edge_span != 0)
         & (p.edge_source != p.turn)
-        for p in ends
+        for p in (left, right)
     ]
     targets = left.edge_target[bindings[0]]
     torch.testing.assert_close(targets, right.edge_target[bindings[1]].flip(0))
     first, second = left.edge_source[bindings[0]]
     assert first == second
-    nodes = [
-        policy._encode_boards([p], policy.encode_programs(p.programs))[0].nodes
-        for p in ends
-    ]
+    # Blanking just the instructions makes both possible bindings identical.
+    blank = [replace(p, edge_span=torch.zeros_like(p.edge_span)) for p in (left, right)]
+    programs = policy.encode_programs(left.programs)
+    a, b, a_blank, b_blank = board_nodes(policy, [left, right, *blank], programs)
     for node in [first, *targets]:
-        assert not torch.allclose(nodes[0][node], nodes[1][node], atol=1e-7, rtol=0)
+        assert not torch.allclose(a[node], b[node], atol=1e-7, rtol=0)
+    torch.testing.assert_close(a_blank, b_blank)
+
     permuted = shuffle_graph(left, seed=609)
     logits, value = policy(left)
     scores, estimate = policy(permuted)
     torch.testing.assert_close(scores, logits[list(permuted.actions)])
     torch.testing.assert_close(estimate, value)
     assert permuted.actions[int(scores.argmax())] == left.actions[int(logits.argmax())]
-
-    # Blanking just the instructions makes both possible bindings identical.
-    controls = []
-    for p in ends:
-        programs = policy.encode_programs(p.programs)
-        blank = replace(p, edge_span=torch.full_like(p.edge_span, 0))
-        controls.append(policy._encode_boards([blank], programs)[0].nodes)
-    torch.testing.assert_close(*controls)
 
 
 def test_probe_labels_follow_the_first_mode_after_permutation(

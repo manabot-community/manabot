@@ -15,6 +15,7 @@ from tests.fixtures.input_nodes import (
     answer,
     ask_terms,
     ask_text,
+    board_nodes,
     columns,
     enable_messages,
     focused_target,
@@ -446,9 +447,9 @@ def test_pacifism_attaches_to_the_selected_creature(local_policy: Policy) -> Non
     pair = local_policy.prepare_many(positions)
     programs = local_policy.encode_programs(pair[0].programs)
     torch.testing.assert_close(*(local_policy._encode_nodes(s, programs) for s in pair))
-    left, right = local_policy._encode_boards(pair, programs)
+    left, right = board_nodes(local_policy, pair, programs)
     for node in (aura, first, second):
-        assert not torch.allclose(left.nodes[node], right.nodes[node])
+        assert not torch.allclose(left[node], right[node])
 
 
 def test_banishing_light_holds_the_exiled_card_until_it_leaves(
@@ -471,10 +472,10 @@ def test_banishing_light_holds_the_exiled_card_until_it_leaves(
     card_rows = position.node_card.clone()
     card_rows[link.target] = 0
     programs = local_policy.encode_programs(position.programs)
-    intact, blank = local_policy._encode_boards(
-        [position, replace(position, node_card=card_rows)], programs
+    intact, blank = board_nodes(
+        local_policy, [position, replace(position, node_card=card_rows)], programs
     )
-    assert not torch.allclose(intact.nodes[link.source], blank.nodes[link.source])
+    assert not torch.allclose(intact[link.source], blank[link.source])
 
     choose(env, "(Disenchant)")
     choose(env, "(Banishing Light)")

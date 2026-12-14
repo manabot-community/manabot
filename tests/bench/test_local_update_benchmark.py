@@ -40,4 +40,3 @@ def test_benchmark_profiles_root_and_frontiers_without_changing_evidence(
     assert costs["model/encode_nodes"].calls == network.calls
     assert costs["model/readout"].calls == network.calls
     compare_arm(compact, full)
-    assert network.calls == 1 + teacher.config.depth

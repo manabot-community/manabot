@@ -16,6 +16,7 @@ from tests.fixtures.input_nodes import (
     answer,
     ask_terms,
     ask_text,
+    board_nodes,
     columns,
     enable_messages,
     object_in,
@@ -130,16 +131,15 @@ def test_regrower_preserves_each_blockers_assigned_damage(
         torch.manual_seed(609)
         policy = Policy(32, 4).eval()
         enable_messages(policy)
-        left, right = policy.prepare_many(graphs)
-        programs = policy.encode_programs(left.programs)
-        left_states, right_states = policy._encode_boards([left, right], programs)
+        pair = policy.prepare_many(graphs)
+        programs = policy.encode_programs(pair[0].programs)
+        left, right = board_nodes(policy, pair, programs)
         for name in order:
-            assert not torch.equal(
-                left_states.nodes[blockers[name]], right_states.nodes[blockers[name]]
-            )
-        scores = policy.forward_many([left, right])
+            index = blockers[name]
+            assert not torch.equal(left[index], right[index])
+        scores = policy.forward_many(pair)
         for (branch, action, shares), position, (logits, value) in zip(
-            branches, (left, right), scores, strict=True
+            branches, pair, scores, strict=True
         ):
             assert (
                 logits.unique().numel() == 4

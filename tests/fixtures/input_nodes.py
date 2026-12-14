@@ -1,5 +1,6 @@
 """Read the native policy input columns in directed game positions."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol, cast
 
@@ -19,6 +20,15 @@ from managym.decision import DecisionFrame
 from managym.experience_projection import definition_names
 
 type Word = tuple[int, int]
+
+
+def board_nodes(
+    policy: Policy, graphs: Sequence[PolicyInput[Tensor]], programs: Tensor
+) -> tuple[Tensor, ...]:
+    """Keep node indices local to each board when comparing edited inputs."""
+    batch = policy._pack_inputs(graphs)
+    states = policy.encode_batch(batch, programs, max(batch.node_lengths))
+    return states.nodes.split(batch.node_lengths)
 
 
 def tokens_in_program(table: ProgramTable[Tensor], row: int) -> Tensor:

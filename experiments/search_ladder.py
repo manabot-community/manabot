@@ -500,23 +500,22 @@ def diagnostics(
         inference = execution.get("inference")
         search = execution.get("search")
         if isinstance(inference, dict):
-            layout = inference.get("layout")
-            description = (
-                f" {layout.get('attention')}/{layout.get('facts')}"
-                f"{'/bucketed' if layout.get('bucketed_shapes') else ''}"
-                if isinstance(layout, dict)
-                else ""
-            )
-            runtimes.add(
+            runtime = (
                 f"{inference.get('backend')} {inference.get('device')} "
-                f"{inference.get('precision')}{description}"
-                f"{' compiled' if inference.get('compiled') else ''}"
-                + (
-                    f", {search['placement']} / {search['threads']} native thread(s)"
-                    if isinstance(search, dict) and "placement" in search
-                    else ""
-                )
+                f"{inference.get('precision')}"
             )
+            layout = inference.get("layout")
+            if isinstance(layout, dict):
+                runtime += f" {layout.get('attention')}/{layout.get('facts')}"
+                if layout.get("bucketed_shapes"):
+                    runtime += "/bucketed"
+            if inference.get("compiled"):
+                runtime += " compiled"
+            if isinstance(search, dict) and "placement" in search:
+                runtime += (
+                    f", {search['placement']} / {search['threads']} native thread(s)"
+                )
+            runtimes.add(runtime)
         if isinstance(search, dict):
             started = search.get("started_ms")
             if deal.run and isinstance(started, int):
