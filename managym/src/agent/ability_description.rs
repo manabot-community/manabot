@@ -5000,7 +5000,12 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     text
 }
 
-pub(super) fn granted_trigger_description(subject: &str, gains: &str, ability: &Ability, until: &str) -> String {
+pub(super) fn granted_trigger_description(
+    subject: &str,
+    gains: &str,
+    ability: &Ability,
+    until: &str,
+) -> String {
     format!(
         "{subject} {gains} ‘{}’{until}",
         triggered_ability_description(ability, "attached creature")
