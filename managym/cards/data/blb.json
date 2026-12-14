@@ -165,8 +165,8 @@
         "on": {
           "This": {
             "zones": ["Battlefield"],
-            "card_type": "Creature",
-            "source_relation": "ManaValueAtMostManaSpentToCast"
+            "source_relation": "ManaValueAtMostManaSpentToCast",
+            "card_type": "Creature"
           }
         },
         "exceptions": [{"AddSubtypes": ["Bird"]}, {"AddKeywords": ["flying"]}]

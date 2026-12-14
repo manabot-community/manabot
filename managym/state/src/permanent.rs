@@ -146,6 +146,8 @@ pub enum CounterKind {
     Incarnation,
     /// CR 122.1: no rules meaning of its own.
     Coin,
+    /// No rules meaning of its own; Phylactery Lich watches for it.
+    Phylactery,
 }
 
 impl CounterKind {
@@ -214,6 +216,7 @@ impl CounterKind {
             CounterKind::Void => "void",
             CounterKind::Incarnation => "incarnation",
             CounterKind::Coin => "coin",
+            CounterKind::Phylactery => "phylactery",
         }
     }
 
@@ -252,7 +255,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 62] = [
+    pub const ALL: [CounterKind; 63] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -315,6 +318,7 @@ impl CounterKind {
         CounterKind::Void,
         CounterKind::Incarnation,
         CounterKind::Coin,
+        CounterKind::Phylactery,
     ];
 }
 

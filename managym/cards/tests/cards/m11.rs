@@ -923,3 +923,60 @@ fn autumns_veil_stops_blue_and_black_spells_from_targeting_your_creatures_only_t
     assert!(!s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(theirs)));
 }
+
+fn cast_lich(s: &mut Scenario) -> managym::state::game_object::ObjectId {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, resolve_top},
+    };
+    let lich = force_new_card_in_hand(s, 0, "Phylactery Lich");
+    s.set_player_mana_pool(0, "BBB");
+    cast_card(s, lich);
+    resolve_top(s);
+    lich
+}
+
+/// CR 614.1c: the Lich puts a phylactery counter on an artifact already on
+/// the battlefield; losing that artifact sacrifices the Lich (CR 603.8).
+#[test]
+fn phylactery_lich_marks_an_artifact_and_dies_when_it_leaves() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::counters_of};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Phylactery Lich", "Sol Ring", "Disenchant"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let lich = cast_lich(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 1);
+    assert!(permanent_of(&s, lich).is_some());
+    let disenchant = crate::support::game::force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    crate::support::play::cast_card(&mut s, disenchant);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    crate::support::play::resolve_top(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, lich).is_none());
+}
+
+/// Ruling 2018-07-13: with no artifact, the Lich enters and is sacrificed.
+#[test]
+fn phylactery_lich_without_an_artifact_is_sacrificed() {
+    use crate::support::game::five_color_unfunded_setup;
+    let mut s = five_color_unfunded_setup(&["Phylactery Lich"]);
+    let lich = cast_lich(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, lich).is_none());
+}
+
+/// An opponent's artifact is not a choice: the Lich marks nothing and is
+/// sacrificed.
+#[test]
+fn phylactery_lich_ignores_artifacts_it_does_not_control() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::counters_of};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Phylactery Lich", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let lich = cast_lich(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
+    assert!(permanent_of(&s, lich).is_none());
+}

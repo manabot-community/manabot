@@ -1190,6 +1190,7 @@ impl ReplacementCandidate {
                 How::Sacrificed => "Sacrifice permanents as this enters".into(),
                 _ => "Exile cards as this enters".into(),
             },
+            ReplacementEffect::AsEntersPutCounter { .. } => "Put a counter as this enters".into(),
             ReplacementEffect::EntersAsCopy { .. } => "Enter as a copy".into(),
         }
     }
@@ -1224,6 +1225,9 @@ pub(crate) struct PendingEvent {
         skip_serializing_if = "Option::is_none"
     )]
     pub(crate) entry_moved: Option<Vec<ObjectId>>,
+    /// The `AsEntersPutCounter` choice is made (or had no candidates).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) entry_counter_placed: bool,
     /// The event commits nothing: prevented (CR 615.1a), replaced with nothing
     /// or another action (CR 614.6, 122.1c), or impossible (CR 303.4g).
     #[serde(rename = "prevented", skip_serializing_if = "std::ops::Not::not")]
@@ -2155,6 +2159,7 @@ impl Game {
             second_card_first: None,
             entry_payment: None,
             entry_moved: None,
+            entry_counter_placed: false,
             suppressed: false,
             counter_removal: None,
             regeneration: None,
@@ -3287,6 +3292,16 @@ impl Game {
                 });
             }
         }
+        if !pending.entry_counter_placed {
+            if let Some(decision) = self.entry_counter_choice(entering) {
+                return Some(MemberQuestion {
+                    member,
+                    object: Some(object),
+                    decision,
+                    look_at_opponent_hand: false,
+                });
+            }
+        }
         if entry.chosen.is_some() {
             return None;
         }
@@ -3376,6 +3391,75 @@ impl Game {
             if_declined: Vec::new(),
             walk: None,
         })
+    }
+
+    /// `AsEntersPutCounter`: choose one permanent already on the battlefield.
+    /// Nothing entering alongside is a candidate (CR 614.12).
+    fn entry_counter_choice(&self, entering: &ProspectiveEntry<'_>) -> Option<Decision> {
+        let (object, entry) = (entering.object, entering.entry);
+        let (clause, _) = self.entry_counter_replacement(entering)?;
+        let player = self.entry_controller(object, entry);
+        let candidates: Vec<_> = self
+            .entry_clause_objects(clause, player, object, entry)
+            .into_iter()
+            .filter_map(|target| self.target_object(target))
+            .collect();
+        (!candidates.is_empty()).then(|| Decision::SelectObjects {
+            origin: super::decision::SelectionOrigin::AsEntersCounter,
+            player,
+            from: None,
+            pool: candidates.clone(),
+            look: None,
+            candidates,
+            selected: Vec::new(),
+            max_total_mana_value: None,
+            slots: None,
+            min: 1,
+            max: 1,
+            may: false,
+            distinct_names: false,
+            effects: Vec::new(),
+            if_declined: Vec::new(),
+            walk: None,
+        })
+    }
+
+    fn entry_counter_replacement(
+        &self,
+        entering: &ProspectiveEntry<'_>,
+    ) -> Option<(&ObjectClause, CounterKind)> {
+        self.own_entry_replacements(entering)
+            .iter()
+            .find_map(|effect| match effect {
+                ReplacementEffect::AsEntersPutCounter { on, kind } => Some((on, *kind)),
+                _ => None,
+            })
+    }
+
+    /// The chosen permanent gets its counter in the same batch as the entry.
+    pub(crate) fn choose_entry_counter(&mut self, batch: &mut EventBatch, chosen: Vec<ObjectId>) {
+        let member = batch.cursor;
+        let kind = ProspectiveEntry::of(self, &batch.events[member].event)
+            .and_then(|entering| self.entry_counter_replacement(&entering).map(|(_, kind)| kind));
+        let pending = &mut batch.events[member];
+        pending.entry_counter_placed = true;
+        let ordinal = pending.ordinal;
+        let by = match &pending.event {
+            ProposedEvent::ZoneMove { object_id, entry, .. } => {
+                Some(self.entry_controller(*object_id, entry))
+            }
+            _ => None,
+        };
+        if let (Some(kind), Some(&target)) = (kind, chosen.first()) {
+            let event = ProposedEvent::CounterChange {
+                provenance: CounterProvenance::new(EventCause::Effect),
+                target,
+                kind,
+                delta: 1,
+                by,
+            };
+            batch.events.extend(self.pending_event(ordinal, event));
+        }
     }
 
     /// The chosen objects leave in the same batch as the entry, which already

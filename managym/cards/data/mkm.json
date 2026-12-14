@@ -166,18 +166,6 @@
     "power": 1,
     "toughness": 1,
     "keywords": ["hexproof"],
-    "replacement_effects": [
-      {
-        "replace": "ActiveIf",
-        "active_if": {
-          "if": "Compare",
-          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
-          "op": "Eq",
-          "right": 0
-        },
-        "effect": {"replace": "DrawInstead", "who": "You", "effects": []}
-      }
-    ],
     "statics": [
       {
         "static": "Continuous",
@@ -192,6 +180,18 @@
           {"SetBasePt": {"power": 10, "toughness": 10}},
           {"AddKeywords": ["flying", "vigilance"]}
         ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "op": "Eq",
+          "right": 0
+        },
+        "effect": {"replace": "DrawInstead", "who": "You"}
       }
     ],
     "text_box": "Hexproof\nIf you would draw a card while your library has no cards in it, skip that draw instead.\nAs long as there are no cards in your library, this creature has base power and toughness 10/10 and has flying and vigilance."

@@ -2055,6 +2055,14 @@ pub enum ReplacementEffect {
         unless_cast: bool,
         to: ZoneType,
     },
+    /// "As this enters, put a [kind] counter on a [on] you control" (CR
+    /// 614.1c, 614.12): its controller chooses one permanent already on the
+    /// battlefield; an object entering alongside is not yet a choice (CR
+    /// 614.12). With none to choose, nothing happens.
+    AsEntersPutCounter {
+        on: super::ability::ObjectClause,
+        kind: CounterKind,
+    },
 }
 
 /// An instruction a mana ability may carry beyond its output without

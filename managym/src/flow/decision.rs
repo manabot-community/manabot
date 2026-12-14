@@ -1183,6 +1183,9 @@ pub enum SelectionOrigin {
     /// retained event batch. `How` says what happens to the chosen objects:
     /// exiled, or sacrificed (CR 702.82a, devour).
     AsEnters(crate::state::payment::How),
+    /// A choice made as a permanent enters of the permanent that receives
+    /// its counter (`AsEntersPutCounter`).
+    AsEntersCounter,
     Milled,
     Library,
     Hand,
@@ -6203,6 +6206,14 @@ impl Game {
             let mut frame = suspended.frame;
             let mut batch = frame.batch.take().expect("retained entry");
             self.choose_entry_move(&mut batch, how, selected);
+            frame.batch = Some(batch);
+            self.run_frame(frame);
+            return;
+        }
+        if origin == SelectionOrigin::AsEntersCounter {
+            let mut frame = suspended.frame;
+            let mut batch = frame.batch.take().expect("retained entry");
+            self.choose_entry_counter(&mut batch, selected);
             frame.batch = Some(batch);
             self.run_frame(frame);
             return;

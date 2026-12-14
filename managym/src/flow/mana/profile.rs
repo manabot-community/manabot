@@ -473,6 +473,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::ModifyCounters { .. } => self.counter_or_zone_replacements = true,
             ReplacementEffect::AsEntersChoose { .. }
             | ReplacementEffect::AsEntersMove { .. }
+            | ReplacementEffect::AsEntersPutCounter { .. }
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::ModifyMill { .. }

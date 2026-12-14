@@ -933,6 +933,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             max: Some(EffectValue::X),
             counters_per_object: Some((CounterKind::PlusOnePlusOne, 3)),
         },
+        AsEntersPutCounter { on: ObjectClause::default(), kind: CounterKind::Phylactery },
         ExileIfWouldDie {
             whose,
             predicate: creature(),

@@ -281,6 +281,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::AsEntersMove { .. }
+        | ReplacementEffect::AsEntersPutCounter { .. }
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,
         }
