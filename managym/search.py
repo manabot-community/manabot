@@ -18,7 +18,6 @@ from pathlib import Path
 import time
 from typing import (
     TYPE_CHECKING,
-    Any,
     Literal,
     Protocol,
     Self,
@@ -287,7 +286,7 @@ class RolloutValues:
     terminal: NDArray[np.bool_]
     truncated_decisions: int
     # [worlds, actions], valid for nonterminal leaves
-    leaf_turns: FloatArray | None = None
+    leaf_turns: FloatArray
 
 
 class DecisionRows(Protocol):
@@ -308,13 +307,7 @@ class DecisionRows(Protocol):
 
 @runtime_checkable
 class DecisionFormat(Protocol):
-    """Read `DecisionRows` for a policy that takes no fused v11 observation."""
-
-    def register(
-        self, vector: managym.VectorEnv, outcomes: dict[str, np.ndarray]
-    ) -> None:
-        """Register step outcomes only; rows are read after each step."""
-        ...
+    """Read the chooser’s policy inputs from live games."""
 
     def read(
         self,
@@ -332,49 +325,24 @@ class DecisionFormat(Protocol):
     def concatenate(self, selections: Sequence[DecisionRows]) -> DecisionRows: ...
 
 
-# The batch type follows the layout given to `rollout_values`: an
-# `ObservationBatch` for an `ObservationLayout`, else the format's rows.
-Evaluate = Callable[[Any], tuple[NDArray[np.floating], NDArray[np.floating]]]
+Evaluate = Callable[[DecisionRows], tuple[NDArray[np.floating], NDArray[np.floating]]]
 FORWARD_ROWS = 1024
-
-
-def truncated_action_slots(
-    vector: managym.VectorEnv,
-    rows: Sequence[tuple[managym.ObservationBatch, int] | None],
-    active: Sequence[bool],
-    capacity: int,
-) -> list[int]:
-    """Read native offers only where the encoded row could have hit the cap."""
-    counts: dict[managym.ObservationBatch, list[int]] = {}
-    saturated = []
-    for entry, live in zip(rows, active, strict=True):
-        if not live or entry is None:
-            saturated.append(False)
-            continue
-        batch, row = entry
-        if batch not in counts:
-            counts[batch] = batch.action_counts
-        saturated.append(counts[batch][row] == capacity)
-    return _slots_with_dropped_offers(vector, saturated, capacity)
 
 
 def truncated_row_slots(
     vector: managym.VectorEnv, rows: DecisionRows, live: Sequence[bool]
 ) -> list[int]:
-    """`truncated_action_slots` for `DecisionRows` read in live-slot order."""
+    """Check native offers only where a live row hit the action cap."""
     saturated = np.zeros(len(live), dtype=bool)
     saturated[np.flatnonzero(live)] = rows.action_counts == rows.action_capacity
-    return _slots_with_dropped_offers(vector, saturated.tolist(), rows.action_capacity)
-
-
-def _slots_with_dropped_offers(
-    vector: managym.VectorEnv, saturated: list[bool], capacity: int
-) -> list[int]:
-    if not any(saturated):
+    capacity = rows.action_capacity
+    if not saturated.any():
         return []
     return [
         slot
-        for slot, frame in enumerate(vector.semantic_decision_frames_json(saturated))
+        for slot, frame in enumerate(
+            vector.semantic_decision_frames_json(saturated.tolist())
+        )
         if frame is not None and len(DecisionFrame.from_json(frame).offers) > capacity
     ]
 
@@ -435,12 +403,7 @@ class _RolloutVectorCache:
 
     def __init__(self) -> None:
         self.vectors: dict[
-            tuple[bool, bool, int, str, int],
-            tuple[
-                managym.ObservationLayout | DecisionFormat,
-                managym.VectorEnv,
-                dict[str, np.ndarray],
-            ],
+            tuple[bool, bool, int], tuple[managym.VectorEnv, dict[str, np.ndarray]]
         ] = {}
 
     def __enter__(self) -> Self:
@@ -464,7 +427,7 @@ def _phase(profiler: PhaseTimer | None, label: str) -> AbstractContextManager[ob
 def rollout_values(
     roots: Sequence[Root],
     evaluate: Evaluate,
-    layout: managym.ObservationLayout | DecisionFormat,
+    decisions: DecisionFormat,
     *,
     depth: int,
     threads: int = 8,
@@ -473,7 +436,6 @@ def rollout_values(
     check: Callable[[], None],
     profiler: PhaseTimer | None = None,
     command_trace: list[list[int]] | None = None,
-    _read_turns: Callable[[managym.ObservationBatch], FloatArray] | None = None,
     _turn_limits: Sequence[int] | None = None,
     _rollout_mana_payment: managym.ManaPayment | None = None,
     _vector_cache: _RolloutVectorCache | None = None,
@@ -483,9 +445,7 @@ def rollout_values(
     Terminal results use the native winner. At a cutoff, the next chooser's
     estimate is signed for the root viewer and carried forward. The internal
     turn cutoff uses one absolute native turn per root and reads the policy
-    frontier. A `DecisionFormat` layout reads its own rows after each step
-    and supplies their turns. Only forwards over the row bound split a
-    frontier. Deadline
+    frontier. Only forwards over the row bound split a frontier. Deadline
     checks bracket native steps and inference. An optional trace receives
     one row per ply in logical branch order, with -1 for inactive branches.
     """
@@ -493,15 +453,8 @@ def rollout_values(
         raise ValueError("rollouts require positive depth")
     if forward_rows < 1:
         raise ValueError("rollouts require a positive forward row limit")
-    if isinstance(layout, managym.ObservationLayout):
-        fused, decisions = layout, None
-    else:
-        fused, decisions = None, layout
-    if _turn_limits is not None:
-        if len(_turn_limits) != len(roots):
-            raise ValueError("turn cutoffs require one limit per root")
-        if fused is not None and _read_turns is None:
-            raise ValueError("turn cutoffs require a frontier turn reader")
+    if _turn_limits is not None and len(_turn_limits) != len(roots):
+        raise ValueError("turn cutoffs require one limit per root")
     grouped: dict[tuple[bool, bool], list[tuple[int, managym.GameSnapshot]]] = {}
     weights_by_root: list[FloatArray] = []
     spans: list[slice] = []
@@ -555,12 +508,12 @@ def rollout_values(
         for (skip_trivial, include_own), group in grouped.items():
             check()
             count = len(group)
-            key = (skip_trivial, include_own, id(layout), action_overflow, threads)
+            key = (skip_trivial, include_own, threads)
             existing = (
                 _vector_cache.vectors.get(key) if _vector_cache is not None else None
             )
-            if existing is not None and len(existing[2]["rewards"]) >= count:
-                _, vector, outcomes = existing
+            if existing is not None and len(existing[1]["rewards"]) >= count:
+                vector, outcomes = existing
                 capacity = len(outcomes["rewards"])
             else:
                 capacity = (
@@ -575,17 +528,12 @@ def rollout_values(
                     capacity,
                     skip_trivial=skip_trivial,
                     decision_memory_include_own=include_own,
-                    decision_events=fused is not None and fused.policy_history,
+                    decision_events=False,
                     threads=min(threads, capacity),
                 )
-                if fused is not None:
-                    vector.set_observation_layout(outcomes, fused, action_overflow)
-                else:
-                    assert decisions is not None
-                    decisions.register(vector, outcomes)
+                vector.set_step_outcomes(outcomes)
                 if _vector_cache is not None:
-                    # Retain the layout so its id cannot be reused as a key.
-                    _vector_cache.vectors[key] = (layout, vector, outcomes)
+                    _vector_cache.vectors[key] = (vector, outcomes)
 
             # Spread small waves across native SlotRanges and sort by slot to
             # match the packed frontier order without gathering it again.
@@ -623,11 +571,9 @@ def rollout_values(
     truncated_decisions = np.zeros(len(choices), dtype=np.int64)
     terminal = np.zeros(len(choices), dtype=np.bool_)
     values = np.zeros(len(choices), dtype=np.float64)
-    turns_known = decisions is not None or _read_turns is not None
-    leaf_turns = np.zeros_like(values) if turns_known else None
+    leaf_turns = np.zeros_like(values)
     by_depth = np.empty((depth, len(choices)), dtype=np.float64)
     for ply in range(depth):
-        rows: list[tuple[managym.ObservationBatch, int]] = []
         reads: list[DecisionRows] = []
         pending: list[tuple[RolloutSlots, int, int, int]] = []
         trace = [-1] * len(choices) if command_trace is not None else None
@@ -661,58 +607,38 @@ def rollout_values(
                     values[index] = (
                         0 if winner < 0 else (1 if winner == viewers[index] else -1)
                     )
-            overflowing: list[int] = []
-            if fused is not None:
-                slot_rows = pool.vector._active_observation_rows(pool.active)
-                if action_overflow == "first-legal":
-                    overflowing = truncated_action_slots(
-                        pool.vector, slot_rows, pool.active, fused.limits.actions
-                    )
-                for slot, index in pool.branches:
-                    if pool.active[slot]:
-                        row = slot_rows[slot]
-                        assert row is not None
-                        rows.append(row)
-                        pending.append((pool, slot, index, actors[slot]))
-            elif any(pool.active):
-                assert decisions is not None
-                with _phase(profiler, "encode"):
-                    read = decisions.read(pool.vector, pool.active, action_overflow)
-                reads.append(read)
-                if action_overflow == "first-legal":
-                    overflowing = truncated_row_slots(pool.vector, read, pool.active)
-                for slot, index in pool.branches:
-                    if pool.active[slot]:
-                        pending.append((pool, slot, index, actors[slot]))
-            if overflowing:
-                by_slot = dict(pool.branches)
-                for slot in overflowing:
-                    truncated_decisions[by_slot[slot]] += 1
+            if not any(pool.active):
+                continue
+            with _phase(profiler, "encode"):
+                read = decisions.read(pool.vector, pool.active, action_overflow)
+            reads.append(read)
+            for slot, index in pool.branches:
+                if pool.active[slot]:
+                    pending.append((pool, slot, index, actors[slot]))
+            if action_overflow == "first-legal":
+                overflowing = truncated_row_slots(pool.vector, read, pool.active)
+                if overflowing:
+                    by_slot = dict(pool.branches)
+                    for slot in overflowing:
+                        truncated_decisions[by_slot[slot]] += 1
         if command_trace is not None and trace is not None:
             command_trace.append(trace)
 
         continued = False
-        frontier = decisions.concatenate(reads) if reads else None
+        if not reads:
+            by_depth[ply:] = values
+            break
+        frontier = reads[0] if len(reads) == 1 else decisions.concatenate(reads)
         for start in range(0, len(pending), forward_rows):
             check()
             size = min(forward_rows, len(pending) - start)
-            if frontier is not None:
-                with _phase(profiler, "gather"):
-                    batch = frontier.select(slice(start, start + size))
-                turns = batch.turns
-            else:
-                with _phase(profiler, "gather"):
-                    chunk = rows[start : start + size]
-                    batch = chunk[0][0]
-                    # Vector writes already share one packed allocation and row
-                    # order. Gather only when finished rows, mixed slot layouts or
-                    # chunking make the frontier a proper selection.
-                    if batch.batch_size != len(chunk) or any(
-                        source is not batch or row != at
-                        for at, (source, row) in enumerate(chunk)
-                    ):
-                        batch = batch.gather(chunk)
-                turns = _read_turns(batch) if _read_turns is not None else None
+            with _phase(profiler, "gather"):
+                batch = (
+                    frontier
+                    if size == len(frontier)
+                    else frontier.select(slice(start, start + size))
+                )
+            turns = batch.turns
             logits, estimates = evaluate(batch)
             check()
             if estimates.shape != (size,) or not np.isfinite(estimates).all():
@@ -728,15 +654,11 @@ def rollout_values(
                     )
                 ):
                     values[index] = estimate if actor == viewers[index] else -estimate
-                    if turns is not None:
-                        turn = turns[row]
-                        leaf_turns[index] = turn
-                        if (
-                            _turn_limits is not None
-                            and turn >= branch_turn_limits[index]
-                        ):
-                            pool.active[slot] = False
-                            continue
+                    turn = turns[row]
+                    leaf_turns[index] = turn
+                    if _turn_limits is not None and turn >= branch_turn_limits[index]:
+                        pool.active[slot] = False
+                        continue
                     if ply + 1 < depth:
                         pool.actions[slot] = int(rngs[index].choice(len(p), p=p))
                         continued = True
@@ -758,7 +680,7 @@ def rollout_values(
                 commands[span].reshape(shape),
                 terminal[span].reshape(shape),
                 int(truncated_decisions[span].sum()),
-                leaf_turns[span].reshape(shape) if leaf_turns is not None else None,
+                leaf_turns[span].reshape(shape),
             )
         )
     return results
@@ -860,8 +782,6 @@ def search_decision_stages(
     threads: int = 8,
 ) -> Iterator[SearchDecision]:
     """Yield completed stages sharing one sample prefix and a decision deadline."""
-    from managym.policy import _widen_offer_limits, encode_policy_observations
-
     unavailable = search_unavailable(runner)
     if unavailable:
         raise SearchError("mirror_unavailable", unavailable)
@@ -894,7 +814,7 @@ def search_decision_stages(
     layout = source.observation_layout()
 
     def evaluate(
-        batch: managym.ObservationBatch | DecisionRows,
+        batch: DecisionRows,
     ) -> tuple[NDArray[np.floating], NDArray[np.floating]]:
         check()
         logits, values = source.evaluate(batch)
@@ -908,17 +828,7 @@ def search_decision_stages(
             )
         return logits, values
 
-    rollout_layout: managym.ObservationLayout | DecisionFormat
-    if isinstance(layout, managym.ObservationLayout):
-        root_batch = encode_policy_observations([obs], layout)
-        # Rollouts may encounter wider decisions in vectors with one fixed layout.
-        default_limits = managym.ObservationLimits()
-        rollout_layout = _widen_offer_limits(
-            root_batch.layout, default_limits.actions, default_limits.relations
-        )
-    else:
-        root_batch = layout.encode(env)
-        rollout_layout = layout
+    root_batch = layout.encode(env)
     logits, estimates = evaluate(root_batch)
     (base,) = policy_probabilities(logits, root_batch.action_counts)
     root_value = float(estimates[0])
@@ -954,7 +864,7 @@ def search_decision_stages(
             (result,) = rollout_values(
                 [root],
                 evaluate,
-                rollout_layout,
+                layout,
                 depth=spec.depth,
                 threads=threads,
                 check=check,

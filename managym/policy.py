@@ -177,9 +177,9 @@ class PolicySession(Protocol):
 
 @runtime_checkable
 class SearchPolicySession(PolicySession, Protocol):
-    def observation_layout(self) -> managym.ObservationLayout | DecisionFormat: ...
+    def observation_layout(self) -> DecisionFormat: ...
     def evaluate(
-        self, batch: managym.ObservationBatch | DecisionRows
+        self, batch: DecisionRows
     ) -> tuple[NDArray[np.floating], NDArray[np.floating]]: ...
 
 

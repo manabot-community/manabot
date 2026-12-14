@@ -9,7 +9,6 @@ from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 import json
-from typing import Any
 
 import numpy as np
 
@@ -18,9 +17,9 @@ import managym
 from managym.decision import DecisionFrame, PublicCommitment
 from managym.search import (
     DecisionFormat,
+    DecisionRows,
     FloatArray,
     regularized_update,
-    truncated_action_slots,
     truncated_row_slots,
 )
 
@@ -57,21 +56,6 @@ class MirrorTree:
     max_shared_prior_delta: float
 
 
-def hero_policy_input(
-    snapshot: managym.GameSnapshot,
-    restore: managym.RestoreOptions,
-    viewer: int,
-    layout: managym.ObservationLayout | DecisionFormat,
-    action_overflow: str,
-) -> object:
-    """The packed bytes the hero's policy reads at its own decision."""
-    env = snapshot.restore(restore)
-    if not isinstance(layout, managym.ObservationLayout):
-        return layout.encode(env).tables()
-    view = env.observation_for_player(viewer)
-    return managym.encode_observation_batch([view], layout, action_overflow).tables()
-
-
 def back_up(
     nodes: list[Node], members: list[int], viewer: int, alpha: float, beta: float
 ) -> None:
@@ -96,9 +80,8 @@ def back_up(
 def mirror_tree(
     worlds: Sequence[managym.GameSnapshot],
     prior: FloatArray,
-    layout: managym.ObservationLayout | DecisionFormat,
-    # Reads an `ObservationBatch`, or the format's `DecisionRows`.
-    evaluate: Callable[[Any], tuple[list[FloatArray], np.ndarray]],
+    layout: DecisionFormat,
+    evaluate: Callable[[DecisionRows], tuple[list[FloatArray], np.ndarray]],
     interior: Callable[[FloatArray], FloatArray],
     *,
     budget: int | None,
@@ -146,10 +129,6 @@ def mirror_tree(
     effective_worlds: list[float] = []
     shared_sets = 0
     truncated_decisions = 0
-    if isinstance(layout, managym.ObservationLayout):
-        fused, decisions = layout, None
-    else:
-        fused, decisions = None, layout
     max_shared_prior_delta = 0.0
 
     for ply in range(1, depth + 1):
@@ -193,17 +172,11 @@ def mirror_tree(
                             # different batched forward can round the same input
                             # differently. Check what the hero actually observed.
                             if reference is None:
-                                reference = hero_policy_input(
-                                    group[0][1],
-                                    restore,
-                                    viewer,
-                                    layout,
-                                    action_overflow,
-                                )
+                                reference = layout.encode(
+                                    group[0][1].restore(restore)
+                                ).tables()
                             if (
-                                hero_policy_input(
-                                    snapshot, restore, viewer, layout, action_overflow
-                                )
+                                layout.encode(snapshot.restore(restore)).tables()
                                 != reference
                             ):
                                 raise ValueError("pooled hero policy inputs differ")
@@ -252,14 +225,11 @@ def mirror_tree(
                 n,
                 skip_trivial=skip_trivial,
                 decision_memory_include_own=include_own,
-                decision_events=fused is not None and fused.policy_history,
+                decision_events=False,
                 threads=min(threads, n),
             )
             outcomes = step_buffers(n)
-            if fused is not None:
-                vector.set_observation_layout(outcomes, fused, action_overflow)
-            else:
-                decisions.register(vector, outcomes)
+            vector.set_step_outcomes(outcomes)
             vector.load_slots_into_buffers(
                 [
                     managym.SlotLoad.snapshot(i, snapshot, restore)
@@ -279,30 +249,11 @@ def mirror_tree(
             by_slot: dict[int, tuple[FloatArray, float]] = {}
             if len(live):
                 alive = [not done for done in ended]
-                if decisions is not None:
-                    batch = decisions.read(vector, alive, action_overflow)
-                    if action_overflow == "first-legal":
-                        truncated_decisions += len(
-                            truncated_row_slots(vector, batch, alive)
-                        )
-                else:
-                    rows = vector.observation_rows()
-                    if action_overflow == "first-legal":
-                        truncated_decisions += len(
-                            truncated_action_slots(
-                                vector, rows, alive, fused.limits.actions
-                            )
-                        )
-                    batch = rows[0][0]
-                    if (
-                        len(live) != n
-                        or batch.batch_size != n
-                        or any(
-                            source is not batch or at != i
-                            for i, (source, at) in enumerate(rows)
-                        )
-                    ):
-                        batch = batch.gather([rows[i] for i in live])
+                batch = layout.read(vector, alive, action_overflow)
+                if action_overflow == "first-legal":
+                    truncated_decisions += len(
+                        truncated_row_slots(vector, batch, alive)
+                    )
                 priors, values = evaluate(batch)
                 check()
                 if values.shape != (len(live),) or not np.all(np.abs(values) <= 1):
