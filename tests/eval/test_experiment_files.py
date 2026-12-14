@@ -316,6 +316,7 @@ def test_current_experiment_files_match_inventory() -> None:
     assert found - NOT_YET_RUNNABLE == {
         "batched_baseline",
         "belief",
+        "big_scene_9set_geometric_expansion",
         "collection_overlap",
         "credit_assignment_forks",
         "cross_set_deck_belief",
