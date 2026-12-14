@@ -33,7 +33,12 @@
               "op": "Le",
               "right": 3
             },
-            "then": [{"effect": "Move", "what": "Target", "to": "Battlefield", "optional": true}]
+            "then": [
+              {
+                "effect": "May",
+                "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+              }
+            ]
           },
           {
             "effect": "If",

@@ -1083,3 +1083,22 @@ fn spellstutter_sprite_counts_itself_and_counters_a_cheap_spell() {
     resolve_everything(&mut s);
     s.assert_life(1, 20);
 }
+
+/// With only Sprite as a Faerie, a mana value 3 spell is not a legal target.
+#[test]
+fn spellstutter_sprite_cannot_target_a_larger_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, resolve_everything},
+    };
+    let mut s = five_color_setup(&["Spellstutter Sprite", "Gray Ogre"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    let sprite = force_new_card_in_hand(&mut s, 0, "Spellstutter Sprite");
+    cast_card(&mut s, sprite);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Spellstutter Sprite").len(), 1);
+}

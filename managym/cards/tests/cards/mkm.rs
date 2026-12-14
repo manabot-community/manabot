@@ -462,3 +462,25 @@ fn vein_ripper_drains_when_any_creature_dies() {
     s.assert_life(0, 22);
     s.assert_life(1, 18);
 }
+
+/// 2024-02-02 ruling: creatures dying simultaneously (Vein Ripper included)
+/// each trigger it, so a wrath with two other creatures drains three times.
+#[test]
+fn vein_ripper_triggers_for_each_creature_in_a_wrath_including_itself() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, settle_targeting_opponent, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Vein Ripper", "Gray Ogre", "Day of Judgment"]);
+    s.force_permanent_on_battlefield(0, "Vein Ripper");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2WW");
+    let _ = cast_owned;
+    crate::support::play::cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(0, 26);
+    s.assert_life(1, 14);
+}

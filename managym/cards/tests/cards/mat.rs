@@ -97,3 +97,48 @@ fn cosmic_rebirth_returns_big_card_to_hand_and_gains_life() {
     assert_eq!(zone_of(&s, engine), Some(ZoneType::Hand));
     s.assert_life(0, 23);
 }
+
+/// Mana value 3 or less: the owner may put it onto the battlefield, and still gains 3.
+#[test]
+fn cosmic_rebirth_puts_a_small_card_onto_the_battlefield() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast_card, pay_rest, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Cosmic Rebirth", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Cosmic Rebirth");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    s.assert_life(0, 23);
+}
+
+/// Declining the optional put leaves a small card to go to hand instead.
+#[test]
+fn cosmic_rebirth_declined_small_card_goes_to_hand() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast_card, choose, pay_rest, resolve_everything},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Cosmic Rebirth", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Cosmic Rebirth");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    pay_rest(&mut s);
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    s.assert_life(0, 23);
+}

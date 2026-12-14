@@ -1255,3 +1255,19 @@ fn gold_rush_counts_the_treasure_it_creates() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
 }
+
+/// Gold Rush's target is "up to one": with no creature to choose it still
+/// creates the Treasure.
+#[test]
+fn gold_rush_without_a_creature_still_creates_a_treasure() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Gold Rush"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Gold Rush");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

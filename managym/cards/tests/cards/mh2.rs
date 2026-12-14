@@ -1535,3 +1535,32 @@ fn solitude_exiles_a_creature_and_its_controller_gains_life() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
     s.assert_life(1, 22);
 }
+
+/// CR 702.74a: evoked Solitude exiles a white card as its cost, its enter
+/// trigger exiles the target, and it is then sacrificed.
+#[test]
+fn solitude_evoked_exiles_target_then_is_sacrificed() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, choose, resolve_everything},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::Target,
+    };
+    let mut s = five_color_setup(&["Solitude", "Savannah Lions", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+    let card = force_new_card_in_hand(&mut s, 0, "Solitude");
+    cast_card(&mut s, card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    s.step_action(0);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Solitude").is_empty());
+    s.assert_life(1, 22);
+}
