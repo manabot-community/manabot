@@ -423,3 +423,29 @@ fn goblin_welder_does_nothing_when_its_artifact_target_is_gone() {
     assert_eq!(zone_of(&s, monolith_b), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, monolith_a), Some(ZoneType::Graveyard));
 }
+
+/// Goblin Welder under Rest in Peace: the sacrificed artifact is exiled instead
+/// of reaching the graveyard, yet the swap still returns the graveyard card
+/// (the ruling's "simultaneously" does not depend on where the sacrifice lands).
+#[test]
+fn goblin_welder_still_returns_its_card_when_rest_in_peace_exiles_the_sacrifice() {
+    let mut s = five_color_setup(&[
+        "Goblin Welder",
+        "Sol Ring",
+        "Grim Monolith",
+        "Rest in Peace",
+    ]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.force_permanent_on_battlefield(1, "Rest in Peace");
+    let welder = s.force_permanent_on_battlefield(0, "Goblin Welder");
+    crate::support::game::clear_summoning_sickness(&mut s, welder);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ring_card = crate::support::inspect::card_of(&s, ring);
+    let monolith = crate::support::game::plant_in_graveyard(&mut s, 0, "Grim Monolith");
+    activate(&mut s, welder, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    assert!(s.choose_target(Target::GraveyardCard(monolith)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, monolith), Some(ZoneType::Battlefield));
+}

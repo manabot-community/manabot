@@ -134,7 +134,9 @@ pub enum CostComponent {
     /// (CR 118.3). `power` is the threshold minus the signed power of the
     /// creatures chosen so far (CR 107.1b); they wait on the receipt and are
     /// sacrificed together when the payment completes.
-    SacrificePower { power: i64 },
+    SacrificePower {
+        power: i64,
+    },
     /// "Tap N untapped [predicate] you control"; `count` is what is still
     /// owed, and the second value is the part of the cost the taps pay. A
     /// station tap is another creature than the source (CR 702.184a).
@@ -1830,7 +1832,10 @@ impl Game {
                     >= cost.count
             }
             CostComponent::SacrificePower { power } => {
-                *power <= 0 || !self.sacrifice_power_choices(player, *power, receipt).is_empty()
+                *power <= 0
+                    || !self
+                        .sacrifice_power_choices(player, *power, receipt)
+                        .is_empty()
             }
             CostComponent::Tap(cost, _) => {
                 self.tap_cost_objects(player, source, cost, frame)
