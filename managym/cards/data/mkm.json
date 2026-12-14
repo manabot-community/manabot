@@ -201,8 +201,8 @@
     "mana_cost": "{4}{U}",
     "types": ["Creature"],
     "subtypes": ["Elemental"],
-    "power": 1,
-    "toughness": 1,
+    "power": 2,
+    "toughness": 5,
     "keywords": ["hexproof"],
     "statics": [
       {

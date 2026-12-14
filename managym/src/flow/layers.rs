@@ -5619,6 +5619,7 @@ impl CharacteristicView<'_> {
                     || matches!(self.derived, DerivedStatus::Live { game, object, .. }
                     if game.state.turn.attack_count(object) > 0))
                 && (!p.tapped || self.tapped)
+                && (!p.untapped || !self.tapped)
                 && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
                 && (!p.has_dealt_damage_this_turn || self.derived.has_dealt_damage_this_turn())
                 && p.counter_put_by_you_this_turn.is_none_or(|kind| {

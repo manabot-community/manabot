@@ -226,10 +226,10 @@
                 "clause": {
                   "zones": ["Battlefield"],
                   "whose": {"controlled_by": "You"},
+                  "untapped": true,
                   "subtype": "Myr"
                 }
               },
-              "predicate": {"card_type": "Creature"},
               "max": {
                 "value": "Objects",
                 "of": {
@@ -237,6 +237,7 @@
                   "clause": {
                     "zones": ["Battlefield"],
                     "whose": {"controlled_by": "You"},
+                    "untapped": true,
                     "subtype": "Myr"
                   }
                 }

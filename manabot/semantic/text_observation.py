@@ -133,6 +133,7 @@ _STAGES = frozenset(
         "optional_effect",
         "name_card",
         "choose_creature_type",
+        "as_enters_counter",
         "discard",
         "select_milled",
         "select_cards",
@@ -408,7 +409,7 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"had {count} creature{'' if count == 1 else 's'} they controlled die"
         )
-    if count := history.nontoken_creatures_died:
+    if (count := history.nontoken_creatures_died) != history.creatures_died and count:
         parts.append(
             f"had {count} nontoken creature{'' if count == 1 else 's'} they controlled die"
         )

@@ -1551,3 +1551,29 @@ fn taps_a_non_token_myr_too() {
     assert_eq!(s.life(1), 19);
     assert_eq!(pt_modifications(&s, sphere), (1, 0));
 }
+
+#[test]
+fn offers_only_untapped_myr_never_the_tapped_attacker_or_a_tapped_token() {
+    let (mut s, sphere, _) = sphere_with_myr();
+    let tokens = myr(&s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    s.game_mut().state.permanents[tokens[0]]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    attack_with(&mut s, sphere);
+    settle_to_selection(&mut s);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    let object_of = |s: &Scenario, p| s.game().permanent_object(p).unwrap();
+    assert!(!offered.contains(&object_of(&s, tokens[0])), "tapped token");
+    assert!(!offered.contains(&object_of(&s, sphere)), "tapped attacker");
+    assert!(!offered.is_empty(), "untapped Myr are still offered");
+}

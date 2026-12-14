@@ -63,6 +63,7 @@ RESOLVING_STAGES = frozenset(
         "choose_damage_source",
         "as_enters_exile",
         "as_enters_sacrifice",
+        "as_enters_counter",
         "entry_choice",
         "order_entry_choices",
         "order_replacement",
