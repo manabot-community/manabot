@@ -49,7 +49,6 @@ from manabot.training.updates.health import (
     batch_health,
     check_finite_objective,
     failure_tensors,
-    minibatch_evidence,
 )
 from manabot.training.updates.objective import check_damped_inputs, minibatch_objective
 from manabot.training.updates.selection import (
@@ -111,7 +110,6 @@ def _teacher_targets(
                 if mask.shape[1] > width:
                     check(~mask[:, width:], "teacher_legal_mask_mismatch", **evidence)
 
-        checks.append(check_mask)
         with learner.forward_precision():
             raw_logits, raw_values = teacher.forward_distribution(teacher_obs)
         raw_logits, raw_values = raw_logits.float(), raw_values.float()
@@ -120,17 +118,23 @@ def _teacher_targets(
             if policy_weight > 0.0
             else None
         )
-        if teacher_logs is not None:
-            checks.append(
-                partial(rl.check_policy, raw_logits, teacher_valid, teacher_logs)
-            )
+
+        def check_teacher(check: Require, logs: Tensor | None = teacher_logs) -> None:
+            # A policy-only teacher may see just the actor rows in this chunk.
             if actor_positions is not None:
-                assert behavior_logs is not None
-                # Unselected rows have zero actor weight. Behavior logs supply
-                # a legal normalized distribution there for the row-wise KL.
-                aligned = behavior_logs.clone()
-                aligned[positions, :width] = teacher_logs[:, :width]
-                teacher_logs = aligned
+                check = partial(check, chunk_positions=positions)
+            check_mask(check)
+            if logs is not None:
+                rl.check_policy(raw_logits, teacher_valid, logs, check=check)
+
+        checks.append(check_teacher)
+        if teacher_logs is not None and actor_positions is not None:
+            assert behavior_logs is not None
+            # Unselected rows have zero actor weight. Behavior logs supply
+            # a legal normalized distribution there for the row-wise KL.
+            aligned = behavior_logs.clone()
+            aligned[positions, :width] = teacher_logs[:, :width]
+            teacher_logs = aligned
         teacher_value_targets = None
         if value_weight > 0.0:
 
@@ -479,11 +483,7 @@ def update_damped_iteration(
                         logits, value_logits, logs, log_partition = map(
                             Tensor.detach, (logits, value_logits, logs, log_partition)
                         )
-                        evidence = partial(
-                            minibatch_evidence,
-                            admitted,
-                            rows_host,
-                            device,
+                        evidence = dict(
                             logits=logits,
                             value_logits=value_logits,
                             valid=valid,
@@ -493,7 +493,7 @@ def update_damped_iteration(
                             advantages=minibatch_advantages,
                             value_targets=minibatch_targets,
                             actor_selected=actor_mask,
-                            indexes=indexes,
+                            minibatch_indexes=indexes,
                         )
                         checks.append(
                             partial(

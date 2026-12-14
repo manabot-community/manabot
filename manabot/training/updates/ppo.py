@@ -41,7 +41,6 @@ from manabot.training.updates.health import (
     batch_health,
     check_finite_objective,
     failure_tensors,
-    minibatch_evidence,
 )
 from manabot.training.updates.selection import (
     UpdateDiagnostics,
@@ -268,11 +267,7 @@ def update_iteration(
                                         logs, behavior_logs, valid
                                     ),
                                 )
-                            evidence = partial(
-                                minibatch_evidence,
-                                admitted,
-                                rows_host,
-                                dev,
+                            evidence = dict(
                                 logits=logits,
                                 value_logits=value,
                                 valid=valid,
@@ -282,7 +277,7 @@ def update_iteration(
                                 advantages=minibatch_advantages,
                                 value_targets=minibatch_targets,
                                 actor_selected=actor_mask,
-                                indexes=indices,
+                                minibatch_indexes=indices,
                             )
                             readback.add(
                                 (

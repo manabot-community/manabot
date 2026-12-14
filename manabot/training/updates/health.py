@@ -8,7 +8,7 @@ norms and parameter displacement on the first step of iteration 1 and every
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import deepcopy
 import math
@@ -23,7 +23,6 @@ from manabot.backends.torch import arrays, rl
 from manabot.infra.profiler import Profiler
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.rollout import AdmittedRollout
     from manabot.training.rollout.actions import PackedActions
 
 HEALTH_INTERVAL = 25
@@ -375,13 +374,11 @@ class MinibatchReadback:
     The first step can also read policy logs for the behavior drift summary.
     Its summary is attached before any failed checks are replayed.
     Replays only the first failing chunk's checks, over its original outputs.
-    The evidence callable prepares its observation again only on failure.
+    Rollout indexes identify the original inputs without preparing them again.
     """
 
     def __init__(self) -> None:
-        self._chunks: list[
-            tuple[Tensor, Sequence[CheckSet], Callable[[], Mapping[str, Tensor]]]
-        ] = []
+        self._chunks: list[tuple[Tensor, Sequence[CheckSet], Mapping[str, Tensor]]] = []
         self._metrics: list[tuple[Tensor, str, float]] = []
         self._behavior: list[tuple[Tensor, np.ndarray, np.ndarray]] = []
         self.totals: dict[str, float] = {}
@@ -389,7 +386,7 @@ class MinibatchReadback:
     def add(
         self,
         checks: Sequence[CheckSet],
-        evidence: Callable[[], Mapping[str, Tensor]],
+        evidence: Mapping[str, Tensor],
         metrics: dict[str, Tensor],
         *,
         row_metrics: dict[str, Tensor],
@@ -434,54 +431,23 @@ class MinibatchReadback:
 
 @contextmanager
 def failure_tensors(
-    tensors: Callable[[], Mapping[str, Tensor]],
+    tensors: Mapping[str, Tensor],
 ) -> Iterator[None]:
-    """Attach `tensors()` to a numerical refusal raised inside, then re-raise it.
+    """Attach `tensors` to a numerical refusal raised inside, then re-raise it.
 
-    The callable runs only on failure. Tensors from the failing check take
-    precedence over minibatch context.
+    Tensors from the failing check take precedence over minibatch context.
     """
     try:
         yield
     except rl.NumericalError as error:
         evidence = error.tensors
         if "minibatch_indexes" not in evidence:
-            for name, tensor in tensors().items():
-                evidence.setdefault(name, tensor)
+            positions = evidence.pop("chunk_positions", None)
+            for name, tensor in tensors.items():
+                if name not in evidence:
+                    evidence[name] = (
+                        tensor
+                        if positions is None
+                        else tensor[positions.to(tensor.device)]
+                    )
         raise
-
-
-def minibatch_evidence(
-    admitted: AdmittedRollout,
-    rows_host: NDArray[np.int64],
-    device: torch.device,
-    *,
-    logits: Tensor,
-    value_logits: Tensor,
-    valid: Tensor,
-    actions: Tensor,
-    behavior_logs: Tensor,
-    reference: Tensor,
-    advantages: Tensor,
-    value_targets: Tensor,
-    actor_selected: Tensor,
-    indexes: Tensor,
-) -> dict[str, Tensor]:
-    """Rebuild the failing chunk's prepared input for a bounded incident."""
-    obs, _ = admitted.rows(rows_host, device)
-    return {
-        "logits": logits,
-        "value_logits": value_logits,
-        "valid": valid,
-        "actions": actions,
-        "behavior_logs": behavior_logs,
-        "reference": reference,
-        "advantages": advantages,
-        "value_targets": value_targets,
-        "actor_selected": actor_selected,
-        "minibatch_indexes": indexes,
-        **{
-            f"minibatch_observation/{key}": value
-            for key, value in admitted.evidence(obs).items()
-        },
-    }

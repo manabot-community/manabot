@@ -15,7 +15,7 @@ from pydantic import ValidationError
 import pytest
 
 from manabot.backends.torch import policy as torch_policy, runtime as torch_runtime
-from manabot.backends.torch.checkpoint import BACKEND, assemble, load_policy
+from manabot.backends.torch.checkpoint import BACKEND, load_policy, restore_scene_policy
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.state import adam_state, policy_arrays
 from manabot.env.match import Match
@@ -135,7 +135,9 @@ def test_warmup_requires_a_nonnegative_integer(field: str, invalid: object) -> N
 def test_zero_rate_update_fills_adam_without_moving_weights() -> None:
     with torch_runtime.scoped(1, "float32", "cpu"):
         weights, batch = captured_rollout()
-        learner = Learner(assemble(weights), "cpu", minibatch_rows=batch.actions.size)
+        learner = Learner(
+            restore_scene_policy(weights), "cpu", minibatch_rows=batch.actions.size
+        )
         agent = learner.agent
         initial = {key: value.copy() for key, value in policy_arrays(agent).items()}
         learning = DampedPolicyLearning(

@@ -49,11 +49,9 @@ from manabot.training.learning import (
 )
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
-from manabot.training.rollout.collection import Collector, RolloutBatch
+from manabot.training.rollout.collection import Collector
 from manabot.training.state import run_record, training_setup
 from manabot.training.state.game_errors import GameErrorPolicy
-from manabot.training.updates.selection import UpdateDiagnostics
-from manabot.training.updates.targets import BatchTargets
 from managym.recording import runtime_identities
 from tests.fixtures.training_records import recording
 from tests.training.game_error_fixtures import replay_receipt
@@ -676,8 +674,14 @@ def test_stop_keeps_registered_counts_at_the_completed_boundary(
 def test_numerical_failure_keeps_previous_policy_and_private_diagnostics(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capture_failure: bool
 ) -> None:
-    settings = gray_ogre_self_play(horizon=2).model_copy(
-        update={"learning": Learning(horizon=2, epochs=1, minibatches=1, ema=0.9)}
+    settings = SelfPlay(
+        match=gray_ogre_match(),
+        scene=PolicyConfig(16, 2, depth=1),
+        streams=2,
+        transitions=2,
+        learning_seats="one",
+        batch_closure="exact-quota",
+        learning=Learning(horizon=2, epochs=1, minibatches=1, ema=0.9),
     )
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     with recording(
@@ -687,25 +691,19 @@ def test_numerical_failure_keeps_previous_policy_and_private_diagnostics(
     original = policy.read_bytes()
     pointer = (tmp_path / "out/state/current.json").read_bytes()
 
-    def fail(
-        settings: SelfPlay,
-        learner: Learner,
-        ema: ActorCritic | None,
-        counts: Counts,
-        batch: RolloutBatch,
-        rng: np.random.Generator,
-        *,
-        targets: BatchTargets | None = None,
-        row_cohorts: np.ndarray | None = None,
-    ) -> UpdateDiagnostics:
-        raise NumericalError(
-            "fixture_nonfinite", {"values": torch.tensor([float("nan")])}
-        )
+    step = torch.optim.Adam.step
 
-    monkeypatch.setattr(loop, "learn", fail)
+    def corrupt_parameter(optimizer: torch.optim.Adam) -> None:
+        step(optimizer)
+        with torch.no_grad():
+            optimizer.param_groups[0]["params"][0].view(-1)[0] = torch.nan
+
+    monkeypatch.setattr(torch.optim.Adam, "step", corrupt_parameter)
     if capture_failure:
         (tmp_path / "out/numerical-incident").touch()
-    with pytest.raises(NumericalError, match="fixture_nonfinite") as caught:
+    with pytest.raises(
+        NumericalError, match="nonfinite_parameters_after_step"
+    ) as caught:
         with recording(
             experiment="test",
             run="failure",
@@ -723,9 +721,31 @@ def test_numerical_failure_keeps_previous_policy_and_private_diagnostics(
         receipt = next((tmp_path / "out/numerical-incident").glob("*/incident.json"))
         metadata = json.loads(receipt.read_text())
         assert metadata["iteration"] == 2 and metadata["completed_updates"] == 1
-        assert "packed_actions/offsets" in metadata["tensors"]
+        assert receipt.parent.stat().st_mode & 0o777 == 0o700
+        assert metadata["schema"] == 3 and metadata["health"]["rejected_steps"] == 1
+        assert (
+            sum(
+                detail["nonfinite_count"]
+                for key, detail in metadata["tensors"].items()
+                if key.startswith("parameter/")
+            )
+            == 1
+        )
+        evidence = torch.load(receipt.with_name("tensors.pt"), weights_only=True)
+        # PPO keeps half of the four rollout rows for this Adam step.
+        assert not metadata["full_batch_captured"]
+        assert len(evidence["batch_row_indexes"]) == 2
+        torch.testing.assert_close(
+            evidence["batch_row_indexes"], evidence["minibatch_indexes"]
+        )
+        torch.testing.assert_close(evidence["batch/actions"], evidence["actions"])
+        assert len(evidence["packed_actions/offsets"]) == 3
+        assert (
+            "observation/1/nodes" in evidence and "next_observation/0/nodes" in evidence
+        )
         diagnostic = torch.load(receipt.with_name("state.pt"), weights_only=False)
         assert diagnostic["optimizer"]["state"] and diagnostic["ema"]
+        assert diagnostic["gradients"] and diagnostic["collector_rng"].numel()
 
 
 def test_live_ppo_requires_a_horizon_but_reads_records_that_omit_it() -> None:

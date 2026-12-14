@@ -1,4 +1,4 @@
-"""Shared raw prefixes preserve sampled decisions through learning and incident capture."""
+"""Shared raw prefixes preserve sampled decisions through learning."""
 
 from dataclasses import replace
 import random
@@ -12,10 +12,7 @@ import torch
 
 from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.collection import CollectionSession
-from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.rl import NumericalError
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.state import capture_incident
 from manabot.env.match import Match, Reward
 import manabot.env.memory_store as memory_store
 from manabot.env.memory_store import (
@@ -174,7 +171,7 @@ def test_retained_memory_prepares_exactly_as_native_tables(
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru"])
 @pytest.mark.parametrize("summaries", [1, 4])
-def test_memory_collector_retains_old_batches_and_incident_budget(
+def test_memory_collector_retains_old_batches(
     encoder: Literal["transformer", "gru"],
     summaries: int,
     monkeypatch: pytest.MonkeyPatch,
@@ -288,55 +285,6 @@ def test_memory_collector_retains_old_batches_and_incident_budget(
                 )[key],
                 before[key],
             )
-        learner = Learner(model, "cpu", minibatch_rows=4)
-        error = NumericalError(
-            "fixture", {"failed": torch.tensor([[False]] * 7 + [[True]])}
-        )
-        captured = capture_incident(
-            error,
-            learner,
-            original,
-            second,
-            None,
-            np.random.default_rng(1),
-            evidence_bytes=1,
-            max_rows=1,
-        )
-        assert not captured.shapes["decision_memory"]["complete"]
-        assert captured.shapes["decision_memory"]["required_bytes"] > 1
-        assert not any(key.startswith("memory/") for key in captured.evidence)
-        assert not captured.full_batch_captured
-        exact = capture_incident(
-            error,
-            learner,
-            original,
-            second,
-            None,
-            np.random.default_rng(1),
-            evidence_bytes=32 * 1024**2,
-            max_rows=1,
-        )
-        assert exact.shapes["decision_memory"]["complete"]
-        assert int(exact.evidence["batch_row_indexes"][0]) == 7
-        assert "memory/offsets" in exact.evidence
-        shuffled = NumericalError(
-            "fixture",
-            {
-                "indexes": torch.tensor([6, 1, 7]),
-                "failed": torch.tensor([False, True, False]),
-            },
-        )
-        mapped = capture_incident(
-            shuffled,
-            learner,
-            original,
-            second,
-            None,
-            np.random.default_rng(1),
-            evidence_bytes=32 * 1024**2,
-            max_rows=1,
-        )
-        assert int(mapped.evidence["batch_row_indexes"][0]) == 1
     finally:
         close_collector(original)
 

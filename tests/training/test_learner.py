@@ -9,7 +9,11 @@ import pytest
 import torch
 
 from manabot.backends.torch.arrays import from_numpy, to_numpy
-from manabot.backends.torch.checkpoint import assemble, load_checkpoint, save_checkpoint
+from manabot.backends.torch.checkpoint import (
+    load_checkpoint,
+    restore_scene_policy,
+    save_checkpoint,
+)
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.precision import validate_precision
@@ -22,7 +26,7 @@ from manabot.infra.config import (
     ModelConfig,
     cuda_bf16_model_supported,
 )
-from manabot.policy.checkpoint import PolicyCheckpoint
+from manabot.scene.checkpoint import SceneCheckpoint
 from manabot.training.learning import (
     DampedPolicyLearning,
     recommended_training_precision,
@@ -226,7 +230,7 @@ LEARNING = DampedPolicyLearning(
 
 
 @pytest.fixture(scope="module")
-def captured() -> tuple[PolicyCheckpoint, RolloutBatch]:
+def captured() -> tuple[SceneCheckpoint, RolloutBatch]:
     return captured_rollout()
 
 
@@ -262,12 +266,12 @@ def test_nonfinite_advantage_keeps_the_failed_rows_and_legal_support() -> None:
 def test_actor_filtered_penalty_matches_its_reported_value(
     term: Literal["reference_forward_kl", "logit_z_loss"],
     penalty_weight: float,
-    captured: tuple[PolicyCheckpoint, RolloutBatch],
+    captured: tuple[SceneCheckpoint, RolloutBatch],
 ) -> None:
     weights, batch = captured
     # Fresh policy logits are near uniform. Increase their spread so the
     # comparison exercises a KL penalty above float32 cancellation noise.
-    policy_readout = "policy_head.2.weight"
+    policy_readout = "score.2.weight"
     weights = replace(
         weights,
         parameters={
@@ -281,7 +285,7 @@ def test_actor_filtered_penalty_matches_its_reported_value(
             update={"filter_scope": "actor", term: coefficient}
         )
         learner = Learner(
-            assemble(weights),
+            restore_scene_policy(weights),
             "cpu",
             minibatch_rows=batch.actions.size,
             execution_rows=2,

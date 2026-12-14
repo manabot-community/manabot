@@ -1444,9 +1444,8 @@ features bind the checkpoint vocabulary's immutable bytes and definition bounds;
 sequence coordinates and batch offsets are assembled for the selected prefix.
 Cached record features do not change when the prefix grows. Dense imports
 and explicit dense exports still undergo complete content and padding checks. Ordinary collector recovery replays its bounded native
-journal and checks a compact chunk archive. Numerical incidents select rows and
-budget whole prefixes before copying them; evidence that cannot fit is explicitly
-marked incomplete. These diagnostics do not resume games.
+journal and checks a compact chunk archive. [Numerical incidents](training.md#terminal-incidents)
+retain the selected policy decisions for diagnosis.
 
 Bootstrap retains immutable prefixes with ordinary next-state fields. Collection,
 frozen opponents and bootstrap select prefix references and assemble one execution

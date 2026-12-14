@@ -13,7 +13,6 @@ import torch
 
 from manabot.backends.torch import policy
 from manabot.backends.torch.arrays import (
-    array_fields,
     device_of,
     on_device,
     readback,
@@ -44,6 +43,15 @@ from manabot.training.rollout.numerics import (
 __all__ = [
     "CollectionSession",
 ]
+
+
+class CollectionError(NumericalError):
+    """A rejected sampling chunk has no rollout to recover its decisions from."""
+
+    def __init__(self, error: NumericalError, rows: PolicyRows) -> None:
+        super().__init__(error.invariant, error.tensors)
+        self.health = error.health
+        self.rows = rows
 
 
 class CollectionSession:
@@ -114,21 +122,6 @@ class CollectionScope:
             self.agent.prepare(observation, inference=True), self.session.device
         )
 
-    @staticmethod
-    def _policy_logs(
-        logits: torch.Tensor, obs: Prepared[torch.Tensor], *, check_numerics: bool
-    ) -> torch.Tensor:
-        try:
-            return policy_logs(logits, obs.legal, check_numerics=check_numerics)
-        except NumericalError as error:
-            error.tensors.update(
-                {
-                    f"observation/{key}": value.detach()
-                    for key, value in array_fields(obs, torch.Tensor).items()
-                }
-            )
-            raise
-
     def _predictions(
         self, obs: Prepared[torch.Tensor], profiler: Profiler
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
@@ -167,11 +160,10 @@ class CollectionScope:
         self, obs: Prepared[torch.Tensor], profiler: Profiler
     ) -> ForwardRows:
         logits, values, outcomes = self._predictions(obs, profiler)
-        logs = self._policy_logs(logits, obs, check_numerics=False)
-        # A nonfinite legal logit cannot produce all finite legal logs.
-        health = (torch.isfinite(logs) | ~obs.legal).all() & torch.isfinite(
-            values
-        ).all()
+        logs = policy_logs(logits, obs.legal, check_numerics=False)
+        # An empty offer set produces NaN even in the padding slots.
+        valid_logs = torch.where(obs.legal, torch.isfinite(logs), torch.isneginf(logs))
+        health = valid_logs.all() & torch.isfinite(values).all()
         return ForwardRows(logs, values.reshape(-1), outcomes, health)
 
     def _sample_rows(
@@ -212,21 +204,24 @@ class CollectionScope:
             )
             obs = self._prepare(rows)
             logits, value, _ = self._predictions(obs, profiler)
-            self._policy_logs(logits, obs, check_numerics=True)
-            require(
-                torch.isfinite(value),
-                "nonfinite_collection_values",
-                values=value,
-                valid=obs.legal,
-            )
-            raise NumericalError(
-                "nonfinite_collection_outputs",
-                {
-                    "logs": parts[chunk].logs,
-                    "values": values[start:stop],
-                    "valid": obs.legal,
-                },
-            )
+            try:
+                policy_logs(logits, obs.legal)
+                require(
+                    torch.isfinite(value),
+                    "nonfinite_collection_values",
+                    values=value,
+                    valid=obs.legal,
+                )
+                raise NumericalError(
+                    "nonfinite_collection_outputs",
+                    {
+                        "logs": parts[chunk].logs,
+                        "values": values[start:stop],
+                        "valid": obs.legal,
+                    },
+                )
+            except NumericalError as error:
+                raise CollectionError(error, rows) from error
         return SampledRows(
             actions_host,
             selected_host,

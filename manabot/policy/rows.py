@@ -226,6 +226,51 @@ class PolicyRow:
     batch: PackedInputs
     index: int
 
+    def table_segments(self) -> dict[str, tuple[np.ndarray, ...]]:
+        """Standalone native tables for this decision, before copying token bytes.
+
+        Nodes and edges have local joins, but their value and program ranges
+        index the owner. Intern only referenced programs in first-use order,
+        just as packing this decision on its own would.
+        """
+        bounds = self.bounds.copy()
+        for name in ("node", "edge", "action"):
+            bounds[f"{name}_end"] -= bounds[f"{name}_start"]
+            bounds[f"{name}_start"] = 0
+        nodes = self.nodes.copy()
+        edges = self.edges.copy()
+
+        def rebase(name: str) -> slice:
+            starts, ends = nodes[f"{name}_start"], nodes[f"{name}_end"]
+            base, stop = starts.min(), ends.max()
+            starts -= base
+            ends -= base
+            return slice(base, stop)
+
+        programs = self.batch.node_programs[rebase("program")]
+        values = self.batch.values[rebase("value")]
+
+        ids: dict[int, int] = {}
+
+        def local(index: int) -> int:
+            return ids.setdefault(index, len(ids)) if index >= 0 else -1
+
+        node_programs = np.asarray([local(i) for i in programs], np.int32)
+        for name in ("program", "literal"):
+            edges[name] = [local(i) for i in edges[name]]
+        offsets = self.batch.program_offsets
+        tokens = tuple(self.batch.tokens[offsets[i] : offsets[i + 1]] for i in ids)
+        return {
+            "scenes": (np.asarray(bounds),),
+            "nodes": (nodes,),
+            "values": (values,),
+            "node_programs": (node_programs,),
+            "edges": (edges,),
+            "actions": (self.action_metadata,),
+            "program_offsets": (np.cumsum([0, *map(len, tokens)], dtype=np.int32),),
+            "tokens": tokens,
+        }
+
     @property
     def bounds(self) -> np.void:
         return self.batch.inputs[self.index]

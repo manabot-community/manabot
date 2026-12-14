@@ -1709,12 +1709,24 @@ memory.
 
 ### Terminal incidents
 
-A terminal numerical error ends the attempt with the invariant, attempted
-update and update health in its error, and writes a private
-`numerical-incident/<failure>/` directory under `run.out`: `incident.json` (identities, shapes,
-extrema, counts), `tensors.pt` (up to 16 offending rows and 32 MiB, plus the
-triggering minibatch for optimizer failures) and `state.pt` (learner, Adam,
-EMA, gradients and RNGs, up to 512 MiB). On a sampled step, the learner records module norms
+A terminal numerical error ends the attempt and reports the failed invariant,
+attempted update and update health. Look under
+`run.out/numerical-incident/<failure>/` for the private diagnostics.
+
+- `incident.json` records identities, shapes, extrema and counts. In schema 3,
+  `tensors.batch_layout` lists selected rollout and bootstrap indexes.
+- `tensors.pt` holds up to 16 offending decisions and their linked bootstrap
+  inputs within a 32 MiB tensor budget. For a shuffled minibatch, `row_indexes`
+  selects rows within the failing chunk and `batch_row_indexes` identifies
+  their original rollout positions. A collection failure has no rollout yet.
+  Each `observation/<i>/` or `next_observation/<i>/` group contains the native
+  tables for one decision, including only the programs it uses. If the complete
+  set of input tables would exceed the remaining budget, the receipt marks
+  `tensors.policy_inputs.complete` false and omits all those tables.
+- `state.pt` holds the learner, Adam, EMA, gradients and RNGs when they fit
+  within 512 MiB.
+
+On a sampled step, the learner records module norms
 after the gradient finiteness check and before the optimizer runs. A
 `nonfinite_parameters_after_step` incident therefore retains that sample.
 A `nonfinite_gradients` incident skips the failing step's sample.

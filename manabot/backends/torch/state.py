@@ -19,15 +19,16 @@ from manabot.backends.torch.checkpoint import (
     policy_arrays as policy_arrays,
     policy_buffers as policy_buffers,
 )
+from manabot.backends.torch.collection import CollectionError
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
-from manabot.env.decision_memory import MEMORY_FIELDS
-from manabot.env.memory_store import archive_memory
 from manabot.policy.checkpoint import canonical_name
+from manabot.training.rollout.collection import trajectory_boundaries
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
 
 if TYPE_CHECKING:
+    from manabot.policy.rows import PolicyRows
     from manabot.training.rollout.collection import Collector, RolloutBatch
     from manabot.training.rollout.numerics import CollectionSession
 
@@ -139,6 +140,60 @@ def _tensor_bytes(value: object) -> int:
     return 0
 
 
+def _failed_rows(
+    failed: Tensor | None, shape: tuple[int, ...], max_rows: int
+) -> np.ndarray:
+    """Reduce action or critic components only after the row dimensions."""
+    if failed is not None and shape and failed.shape[: len(shape)] == shape:
+        mask = failed.reshape(int(np.prod(shape)), -1).any(-1)
+        indexes = mask.nonzero().flatten()[:max_rows]
+        if indexes.numel():
+            return indexes.cpu().numpy()
+    return np.arange(min(max_rows, int(np.prod(shape))), dtype=np.int64)
+
+
+def _rollout_rows(
+    batch: RolloutBatch, error: NumericalError, indexes: np.ndarray, max_rows: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Join local failure coordinates to decisions and their frozen viewer cuts."""
+    minibatch = error.tensors.get("minibatch_indexes")
+    boundaries = trajectory_boundaries(batch)
+    if error.invariant == "nonfinite_bootstrap":
+        cuts = boundaries.bootstrap_indexes.ravel()
+        selected = np.flatnonzero(np.isin(cuts, indexes))[:max_rows]
+        return selected, indexes
+    selected = indexes if minibatch is None else minibatch.cpu().numpy()[indexes]
+    if ((selected < 0) | (selected >= batch.actions.size)).any():
+        raise ValueError("invalid incident rollout indexes")
+    if len(selected) == batch.actions.size and np.array_equal(
+        selected, np.arange(len(selected))
+    ):
+        return selected, np.arange(min(len(batch.next_done), max_rows))
+    steps, columns = np.unravel_index(selected, batch.actions.shape)
+    ends = boundaries.last_step[steps, columns]
+    bootstrap = boundaries.bootstrap_indexes[ends, columns]
+    return selected, np.unique(bootstrap[bootstrap >= 0])
+
+
+def _batch_tensors(
+    batch: RolloutBatch, selected: np.ndarray, bootstrap: np.ndarray
+) -> dict[str, Tensor]:
+    packed = batch.action_data.select(selected)
+    tensors = {
+        "batch_row_indexes": torch.as_tensor(selected),
+        "next_row_indexes": torch.as_tensor(bootstrap),
+        "batch/next_done": torch.as_tensor(batch.next_done[bootstrap]),
+        "packed_actions/capacity": torch.tensor(packed.capacity),
+    }
+    for name in ("actions", "logprobs", "values", "rewards", "dones"):
+        tensors[f"batch/{name}"] = torch.as_tensor(
+            getattr(batch, name).reshape(-1)[selected]
+        )
+    for name in ("offsets", "slots", "log_probabilities"):
+        tensors[f"packed_actions/{name}"] = torch.as_tensor(getattr(packed, name))
+    return tensors
+
+
 def capture_incident(
     error: NumericalError,
     learner: Learner,
@@ -150,134 +205,56 @@ def capture_incident(
     evidence_bytes: int,
     max_rows: int,
 ) -> IncidentCapture:
-    tensors = dict(error.tensors)
-    batch_tensors: dict[str, Tensor] = {}
-    memory_tensors: dict[str, Tensor] = {}
-    memory_metadata: dict[str, object] = {}
-    memory_bytes = 0
-    selected_all = True
-    if batch is not None:
-        # Select before gathering any observation. Failed tensors may describe
-        # either learner rows or action slots; reduce only the latter.
-        failure = tensors.get("failed")
-        selected = np.arange(min(max_rows, batch.actions.size), dtype=np.int64)
-        if "indexes" in tensors:
-            indexes = tensors["indexes"].detach().cpu().flatten()
-            if ((indexes < 0) | (indexes >= batch.actions.size)).any():
-                raise ValueError("invalid incident rollout indexes")
-            selected = indexes.numpy()[:max_rows]
-            if (
-                failure is not None
-                and failure.ndim
-                and failure.shape[0] == len(indexes)
-            ):
-                reduced = failure.detach().cpu().reshape(len(indexes), -1).any(-1)
-                offending = indexes[reduced].numpy()[:max_rows]
-                if len(offending):
-                    selected = offending
-        elif failure is not None:
-            failed_rows = failure.detach().cpu()
-            if tuple(failed_rows.shape) == batch.actions.shape:
-                offending = failed_rows.flatten().nonzero().flatten().numpy()[:max_rows]
-            elif tuple(failed_rows.shape[:-1]) == batch.actions.shape:
-                offending = (
-                    failed_rows.any(-1).flatten().nonzero().flatten().numpy()[:max_rows]
-                )
-            else:
-                offending = np.array([], dtype=np.int64)
-            if len(offending):
-                selected = offending
-        selected_all = (
-            np.array_equal(selected, np.arange(batch.actions.size))
-            and len(batch.next_done) <= max_rows
-        )
-        batch_tensors["batch_row_indexes"] = torch.as_tensor(selected)
-        for name in ("actions", "logprobs", "values", "rewards", "dones"):
-            batch_tensors[f"batch/{name}"] = torch.as_tensor(
-                getattr(batch, name).reshape(-1)[selected]
-            )
-        packed = batch.action_data.select(selected)
-        for name in ("offsets", "slots", "log_probabilities"):
-            batch_tensors[f"packed_actions/{name}"] = torch.as_tensor(
-                getattr(packed, name)
-            )
-        batch_tensors["packed_actions/capacity"] = torch.tensor(packed.capacity)
-        gathered = batch.observation_selection.select(selected)
-        for group, source in (
-            ("observation", gathered),
-            ("next_observation", batch.next_obs.select(slice(0, max_rows))),
-        ):
-            for key in source.fields:
-                if group == "next_observation" and key in MEMORY_FIELDS:
-                    continue
-                batch_tensors[f"{group}/{key}"] = torch.tensor(source.project(key))
-        memory = gathered.memory
-        if memory is not None:
-            prefixes = list(memory.prefixes)
-            next_count = 0
-            next_memory = batch.next_obs.memory
-            if next_memory is not None:
-                next_prefixes = next_memory.prefixes[:max_rows]
-                next_count = len(next_prefixes)
-                prefixes.extend(next_prefixes)
-            archive = archive_memory(prefixes, memory.capacities)
-            memory_metadata = {
-                "required_bytes": archive.nbytes,
-                "capacities": list(archive.capacities),
-                "learner_rows": len(selected),
-                "bootstrap_rows": next_count,
-                "identities": [
-                    {"game": p.game, "viewer": p.viewer, "branch": p.branch}
-                    for p in archive.identities
-                ],
-                "keys": list(archive.keys),
-            }
-            # Atomic prefix capture: no partial detail rows presented as exact.
-            if archive.nbytes <= evidence_bytes:
-                memory_bytes = archive.nbytes
-                memory_tensors = {
-                    f"memory/chunks/{i}/{field}": torch.from_numpy(rows.copy())
-                    for i, chunk in enumerate(archive.chunks)
-                    for field, rows in zip(MEMORY_FIELDS, chunk, strict=True)
-                }
-                memory_tensors.update(
-                    {
-                        f"memory/{name}": torch.from_numpy(
-                            getattr(archive, name).copy()
-                        )
-                        for name in ("offsets", "indexes")
-                    }
-                )
-                memory_metadata["complete"] = True
-            else:
-                memory_metadata["complete"] = False
-                memory_metadata["omitted"] = (
-                    "complete prefixes exceed evidence byte budget"
-                )
-    tensors.update(batch_tensors)
-    evidence: dict[str, Tensor] = dict(memory_tensors)
-    shapes: dict[str, object] = (
-        {"decision_memory": memory_metadata} if memory_metadata else {}
-    )
-    remaining = evidence_bytes - memory_bytes
-    failed = tensors.get("failed")
-    row_shape = failed.shape if failed is not None else None
-    row_indexes: Tensor | None = None
-    # Most invariants reduce actions last. Retain the offending row indexes,
-    # including a late row; never only save the first rows of a failed batch.
+    tensors = error.tensors
     valid = tensors.get("valid")
-    if valid is not None:
-        row_shape = valid.shape[:-1]
-        if failed is not None and failed.shape == valid.shape:
-            failed = failed.any(-1)
-        if failed is not None and failed.shape == row_shape:
-            row_indexes = failed.flatten().nonzero().flatten()[:max_rows]
-        if row_indexes is None or not row_indexes.numel():
-            row_indexes = torch.arange(min(max_rows, valid.numel() // valid.shape[-1]))
-    for name, tensor in tensors.items():
+    minibatch = tensors.get("minibatch_indexes")
+    if minibatch is not None:
+        row_shape = tuple(minibatch.shape)
+    elif batch is not None:
+        row_shape = (
+            batch.next_done.shape
+            if error.invariant == "nonfinite_bootstrap"
+            else batch.actions.shape
+        )
+    elif valid is not None:
+        row_shape = tuple(valid.shape[:-1])
+    else:
+        row_shape = ()
+
+    shapes: dict[str, object] = {}
+    evidence: dict[str, Tensor] = {}
+    batch_tensors: dict[str, Tensor] = {}
+    inputs: dict[str, PolicyRows] = {}
+    remaining = evidence_bytes
+    complete = False
+    if row_shape:
+        indexes = _failed_rows(tensors.get("failed"), row_shape, max_rows)
+        local = torch.as_tensor(indexes)
+        if _tensor_bytes(local) <= remaining:
+            evidence["row_indexes"] = local.clone()
+            remaining -= _tensor_bytes(local)
+        if batch is not None:
+            selected, bootstrap = _rollout_rows(batch, error, indexes, max_rows)
+            shapes["batch_layout"] = {
+                "trajectory_shape": list(batch.actions.shape),
+                "selected_flat_indexes": selected.tolist(),
+                "next_indexes": bootstrap.tolist(),
+            }
+            batch_tensors = _batch_tensors(batch, selected, bootstrap)
+            inputs["observation"] = batch.observation_selection.select(selected)
+            inputs["next_observation"] = batch.next_obs.select(bootstrap)
+            complete = (
+                len(selected) == batch.actions.size
+                and np.array_equal(selected, np.arange(len(selected)))
+                and len(bootstrap) == len(batch.next_done)
+            )
+        elif isinstance(error, CollectionError):
+            inputs["observation"] = error.rows.select(indexes)
+
+    for name, tensor in (batch_tensors | tensors).items():
         finite = torch.isfinite(tensor)
         finite_values = tensor[finite]
-        shapes[name] = {
+        summary = {
             "shape": list(tensor.shape),
             "dtype": str(tensor.dtype),
             "device": str(tensor.device),
@@ -286,34 +263,54 @@ def capture_incident(
             "finite_min": float(finite_values.min()) if finite_values.numel() else None,
             "finite_max": float(finite_values.max()) if finite_values.numel() else None,
         }
+        shapes[name] = summary
         if name in batch_tensors:
             sample = tensor
         elif (
-            row_shape is not None
-            and row_indexes is not None
-            and tuple(tensor.shape[: len(row_shape)]) == tuple(row_shape)
+            row_shape
+            and tensor.shape[: len(row_shape)] == row_shape
+            and not name.startswith(("parameter/", "gradient/"))
         ):
             sample = tensor.reshape(-1, *tensor.shape[len(row_shape) :])[
-                row_indexes.to(tensor.device)
+                local.to(tensor.device)
             ]
         else:
             sample = tensor.flatten()[:2048]
-        needed = sample.numel() * sample.element_size()
+        needed = _tensor_bytes(sample)
         if needed <= remaining:
             evidence[name] = sample.detach().cpu().clone()
             remaining -= needed
         else:
-            shapes[name]["omitted"] = "evidence byte budget"
-    if batch is not None:
-        shapes["batch_layout"] = {
-            "trajectory_shape": list(batch.actions.shape),
-            "selected_flat_indexes": selected.tolist(),
+            summary["omitted"] = "evidence byte budget"
+            if name in batch_tensors:
+                complete = False
+
+    if inputs:
+        # Native owners can span unrelated games. Budget whole decisions, then
+        # copy just their table bytes into independent Torch storages.
+        tables = {
+            f"{group}/{i}/{name}": parts
+            for group, rows in inputs.items()
+            for i, row in enumerate(rows.inputs)
+            for name, parts in row.table_segments().items()
         }
-    if row_indexes is not None:
-        needed = row_indexes.numel() * row_indexes.element_size()
-        if needed <= remaining:
-            evidence["row_indexes"] = row_indexes.cpu()
-            remaining -= needed
+        required = sum(part.nbytes for parts in tables.values() for part in parts)
+        shapes["policy_inputs"] = {
+            "required_bytes": required,
+            "complete": required <= remaining,
+            "action_capacity": {
+                key: rows.action_capacity for key, rows in inputs.items()
+            },
+            "rows": {key: len(rows) for key, rows in inputs.items()},
+        }
+        if required <= remaining:
+            for key, parts in tables.items():
+                evidence[key] = torch.from_numpy(
+                    np.frombuffer(b"".join(parts), np.uint8).copy()
+                )
+        else:
+            complete = False
+
     # torch optimizer/RNG state is a heterogeneous library boundary. Nothing
     # from process locals, credentials or arbitrary objects enters this payload.
     state: dict[str, Any] = {
@@ -337,19 +334,7 @@ def capture_incident(
     if any(p.device.type == "mps" for p in learner.agent.parameters()):
         state["mps_rng"] = torch.mps.get_rng_state()
     size = _tensor_bytes(state)
-    return IncidentCapture(
-        evidence,
-        state,
-        shapes,
-        size,
-        bool(batch_tensors)
-        and selected_all
-        and bool(memory_metadata.get("complete", True))
-        and all(
-            name in evidence and evidence[name].shape == value.shape
-            for name, value in batch_tensors.items()
-        ),
-    )
+    return IncidentCapture(evidence, state, shapes, size, complete)
 
 
 def sampling_domain(device: str) -> str:

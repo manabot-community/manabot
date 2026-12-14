@@ -20,7 +20,6 @@ from manabot.model.world import checkpoint_source
 
 if TYPE_CHECKING:
     from manabot.backends.torch.learner import Learner
-    from manabot.backends.torch.policy import ActorCritic
     from manabot.backends.torch.rl import NumericalError
     from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops.self_play import Counts
@@ -34,8 +33,8 @@ MAX_ROWS = 16
 def save_incident(
     directory: Path,
     error: NumericalError,
-    learner: Learner[ActorCritic | ScenePolicy],
-    ema: ActorCritic | ScenePolicy | None,
+    learner: Learner[ScenePolicy],
+    ema: ScenePolicy | None,
     counts: "Counts",
     collector: "Collector",
     batch: "RolloutBatch | None",
@@ -46,9 +45,8 @@ def save_incident(
 ) -> list[Path]:
     """Write unique terminal evidence; propagate capture errors to caller notes.
 
-    RNG is captured at failure, not reconstructed at collection time. Exact
-    offending rows and the full current learner/Adam are enough to inspect or
-    repeat a failing loss; this is NOT a promise to replay an entire iteration.
+    RNG is captured at failure. The receipt says which inputs and optimizer
+    state fit the budget. These samples cannot replay an entire iteration.
     """
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
     captured = state.capture_incident(
@@ -67,7 +65,7 @@ def save_incident(
     size = captured.state_tensor_bytes
     paths = [evidence_path]
     metadata = {
-        "schema": 2,
+        "schema": 3,
         "invariant": error.invariant,
         "health": error.health,
         "run": out.name,
