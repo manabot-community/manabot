@@ -2978,6 +2978,9 @@ pub enum PlayerQuantity {
     ExtraTurnsBegun,
     /// The number of counters on this player (CR 122.1).
     TotalCounters,
+    /// The number of counters of one kind on this player (CR 122.1): "three
+    /// or more poison counters" (corrupted).
+    Counters(crate::permanent::CounterKind),
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,

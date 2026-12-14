@@ -632,3 +632,80 @@ fn drivnod_doubles_a_batch_of_deaths_even_when_it_dies_too() {
         );
     }
 }
+
+/// Anoint with Affliction: the target is legal at any mana value; it is
+/// exiled when its mana value is 3 or less, or when its controller has
+/// three or more poison counters (corrupted), and only poison counts.
+fn anoint_exiles(creature: &str, poison: i32, other: i32) -> bool {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast_owned, settle},
+    };
+    use managym::state::{
+        game_object::Target, permanent::CounterKind, zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Anoint with Affliction", creature]);
+    let victim = s.force_permanent_on_battlefield(1, creature);
+    let card = card_of(&s, victim);
+    s.game_mut().state.players[1]
+        .counters
+        .change(CounterKind::Poison, poison);
+    s.game_mut().state.players[1]
+        .counters
+        .change(CounterKind::Soul, other);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Anoint with Affliction");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    zone_of(&s, card) == Some(ZoneType::Exile)
+}
+
+#[test]
+fn anoint_with_affliction_exiles_low_mana_value_and_corrupted_targets() {
+    assert!(anoint_exiles("Gray Ogre", 0, 0));
+    assert!(!anoint_exiles("Siege Wurm", 0, 0));
+    assert!(!anoint_exiles("Siege Wurm", 2, 0));
+    assert!(anoint_exiles("Siege Wurm", 3, 0));
+    assert!(!anoint_exiles("Siege Wurm", 0, 5));
+}
+
+/// Bring the Ending: below three poison counters the spell's controller may
+/// pay {2}; at three or more it is countered outright with no offer.
+fn bring_the_ending(poison: i32) -> (bool, Option<managym::state::zone::ZoneType>) {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast_owned, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["Bring the Ending", "Gray Ogre"]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Poison, poison);
+    let ogre = cast_owned(&mut s, "Gray Ogre");
+    crate::support::play::spend_colorless(&mut s);
+    cast_owned(&mut s, "Bring the Ending");
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    if poison >= 3 {
+        settle(&mut s);
+    } else {
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    }
+    let offered = s.action_space().kind == ActionSpaceKind::PayOrNot;
+    (offered, zone_of(&s, ogre))
+}
+
+#[test]
+fn bring_the_ending_skips_the_payment_offer_when_corrupted() {
+    use managym::state::zone::ZoneType;
+    let (offered, zone) = bring_the_ending(3);
+    assert!(!offered);
+    assert_eq!(zone, Some(ZoneType::Graveyard));
+    let (offered, _) = bring_the_ending(2);
+    assert!(offered);
+}

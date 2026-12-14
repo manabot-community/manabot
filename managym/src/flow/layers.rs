@@ -1239,7 +1239,9 @@ impl ReadSet {
                 PlayerQuantity::CardsInHand => self.state.hand = true,
                 PlayerQuantity::LifeTotal => self.state.life = true,
                 PlayerQuantity::CardsInGraveyard => self.state.graveyard.any = true,
-                PlayerQuantity::TotalCounters => self.state.counters = true,
+                PlayerQuantity::TotalCounters | PlayerQuantity::Counters(_) => {
+                    self.state.counters = true
+                }
                 PlayerQuantity::Speed => self.state.speed = true,
                 PlayerQuantity::TurnsTaken | PlayerQuantity::ExtraTurnsBegun => {
                     self.state.history.include(HistoryReads::TURN)

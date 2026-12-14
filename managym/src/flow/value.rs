@@ -202,6 +202,7 @@ impl Game {
     pub(super) fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         match quantity {
             PlayerQuantity::TotalCounters => self.state.players[player.0].counters.total(),
+            PlayerQuantity::Counters(kind) => self.state.players[player.0].counters.get(kind),
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
             PlayerQuantity::Speed => self.state.players[player.0].speed as i32,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,

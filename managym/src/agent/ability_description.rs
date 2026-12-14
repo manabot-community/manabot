@@ -3225,6 +3225,11 @@ fn player_value_description(
             "the number of counters on {}",
             player_description(triggering, who)
         ),
+        PlayerQuantity::Counters(kind) => format!(
+            "the number of {} counters on {}",
+            counter_description(kind),
+            player_description(triggering, who)
+        ),
         PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
         PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
         PlayerQuantity::Speed => format!("{} speed", possessive()),
