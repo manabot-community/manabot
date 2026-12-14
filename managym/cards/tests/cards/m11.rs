@@ -571,7 +571,7 @@ fn primeval_titan_fetches_two_lands_tapped_on_entry() {
     choose_mode(&mut s, 0);
     let before = s.battlefield_permanents_named(0, "Forest").len()
         + s.battlefield_permanents_named(0, "Plains").len();
-    for _ in 0..2 {
+    for finish in ["Find nothing", "Finish searching"] {
         for _ in 0..30 {
             if s.action_space()
                 .actions
@@ -588,6 +588,11 @@ fn primeval_titan_fetches_two_lands_tapped_on_entry() {
                 .unwrap_or(0);
             s.step_action(index);
         }
+        let frame = s.game().semantic_decision_frame().unwrap();
+        assert!(
+            frame.offers.iter().any(|offer| offer.label == finish),
+            "{finish}"
+        );
         let offered = offered_cards_with_aliases(&s)[0];
         select_card(&mut s, offered);
     }

@@ -8815,6 +8815,6 @@ fn player_protection_records_share_the_permanent_grants_program() {
     let (everything, everything_text) = observed(SourceQuality::Everything);
     let (opponents, opponents_text) = observed(SourceQuality::Opponents);
     assert_ne!(everything, opponents);
-    assert_eq!(everything_text, "You: protection from everything");
-    assert_eq!(opponents_text, "You: protection from each opponent");
+    assert_eq!(everything_text, "Protection from everything");
+    assert_eq!(opponents_text, "Protection from each opponent");
 }

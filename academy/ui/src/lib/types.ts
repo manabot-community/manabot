@@ -176,6 +176,7 @@ export interface PermanentState {
   keyword_abilities?: KeywordAbilityView[];
   /** Activated abilities still had after losing abilities (CR 613.1f). */
   remaining_activated_abilities?: KeywordAbilityView[];
+  granted_mana_abilities?: KeywordAbilityView[];
   attacks_despite_defender?: boolean;
   restrictions?: RestrictionView[];
   types?: CardTypes;

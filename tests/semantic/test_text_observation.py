@@ -75,6 +75,7 @@ def test_every_native_decision_code_has_a_label() -> None:
 @pytest.mark.parametrize(
     ("modification", "phrase"),
     [
+        ("CantPhaseIn", "can't phase in"),
         ("CantGainLife", "can't gain life"),
         ("DamageCantBePrevented", "damage can't be prevented"),
         ("AdditionalLandPlay", "may play an additional land each turn"),
@@ -113,7 +114,7 @@ def test_player_rule_effect_text_without_native_description(
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
     """AddChosenColor AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan
-    CantPhaseIn Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
+    Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens Regenerate RemoveTypes
     SetChosenColor SetColors SetEnchant SetName SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
@@ -3006,8 +3007,15 @@ def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -
             "modification": "ProtectionFromOpponents",
             "duration": "Indefinite",
             "timestamp": 90,
-        }
+        },
+        {
+            "modification": "GrantStatic",
+            "description": "You: protection from everything",
+            "duration": "EndOfTurn",
+            "timestamp": 93,
+        },
     ]
+    ogre["cast_with"] = "BeamMeUp"
     ogre["effects"] = [
         {
             "modification": "DoubleDamageReceived",
@@ -3020,12 +3028,20 @@ def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -
             "modification": "LoseLandTypes",
             "duration": "WhileAffectedHasCounter(Blight)",
             "timestamp": 92,
-        }
+        },
+        {
+            "modification": "CantPhaseIn",
+            "duration": "WhileSourceTapped",
+            "timestamp": 94,
+        },
     ]
     text = render_decision(_redigest(payload)).text
+    assert "cast with beam me up" in text
+    assert "while its source remains tapped: can't phase in" in text
+    assert "until end of turn: protection from everything" in text
     assert "protection from opponents" in text
     assert "until end of turn: damage it would be dealt is doubled" in text
-    assert "while it has the counter: loses all land types" in text
+    assert "while it has a blight counter: loses all land types" in text
 
 
 @pytest.mark.parametrize("frequency", [None, 1, 2])
@@ -5981,7 +5997,7 @@ def test_absolute_virtue_static_protection_reaches_text_and_experience() -> None
             ("agent", "opponent") if viewer == controller else ("opponent", "agent")
         )
         [listed] = projected[holder]["effects"]
-        assert listed["description"] == "You: protection from each opponent"
+        assert listed["description"] == "Protection from each opponent"
         assert listed["duration"] == "Indefinite"
         assert not projected[other].get("effects")
     # Both seats read the line, so it names the holder only under "affects",

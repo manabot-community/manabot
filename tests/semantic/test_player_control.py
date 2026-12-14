@@ -170,7 +170,7 @@ def test_delegated_search_keeps_viewer_and_resource_ownership(
     assert own_response, "the chooser still makes their own priority decisions"
     assert context.actor == caster
     assert f"chooses for Seat {victim + 1}" in context.instruction
-    assert "permitted library candidates" in context.instruction
+    assert "eligible card from the library" in context.instruction
     assert projection.opponent.hand == []
     library = [c for c in projection.agent.inspected or [] if c.zone == "LIBRARY"]
     assert library and all(c.owner_id == projection.opponent.id for c in library)

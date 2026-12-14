@@ -34,6 +34,7 @@ fn imprisoned_in_the_moon_makes_a_colorless_land_that_taps_for_colorless() {
     let details = s
         .game()
         .permanent_details(managym::state::game_object::PlayerId(0));
+    assert!(details[&public].granted_mana_abilities.is_empty());
     let [listed] = details[&public].remaining_activated_abilities.as_slice() else {
         panic!("one listed ability: {details:?}");
     };

@@ -658,9 +658,11 @@ it, and turning on [Open hands](#open-hands-while-you-play) glides their actual
 cards down face-up over their back row without shifting the battlefield. A
 plate at the left of each half shows the player, life, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
-hands is on), active player-level effects (such as `Next creature has flash`,
-`Can't power up`, or `Protection from each opponent` from Absolute Virtue, also
-read in the plate's accessible label), and floating
+hands is on), active player-level effects (flag statuses such as `Next creature
+has flash`, `Can't power up`, or `Can't gain life`; counts for stacked spell-cost
+reductions, damage modifiers, and extra land plays; and described player rules such as `Protection from each opponent`
+from Absolute Virtue, `Protection from everything`, or granted permissions from
+Gwenom, Remorseless, all also read in the plate's accessible label), and floating
 mana as mana symbols, with any restriction or expiry written under them and
 wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
@@ -723,8 +725,12 @@ the Moon** (if both apply, only `{T}: Add {C}` remains), whereas a stripped
 permanent with no surviving abilities shows `No abilities` and a basic
 **Forest** carries no extra chip;
 and **Ty Lee, Chi Blocker** shows `Prowess` on the board while leaving `Flash`
-to the inspection. When **Painter's Servant** chooses blue, a **Mountain** shows
-`Blue` and a **Raging Goblin** shows `Blue/Red` (`U/R` on a narrow card).
+to the inspection. When **Painter's Servant** chooses blue, **Painter's Servant** shows
+`Chosen: Blue` on its tile (`chosen color Blue` in hover and Inspect) beside its
+effective colour, a **Mountain** shows `Blue`, and a **Raging Goblin** shows
+`Blue/Red` (`U/R` on a narrow card). As-enters anchor choices likewise appear
+directly on the tile — for example, **Outpost Siege** displays `Khans` or
+`Dragons` on the board (`chosen Khans` in hover and Inspect).
 A permanent made colourless shows `Colorless`. The chip appears only when the
 effective colours differ from the copiable colours (colourless when face down).
 Permanents with different definitions, effective abilities,
@@ -757,10 +763,14 @@ Sans. The top bar shows the connection only when it has a problem.
 Rest the pointer on a card for a moment, or focus it with the keyboard, to
 inspect it: its rules text, type line and cost, effective keywords, keyword
 abilities (including `Flash`, and `Defender · can attack anyway` when Defender
-is overridden), and any surviving activated abilities after ability loss, each
+is overridden), surviving activated abilities after ability loss, and granted
+mana abilities while base abilities are intact (such as `{T}: Add one mana of
+any color · Chromatic Lantern` on a **Mountain**, kept in Inspect and the card's
+accessible name without crowding land tiles on the board), each
 with why it has it (printed, the effect that granted it with source and
 duration, the counter for a keyword counter such as a double strike counter, or
-the permanent granting the ability, such as Sokka or Magus of the Moon), where
+the permanent granting the ability, such as Sokka, Magus of the Moon, or
+Chromatic Lantern), where
 its power and toughness come from (printed or set,
 counters, each effect by its source and duration, and whatever those do not
 explain as "other effects"), and its full battlefield state (summoning sickness
@@ -793,7 +803,8 @@ arrival flags, and imported MTG Arena logs omit the line. Older recordings witho
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
 `ClassLevel` records with their provenance) and granted Firebending, and omit
-`remaining_activated_abilities`, non-printed permanent colour chips, static colour
+`remaining_activated_abilities`, `granted_mana_abilities`, non-printed permanent
+colour chips, static colour
 sources, and the permanent damage/tap/opponent-counter history lines. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
@@ -834,7 +845,11 @@ The rail flows from the past into the present:
   when the turn ends.
 - **On the stack**: when spells or abilities are on the stack, they appear
   inline at the live tip of History (top first, pushing older history upward so
-  the latest moves stay visible), each entry with its card and who controls it;
+  the latest moves stay visible), each entry with its card, who controls it, and
+  any cast-provenance badge when a spell was cast via a keyword alternative or
+  special permission (such as `flashback`, `foretold`, `escape`, `warp`,
+  `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`, `dash`,
+  `suspend`, `sneak`, or `prepare spell`);
   an ability quotes its whole recorded text ("“Dragon Token — Whenever this
   attacks: add one {R}”", in its controller's words, with that controller
   beneath it; hover a cut-off row for all of it) and shows its source while

@@ -2,7 +2,7 @@
 import { cardRef, type CardRef } from '$lib/card-art';
 import type { CardFace } from '$lib/card-faces.svelte';
 import type { CardState, ContinuousEffect, ObjectRenderId, PermanentState } from '$lib/types';
-import type { LabelRefs } from './tell';
+import { tellCounter, type LabelRefs } from './tell';
 import type { HistoryLine, HistoryTurn } from './history';
 import type { DecisionCard } from '$lib/decision-group';
 import { stackKind, type StackItem, type TrayItem } from './view';
@@ -24,6 +24,11 @@ export interface PtProvenance {
 const DURATIONS: Record<string, string> = {
   EndOfTurn: 'until end of turn',
   EndOfCombat: 'until end of combat',
+  UntilEndOfYourNextTurn: 'until the end of your next turn',
+  UntilSourceCastFromExile: 'until its source card is cast from exile',
+  ControllersNextUntapStep: "through its controller's next untap step",
+  WhileYouControlAffected: "until the effect's controller loses control of it",
+  WhileSourceTapped: 'while its source remains tapped',
   UntilYourNextTurn: 'until your next turn',
   YourNextUntapStep: 'through its exerter\'s next untap step',
   WhileYouControlSource: 'while its source is controlled',
@@ -31,9 +36,12 @@ const DURATIONS: Record<string, string> = {
 };
 
 export function effectLabel(effect: ContinuousEffect): string {
-  const duration = effect.duration.startsWith('WhileAffectedHasCounter(')
-    ? 'while it has the counter'
-    : DURATIONS[effect.duration];
+  const counter = /^WhileAffectedHasCounter\((\w+)\)$/.exec(effect.duration);
+  let duration = DURATIONS[effect.duration];
+  if (counter) {
+    const kind = tellCounter(counter[1].replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase());
+    duration = `while it has ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} counter`;
+  }
   return [effect.source ?? 'An effect', duration].filter(Boolean).join(', ');
 }
 

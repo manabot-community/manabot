@@ -1265,10 +1265,14 @@ impl Game {
                 ),
                 Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::Library,
-                    ..
+                    selected, ..
                 } => (
                     "private_search",
-                    "Inspect the permitted library candidates. Choose a card, then finish searching when offered.",
+                    if selected.is_empty() {
+                        "Choose an eligible card from the library or find nothing when offered."
+                    } else {
+                        "Choose another eligible card or finish searching when offered."
+                    },
                 ),
                 Decision::SelectObjects {
                     origin:

@@ -9530,7 +9530,7 @@ fn kickoff_celebrations_discard_is_a_discard() {
     cast(&mut s, "Kickoff Celebrations");
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    assert!(stack_text(&s).contains("Discard the chosen cards"));
+    assert!(stack_text(&s).contains("Discard the chosen card."));
     resolve_top(&mut s);
     select_card(&mut s, fodder);
     settle(&mut s);

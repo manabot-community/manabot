@@ -805,7 +805,7 @@ impl CopyData {
                         )
                         .expect("registered rules payload"),
                         description: Some(super::ability_description::granted_trigger_description(
-                            "This", ability, "",
+                            "This", "gains", ability, "",
                         )),
                         ..record("GrantTriggered")
                     }
@@ -959,15 +959,12 @@ impl ContinuousEffectData {
                 &crate::state::ability::ObjectSelector::This,
             );
         }
-        // A player's granted static is described by its holder, not as a
-        // permanent's ("This").
-        if matches!(effect.affected, Affected::Player(_))
-            && matches!(effect.modification, Modification::GrantStatic(_))
+        if let (Affected::Player(_), Modification::GrantStatic(ability)) =
+            (&effect.affected, &effect.modification)
         {
-            data.describe_program(
-                &effect.modification,
-                &crate::state::ability::ObjectSelector::you(),
-            );
+            data.description = Some(super::ability_description::static_ability_description(
+                ability,
+            ));
         }
         if let Some(selector) = effect.affected.next_spell_selector() {
             let mut program = crate::cards::tokens::rules_tokens(&selector, default_content_pack())

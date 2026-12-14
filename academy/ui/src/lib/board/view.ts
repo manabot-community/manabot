@@ -470,14 +470,13 @@ export function possessive(name: string): string {
 
 /** Stack badges for prepare-spell identity and how the spell was cast. */
 export function stackProvenance(entry: StackEntryView, sneakDefender?: string): string[] {
+  const cast = entry.cast_with;
   return [
-    entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'),
-    entry.from_prepared && 'prepare spell',
+    (entry.sneak_defender || cast === 'Sneak') && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'),
+    (entry.from_prepared || cast === 'Prepared') && 'prepare spell',
     entry.flash_cleanup_sacrifice && 'sacrifice at next cleanup',
-    entry.flashback && 'flashback',
-    entry.cast_with === 'Harmonize' && 'harmonize',
-    entry.cast_with === 'Surge' && 'surge',
-    entry.cast_with === 'BeamMeUp' && 'beam me up',
+    (entry.flashback || cast === 'Flashback') && 'flashback',
+    cast && !['Sneak', 'Prepared', 'Flashback'].includes(cast) && cast.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(),
     entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`,
     entry.colors?.length && colorReading(entry.colors, entry.color_sources, 'stack'),
   ].filter((tag): tag is string => Boolean(tag));
