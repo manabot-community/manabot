@@ -1012,16 +1012,21 @@ that record compound fields remain readable.
 ### Selection diagnostics
 
 `collect_selection(policy, out, population, match=...)` (`manabot.training.rollout.selection_data`)
-freezes a checkpoint's raw or EMA policy and collects a declared population
-with unique seeds and whole-game development/held-out splits; no weights
-change. It returns at once when `out` binds the same policy, population, match,
-reference and step cap; a different request refuses. Collection draws offers
-from its game-local action seed. The journal records the drawn offer's
-probability, policy entropy in nats and KL(policy || reference) over legal offers.
-Selection requires a checkpoint that loads with `load_policy`.
-The protocol is in
-[ataraxos-omitted-controls](../experiments/reports/ataraxos-omitted-controls.md#frozen-complete-game-selection-diagnostic);
-results are frozen-policy associations, not causal filter benefits.
+loads a policy checkpoint labeled `raw` or `ema` and plays both seats with
+those fixed weights. Each deal has a unique seed and a separate `action_seed`
+for sampling. Both deck assignments must appear in each whole-game split.
+The policy reads the live chooser's input. Collection stops if the complete
+legal offer set exceeds the checkpoint's limit, even with `first-legal`.
+
+Each game journal records the command, transition, chosen offer's probability,
+policy entropy in nats and KL(policy || reference). `replay_selection_game(path)`
+checks every transition, winner and terminal digest without loading weights.
+A failed or capped game leaves a partial journal and no dataset. Reusing `out`
+requires the same checkpoint bytes, population, match, reference and step cap.
+
+The [selection protocol](../experiments/reports/ataraxos-omitted-controls.md#frozen-complete-game-selection-diagnostic)
+measures associations under a fixed policy. It cannot establish a causal benefit
+from filtering.
 
 ### Reuse a published policy
 

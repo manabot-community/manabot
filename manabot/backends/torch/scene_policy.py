@@ -830,7 +830,9 @@ class Inference(CardRulesCache[ScenePolicy]):
     def forward_distribution(self, obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:
         return self.policy.forward_distribution(obs, inference=self)
 
-    def _predict(self, rows: PolicyRows) -> tuple[Tensor, Tensor]:
+    @torch.inference_mode()
+    def predict_rows(self, rows: PolicyRows) -> tuple[Tensor, Tensor]:
+        """Return masked offer logits and signed values on the policy device."""
         inputs = on_device(
             self.policy.prepare(rows, inference=True), self.policy.words.weight.device
         )
@@ -840,7 +842,7 @@ class Inference(CardRulesCache[ScenePolicy]):
 
     @torch.inference_mode()
     def evaluate_rows(self, rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
-        logits, values = self._predict(rows)
+        logits, values = self.predict_rows(rows)
         return to_numpy(logits), to_numpy(values)
 
     @torch.inference_mode()
@@ -857,7 +859,7 @@ class Inference(CardRulesCache[ScenePolicy]):
         scores = []
         for start in range(0, len(rows), width):
             chunk = rows.select(slice(start, start + width))
-            logits, _ = self._predict(chunk)
+            logits, _ = self.predict_rows(chunk)
             scores.append(logits)
         logits = torch.cat(scores) if len(scores) > 1 else scores[0]
         actions = (

@@ -11,17 +11,15 @@ import torch
 from manabot.backends.torch.learner import Learner, update_ema
 from manabot.backends.torch.rl import selected_rows, transition_gae
 import manabot.backends.torch.rollout as torch_rollout
-from manabot.env.observation import encode_policy_batch
 from manabot.policy.prepare import reference_distribution
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PolicyRows
 from manabot.training.learning import Learning, Schedule
 from manabot.training.rollout.actions import ActionRows, PackedActions
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates import ppo
 from manabot.training.updates.ppo import update_iteration
-from manabot.verify.choice_inputs import reorder_offers
-from tests.fixtures.rollout_arrays import trajectory_rows
-from tests.training.offer_positions import FOUR_OFFERS, three_offer_root
+from tests.fixtures.scene_nodes import replace_packed
+from tests.training.offer_positions import three_offers
 
 
 class TinyPolicy(torch.nn.Module):
@@ -91,18 +89,16 @@ def _rule_input(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def legal_input(
-    rows: ObservationSelection, device: torch.device | None = None
+    rows: PolicyRows, device: torch.device | None = None
 ) -> dict[str, torch.Tensor]:
     """The only field the tiny policy reads: its legal offers."""
-    return {
-        "actions_valid": torch.as_tensor(rows.project("actions_valid"), device=device)
-    }
+    legal = np.arange(rows.action_capacity) < rows.action_counts[:, None]
+    return {"actions_valid": torch.as_tensor(legal, device=device)}
 
 
 def fixture() -> tuple[Learner, RolloutBatch]:
     agent = TinyPolicy()
-    batch_rows = encode_policy_batch(FOUR_OFFERS, [three_offer_root()])
-    rows = ObservationSelection(FOUR_OFFERS, ((batch_rows, 0),) * 4)
+    rows = three_offers().select(np.zeros(4, dtype=np.intp))
     with torch.no_grad():
         logits, values = agent(legal_input(rows))
         logs = logits.log_softmax(-1).numpy()
@@ -156,20 +152,22 @@ def test_nonzero_values_adjacent_episodes_and_exact_tail():
 def test_reference_and_filter_support_order_and_threshold():
     _, batch = fixture()
     rows = batch.observation_selection
-    root = three_offer_root()
+    # The reference must follow the retained offer slots, even when equal
+    # kinds are no longer in adjacent slots.
+    permutation = np.array([0, 2, 1])
+    packed = rows.inputs[0].batch
+    moved = replace_packed(packed, actions=packed.actions[permutation])
+    reordered = PolicyRows((moved.row(0),), rows.action_capacity)
     for kind, expected in [
         ("uniform", [1 / 3, 1 / 3, 1 / 3, 0]),
         ("action_type_uniform", [0.25, 0.25, 0.5, 0]),
     ]:
         result = reference_distribution(rows, kind)
-        np.testing.assert_allclose(result[0], expected, rtol=1e-6)
-        assert np.array_equal(result > 0, rows.project("actions_valid") > 0)
-        permutation = np.array([2, 0, 1])
-        with reorder_offers(root, permutation):
-            moved = reference_distribution(
-                encode_policy_batch(FOUR_OFFERS, [root]), kind
-            )
-        np.testing.assert_allclose(moved[0, :3], result[0, permutation], rtol=1e-6)
+        np.testing.assert_allclose(result, [expected] * len(rows), rtol=1e-6)
+        np.testing.assert_array_equal(result > 0, legal_input(rows)["actions_valid"])
+        np.testing.assert_allclose(
+            reference_distribution(reordered, kind)[0, :3], result[0, permutation]
+        )
     assert selected_rows(torch.tensor([0.1, -3, 2, 0]), 0.5, 2.5).tolist() == [1]
 
 
@@ -223,7 +221,8 @@ def test_empty_filter_preserves_parameters_and_optimizer_state():
 
 def test_collection_kl_uses_stored_full_distribution() -> None:
     trainer, batch = fixture()
-    original = trajectory_rows(batch).log_probabilities.copy()
+    indexes = np.arange(batch.actions.size)
+    original = batch.observations(indexes).log_probabilities.copy()
     same = run(trainer, batch, control(learning_rate=Schedule(initial=0)))
     assert same["collection_kl"] == pytest.approx(0, abs=1e-7)
     with torch.no_grad():
@@ -232,9 +231,11 @@ def test_collection_kl_uses_stored_full_distribution() -> None:
         trainer, batch, control(learning_rate=Schedule(initial=0), collection_kl=0.1)
     )
     current = trainer.agent.logits[:3].softmax(-1).detach().numpy()
-    expected = (current * (np.log(current) - original[0, 0, :3])).sum()
+    expected = (current * (np.log(current) - original[0, :3])).sum()
     assert moved["collection_kl"] == pytest.approx(expected, abs=1e-7)
-    np.testing.assert_array_equal(trajectory_rows(batch).log_probabilities, original)
+    np.testing.assert_array_equal(
+        batch.observations(indexes).log_probabilities, original
+    )
 
 
 def test_ema_is_iteration_clocked_and_never_overwrites_learner():

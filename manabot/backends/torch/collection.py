@@ -17,9 +17,7 @@ from manabot.backends.torch.arrays import (
     device_of,
     on_device,
     readback,
-    to_numpy,
 )
-from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import (
     NumericalError,
     action_logs,
@@ -37,13 +35,11 @@ from manabot.backends.torch.scene_policy import (
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
-from manabot.policy.spans import PolicyObservation
 from manabot.training.learning import Precision
 from manabot.training.rollout.numerics import (
     SampledRows,
     prepared_chunks,
 )
-from manabot.training.rollout.selection_data import SelectionDraw
 
 __all__ = [
     "CollectionSession",
@@ -238,26 +234,3 @@ class CollectionScope:
             logs_host,
             wdl[0] if wdl else None,
         )
-
-
-class SelectionPredictor:
-    """Frozen policy predictions and the retained selection-game sampling stream."""
-
-    def __init__(self, agent: ActorCritic, seed: int) -> None:
-        self.agent = agent
-        self.generator = torch.Generator().manual_seed(seed)
-
-    @torch.inference_mode()
-    def predict(self, encoded: PolicyObservation) -> SelectionDraw:
-        agent, generator = self.agent, self.generator
-        tensors = on_device(
-            agent.prepare(
-                encoded,
-                inference=True,
-            ),
-            device_of(agent),
-        )
-        logits, value = agent(tensors)
-        probabilities = logits.softmax(-1)
-        action = int(torch.multinomial(probabilities[0], 1, generator=generator))
-        return SelectionDraw(action, float(value.item()), to_numpy(probabilities[0]))

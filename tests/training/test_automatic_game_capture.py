@@ -11,15 +11,13 @@ import torch
 
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
-    SelectionPredictor,
 )
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig
+from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.sim import rollout
 from manabot.training.rollout import selection_data
@@ -32,13 +30,6 @@ import managym
 from managym.decision import Command
 from managym.recording import ScalarCapture, read_record
 from tests.training.game_error_fixtures import replay_receipt
-
-
-def _model() -> ActorCritic:
-    torch.set_num_threads(1)
-    return ActorCritic(
-        ObservationSpace(), ModelConfig(hidden_dim=8, attention_on=False)
-    )
 
 
 def _env() -> Env:
@@ -201,19 +192,25 @@ def test_semantic_training_retains_rejected_command_and_offer_frame(
         return Command(command_id, revision, 999999)
 
     monkeypatch.setattr(selection_data, "Command", invalid_command)
-    with capture_scope(scope), pytest.raises(managym.AgentError):
+    torch.set_num_threads(1)
+    agent = ScenePolicy(width=16, heads=2, depth=1)
+    with (
+        closing(agent.open_inference()) as inference,
+        capture_scope(scope),
+        pytest.raises(managym.AgentError),
+    ):
         selection_data.collect_selection_game(
-            _model(),
-            ObservationSpace(),
+            inference,
             Match(),
             SelectionGameSpec(
                 seed=24, action_seed=1, assignment=0, split="development"
             ),
             tmp_path / "complete.jsonl",
             reference="uniform",
-            predictor=SelectionPredictor(_model(), seed=1),
             max_steps=100,
         )
+    with pytest.raises(ValueError, match="incomplete"):
+        selection_data.replay_selection_game(tmp_path / "complete.jsonl")
     evidence = read_record(scope.paths[0])
     assert evidence.games[0].frame
     assert json.loads(evidence.games[0].frame)["offers"]
