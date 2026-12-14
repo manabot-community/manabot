@@ -337,3 +337,28 @@ fn comeuppance_leaves_own_damage_and_damage_to_own_creatures_alone() {
     s.assert_life(1, 20);
     assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn containment_priest_exiles_an_uncast_nontoken_creature_but_not_a_cast_one() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{now, zone_of},
+        play::{cast_card, enter_and_settle, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Containment Priest", "Gray Ogre", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    // CR 614.1a: put onto the battlefield by an effect, not cast.
+    let uncast = enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(zone_of(&s, now(&s, uncast)), Some(ZoneType::Exile));
+
+    // CR 601.2a, 608.3: a cast creature spell resolves normally.
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+}

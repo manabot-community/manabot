@@ -2044,6 +2044,17 @@ pub enum ReplacementEffect {
         another: bool,
         remove: CounterKind,
     },
+    /// "If a [matching] permanent would enter the battlefield [and it wasn't
+    /// cast], put it into `to` instead" (CR 614.1a). A battlefield source
+    /// reads only entries after it is there; objects entering alongside it
+    /// are not affected (CR 614.12).
+    EnterZoneInstead {
+        on: EntryScope,
+        /// "and it wasn't cast": a permanent spell resolving is exempt
+        /// (CR 601.2a, 608.3).
+        unless_cast: bool,
+        to: ZoneType,
+    },
 }
 
 /// An instruction a mana ability may carry beyond its output without

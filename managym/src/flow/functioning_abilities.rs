@@ -303,6 +303,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
+        | ReplacementEffect::EnterZoneInstead { .. }
         | ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::ThisPermanent | GraveyardMover::Matching { .. },
             ..

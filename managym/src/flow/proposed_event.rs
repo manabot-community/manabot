@@ -1074,6 +1074,10 @@ impl ReplacementCandidate {
             ReplacementEffect::ConniveInstead { .. } => "Replace the connive".into(),
             ReplacementEffect::ExileIfWouldDie { .. } => "Exile instead of dying".into(),
             ReplacementEffect::EntersPrepared => "Enter prepared".into(),
+            ReplacementEffect::EnterZoneInstead { to, .. } => format!(
+                "Put into {} instead of entering",
+                crate::agent::ability_description::zone_word(*to)
+            ),
             ReplacementEffect::ModifyDamage {
                 kind, transform, ..
             } => match transform {
@@ -5059,6 +5063,22 @@ impl Game {
                             entering_controller,
                         );
                     }
+                    ReplacementEffect::EnterZoneInstead {
+                        on, unless_cast, ..
+                    } => {
+                        return !(*unless_cast
+                            && entry
+                                .spell
+                                .as_ref()
+                                .is_some_and(|spell| spell.cast_origin().is_some()))
+                            && self.entry_scope_matches(
+                                on,
+                                source,
+                                controller,
+                                entering,
+                                entering_controller,
+                            );
+                    }
                     ReplacementEffect::EntersWithCounters { on, condition, .. } => {
                         if !self.entry_scope_matches(
                             on,
@@ -5361,6 +5381,13 @@ impl Game {
                 *to = ZoneType::Exile;
                 *entry = entry.for_zone(*to);
                 entry.counters.change(*counter, 1);
+            }
+            (
+                ProposedEvent::ZoneMove { to, entry, .. },
+                ReplacementEffect::EnterZoneInstead { to: instead, .. },
+            ) => {
+                *to = *instead;
+                *entry = entry.for_zone(*to);
             }
             (ProposedEvent::ZoneMove { to, entry, .. }, ReplacementEffect::ExileInstead) => {
                 *to = ZoneType::Exile;
