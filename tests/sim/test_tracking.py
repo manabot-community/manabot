@@ -111,12 +111,9 @@ def test_simulation_encodes_with_the_models_policy_input() -> None:
 
     settings = DecisionSettings(max_actions=64)
     player = model(settings)
+    assert sim._game_settings(player, model(settings, card_frames=True)) == settings
     assert (
-        sim._game_input(player, model(settings, card_frames=True)).settings == settings
-    )
-    assert (
-        sim._game_input(RandomPlayer("r"), RandomPlayer("r")).settings
-        == DecisionSettings()
+        sim._game_settings(RandomPlayer("r"), RandomPlayer("r")) == DecisionSettings()
     )
     for field, value in (
         ("max_actions", 128),
@@ -128,7 +125,7 @@ def test_simulation_encodes_with_the_models_policy_input() -> None:
         with pytest.raises(
             ValueError, match=rf"different decision settings \({field}\)"
         ):
-            sim._game_input(player, other)
+            sim._game_settings(player, other)
 
 
 @pytest.mark.parametrize("fail_game", [False, True])
@@ -144,16 +141,14 @@ def test_simulation_closes_each_catalog_when_workers_share_weights(
     def reject_step(*args: object) -> None:
         raise RuntimeError("environment failed")
 
-    assert isinstance(hero.catalog_owner, SceneInference)
-    assert isinstance(villain.catalog_owner, SceneInference)
-    assert hero.catalog_owner is not villain.catalog_owner
+    assert isinstance(hero.inference, SceneInference)
+    assert isinstance(villain.inference, SceneInference)
+    assert hero.inference is not villain.inference
 
     with (
+        patch.object(hero.inference, "close", wraps=hero.inference.close) as close_hero,
         patch.object(
-            hero.catalog_owner, "close", wraps=hero.catalog_owner.close
-        ) as close_hero,
-        patch.object(
-            villain.catalog_owner, "close", wraps=villain.catalog_owner.close
+            villain.inference, "close", wraps=villain.inference.close
         ) as close_villain,
     ):
         if fail_game:

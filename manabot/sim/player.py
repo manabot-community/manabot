@@ -1,24 +1,20 @@
 """Scalar simulation players; model players receive an admitted backend policy.
 
 `Player` is the interface `manabot.sim.sim` plays: a name and one action per
-viewer observation. `load_player` in that module picks the implementation.
+live decision. `load_player` in that module picks the implementation.
 """
 
-from collections.abc import Iterator, Sequence
-from contextlib import AbstractContextManager, closing, contextmanager
+from collections.abc import Sequence
 from threading import Lock
-from typing import Callable, Protocol, runtime_checkable
+from typing import Protocol, Self, runtime_checkable
 
 import numpy as np
 
-from manabot.env.observation import ObservationSpace
-from manabot.policy.game_input import v11_decision_rows
-from manabot.policy.protocol import BackendPolicy
 from manabot.policy.rows import PolicyRows, PolicySpace
 import managym
 
 
-class Player(Protocol):
+class ViewerPlayer(Protocol):
     name: str
 
     def get_action(self, obs: managym.Observation) -> int:
@@ -58,9 +54,9 @@ class DecisionPolicy(Protocol):
         self, logits: np.ndarray, *, double: bool = False
     ) -> np.ndarray: ...
 
-    def eval(self) -> object: ...
+    def eval(self) -> Self: ...
 
-    def to(self, device: str) -> object: ...
+    def to(self, device: str) -> Self: ...
 
     def scene_inference(self) -> DecisionInference: ...
 
@@ -81,83 +77,25 @@ class ModelPlayer:
     def __init__(
         self,
         name: str,
-        agent: BackendPolicy | DecisionPolicy,
+        agent: DecisionPolicy,
         deterministic: bool = False,
     ) -> None:
         self.name = name
         self.agent = agent
         self.deterministic = deterministic
-        self.catalog_owner: BackendPolicy | DecisionInference
-        self._catalog_scope: Callable[[], AbstractContextManager[object]]
-        if isinstance(agent, DecisionPolicy):
-            inference = agent.scene_inference()
-            self.catalog_owner = inference
-            self._choose = self._scene_choice(agent.observation_space, inference)
-            self._catalog_scope = lambda: closing(inference)
-        else:
-            self.catalog_owner = agent
-            self._choose = self._v11_choice(agent)
-            self._catalog_scope = lambda: self._cached_catalog(agent)
+        self.inference = agent.scene_inference()
+        self._lock = Lock()
 
-    def get_action(
-        self,
-        obs: managym.Observation,
-        *,
-        space: ObservationSpace | None = None,
-        engine: managym.Env | None = None,
-        blank_decision_memory: bool = False,
-    ) -> int:
-        return self._choose(obs, space, engine, blank_decision_memory)
-
-    def catalog_scope(self) -> AbstractContextManager[object]:
-        return self._catalog_scope()
-
-    @staticmethod
-    @contextmanager
-    def _cached_catalog(agent: BackendPolicy) -> Iterator[None]:
-        with agent.inference_scope() as scope:
-            scope.cache_programs()
-            yield
-
-    def _scene_choice(
-        self, scene_space: PolicySpace, inference: DecisionInference
-    ) -> Callable[
-        [managym.Observation, ObservationSpace | None, managym.Env | None, bool], int
-    ]:
-        lock = Lock()
-
-        def choose(
-            obs: managym.Observation,
-            space: ObservationSpace | None,
-            engine: managym.Env | None,
-            blank: bool,
-        ) -> int:
-            rows = scene_space.decision_rows(engine, obs, blank_decision_memory=blank)
-            with lock:
-                return int(
-                    inference.sample_rows(rows, deterministic=self.deterministic)[0]
-                )
-
-        return choose
-
-    def _v11_choice(
-        self, agent: BackendPolicy
-    ) -> Callable[
-        [managym.Observation, ObservationSpace | None, managym.Env | None, bool], int
-    ]:
-        def choose(
-            obs: managym.Observation,
-            space: ObservationSpace | None,
-            engine: managym.Env | None,
-            blank: bool,
-        ) -> int:
-            rows = v11_decision_rows(
-                space or agent.observation_space, obs, blank_decision_memory=blank
+    def get_action(self, engine: managym.Env) -> int:
+        rows = self.agent.observation_space.encode(engine)
+        # Simulation workers share this player's cache across independent games.
+        with self._lock:
+            return int(
+                self.inference.sample_rows(rows, deterministic=self.deterministic)[0]
             )
-            batch = agent.prepare(rows, inference=True)
-            return int(agent.sample(batch, deterministic=self.deterministic)[0])
 
-        return choose
+
+type Player = ViewerPlayer | ModelPlayer
 
 
 class RandomPlayer:

@@ -9,15 +9,12 @@ import torch
 
 from manabot.backends.torch.checkpoint import (
     BACKEND as TORCH_BACKEND,
-    load_checkpoint,
-    save_checkpoint,
 )
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
+from manabot.policy.rows import PolicySpace
 from manabot.sim.guidance import PolicyPriorRandomLeafEvaluator, build_registered_player
 from manabot.sim.registration import PlayerRegistration, SearchSemantics
 from manabot.sim.replay import verify_record
@@ -27,24 +24,16 @@ from manabot.sim.search.puct import (
     DeterminizedPuctPlayer,
     puct_source_sha256,
 )
-from tests.fixtures.observation_rows import observation_arrays
 from tests.fixtures.registered_game import play_registered
 from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 from tests.sim.test_local_update import small_match
 from tests.sim.test_mcts import _fresh_engine_and_observation
 
 
-def _flat_agent(*, categorical: bool = False) -> tuple[ActorCritic, ObservationSpace]:
+def _constant_agent() -> tuple[ScenePolicy, PolicySpace]:
     torch.set_num_threads(1)
-    space = ObservationSpace()
-    agent = ActorCritic(
-        space,
-        ModelConfig(
-            hidden_dim=16,
-            num_attention_heads=2,
-            value_kind="categorical_wdl" if categorical else "scalar",
-        ),
-    )
+    space = PolicySpace()
+    agent = ScenePolicy(16, 2, depth=1, space=space)
     with torch.no_grad():
         for parameter in agent.parameters():
             parameter.zero_()
@@ -54,10 +43,9 @@ def _flat_agent(*, categorical: bool = False) -> tuple[ActorCritic, ObservationS
 @pytest.mark.parametrize("signed", [-1.0, 0.0, 1.0, 2.0])
 def test_signed_critic_units_and_actor_inversion(signed: float) -> None:
     env, obs = _fresh_engine_and_observation(51)
-    agent, space = _flat_agent()
-    agent.value_semantic = "signed_outcome"
+    agent, space = _constant_agent()
     with torch.no_grad():
-        agent.value_head[-1].bias.fill_(signed)
+        agent.value[-1].bias.fill_(signed)
     evaluator = AgentLeafEvaluator(agent, space)
     actor = int(env.current_agent_index())
     for hero in (actor, 1 - actor):
@@ -68,77 +56,29 @@ def test_signed_critic_units_and_actor_inversion(signed: float) -> None:
         assert leaf.root_value == pytest.approx(score if hero == actor else 1 - score)
 
 
-def test_categorical_critic_preserves_expected_win_score() -> None:
-    env, obs = _fresh_engine_and_observation(51)
-    agent, space = _flat_agent(categorical=True)
-    with torch.no_grad():
-        agent.value_head[-1].bias.copy_(torch.tensor([0.2, 0.3, 0.5]).log())
-    actor = int(env.current_agent_index())
-    leaf = AgentLeafEvaluator(agent, space).evaluate(
-        env, obs, root_player=actor, node_player=actor, seed=0, max_steps=3
-    )
-    assert leaf.root_value == pytest.approx(0.5 + 0.3 / 2)
-
-
-def test_checkpoint_semantics_are_required_and_cannot_contradict_architecture(
-    tmp_path: Path,
-) -> None:
-    agent, space = _flat_agent()
-    path = tmp_path / "unknown.pt"
-    configs = Match(small_match()).to_rust()
-    save_checkpoint(agent, space, path, player_configs=configs)
-    loaded, _ = load_checkpoint(str(path))
-    with pytest.raises(ValueError, match="explicit value semantic"):
-        AgentLeafEvaluator(loaded, space)
-    AgentLeafEvaluator(loaded, space, value_mode="neutral")
-    for semantic in ("signed_outcome", "win_logit"):
-        save_checkpoint(
-            agent,
-            space,
-            path,
-            player_configs=configs,
-            extra={"value_semantic": semantic},
-        )
-        loaded, _ = load_checkpoint(str(path))
-        assert loaded.value_semantic == semantic
-    categorical, _ = _flat_agent(categorical=True)
-    save_checkpoint(
-        categorical,
-        space,
-        path,
-        player_configs=configs,
-        extra={"value_semantic": "win_logit"},
-    )
-    with pytest.raises(ValueError, match="conflict"):
-        load_checkpoint(str(path))
-    save_checkpoint(
-        agent,
-        space,
-        path,
-        player_configs=configs,
-        extra={"value_semantic": "probability"},
-    )
-    with pytest.raises(ValueError, match="unsupported checkpoint value semantic"):
-        load_checkpoint(str(path))
+def test_learned_search_requires_a_signed_critic() -> None:
+    agent, space = _constant_agent()
+    agent.value_semantic = None
+    with pytest.raises(ValueError, match="signed-outcome critic"):
+        AgentLeafEvaluator(agent, space)
+    AgentLeafEvaluator(agent, space, value_mode="neutral")
 
 
 def test_nonfinite_values_and_incomplete_offers_fail_closed() -> None:
     env, obs = _fresh_engine_and_observation(51)
-    agent, space = _flat_agent()
-    agent.value_semantic = "signed_outcome"
+    agent, space = _constant_agent()
     evaluator = AgentLeafEvaluator(agent, space)
     with pytest.raises(ValueError, match="complete legal offers"):
         evaluator.root_priors(env, obs, action_count=env.action_count() + 1)
     with torch.no_grad():
-        agent.value_head[-1].bias.fill_(float("nan"))
+        agent.value[-1].bias.fill_(float("nan"))
     with pytest.raises(ValueError, match="nonfinite"):
         evaluator.root_priors(env, obs, action_count=env.action_count())
 
 
 def test_live_player_deadline_yields_no_decision() -> None:
     env, obs = _fresh_engine_and_observation(51)
-    agent, space = _flat_agent()
-    agent.value_semantic = "signed_outcome"
+    agent, space = _constant_agent()
     player = DeterminizedPuctPlayer(
         4, worlds=1, max_steps=3, evaluator=AgentLeafEvaluator(agent, space)
     )
@@ -146,14 +86,14 @@ def test_live_player_deadline_yields_no_decision() -> None:
     player.start_game(wrapper, 0)
     player.deadline = 1.0
     with pytest.raises(TimeoutError):
-        player.act(wrapper, observation_arrays(space, obs))
+        player.act(wrapper, obs)
     assert player.stats.decisions == 0
 
 
-def test_scene_leaf_evaluators_score_every_legal_offer(tmp_path: Path) -> None:
+def test_leaf_evaluators_score_every_legal_offer(tmp_path: Path) -> None:
     torch.set_num_threads(1)
     env, obs = _fresh_engine_and_observation(51)
-    path = tmp_path / "scene.safetensors"
+    path = tmp_path / "policy.safetensors"
     save_scene_checkpoint(path, DecisionSettings())
     agent, space = TORCH_BACKEND.load_policy(str(path))
     count = env.action_count()
@@ -184,32 +124,14 @@ def test_scene_leaf_evaluators_score_every_legal_offer(tmp_path: Path) -> None:
         AgentLeafEvaluator(agent, space).root_priors(env, obs, action_count=count)
 
 
-@pytest.mark.parametrize("scene", [False, True], ids=["v11", "scene"])
-def test_registered_puct_completes_games_and_replays(
-    tmp_path: Path, scene: bool
-) -> None:
+def test_registered_puct_completes_games_and_replays(tmp_path: Path) -> None:
     torch.set_num_threads(1)
     torch.manual_seed(15)
-    if scene:
-        path = tmp_path / "fixture.safetensors"
-        save_scene_checkpoint(
-            path, DecisionSettings(), player_configs=Match(small_match()).to_rust()
-        )
-        agent, _ = TORCH_BACKEND.load_policy(str(path))
-    else:
-        space = ObservationSpace()
-        agent = ActorCritic(
-            space,
-            ModelConfig(hidden_dim=16, num_attention_heads=2),
-        )
-        path = tmp_path / "fixture.pt"
-        save_checkpoint(
-            agent,
-            space,
-            path,
-            player_configs=Match(small_match()).to_rust(),
-            extra={"value_semantic": "signed_outcome"},
-        )
+    path = tmp_path / "fixture.safetensors"
+    save_scene_checkpoint(
+        path, DecisionSettings(), player_configs=Match(small_match()).to_rust()
+    )
+    agent, _ = TORCH_BACKEND.load_policy(str(path))
     identity = "0" * 64
     common = dict(
         role="challenger",

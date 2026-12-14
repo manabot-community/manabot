@@ -7,10 +7,10 @@ is deck-determined must flip player index with the seat.
 
 import pytest
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ObservationConfig, RewardConfig
+from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.verify.games import STANDARD_DECK
 
 MOUNTAIN_ONLY = {"Mountain": 40}
@@ -57,7 +57,7 @@ def test_match_swapped_exchanges_seats():
 def test_env_reset_seed_reaches_engine_rng():
     env = Env(
         Match(MatchConfig()),
-        ObservationSpace(ObservationConfig()),
+        DecisionSettings(),
         Reward(RewardConfig()),
         seed=0,
     )

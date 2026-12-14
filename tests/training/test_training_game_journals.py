@@ -1217,6 +1217,7 @@ def test_statistics_survive_scalar_reset(tmp_path: Path) -> None:
 
 
 def test_scalar_env_close_persists_statistics_without_recording(tmp_path: Path) -> None:
+    from manabot.env.decision_settings import DecisionSettings
     from manabot.env.env import Env
     from manabot.env.match import Match, Reward
     from manabot.infra.config import MatchConfig, RewardConfig
@@ -1232,7 +1233,7 @@ def test_scalar_env_close_persists_statistics_without_recording(tmp_path: Path) 
             Match(
                 MatchConfig(hero_deck={"Mountain": 12}, villain_deck={"Mountain": 12})
             ),
-            ObservationSpace(),
+            DecisionSettings(),
             Reward(RewardConfig()),
             seed=7,
         )

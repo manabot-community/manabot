@@ -14,6 +14,7 @@ from manabot.backends.torch.collection import (
     SelectionPredictor,
 )
 from manabot.backends.torch.policy import ActorCritic
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
@@ -41,7 +42,7 @@ def _model() -> ActorCritic:
 
 
 def _env() -> Env:
-    return Env(Match(), ObservationSpace(), Reward(RewardConfig()), seed=24)
+    return Env(Match(), DecisionSettings(), Reward(RewardConfig()), seed=24)
 
 
 def test_scalar_prefix_and_reset_capture(tmp_path: Path) -> None:
@@ -58,7 +59,7 @@ def test_scalar_prefix_and_reset_capture(tmp_path: Path) -> None:
     assert evidence.context["update"] == 7
     assert evidence.context["allocation_deadline"] == 123.0
     assert evidence.error == str(failure.value)
-    assert evidence.identities["input_shapes"]
+    assert evidence.identities["policy_input"] == "scene"
     assert evidence.identities["content_manifest"]
     result = replay_receipt(scope.paths[0])["results"][0]
     assert result["at_retained_failure"] and result["matches_error"]
@@ -78,9 +79,7 @@ def test_bounded_replay_separates_binding_and_error_agreement(
     with capture_scope(scope):
         if mode == "vector":
             with closing(RecordedVectorEnv(num_envs=1, seed=24)) as vector:
-                vector.set_observation_layout(
-                    step_buffers(1), layout=ObservationSpace().layout
-                )
+                vector.set_step_outcomes(step_buffers(1), DecisionSettings())
                 vector.reset_all_into_buffers(Match().to_rust())
                 with pytest.raises(managym.AgentError):
                     vector.step_into_buffers([-1])
@@ -135,7 +134,7 @@ def test_ordinary_vector_replays_current_game_after_refill(
         ) as env,
     ):
         outcomes = step_buffers(2)
-        env.set_observation_layout(outcomes, layout=ObservationSpace().layout)
+        env.set_step_outcomes(outcomes, DecisionSettings())
         env.reset_all_into_buffers(Match().to_rust())
         for _ in range(2000):
             env.step_into_buffers([0, 0])
@@ -154,7 +153,7 @@ def test_ordinary_vector_replays_current_game_after_refill(
     assert [game.seed for game in evidence.games] == seeds
     assert evidence.seed_stride == 2
     assert all(game.frame for game in evidence.games)
-    assert evidence.identities["input_buffers"]
+    assert evidence.identities["policy_input"] == "scene"
     replay = replay_receipt(scope.paths[0])
     assert replay["original_outcome"] == "failed"
     result = replay["results"]
@@ -170,7 +169,7 @@ def test_strict_collector_preserves_masked_prefixes(
     scope = CaptureScope(tmp_path)
     with capture_scope(scope):
         collector = open_collector(
-            ObservationSpace(),
+            PolicySpace(),
             Match(),
             Reward(RewardConfig()),
             num_envs=2,
@@ -259,7 +258,7 @@ def test_search_slot_failures_replay(tmp_path: Path) -> None:
     with capture_scope(scope):
         env = Env(
             Match(),
-            ObservationSpace(),
+            DecisionSettings(),
             Reward(RewardConfig()),
             seed=24,
             enable_profiler=False,
@@ -359,7 +358,7 @@ def test_threaded_failure_names_global_stream(tmp_path: Path) -> None:
     scope = CaptureScope(tmp_path)
     with capture_scope(scope):
         collector = open_collector(
-            ObservationSpace(),
+            PolicySpace(),
             Match(),
             Reward(RewardConfig()),
             num_envs=2,
@@ -428,7 +427,7 @@ def test_strict_uniform_capture_replays_actual_sampled_root(tmp_path: Path) -> N
     )
     with capture_scope(scope):
         collector = open_collector(
-            ObservationSpace(),
+            PolicySpace(),
             match,
             Reward(RewardConfig()),
             num_envs=2,

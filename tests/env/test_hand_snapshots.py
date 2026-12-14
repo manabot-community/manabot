@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from manabot import managym
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match, Reward
@@ -228,7 +229,7 @@ def test_hand_snapshots_return_an_empty_hand_after_its_last_card_is_played() -> 
 
 def test_scalar_hand_snapshot_errors_reset_identity_and_terminal_hand() -> None:
     match = Match(MatchConfig(hero_deck={"Mountain": 8}, villain_deck={"Island": 8}))
-    env = Env(match, ObservationSpace(), Reward(RewardConfig()), seed=42)
+    env = Env(match, DecisionSettings(), Reward(RewardConfig()), seed=42)
     try:
         with pytest.raises(
             managym.AgentError, match="must be reset before reading hand snapshots"

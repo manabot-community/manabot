@@ -24,7 +24,6 @@ from manabot.infra.config import (
     RewardConfig,
 )
 from manabot.infra.identity import canonical_sha256, file_sha256
-from manabot.policy.game_input import game_input
 from manabot.sim.registration import PlayerRegistration, SearchSemantics
 from manabot.sim.replay import verify_record
 from manabot.sim.search import local_update
@@ -91,7 +90,7 @@ def make_teacher(
     )
     env = Env(
         match,
-        game_input(teacher.space, seat_mana=True),
+        teacher.space.settings,
         Reward(RewardConfig()),
         enable_profiler=False,
     )

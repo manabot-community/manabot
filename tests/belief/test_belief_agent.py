@@ -6,8 +6,9 @@ import pytest
 from manabot.backends import resolve
 from manabot.backends.torch.policy import ActorCritic
 from manabot.belief.agent import AgentMemory
-from manabot.belief.demo import run_demo, runtime_env
+from manabot.belief.demo import run_demo
 from manabot.belief.encoding import belief_schema_from_engine, encode_belief
+from manabot.belief.learning_demo import runtime_env
 from manabot.belief.range import BeliefError
 from manabot.belief.state import CompatibleDealBeliefModel, ViewerHistory
 from manabot.env.observation import ObservationSpace

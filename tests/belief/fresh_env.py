@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.verify.games import INTERACTIVE_DECK
 
@@ -21,7 +21,7 @@ def fresh_env(seed: int) -> Env:
     )
     env = Env(
         match,
-        ObservationSpace(),
+        DecisionSettings(),
         Reward(RewardConfig()),
         seed=seed,
     )

@@ -8,14 +8,13 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.belief.demo import runtime_env
 from manabot.belief.encoding import (
     HAND_ZONE_ID,
     OPPONENT_OWNER_ROLE_ID,
     BeliefRow,
     belief_schema_from_engine,
 )
-from manabot.belief.learning_demo import run_demo
+from manabot.belief.learning_demo import run_demo, runtime_env
 from manabot.belief.population import (
     BehaviorPopulationProvenance,
     BeliefPopulationDataset,

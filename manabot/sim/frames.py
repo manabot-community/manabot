@@ -12,10 +12,10 @@ import json
 from typing import Any
 
 from manabot.env.env import Env
-from manabot.env.observation import ActionSpaceEnum
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.provenance import RECORDED_ASSET_MANIFEST_HASH
 import managym
+from managym.enums import ActionSpaceEnum
 from managym.experience import (
     PROTOCOL_VERSION,
     UNVERSIONED_CONTENT_HASH,

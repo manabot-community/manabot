@@ -8,6 +8,7 @@ The native constraint projection shares exact-range semantics without enumeratio
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import asdict, dataclass
 import hashlib
 import json
@@ -23,7 +24,6 @@ from manabot.belief.state import ViewerHistory
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig, RewardConfig
-from manabot.policy.game_input import game_input
 from manabot.policy.protocol import SeededPolicyLoader
 from manabot.sim.search.flat_mc import AgentMatchupPlayer
 import managym
@@ -284,9 +284,7 @@ def collect_frozen_policy(
         raise ValueError("behavior checkpoint changed while loading")
     player = AgentMatchupPlayer(agent)
     match = Match(match_config)
-    env = Env(
-        match, game_input(obs_space, seat_mana=True), Reward(RewardConfig()), seed=seed
-    )
+    env = Env(match, obs_space.settings, Reward(RewardConfig()), seed=seed)
     order = list(range(games))
     random.Random(seed).shuffle(order)
     held_out = max(1, games // 5)
@@ -297,7 +295,7 @@ def collect_frozen_policy(
         split_by_game[index] = "test"
     schema: SamplerSchema | None = None
     records: list[SamplerGame] = []
-    with backend.seeded_inference(seed), player.catalog_scope():
+    with closing(env), backend.seeded_inference(seed), closing(player.inference):
         for game_index in range(games):
             if check is not None:
                 check()

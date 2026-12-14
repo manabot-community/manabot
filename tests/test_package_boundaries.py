@@ -217,19 +217,19 @@ def test_simulation_imports_and_plays_without_training() -> None:
             importlib.import_module(module.name)
         from manabot.env.env import Env
         from manabot.env.match import Match, Reward
-        from manabot.env.observation import ObservationSpace
-        from manabot.infra.config import ModelConfig, RewardConfig
-        from manabot.backends.torch.policy import ActorCritic
+        from manabot.policy.rows import PolicySpace
+        from manabot.infra.config import RewardConfig
+        from manabot.backends.torch.scene_policy import ScenePolicy
         from manabot.backends import resolve
-        from manabot.backends.torch.checkpoint import save_checkpoint
+        from manabot.backends.torch.checkpoint import save_policy
         from manabot.sim.search.flat_mc import make_player
-        match, space = Match(), ObservationSpace()
-        model = ActorCritic(space, ModelConfig())
+        match, space = Match(), PolicySpace()
+        model = ScenePolicy(16, 2, depth=1, space=space)
         with tempfile.TemporaryDirectory() as directory:
-            checkpoint = Path(directory) / 'policy.pt'
-            save_checkpoint(model, space, checkpoint, player_configs=match.to_rust())
+            checkpoint = Path(directory) / 'policy.safetensors'
+            save_policy(model, space, checkpoint, player_configs=match.to_rust())
             player, _ = make_player({'kind': 'checkpoint', 'path': str(checkpoint)}, 17, backend=resolve("torch"))
-            env = Env(match, space, Reward(RewardConfig()), seed=17)
+            env = Env(match, space.settings, Reward(RewardConfig()), seed=17)
             observation, _ = env.reset(seed=17)
             action = player.act(env, observation)
             assert 0 <= action < len(observation.action_space.actions)

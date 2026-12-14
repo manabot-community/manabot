@@ -488,6 +488,24 @@ def test_quick_search_matches_academy_on_cpu(
         assert engine.state_digest() == snapshot.state_digest
 
 
+def test_command_replay_uses_recorded_rules_without_the_historical_encoder() -> None:
+    settings = DecisionSettings(max_actions=1, action_overflow="first-legal")
+    receipt = {"seat_players": ["first", "second"], "deal_seed": 609}
+    with pytest.raises(ValueError, match="decision settings"):
+        replay_environment(receipt)
+    recorded = {
+        **settings.model_dump(),
+        "policy_input_version": 11,
+        "max_relations": 64,
+    }
+    replay, _ = replay_environment({**receipt, "observation_hypers": recorded})
+    with closing(replay):
+        assert replay.settings == settings
+        observation, _, _, truncated, info = replay.step(0)
+        assert not truncated
+        assert info["policy_action_cutoff"] == len(observation.action_space.actions) - 1
+
+
 def test_vector_preserves_offer_cutoff_in_replay() -> None:
     settings = DecisionSettings(max_actions=1, action_overflow="first-legal")
     space = PolicySpace(settings)
@@ -500,7 +518,7 @@ def test_vector_preserves_offer_cutoff_in_replay() -> None:
         {**receipt, "observation_hypers": settings.model_dump()}
     )
     with closing(replay):
-        assert replay.game_input.settings == settings
+        assert replay.settings == settings
     vector, _ = vector_runner.open_vector(1, settings)
     try:
         vector.reset_all_into_buffers(

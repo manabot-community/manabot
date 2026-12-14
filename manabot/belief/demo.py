@@ -15,18 +15,15 @@ from manabot.belief.encoding import (
     belief_schema_from_engine,
     encode_belief,
 )
+from manabot.belief.learning_demo import runtime_env
 from manabot.belief.protocol import BeliefPolicy
 from manabot.belief.runtime import ManabotPlayer, viewer_decision_from_engine
 from manabot.belief.state import EmptyBeliefSupport, condition_belief, query_mass
-from manabot.env.env import Env
-from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig
+from manabot.infra.config import ModelConfig
 from manabot.policy.protocol import FreshPolicies, PolicyLoader
 from manabot.sim.search.flat_mc import make_player
-from manabot.verify.games import INTERACTIVE_DECK
 from manabot.verify.text_observation import keep_opening_index
-import managym
 from managym import GameSetup
 from managym.possible_worlds import PossibleWorldSpace, WorldQuery
 
@@ -41,29 +38,6 @@ class BeliefDemoBackend(FreshPolicies, PolicyLoader, Protocol):
         player_configs: GameSetup,
         belief_schema: BeliefEncodingSchema,
     ) -> None: ...
-
-
-def runtime_env() -> tuple[Env, managym.Observation]:
-    observation_space = ObservationSpace()
-    match = Match(
-        MatchConfig(
-            hero="belief-demo-hero",
-            villain="belief-demo-villain",
-            hero_deck=dict(INTERACTIVE_DECK),
-            villain_deck=dict(INTERACTIVE_DECK),
-        )
-    )
-    env = Env(
-        match,
-        observation_space,
-        Reward(RewardConfig()),
-        seed=19,
-        enable_profiler=False,
-    )
-    observation, _ = env.reset(seed=19)
-    while env.last_raw_obs.turn.turn_number == 0:
-        observation, *_ = env.step(keep_opening_index(env.last_raw_obs))
-    return env, observation
 
 
 def _schema_and_agent(

@@ -342,11 +342,8 @@ def shared_space(
 def encode_policy_batch(
     space: ObservationSpace,
     observations: Sequence[managym.Observation],
-    *,
-    blank_decision_memory: bool = False,
 ) -> managym.ObservationBatch:
     """Encode viewer projections in order using the checkpoint's capacity and overflow policy."""
-    batch = managym.encode_observation_batch(
+    return managym.encode_observation_batch(
         observations, space.layout, space.config.action_overflow
     )
-    return batch.blank_decision_memory() if blank_decision_memory else batch

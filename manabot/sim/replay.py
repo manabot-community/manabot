@@ -21,11 +21,8 @@ from typing import Any
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ObservationConfig, RewardConfig
+from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
-from manabot.policy.game_input import GamePolicyInput, game_input
-from manabot.policy.rows import PolicySpace
 from manabot.sim.frames import (
     VIEWER_FRAME_VERSION,
     build_command,
@@ -99,7 +96,7 @@ def record_actions(
             mana_floats=native.mana_floats,
             mana_payment=native.mana_payment,
         ).model_dump(),
-        "observation_hypers": ObservationConfig().model_dump(),
+        "observation_hypers": DecisionSettings().model_dump(),
         "world": managym.world_identity(),
         "source": source,
         "decisions": [],
@@ -168,7 +165,6 @@ def read_trace(path: Path) -> list[dict[str, Any]]:
 
 def replay_environment(
     game: dict[str, Any],
-    observation_space: ObservationSpace | GamePolicyInput | None = None,
     *,
     capture_cards: bool = False,
 ) -> tuple[Env, managym.Observation]:
@@ -191,18 +187,18 @@ def replay_environment(
             villain_deck=dict(INTERACTIVE_DECK),
         )
     )
-    if observation_space is None:
-        settings = game.get("observation_hypers", {})
-        observation_space = (
-            game_input(
-                PolicySpace(DecisionSettings.model_validate(settings)), seat_mana=True
-            )
-            if settings.keys() == DecisionSettings.model_fields.keys()
-            else ObservationSpace(ObservationConfig.from_checkpoint(settings))
-        )
+    # Command replay uses the match and offer rules. Historical traces also
+    # stored encoder capacities here, which do not participate in execution.
+    recorded = game.get("observation_hypers")
+    if (
+        not isinstance(recorded, dict)
+        or not DecisionSettings.model_fields.keys() <= recorded.keys()
+    ):
+        raise ValueError("Command trace lacks complete decision settings")
+    settings = DecisionSettings.model_validate(recorded, extra="ignore")
     env = Env(
         match,
-        observation_space,
+        settings,
         Reward(RewardConfig()),
         seed=int(game["deal_seed"]),
     )

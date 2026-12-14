@@ -11,9 +11,8 @@ from typing import Any
 
 import numpy as np
 
-from manabot.env.observation import encode_policy_batch
 from manabot.infra.identity import file_sha256
-from manabot.policy.protocol import BackendPolicy, PolicyLoader
+from manabot.policy.protocol import PolicyLoader
 from manabot.policy.rows import PolicySpace
 from manabot.sim.player import DecisionPolicy, encode_decisions
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
@@ -35,41 +34,23 @@ class PolicyPriorRandomLeafEvaluator:
 
     def __init__(
         self,
-        agent: BackendPolicy | DecisionPolicy,
+        agent: DecisionPolicy,
         observation_space: PolicySpace,
     ) -> None:
         if agent.device_type != "cpu":
             raise ValueError("policy-prior evaluator requires a CPU model")
-        if isinstance(observation_space, PolicySpace):
-            if not isinstance(agent, DecisionPolicy):
-                raise ValueError("policy-prior evaluator requires a Torch Scene policy")
-            self._inference = agent.scene_inference()
+        self._inference = agent.scene_inference()
         self.agent = agent.eval()
         self.observation_space = observation_space
         self.random_leaf = UniformRandomLeafEvaluator()
         self.last_root_priors: np.ndarray | None = None
 
-    def _priors(
-        self,
-        env: Any,
-        observation: managym.Observation | None,
-        *,
-        action_count: int,
-    ) -> np.ndarray:
-        if action_count < 1:
-            raise RuntimeError("policy-prior node has no legal actions")
-        if isinstance(self.observation_space, PolicySpace):
-            logits, _discarded_value = self._inference.evaluate_rows(
-                encode_decisions(self.observation_space, [env])
-            )
-        else:
-            if observation is None:
-                raise ValueError("policy-prior evaluator requires the root observation")
-            batch = self.agent.prepare(
-                encode_policy_batch(self.observation_space, [observation]),
-                inference=True,
-            )
-            logits, _discarded_value = self.agent.evaluate(batch)
+    def _priors(self, env: managym.Env, *, action_count: int) -> np.ndarray:
+        if env.action_count() != action_count:
+            raise ValueError("policy prior requires the complete legal offers")
+        logits, _ = self._inference.evaluate_rows(
+            encode_decisions(self.observation_space, [env])
+        )
         legal_logits = logits[0, :action_count]
         if not np.isfinite(legal_logits).all():
             raise RuntimeError("checkpoint returned nonfinite legal logits")
@@ -85,7 +66,7 @@ class PolicyPriorRandomLeafEvaluator:
         *,
         action_count: int,
     ) -> np.ndarray:
-        priors = self._priors(env, observation, action_count=action_count)
+        priors = self._priors(env, action_count=action_count)
         self.last_root_priors = priors.copy()
         return priors
 
@@ -100,7 +81,7 @@ class PolicyPriorRandomLeafEvaluator:
         max_steps: int,
         branch_session: Any | None = None,
     ) -> LeafEvaluation:
-        priors = self._priors(env, observation, action_count=int(env.action_count()))
+        priors = self._priors(env, action_count=int(env.action_count()))
         random_evaluation = self.random_leaf.evaluate(
             env,
             observation,

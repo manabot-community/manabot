@@ -11,18 +11,16 @@ import torch
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
-    ObservationConfig,
     RewardConfig,
 )
-from manabot.policy.rows import step_buffers
+from manabot.policy.rows import PolicySpace, step_buffers
 from manabot.sim.heuristic import HeuristicPlayer
 from manabot.training.rollout.collection import (
     close_collector,
@@ -31,8 +29,6 @@ from manabot.training.rollout.collection import (
 )
 import managym
 from managym.decision import Command, DecisionFrame
-from tests.fixtures.observation_rows import observation_arrays
-from tests.fixtures.rollout_arrays import trajectory_rows
 
 
 def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
@@ -43,9 +39,8 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
         "Hill Giant": 1,
         "Shivan Dragon": 1,
     }
-    space = ObservationSpace(
-        ObservationConfig(
-            max_cards_per_player=128,
+    space = PolicySpace(
+        DecisionSettings(
             max_actions=max_actions,
             action_overflow="first-legal",
         )
@@ -71,7 +66,7 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
     with capture_scope(CaptureScope(tmp_path)):
         env = Env(
             Match(MatchConfig(hero_deck=deck, villain_deck=deck)),
-            space,
+            space.settings,
             Reward(RewardConfig()),
             seed=213,
         )
@@ -79,9 +74,9 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
             raw = setup_position(env, include_land=True)
             actor = raw.agent.player_index
             engine = env._engine
-            obs = observation_arrays(space, raw)
+            rows = space.encode(engine)
             total_actions = len(raw.action_space.actions)
-            assert obs["actions_valid"].sum() == max_actions
+            assert rows.action_counts.item() == max_actions
             frame = json.loads(engine.semantic_decision_frame_json())
             before = engine.state_digest()
             unrestricted = HeuristicPlayer().act(env, raw)
@@ -111,7 +106,7 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
     # strips action_space.focus and the live decision holder).
     prefix_env = Env(
         Match(MatchConfig(hero_deck=deck, villain_deck=deck)),
-        space,
+        space.settings,
         Reward(RewardConfig()),
         seed=213,
     )
@@ -141,10 +136,8 @@ def test_collector_uses_configured_prefix_and_one_masked_distribution(
     workers: int, tmp_path: Path
 ) -> None:
     torch.set_num_threads(1)
-    space = ObservationSpace(
-        ObservationConfig(max_actions=2, action_overflow="first-legal")
-    )
-    agent = ActorCritic(space, ModelConfig(hidden_dim=8, attention_on=False))
+    space = PolicySpace(DecisionSettings(max_actions=2, action_overflow="first-legal"))
+    agent = ScenePolicy(16, 2, depth=1, space=space)
     distinct_lands = {
         "Mountain": 6,
         "Forest": 6,
@@ -171,13 +164,16 @@ def test_collector_uses_configured_prefix_and_one_masked_distribution(
             batch = collect(collector, agent, 2)
         finally:
             close_collector(collector)
-    rows = trajectory_rows(batch)
-    valid = rows.observation["actions_valid"].astype(bool)
+    rows = batch.observations(np.arange(batch.actions.size))
+    valid = (
+        np.arange(rows.observation.action_capacity)
+        < rows.observation.action_counts[:, None]
+    )
     assert rows.log_probabilities.shape == valid.shape
     assert np.all(np.isneginf(rows.log_probabilities[~valid]))
     assert np.all(np.isfinite(rows.log_probabilities[valid]))
     np.testing.assert_allclose(np.exp(rows.log_probabilities).sum(-1), 1, atol=1e-6)
-    assert np.all(np.take_along_axis(valid, batch.actions[..., None], -1))
+    assert np.all(np.take_along_axis(valid, batch.actions.reshape(-1, 1), -1))
     reports = [
         json.loads(path.read_bytes()) for path in tmp_path.glob("action-cutoff-*.json")
     ]
@@ -194,9 +190,7 @@ def test_collector_uses_configured_prefix_and_one_masked_distribution(
 def test_scalar_evaluation_cutoff_is_diagnostic_not_game_truncation(
     tmp_path: Path,
 ) -> None:
-    space = ObservationSpace(
-        ObservationConfig(max_actions=2, action_overflow="first-legal")
-    )
+    space = PolicySpace(DecisionSettings(max_actions=2, action_overflow="first-legal"))
     distinct_lands = {
         "Mountain": 6,
         "Forest": 6,
@@ -206,14 +200,12 @@ def test_scalar_evaluation_cutoff_is_diagnostic_not_game_truncation(
     }
     match = Match(MatchConfig(hero_deck=distinct_lands, villain_deck=distinct_lands))
     with capture_scope(CaptureScope(tmp_path)):
-        env = Env(match, space, Reward(RewardConfig()), seed=213)
+        env = Env(match, space.settings, Reward(RewardConfig()), seed=213)
         try:
             env.reset()
             env.step(0)
-            obs, *_ = env.step(0)
-            assert managym.encode_observation_batch(
-                [obs], space.layout, "first-legal"
-            ).action_counts == [2]
+            env.step(0)
+            assert space.encode(env._engine).action_counts.tolist() == [2]
             assert len(env.last_raw_obs.action_space.actions) > 2
             actor = env.last_raw_obs.agent.player_index
             _, _, _, truncated, info = env.step(0)
@@ -232,9 +224,7 @@ def test_scalar_evaluation_cutoff_is_diagnostic_not_game_truncation(
 
 
 def test_vector_reseed_retains_consumed_decision_counts(tmp_path: Path) -> None:
-    space = ObservationSpace(
-        ObservationConfig(max_actions=64, action_overflow="first-legal")
-    )
+    space = PolicySpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
     match = Match(
         MatchConfig(hero_deck={"Mountain": 30}, villain_deck={"Mountain": 30})
     )
@@ -242,9 +232,7 @@ def test_vector_reseed_retains_consumed_decision_counts(tmp_path: Path) -> None:
         capture_scope(CaptureScope(tmp_path)),
         closing(RecordedVectorEnv(num_envs=1)) as env,
     ):
-        env.set_observation_layout(
-            step_buffers(1), space.config.action_overflow, layout=space.layout
-        )
+        env.set_step_outcomes(step_buffers(1), space.settings)
         for seed in (213, 214):
             env.reset_each_into_buffers([match.to_rust()], seeds=[seed])
             env.step_into_buffers([0])

@@ -15,7 +15,6 @@ from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
-from manabot.policy.game_input import GamePolicyInput
 from manabot.policy.rows import PolicyRows, PolicySpace, ReadFailure
 import managym
 
@@ -53,7 +52,7 @@ def target_root(match: Match, space: PolicySpace, seed: int, seat: int) -> Env:
     """
     env = Env(
         match if seat == 0 else match.swapped(),
-        GamePolicyInput(space.settings, None),
+        space.settings,
         Reward(RewardConfig()),
         seed=seed,
     )

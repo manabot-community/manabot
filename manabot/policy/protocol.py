@@ -15,7 +15,6 @@ import numpy as np
 
 from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import ObservationSpace
-from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings
 from manabot.policy.spans import PolicyObservation
@@ -23,6 +22,9 @@ from manabot.policy.spans import PolicyObservation
 if TYPE_CHECKING:
     from manabot.infra.config import ModelConfig
     from manabot.policy.inference import InferenceLayout
+    from manabot.policy.rows import PolicySpace
+    from manabot.scene.checkpoint import SceneCheckpoint
+    from manabot.sim.player import DecisionPolicy
 
 BackendName = Literal["torch", "mlx"]
 Precision = Literal["float32", "bfloat16"]
@@ -163,8 +165,8 @@ class PolicyLoader(Protocol):
 
     def load_policy(
         self,
-        path: str | Path | PolicyCheckpoint,
-    ) -> tuple[BackendPolicy, ObservationSpace]:
+        path: "str | Path | SceneCheckpoint",
+    ) -> tuple["DecisionPolicy", "PolicySpace"]:
         """Read a portable policy and validate its world and input contract."""
         ...
 

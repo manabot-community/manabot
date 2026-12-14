@@ -51,19 +51,6 @@ class PolicySpace:
     card_frames: bool = False
     complete_offers: bool = False
 
-    def decision_rows(
-        self,
-        engine: managym.Env | None,
-        observation: managym.Observation,
-        *,
-        blank_decision_memory: bool = False,
-    ) -> "PolicyRows":
-        if engine is None:
-            raise ValueError("policy evaluation requires the live decision")
-        if blank_decision_memory:
-            raise ValueError("The policy does not support decision-memory ablation")
-        return self.encode(engine)
-
     def encode(self, env: managym.Env) -> "PolicyRows":
         count = env.action_count()
         if not self.complete_offers:

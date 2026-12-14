@@ -10,7 +10,6 @@ from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig, RewardConfig
-from manabot.policy.game_input import game_input
 from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.search.flat_mc import make_player, spec_name
 from manabot.sim.search.value import (
@@ -33,7 +32,7 @@ def make_env(seed: int = 3) -> tuple[Env, managym.Observation]:
     )
     env = Env(
         match,
-        game_input(PolicySpace(), seat_mana=True),
+        PolicySpace().settings,
         Reward(RewardConfig()),
         seed=seed,
     )

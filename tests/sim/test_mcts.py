@@ -6,10 +6,9 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND, save_checkpoint
-from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig
+from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND, save_policy
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.policy.rows import PolicySpace
 from manabot.sim.search.flat_mc import make_player
 from manabot.sim.search.puct import (
     AgentLeafEvaluator,
@@ -85,13 +84,12 @@ def test_puct_rejects_more_worlds_than_simulations() -> None:
 
 def test_agent_leaf_evaluator_uses_masked_priors_and_root_perspective() -> None:
     root, observation = _fresh_engine_and_observation(seed=35)
-    observation_space = ObservationSpace()
-    agent = ActorCritic(observation_space, ModelConfig())
-    agent.value_semantic = "win_logit"
+    observation_space = PolicySpace()
+    agent = ScenePolicy(16, 2, depth=1, space=observation_space)
     with torch.no_grad():
         for parameter in agent.parameters():
             parameter.zero_()
-        agent.value_head[-1].bias.fill_(torch.logit(torch.tensor(0.8)))
+        agent.value[-1].bias.fill_(0.6)
     evaluator = AgentLeafEvaluator(agent, observation_space)
     action_count = root.action_count()
     actor = int(root.current_agent_index())
@@ -134,9 +132,8 @@ def test_agent_leaf_evaluator_uses_masked_priors_and_root_perspective() -> None:
 
 def test_agent_leaf_evaluator_neutral_mode_keeps_forward_and_priors() -> None:
     root, observation = _fresh_engine_and_observation(seed=36)
-    observation_space = ObservationSpace()
-    agent = ActorCritic(observation_space, ModelConfig())
-    agent.value_semantic = "win_logit"
+    observation_space = PolicySpace()
+    agent = ScenePolicy(16, 2, depth=1, space=observation_space)
     learned = AgentLeafEvaluator(agent, observation_space, value_mode="learned")
     neutral = AgentLeafEvaluator(agent, observation_space, value_mode="neutral")
     action_count = int(root.action_count())
@@ -163,14 +160,13 @@ def test_agent_puct_player_spec_loads_a_frozen_cpu_checkpoint(
     tmp_path: Path,
     interactive_player_configs,
 ) -> None:
-    observation_space = ObservationSpace()
-    checkpoint = tmp_path / "student.pt"
-    save_checkpoint(
-        ActorCritic(observation_space, ModelConfig()),
+    observation_space = PolicySpace()
+    checkpoint = tmp_path / "student.safetensors"
+    save_policy(
+        ScenePolicy(16, 2, depth=1, space=observation_space),
         observation_space,
         checkpoint,
         player_configs=interactive_player_configs,
-        extra={"value_semantic": "win_logit"},
     )
 
     player, loaded_space = make_player(

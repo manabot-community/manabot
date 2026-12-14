@@ -5,9 +5,9 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 import pytest
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.managym.experience import ExperienceFrame, InteractionOffer
 import managym
@@ -143,7 +143,7 @@ def test_submitted_tla_decks_play_through_the_training_environment() -> None:
         [("hero", managym.Decklist(HERO)), ("villain", managym.Decklist(VILLAIN))]
     )
     config = MatchConfig.from_import(*imports)
-    env = Env(Match(config), ObservationSpace(), Reward(RewardConfig()), seed=3)
+    env = Env(Match(config), DecisionSettings(), Reward(RewardConfig()), seed=3)
     env.reset()
     for _ in range(240):
         raw = env._last_obs
