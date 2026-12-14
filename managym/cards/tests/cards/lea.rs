@@ -2356,6 +2356,96 @@ fn balance_with_a_zero_minimum_sacrifices_everything_without_choices() {
     }
 }
 
+/// Balance (2016-06-08 ruling, XMage BalanceTest): a creature land is counted
+/// as a land in the first step and, once sacrificed there, no longer counts
+/// as a creature in the third.
+#[test]
+fn balance_counts_a_creature_land_only_while_it_is_on_the_battlefield() {
+    use crate::support::inspect::offered_cards_with_aliases;
+
+    let mut s = five_color_setup(&["Balance", "Dryad Arbor", "Gray Ogre", "Savannah Lions"]);
+    let arbor = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let their_land = s.force_permanent_on_battlefield(1, "Forest");
+    let lion = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let (arbor, plains, ogre, their_land, lion) = (
+        card_of(&s, arbor),
+        card_of(&s, plains),
+        card_of(&s, ogre),
+        card_of(&s, their_land),
+        card_of(&s, lion),
+    );
+    cast(&mut s, "Balance");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards_with_aliases(&s).len(), 2);
+    select_card(&mut s, plains);
+    settle(&mut s);
+    let kept = |s: &Scenario, o| zone_of(s, o) == Some(ZoneType::Battlefield);
+    assert!(kept(&s, plains) && kept(&s, their_land));
+    assert!(!kept(&s, arbor), "the creature land was the one sacrificed");
+    assert!(
+        kept(&s, ogre) && kept(&s, lion),
+        "one creature each remains, so nothing more is sacrificed"
+    );
+}
+
+/// Balance has no targets (2016-06-08 ruling), so a creature that cannot be
+/// targeted by anything is still sacrificed.
+#[test]
+fn balance_sacrifices_a_creature_with_protection_from_everything() {
+    let mut s = five_color_setup(&["Balance", "Progenitus"]);
+    let progenitus = s.force_permanent_on_battlefield(0, "Progenitus");
+    let progenitus = card_of(&s, progenitus);
+    cast(&mut s, "Balance");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, progenitus),
+        Some(ZoneType::Library),
+        "sacrificed, then Progenitus's own replacement shuffles it into the library"
+    );
+}
+
+/// The original dual lands have two basic land types but are not basic lands
+/// (2008-10-01 ruling): a search for a basic land never offers them. Their
+/// land types still count toward Domain (`tribal_flames_deals_damage_equal_to_distinct_basic_land_types`).
+#[test]
+fn a_basic_land_search_does_not_offer_a_dual_land() {
+    use crate::support::inspect::{library, offered_cards_with_aliases};
+
+    let mut s = five_color_setup(&[
+        "Path to Exile",
+        "Gray Ogre",
+        "Taiga",
+        "Tropical Island",
+        "Tundra",
+        "Volcanic Island",
+        "Forest",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let duals = ["Taiga", "Tropical Island", "Tundra", "Volcanic Island"];
+    for dual in duals {
+        assert!(
+            library(&s, 0)
+                .iter()
+                .any(|&o| s.game().state[o].name == dual),
+            "{dual} is in the library"
+        );
+    }
+    cast(&mut s, "Path to Exile");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
+    let offered = offered_cards_with_aliases(&s);
+    assert!(!offered.is_empty());
+    assert!(offered
+        .iter()
+        .all(|&o| !duals.contains(&s.game().state[o].name.as_str())));
+}
+
 #[test]
 fn taiga_pays_red_or_green() {
     crate::support::cards::untapped_dual_land_pays_either_color("Taiga", "RG");
