@@ -1,26 +1,33 @@
-"""Configured tensor axes govern encoding at live and historical capacity boundaries."""
+"""Live and historical decisions at policy offer limits."""
 
 import json
 from pathlib import Path
 
 import numpy as np
-from pydantic import ValidationError
 import pytest
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import (
     CaptureScope,
     RecordedVectorEnv,
     ScalarCapture,
     capture_scope,
 )
-from manabot.env.observation import ACTION_MODE_INDEX, ObservationSpace
-from manabot.infra.config import ObservationConfig
-from manabot.policy.rows import step_buffers
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.input import prepare_rows, program_vocabulary
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 import managym
+from managym._managym import _policy_input
+from managym.experience_projection import definition_names
 from managym.recording import GameInputs
 from tests.current_capacity import capacity_position
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
+from tests.fixtures.scene_nodes import (
+    amount_on,
+    columns,
+    focused_target,
+    object_in,
+    offer_edges,
+    printing,
+)
 
 
 def _players() -> managym.GameSetup:
@@ -32,173 +39,65 @@ def _players() -> managym.GameSetup:
     )
 
 
-def _encode_everywhere(
-    space: ObservationSpace,
-    obs: managym.Observation,
-    vector: managym.VectorEnv | None = None,
-) -> dict[str, np.ndarray]:
-    """The padded fields of `obs`, checked against the vector's first row."""
-    expected = observation_arrays(space, obs)
-    if vector is not None:
-        published = vector_arrays(space, vector.observation_rows())
-        for key, value in expected.items():
-            np.testing.assert_array_equal(published[key][0], value, err_msg=key)
-    return expected
+def _assert_same_decision(
+    scalar: managym.Env, vector: managym.VectorEnv, space: PolicySpace
+) -> None:
+    assert vector.semantic_decision_frames_json() == [
+        scalar.semantic_decision_frame_json()
+    ]
+    actual = space.read(vector, [True], space.settings.action_overflow)
+    assert actual.tables() == space.encode(scalar).tables()
+    assert actual.action_counts.tolist() == [
+        min(scalar.action_count(), space.settings.max_actions)
+    ]
 
 
-def test_native_encoded_arrays_are_writable_and_independent() -> None:
-    space = ObservationSpace()
-    scalar = managym.Env(seed=213, skip_trivial=True)
-    obs, _ = scalar.reset(_players())
-    first = observation_arrays(space, obs)
-    second = observation_arrays(space, obs)
-    assert first.keys() == second.keys() == space.shapes.keys()
-    for key, value in second.items():
-        expected = value.copy()
-        assert first[key].shape == space.shapes[key]
-        assert first[key].dtype == space.dtypes[key]
-        assert first[key].flags.writeable and first[key].flags.c_contiguous
-        first[key].fill(19)
-        np.testing.assert_array_equal(value, expected, err_msg=key)
-
-
-@pytest.mark.parametrize("capacity", [40, 41, 64])
-def test_land_growth_preserves_every_permanent(capacity: int) -> None:
+def test_land_growth_preserves_every_permanent() -> None:
     game = capacity_position("land")
-    players = game.setup()
-    scalar = managym.Env(seed=game.seed, skip_trivial=True)
-    vector = managym.VectorEnv(
-        num_envs=1,
-        seed=game.seed,
-        skip_trivial=True,
-        player_policies=("agent", "agent"),
-    )
-    space = ObservationSpace(
-        ObservationConfig(
-            max_cards_per_player=128,
-            max_permanents_per_player=capacity,
-            max_actions=64,
-            action_overflow="first-legal",
-        )
-    )
-    vector.set_observation_layout(
-        step_buffers(1), layout=space.layout, action_overflow="first-legal"
-    )
-    scalar.reset(players)
-    vector.reset_all_into_buffers(players)
-    for action in game.actions[:-1]:
+    scalar = managym.Env(seed=game.seed)
+    vector = managym.VectorEnv(num_envs=1, seed=game.seed)
+    vector.set_step_outcomes(step_buffers(1))
+    scalar.reset(game.setup())
+    vector.reset_all_into_buffers(game.setup())
+    for action in game.actions:
         scalar.step(action)
         vector.step_into_buffers([action])
-    frame = scalar.semantic_decision_frame_json()
-    assert vector.semantic_decision_frames_json()[0] == frame
-    last = game.actions[-1]
-    assert isinstance(last, int)
-    obs, *_ = scalar.step(last)
-    assert max(len(obs.agent_permanents), len(obs.opponent_permanents)) == 41
-    if capacity == 40:
-        message = "observation capacity exceeded: opponent_permanents 41 > 40"
-        with pytest.raises(managym.ObservationCapacity, match=message):
-            observation_arrays(space, obs)
-        with pytest.raises(Exception, match=message):
-            vector.step_into_buffers([last])
-    else:
-        vector.step_into_buffers([last])
-        reference = _encode_everywhere(space, obs, vector)
-        assert reference["agent_permanents_valid"].sum() == len(obs.agent_permanents)
-        assert reference["opponent_permanents_valid"].sum() == len(
-            obs.opponent_permanents
+    _assert_same_decision(scalar, vector, PolicySpace())
+    graph = _policy_input(scalar)
+    # Equal permanents share a node, so count their multiplicity on each side.
+    for own, expected in ((True, 40), (False, 41)):
+        assert (
+            sum(
+                node.count
+                for i, node in enumerate(graph.nodes)
+                if object_in(node, "permanent")
+                and bool(columns(graph, i)["viewer_owns"]) == own
+            )
+            == expected
         )
 
 
 @pytest.mark.parametrize("workers", [1, 2])
-def test_permanent_overflow_isolates_only_its_stream(workers: int) -> None:
-    game = capacity_position("land")
-    space = ObservationSpace(
-        ObservationConfig(
-            max_cards_per_player=128,
-            max_permanents_per_player=40,
-            max_actions=64,
-            action_overflow="first-legal",
-        )
-    )
-    vector = RecordedVectorEnv(num_envs=2, seed=game.seed, threads=workers)
-    try:
-        buffers = step_buffers(2)
-        vector.set_observation_layout(
-            buffers, layout=space.layout, action_overflow="first-legal"
-        )
-        vector.reset_each_into_buffers([game.setup(), _players()])
-        scalar = managym.Env(seed=game.seed, skip_trivial=True)
-        scalar.reset(game.setup())
-        for action in game.actions[:-1]:
-            scalar.step(action)
-            vector.step_into_buffers([action, 0], [True, False])
-        frame = scalar.semantic_decision_frame_json()
-        assert vector.semantic_decision_frames_json()[0] == frame
-        control = managym.Env(seed=game.seed + 1, skip_trivial=True)
-        control.reset(_players())
-        obs, *_ = control.step(0)
-        vector.step_isolated_into_buffers([game.actions[-1], 0], [True, True], True)
-        failed, healthy = vector.get_last_info()
-        assert failed["game_error_kind"] == "resource_limit"
-        assert (
-            failed["game_error"]
-            == "observation capacity exceeded: opponent_permanents 41 > 40"
-        )
-        assert failed["game_error_frame"] == frame
-        assert "game_error" not in healthy
-        assert not buffers["terminated"].any() and not buffers["truncated"].any()
-        assert not buffers["rewards"].any()
-        reference = observation_arrays(space, obs)
+def test_strict_offer_overflow_leaves_other_slots_readable(workers: int) -> None:
+    game = capacity_position("wan")
+    vector = managym.VectorEnv(num_envs=2, seed=game.seed, threads=workers)
+    vector.set_step_outcomes(step_buffers(2))
+    vector.reset_each_into_buffers([game.setup(), _players()])
+    for action in game.actions:
+        vector.step_into_buffers([action, 0], [True, False])
 
-        def healthy_row() -> ObservationSelection:
-            return ObservationSelection(space, (vector.observation_rows()[1],))
-
-        for key, value in reference.items():
-            np.testing.assert_array_equal(
-                healthy_row().project(key)[0], value, err_msg=key
-            )
-        vector.load_slots_into_buffers([managym.SlotLoad.fresh(0)])
-        assert vector.current_game_seeds() == [game.seed + 2, game.seed + 1]
-        if isinstance(vector, RecordedVectorEnv):
-            assert (
-                vector.semantic_decision_frames_json()[1]
-                == control.semantic_decision_frame_json()
-            )
-        for key, value in reference.items():
-            np.testing.assert_array_equal(
-                healthy_row().project(key)[0], value, err_msg=key
-            )
-    finally:
-        vector.close()
-
-
-@pytest.mark.parametrize("history", [0, 1])
-def test_nondefault_axes_match_scalar_and_vector_rows(history: int) -> None:
-    config = ObservationConfig(
-        max_facts=17,
-        max_cards_per_player=33,
-        max_permanents_per_player=7,
-        max_actions=37,
-        max_focus_objects=5,
-        max_events=3,
-        policy_history_version=history,
-    )
-    space = ObservationSpace(config)
-    scalar = managym.Env(seed=213, skip_trivial=True)
-    vector = managym.VectorEnv(num_envs=1, seed=213, skip_trivial=True)
-    vector.set_observation_layout(step_buffers(1), layout=space.layout)
-    obs, _ = scalar.reset(_players())
-    vector.reset_all_into_buffers(_players())
-    for _ in range(12):
-        encoded = _encode_everywhere(space, obs, vector)
-        for key, shape in space.shapes.items():
-            assert encoded[key].shape == shape, key
-        assert encoded["actions_valid"].sum() == min(
-            len(obs.action_space.actions), config.max_actions
-        )
-        obs, *_ = scalar.step(0)
-        vector.step_into_buffers([0])
+    control = managym.Env(seed=game.seed + 1)
+    control.reset(_players())
+    space = PolicySpace(DecisionSettings(max_actions=2))
+    before = vector.semantic_decision_frames_json()
+    with pytest.raises(managym.ObservationCapacity, match="actions 4 > 2"):
+        space.read(vector, [True, True], "error")
+    rows = space.read(vector, [False, True], "error")
+    assert rows.tables() == space.encode(control).tables()
+    assert vector.semantic_decision_frames_json() == before
+    vector.load_slots_into_buffers([managym.SlotLoad.fresh(0)])
+    assert vector.current_game_seeds() == [game.seed + 2, game.seed + 1]
+    assert space.read(vector, [False, True], "error").tables() == rows.tables()
 
 
 @pytest.mark.parametrize("capacity", [64, 255, 256, 777])
@@ -214,182 +113,74 @@ def test_historical_256_offer_capture_respects_configured_capacity(
     )
     obs = managym.Observation.from_json(json.dumps(capture["observation"]))
     assert len(obs.action_space.actions) == 256
-    space = ObservationSpace(
-        ObservationConfig(
-            max_cards_per_player=128,
-            max_actions=capacity,
-        )
-    )
-    if capacity < 256:
-        message = f"observation capacity exceeded: actions 256 > {capacity}"
-        with pytest.raises(managym.ObservationCapacity, match=message):
-            observation_arrays(space, obs)
-    else:
-        reference = _encode_everywhere(space, obs)
-        assert reference["actions_valid"].sum() == 256
-
-
-@pytest.mark.parametrize("capacity,permanents", [(64, 40), (777, 40), (777, 1)])
-def test_affordable_x_modes_reach_scalar_and_vector_rows(
-    capacity: int, permanents: int
-) -> None:
-    game = capacity_position("wan")
-    players = game.setup()
-    scalar = managym.Env(seed=game.seed, skip_trivial=True)
-    vector = managym.VectorEnv(
-        num_envs=1,
-        seed=game.seed,
-        skip_trivial=True,
-        player_policies=("agent", "agent"),
-    )
-    scalar.reset(players)
-    vector.reset_all(players)
-    for action in game.actions[:-1]:
-        scalar.step(action)
-        vector.step([action])
-    frame = scalar.semantic_decision_frame_json()
-    assert vector.semantic_decision_frames_json()[0] == frame
-    last = game.actions[-1]
-    assert isinstance(last, int)
-    obs, *_ = scalar.step(last)
-    assert not obs.game_over
-    assert len(obs.action_space.actions) < 256
-    assert [action.mode_index for action in obs.action_space.actions] == [0, 1, 2, 3]
-    space = ObservationSpace(
-        ObservationConfig(
-            max_cards_per_player=128,
-            max_actions=capacity,
-            max_permanents_per_player=permanents,
-        )
-    )
-    buffers = step_buffers(1)
-    vector.set_observation_layout(buffers, layout=space.layout)
-    if permanents == 1:
-        assert max(len(obs.agent_permanents), len(obs.opponent_permanents)) > 1
-        message = "observation capacity exceeded: .*permanents .* > 1"
-        with pytest.raises(managym.ObservationCapacity, match=message):
-            observation_arrays(space, obs)
-        with pytest.raises(Exception, match="permanents"):
-            vector.step_into_buffers([last])
-    else:
-        vector.step_into_buffers([last])
-        encoded = _encode_everywhere(space, obs, vector)
-        assert encoded["actions_valid"].sum() == 4
-        # Mode selectors are one-based; zero means the action names no mode.
-        np.testing.assert_array_equal(
-            encoded["actions"][:4, ACTION_MODE_INDEX], [1, 2, 3, 4]
-        )
-
-        # The historical X=255 submission is no longer legal. Both native
-        # stepping paths reject it without consuming the current decision or
-        # publishing rows or outcomes; a subsequent legal step still agrees.
-        frame = scalar.semantic_decision_frame_json()
-        digest = scalar.state_digest()
-        untouched = {key: value.copy() for key, value in buffers.items()}
-        rows = vector.observation_rows()
-        for submit in (
-            lambda: scalar.step(255),
-            lambda: vector.step([255]),
-            lambda: vector.step_into_buffers([255]),
+    count = len(obs.action_space.actions)
+    if capacity < count:
+        with pytest.raises(
+            managym.ObservationCapacity, match=f"actions 256 > {capacity}"
         ):
-            with pytest.raises(Exception, match="out of bounds"):
-                submit()
-            assert scalar.state_digest() == digest
-            assert scalar.semantic_decision_frame_json() == frame
-            assert vector.semantic_decision_frames_json()[0] == frame
-            assert vector.observation_rows() == rows
-            for key, expected in untouched.items():
-                np.testing.assert_array_equal(buffers[key], expected, err_msg=key)
-        obs, *_ = scalar.step(0)
-        vector.step_into_buffers([0])
-        _encode_everywhere(space, obs, vector)
-
-
-@pytest.mark.parametrize("history", [0, 1])
-def test_event_capacity_keeps_legacy_window_and_public_history_bound(
-    history: int,
-) -> None:
-    config = ObservationConfig(max_events=33, policy_history_version=history)
-    if history:
-        with pytest.raises(ValueError, match="1..32"):
-            ObservationSpace(config)
-        return
-    space = ObservationSpace(config)
-    scalar = managym.Env(seed=213)
-    obs, _ = scalar.reset(_players())
-    vector = managym.VectorEnv(num_envs=1, seed=213)
-    vector.set_observation_layout(step_buffers(1), layout=space.layout)
-    vector.reset_all_into_buffers(_players())
-    encoded = _encode_everywhere(space, obs, vector)
-    assert encoded["events"].shape == (33, space.shapes["events"][-1])
-
-
-@pytest.mark.parametrize("capacity", [0, -1])
-def test_focus_capacity_must_be_positive_at_configuration(capacity: int) -> None:
-    with pytest.raises(ValidationError, match="max_focus_objects"):
-        ObservationConfig(max_focus_objects=capacity)
-
-
-@pytest.mark.parametrize("capacity", [2, 3, 5])
-def test_focus_capacity_preserves_complete_action(capacity: int) -> None:
-    scalar = managym.Env(seed=213)
-    obs, _ = scalar.reset(_players())
-    # Controlled transport fixture: three distinct public object references.
-    space = obs.action_space
-    actions = space.actions
-    action = actions[0]
-    action.focus = [obs.agent.id, obs.opponent.id, obs.agent_cards[0].id]
-    actions[0] = action
-    space.actions = actions
-    obs.action_space = space
-    space = ObservationSpace(ObservationConfig(max_focus_objects=capacity))
-    if capacity < 3:
-        message = f"observation capacity exceeded: action focus 3 > {capacity}"
-        with pytest.raises(managym.ObservationCapacity, match=message):
-            observation_arrays(space, obs)
+            managym.policy_action_count(count, capacity, "error")
     else:
-        reference = _encode_everywhere(space, obs)
-        # Players are objects 0 and 1; the agent's first card row is object 2.
-        np.testing.assert_array_equal(reference["action_focus"][0, :3], [0, 1, 2])
-        assert (reference["action_focus"][0, 3:] == -1).all()
+        assert managym.policy_action_count(count, capacity, "error") == count
+    assert managym.policy_action_count(count, capacity, "first-legal") == min(
+        count, capacity
+    )
 
 
-def test_card_capacity_overflow_rejected_by_all_paths() -> None:
-    space = ObservationSpace(ObservationConfig(max_cards_per_player=1))
-    scalar = managym.Env(seed=213)
-    obs, _ = scalar.reset(_players())
-    vector = managym.VectorEnv(num_envs=1, seed=213)
-    vector.set_observation_layout(step_buffers(1), layout=space.layout)
-    message = "observation capacity exceeded: agent_cards.* > 1"
-    with pytest.raises(managym.ObservationCapacity, match=message):
-        observation_arrays(space, obs)
-    with pytest.raises(Exception, match="cards.* > 1"):
-        vector.reset_all_into_buffers(_players())
+def test_affordable_x_modes_reach_scalar_and_vector_rows() -> None:
+    game = capacity_position("wan")
+    scalar = managym.Env(seed=game.seed)
+    vector = managym.VectorEnv(num_envs=1, seed=game.seed)
+    buffers = step_buffers(1)
+    vector.set_step_outcomes(buffers)
+    scalar.reset(game.setup())
+    vector.reset_all_into_buffers(game.setup())
+    for action in game.actions:
+        scalar.step(action)
+        vector.step_into_buffers([action])
+
+    space = PolicySpace(DecisionSettings(max_actions=4))
+    _assert_same_decision(scalar, vector, space)
+    modes = [
+        action.mode_index
+        for action in scalar.decision_observation().action_space.actions
+    ]
+    assert modes == [0, 1, 2, 3]
+    assert [amount_on(edge) for edge in offer_edges(_policy_input(scalar))] == modes
+
+    # Reject the historical X=255 without consuming a decision or publishing outcomes.
+    digest = scalar.state_digest()
+    untouched = {key: value.copy() for key, value in buffers.items()}
+    for submit in (
+        lambda: scalar.step(255),
+        lambda: vector.step([255]),
+        lambda: vector.step_into_buffers([255]),
+    ):
+        with pytest.raises(Exception, match="out of bounds"):
+            submit()
+        assert scalar.state_digest() == digest
+        _assert_same_decision(scalar, vector, space)
+        for key, expected in untouched.items():
+            np.testing.assert_array_equal(buffers[key], expected, err_msg=key)
+    scalar.step(0)
+    vector.step_into_buffers([0])
+    _assert_same_decision(scalar, vector, PolicySpace())
 
 
 @pytest.mark.parametrize("capacity", [2, 64])
 def test_explicit_legal_prefix_keeps_first_actions_in_scalar_and_vector_rows(
     capacity: int,
 ) -> None:
-    space = ObservationSpace(
-        ObservationConfig(max_actions=capacity, action_overflow="first-legal")
+    space = PolicySpace(
+        DecisionSettings(max_actions=capacity, action_overflow="first-legal")
     )
-    scalar = managym.Env(seed=213, skip_trivial=True)
-    vector = managym.VectorEnv(num_envs=1, seed=213, skip_trivial=True)
-    vector.set_observation_layout(
-        step_buffers(1), layout=space.layout, action_overflow="first-legal"
-    )
-    obs, _ = scalar.reset(_players())
+    scalar = managym.Env(seed=213)
+    vector = managym.VectorEnv(num_envs=1, seed=213)
+    vector.set_step_outcomes(step_buffers(1))
+    scalar.reset(_players())
     vector.reset_all_into_buffers(_players())
     for _ in range(12):
-        count = len(obs.action_space.actions)
-        reference = _encode_everywhere(space, obs, vector)
-        assert reference["actions_valid"].sum() == min(count, capacity)
-        assert (
-            vector.semantic_decision_frames_json()[0]
-            == scalar.semantic_decision_frame_json()
-        )
-        obs, *_ = scalar.step(0)
+        _assert_same_decision(scalar, vector, space)
+        scalar.step(0)
         vector.step_into_buffers([0])
 
 
@@ -414,25 +205,21 @@ def test_first_64_legal_actions_preserve_membership_mapping_and_masks() -> None:
     assert len(obs.action_space.actions) == 71  # 70 distinct legal lands + pass.
     before = scalar.state_digest()
     frame = json.loads(scalar.semantic_decision_frame_json())
-    full = observation_arrays(
-        ObservationSpace(ObservationConfig(max_cards_per_player=128, max_actions=128)),
-        obs,
-    )
-    space = ObservationSpace(
-        ObservationConfig(
-            max_cards_per_player=128, max_actions=64, action_overflow="first-legal"
-        )
-    )
-    reference = _encode_everywhere(space, obs)
-    for key, expected in reference.items():
-        np.testing.assert_array_equal(
-            expected,
-            full[key][:64]
-            if key in ("actions", "action_focus", "actions_valid", "name_candidates")
-            else full[key],
-            err_msg=key,
-        )
-    assert reference["actions_valid"].sum() == 64
+    space = PolicySpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
+    rows = space.encode(scalar)
+    prepared = prepare_rows(rows, program_vocabulary(), encoder="transformer")
+    assert prepared.legal.shape == (1, 64) and prepared.legal.all()
+    full = _policy_input(scalar)
+    prefix = _policy_input(scalar, 64)
+    assert rows.tables() == PolicyRows.from_input(prefix, 64).tables()
+    names = definition_names(scalar)
+    expected = [
+        printing(names, full, focused_target(edge)) for edge in offer_edges(full)[:64]
+    ]
+    assert len(set(expected)) == 64
+    assert [
+        printing(names, prefix, focused_target(edge)) for edge in offer_edges(prefix)
+    ] == expected
     assert scalar.state_digest() == before
     assert len(json.loads(scalar.semantic_decision_frame_json())["offers"]) == 71
     # The retained final row is still the same native offer, not a page index.
@@ -479,14 +266,10 @@ def test_cutoff_diagnostics_keep_exact_counts_and_bounded_replay_samples(
 def test_captured_vector_records_native_support_before_policy_step(
     tmp_path: Path,
 ) -> None:
-    space = ObservationSpace(
-        ObservationConfig(max_actions=2, action_overflow="first-legal")
-    )
+    settings = DecisionSettings(max_actions=2, action_overflow="first-legal")
     with capture_scope(CaptureScope(tmp_path)):
         vector = RecordedVectorEnv(num_envs=1, seed=213)
-        vector.set_observation_layout(
-            step_buffers(1), "first-legal", layout=space.layout
-        )
+        vector.set_step_outcomes(step_buffers(1), settings)
         distinct_lands = {
             "Mountain": 6,
             "Forest": 6,
@@ -515,9 +298,7 @@ def test_captured_vector_records_native_support_before_policy_step(
     assert sample["game"]["frame"] and sample["game"]["players"]
 
 
-def test_default_and_saved_observation_configs_keep_overflow_errors() -> None:
-    saved = ObservationConfig().model_dump()
+def test_default_and_saved_decision_settings_keep_overflow_errors() -> None:
+    saved = DecisionSettings().model_dump()
     assert saved.pop("action_overflow") == "error"
-    for config in (ObservationConfig(), ObservationConfig.from_checkpoint(saved)):
-        assert config.action_overflow == "error"
-        assert config.model_dump()["action_overflow"] == "error"
+    assert DecisionSettings.model_validate(saved).action_overflow == "error"

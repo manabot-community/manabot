@@ -286,30 +286,20 @@ learner state and native streams at the saved update boundary.
 Changes to observation encoding or action selection also require
 `uv run --extra dev pytest tests/env/test_observation.py tests/training/test_action_cutoff.py tests/verify/test_native_buffer_capacities.py -q`.
 Collector or batch-closure changes also require
-`uv run --extra dev --extra artifacts --extra reports pytest tests/training/test_batch_closure.py tests/training/test_collection.py tests/model/test_layer_input.py tests/semantic/test_elemental_world.py -q`.
+`uv run --extra dev --extra artifacts --extra reports pytest tests/training/test_batch_closure.py tests/training/test_collection.py tests/model/test_prepare_rows.py tests/semantic/test_elemental_world.py -q`.
 Fixtures asserting exact transition counts must explicitly select
 `batch_closure="exact-quota"` (and `learning_seats="one"` when asserting the
 rectangular `[transitions, streams]` shape; two-seat exact quota packs
 `streams × transitions` rows into `[rows, 1]` with explicit trajectory spans);
 whole-game closure treats the transition quota as a minimum.
-The native encoder is the only one, so an observation change is written once
-in `managym/src/agent/` with a directed test that asserts its named columns or
-rows on a constructed position, and its `observability.rs` entry. Python
-names a column it reads by its native name (`column("facts", "value")` in
-`manabot/env/observation.py`), and `ObservationSpace` takes every shape from
-its native `layout`, so moving or widening a column needs no
-Python edit; renaming one fails the import. Run
-`uv run --extra dev pytest tests/env/test_named_observation_layout.py -q`
-after changing the layout. Action overflow is checked at the
-public encoder boundary, before the retained action list reaches row encoding.
+For a viewer-visible change, check the viewer's `Observation` and its
+`observability.rs` witness. For a policy input change, project the same
+position through `managym/src/policy_input/` and assert the named node
+fields or offer edges. `PolicySpace` applies the decision's action limit
+before projecting the graph.
 For changes to effects, runtime projections or token registrations, run the
 debug emission, exhaustive witness and Python admission checks in the
 [effect vocabulary guide](../managym/cards/tests/cards/README.md#effect-vocabulary-checks).
-Changes to retained execution or its record vocabulary
-also require
-`uv run --extra dev pytest tests/model/test_record_coverage.py -q` after rebuilding
-the native extension. This bounded sweep checks that emitted execution tokens
-have catalog rows, including decisions reached through changed game paths.
 
 **Local-update search.** Run `tests/sim/test_local_update.py`,
 `tests/sim/test_local_update_sampling.py` and
@@ -321,7 +311,7 @@ a remote host, defer the game-based cases to that job explicitly.
 and native frontier encoding against full evidence: the same roots and seeds
 must choose identical Commands and write identical tensors. It also checks that
 v3 receipts and registrations omitting `rollout_evidence` still read as full
-evidence. A change to `managym.encode_observation_batch` also runs
+evidence. A change to `PolicySpace.encode` also runs
 `tests/env/test_observation.py` and the debug native suite.
 Inspect collector fixtures before selecting laptop-safe model tests:
 `open_collector` defaults to `batch_closure="complete-games"`, so even
