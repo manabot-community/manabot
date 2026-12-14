@@ -88,10 +88,20 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             );
             while_condition(condition.as_ref(), sentence)
         }
-        StaticAbility::SpellsCantBeCountered(predicate) => format!(
-            "{} you control can't be countered",
-            capitalized(predicate_description(predicate, "spells"))
-        ),
+        StaticAbility::OpeningHandReveal { .. } => {
+            "You may reveal this card from your opening hand".into()
+        }
+        StaticAbility::SpellsCantBeCountered(protection) => {
+            let controller = match protection.who {
+                Actor::You => " you control",
+                Actor::Opponent => " your opponents control",
+                Actor::AnyPlayer => "",
+            };
+            format!(
+                "{}{controller} can't be countered",
+                capitalized(predicate_description(&protection.predicate, "spells"))
+            )
+        }
         StaticAbility::Continuous(StaticContinuous {
             scope,
             condition,
@@ -169,6 +179,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         ),
         StaticAbility::Plot(cost) => format!("Plot {}", cost_description(cost)),
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
+        StaticAbility::Companion(_) => "Companion".into(),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
         StaticAbility::Suspend { time, cost } => {
             format!("Suspend {time}—{}", cost_description(cost))
@@ -386,6 +397,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                         printed_cost_description(cost)
                     )
                 }
+                AlternativeCost::Surge(cost) => format!("have surge {}", cost_description(cost)),
                 AlternativeCost::Evoke(cost) => format!("have evoke {}", payment_description(cost)),
                 AlternativeCost::Dash(cost) => format!("have dash {}", cost_description(cost)),
                 AlternativeCost::Sneak(cost) => format!("have sneak {}", cost_description(cost)),
@@ -512,9 +524,12 @@ fn static_cost_description(modifier: &CostModification) -> String {
             source,
             ability,
             other,
+            non_mana,
+            any_zone,
         } => {
             let other = if *other { "other " } else { "" };
             let source = match activation_zone {
+                None if *any_zone => predicate_description(source, "sources"),
                 None | Some(ZoneType::Battlefield) => predicate_description(source, "permanents"),
                 Some(zone) => format!(
                     "{} in {}",
@@ -522,10 +537,11 @@ fn static_cost_description(modifier: &CostModification) -> String {
                     zone_phrase(*zone)
                 ),
             };
+            let non_mana = if *non_mana { "nonmana " } else { "" };
             let activate = agree(*who, "activate", "activates");
             (
                 format!(
-                    "{}abilities of {other}{source} {actor} {activate}",
+                    "{non_mana}{}abilities of {other}{source} {actor} {activate}",
                     activated(ability)
                 ),
                 "cost",

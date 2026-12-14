@@ -157,9 +157,9 @@ pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
 
 /// What the definition can read from the mana on its payment receipt.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SpentManaRead {
-    Amount,
-    Colors,
+pub(crate) struct SpentManaRead {
+    pub(crate) colors: bool,
+    pub(crate) sources: bool,
 }
 
 pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {

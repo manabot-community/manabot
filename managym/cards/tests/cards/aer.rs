@@ -754,3 +754,217 @@ fn rishkar_can_target_itself_not_twice_and_any_counter_grants_mana() {
         1
     );
 }
+
+#[test]
+fn bastion_inventor_and_herald_of_anguish_use_improvise_for_generic_only() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{stack_spell_card, tapped},
+        play::{cast_card, castable_with_pool, choose, equip_hammer},
+    };
+    use managym::agent::action::Action;
+    for (name, short, price, mana_value) in [
+        ("Bastion Inventor", "5", "4U", 6),
+        ("Herald of Anguish", "5B", "4BB", 7),
+    ] {
+        let mut s = five_color_unfunded_setup(&[name, "Colossus Hammer", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+        equip_hammer(&mut s, hammer, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, name);
+        assert!(!castable_with_pool(&mut s, short, spell));
+        assert!(castable_with_pool(&mut s, price, spell));
+        cast_card(&mut s, spell);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == hammer),
+        );
+        assert!(tapped(&s, hammer));
+        assert!(!tapped(&s, ogre));
+        assert_eq!(
+            s.game().state[stack_spell_card(&s, name)].mana_value_with_x(0),
+            mana_value
+        );
+        settle(&mut s);
+    }
+}
+
+#[test]
+fn walking_ballista_pays_twice_x_and_dies_when_its_remaining_toughness_is_lethal() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{counters_of, now, permanent_named, zone_of},
+        play::{activate, cast_card, choose_mode, target_opponent},
+    };
+    for x in [0, 3] {
+        let mut s = five_color_unfunded_setup(&["Walking Ballista", "Lava Dart"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+        s.set_player_mana_pool(0, "6");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, x);
+        settle(&mut s);
+        if x == 0 {
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+            continue;
+        }
+        let ballista = permanent_named(&s, "Walking Ballista");
+        assert_eq!(counters_of(&s, ballista, CounterKind::PlusOnePlusOne), 3);
+        s.set_player_mana_pool(0, "R");
+        let dart = force_new_card_in_hand(&mut s, 0, "Lava Dart");
+        cast_card(&mut s, dart);
+        assert!(s.choose_target(Target::Permanent(ballista)));
+        settle(&mut s);
+        for _ in 0..2 {
+            activate(&mut s, ballista, 1);
+            target_opponent(&mut s);
+            settle(&mut s);
+        }
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(1), 18);
+    }
+}
+
+#[test]
+fn improvise_composes_with_flashback_but_cannot_pay_a_resolution_fee() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{now, tapped, top_spell, zone_of},
+        play::{cast_card, choose, resolve_top},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&[
+        "Ironheart, Clever Champion",
+        "Think Twice",
+        "Mirrorshell Crab",
+        "Glider Staff",
+    ]);
+    let ironheart = s.force_permanent_on_battlefield(0, "Ironheart, Clever Champion");
+    let staff = s.force_permanent_on_battlefield(0, "Glider Staff");
+    let spares: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Glider Staff"))
+        .collect();
+    let think = plant_in_graveyard(&mut s, 0, "Think Twice");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, think);
+    for artifact in [ironheart, staff] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == artifact),
+        );
+    }
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    let crab = force_new_card_in_hand(&mut s, 0, "Mirrorshell Crab");
+    s.set_player_mana_pool(0, "2U");
+    crate::support::play::activate_card(&mut s, crab, 0);
+    assert!(s.choose_target(Target::StackSpell(now(&s, think))));
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, think)), Some(ZoneType::Exile));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before);
+    assert!(spares.iter().all(|spare| !tapped(&s, *spare)));
+}
+
+#[test]
+fn walking_ballista_dies_to_its_own_cost_and_only_the_spell_copy_fizzles() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, now, permanent_named, zone_of},
+        play::{activate, cast_card, choose_mode, resolve_top},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Walking Ballista",
+        "Lightning Bolt",
+        "Dualcaster Mage",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let ballista_card = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, ballista_card);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    let ballista = permanent_named(&s, "Walking Ballista");
+
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(giant)));
+
+    let mage = force_new_card_in_hand(&mut s, 0, "Dualcaster Mage");
+    s.set_player_mana_pool(0, "1RR");
+    cast_card(&mut s, mage);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ballista)));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+
+    for _ in 0..2 {
+        activate(&mut s, ballista, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    assert_eq!(
+        zone_of(&s, now(&s, ballista_card)),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Battlefield));
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, giant_card)),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Stack));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn improvise_cannot_pay_a_colorless_symbol_after_paying_the_generic_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{tapped, top_spell},
+        play::{cast_card, castable, choose_mode},
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Ironheart, Clever Champion",
+        "Thalia, Guardian of Thraben",
+        "Warping Wail",
+        "Glider Staff",
+        "Wastes",
+    ]);
+    let ironheart = s.force_permanent_on_battlefield(0, "Ironheart, Clever Champion");
+    let first = s.force_permanent_on_battlefield(0, "Glider Staff");
+    let spare = s.force_permanent_on_battlefield(0, "Glider Staff");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let spell = force_new_card_in_hand(&mut s, 0, "Warping Wail");
+    assert!(!castable(&mut s, spell));
+    let wastes = s.force_permanent_on_battlefield(0, "Wastes");
+    assert!(castable(&mut s, spell));
+
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_waterbend_tap(ironheart));
+    assert!(s.choose_waterbend_tap(first));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::WaterbendTap { .. })));
+    // The remaining fixed payment taps Wastes for the colorless symbol.
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    assert!(tapped(&s, ironheart));
+    assert!(tapped(&s, first));
+    assert!(tapped(&s, wastes));
+    assert!(!tapped(&s, spare));
+}

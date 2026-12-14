@@ -1713,6 +1713,9 @@ Lesson or Shrine spells, Ally spells or abilities of Ally sources, and
 Powerstone mana. Other restrictions appear in `pooled_mana_classes`, along
 with spend effects and non-step expiry. Each player node in the policy
 graph carries a program for the complete mana pool.
+When the match reads mana producers, the board and policy graph also report
+the visible sources of floating mana and their remaining amounts. Source
+amounts are part of the same pool total.
 
 `Env.capture_decision(viewer, history_capacity=0)` supplies atomic decision capture
 v7 with the schema-8 semantic Observation, native continuation frames, bound
@@ -2105,11 +2108,19 @@ Tapping Kyoshi Village toward `{1}{G}` with a Plains and a Forest left keeps
 the color modal, because `{G}` leaves a choice between Plains and Forest while
 `{W}` forces Forest.
 
+When the pool contains black mana from a Swamp and a sacrificed Treasure,
+a manual payment can offer **Spend {B} from Swamp** and **Spend {B} from
+Treasure**. In an open-decklist game, these producer choices appear when a
+card in the game can read where spent mana came from. Closed-decklist games
+keep the choices independent of hidden cards. Spending the Swamp's mana on
+Duress can leave the Treasure's mana for Devour Intellect. Equivalent copies
+of a producer share an offer.
+
 - **When a manual payment skips.** A pending mana payment completes
   automatically when no non-simple mana ability, help action (convoke,
   improvise, delve, waterbend), life-payment offer (Phyrexian pip or
-  `PayLifeForMana`) or extra float tap is available, automatic
-  payment can fund the cost, no choice source floats unspent mana, spent-color
+  `PayLifeForMana`), life-to-mana action (Channel) or extra float tap is available,
+  automatic payment can fund the cost, no choice source floats unspent mana, spent-color
   counts cannot differ (converge spells keep the prompt when a source can
   contribute more than one color), useful modes on each source share one spend
   effect, and the useful sources produce exactly the mana needed. A payment

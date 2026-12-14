@@ -1,5 +1,28 @@
 [
   {
+    "key": "avr.cavern_of_souls",
+    "scryfall_id": "1381c8f1-a292-4bdf-b20c-a5c2a169ee84",
+    "name": "Cavern of Souls",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 1,
+            "creature_purposes": ["Cast"],
+            "spend_effect": "SpellCantBeCountered"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered."
+  },
+  {
     "key": "avr.craterhoof_behemoth",
     "scryfall_id": "a249be17-73ed-4108-89c0-f7e87939beb8",
     "name": "Craterhoof Behemoth",

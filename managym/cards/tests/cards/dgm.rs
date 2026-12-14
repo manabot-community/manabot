@@ -524,6 +524,7 @@ fn sacrifice_colossus_for_mana(
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
         effects: vec![Effect::AddOneColorManaValue {
+            spend_effect: None,
             amount: EffectValue::Fixed(1),
             chosen_color: false,
             restriction: None,

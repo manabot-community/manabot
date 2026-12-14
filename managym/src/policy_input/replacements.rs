@@ -114,7 +114,14 @@ impl Projection<'_> {
                 return Ok(());
             }
             ValueChoice::Parity(parity) => (ValueChoiceKind::Parity, program(parity)?),
-            ValueChoice::CardType(t) => (ValueChoiceKind::NoncreatureCardType, program(t)?),
+            ValueChoice::CardType(t) => {
+                let kind = if *t == crate::state::card::CardType::Creature {
+                    ValueChoiceKind::CardType
+                } else {
+                    ValueChoiceKind::NoncreatureCardType
+                };
+                (kind, program(t)?)
+            }
             ValueChoice::BasicLandType(s) => (ValueChoiceKind::BasicLandType, program(s)?),
             ValueChoice::AnchorWord(word) => {
                 (ValueChoiceKind::AnchorWord(Vec::new()), program(word)?)
@@ -267,6 +274,7 @@ impl Projection<'_> {
                 target,
                 amount,
                 combat,
+                cant_be_prevented,
             } => {
                 let recipient = match target {
                     ProposedDamageTarget::Player(seat) => self.target(Target::Player(*seat)),
@@ -274,7 +282,11 @@ impl Projection<'_> {
                 };
                 (
                     EventWord::Damage,
-                    program(&(amount, combat))?,
+                    if *cant_be_prevented {
+                        program(&(amount, combat, cant_be_prevented))?
+                    } else {
+                        program(&(amount, combat))?
+                    },
                     Some(recipient),
                     *source,
                 )
@@ -566,9 +578,10 @@ impl Projection<'_> {
                     number(i32::from(*min) + row as i32)
                 }
                 (ValueChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
-                (ValueChoiceKind::NoncreatureCardType, Some(NameOption::Name(row))) => {
-                    program(&crate::state::card::CardType::NONCREATURE[row])?
-                }
+                (
+                    kind @ (ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType),
+                    Some(NameOption::Name(row)),
+                ) => program(&kind.card_types()[row])?,
                 (ValueChoiceKind::BasicLandType, Some(NameOption::Name(row))) => {
                     program(&crate::state::subtype::BASIC_LAND_TYPES[row])?
                 }

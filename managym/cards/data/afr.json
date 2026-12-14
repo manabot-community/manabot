@@ -15,6 +15,28 @@
     "text_box": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nDraw two cards and create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "afr.devour_intellect",
+    "scryfall_id": "13c34f2d-2eac-4241-8b23-9cab3268c254",
+    "name": "Devour Intellect",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"if": "SpellManaFrom", "subtype": "Treasure"},
+        "then": [
+          {
+            "effect": "RevealHandDiscardChosen",
+            "player": {"Target": {"players": "Opponent"}},
+            "predicate": {"none_of": [{"card_type": "Land"}]}
+          }
+        ],
+        "otherwise": [{"effect": "Discard", "who": "Target"}]
+      }
+    ],
+    "text_box": "Target opponent discards a card. If mana from a Treasure was spent to cast this spell, instead that player reveals their hand, you choose a nonland card from it, then that player discards that card."
+  },
+  {
     "key": "afr.minsc_beloved_ranger",
     "scryfall_id": "72405607-a60e-42af-b523-64008d3f89b9",
     "name": "Minsc, Beloved Ranger",
@@ -114,6 +136,28 @@
       }
     ],
     "text_box": "At the beginning of your end step, exile up to one target artifact or creature you control, then return that card to the battlefield under its owner's control."
+  },
+  {
+    "key": "afr.treasure_vault",
+    "scryfall_id": "a0931eb3-b403-4b1a-ad46-a7b0a51bb9a4",
+    "name": "Treasure Vault",
+    "types": ["Land", "Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{X}{X}",
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": "X"}]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{X}{X}, {T}, Sacrifice this land: Create X Treasure tokens."
   },
   {
     "key": "afr.unexpected_windfall",

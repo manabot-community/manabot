@@ -30,10 +30,10 @@ use crate::{
         env::{Env, HandSnapshot, PreparedPossibleWorldMaterializer},
         observation::{
             ActionOption, ActionSpaceData, CardData, CardTypeData, CastPermissionData,
-            CharacteristicsData, ContinuousEffectData, CopyData, EventData, EventEntityKind,
-            EventType, KeywordData, Observation, PermanentData, PlayerData, PooledManaClassData,
-            RestrictedManaData, SideboardCardData, StackObjectData, StackObjectKindData,
-            StackTargetData, StackTargetKindData, TurnData,
+            CharacteristicsData, CompanionView, ContinuousEffectData, CopyData, EventData,
+            EventEntityKind, EventType, KeywordData, Observation, PermanentData, PlayerData,
+            PooledManaClassData, RestrictedManaData, SideboardCardData, StackObjectData,
+            StackObjectKindData, StackTargetData, StackTargetKindData, TurnData,
         },
         vector_env::ObservationRead,
     },
@@ -1000,6 +1000,7 @@ pub struct PyPlayer {
     pub unseen_counts: Option<BTreeMap<u32, u32>>,
     #[pyo3(get)]
     pub sideboard_counts: Option<BTreeMap<u32, u32>>,
+    companion: Option<CompanionView>,
     #[pyo3(get)]
     pub remaining_sideboard_counts: Option<BTreeMap<u32, u32>>,
     #[pyo3(get, set)]
@@ -1045,6 +1046,8 @@ pub struct PyPlayer {
     /// Pooled mana with a spend effect or combat expiry, by class.
     #[pyo3(get)]
     pub pooled_mana_classes: Vec<PyPooledManaClass>,
+    #[pyo3(get)]
+    pub pooled_mana_sources: Vec<crate::agent::observation::PooledManaSource>,
     spent_graveyard_types: Vec<(u32, crate::state::card::CardType)>,
     /// Each source that dealt this player combat damage this turn, as it was
     /// then: its shown definition's registry key and whether it was legendary.
@@ -1060,6 +1063,12 @@ pub struct PyPlayer {
 
 #[pymethods]
 impl PyPlayer {
+    #[getter]
+    fn companion(&self) -> Option<(u32, bool)> {
+        self.companion
+            .map(|card| (card.definition_id, card.available))
+    }
+
     #[getter]
     fn spent_graveyard_types(&self) -> Vec<(u32, String)> {
         self.spent_graveyard_types
@@ -1287,6 +1296,7 @@ impl From<PlayerData> for PyPlayer {
             known_library: value.known_library,
             main_counts: value.main_counts,
             unseen_counts: value.unseen_counts,
+            companion: value.companion,
             sideboard_counts: value.sideboard_counts,
             remaining_sideboard_counts: value.remaining_sideboard_counts,
             keeps_red_mana: value.keeps_red_mana,
@@ -1313,6 +1323,7 @@ impl From<PlayerData> for PyPlayer {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            pooled_mana_sources: value.pooled_mana_sources,
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
@@ -1341,6 +1352,7 @@ impl From<PyPlayer> for PlayerData {
             known_library: value.known_library,
             main_counts: value.main_counts,
             unseen_counts: value.unseen_counts,
+            companion: value.companion,
             sideboard_counts: value.sideboard_counts,
             remaining_sideboard_counts: value.remaining_sideboard_counts,
             keeps_red_mana: value.keeps_red_mana,
@@ -1367,6 +1379,7 @@ impl From<PyPlayer> for PlayerData {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            pooled_mana_sources: value.pooled_mana_sources,
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
@@ -1544,6 +1557,8 @@ pub struct PyManaCost {
     pub phyrexian: [u8; 5],
     #[pyo3(get)]
     pub phyrexian_any: u8,
+    #[pyo3(get)]
+    pub any_mana: u8,
     #[pyo3(get, set)]
     pub cost: Vec<i32>,
     #[pyo3(get, set)]
@@ -1570,6 +1585,7 @@ impl From<ManaCost> for PyManaCost {
             mana_value: i32::from(value.mana_value),
             phyrexian: value.phyrexian,
             phyrexian_any: value.phyrexian_any,
+            any_mana: value.any_mana,
             x: value.x,
         }
     }
@@ -5638,6 +5654,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyCastPermission>()?;
     m.add_class::<PyRestrictedMana>()?;
     m.add_class::<PyPooledManaClass>()?;
+    m.add_class::<crate::agent::observation::PooledManaSource>()?;
     m.add_class::<PlayerTurnHistory>()?;
     m.add_class::<PySideboardCard>()?;
     m.add_class::<PyCardTypes>()?;

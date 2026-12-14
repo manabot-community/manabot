@@ -60,5 +60,27 @@
       }
     ],
     "text_box": "{T}: Add {R}. If that mana is spent on a Dragon creature spell, it gains haste until end of turn."
+  },
+  {
+    "key": "clb.nobles_purse",
+    "scryfall_id": "be533558-3b16-4df0-a0ca-faa1ebf2e641",
+    "name": "Noble's Purse",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "RemoveCounters", "from": "This", "kind": "coin", "count": 1}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {"replace": "EntersWithCounters", "on": "This", "kind": "coin", "count": 3}
+    ],
+    "text_box": "This artifact enters tapped and with three coin counters on it.\n{T}, Remove a coin counter from this artifact: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   }
 ]

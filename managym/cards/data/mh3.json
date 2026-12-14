@@ -360,6 +360,54 @@
     "text_box": "You may sacrifice a nontoken white creature rather than pay this spell's mana cost.\nUntil end of turn, your life total can't change, and permanents you control gain hexproof and indestructible."
   },
   {
+    "key": "mh3.furnace_hellkite",
+    "scryfall_id": "1f9d91b5-7c09-4a9c-9dc8-fdd4c049009c",
+    "name": "Furnace Hellkite",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying\n{R}: This creature gets +1/+0 until end of turn."
+  },
+  {
     "key": "mh3.harbinger_of_the_seas",
     "scryfall_id": "00212714-a410-4cbc-bf1c-f90d7d77378c",
     "name": "Harbinger of the Seas",
@@ -376,6 +424,41 @@
       }
     ],
     "text_box": "Nonbasic lands are Islands."
+  },
+  {
+    "key": "mh3.marionette_apprentice",
+    "scryfall_id": "d16f8670-f038-400a-83e7-a53a7f8c47ac",
+    "name": "Marionette Apprentice",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Fabricate", "count": 1, "token": "token.servo_1_1_c"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_types_any": ["Creature", "Artifact"]},
+                "another": true
+              }
+            },
+            "to": "Graveyard"
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Fabricate 1 (When this creature enters, put a +1/+1 counter on it or create a 1/1 colorless Servo artifact creature token.)\nWhenever another creature or artifact you control is put into a graveyard from the battlefield, each opponent loses 1 life."
   },
   {
     "key": "mh3.necrodominance",
@@ -520,5 +603,26 @@
       "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
       "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}."
     }
+  },
+  {
+    "key": "mh3.warren_soultrader",
+    "scryfall_id": "b334e4c6-d316-4141-8889-f95afcc04701",
+    "name": "Warren Soultrader",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Goblin", "Wizard"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"Life": 1},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+      }
+    ],
+    "text_box": "Pay 1 life, Sacrifice another creature: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   }
 ]

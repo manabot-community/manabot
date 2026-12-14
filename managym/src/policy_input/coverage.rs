@@ -51,6 +51,7 @@ coverage!(TURN, TurnData {
 });
 
 coverage!(PLAYER, PlayerData {
+    companion => Term(TextTerm::RevealedCompanion),
     player_index => Derived("seat relative to Player.is_viewer"),
     id => Node,
     is_agent => Column("is_viewer"),
@@ -64,6 +65,7 @@ coverage!(PLAYER, PlayerData {
     lesson_mana => Program,
     restricted_mana => Program,
     pooled_mana_classes => Program,
+    pooled_mana_sources => Program,
     hand_only_until => EffectNode,
     spent_graveyard_types => Term(TextTerm::SpentGraveyardType),
     combat_damage_sources => Term(TextTerm::CombatDamageSource),
@@ -346,11 +348,13 @@ fn every_object_history_bit_maps_to_a_input_fact() {
             HistoryReads::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
             HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
             HistoryReads::DRAWN => vec![DrawnThisTurn.word()],
+            HistoryReads::MANA_SOURCES => vec![AnswerLabel::Context.word()],
             HistoryReads::MANA_SPENT => program(&ManaSpent {
                 amounts: [1, 0, 0, 0, 0, 0],
                 entry_counters: 1,
                 gains: vec![Keyword::Haste],
                 copies: 1,
+                cant_be_countered: true,
             })
             .unwrap(),
             _ => panic!("unmapped object history bit {name}"),

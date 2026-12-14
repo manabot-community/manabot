@@ -59,6 +59,8 @@ pub(crate) enum FunctionZones {
     EnteringBattlefield,
     /// CR 113.6n: functions only during deck construction before the game.
     DeckConstruction,
+    /// CR 702.139a: Companion functions outside the game.
+    OutsideGame,
 }
 
 /// Single CR 113.6 / CR 114.4 / CR 702.26b admission predicate.
@@ -82,6 +84,7 @@ fn ability_functions_in(
             Some(ZoneType::Command) => kind == ObjectKind::Emblem,
             _ => false,
         },
+        FunctionZones::OutsideGame => zone.is_none() && kind == ObjectKind::Card,
         FunctionZones::InZone(expected) => zone == Some(expected),
         FunctionZones::InZones(zones) => zone.is_some_and(|zone| zones.contains(zone)),
         FunctionZones::Casting => matches!(
@@ -123,8 +126,10 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             FunctionZones::InZone(ZoneType::Stack)
         }
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
+        StaticAbility::Companion(_) => FunctionZones::OutsideGame,
         StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
+        | StaticAbility::OpeningHandReveal { .. }
         | StaticAbility::Foretell(_)
         | StaticAbility::Plot(_)
         | StaticAbility::Morph(_)
@@ -709,6 +714,7 @@ mod tests {
             target: ProposedDamageTarget::Player(PlayerId(1)),
             amount: 2,
             combat: false,
+            cant_be_prevented: false,
         });
         assert_eq!(game.state.players[1].life, 16);
 
@@ -735,6 +741,7 @@ mod tests {
             target: ProposedDamageTarget::Player(PlayerId(1)),
             amount: 2,
             combat: false,
+            cant_be_prevented: false,
         });
         assert_eq!(
             game.state.players[1].life, 14,
@@ -777,6 +784,7 @@ mod tests {
             target: ProposedDamageTarget::Player(PlayerId(1)),
             amount: 2,
             combat: false,
+            cant_be_prevented: false,
         });
         assert_eq!(game.state.players[1].life, 18);
 
@@ -801,6 +809,7 @@ mod tests {
             target: ProposedDamageTarget::Player(PlayerId(1)),
             amount: 2,
             combat: false,
+            cant_be_prevented: false,
         });
         assert_eq!(
             game.state.players[1].life, 14,

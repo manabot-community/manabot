@@ -68,6 +68,9 @@ impl ExternalDecision {
                 Stage::Enter => {
                     return Err(invalid("opening battlefield entry has no Forge prompt"));
                 }
+                Stage::Companion => {
+                    return Err(invalid("companion declaration has no Forge prompt"));
+                }
                 Stage::Exile => {
                     return Err(invalid("opening exile has no Forge prompt"));
                 }

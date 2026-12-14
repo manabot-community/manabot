@@ -113,5 +113,39 @@
       }
     ],
     "text_box": "Prevent all combat damage that would be dealt this turn.\nEach attacking creature doesn't untap during its controller's next untap step."
+  },
+  {
+    "key": "inv.urzas_rage",
+    "scryfall_id": "61a25a35-3ae4-471e-adcd-d8baf2f77b68",
+    "name": "Urza's Rage",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Kicker": {"Mana": "{8}{R}"}}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "Compare", "left": "TimesKicked", "op": "Gt", "right": 0},
+            "then": [
+              {"effect": "DealDamage", "amount": 10, "what": "Target", "cant_be_prevented": true}
+            ],
+            "otherwise": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "Kicker {8}{R} (You may pay an additional {8}{R} as you cast this spell.)\nThis spell can't be countered.\nUrza's Rage deals 3 damage to any target. If this spell was kicked, instead it deals 10 damage to that permanent or player and the damage can't be prevented."
   }
 ]

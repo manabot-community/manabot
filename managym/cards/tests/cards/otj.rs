@@ -727,6 +727,20 @@ fn final_showdown_chooses_the_creature_on_resolution_and_keeps_the_later_ability
     assert!(!keywords(&s, flier).has(Keyword::Flying));
 }
 
+#[test]
+fn treasure_dredger_pays_life_mana_and_taps_to_create_treasure() {
+    use crate::support::{game::clear_summoning_sickness, inspect::tapped};
+    let mut s = five_color_unfunded_setup(&["Treasure Dredger"]);
+    let dredger = s.force_permanent_on_battlefield(0, "Treasure Dredger");
+    clear_summoning_sickness(&mut s, dredger);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, dredger, 0);
+    assert_eq!(s.life(0), 19);
+    assert!(tapped(&s, dredger));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
 fn next_main(s: &mut Scenario) {
     let turn = s.game().state.turn.turn_number;
     s.advance_until(

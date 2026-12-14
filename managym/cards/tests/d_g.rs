@@ -20,6 +20,8 @@ mod dmu;
 mod dom;
 #[path = "cards/drk.rs"]
 mod drk;
+#[path = "cards/dsc.rs"]
+mod dsc;
 #[path = "cards/dsk.rs"]
 mod dsk;
 #[path = "cards/dst.rs"]
@@ -38,6 +40,8 @@ mod eoe;
 mod eve;
 #[path = "cards/exo.rs"]
 mod exo;
+#[path = "cards/fem.rs"]
+mod fem;
 #[path = "cards/frf.rs"]
 mod frf;
 #[path = "cards/fut.rs"]

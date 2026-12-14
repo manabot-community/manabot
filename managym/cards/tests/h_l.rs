@@ -20,6 +20,8 @@ mod j25;
 mod jmp;
 #[path = "cards/jou.rs"]
 mod jou;
+#[path = "cards/jud.rs"]
+mod jud;
 #[path = "cards/khc.rs"]
 mod khc;
 #[path = "cards/khm.rs"]

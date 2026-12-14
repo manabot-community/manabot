@@ -1,7 +1,7 @@
 //! Sparse facts read from the live game.
 use super::{
     answer, fact, field, number, program, variant, AnswerLabel, PolicyInputError, Program,
-    Projection, TextTerm,
+    Projection, TextTerm, TokenKind,
 };
 use crate::{
     agent::effect_execution::ManaSpent,
@@ -117,6 +117,15 @@ pub(super) fn player_programs(
     let player = &game.state.players[seat.0];
     for counter in player.counters.iter() {
         programs.push(program(&counter)?);
+    }
+    if let Some(companion) = player.companion {
+        programs.push(vec![
+            TextTerm::RevealedCompanion.word(),
+            (
+                TokenKind::DefinitionRef as u16,
+                companion.definition.0 as i32,
+            ),
+        ]);
     }
     flag(programs, player.enduring_story, TextTerm::EnduringStory);
     if player.speed > 0 {

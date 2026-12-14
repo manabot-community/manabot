@@ -629,6 +629,9 @@ fn format_offer_label(
         Action::Suspend { object, .. } => {
             format!("Suspend {}", game.observed_object_name(*object))
         }
+        Action::TakeCompanion { object, .. } => {
+            format!("Take companion {}", game.observed_object_name(*object))
+        }
         Action::Plot { object, .. } => format!("Plot {}", game.observed_object_name(*object)),
         Action::Foretell { object, .. } => {
             format!("Foretell {}", game.observed_object_name(*object))
@@ -657,6 +660,7 @@ fn format_offer_label(
         Action::LearnDiscard { object, .. } => {
             format!("Discard {} to draw", game.observed_object_name(*object))
         }
+        Action::PayLifeToAddMana { .. } => "Pay 1 life: Add {C}".into(),
         Action::PayCost { .. } => "Pay cost".to_string(),
         Action::Decline { .. }
             if game

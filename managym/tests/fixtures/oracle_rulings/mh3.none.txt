@@ -1,0 +1,2 @@
+mh3.furnace_hellkite
+mh3.warren_soultrader

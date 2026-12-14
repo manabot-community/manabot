@@ -512,6 +512,8 @@ pub(crate) enum ProposedEvent {
         target: ProposedDamageTarget,
         amount: i32,
         combat: bool,
+        // CR 615.12: this event still undergoes non-prevention replacements.
+        cant_be_prevented: bool,
     },
     LifeChange {
         /// The damage source whose lifelink generated this batch member. V16
@@ -640,13 +642,21 @@ impl serde::Serialize for ProposedEvent {
                 target,
                 amount,
                 combat,
+                cant_be_prevented,
             } => {
-                let mut variant =
-                    serializer.serialize_struct_variant("ProposedEvent", 0, "Damage", 4)?;
+                let mut variant = serializer.serialize_struct_variant(
+                    "ProposedEvent",
+                    0,
+                    "Damage",
+                    4 + usize::from(*cant_be_prevented),
+                )?;
                 variant.serialize_field("source", &RecordedExact(source))?;
                 variant.serialize_field("target", target)?;
                 variant.serialize_field("amount", amount)?;
                 variant.serialize_field("combat", combat)?;
+                if *cant_be_prevented {
+                    variant.serialize_field("cant_be_prevented", cant_be_prevented)?;
+                }
                 variant.end()
             }
             Self::PlayerCounterChange {
@@ -1360,7 +1370,9 @@ impl EntryQuestion {
             }
             ValueChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
             ValueChoiceKind::Opponent => 1,
-            ValueChoiceKind::NoncreatureCardType => CardType::NONCREATURE.len(),
+            ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType => {
+                self.kind.card_types().len()
+            }
             ValueChoiceKind::BasicLandType => crate::state::subtype::BASIC_LAND_TYPES.len(),
             ValueChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
             ValueChoiceKind::LorwynCreatureType => {
@@ -4522,7 +4534,8 @@ impl Game {
                 target,
                 combat,
                 amount,
-            } if *amount > 0 => self.damage_replacements(*source, *target, *combat),
+                cant_be_prevented,
+            } if *amount > 0 => self.damage_replacements(*source, *target, *combat, *cant_be_prevented),
             ProposedEvent::CounterChange {
                 target,
                 kind,
@@ -4694,6 +4707,7 @@ impl Game {
         damage_source: Option<ObjectId>,
         target: ProposedDamageTarget,
         combat: bool,
+        cant_be_prevented: bool,
     ) -> Vec<ReplacementCandidate> {
         let mut candidates = self.damage_replacement_candidates(damage_source, target, combat);
         if candidates.iter().any(|candidate| {
@@ -4701,7 +4715,7 @@ impl Game {
                 .effect
                 .declared()
                 .is_some_and(|e| e.prevents_damage())
-        }) && !self.damage_can_be_prevented(combat)
+        }) && (cant_be_prevented || !self.damage_can_be_prevented(combat))
         {
             // A shield counter still comes off; the damage is dealt anyway.
             candidates.retain(|candidate| {
@@ -5424,13 +5438,14 @@ impl Game {
                     amount,
                     target,
                     combat,
+                    cant_be_prevented,
                 },
                 ReplacementEffect::ModifyDamage { transform, .. },
             ) => match transform {
                 DamageTransform::PreventNext { then } => {
                     // Damage already reduced to zero is not dealt, so it
                     // does not use the shield up (CR 615.1a).
-                    if *amount > 0 && self.damage_can_be_prevented(*combat) {
+                    if *amount > 0 && !*cant_be_prevented && self.damage_can_be_prevented(*combat) {
                         let source = candidate.identity.source;
                         if let Some(controller) = candidate.effect_controller {
                             pending.reflexive = Some(Box::new(ReflexiveTrigger {
@@ -5466,11 +5481,12 @@ impl Game {
                         *amount > 0,
                         self.prevention_counter_target(*recipient, source, *target),
                     ) {
-                        let prevented = if self.damage_can_be_prevented(*combat) {
-                            std::mem::take(amount)
-                        } else {
-                            0
-                        };
+                        let prevented =
+                            if !*cant_be_prevented && self.damage_can_be_prevented(*combat) {
+                                std::mem::take(amount)
+                            } else {
+                                0
+                            };
                         let delta = match quantity {
                             PreventionCounterAmount::Fixed(n) => (*n).min(i32::MAX as u32) as i32,
                             PreventionCounterAmount::PreventedDamage => prevented,
@@ -5487,7 +5503,7 @@ impl Game {
                     }
                 }
                 DamageTransform::PreventAndRetaliate => {
-                    if *amount > 0 && self.damage_can_be_prevented(*combat) {
+                    if *amount > 0 && !*cant_be_prevented && self.damage_can_be_prevented(*combat) {
                         let source = candidate.identity.source;
                         let prevented = std::mem::take(amount);
                         pending.retaliate_damage = dealer
@@ -5498,6 +5514,7 @@ impl Game {
                                     amount: prevented,
                                     target,
                                     combat: false,
+                                    cant_be_prevented: false,
                                 })
                             });
                     }
@@ -5527,7 +5544,8 @@ impl Game {
                     }
                 }
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
-                    let unpreventable = !self.damage_can_be_prevented(*combat);
+                    let unpreventable =
+                        *cant_be_prevented || !self.damage_can_be_prevented(*combat);
                     pending.counter_removal = Some(Box::new(ReplacedCounterRemoval {
                         source: candidate.identity.source,
                         kind: *kind,
@@ -5737,6 +5755,7 @@ impl Game {
                 target,
                 amount,
                 combat,
+                ..
             } => {
                 return self.commit_damage(source, target, amount, combat);
             }
@@ -6474,6 +6493,7 @@ mod tests {
                         target: ProposedDamageTarget::Player(opponent),
                         combat: false,
                         amount: 1,
+                        cant_be_prevented: false,
                     }));
                     let context = (source, departed, whose, card_type);
                     assert_eq!(
@@ -6576,6 +6596,7 @@ mod tests {
                     target,
                     combat: false,
                     amount: 1,
+                    cant_be_prevented: false,
                 }));
                 let amount = game.state.events.iter().find_map(|event| match event {
                     GameEvent::DamageDealt { amount, .. } => Some(*amount),
@@ -6911,6 +6932,7 @@ mod tests {
                 target: ProposedDamageTarget::Object(target),
                 combat: false,
                 amount: 1,
+                cant_be_prevented: false,
             });
             assert_eq!(
                 game.state.permanents[katilda].as_ref().unwrap().damage,
@@ -6962,6 +6984,7 @@ mod tests {
             target,
             combat: false,
             amount: 1,
+            cant_be_prevented: false,
         }));
         let key = CoverageKey(game.state[grantor].definition_id, AbilityKind::Static, 1);
         let counts = &game.ability_coverage.as_ref().unwrap().counts;
@@ -7004,6 +7027,7 @@ mod tests {
             target: ProposedDamageTarget::Object(object),
             combat: false,
             amount: 1,
+            cant_be_prevented: false,
         }));
         assert_eq!(game.live_permanent(ogre).damage, 2);
         game.end_turn_modifiers();
@@ -7053,6 +7077,7 @@ mod tests {
             target: ProposedDamageTarget::Player(PlayerId(1)),
             combat: false,
             amount: 3,
+            cant_be_prevented: false,
         }));
         assert!(game.state.mandatory_loop_draw());
     }
@@ -7110,6 +7135,7 @@ mod tests {
                 target: ProposedDamageTarget::Player(PlayerId(1)),
                 combat: true,
                 amount: 2,
+                cant_be_prevented: false,
             };
             assert_duplicate_damage_replacements(&mut game, event, DamageTransform::Double, 8, 2);
             let counts = &game.ability_coverage.as_ref().unwrap().counts;
@@ -7148,6 +7174,7 @@ mod tests {
             target: ProposedDamageTarget::Player(defender),
             combat: false,
             amount: 2,
+            cant_be_prevented: false,
         };
         assert_duplicate_damage_replacements(&mut game, event, DamageTransform::Double, 8, 2);
     }
@@ -7169,6 +7196,7 @@ mod tests {
                 target: ProposedDamageTarget::Object(game.permanent_object(defender).unwrap()),
                 combat: false,
                 amount,
+                cant_be_prevented: false,
             };
             assert_duplicate_damage_replacements(
                 &mut game,
@@ -7201,6 +7229,7 @@ mod tests {
                 target: ProposedDamageTarget::Player(PlayerId(0)),
                 combat: false,
                 amount: 3,
+                cant_be_prevented: false,
             }],
         );
         (game, batch)
@@ -7787,6 +7816,7 @@ mod tests {
                 target: ProposedDamageTarget::Object(game.permanent_object(defender).unwrap()),
                 combat: true,
                 amount: 2,
+                cant_be_prevented: false,
             };
             assert_duplicate_damage_replacements(
                 &mut game,
@@ -7822,6 +7852,7 @@ mod tests {
             target: ProposedDamageTarget::Player(defender),
             combat: false,
             amount: 2,
+            cant_be_prevented: false,
         };
         assert_duplicate_damage_replacements(&mut game, event, DamageTransform::PreventAll, 0, 1);
         assert_eq!(game.state.players[defender.0].life, 20);
@@ -7848,6 +7879,7 @@ mod tests {
             target: ProposedDamageTarget::Object(game.permanent_object(ogre).unwrap()),
             combat: true,
             amount: 2,
+            cant_be_prevented: false,
         };
         let mut batch = game.event_batch(EventBinding::None, [event]);
         let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None) else {
@@ -7914,6 +7946,7 @@ mod tests {
             target: ProposedDamageTarget::Object(target),
             combat,
             amount,
+            cant_be_prevented: false,
         };
         for (source, target, combat, amount, expected) in [
             (fog, cat, true, power, 0),
@@ -8024,6 +8057,7 @@ mod tests {
                 target,
                 amount,
                 combat: true,
+                cant_be_prevented: false,
             };
             let batch = game.event_batch(
                 EventBinding::None,

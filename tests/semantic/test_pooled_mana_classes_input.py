@@ -83,7 +83,7 @@ def test_animal_attendant_mana_and_cast_receipt_reach_input_and_text() -> None:
         assert pooled.program not in graph.nodes[1 - (viewer ^ owner)].programs
     _assert_offers(env, obs)
     assert (
-        "Of the mana above: G 1; puts a +1/+1 counter on a non-Human creature spell it casts; expires at step end."
+        "Of the mana above: G 1; spend effect: a +1/+1 counter on a non-Human creature spell it casts; expires at step end."
         in capture_text_decision(env).text
     )
 
@@ -126,45 +126,79 @@ def test_animal_attendant_mana_and_cast_receipt_reach_input_and_text() -> None:
 
 def test_spending_choices_share_policy_text_and_academy_observations() -> None:
     env = priority_root(
-        ("Uncle's Musings",), ("Animal Attendant",) * 5, mana_floats="all"
+        ("Gray Ogre", "Cavern of Souls"), ("Mountain",) * 3, mana_floats="all"
     )
-    for symbol in ("W", "U", "G", "G", "G"):
+
+    def submit_matching(*phrases: str) -> None:
         decision = capture_text_decision(env)
-        activate = next(
-            a
-            for a in decision.actions
-            if "Tap for mana" in a.description and "Animal Attendant" in a.description
+        choice = next(
+            action
+            for action in decision.actions
+            if all(phrase in action.description for phrase in phrases)
         )
-        submit_response(env, decision, activate.reference)
+        submit_response(env, decision, choice.reference)
+
+    submit_matching("Play land", "Cavern of Souls")
+    while True:
         decision = capture_text_decision(env)
-        output = next(a for a in decision.actions if f"{{{symbol}}}" in a.description)
-        submit_response(env, decision, output.reference)
-    decision = capture_text_decision(env)
-    cast = next(
-        a
-        for a in decision.actions
-        if "Cast" in a.description and "Uncle's Musings" in a.description
-    )
-    submit_response(env, decision, cast.reference)
+        labels = [
+            action.description.split("Native description: ")[-1]
+            for action in decision.actions
+        ]
+        if "Choose Ogre" in labels:
+            submit_response(
+                env, decision, decision.actions[labels.index("Choose Ogre")].reference
+            )
+            break
+        for label, action in zip(labels, decision.actions, strict=True):
+            if label.startswith("Types "):
+                first, last = label.removeprefix("Types ").split(" through ")
+                if first <= "Ogre" <= last:
+                    submit_response(env, decision, action.reference)
+                    break
+        else:
+            raise AssertionError("Cavern did not offer Ogre")
+
+    rider = "the spell can't be countered"
+    submit_matching("Tap for mana", "Cavern of Souls", rider)
+    submit_matching("{R}")
+    for _ in range(3):
+        submit_matching("Tap for mana", "Mountain")
+    expiry_branch = env.clone_env()
+    expiry_owner = expiry_branch.current_agent_index()
+    assert expiry_owner is not None
+    assert expiry_branch.observation_for_player(expiry_owner).agent.pooled_mana_classes
+    for _ in range(2):
+        decision = capture_text_decision(expiry_branch)
+        passed = next(
+            action
+            for action in decision.actions
+            if "Pass priority" in action.description
+        )
+        submit_response(expiry_branch, decision, passed.reference)
+    assert not expiry_branch.observation_for_player(
+        expiry_owner
+    ).agent.pooled_mana_classes
+
+    submit_matching("Cast", "Gray Ogre")
     owner = env.current_agent_index()
     assert owner is not None
     obs = env.observation_for_player(owner)
     _assert_offers(env, obs)
     assert obs.continuation[-1].decision == 31
     text = capture_text_decision(env)
-    assert len(text.actions) == 3
+    assert len(text.actions) == 2
     assert all(
-        "Spend" in a.description
-        and "puts" in a.description
-        and "expires" in a.description
-        for a in text.actions
+        "Spend" in action.description and "expires at step end" in action.description
+        for action in text.actions
     )
+    assert sum(rider in action.description for action in text.actions) == 1
     view = serialize_observation(obs, include_details=True)
     LegacyPlayerView.model_validate(view["agent"])
-    pools = view["agent"]["pooled_mana_classes"]
-    assert pools[0]["effect"]
-    assert "restriction" not in pools[0]
-    assert pools[0]["combat"] is False
+    [pooled] = view["agent"]["pooled_mana_classes"]
+    assert pooled["effect"] == rider
+    assert "Ogre" in pooled["restriction"]
+    assert pooled["combat"] is False
     # Every selectable unit, not just the aggregate colors, reaches the
     # policy's closed runtime vocabulary through the execution program.
     vocabulary = {(kind, value) for kind, _, value in managym.runtime_tokens()}
@@ -174,11 +208,9 @@ def test_spending_choices_share_policy_text_and_academy_observations() -> None:
         for kind, value in frame.effect_execution:
             assert kind in (4, 5, 8) or (kind, value) in vocabulary
 
-    for symbol in ("W", "U"):
-        decision = capture_text_decision(env)
-        choice = next(a for a in decision.actions if f"{{{symbol}}}" in a.description)
-        submit_response(env, decision, choice.reference)
-        actor = env.current_agent_index()
-        assert actor is not None
-        _assert_offers(env, env.observation_for_player(actor))
+    submit_matching("Spend", rider)
     assert env.observation_for_player(owner).stack_objects
+    actor = env.current_agent_index()
+    assert actor is not None
+    _assert_offers(env, env.observation_for_player(actor))
+    assert f"mana spent: {{R}}{{R}}{{R}}; {rider}" in capture_text_decision(env).text

@@ -488,6 +488,14 @@ impl PaymentReceipt {
         gained
     }
 
+    /// Whether mana spent to cast the spell prevents it from being countered
+    /// (CR 106.6).
+    pub fn spell_cant_be_countered(&self) -> bool {
+        self.mana()
+            .iter()
+            .any(|unit| matches!(unit.effect, Some(SpendEffect::SpellCantBeCountered)))
+    }
+
     /// The origin of each unit whose `CopySpell` rider applied: one copy
     /// trigger apiece, controlled by the caster, from that object.
     pub fn copy_triggers(&self) -> impl Iterator<Item = Option<ManaOrigin>> + '_ {

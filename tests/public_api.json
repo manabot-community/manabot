@@ -1749,6 +1749,9 @@
           "active_clause": {
             "kind": "attribute"
           },
+          "any_mana": {
+            "kind": "attribute"
+          },
           "attackers": {
             "kind": "attribute"
           },
@@ -2824,6 +2827,9 @@
       "ManaCost": {
         "kind": "class",
         "members": {
+          "any_mana": {
+            "kind": "attribute"
+          },
           "cost": {
             "kind": "attribute"
           },
@@ -3529,6 +3535,9 @@
           "combat_mana": {
             "kind": "attribute"
           },
+          "companion": {
+            "kind": "attribute"
+          },
           "counters": {
             "kind": "attribute"
           },
@@ -3593,6 +3602,9 @@
             "kind": "attribute"
           },
           "pooled_mana_classes": {
+            "kind": "attribute"
+          },
+          "pooled_mana_sources": {
             "kind": "attribute"
           },
           "remaining_sideboard_counts": {
@@ -3823,6 +3835,17 @@
             "kind": "attribute"
           },
           "restriction": {
+            "kind": "attribute"
+          }
+        }
+      },
+      "PooledManaSource": {
+        "kind": "class",
+        "members": {
+          "mana": {
+            "kind": "attribute"
+          },
+          "source": {
             "kind": "attribute"
           }
         }
@@ -4402,6 +4425,9 @@
       "UnfundedMana": {
         "kind": "class",
         "members": {
+          "any_mana": {
+            "kind": "attribute"
+          },
           "cost": {
             "kind": "attribute"
           },

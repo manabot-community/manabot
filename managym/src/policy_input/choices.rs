@@ -65,6 +65,8 @@ fn pips(cost: &ManaCost) -> Result<Program, PolicyInputError> {
         phyrexian: [u8; 5],
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         phyrexian_any: u8,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        any_mana: u8,
     }
     program(&Pips {
         cost: &cost.cost,
@@ -73,6 +75,7 @@ fn pips(cost: &ManaCost) -> Result<Program, PolicyInputError> {
         x: cost.x,
         phyrexian: cost.phyrexian,
         phyrexian_any: cost.phyrexian_any,
+        any_mana: cost.any_mana,
     })
 }
 
@@ -133,6 +136,7 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             Ok(PaymentCost::DiscardMatching(predicate.clone()))
         }
         CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
+        CostComponent::OpponentGainsLife(life) => Ok(PaymentCost::OpponentGainsLife(*life)),
         CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
         CostComponent::GetCounters(kind, count) => Ok(PaymentCost::GetCounters {
             kind: *kind,
@@ -900,6 +904,14 @@ impl<'game> Projection<'game> {
         if let Some(sacrifice) = &activation.sacrifice {
             costs.push(PaymentCost::Sacrifice(sacrifice.clone()));
         }
+        if let Some(clause) = &activation.exile {
+            costs.push(PaymentCost::Exile {
+                what: ObjectSelector::Chosen {
+                    clause: clause.clone(),
+                    except: None,
+                },
+            });
+        }
         let terms = ActivatedAbilityDefinition {
             mana_cost: activation.mana_cost.clone(),
             costs,
@@ -933,7 +945,7 @@ impl<'game> Projection<'game> {
             permanent,
             activation,
             tap_remaining,
-            sacrifice_remaining,
+            departure_remaining,
             resume,
             ..
         } = &suspended.decision
@@ -946,11 +958,27 @@ impl<'game> Projection<'game> {
             let tap = activation.tap_cost.as_ref().expect("counted tap cost");
             return self.tap_cost(actions, &tap.predicate, *tap_remaining, Toward::Printed);
         }
-        if *sacrifice_remaining > 0 {
+        if let Some(clause) = activation
+            .exile
+            .as_ref()
+            .filter(|_| *departure_remaining > 0)
+        {
+            self.remaining = Some(*departure_remaining as i32);
+            return self.component_offers(
+                &CostComponent::Exile {
+                    what: ObjectSelector::Chosen {
+                        clause: clause.clone(),
+                        except: None,
+                    },
+                },
+                actions,
+            );
+        }
+        if *departure_remaining > 0 {
             let cost = activation.sacrifice.as_ref().expect("chosen sacrifice");
             self.ask_term = Some(AskTerm::Sacrifice);
             self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
-            self.remaining = Some(*sacrifice_remaining as i32);
+            self.remaining = Some(*departure_remaining as i32);
             return self.offers(actions, |view, action| match action {
                 Action::SelectCard { object, .. } => Ok((
                     literal(Some(TextTerm::Sacrifice.word()), Vec::new()),
@@ -1072,6 +1100,11 @@ impl<'game> Projection<'game> {
         a: &Action,
     ) -> Result<(Program, Option<usize>), PolicyInputError> {
         let (role, body, focus) = match a {
+            Action::PayLifeToAddMana { .. } => (
+                Some(TextTerm::PayLifeToAddMana.word()),
+                pips(&ManaCost::parse("C"))?,
+                None,
+            ),
             Action::TapForMana { permanent, .. } => (
                 Some(TextTerm::Tap.word()),
                 vec![],
@@ -1127,6 +1160,7 @@ impl<'game> Projection<'game> {
         actions: &[Action],
         modes: &[Vec<Effect>],
         prices: &[ManaCost],
+        escalate: Option<&PaymentCost>,
     ) -> Result<(), PolicyInputError> {
         self.ask_term = Some(AskTerm::Modal);
         self.offers(actions, |_, action| {
@@ -1137,6 +1171,9 @@ impl<'game> Projection<'game> {
                             Some(price) => pips(price)?,
                             None => Program::new(),
                         };
+                        if let Some(cost) = escalate {
+                            append_term(&mut text, program(cost)?);
+                        }
                         text.extend(effect_program(&modes[*mode])?);
                         text
                     }
@@ -1409,7 +1446,7 @@ impl<'game> Projection<'game> {
                 let modes = rule
                     .modes()
                     .ok_or_else(|| PolicyInputError::projection("missing trigger modes"))?;
-                return self.modes(actions, &modes.modes, &[]);
+                return self.modes(actions, &modes.modes, &[], None);
             }
             let text = Instructions::of(rule.program, &trigger.chosen_modes);
             self.bind(
@@ -1446,23 +1483,49 @@ impl<'game> Projection<'game> {
                     self.remaining = Some(opening.remaining_to_bottom() as i32);
                     Some(AskTerm::Bottom)
                 }
-                OpeningStage::Enter => Some(AskTerm::Battlefield),
+                OpeningStage::Enter => {
+                    let mut entry = false;
+                    let mut reveal = false;
+                    for action in game
+                        .action_space()
+                        .into_iter()
+                        .flat_map(|space| &space.actions)
+                    {
+                        match opening.choice(game, action) {
+                            Some(OpeningChoice::Enter(_)) => entry = true,
+                            Some(OpeningChoice::Reveal(_)) => reveal = true,
+                            _ => {}
+                        }
+                    }
+                    match (entry, reveal) {
+                        (true, false) => Some(AskTerm::Battlefield),
+                        (false, true) => Some(AskTerm::Revealed),
+                        _ => None,
+                    }
+                }
+                OpeningStage::Companion => None,
                 OpeningStage::Exile => Some(AskTerm::ExileFromHand),
             };
             return self.offers(actions, |view, action| {
-                let (role, focus) =
-                    match opening.choice(action).ok_or_else(|| unsupported(action))? {
-                        OpeningChoice::Keep => (Some(TextTerm::Kept.word()), None),
-                        OpeningChoice::Mulligan => (Some(TextTerm::Mulligan.word()), None),
-                        OpeningChoice::Bottom(card) => {
-                            (Some(TextTerm::Bottom.word()), Some(view.card(card)?))
-                        }
-                        OpeningChoice::Enter(card) => {
-                            (Some(TextTerm::Battlefield.word()), Some(view.card(card)?))
-                        }
-                        OpeningChoice::Exile(card) => (None, Some(view.card(card)?)),
-                        OpeningChoice::Finish => (Some(TextTerm::Decline.word()), None),
-                    };
+                let (role, focus) = match opening
+                    .choice(game, action)
+                    .ok_or_else(|| unsupported(action))?
+                {
+                    OpeningChoice::Keep => (Some(TextTerm::Kept.word()), None),
+                    OpeningChoice::Mulligan => (Some(TextTerm::Mulligan.word()), None),
+                    OpeningChoice::Bottom(card) => {
+                        (Some(TextTerm::Bottom.word()), Some(view.card(card)?))
+                    }
+                    OpeningChoice::Enter(card) => {
+                        (Some(TextTerm::Battlefield.word()), Some(view.card(card)?))
+                    }
+                    OpeningChoice::Companion(None) => (Some(TextTerm::Decline.word()), None),
+                    OpeningChoice::Companion(Some(card)) | OpeningChoice::Reveal(card) => {
+                        (Some(TextTerm::Revealed.word()), Some(view.card(card)?))
+                    }
+                    OpeningChoice::Exile(card) => (None, Some(view.card(card)?)),
+                    OpeningChoice::Finish => (Some(TextTerm::Decline.word()), None),
+                };
                 Ok((literal(role, Vec::new()), focus))
             });
         }
@@ -1470,7 +1533,7 @@ impl<'game> Projection<'game> {
             match &suspended.decision {
                 Decision::ChooseOption { options, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    self.modes(actions, options, &[])?;
+                    self.modes(actions, options, &[], None)?;
                     self.ask_term = Some(AskTerm::ChooseOne);
                     return Ok(());
                 }
@@ -1849,7 +1912,7 @@ impl<'game> Projection<'game> {
                         }
                     }
                     let choices = game.mana_spend_choices(*player, cost);
-                    return self.offers(actions, |_, a| {
+                    return self.offers(actions, |view, a| {
                         let Action::ChooseMode {
                             mode,
                             player: payer,
@@ -1861,7 +1924,10 @@ impl<'game> Projection<'game> {
                             .get(*mode)
                             .filter(|_| payer == player)
                             .ok_or_else(|| unsupported(a))?;
-                        Ok((program(&choice.unit)?, None))
+                        let source = game.mana_spend_origin(*player, choice).and_then(|origin| {
+                            view.mana_producer(origin.object, answer(AnswerLabel::Context))
+                        });
+                        Ok((program(&choice.unit)?, source))
                     });
                 }
                 Decision::CastDuringResolution { offer, .. } => {
@@ -2342,6 +2408,7 @@ impl<'game> Projection<'game> {
                     }
                     CostComponent::Life(_)
                     | CostComponent::LifeForMana(_)
+                    | CostComponent::OpponentGainsLife(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)
@@ -2386,13 +2453,28 @@ impl<'game> Projection<'game> {
                     ]);
                 }
                 let rule = t.ability.effects.modes().expect("announced modes");
-                self.modes(actions, &rule.modes, &rule.costs)
+                self.modes(actions, &rule.modes, &rule.costs, None)
             }
-            (Some(PendingChoice::SpellMode { object, cast, .. }), _) => {
+            (
+                Some(PendingChoice::SpellMode {
+                    object,
+                    cast,
+                    chosen_modes,
+                    ..
+                }),
+                _,
+            ) => {
                 let face = cast.spell(&game.state[*object]);
                 self.announce(*object)?;
                 let rule = face.spell_modes().expect("announced modes");
-                self.modes(actions, &rule.modes, &rule.costs)
+                self.modes(
+                    actions,
+                    &rule.modes,
+                    &rule.costs,
+                    rule.escalate
+                        .as_deref()
+                        .filter(|_| !chosen_modes.is_empty()),
+                )
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let text = self.spell_targeting(t)?;
@@ -2509,6 +2591,13 @@ impl<'game> Projection<'game> {
                             Some(view.card(*object)?),
                         ))
                     }
+                    Action::TakeCompanion { object, .. } => Ok((
+                        literal(
+                            Some(TextTerm::Companion.word()),
+                            pips(&ManaCost::parse("3"))?,
+                        ),
+                        Some(view.card(*object)?),
+                    )),
                     Action::Foretell { object, .. } => Ok((
                         literal(
                             Some(TextTerm::Foretell.word()),

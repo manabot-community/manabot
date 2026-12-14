@@ -1,5 +1,44 @@
 [
   {
+    "key": "neo.colossal_skyturtle",
+    "scryfall_id": "f40bd797-4d12-4098-a1a8-d7e5b7b82ac9",
+    "name": "Colossal Skyturtle",
+    "mana_cost": "{4}{U}{G}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Turtle"],
+    "power": 6,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{2}{G}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+            "to": "Hand"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{1}{U}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Flying, ward {2}\nChannel — {2}{G}, Discard this card: Return target card from your graveyard to your hand.\nChannel — {1}{U}, Discard this card: Return target creature to its owner's hand."
+  },
+  {
     "key": "neo.isshin_two_heavens_as_one",
     "scryfall_id": "a062a004-984e-4b62-960c-af7288f7a3e9",
     "name": "Isshin, Two Heavens as One",
@@ -17,6 +56,32 @@
       }
     ],
     "text_box": "If a creature attacking causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+  },
+  {
+    "key": "neo.mirrorshell_crab",
+    "scryfall_id": "0394c8df-2e8a-4477-93b7-569934d7b936",
+    "name": "Mirrorshell Crab",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Crab"],
+    "power": 5,
+    "toughness": 7,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{2}{U}",
+        "effects": [
+          {
+            "effect": "CounterUnlessPays",
+            "what": {"select": "Target", "zones": ["Stack"], "abilities": {}},
+            "cost": {"Mana": "{3}"}
+          }
+        ]
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{3}"}}],
+    "text_box": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\nChannel — {2}{U}, Discard this card: Counter target spell or ability unless its controller pays {3}."
   },
   {
     "key": "neo.secluded_courtyard",

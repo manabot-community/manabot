@@ -253,3 +253,110 @@ fn isshin_makes_an_attack_trigger_trigger_an_additional_time() {
     crate::support::play::settle(&mut s);
     assert_eq!(s.life(0), before + 2);
 }
+
+#[test]
+fn colossal_skyturtle_channel_needs_a_target_and_discards_before_resolving() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{has_action, now, zone_of},
+        play::{activate_card, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Colossal Skyturtle", "Gray Ogre"]);
+    let turtle = move_to_hand(&mut s, "Colossal Skyturtle");
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == turtle)
+    ));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    activate_card(&mut s, turtle, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(zone_of(&s, now(&s, turtle)), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
+#[test]
+fn mirrorshell_crab_channels_to_counter_a_spell_unless_its_controller_pays() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{now, zone_of},
+        play::{activate_card, cast_card, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Mirrorshell Crab", "Gray Ogre"]);
+    let crab = move_to_hand(&mut s, "Mirrorshell Crab");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ogre);
+    s.set_player_mana_pool(0, "2U");
+    activate_card(&mut s, crab, 0);
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    assert_eq!(zone_of(&s, now(&s, crab)), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn mirrorshell_crab_can_counter_an_ability_and_needs_a_legal_target() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{has_action, tapped},
+        play::{activate_card, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Mirrorshell Crab", "Grim Monolith"]);
+    let crab = move_to_hand(&mut s, "Mirrorshell Crab");
+    let monolith = s.force_permanent_on_battlefield(0, "Grim Monolith");
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, monolith);
+    s.set_player_mana_pool(0, "6U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == crab)
+    ));
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, monolith, 1);
+    s.set_player_mana_pool(0, "2U");
+    activate_card(&mut s, crab, 0);
+    let target = crate::support::inspect::offered_targets(&s)
+        .into_iter()
+        .find(|target| matches!(target, Target::StackAbility(_)))
+        .expect("the untap ability is a legal target");
+    assert!(s.choose_target(target));
+    settle(&mut s);
+    assert!(tapped(&s, monolith));
+}
+
+#[test]
+fn mirrorshell_crabs_ward_independently_when_targeted_together() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{now, zone_of},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::{agent::action::ActionType, state::game_object::Target};
+    let mut s = five_color_unfunded_setup(&["Mirrorshell Crab", "Arc Trail"]);
+    let first = s.force_permanent_on_battlefield(1, "Mirrorshell Crab");
+    let second = s.force_permanent_on_battlefield(1, "Mirrorshell Crab");
+    let trail = move_to_hand(&mut s, "Arc Trail");
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, trail);
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    if s.take_action_by_type(ActionType::ChooseTrigger) {
+        assert_eq!(s.game().state.stack_objects.len(), 3);
+    }
+    s.set_player_mana_pool(0, "3");
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, trail)), Some(ZoneType::Graveyard));
+    for crab in [first, second] {
+        assert_eq!(crate::support::inspect::observed(&s, crab).damage, 0);
+    }
+}

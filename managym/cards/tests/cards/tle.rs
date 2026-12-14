@@ -884,7 +884,7 @@ fn animal_attendant_spending_can_keep_or_use_the_rider_for_the_same_creature() {
         assert_choice_contract(&s);
         // The green pip has two classes; no caller picks the rider for us.
         spend_named(&mut s, |label| {
-            label.contains("{G}") && label.contains("puts") == use_rider
+            label.contains("{G}") && label.contains("spend effect") == use_rider
         });
         assert_choice_contract(&s);
         spend_named(&mut s, |label| label.contains("{C}"));

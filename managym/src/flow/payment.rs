@@ -249,6 +249,8 @@ pub enum CostComponent {
     Source(How),
     ExileGrantor(ObjectId),
     TapGrantor(ObjectId),
+    /// CR 119.7: an opponent gains life as the payment completes.
+    OpponentGainsLife(u32),
 }
 
 impl CostComponent {
@@ -282,6 +284,7 @@ impl CostComponent {
             Self::DiscardAtRandom => "Discard a card at random".into(),
             Self::DiscardHand => "Discard your hand".into(),
             Self::Life(life) => format!("Pay {life} life"),
+            Self::OpponentGainsLife(life) => format!("An opponent gains {life} life"),
             Self::GetCounters(kind, count) => {
                 format!("Get {count} {} counters", counter_description(*kind))
             }
@@ -402,7 +405,7 @@ impl CostComponent {
                 .into_iter()
                 .collect(),
             // Other values are read when the resolving ability starts paying.
-            PaymentCost::LifeValue(_) => Vec::new(),
+            PaymentCost::LifeValue(_) | PaymentCost::ObjectManaCost { .. } => Vec::new(),
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardAtRandom => vec![Self::DiscardAtRandom],
@@ -449,6 +452,14 @@ impl CostComponent {
                     choosing_from: None,
                 }]
             }
+            PaymentCost::SacrificeX(cost) if let Some(x) = cast_x => {
+                if x == 0 {
+                    return Vec::new();
+                }
+                let mut cost = cost.clone();
+                cost.count = usize::from(x);
+                vec![Self::Sacrifice(cost, Toward::Printed)]
+            }
             // Fixed to a count once X is announced (`with_announced_x`).
             PaymentCost::RemoveCounters { .. }
             | PaymentCost::RemoveCountersX { .. }
@@ -485,6 +496,7 @@ impl CostComponent {
             PaymentCost::Blight(count) => vec![Self::Blight(*count)],
             PaymentCost::Choose(clause) => vec![Self::Choose(clause.clone())],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
+            PaymentCost::OpponentGainsLife(life) => vec![Self::OpponentGainsLife(*life)],
             PaymentCost::Tap(cost, toward) => vec![Self::Tap(cost.clone(), *toward)],
             PaymentCost::TapPower { power, toward } if *power > 0 => vec![Self::TapPower {
                 power: i64::from(*power),
@@ -566,7 +578,7 @@ impl Help {
     /// Improvise and delve need a remaining generic pip. Convoke can also
     /// pay colored pips.
     pub(super) fn for_remaining_cost(mut self, cost: &ManaCost) -> Self {
-        if cost.generic() == 0 {
+        if cost.generic_requirement() == 0 {
             self.improvise = false;
             self.delve = None;
         }
@@ -582,7 +594,9 @@ impl Help {
     /// was announced, less the taps already on `receipt`.
     pub fn waterbend_left(self, cost: &ManaCost, receipt: &PaymentReceipt) -> u8 {
         let tapped = receipt.contributed(How::Tapped, Toward::Waterbend).count() as u8;
-        self.waterbend.saturating_sub(tapped).min(cost.generic())
+        self.waterbend
+            .saturating_sub(tapped)
+            .min(cost.generic_requirement())
     }
 }
 
@@ -936,6 +950,7 @@ static NO_MANA: ManaCost = ManaCost {
     x: 0,
     phyrexian: [0; 5],
     phyrexian_any: 0,
+    any_mana: 0,
 };
 
 impl<A> Payment<A> {
@@ -1580,9 +1595,14 @@ impl Game {
         let receipt = PaymentReceipt::default();
         let mut sacrifices = Vec::new();
         let mut hand_exiles = Vec::new();
+        let mut discards = 0;
         let each = parts.iter().all(|part| match part.borrow() {
-            CostComponent::Discard => self.discard_candidates(player, reserved).next().is_some(),
+            CostComponent::Discard => {
+                discards += 1;
+                self.discard_candidates(player, reserved).next().is_some()
+            }
             CostComponent::DiscardMatching(predicate) => {
+                discards += 1;
                 self.discard_candidates(player, reserved).any(|candidate| {
                     self.object_matches_predicate(
                         candidate,
@@ -1612,7 +1632,13 @@ impl Game {
         // CR 701.21a: a permanent is sacrificed once, so two sacrifice costs
         // need different permanents; likewise two exile-from-hand costs need
         // different cards (CR 118.3).
-        each && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
+        each && (discards < 2
+            || self
+                .discard_candidates(player, reserved)
+                .take(discards)
+                .count()
+                == discards)
+            && (sacrifices.len() < 2 || every_slot_fills(&sacrifices))
             && (hand_exiles.len() < 2 || every_slot_fills(&hand_exiles))
             && self.counter_costs_payable(&parts, &frame, &receipt, None)
     }
@@ -1740,6 +1766,9 @@ impl Game {
                 CostPermissionContext::from_help(*help),
             ),
             CostComponent::Life(life) => self.can_pay_life(player, *life),
+            CostComponent::OpponentGainsLife(life) => {
+                *life == 0 || self.can_gain_life(PlayerId(1 - player.0))
+            }
             CostComponent::LifeForMana(pip) => {
                 self.can_pay_life(player, LifePayment::LIFE)
                     && self.life_payment_colors(player) & pip.life_permission() != 0
@@ -2016,6 +2045,28 @@ impl Game {
 }
 
 impl Game {
+    pub(super) fn begin_special_action_payment(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cost: CostComponent,
+        announcement: super::knowledge::Announcement,
+        completion: FrameCompletion,
+    ) -> Result<(), AgentError> {
+        self.announce(announcement, |game| {
+            let mut frame = EffectFrame::new(player, Vec::new());
+            frame.bind_source(Some(object), Some(object));
+            frame.completion = completion;
+            let mut payment = PaymentProgress::new(player, vec![cost], vec![], vec![]);
+            payment.committed = true;
+            *game.state.suspended_decision_mut() = Some(SuspendedResolution {
+                frame,
+                decision: Decision::Payment(payment),
+            });
+            Ok(())
+        })
+    }
+
     pub(super) fn sacrifice_payment_candidates<'a, A>(
         &'a self,
         player: PlayerId,
@@ -2652,6 +2703,7 @@ impl Game {
                 matches!(
                     component,
                     CostComponent::Life(_)
+                        | CostComponent::OpponentGainsLife(_)
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
                 ) || component.is_tapped_return()
@@ -2747,7 +2799,11 @@ impl Game {
                     cost,
                 );
                 let help = Help {
-                    waterbend: if ability.waterbend { cost.generic() } else { 0 },
+                    waterbend: if ability.waterbend {
+                        cost.generic_requirement()
+                    } else {
+                        0
+                    },
                     ..Default::default()
                 };
                 owed.push(CostComponent::Mana { cost, help });
@@ -3438,6 +3494,7 @@ impl Game {
                 return Err(AgentError("choose what the tapped permanent pays".into()));
             }
             CostComponent::Life(_)
+            | CostComponent::OpponentGainsLife(_)
             | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
@@ -3841,6 +3898,21 @@ impl Game {
                     .receipt
                     .contribute(card, How::Discarded, Toward::Printed);
                 chosen.push(self.discard_proposal(card, DiscardCause::Cost(player)));
+            }
+        }
+        let opponent = PlayerId(1 - player.0);
+        for part in &payment.owed {
+            if let CostComponent::OpponentGainsLife(life) = part {
+                if *life > 0 {
+                    if !self.can_gain_life(opponent) {
+                        return Err(AgentError("opponent cannot gain life".into()));
+                    }
+                    chosen.push(ProposedEvent::LifeChange {
+                        player: opponent,
+                        delta: i32::try_from(*life).unwrap_or(i32::MAX),
+                        lifelink: None,
+                    });
+                }
             }
         }
         self.commit_announced_taps(&payment)?;

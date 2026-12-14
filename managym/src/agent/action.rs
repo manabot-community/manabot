@@ -85,6 +85,12 @@ pub enum Action {
         #[serde(rename = "card", serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
     },
+    /// CR 116.2g: pay {3} to put the revealed outside-game companion into hand.
+    TakeCompanion {
+        player: PlayerId,
+        #[serde(rename = "card", serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+    },
     /// The foretell special action (CR 702.143a): pay {2} and exile this
     /// card from hand face down. Same action type as `ActivateCardAbility`
     /// (a card ability functioning from hand); its focus is the card.
@@ -164,6 +170,10 @@ pub enum Action {
         player: PlayerId,
         permanent: PermanentId,
     },
+    /// CR 116.2c, 605.3a: use a resolved effect's permission to pay 1 life for {C}.
+    PayLifeToAddMana {
+        player: PlayerId,
+    },
     /// Plot this card from hand as a special action (CR 116.2k, 702.170a).
     Plot {
         player: PlayerId,
@@ -200,6 +210,7 @@ impl Action {
             | Action::ActivateAbility { player, .. }
             | Action::ActivateCardAbility { player, .. }
             | Action::TurnFaceUp { player, .. }
+            | Action::TakeCompanion { player, .. }
             | Action::Foretell { player, .. }
             | Action::Plot { player, .. }
             | Action::Suspend { player, .. }
@@ -215,6 +226,7 @@ impl Action {
             | Action::PayCost { player, .. }
             | Action::ChooseMode { player, .. }
             | Action::WaterbendTap { player, .. }
+            | Action::PayLifeToAddMana { player }
             | Action::TapForMana { player, .. } => *player,
         }
     }
@@ -236,6 +248,7 @@ impl Action {
             | Action::ActivateCardAbility { .. }
             | Action::Suspend { .. }
             | Action::TurnFaceUp { .. }
+            | Action::TakeCompanion { .. }
             | Action::Foretell { .. }
             | Action::Plot { .. } => ActionType::PriorityActivateAbility,
             Action::PassPriority { .. } => ActionType::PriorityPassPriority,
@@ -253,7 +266,7 @@ impl Action {
             Action::LearnDiscard { .. } => ActionType::LearnDiscard,
             Action::SelectCard { .. } => ActionType::SelectCard,
             Action::Decline { .. } => ActionType::DeclineChoice,
-            Action::PayCost { .. } => ActionType::PayCost,
+            Action::PayCost { .. } | Action::PayLifeToAddMana { .. } => ActionType::PayCost,
             Action::ChooseMode { .. } => ActionType::ChooseMode,
             Action::WaterbendTap { .. } | Action::TapForMana { .. } => ActionType::TapForCost,
         }

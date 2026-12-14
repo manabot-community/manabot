@@ -314,6 +314,65 @@
     "text_box": "Target player gains 5 life, Inspired Ultimatum deals 5 damage to any target, then you draw five cards."
   },
   {
+    "key": "iko.jegantha_the_wellspring",
+    "scryfall_id": "1d52e527-3835-4350-8c01-0f2d5d623b9c",
+    "name": "Jegantha, the Wellspring",
+    "mana_cost": "{4}{R/G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Elk"],
+    "power": 5,
+    "toughness": 5,
+    "mana_abilities": [
+      {"mana": {"mana": "", "classes": [[{"restriction": "CannotPayGeneric"}, "{W}{U}{B}{R}{G}"]]}}
+    ],
+    "statics": [{"Companion": "NoRepeatedManaSymbols"}],
+    "text_box": "Companion — No card in your starting deck has more than one of the same mana symbol in its mana cost. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\n{T}: Add {W}{U}{B}{R}{G}. This mana can't be spent to pay generic mana costs."
+  },
+  {
+    "key": "iko.kaheera_the_orphanguard",
+    "scryfall_id": "d4ebed0b-8060-4a7b-a060-5cfcd2172b16",
+    "name": "Kaheera, the Orphanguard",
+    "mana_cost": "{1}{G/W}{G/W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Beast"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["vigilance"],
+    "statics": [
+      {
+        "Companion": {
+          "CreaturesMatchSubtypes": ["Cat", "Elemental", "Nightmare", "Dinosaur", "Beast"]
+        }
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {
+              "any_of": [
+                {"subtype": "Cat"},
+                {"subtype": "Elemental"},
+                {"subtype": "Nightmare"},
+                {"subtype": "Dinosaur"},
+                {"subtype": "Beast"}
+              ],
+              "card_type": "Creature"
+            },
+            "another": true
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["vigilance"]}
+        ]
+      }
+    ],
+    "text_box": "Companion — Each creature card in your starting deck is a Cat, Elemental, Nightmare, Dinosaur, or Beast card. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nVigilance\nEach other creature you control that's a Cat, Elemental, Nightmare, Dinosaur, or Beast gets +1/+1 and has vigilance."
+  },
+  {
     "key": "iko.kinnan_bonder_prodigy",
     "scryfall_id": "63cda4a0-0dff-4edb-ae67-a2b7e2971350",
     "name": "Kinnan, Bonder Prodigy",
@@ -361,6 +420,61 @@
       }
     ],
     "text_box": "Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced.\n{5}{G}{U}: Look at the top five cards of your library. You may put a non-Human creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "iko.lurrus_of_the_dream_den",
+    "scryfall_id": "5ad36fb2-c44e-4085-ba0d-54277841ad3a",
+    "name": "Lurrus of the Dream-Den",
+    "mana_cost": "{1}{W/B}{W/B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Nightmare"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "statics": [
+      {"Companion": {"PermanentMaxManaValue": 2}},
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "limit": "OnceEachTurn",
+        "terms": {
+          "predicate": {
+            "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"]
+          },
+          "max_mana_value": 2,
+          "own_turn_only": true
+        }
+      }
+    ],
+    "text_box": "Companion — Each permanent card in your starting deck has mana value 2 or less. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nLifelink\nOnce during each of your turns, you may cast a permanent spell with mana value 2 or less from your graveyard."
+  },
+  {
+    "key": "iko.obosh_the_preypiercer",
+    "scryfall_id": "451507de-9c42-43ee-b9ba-1f69e9aa29d2",
+    "name": "Obosh, the Preypiercer",
+    "mana_cost": "{3}{B/R}{B/R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Hellion", "Horror"],
+    "power": 3,
+    "toughness": 5,
+    "statics": [{"Companion": {"NonlandsHaveParity": "Odd"}}],
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"none_of": [{"even_mana_value": true}]}
+          }
+        },
+        "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+        "transform": "Double"
+      }
+    ],
+    "text_box": "Companion — Your starting deck contains only cards with odd mana values and land cards. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nIf a source you control with an odd mana value would deal damage to a permanent or player, it deals double that damage to that permanent or player instead."
   },
   {
     "key": "iko.reconnaissance_mission",
@@ -417,6 +531,31 @@
       }
     ],
     "text_box": "Destroy all nonland permanents your opponents control."
+  },
+  {
+    "key": "iko.umori_the_collector",
+    "scryfall_id": "75ac31e0-ac70-4ee6-b2b1-cc445ffa1da9",
+    "name": "Umori, the Collector",
+    "mana_cost": "{2}{B/G}{B/G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ooze"],
+    "power": 4,
+    "toughness": 5,
+    "statics": [
+      {"Companion": "NonlandsShareCardType"},
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"source_relation": "ChosenCardType"},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CardType"}],
+    "text_box": "Companion — Each nonland card in your starting deck shares a card type. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nAs Umori enters, choose a card type.\nSpells you cast of the chosen type cost {1} less to cast."
   },
   {
     "key": "iko.voracious_greatshark",
@@ -538,5 +677,39 @@
       }
     ],
     "text_box": "Whenever a non-Human creature you control attacks, look at the top six cards of your library. You may put a Human creature card from among them onto the battlefield tapped and attacking. It gains indestructible until end of turn. Put the rest of the cards on the bottom of your library in a random order."
+  },
+  {
+    "key": "iko.zirda_the_dawnwaker",
+    "scryfall_id": "1bd8e61c-2ee8-4243-a848-7008810db8a0",
+    "name": "Zirda, the Dawnwaker",
+    "mana_cost": "{1}{R/W}{R/W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Fox"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"Restriction": "CantBlock"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {"Companion": "PermanentsHaveActivatedAbility"},
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Activated", "non_mana": true, "any_zone": true},
+        "change": {"Reduce": {"amount": {"Generic": 2}, "minimum_mana": 1}}
+      }
+    ],
+    "text_box": "Companion — Each permanent card in your starting deck has an activated ability. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nAbilities you activate that aren't mana abilities cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana.\n{1}, {T}: Target creature can't block this turn."
   }
 ]

@@ -1256,3 +1256,31 @@ fn hidden_slot_classes_requires_extra_copy_when_seen_bearer_is_located() {
     assert_eq!(classes[0].kind, "foretold");
     assert_eq!(classes[0].count, 1);
 }
+
+#[test]
+fn companion_admission_uses_the_declaration_after_hidden_resampling() {
+    let name = "Kaheera, the Orphanguard";
+    let mut game = game(&[("Forest", 30)], &[(name, 1)]);
+    let definition = default_content_pack().definition_id(name).unwrap();
+    let card = game.state.players[OWNER.0].sideboard[0];
+    game.state.players[OWNER.0].companion =
+        Some(crate::state::player::Companion { card, definition });
+    let forest = game.state.zones.zone_objects(ZoneType::Hand, OWNER)[0];
+    let companion = game.move_object(game.state.object_of(card), ZoneType::Hand);
+    game.remember_sideboard_card(OWNER, definition);
+    let known = game.known_decklist(VIEWER).unwrap();
+
+    // Swap the two hidden printings while preserving the known hand contents.
+    let content = default_content_pack();
+    let forest_id = game.state[forest].definition_id;
+    for (slot, id) in [(forest, definition), (companion, forest_id)] {
+        game.assign_sampled_printing(slot, id, content.definition(id).unwrap().printed.clone());
+    }
+    let mut deck = Deck::new(counts(&[("Forest", 30)]), counts(&[(name, 1)]));
+    known.admit(&game, &deck).unwrap();
+    deck.main = counts(&[("Forest", 29), ("Gray Ogre", 1)]);
+    assert!(
+        matches!(known.admit(&game, &deck), Err(HypothesisError::InvalidDeck(reason))
+        if reason.contains("companion"))
+    );
+}

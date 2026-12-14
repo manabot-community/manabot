@@ -47,6 +47,7 @@ fn cost_symbols(cost: &ManaCost) -> String {
         &hybrid_codes(cost),
         cost.phyrexian,
         cost.phyrexian_any,
+        cost.any_mana,
     )
 }
 
@@ -55,11 +56,13 @@ fn mana_symbols(
     hybrids: &[[u8; 2]],
     phyrexian: [u8; 5],
     phyrexian_any: u8,
+    any_mana: u8,
 ) -> String {
     let mut symbols = String::new();
     let colors = ["W", "U", "B", "R", "G", "C", "2"];
-    if amounts[6] != 0 {
-        symbols.push_str(&format!("{{{}}}", amounts[6]));
+    let generic = amounts[6] - u32::from(any_mana);
+    if generic != 0 {
+        symbols.push_str(&format!("{{{generic}}}"));
     }
     for (amount, symbol) in amounts[..6].iter().zip(colors) {
         for _ in 0..*amount {
@@ -72,6 +75,7 @@ fn mana_symbols(
             colors[a as usize], colors[b as usize]
         ));
     }
+    symbols.push_str(&"{Any}".repeat(usize::from(any_mana)));
     crate::agent::ability_description::append_phyrexian_symbols(
         &mut symbols,
         phyrexian,
@@ -291,6 +295,7 @@ impl Game {
                     | Action::ActivateAbility { .. }
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
+                    | Action::TakeCompanion { .. }
                     | Action::Foretell { .. }
                     | Action::Plot { .. }
                     | Action::Suspend { .. } => "source",
@@ -702,19 +707,9 @@ impl Game {
                     *total += u32::from(count);
                 }
             }
-            let hybrid: Vec<[u8; 2]> = remaining
-                .hybrid
-                .iter()
-                .map(|pair| pair.map(|color| color as u8))
-                .collect();
             view.mana_progress = Some(ManaProgressView {
-                remaining: mana_symbols(
-                    remaining.cost.map(u32::from),
-                    &hybrid,
-                    remaining.phyrexian,
-                    remaining.phyrexian_any,
-                ),
-                floating: mana_symbols(floating, &[], [0; 5], 0),
+                remaining: cost_symbols(&remaining),
+                floating: mana_symbols(floating, &[], [0; 5], 0, 0),
             });
         }
         view.mana_cost = RequiredNullable(
@@ -774,7 +769,9 @@ impl Game {
                     0 => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                     life => format!("Choose whether to pay {life} life and exile a card from hand rather than pay the mana cost."),
                 },
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Pay { cost: crate::state::ability::PaymentCost::OpponentGainsLife(life), .. })) => format!("Choose whether to have an opponent gain {life} life instead of paying the mana cost."),
                 Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Surge(cost))) => format!("Choose whether to pay the surge cost {}.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(crate::state::ability::PaymentCost::Mana(cost)))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke. Evoke cost: {}. If evoked, the permanent is sacrificed when it enters.", payment_description(cost)),
@@ -792,6 +789,13 @@ impl Game {
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Entwine(_))) => "Choose whether to entwine: pay the entwine cost to choose every mode of this spell.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(cost)))
+                    if cast.spell(&self.state[*object]).additional_costs.iter()
+                        .filter(|cost| matches!(cost, AdditionalCost::Kicker(_)))
+                        .nth(1).is_some() =>
+                {
+                    format!("Choose whether to pay the kicker cost {}.", payment_description(cost))
+                }
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
@@ -923,6 +927,7 @@ impl Game {
                 ),
                 CostComponent::Life(_)
                 | CostComponent::LifeForMana(_)
+                | CostComponent::OpponentGainsLife(_)
                 | CostComponent::RemoveSourceCounters(..)
                 | CostComponent::AddCounters(..)
                 | CostComponent::GetCounters(..)
@@ -1051,10 +1056,19 @@ impl Game {
                     "Choose a permanent or graveyard card to copy, or decline this copy replacement.",
                 ),
                 Decision::ManaUpfront {
-                    sacrifice_remaining,
+                    departure_remaining,
+                    tap_remaining: 0,
+                    activation,
+                    ..
+                } if *departure_remaining > 0 && activation.exile.is_some() => (
+                    "exile_payment",
+                    "Choose a permanent to exile to pay the mana ability's cost.",
+                ),
+                Decision::ManaUpfront {
+                    departure_remaining,
                     tap_remaining: 0,
                     ..
-                } if *sacrifice_remaining > 0 => (
+                } if *departure_remaining > 0 => (
                     "additional_cost",
                     "Choose a permanent to sacrifice to pay the mana ability's cost. Each selection is reserved and sacrificed with the other costs; the continuation records the unpaid count.",
                 ),

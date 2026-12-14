@@ -8,7 +8,8 @@ use crate::agent::ability_description::{
     activated_ability_description, capitalized, cost_description, counter_description,
     effects_description, effects_description_for, flash_surcharge_description,
     mana_choices_description, mana_description, payment_description, pending_trigger_description,
-    program_description, token_creation_description, zone_phrase, zone_word,
+    printed_cost_description, program_description, token_creation_description, zone_phrase,
+    zone_word,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -29,7 +30,7 @@ use crate::{
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
-        ability::{Effect, EffectValue},
+        ability::{Effect, EffectValue, PaymentCost},
         card::{
             ActivationZone, AdditionalCost, AlternativeCost, EffectiveActivation,
             PrintedCharacteristics, SpellProfile,
@@ -465,6 +466,7 @@ impl Game {
                 output.scale(self.tap_multiplier(*player, *permanent));
                 Some(format!("Tap {name} for {}", mana_description(&output)))
             }
+            Action::PayLifeToAddMana { .. } => Some("Pay 1 life: Add {C}".into()),
             Action::TurnFaceUp { object, .. } => Some(format!(
                 "Turn {} face up for {}",
                 self.state[*object].retained_base().1.name,
@@ -474,6 +476,9 @@ impl Game {
                     .collect::<Vec<_>>()
                     .join(" or ")
             )),
+            Action::TakeCompanion { object, .. } => {
+                Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
+            }
             Action::Plot { object, .. } => Some(format!("Plot {} {}", self.state[*object].name, cost_description(self.state[*object].plot()?))),
             Action::Foretell {
                 object: object_id, ..
@@ -503,6 +508,13 @@ impl Game {
                                 0 => "Exile a card from your hand instead of paying the mana cost".into(),
                                 life => format!("Pay {life} life and exile a card from your hand instead of paying the mana cost"),
                             }
+                        }
+                        AlternativeCost::Pay {
+                            cost: crate::state::ability::PaymentCost::OpponentGainsLife(life),
+                            ..
+                        } => format!("Have an opponent gain {life} life instead of paying the mana cost"),
+                        AlternativeCost::Surge(cost) => {
+                            format!("Surge {}", cost_description(cost))
                         }
                         cost @ AlternativeCost::Pay { .. } => format!(
                             "Pay {} instead of the mana cost",
@@ -678,6 +690,7 @@ impl Game {
                     | CostComponent::TapPays { .. }
                     | CostComponent::Life(_)
                     | CostComponent::LifeForMana(_)
+                    | CostComponent::OpponentGainsLife(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)
@@ -723,9 +736,14 @@ impl Game {
                             Some(format!("Tap {} to pay", self.state[*object_id].name))
                         }
                         Decision::ManaUpfront {
-                            sacrifice_remaining,
+                            departure_remaining,
+                            activation,
                             ..
-                        } if *sacrifice_remaining > 0 => Some(format!("Sacrifice {name}")),
+                        } if *departure_remaining > 0 => Some(if activation.exile.is_some() {
+                            format!("Exile {name} to pay")
+                        } else {
+                            format!("Sacrifice {name}")
+                        }),
                         Decision::ChooseObject { effect, .. } => Some(format!(
                             "{} {}",
                             choice_verb(effect),
@@ -1101,11 +1119,11 @@ impl Game {
                         "Riot: haste"
                     }
                     .into(),
-                    (ValueChoiceKind::NoncreatureCardType, NameOption::Name(row)) => {
-                        format!(
-                            "Choose {:?}",
-                            crate::state::card::CardType::NONCREATURE[row]
-                        )
+                    (
+                        kind @ (ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType),
+                        NameOption::Name(row),
+                    ) => {
+                        format!("Choose {:?}", kind.card_types()[row])
                     }
                     (ValueChoiceKind::BasicLandType, NameOption::Name(row)) => {
                         format!("Choose {}", crate::state::subtype::BASIC_LAND_TYPES[row])
@@ -1149,7 +1167,8 @@ impl Game {
             },
             Some(Decision::ManaSpend { player, cost, .. }) => {
                 let choices = self.mana_spend_choices(*player, cost);
-                let unit = &choices.get(mode)?.unit;
+                let choice = choices.get(mode)?;
+                let unit = &choice.unit;
                 // Non-step expiry (`EndOfCombat`, `EndOfTurn`) is already written by
                 // `mana_description`; add the explicit step-end label only for step mana.
                 let expiry = if unit
@@ -1161,7 +1180,13 @@ impl Game {
                 } else {
                     " (expires at step end)"
                 };
-                Some(format!("Spend {}{expiry}", mana_description(unit)))
+                let source = choice.pool_index.map_or_else(String::new, |_| {
+                    self.mana_spend_origin(*player, choice).map_or_else(
+                        || " with no source".into(),
+                        |origin| format!(" from {}", self.observed_object_name(origin.object)),
+                    )
+                });
+                Some(format!("Spend {}{source}{expiry}", mana_description(unit)))
             }
             Some(Decision::ManaChoice { choices, .. }) => {
                 Some(format!("Add {}", mana_description(choices.get(mode)?)))
@@ -1300,17 +1325,37 @@ impl Game {
                         .get(mode)
                         .map(|parts| CostComponent::branch_label(parts));
                 }
-                let modes = if let Some(PendingChoice::ActivationMode(t)) = &self.pending_choice {
-                    &t.ability.effects.modes()?.modes
-                } else if let Some(PendingChoice::SpellMode { object, cast, .. }) =
-                    &self.pending_choice
+                if let Some(PendingChoice::ActivationMode(t)) = &self.pending_choice {
+                    return Some(effects_description(
+                        t.ability.effects.modes()?.modes.get(mode)?,
+                    ));
+                }
+                if let Some(PendingChoice::SpellMode {
+                    object,
+                    cast,
+                    chosen_modes,
+                    ..
+                }) = &self.pending_choice
                 {
-                    &cast.spell(&self.state[*object]).spell_modes()?.modes
-                } else {
-                    let trigger = self.state.trigger_placement.as_ref()?.placing.as_ref()?;
-                    &self.pending_mode_rule(trigger)?.modes
-                };
-                Some(effects_description(modes.get(mode)?))
+                    let rule = cast.spell(&self.state[*object]).spell_modes()?;
+                    let description = effects_description(rule.modes.get(mode)?);
+                    return Some(
+                        match rule
+                            .escalate
+                            .as_deref()
+                            .filter(|_| !chosen_modes.is_empty())
+                        {
+                            Some(cost) => {
+                                format!("{} — {description}", printed_cost_description(cost))
+                            }
+                            None => description,
+                        },
+                    );
+                }
+                let trigger = self.state.trigger_placement.as_ref()?.placing.as_ref()?;
+                Some(effects_description(
+                    self.pending_mode_rule(trigger)?.modes.get(mode)?,
+                ))
             }
         }
     }
@@ -1362,6 +1407,10 @@ impl Game {
                             .any(AdditionalCost::may_spend_mana)
                         || spell.spell_modes().is_some_and(|modes| {
                             modes.costs.iter().any(|cost| cost.mana_value > 0)
+                                || modes
+                                    .escalate
+                                    .as_deref()
+                                    .is_some_and(PaymentCost::may_spend_mana)
                         });
                 }
             }
@@ -1476,6 +1525,9 @@ impl Game {
         let mut floats = Vec::new();
         self.append_priority_activations(player, mode, lock, &board, &mut actions, &mut floats);
         actions.extend(card_activations);
+        if let Some(object) = self.take_companion_offer(player) {
+            actions.push(Action::TakeCompanion { player, object });
+        }
         actions.extend(
             self.state
                 .zone_cards(ZoneType::Hand, player)
@@ -1503,6 +1555,12 @@ impl Game {
                         object: self.state.object_of(card),
                     }),
             );
+        }
+        if !mode.is_off()
+            && self.life_to_mana_permission(player).is_some()
+            && self.life_budget(player).can_pay(1)
+        {
+            floats.push(Action::PayLifeToAddMana { player });
         }
         match mode {
             ManaFloats::Off => {}
@@ -1554,7 +1612,7 @@ impl Game {
                 .turn_up_mana_costs(object)
                 .iter()
                 .any(|cost| cost.mana_value > 0),
-            Action::Foretell { .. } | Action::Plot { .. } => true,
+            Action::Foretell { .. } | Action::TakeCompanion { .. } | Action::Plot { .. } => true,
             Action::Suspend { .. } => true,
             _ => false,
         }
@@ -1673,7 +1731,7 @@ impl Game {
                 {
                     continue;
                 }
-                if ability.mana_choices().is_some() {
+                if ability.pays_inline() {
                     if !mode.is_off()
                         && targets_available()
                         && self.can_activate_mana_ability(player, permanent_id, ability_index)
@@ -2275,6 +2333,7 @@ impl Game {
             ),
             CostComponent::Life(_)
             | CostComponent::LifeForMana(_)
+            | CostComponent::OpponentGainsLife(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
@@ -2364,10 +2423,7 @@ impl Game {
                 ability_index,
             } => self.activate_card_ability_action(*player, *object, *ability_index),
             Action::TurnFaceUp { player, object } => {
-                use super::decision::{
-                    Decision, EffectFrame, FrameCompletion, SuspendedResolution,
-                };
-                use super::payment::PaymentProgress;
+                use super::decision::FrameCompletion;
                 let permanent = self
                     .lookup_current_permanent(*object)
                     .map_err(|_| AgentError("face-down permanent has departed".into()))?;
@@ -2383,19 +2439,15 @@ impl Game {
                 let cost = self
                     .turn_up_cost(*object)
                     .ok_or_else(|| AgentError("no turn-up cost".into()))?;
-                self.announce(super::knowledge::Announcement::TurnFaceUp, |game| {
-                    let mut frame = EffectFrame::new(*player, Vec::new());
-                    frame.bind_source(Some(*object), Some(*object));
-                    frame.completion = FrameCompletion::TurnFaceUp(*object);
-                    let mut payment = PaymentProgress::new(*player, vec![cost], vec![], vec![]);
-                    payment.committed = true;
-                    *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-                        frame,
-                        decision: Decision::Payment(payment),
-                    });
-                    Ok(())
-                })
+                self.begin_special_action_payment(
+                    *player,
+                    *object,
+                    cost,
+                    super::knowledge::Announcement::TurnFaceUp,
+                    FrameCompletion::TurnFaceUp(*object),
+                )
             }
+            Action::TakeCompanion { player, object } => self.take_companion(*player, *object),
             Action::Plot { player, object } => self.plot(*player, *object),
             Action::Suspend { player, object } => self.suspend(*player, self.chosen_card(*object)?),
             Action::Foretell { player, object } => {
@@ -2599,6 +2651,10 @@ impl Game {
                     return self.execute_decision_action(action);
                 }
                 self.help_tap_action(*player, *permanent)
+            }
+            Action::PayLifeToAddMana { player } => {
+                self.pay_life_to_add_mana(*player)?;
+                self.resume_after_mana_production(*player)
             }
             Action::TapForMana { player, permanent } => {
                 self.tap_for_mana_action(*player, *permanent)

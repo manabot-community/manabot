@@ -300,10 +300,12 @@ pub enum PlayKeyword {
     Aftermath,
     /// Cast a plotted card from exile (CR 702.170d).
     Plot,
+    /// Surge (CR 702.117a): the spell was cast for its surge cost.
+    Surge,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -320,6 +322,7 @@ impl PlayKeyword {
         Self::Suspend,
         Self::Aftermath,
         Self::Plot,
+        Self::Surge,
     ];
 }
 

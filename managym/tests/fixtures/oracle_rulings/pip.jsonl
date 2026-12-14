@@ -1,0 +1,2 @@
+{"card":"pip.lumbering_megasloth","published_at":"2024-03-08","ruling_hash":"59d96ca58871","status":"tested","test":"cards::pip::lumbering_megasloth_counts_every_counter_and_keeps_printed_mana_value","summary":"Counter reductions change the total cost while the mana value stays 12."}
+{"card":"pip.lumbering_megasloth","published_at":"2024-03-08","ruling_hash":"946cfa982c1c","status":"tested","test":"cards::pip::lumbering_megasloth_counts_every_counter_and_keeps_printed_mana_value","summary":"Only the casting player has choices until payment completes."}

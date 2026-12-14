@@ -275,7 +275,26 @@ impl Projection<'_> {
         let game = self.game;
         let in_game = self.nodes.len();
         for object in game.revealed_outside_game() {
-            self.live_card(object, None);
+            let node = self.live_card(object, None);
+            let owner = game.state[object].owner;
+            if game.state.players[owner.0]
+                .companion
+                .map(|companion| companion.card)
+                == game.state.card_id(object)
+            {
+                self.nodes[node]
+                    .programs
+                    .push(vec![super::TextTerm::RevealedCompanion.word()]);
+            }
+        }
+        if game.state.opening().is_some_and(|opening| {
+            opening.step(self.viewer.0) == Some(crate::decision_view::OpeningStep::Companion)
+        }) {
+            for action in actions {
+                if let Action::SelectCard { object, .. } = action {
+                    self.live_card(*object, None);
+                }
+            }
         }
         if let Some(suspended) = &game.state.suspended_decision {
             match &suspended.decision {

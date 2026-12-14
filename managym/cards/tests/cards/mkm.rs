@@ -269,6 +269,157 @@ fn pick_your_poison_flying_mode_only_takes_a_flyer() {
 }
 
 #[test]
+fn leyline_of_the_guildpact_adds_basic_types_without_replacing_land_characteristics() {
+    let leyline = "Leyline of the Guildpact";
+    let land_name = "Minamo, School at Water's Edge";
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        leyline,
+        land_name,
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let land = s.force_permanent_on_battlefield(0, land_name);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other_land = s.force_permanent_on_battlefield(1, land_name);
+    let before = s.game().characteristics(land);
+    let before_activations = before.activated_abilities.len();
+    assert!(before.subtypes.is_empty());
+    s.force_permanent_on_battlefield(0, leyline);
+    let after = s.game().characteristics(land);
+    for subtype in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        assert!(after.subtypes.iter().any(|value| value == subtype));
+    }
+    assert_eq!(after.activated_abilities.len(), before_activations + 1);
+    assert_eq!(after.name, land_name);
+    assert!(after.is_legendary);
+    assert_eq!(
+        s.game().state[card_of(&s, land)].supertypes,
+        s.game().state[card_of(&s, other_land)].supertypes
+    );
+    assert!(s.game().characteristics(other_land).subtypes.is_empty());
+    assert_eq!(s.game().characteristics(ogre).colors.len(), 5);
+
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    cast_owned(&mut s, "Lightning Bolt");
+    crate::support::play::target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    assert!(crate::support::inspect::tapped(&s, land));
+}
+
+/// Magus of the Moon has the same land-type setting ability as Blood Moon.
+#[test]
+fn guildpact_basic_land_types_follow_same_layer_timestamp_order() {
+    let leyline = "Leyline of the Guildpact";
+    let magus = "Magus of the Moon";
+    let land_name = "Minamo, School at Water's Edge";
+    for guildpact_first in [true, false] {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            leyline,
+            magus,
+            land_name,
+            "Lightning Bolt",
+            "Giant Growth",
+        ]);
+        let land = s.force_permanent_on_battlefield(0, land_name);
+        if guildpact_first {
+            s.force_permanent_on_battlefield(0, leyline);
+            s.force_permanent_on_battlefield(1, magus);
+        } else {
+            s.force_permanent_on_battlefield(1, magus);
+            s.force_permanent_on_battlefield(0, leyline);
+        }
+        let view = s.game().characteristics(land);
+        assert!(view.abilities_lost);
+        assert!(view.subtypes.iter().any(|subtype| subtype == "Mountain"));
+        for subtype in ["Plains", "Island", "Swamp", "Forest"] {
+            assert_eq!(
+                view.subtypes.iter().any(|value| value == subtype),
+                !guildpact_first
+            );
+        }
+        let green_spell = crate::support::game::move_to_hand(&mut s, "Giant Growth");
+        assert_eq!(
+            crate::support::inspect::can_cast(&s, green_spell),
+            !guildpact_first
+        );
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        cast_owned(&mut s, "Lightning Bolt");
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+        assert!(crate::support::inspect::tapped(&s, land));
+    }
+}
+
+#[test]
+fn krenko_triggers_for_artifacts_that_die_with_him_including_opponents_tokens() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{keywords, now},
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&[
+        "Krenko, Baron of Tin Street",
+        "Walking Ballista",
+        "Brotherhood's End",
+        "Marionette Apprentice",
+    ]);
+    s.advance_to_active_step(1, StepKind::Main);
+    let apprentice = force_new_card_in_hand(&mut s, 1, "Marionette Apprentice");
+    s.set_player_mana_pool(1, "1B");
+    cast_card(&mut s, apprentice);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Servo Token").len(), 1);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    let krenko = s.force_permanent_on_battlefield(0, "Krenko, Baron of Tin Street");
+    let krenko = card_of(&s, krenko);
+    let ballista = s.force_permanent_on_battlefield(0, "Walking Ballista");
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 1);
+    let wipe = force_new_card_in_hand(&mut s, 0, "Brotherhood's End");
+    s.set_player_mana_pool(0, "1RR");
+    cast_card(&mut s, wipe);
+    choose_mode(&mut s, 0);
+    s.set_player_mana_pool(0, "RR");
+    resolve_top(&mut s);
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        choose(&mut s, |action| {
+            matches!(action, Action::ChooseTrigger { .. })
+        });
+    }
+    if s.action_space().player == Some(PlayerId(1)) {
+        s.pass_priority();
+    }
+    let mut paid = 0;
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
+        "Krenko's first artifact trigger".into(),
+    );
+    while !s.game().state.stack_objects.is_empty()
+        || s.action_space().kind == ActionSpaceKind::PayOrNot
+    {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+            paid += 1;
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(paid, 2);
+    assert_eq!(zone_of(&s, now(&s, krenko)), Some(ZoneType::Graveyard));
+    let goblins = s.battlefield_permanents_named(0, "Goblin Token");
+    assert_eq!(goblins.len(), 2);
+    assert!(goblins
+        .iter()
+        .all(|goblin| keywords(&s, *goblin).has(Keyword::Haste)));
+}
+
+#[test]
 fn crucible_long_goodbye_ignores_ward_but_cannot_target_a_large_creature() {
     use crate::support::{
         game::five_color_setup,

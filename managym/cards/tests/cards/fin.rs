@@ -5995,6 +5995,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                     allow_repeat: false,
                     when_kicked: None,
                     costs: Vec::new(),
+                    escalate: None,
                     modes: [1, 2]
                         .map(|count| {
                             vec![Effect::TargetClause {

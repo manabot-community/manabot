@@ -122,6 +122,51 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
 }
 
 #[test]
+fn nongeneric_mana_cast_requires_a_separate_generic_payment() {
+    use crate::state::{effect::Affected, mana::ManaRestriction};
+    let player = PlayerId(0);
+    let mut game = payment_game(419, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    game.mana_payment[player.0] = ManaPayment::Auto;
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("{1}{R}"));
+    let cast_offer = |game: &Game| {
+        game.action_space().unwrap().actions.iter().position(
+            |action| matches!(action, Action::CastSpell { object, .. } if *object == spell),
+        )
+    };
+    for (relax, color) in [(false, [0, 0, 0, 2, 0, 0]), (true, [0, 0, 0, 0, 2, 0])] {
+        let mut game = game.clone();
+        if relax {
+            game.apply_continuous(
+                None,
+                player,
+                [Affected::Player(player)],
+                Modification::SpendAnyManaToCast(Box::new(CardPredicate::creature())),
+                EffectDuration::Indefinite,
+            );
+        }
+        let restricted = Mana::restricted_to(ManaRestriction::CannotPayGeneric, color);
+        game.state.mana_pool_mut(player).add(&restricted, None);
+        game.scenario_refresh_priority().unwrap();
+        assert!(cast_offer(&game).is_none());
+
+        game.state
+            .mana_pool_mut(player)
+            .add(&Mana::parse("C"), None);
+        game.scenario_refresh_priority().unwrap();
+        let cast = cast_offer(&game).expect("one ordinary mana covers the generic requirement");
+        game.step(cast).unwrap();
+        let [StackObject::Spell(spell)] = game.state.stack_objects.as_slice() else {
+            panic!("Gray Ogre should reach the stack after paying");
+        };
+        assert_eq!(spell.spent.mana().len(), 2);
+        assert_eq!(game.pooled_mana(player).total(), 1);
+        assert!(game.pooled_mana(player).has_nongeneric_mana());
+    }
+}
+
+#[test]
 fn phyrexian_cast_waits_for_the_player_in_auto_mode() {
     let player = PlayerId(0);
     let mut game = payment_game(419, [("Forest", 38), ("Swamp", 1), ("Gray Ogre", 1)]);
@@ -2105,6 +2150,7 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         let amount = ObjectSelector::each_you_control(CardPredicate::creature()).count();
         let output = if chosen_color {
             Effect::AddOneColorManaValue {
+                spend_effect: None,
                 amount,
                 chosen_color: true,
                 restriction: None,
@@ -2350,6 +2396,71 @@ fn declinable_ward_with_life_allows_floating_mana() {
     assert!(game.state.suspended_decision.is_none());
     assert_eq!(game.state.players[player.0].life, 1);
     assert_eq!(game.pooled_mana(player), Mana::parse("2UG"));
+}
+
+#[test]
+fn food_chain_menu_matches_pinned_choices_at_exact_mana() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        343,
+        [
+            ("Food Chain", 1),
+            ("Llanowar Elves", 3),
+            ("Gray Ogre", 1),
+            ("Forest", 35),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Manual;
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    let chain = game
+        .scenario_force_battlefield(player, "Food Chain", true)
+        .unwrap();
+    let [a, b, c] = std::array::from_fn(|_| {
+        game.scenario_force_battlefield(player, "Llanowar Elves", true)
+            .unwrap()
+    });
+    let token = game.create_token("token.soldier", player).unwrap();
+    // All three Elves must tap before exile (3 green + 6 restricted), and
+    // the token supplies the tenth mana.
+    game.state[spell].mana_cost = Some(ManaCost::parse("10"));
+    game.scenario_refresh_priority().unwrap();
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .unwrap();
+    game.step(cast).unwrap();
+    for permanent in [a, b] {
+        step_action(&mut game, Action::TapForMana { player, permanent }).unwrap();
+    }
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: chain,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    let exact: Vec<_> = [a, b, c, token]
+        .into_iter()
+        .flat_map(|id| game.mana_chosen_cost_actions(player, Some(id)))
+        .collect();
+    assert_eq!(
+        exact,
+        [a, b, token].map(|id| Action::SelectCard {
+            player,
+            object: game.live_permanent(id).object
+        })
+    );
+    assert_eq!(game.mana_chosen_cost_actions(player, None), exact);
+    game.execute_decision_action(&exact[1]).unwrap();
+    game.tick().unwrap();
+    assert!(game.state.permanents[a].is_some());
+    assert!(game.state.permanents[b].is_none());
 }
 
 #[test]
@@ -2763,7 +2874,7 @@ fn pending_mana_activation_reserves_its_counter() {
             permanent,
             ability_index: 0,
             tap_remaining: 0,
-            sacrifice_remaining: 0,
+            departure_remaining: 0,
             activation: Box::new(ManaUpfrontActivation::new(
                 activation.mana_cost.clone(),
                 &activation,

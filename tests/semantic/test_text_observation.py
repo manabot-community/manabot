@@ -714,6 +714,115 @@ def test_opening_capture_renders_bottom_order_and_pregame_entry() -> None:
     assert "Finish opening-hand actions" in entry.text
 
 
+def test_companion_reveal_reaches_text_and_the_academy_board() -> None:
+    name = "Kaheera, the Orphanguard"
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(seat, {"Forest": 12}, {name: 1}) for seat in ("a", "b")],
+        decklists="closed",
+        mana_payment=("manual", "manual"),
+    )
+    env = managym.Env(seed=23, skip_trivial=False)
+    env.enable_card_capture()
+    env.reset(setup)
+    before = decision_surface_view(env, 1)
+    assert "companion" not in before["opponent"]
+    assert before["opponent"]["zone_counts"]["HAND"] == 0
+
+    assert _policy_input(env)
+    prompt = capture_text_decision(env)
+    assert "choosing a companion" in prompt.text
+    [reveal] = [
+        action for action in prompt.actions if f"Reveal {name}" in action.description
+    ]
+    submit_response(env, prompt, reveal.reference)
+
+    choosing = decision_surface_view(env, 1)
+    assert choosing["decision_context"]["stage"] == "opening_companion"
+    companion = choosing["opponent"]["companion"]
+    assert companion["available"]
+    assert choosing["definition_names"][str(companion["definition_id"])] == name
+    assert _policy_input(env)
+    followup = capture_text_decision(env)
+    assert "Companion:" in followup.text
+    assert "outside the game" in followup.text
+    [decline] = [
+        action
+        for action in followup.actions
+        if "Decline companion" in action.description
+    ]
+    submit_response(env, followup, decline.reference)
+    assert decision_surface_view(env, 0)["agent"]["zone_counts"]["HAND"] == 7
+    opening = json.loads(env.card_capture_json())["capture"]["opening"]
+    assert [len(hand) for hand in opening] == [7, 7]
+    for _ in range(100):
+        decision = capture_text_decision(env)
+        take = next(
+            (
+                action
+                for action in decision.actions
+                if "into your hand for {3}" in action.description
+            ),
+            None,
+        )
+        if take:
+            submit_response(env, decision, take.reference)
+            break
+        action = next(
+            (
+                action
+                for action in decision.actions
+                if "Keep hand" in action.description
+                or "Play land" in action.description
+            ),
+            None,
+        )
+        if action is None:
+            action = next(
+                action
+                for action in decision.actions
+                if "Pass priority" in action.description
+            )
+        submit_response(env, decision, action.reference)
+    else:
+        raise AssertionError("Companion payment was never offered")
+
+    hand_before = env.hand_snapshot(0).cards
+    replay = managym.GameSnapshot.from_replay_json(
+        env.snapshot().to_replay_json()
+    ).restore()
+    assert replay.state_digest() == env.state_digest()
+    payment = capture_text_decision(env)
+    assert "take companion:" in payment.text
+    assert _policy_input(env)
+    assert decision_surface_view(env, 0)["decision_context"]["mana_cost"] == "{3}"
+    [pay] = [
+        action
+        for action in payment.actions
+        if "Pay the offered cost" in action.description
+    ]
+    assert capture_text_decision(replay).capture_digest == payment.capture_digest
+    command = resolve_action(payment, pay.reference)
+    submit_response(env, payment, pay.reference)
+    replay.execute_semantic_command_json(command.to_json())
+    for branch in (env, replay):
+        assert branch.current_agent_index() == 0
+        assert branch.hand_snapshot(0).cards == {**hand_before, name: 1}
+        observer = branch.observation_for_player(1)
+        definition = companion["definition_id"]
+        assert observer.opponent.known_hand[definition] == 1
+        assert all(card.registry_key != definition for card in observer.opponent_cards)
+        assert decision_surface_view(branch, 1)["opponent"]["companion"] == {
+            "definition_id": definition,
+            "available": False,
+        }
+        offers = [
+            action.description for action in capture_text_decision(branch).actions
+        ]
+        assert "Pass priority" in offers
+        assert all("into your hand for {3}" not in offer for offer in offers)
+    assert replay.state_digest() == env.state_digest()
+
+
 def test_opening_capture_renders_the_gemstone_caverns_exile() -> None:
     env = managym.Env(seed=23)
     env.reset(
@@ -2117,6 +2226,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "life_lost": "lost N life",
     },
     managym.Player: {
+        "companion": "Companion: a definition and its availability",
         "id": "the player's alias",
         "player_index": "seat label",
         "is_agent": "the viewer's own section",
@@ -2151,10 +2261,15 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "additional_end_steps": "additional end step",
         "restricted_mana": "Restricted mana for",
         "pooled_mana_classes": "Of the mana above",
+        "pooled_mana_sources": "Floating mana from",
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
         "hand_only_until": "Can cast spells only from hand",
         "effects": "Effect:",
+    },
+    managym.PooledManaSource: {
+        "source": "the live alias or the last-known definition",
+        "mana": "remaining amounts by color",
     },
     managym.PooledManaClass: {
         "effect": "puts",
@@ -2511,7 +2626,7 @@ def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:
         in text
     )
     assert (
-        "Of the mana above: G 1; only for creature spells; puts a +1/+1 counter on a "
+        "Of the mana above: G 1; only for creature spells; spend effect: a +1/+1 counter on a "
         "non-Human creature spell it casts; expires at step end."
     ) in text
     assert "Combat mana:" not in text
@@ -4174,6 +4289,326 @@ def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
     check("{1}{R}", "{U}" if restricted else "{0}", 2)
     play("Tap Mountain for {R}")
     check("{1}", "{U}{R}" if restricted else "{R}", 1)
+
+
+def test_channel_permission_and_life_payment_reach_text_and_policy_input() -> None:
+    from tests.fixtures.scene_nodes import word
+
+    env = priority_root(
+        ("Channel", "Sol Ring"), ("Forest", "Forest"), mana_floats="all"
+    )
+    _choose(env, "(Channel)")
+    _choose(env, "Pay the offered cost")
+    for _ in range(2):
+        _choose(env, "Pass priority")
+
+    decision = capture_text_decision(env)
+    assert "may pay 1 life to add {C} at mana ability timing" in decision.text
+    assert any(
+        "Pay 1 life: Add {C}" in action.description for action in decision.actions
+    )
+    _choose(env, "(Sol Ring)")
+    for card_frames in (False, True):
+        graph = _policy_input(env, card_frames=card_frames)
+        term = word("variant", "Action::PayLifeToAddMana")
+        assert any(
+            edge.offered is not None and term in edge.literal for edge in graph.edges
+        )
+    _choose(env, "Pay 1 life: Add {C}")
+    assert env.decision_observation().agent.life == 19
+
+
+def test_food_chain_exile_payment_reaches_text_and_policy_input() -> None:
+    from tests.fixtures.scene_nodes import ask_text, offer_edges, word
+
+    env = priority_root(
+        (), ("Food Chain", "Gray Ogre", "Hill Giant"), mana_floats="all"
+    )
+    _choose(env, "(Food Chain)")
+    decision = capture_text_decision(env)
+    assert (
+        "Choose a permanent to exile to pay the mana ability's cost." in decision.text
+    )
+    assert any(
+        "Exile Gray Ogre to pay" in action.description for action in decision.actions
+    )
+    context = decision_surface_view(env, env.current_agent_index())["decision_context"]
+    assert context["stage"] == "exile_payment"
+
+    for card_frames in (False, True):
+        graph = _policy_input(env, card_frames=card_frames)
+        assert ask_text(graph)[0] == word("variant", "CostComponent::Exile")
+        assert len(offer_edges(graph)) == 2
+
+    _choose(env, "Exile Gray Ogre to pay")
+    decision = capture_text_decision(env)
+    assert any("Add {R}{R}{R}{R}" in action.description for action in decision.actions)
+
+
+@pytest.mark.parametrize(
+    ("spell", "smaug", "treasure_first", "decklists"),
+    [
+        ("Devour Intellect", False, True, "closed"),
+        ("Duress", False, True, "open"),
+        ("Duress", False, False, "open"),
+        ("Duress", False, True, "closed"),
+        ("Duress", False, False, "closed"),
+        ("Duress", True, True, "closed"),
+        ("Duress", True, False, "closed"),
+    ],
+)
+def test_cast_mana_sources_reach_text_policy_input_and_play_prompt(
+    spell: str, smaug: bool, treasure_first: bool, decklists: Literal["open", "closed"]
+) -> None:
+    from manabot.policy.rows import PackedInputs
+    from manabot.semantic.learning import TOKEN_KINDS
+    from managym.academy.trace import academy_actions
+    from tests.fixtures.scene_nodes import (
+        columns,
+        offer_edges,
+        printing,
+        relation,
+        word,
+    )
+
+    followup = spell == "Duress" and not smaug
+    hand = ("Deadly Dispute", spell) + (("Devour Intellect",) if followup else ())
+    battlefield = ("Swamp", "Swamp", "Swamp", "Gray Ogre")
+    if smaug:
+        battlefield += ("Smaug, Wicked Worm",)
+    opposing_hand = ("Hill Giant", "Gray Ogre", "Forest")
+    deck = {name: 20 for name in set(hand + battlefield + opposing_hand)}
+    env = managym.Env(seed=23, skip_trivial=False)
+    caster = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [managym.PlayerConfig(name, deck) for name in ("a", "b")],
+            decklists=decklists,
+            mana_floats=("all", "all"),
+        ),
+    )
+    opponent = 1 - caster
+    edit = managym.GameStateEdit
+    env.edit_game_state(
+        [
+            edit.clear_hand(caster),
+            edit.clear_hand(opponent),
+            *(
+                edit.move_card(seat, name, to="hand", zone="library")
+                for seat, cards in ((caster, hand), (opponent, opposing_hand))
+                for name in cards
+            ),
+            *(
+                edit.move_to_battlefield(caster, name, "library")
+                for name in battlefield
+            ),
+        ]
+    )
+
+    _choose(env, "(Deadly Dispute)")
+    _choose(env, "Sacrifice Gray Ogre")
+    _choose(env, "Pay the offered cost")
+    for _ in range(2):
+        _choose(env, "Pass priority")
+    if followup:
+        (swamp,) = [
+            p
+            for p in env.decision_observation().agent_permanents
+            if not p.tapped and not p.is_token
+        ]
+        env.edit_game_state([edit.set_counters(swamp.id, "charge", 1)])
+    if not treasure_first:
+        _choose(env, "Tap for mana")
+    _choose(env, "Treasure Token")
+    _choose(env, "Add {B}")
+    if treasure_first:
+        _choose(env, "Tap for mana")
+    _choose(env, f"({spell})")
+    _choose(env, "Target")
+
+    if decklists == "closed":
+        assert not decision_surface_view(env, caster)["opponent"]["hand"]
+        assert env.known_decklist(caster).known_main == {}
+
+    descriptions = [action.description for action in capture_text_decision(env).actions]
+    assert len(descriptions) == 2
+    assert any("from Swamp" in label for label in descriptions)
+    assert any("from Treasure" in label for label in descriptions)
+    play_labels = {
+        action["description"]
+        for action in academy_actions(env.decision_observation(), caster)
+    }
+    assert len(play_labels) == 2
+    assert any("from Swamp" in label for label in play_labels)
+    assert any("from Treasure" in label for label in play_labels)
+    assert (
+        decision_surface_view(env, caster)["decision_context"]["stage"] == "mana_spend"
+    )
+    rows = env.content_pack_manifest()["definitions"]
+    names = {row["card_def_id"]: row["registry_name"] for row in rows}
+    for card_frames in (False, True):
+        graph = _policy_input(env, card_frames=card_frames)
+        sources = {printing(names, graph, edge.target) for edge in offer_edges(graph)}
+        assert "Swamp" in sources
+        assert any("Treasure" in source for source in sources)
+
+    def check_floating_source(position: managym.Env, remaining: str) -> None:
+        amounts = [0, 0, 1, 0, 0, 0]
+        for seat in (caster, opponent):
+            side = "agent" if seat == caster else "opponent"
+            viewer = position.observation_for_player(seat)
+            (pool,) = getattr(viewer, side).pooled_mana_sources
+            assert pool.mana == amounts
+            assert names[pool.source.definition] == remaining
+            assert (pool.source.object is None) == ("Treasure" in remaining)
+            board = decision_surface_view(position, seat)
+            (source_row,) = board[side]["pooled_mana_sources"]
+            assert source_row["mana"] == amounts
+            assert (
+                board["definition_names"][str(source_row["source"]["definition"])]
+                == remaining
+            )
+            if seat == caster and decklists == "closed":
+                assert not board["opponent"]["hand"]
+                assert position.known_decklist(caster).known_main == dict.fromkeys(
+                    opposing_hand, 1
+                )
+
+        text = capture_text_decision(position).text
+        (line,) = [
+            line for line in text.splitlines() if line.startswith("Floating mana from ")
+        ]
+        assert ("Treasure" if "Treasure" in remaining else "Swamp") in line
+        assert line.endswith(": B 1.")
+
+        for card_frames in (False, True):
+            graph = _policy_input(position, card_frames=card_frames)
+            ((index, edge),) = [
+                (index, edge)
+                for index, edge in enumerate(graph.edges)
+                if relation(edge, "Source")
+                and graph.nodes[edge.source].kind == word("NodeKind", "Player")
+                and columns(graph, edge.source)["is_viewer"]
+            ]
+            assert printing(names, graph, edge.target) == remaining
+            packed = PackedInputs.from_inputs([graph])
+            row = packed.row(0)
+            assert row.card_frames == card_frames
+            packed_edge = row.edges[index]
+            assert names[row.nodes[packed_edge["target"]]["definition"]] == remaining
+            literal = packed_edge["literal"]
+            start, end = packed.program_offsets[literal : literal + 2]
+            assert [
+                value
+                for kind, value in packed.tokens[start:end]
+                if kind == TOKEN_KINDS["integer"]
+            ] == amounts
+
+    replay = env.snapshot().to_replay_json()
+    for source in ("Swamp", "Treasure"):
+        branch = env.clone_env()
+        decision = capture_text_decision(branch)
+        (offer,) = [
+            action
+            for action in decision.actions
+            if f"from {source}" in action.description
+        ]
+        restored = managym.GameSnapshot.from_replay_json(replay).restore()
+        command = resolve_action(decision, offer.reference)
+        submit_response(branch, decision, offer.reference)
+        restored.execute_semantic_command_json(command.to_json())
+        assert restored.state_digest() == branch.state_digest()
+
+        observation = branch.observation_for_player(caster)
+        assert sum(observation.agent.mana) == 1
+        if smaug:
+            assert len(observation.stack_objects) == (2 if source == "Treasure" else 1)
+        for _ in range(2):
+            _choose(branch, "Pass priority")
+        if smaug:
+            assert branch.observation_for_player(caster).agent.life == (
+                19 if source == "Treasure" else 20
+            )
+            continue
+        if followup:
+            remaining = "Treasure Token" if source == "Swamp" else "Swamp"
+            check_floating_source(branch, remaining)
+            restored_priority = managym.GameSnapshot.from_replay_json(
+                branch.snapshot().to_replay_json()
+            ).restore()
+            check_floating_source(restored_priority, remaining)
+            _choose(branch, "(Devour Intellect)")
+            _choose(branch, "Target")
+            if any(
+                "Pay the offered cost" in action.description
+                for action in capture_text_decision(branch).actions
+            ):
+                _choose(branch, "Pay the offered cost")
+            for seat in (caster, opponent):
+                observation = branch.observation_for_player(seat)
+                assert not observation.agent.pooled_mana_sources
+                assert not observation.opponent.pooled_mana_sources
+                view = decision_surface_view(branch, seat)
+                assert not view["agent"].get("pooled_mana_sources")
+                assert not view["opponent"].get("pooled_mana_sources")
+            assert "Floating mana from " not in capture_text_decision(branch).text
+            for card_frames in (False, True):
+                graph = _policy_input(branch, card_frames=card_frames)
+                assert not any(
+                    relation(edge, "Source")
+                    and graph.nodes[edge.source].kind == word("NodeKind", "Player")
+                    for edge in graph.edges
+                )
+            for _ in range(2):
+                _choose(branch, "Pass priority")
+        treasure_paid_devour = (source == "Treasure") != followup
+        assert branch.current_agent_index() == (
+            caster if treasure_paid_devour else opponent
+        )
+        if decklists == "closed":
+            evidence = branch.known_decklist(caster).known_main
+            expected = (
+                dict.fromkeys(opposing_hand, 1)
+                if followup or treasure_paid_devour
+                else {}
+            )
+            assert evidence == expected
+
+
+def test_relaxed_payment_reaches_text_continuation_and_policy_input() -> None:
+    from manabot.semantic.learning import TOKEN_KINDS
+    from tests.fixtures.scene_nodes import ask_terms, mana_remaining, word
+
+    env = priority_root(
+        ("Heartfire Immolator",),
+        ("Vizier of the Menagerie", "Jegantha, the Wellspring", "Plains"),
+        mana_floats="all",
+    )
+    _choose(env, "(Plains)")
+    _choose(env, "(Heartfire Immolator)")
+
+    text = capture_text_decision(env).text
+    assert "Outstanding mana cost: {1}{Any}." in text
+    assert "{Any} left · {W} floating" in text
+    observation = env.decision_observation()
+    retained = managym.Observation.from_json(
+        observation.toJSON(), continuation_json=observation.continuation_json()
+    )
+    (payment,) = [frame for frame in retained.continuation if frame.mana_remaining]
+    assert payment.any_mana == payment.mana_remaining.any_mana == 1
+
+    for card_frames in (False, True):
+        graph = _policy_input(env, card_frames=card_frames)
+        (balance,) = [
+            program
+            for node in graph.nodes
+            for program in node.programs
+            if program[:1] == [word("field", "remaining")]
+        ]
+        any_mana = word("field", "any_mana")
+        for terms in (ask_terms(graph), balance):
+            assert terms[terms.index(any_mana) + 1] == (TOKEN_KINDS["integer"], 1)
+        assert mana_remaining(graph) == 1
 
 
 def test_drake_hatcher_text_and_decision_context_show_pending_damage() -> None:

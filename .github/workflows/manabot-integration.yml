@@ -82,6 +82,12 @@ jobs:
       - name: Training tests
         if: matrix.group == 'training'
         timeout-minutes: 25
+        env:
+          # xdist already assigns one worker per logical CPU. Keep native
+          # thread pools from multiplying that concurrency inside each worker.
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
         run: |
           uv run pytest -n logical --durations=20 \
             tests/training/ tests/infra/test_external_consumer.py \

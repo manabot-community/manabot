@@ -1281,6 +1281,9 @@ pub enum Condition {
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
     },
+    /// The resolving spell was cast with mana from a matching producer
+    /// (CR 601.2h, 106.3).
+    SpellManaFrom(CardPredicate),
     /// CR 702.62b: this card is suspended.
     SourceSuspended,
 }
@@ -1582,6 +1585,8 @@ pub enum ContextRead {
     TriggeringEventValue,
     /// The objects that produced mana spent to cast the triggering spell.
     TriggeringSpellManaSources,
+    /// The objects that produced mana spent to cast the resolving spell.
+    SpellManaSources,
     PaidCost,
     /// What was paid to cast the trigger's source, including kicker.
     SourceCastPayment,
@@ -1612,6 +1617,7 @@ impl ContextRead {
             Self::Selected
             | Self::TriggeringObject
             | Self::TriggeringEventValue
+            | Self::SpellManaSources
             | Self::TriggeringSpellManaSources
             | Self::PaidCost
             | Self::SourceCastPayment
@@ -1764,6 +1770,10 @@ impl Condition {
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
             Self::Kicked => read == ContextRead::SourceCastPayment,
+            Self::SpellManaFrom(_) => matches!(
+                read,
+                ContextRead::SourceCastPayment | ContextRead::SpellManaSources
+            ),
             Self::TriggeringSpellManaFrom(_) => matches!(
                 read,
                 ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
@@ -1869,6 +1879,7 @@ impl Condition {
             Self::TriggeringMatches(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
             }
+            Self::SpellManaFrom(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
             Self::TriggeringSpellManaFrom(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
             }
@@ -2956,6 +2967,8 @@ pub enum PlayerQuantity {
     /// Extra turns this player has begun this game (CR 500.7): "haven't begun
     /// an extra turn this game". A queued turn that never begins doesn't count.
     ExtraTurnsBegun,
+    /// The number of counters on this player (CR 122.1).
+    TotalCounters,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,
@@ -3157,6 +3170,8 @@ pub enum EffectValue {
     /// existed. A creature put onto the battlefield attacking never attacked
     /// (CR 508.4).
     AttackedThisTurn(Box<CardPredicate>),
+    /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
+    TimesKicked,
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -3337,6 +3352,14 @@ pub enum PaymentCost {
         color: Color,
         min_symbols: u16,
     },
+    /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
+    /// up to this much generic mana. Read the cost during resolution.
+    ObjectManaCost {
+        of: ObjectSelector,
+        reduce_generic: u8,
+    },
+    /// Opponent gains life as a cost (CR 119.7).
+    OpponentGainsLife(u32),
 }
 
 impl PaymentCost {
@@ -3349,7 +3372,9 @@ impl PaymentCost {
             Self::Mana(_)
             | Self::Waterbend { .. }
             | Self::Life(_)
+            | Self::OpponentGainsLife(_)
             | Self::GetCounters { .. }
+            | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::Discard
             | Self::DiscardMatching(_)
@@ -3428,20 +3453,6 @@ impl PaymentCost {
             predicate,
             count: 1,
             exile: true,
-        }
-    }
-
-    /// This cost with each `LifeValue` read as a fixed `Life` by `read`.
-    pub fn with_life_read(&self, read: &mut impl FnMut(&EffectValue) -> i32) -> Self {
-        match self {
-            Self::LifeValue(value) => Self::Life(u32::try_from(read(value).max(0)).unwrap_or(0)),
-            Self::All(parts) => {
-                Self::All(parts.iter().map(|part| part.with_life_read(read)).collect())
-            }
-            Self::AnyOf(parts) => {
-                Self::AnyOf(parts.iter().map(|part| part.with_life_read(read)).collect())
-            }
-            other => other.clone(),
         }
     }
 
@@ -3557,7 +3568,9 @@ impl PaymentCost {
                 ..ManaCost::default().with_generic(*generic)
             }),
             Self::Life(_)
+            | Self::OpponentGainsLife(_)
             | Self::GetCounters { .. }
+            | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::Discard
             | Self::DiscardMatching(_)
@@ -4289,6 +4302,9 @@ pub struct Modes {
     /// (CR 702.172).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<ManaCost>,
+    /// CR 702.120a: an additional cost for each chosen mode beyond the first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub escalate: Option<Box<PaymentCost>>,
 }
 
 /// How a kicked cast changes which bullets a spell chooses.
@@ -4314,6 +4330,10 @@ pub enum WhenKicked {
 }
 
 impl Modes {
+    pub fn has_mode_costs(&self) -> bool {
+        !self.costs.is_empty() || self.escalate.is_some()
+    }
+
     /// What choosing the bullets reads: the record of earlier choices, how the
     /// source was cast, and the limit on how many are chosen.
     pub fn reads_header(&self, read: ContextRead) -> bool {
@@ -4326,6 +4346,7 @@ impl Modes {
             allow_repeat: _,
             when_kicked,
             costs: _,
+            escalate: _,
         } = self;
         ((*unchosen || *unchosen_this_turn) && read == ContextRead::SourceRecordedState)
             || (when_kicked.is_some() && read == ContextRead::SourceCastPayment)
@@ -5245,6 +5266,9 @@ pub enum Effect {
         /// batch.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         excess_to_controller: bool,
+        /// This damage cannot be prevented (CR 615.12).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cant_be_prevented: bool,
     },
     /// Counter each spell or ability `what` names (CR 701.6): a countered
     /// spell goes to its owner's graveyard (or exile); a countered ability
@@ -5314,6 +5338,13 @@ pub enum Effect {
     /// get the counters, including one that has left, leaves only the token.
     Endure {
         what: ObjectSelector,
+        count: EffectValue,
+        #[serde(rename = "token_name")]
+        token: String,
+    },
+    /// Fabricate N (CR 702.123a): put N +1/+1 counters on the source
+    /// or create N Servo artifact creature tokens.
+    Fabricate {
         count: EffectValue,
         #[serde(rename = "token_name")]
         token: String,
@@ -5569,6 +5600,9 @@ pub enum Effect {
         /// mana only to cast Elf spells and activate abilities of Elf sources".
         #[serde(skip_serializing_if = "Option::is_none")]
         restriction: Option<crate::mana::ManaRestriction>,
+        /// Additional effect when this mana is spent (CR 106.6).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        spend_effect: Option<crate::mana::SpendEffect>,
     },
 
     /// "Add X mana in any combination of [colors]" (CR 106.1, 605.1a), X
@@ -6744,6 +6778,7 @@ impl PaymentCost {
     pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::LifeValue(value) => value.reads(read),
+            Self::ObjectManaCost { of, .. } => of.reads(read),
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
             Self::RemoveCounters { from: what, .. }
             | Self::Exile { what }
@@ -6766,6 +6801,7 @@ impl PaymentCost {
             Self::Mana(_)
             | Self::Waterbend { .. }
             | Self::Life(_)
+            | Self::OpponentGainsLife(_)
             | Self::GetCounters { .. }
             | Self::Discard
             | Self::DiscardAtRandom
@@ -6793,7 +6829,9 @@ impl PaymentCost {
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(Self::has_x),
             Self::Waterbend { .. }
             | Self::Life(_)
+            | Self::OpponentGainsLife(_)
             | Self::GetCounters { .. }
+            | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::Discard
             | Self::DiscardMatching(_)
@@ -7091,6 +7129,7 @@ impl Effect {
             Self::If { condition, .. } | Self::RepeatWhile { condition, .. } => {
                 condition.reads(read)
             }
+            Self::Fabricate { .. } => read == ContextRead::SourceObject,
             Self::DealDamage { by, .. } => by.is_none() && read == ContextRead::SourceObject,
             // The reflexive program resolves later with its own selection;
             // it keeps this resolution's other context, and an announced X
@@ -7287,6 +7326,7 @@ impl Effect {
             | Self::Earthbend { count: amount, .. }
             | Self::Amass { count: amount, .. }
             | Self::Endure { count: amount, .. }
+            | Self::Fabricate { count: amount, .. }
             | Self::Scry { count: amount }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
@@ -7542,6 +7582,7 @@ impl Effect {
             | Self::CreateToken { .. }
             | Self::Amass { .. }
             | Self::Endure { .. }
+            | Self::Fabricate { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
@@ -7717,6 +7758,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Fabricate { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }
             | Self::ForEachColor { .. }
@@ -7867,6 +7909,7 @@ impl Effect {
             | Self::CreateToken { .. }
             | Self::Amass { .. }
             | Self::Endure { .. }
+            | Self::Fabricate { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::RestoreController(_)
@@ -8166,6 +8209,7 @@ impl Effect {
             | Self::CreateToken { .. }
             | Self::Amass { .. }
             | Self::Endure { .. }
+            | Self::Fabricate { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }
@@ -8387,6 +8431,7 @@ impl Effect {
             what,
             by: None,
             excess_to_controller: false,
+            cant_be_prevented: false,
         }
     }
 
@@ -9059,6 +9104,7 @@ impl EffectValue {
                 _ => of.reads(read),
             },
             Self::X => read == ContextRead::AnnouncedX,
+            Self::TimesKicked => read == ContextRead::SourceCastPayment,
             Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
             Self::StationAmount => read == ContextRead::PaidCost,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
@@ -9120,6 +9166,7 @@ impl EffectValue {
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::X
+            | Self::TimesKicked
             | Self::ChosenNumber
             | Self::TargetDivision
             | Self::ExcessDamage

@@ -6,8 +6,8 @@ use crate::support::{
         plant_in_graveyard, player_effect, until_end_of_turn, Scenario,
     },
     inspect::{
-        card_of, keywords, library, library_card, library_top, now, offered_cards, offered_targets,
-        permanent_named, permanent_of, tapped, zone_of,
+        card_of, keywords, library, library_card, library_top, now, offer_labels, offered_cards,
+        offered_targets, permanent_named, permanent_of, tapped, zone_of,
     },
     play::{
         activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
@@ -1421,4 +1421,731 @@ fn winota_human_enters_attacking_past_an_attack_tax() {
         .is_some());
     let tapped_lands = lands.iter().filter(|&&l| tapped(&s, l)).count();
     assert_eq!(tapped_lands, 1, "only the Ogre's declaration paid the tax");
+}
+
+/// The companion condition checks the starting main deck before any draw.
+fn can_reveal_companion(card: &str, main_deck_card: &str) -> bool {
+    use managym::state::player::PlayerConfig;
+    let game = managym::Game::new(
+        vec![
+            PlayerConfig::new(
+                "companion",
+                [("Forest".into(), 12), (main_deck_card.into(), 1)].into(),
+            )
+            .with_sideboard([(card.into(), 1), ("Counterspell".into(), 1)].into()),
+            PlayerConfig::new("opponent", [("Mountain".into(), 12)].into()),
+        ],
+        7,
+        false,
+    );
+    game.action_space().unwrap().actions.iter().any(|action| {
+        matches!(action, Action::SelectCard { object, .. } if game.state[*object].name == card)
+    })
+}
+
+#[test]
+fn jegantha_requires_distinct_printed_symbols() {
+    assert!(can_reveal_companion(
+        "Jegantha, the Wellspring",
+        "Gray Ogre"
+    ));
+    assert!(!can_reveal_companion(
+        "Jegantha, the Wellspring",
+        "Counterspell"
+    ));
+}
+
+#[test]
+fn jegantha_produces_five_nongeneric_mana() {
+    let mut s = five_color_unfunded_setup(&["Jegantha, the Wellspring"]);
+    let jegantha = s.force_permanent_on_battlefield(0, "Jegantha, the Wellspring");
+    clear_summoning_sickness(&mut s, jegantha);
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, jegantha);
+    let mana = s.game().state.players[0].mana_pool.mana();
+    assert!(mana.can_pay(&managym::state::mana::ManaCost::parse("WUBRG")));
+    assert!(!mana.can_pay(&managym::state::mana::ManaCost::parse("1")));
+}
+
+#[test]
+fn jegantha_funds_colored_pips_while_lands_pay_generic() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{cast_card, castable, pay_rest, tap_for_mana},
+    };
+
+    for (spell, lands, payable) in [
+        (
+            "Concerted Effort",
+            &["Plains", "Wastes", "Wastes"][..],
+            true,
+        ),
+        ("Gray Ogre", &["Mountain", "Mountain"][..], true),
+        ("Concerted Effort", &["Plains"][..], false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Jegantha, the Wellspring", spell, "Wastes"]);
+        let jegantha = s.force_permanent_on_battlefield(0, "Jegantha, the Wellspring");
+        clear_summoning_sickness(&mut s, jegantha);
+        for land in lands {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, jegantha);
+        let card = move_to_hand(&mut s, spell);
+        assert_eq!(castable(&mut s, card), payable, "{spell} with {lands:?}");
+        if payable {
+            cast_card(&mut s, card);
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+        }
+    }
+}
+
+#[test]
+fn kaheera_accepts_changeling_and_buffs_other_matching_creatures() {
+    let name = "Kaheera, the Orphanguard";
+    assert!(can_reveal_companion(name, "Chameleon Colossus"));
+    assert!(!can_reveal_companion(name, "Gray Ogre"));
+
+    let mut s = five_color_setup(&[name, "Chameleon Colossus", "Gray Ogre"]);
+    let kaheera = s.force_permanent_on_battlefield(0, name);
+    let changeling = s.force_permanent_on_battlefield(0, "Chameleon Colossus");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().characteristics(changeling).power, 5);
+    assert!(keywords(&s, changeling).has(Keyword::Vigilance));
+    assert_eq!(s.game().characteristics(kaheera).power, 3);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+}
+
+#[test]
+fn lurrus_checks_permanents_and_casts_one_from_your_graveyard() {
+    use crate::support::{inspect::can_cast, play::cast_card};
+    let name = "Lurrus of the Dream-Den";
+    assert!(can_reveal_companion(name, "Divination"));
+    assert!(!can_reveal_companion(name, "Gray Ogre"));
+
+    let mut s = five_color_setup(&[name, "Sol Ring", "Llanowar Elves", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, name);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ring));
+    assert!(can_cast(&s, elves));
+    assert!(!can_cast(&s, ogre));
+    cast_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+    assert!(!can_cast(&s, elves));
+}
+
+#[test]
+fn obosh_doubles_odd_sources_only() {
+    let name = "Obosh, the Preypiercer";
+    assert!(can_reveal_companion(name, "Lightning Bolt"));
+    assert!(!can_reveal_companion(name, "Lightning Strike"));
+
+    let mut s = five_color_setup(&[name, "Lightning Bolt", "Lightning Strike", "Ancient Tomb"]);
+    s.force_permanent_on_battlefield(0, name);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 14);
+    assert!(s.game().state.events.iter().any(|event| matches!(event,
+        GameEvent::DamageDealt { source: Some(source), amount: 6, .. } if *source == bolt
+    )));
+    cast(&mut s, "Lightning Strike");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 11);
+
+    let tomb = s.force_permanent_on_battlefield(0, "Ancient Tomb");
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, tomb);
+    assert_eq!(s.life(0), 18, "Ancient Tomb has mana value zero");
+}
+
+#[test]
+fn umori_offers_creature_and_reduces_spells_of_the_chosen_type() {
+    use crate::support::{game::move_from_library, inspect::can_cast};
+    let mut s = five_color_setup(&["Umori, the Collector", "Gray Ogre", "Lightning Strike"]);
+    s.set_player_mana_pool(0, "2BB");
+    cast(&mut s, "Umori, the Collector");
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    let labels = offer_labels(&s);
+    let creature = labels
+        .iter()
+        .position(|label| label == "Choose Creature")
+        .unwrap();
+    assert!(labels.iter().any(|label| label == "Choose Land"));
+    s.step_action(creature);
+    let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Hand);
+    let strike = move_from_library(&mut s, 0, "Lightning Strike", ZoneType::Hand);
+    s.set_player_mana_pool(0, "CR");
+    // Spend the same two units on Gray Ogre, whose printed cost is {2}{R}.
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ogre));
+    assert!(can_cast(&s, strike));
+    s.set_player_mana_pool(0, "CC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogre));
+    s.set_player_mana_pool(0, "CR");
+    crate::support::play::cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn zirda_checks_own_front_face_activated_abilities() {
+    let zirda = "Zirda, the Dawnwaker";
+    assert!(can_reveal_companion(zirda, "Basilisk Collar"));
+    assert!(can_reveal_companion(zirda, "Ajani, Caller of the Pride"));
+    assert!(!can_reveal_companion(zirda, "Biolume Egg"));
+    assert!(!can_reveal_companion(zirda, "Imprisoned in the Moon"));
+}
+
+#[test]
+fn zirda_counts_intrinsic_land_abilities_and_leaves_the_mana_floor() {
+    use managym::state::mana::ManaCost;
+    let name = "Zirda, the Dawnwaker";
+    assert!(can_reveal_companion(name, "Mountain"));
+    assert!(!can_reveal_companion(name, "Gray Ogre"));
+
+    let mut s = five_color_unfunded_setup(&[name, "Gray Ogre"]);
+    let zirda = s.force_permanent_on_battlefield(0, name);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, zirda);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offers_ability(&mut s, zirda, 0));
+    s.set_player_mana_pool(0, "C");
+    assert!(s
+        .game()
+        .can_pay_mana_cost(PlayerId(0), &ManaCost::parse("1")));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, zirda, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(tapped(&s, zirda));
+}
+
+#[test]
+fn companion_declaration_and_special_action_use_the_live_game() {
+    use managym::state::{
+        mana::{Mana, ManaRestriction},
+        player::{GameSetup, PlayerConfig},
+    };
+    let name = "Kaheera, the Orphanguard";
+    let config = |name_of_player| {
+        PlayerConfig::new(
+            name_of_player,
+            [
+                ("Forest".into(), 12),
+                ("Phyrexian Tower".into(), 1),
+                ("Chameleon Colossus".into(), 1),
+                (name.into(), 1),
+            ]
+            .into(),
+        )
+        .with_sideboard([(name.into(), 1), ("Counterspell".into(), 1)].into())
+    };
+    let mut setup = GameSetup::from(vec![config("first"), config("second")]);
+    setup.decklists = DecklistDisclosure::Closed.into();
+    let mut game = managym::Game::new(setup.clone(), 7, true);
+    let owner = PlayerId(0);
+    let viewer = PlayerId(1);
+    let choose = |game: &mut managym::Game, matches: fn(&Action) -> bool| {
+        let idx = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(matches)
+            .unwrap();
+        game.step(idx).unwrap();
+    };
+
+    for player in [owner, viewer] {
+        assert_eq!(game.state.zones.size(ZoneType::Hand, player), 0);
+    }
+    assert_eq!(game.action_space().unwrap().player, Some(owner));
+    let before = Observation::for_player(&game, viewer);
+    assert!(before.opponent.companion.is_none());
+    assert!(before
+        .agent_sideboard
+        .iter()
+        .all(|card| card.owner_id == before.agent.id));
+
+    let known = game.known_decklist(owner).unwrap();
+    let without_companion = managym::state::deck::Deck {
+        main: [("Plains".into(), 15)].into(),
+        sideboard: [("Sol Ring".into(), 1), ("Mountain".into(), 1)].into(),
+    };
+    // The second seat's unrevealed roster cannot change the first offer.
+    assert!(game
+        .hypothesize_decklist(&known, &without_companion, 42)
+        .is_ok());
+
+    choose(&mut game, |action| {
+        matches!(action, Action::SelectCard { .. })
+    });
+    assert_eq!(game.action_space().unwrap().player, Some(viewer));
+    assert_eq!(game.state.zones.size(ZoneType::Hand, owner), 0);
+    let known = game.known_decklist(owner).unwrap();
+    // Once the second seat is choosing, a hypothesis must support that prompt.
+    assert!(game
+        .hypothesize_decklist(&known, &without_companion, 42)
+        .is_err());
+    let known = game.known_decklist(viewer).unwrap();
+    assert_eq!(known.known_sideboard[name], 1);
+    let deck = managym::state::deck::Deck {
+        main: [("Plains".into(), 15)].into(),
+        sideboard: [(name.into(), 1), ("Sol Ring".into(), 1)].into(),
+    };
+    let revealed = game.state.players[owner.0].companion.unwrap();
+    for hypothesis in [&setup[owner.0].deck, &deck] {
+        let branch = game.hypothesize_decklist(&known, hypothesis, 42).unwrap();
+        assert_eq!(branch.state.players[owner.0].companion, Some(revealed));
+    }
+    let incompatible = managym::state::deck::Deck {
+        main: [("Plains".into(), 14), ("Gray Ogre".into(), 1)].into(),
+        sideboard: deck.sideboard,
+    };
+    assert!(game
+        .hypothesize_decklist(&known, &incompatible, 42)
+        .is_err());
+
+    choose(&mut game, |action| matches!(action, Action::Decline { .. }));
+    for player in [owner, viewer] {
+        assert_eq!(game.state.zones.size(ZoneType::Hand, player), 7);
+        choose(&mut game, |action| {
+            matches!(action, Action::ChooseMode { mode: 0, .. })
+        });
+    }
+    assert!(game.state.players[viewer.0].companion.is_none());
+    for _ in 0..8 {
+        if game.can_cast_sorceries(owner) {
+            break;
+        }
+        choose(&mut game, |action| {
+            matches!(action, Action::PassPriority { .. })
+        });
+    }
+
+    assert!(game.can_cast_sorceries(owner));
+    game.scenario_force_battlefield(owner, name, true).unwrap();
+    let tower = game
+        .scenario_force_battlefield(owner, "Phyrexian Tower", true)
+        .unwrap();
+    let creature = game
+        .scenario_force_battlefield(owner, "Chameleon Colossus", true)
+        .unwrap();
+    let pool = &mut game.state.players[owner.0].mana_pool;
+    pool.add(
+        &Mana::restricted_to(ManaRestriction::ExceptNonartifactSpells, [0, 0, 0, 0, 0, 1]),
+        None,
+    );
+    game.scenario_refresh_priority().unwrap();
+    choose(&mut game, |action| {
+        matches!(action, Action::TakeCompanion { .. })
+    });
+    let sacrifice = game.permanent_object(creature).unwrap();
+    for _ in 0..8 {
+        let space = game.action_space().unwrap();
+        if space.kind == ActionSpaceKind::Priority {
+            break;
+        }
+        if let Some(index) = space.actions.iter().position(
+            |action| matches!(action, Action::SelectCard { object, .. } if *object == sacrifice),
+        ) {
+            game.step(index).unwrap();
+        } else {
+            choose(&mut game, |action| {
+                matches!(
+                    action,
+                    Action::ActivateAbility {
+                        ability_index: 0,
+                        ..
+                    } | Action::PayCost { .. }
+                        | Action::ChooseMode { .. }
+                )
+            });
+        }
+    }
+    assert!(game.state.permanents[tower].as_ref().unwrap().tapped);
+    assert!(game.state.permanents[creature].is_none());
+    assert_eq!(game.action_space().unwrap().player, Some(owner));
+    assert!(game.state.stack_objects.is_empty());
+    let card = game.state.object_of(revealed.card);
+    assert!(game.state.zones.contains(card, ZoneType::Hand, owner));
+    let known = game.known_decklist(viewer).unwrap();
+    assert_eq!(known.known_sideboard[name], 1);
+    assert_eq!(known.known_main[name], 1);
+    let after = Observation::for_player(&game, viewer);
+    assert!(!after.opponent.companion.unwrap().available);
+    assert!(!game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|action| { matches!(action, Action::TakeCompanion { .. }) }));
+
+    game.state.players[owner.0]
+        .mana_pool
+        .add(&Mana::parse("GGC"), None);
+    game.scenario_refresh_priority().unwrap();
+    choose(&mut game, |action| {
+        matches!(action, Action::CastSpell { .. })
+    });
+    let cast_zone = game
+        .state
+        .zones
+        .zone_of(game.state.object_of(revealed.card));
+    assert!(matches!(
+        cast_zone,
+        Some(ZoneType::Stack | ZoneType::Battlefield)
+    ));
+}
+
+#[test]
+fn lurrus_caps_announced_x_and_cannot_play_a_land() {
+    use crate::support::{inspect::can_play_land, play::cast_card};
+    let mut s = five_color_setup(&["Lurrus of the Dream-Den", "Engineered Explosives"]);
+    s.force_permanent_on_battlefield(0, "Lurrus of the Dream-Den");
+    let spell = plant_in_graveyard(&mut s, 0, "Engineered Explosives");
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, land));
+    cast_card(&mut s, spell);
+    assert_eq!(offer_labels(&s), ["X = 0", "X = 1", "X = 2"]);
+}
+
+#[test]
+fn lurrus_allowances_belong_to_the_granting_permanent() {
+    use crate::support::{inspect::can_cast, play::cast_card};
+    let name = "Lurrus of the Dream-Den";
+    let mut s = five_color_setup(&[
+        name,
+        "Muldrotha, the Gravetide",
+        "Sol Ring",
+        "Llanowar Elves",
+    ]);
+    let first = s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ring = now(&s, ring);
+    let offers = s.action_space().actions.clone();
+    let index = offers
+        .iter()
+        .enumerate()
+        .find_map(|(index, action)| {
+            matches!(action, Action::CastSpell { object, .. } if *object == ring)
+                .then_some(index)
+                .filter(|&index| offer_labels(&s)[index].contains("Muldrotha"))
+        })
+        .expect("Muldrotha offers its own permission");
+    s.step_action(index);
+    settle(&mut s);
+
+    let elves = now(&s, elves);
+    assert!(can_cast(&s, elves));
+    // Spend Lurrus's own permission, while Muldrotha's artifact allowance is spent.
+    let second_ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    cast_card(&mut s, second_ring);
+    settle(&mut s);
+    let third_ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, third_ring));
+
+    let card = card_of(&s, first);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.force_permanent_on_battlefield(0, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, third_ring));
+}
+
+#[test]
+fn jegantha_distinguishes_hybrid_announcements() {
+    use managym::state::mana::{Mana, ManaCost, ManaRestriction};
+    let mana = Mana::restricted_to(ManaRestriction::CannotPayGeneric, [1, 1, 1, 1, 1, 0]);
+    let hybrid = ManaCost::parse("{2/W}");
+    let white = hybrid
+        .clone()
+        .with_announced_hybrid(1, [1, 0, 0, 0, 0, 0, 0], false);
+    let generic = hybrid.with_announced_hybrid(1, [0, 0, 0, 0, 0, 0, 2], false);
+    assert!(mana.can_pay(&white));
+    assert!(!mana.can_pay(&generic));
+    assert!(can_reveal_companion(
+        "Jegantha, the Wellspring",
+        "Jegantha, the Wellspring"
+    ));
+    assert!(!can_reveal_companion(
+        "Jegantha, the Wellspring",
+        "Kaheera, the Orphanguard"
+    ));
+}
+
+#[test]
+fn obosh_doubles_only_after_rolling_thunder_divides_announced_x() {
+    let mut s = five_color_setup(&["Obosh, the Preypiercer", "Rolling Thunder", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Obosh, the Preypiercer");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "3RR");
+    cast(&mut s, "Rolling Thunder");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice));
+    assert_eq!(s.action_space().actions.len(), 2);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(s.life(1), 16);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+}
+
+#[test]
+fn obosh_applies_after_trample_assignment() {
+    let mut s = five_color_setup(&["Obosh, the Preypiercer", "Gray Ogre", "Bear Cub", "Rancor"]);
+    s.force_permanent_on_battlefield(0, "Obosh, the Preypiercer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let bear_card = card_of(&s, bear);
+    clear_summoning_sickness(&mut s, ogre);
+    cast(&mut s, "Rancor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bear_card)), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 16);
+}
+
+#[test]
+fn obosh_and_torbran_let_the_affected_player_order_damage() {
+    for (first, life) in [("Obosh", 12), ("Torbran", 10)] {
+        let mut s = five_color_setup(&[
+            "Obosh, the Preypiercer",
+            "Torbran, Thane of Red Fell",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Obosh, the Preypiercer");
+        s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let index = offer_labels(&s)
+            .iter()
+            .position(|label| label.contains(first))
+            .unwrap();
+        s.step_action(index);
+        settle(&mut s);
+        assert_eq!(s.life(1), life);
+    }
+}
+
+#[test]
+fn companion_condition_is_inert_in_the_main_deck() {
+    use managym::state::player::PlayerConfig;
+    for name in [
+        "Jegantha, the Wellspring",
+        "Kaheera, the Orphanguard",
+        "Lurrus of the Dream-Den",
+        "Obosh, the Preypiercer",
+        "Umori, the Collector",
+        "Zirda, the Dawnwaker",
+    ] {
+        let game = managym::Game::new(
+            vec![
+                PlayerConfig::new(
+                    "first",
+                    [
+                        ("Forest".into(), 12),
+                        (name.into(), 1),
+                        ("Gray Ogre".into(), 1),
+                        ("Counterspell".into(), 1),
+                    ]
+                    .into(),
+                ),
+                PlayerConfig::new("second", [("Forest".into(), 12)].into()),
+            ],
+            7,
+            false,
+        );
+        assert_eq!(game.state.zones.size(ZoneType::Hand, PlayerId(0)), 7);
+        assert!(game.state.players[0].companion.is_none());
+    }
+}
+
+#[test]
+fn an_outside_companion_does_not_grant_its_battlefield_abilities() {
+    use managym::state::player::PlayerConfig;
+    let owner = PlayerId(0);
+    let mut game = managym::Game::new(
+        vec![
+            PlayerConfig::new(
+                "first",
+                [("Forest".into(), 12), ("Chameleon Colossus".into(), 1)].into(),
+            )
+            .with_sideboard([("Kaheera, the Orphanguard".into(), 1)].into()),
+            PlayerConfig::new("second", [("Mountain".into(), 12)].into()),
+        ],
+        7,
+        false,
+    );
+    let choice = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::SelectCard { .. }))
+        .unwrap();
+    game.step(choice).unwrap();
+    assert!(game.state.players[0].companion.is_some());
+    let colossus = game
+        .scenario_force_battlefield(owner, "Chameleon Colossus", true)
+        .unwrap();
+    assert_eq!(game.characteristics(colossus).power, 4);
+    assert!(!game
+        .characteristics(colossus)
+        .keywords
+        .has(Keyword::Vigilance));
+}
+
+#[test]
+fn umori_needs_one_common_card_type_and_ignores_lands() {
+    use managym::state::player::PlayerConfig;
+    for (first, second, expected) in [
+        ("Arcbound Ravager", "Gray Ogre", true),
+        ("Arcbound Ravager", "Sol Ring", true),
+        ("Gray Ogre", "Sol Ring", false),
+    ] {
+        let game = managym::Game::new(
+            vec![
+                PlayerConfig::new(
+                    "first",
+                    [
+                        ("Forest".into(), 12),
+                        ("Dryad Arbor".into(), 1),
+                        (first.into(), 2),
+                        (second.into(), 1),
+                    ]
+                    .into(),
+                )
+                .with_sideboard([("Umori, the Collector".into(), 1)].into()),
+                PlayerConfig::new("second", [("Forest".into(), 12)].into()),
+            ],
+            7,
+            false,
+        );
+        assert_eq!(
+            game.action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .any(|action| { matches!(action, Action::SelectCard { .. }) }),
+            expected
+        );
+    }
+}
+
+#[test]
+fn special_x_symbols_are_zero_in_companion_deck_checks() {
+    assert!(can_reveal_companion(
+        "Lurrus of the Dream-Den",
+        "Engineered Explosives"
+    ));
+    assert!(!can_reveal_companion(
+        "Obosh, the Preypiercer",
+        "Engineered Explosives"
+    ));
+}
+
+#[test]
+fn zirda_does_not_remove_an_existing_blocker() {
+    use crate::support::play::attack_with;
+    let name = "Zirda, the Dawnwaker";
+    let mut s = five_color_setup(&[name, "Gray Ogre", "Bear Cub"]);
+    let zirda = s.force_permanent_on_battlefield(0, name);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let blocker = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let attacker_card = card_of(&s, attacker);
+    clear_summoning_sickness(&mut s, zirda);
+    clear_summoning_sickness(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.set_player_mana_pool(0, "C");
+    activate(&mut s, zirda, 0);
+    assert!(s.choose_target(Target::Permanent(blocker)));
+    settle(&mut s);
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(
+        zone_of(&s, now(&s, attacker_card)),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(s.life(1), 20);
+}
+
+#[test]
+fn lurrus_cast_remains_announced_if_the_spell_sacrifices_lurrus() {
+    use crate::support::play::cast_card;
+    use managym::state::{
+        ability::PaymentCost,
+        card::{AdditionalCost, SacrificeCost},
+        predicate::CardPredicate,
+    };
+
+    let name = "Lurrus of the Dream-Den";
+    let mut s = five_color_setup(&[name, "Sol Ring"]);
+    let lurrus = s.force_permanent_on_battlefield(0, name);
+    let source = card_of(&s, lurrus);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.game_mut().state[ring]
+        .additional_costs
+        .push(AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+            count: 1,
+            predicate: CardPredicate::creature(),
+            another: false,
+            attached_to_source: false,
+        })));
+    cast_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, source)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn lurrus_obeys_turn_timing_and_accepts_a_printed_alternative_cost() {
+    use crate::support::{inspect::can_cast, play::cast_card};
+    let name = "Lurrus of the Dream-Den";
+    let monkey = "Ragavan, Nimble Pilferer";
+    let mut s = five_color_unfunded_setup(&[name, monkey, "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, name);
+    let card = plant_in_graveyard(&mut s, 0, monkey);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, card));
+
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, card);
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    settle(&mut s);
+    let ragavan = permanent_of(&s, now(&s, card)).unwrap();
+    assert!(keywords(&s, ragavan).has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "C");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ring));
 }

@@ -592,7 +592,8 @@ impl Game {
         }
         let mut cost = cost.spent_as(spending);
         // Keep a life option for a symbol the spending permission made generic.
-        covered = covered.min(cost.generic());
+        covered = covered.min(cost.any_mana);
+        cost.any_mana -= covered;
         cost.cost[crate::state::mana::Color::Generic as usize] -= covered;
         cost.phyrexian_any = cost.phyrexian_any.saturating_add(covered);
         cost
@@ -642,7 +643,11 @@ impl Game {
             .filter(|source| {
                 source.modifier.target.is_none()
                     && (source.modifier.activation_zone.is_some()
-                        || matches!(source.modifier.change, CostChange::Increase(_)))
+                        || matches!(source.modifier.change, CostChange::Increase(_))
+                        || matches!(
+                            source.modifier.subject,
+                            CostSubject::Activated { any_zone: true, .. }
+                        ))
                     && self.activation_modifier_matches(source, object, ability)
             })
             .filter_map(|source| {
@@ -683,9 +688,12 @@ impl Game {
                         source: predicate,
                         ability: kind,
                         other,
+                        non_mana,
+                        ..
                     } => {
                         kind.is_none_or(|kind| ability.is_kind(kind))
                             && !(*other && source.object == object)
+                            && !(*non_mana && ability.is_mana_ability())
                             && {
                                 let asker = self.object_predicate_source(
                                     Asker::Source(source.object),
@@ -749,9 +757,12 @@ impl Game {
                 source: predicate,
                 ability: kind,
                 other,
+                non_mana,
+                ..
             } => {
                 kind.is_none_or(|kind| ability.is_kind(kind))
                     && !(*other && source.object == object)
+                    && !(*non_mana && ability.is_mana_ability())
                     && (predicate.is_default()
                         || self.object_matches_predicate(
                             object,
