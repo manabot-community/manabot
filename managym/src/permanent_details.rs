@@ -77,28 +77,18 @@ fn keyword_label(ability: &Ability) -> Option<String> {
     }
 }
 
-/// The activated abilities a permanent that lost its abilities (CR 613.1f)
-/// still has: intrinsic land mana (CR 305.6) and later grants. Empty while
-/// the printed ones apply.
-fn remaining_activations(view: &Characteristics) -> &[EffectiveActivation] {
-    if view.abilities_lost {
-        &view.activated_abilities
-    } else {
-        &[]
-    }
-}
-
 /// Show every survivor after ability loss, otherwise only mana grants
 /// that supplement the printed face.
+fn visible_activations(view: &Characteristics) -> impl Iterator<Item = &EffectiveActivation> {
+    view.activated_abilities.iter().filter(move |a| {
+        view.abilities_lost || (a.acquired.is_some() || a.copy_granted) && a.is_mana_ability()
+    })
+}
+
 pub(crate) fn projected_activations(
     view: &Characteristics,
 ) -> impl Iterator<Item = ActivatedAbilityDefinition> + '_ {
-    view.activated_abilities
-        .iter()
-        .filter(move |a| {
-            view.abilities_lost || (a.acquired.is_some() || a.copy_granted) && a.is_mana_ability()
-        })
-        .map(|a| public_activation(&a.ability))
+    visible_activations(view).map(|a| public_activation(&a.ability))
 }
 
 impl Game {
@@ -175,8 +165,7 @@ impl Game {
                         Some(ability_view(label, trigger.origin))
                     })
                     .collect();
-                let remaining_activated_abilities = remaining_activations(&view)
-                    .iter()
+                let activations = visible_activations(&view)
                     .map(|ability| {
                         let origin = match ability.acquired {
                             None => AbilityOrigin::Own,
@@ -189,12 +178,20 @@ impl Game {
                                 _ => AbilityOrigin::Effect(acquired.key.timestamp),
                             },
                         };
-                        ability_view(
+                        let mut detail = ability_view(
                             activated_ability_description(&public_activation(&ability.ability)),
                             origin,
-                        )
+                        );
+                        detail.granted |= ability.copy_granted;
+                        detail
                     })
                     .collect();
+                let (remaining_activated_abilities, granted_mana_abilities) = if view.abilities_lost
+                {
+                    (activations, Vec::new())
+                } else {
+                    (Vec::new(), activations)
+                };
                 let mut restrictions: Vec<_> = [
                     (
                         PermanentRestriction::CantBeBlocked,
@@ -261,6 +258,7 @@ impl Game {
                             .attacks_despite_defender(id, &view, controller),
                         keyword_abilities,
                         remaining_activated_abilities,
+                        granted_mana_abilities,
                         keyword_grants: (view.keywords != Keywords::default()).then(|| {
                             view.keyword_grants
                                 .iter()

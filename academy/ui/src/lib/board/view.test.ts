@@ -1146,8 +1146,17 @@ describe('stack provenance', () => {
     expect(stackProvenance(spell)).toEqual([]);
     expect(stackProvenance({ ...spell, flashback: true })).toEqual(['flashback']);
     expect(stackProvenance({ ...spell, flash_cleanup_sacrifice: true })).toEqual(['sacrifice at next cleanup']);
-    expect(stackProvenance({ ...spell, cast_with: 'BeamMeUp' })).toEqual(['beam me up']);
-    expect(stackProvenance({ ...spell, cast_with: 'Harmonize' })).toEqual(['harmonize']);
+    expect(stackProvenance({ ...spell, flashback: true, cast_with: 'Flashback' })).toEqual(['flashback']);
+    expect(stackProvenance({ ...spell, from_prepared: true, cast_with: 'Prepared' })).toEqual(['prepare spell']);
+  });
+
+  it.each([
+    ['Warp', 'warp'], ['Evoke', 'evoke'], ['Escape', 'escape'], ['Foretold', 'foretold'],
+    ['Harmonize', 'harmonize'], ['BeamMeUp', 'beam me up'], ['Disturb', 'disturb'],
+    ['Dash', 'dash'], ['Suspend', 'suspend'], ['Mayhem', 'mayhem'], ['Adventure', 'adventure'],
+    ['Sneak', 'sneak'], ['Prepared', 'prepare spell'], ['Flashback', 'flashback'],
+  ])('names %s from cast provenance alone', (cast_with, label) => {
+    expect(stackProvenance({ ...spell, cast_with })).toEqual([label]);
   });
 
   it('names the defender a sneaked creature will attack', () => {
@@ -1157,7 +1166,7 @@ describe('stack provenance', () => {
     const [row] = boardView(frame, PLAYERS).stack;
     expect(row.targets).toEqual([]);
     expect(stackProvenance(row.entry)).toEqual(['sneak']);
-    expect(stackProvenance(row.entry, row.sneakDefender)).toEqual(['sneak → Heuristic']);
+    expect(stackProvenance({ ...row.entry, cast_with: 'Sneak' }, row.sneakDefender)).toEqual(['sneak → Heuristic']);
   });
 });
 

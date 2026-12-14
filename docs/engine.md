@@ -3157,7 +3157,7 @@ has no duration of its own (CR 611.3a), the projected entry carries
 `duration: "Indefinite"` and the source permanent's or emblem's timestamp
 (CR 613.7a). While you control Absolute Virtue (`P1`, definition `D1`),
 `player.effects` holds `"GrantStatic"` with
-`"You: protection from each opponent"`, Academy shows
+`"Protection from each opponent"`, Academy shows
 `Protection from each opponent` on your player plate (and its accessible label),
 and both seats' text observations list it under `SHARED CONTINUOUS EFFECTS` with
 no duration prefix:
@@ -3179,9 +3179,11 @@ Observations and Experience v1 use the inner rule's name as the entry's
 entries (both resolved records and static player protection) keep `"GrantStatic"`
 as their `modification` key and carry the granted static's tokens in
 `effect.program`, so player and permanent protection share one token sequence
-while `description` supplies the plain-text label for LLM observations and
-Academy (for example, `"You: protection from everything"` or
-`"You: protection from each opponent"`). The enum contract guards name
+while `description` supplies the granted static's plain-text description for LLM
+observations and Academy (for example, `"Protection from everything"`,
+`"Protection from each opponent"`, or `"You may look at the top card of your
+library any time"` from Gwenom, Remorseless; historical recordings carrying the
+earlier `"You: "` prefix remain readable). The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 

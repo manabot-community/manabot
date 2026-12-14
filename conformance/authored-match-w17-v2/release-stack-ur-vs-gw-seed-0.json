@@ -12416,13 +12416,13 @@
         "action_type": "DECLINE_CHOICE",
         "actor": 1,
         "choices": [],
-        "confirm_label": "Decline",
+        "confirm_label": "Find nothing",
         "focus": [
           78
         ],
         "help": null,
         "id": 1,
-        "label": "Decline",
+        "label": "Find nothing",
         "source": null,
         "subjects": [
           {
@@ -20608,13 +20608,13 @@
         "action_type": "DECLINE_CHOICE",
         "actor": 1,
         "choices": [],
-        "confirm_label": "Decline",
+        "confirm_label": "Find nothing",
         "focus": [
           78
         ],
         "help": null,
         "id": 3,
-        "label": "Decline",
+        "label": "Find nothing",
         "source": null,
         "subjects": [
           {
@@ -33275,13 +33275,13 @@
         "action_type": "CHOOSE_TRIGGER",
         "actor": 1,
         "choices": [],
-        "confirm_label": "Put on stack next — South Pole Voyager — When a Ally permanent you control enters the battlefield: You gain 1 life. If this is resolution 2 of this ability this turn: Draw 1 cards",
+        "confirm_label": "Put on stack next — South Pole Voyager — When a Ally permanent you control enters the battlefield: You gain 1 life. If this is resolution 2 of this ability this turn: Draw a card",
         "focus": [
           157
         ],
         "help": null,
         "id": 2,
-        "label": "Put on stack next — South Pole Voyager — When a Ally permanent you control enters the battlefield: You gain 1 life. If this is resolution 2 of this ability this turn: Draw 1 cards",
+        "label": "Put on stack next — South Pole Voyager — When a Ally permanent you control enters the battlefield: You gain 1 life. If this is resolution 2 of this ability this turn: Draw a card",
         "source": null,
         "subjects": [
           {
@@ -34984,13 +34984,13 @@
         "action_type": "CHOOSE_TRIGGER",
         "actor": 1,
         "choices": [],
-        "confirm_label": "Put on stack next — South Pole Voyager — When a Ally permanent you control enters the battlefield: You gain 1 life. If this is resolution 2 of this ability this turn: Draw 1 cards",
+        "confirm_label": "Put on stack next — South Pole Voyager — When a Ally permanent you control enters the battlefield: You gain 1 life. If this is resolution 2 of this ability this turn: Draw a card",
         "focus": [
           157
         ],
         "help": null,
         "id": 3,
-        "label": "Put on stack next — South Pole Voyager — When a Ally permanent you control enters the battlefield: You gain 1 life. If this is resolution 2 of this ability this turn: Draw 1 cards",
+        "label": "Put on stack next — South Pole Voyager — When a Ally permanent you control enters the battlefield: You gain 1 life. If this is resolution 2 of this ability this turn: Draw a card",
         "source": null,
         "subjects": [
           {

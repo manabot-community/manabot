@@ -70,6 +70,35 @@ it.each([
   expect(tray.match(/aria-label="Forest[^"]*"/)?.[0]).toContain(term.toLowerCase());
 });
 
+it('names the mana grant in Inspect and speech without crowding the land tile', () => {
+  const label = '{T}: Add one mana of any color';
+  const source = 'Chromatic Lantern';
+  const props = { name: card.name, card, permanent: { ...permanent,
+    granted_mana_abilities: [{ label, granted: true, source }] } };
+  const inspection = render(Inspect, { props: { ...props, text: '' } }).body;
+  expect(inspection).toContain('Add one mana of any color');
+  expect(inspection).toContain(' · Chromatic Lantern');
+  const board = render(BoardCard, { props: { ...props, width: 64 } }).body;
+  expect(board.match(/aria-label="(Forest[^"]*)"/)?.[1]).toContain(`${label} · ${source}`);
+  expect(board).not.toContain('class="chip ability');
+});
+
+it.each([
+  ['Outpost Siege', 'Khans'],
+  ['Outpost Siege', 'Dragons'],
+  ["Painter's Servant", 'color Blue'],
+])('reads the choice on %s in Inspect and the accessible name (%s)', (name, chosen) => {
+  const colors = chosen === 'color Blue' ? ['Blue'] : undefined;
+  const props = { name, permanent: { ...permanent, name, chosen, colors } };
+  const board = render(BoardCard, { props: { ...props, width: 64 } }).body;
+  const accessible = board.match(/aria-label="([^"]*)"/)?.[1];
+  const inspection = render(Inspect, { props: { ...props, text: '' } }).body;
+  for (const reading of [accessible, inspection]) {
+    expect(reading).toContain(`chosen ${chosen}`);
+    if (colors) expect(reading).toContain('Colors: Blue');
+  }
+});
+
 it('shows a prototype’s active cost and characteristics in the stack preview and battlefield inspection', () => {
   const name = 'Phyrexian Fleshgorger';
   const active = { name, power: 3, toughness: 3, colors: ['Black'], prototype_cost: '{1}{B}{B}' };
