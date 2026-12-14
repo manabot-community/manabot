@@ -1598,12 +1598,23 @@ fn unlicensed_disintegration(
         play::{cast, resolve_everything, spend_colorless},
     };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Unlicensed Disintegration", "Gray Ogre", "Sol Ring"]);
+    let mut s = five_color_setup(&[
+        "Unlicensed Disintegration",
+        "Gray Ogre",
+        "Darksteel Colossus",
+        "Sol Ring",
+    ]);
     if with_artifact {
         s.force_permanent_on_battlefield(0, "Sol Ring");
     }
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let _ = indestructible_target;
+    let ogre = s.force_permanent_on_battlefield(
+        1,
+        if indestructible_target {
+            "Darksteel Colossus"
+        } else {
+            "Gray Ogre"
+        },
+    );
     let card = card_of(&s, ogre);
     cast(&mut s, "Unlicensed Disintegration");
     assert!(s.choose_target(Target::Permanent(ogre)));
@@ -1631,4 +1642,15 @@ fn unlicensed_disintegration_without_an_artifact_only_destroys() {
     let (s, card) = unlicensed_disintegration(false, false);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     s.assert_life(1, 20);
+}
+
+/// An indestructible target survives, but the artifact clause is not gated on
+/// the destruction: its controller still takes 3.
+#[test]
+fn unlicensed_disintegration_damages_even_when_the_target_is_indestructible() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let (s, card) = unlicensed_disintegration(true, true);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    s.assert_life(1, 17);
 }
