@@ -376,3 +376,59 @@ fn urzas_rage_leaves_a_prevention_effect_for_the_next_source() {
     settle(&mut s);
     s.assert_life(1, 7);
 }
+
+/// Recoil returns the permanent to its owner's hand, then that player (the
+/// owner) discards a card.
+#[test]
+fn recoil_bounces_a_permanent_and_its_owner_discards() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Recoil", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast(&mut s, "Recoil");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, 1);
+    s.assert_zone_size(1, ZoneType::Graveyard, 1);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+}
+
+/// Domain counts distinct basic land types among your lands: Taiga and Tundra
+/// together are four.
+#[test]
+fn tribal_flames_deals_damage_equal_to_distinct_basic_land_types() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Tribal Flames", "Taiga", "Tundra"]);
+    s.force_permanent_on_battlefield(0, "Taiga");
+    s.force_permanent_on_battlefield(0, "Tundra");
+    cast(&mut s, "Tribal Flames");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s.assert_life(1, 16);
+}
+
+/// With no lands, Domain is zero and nothing is dealt.
+#[test]
+fn tribal_flames_without_lands_deals_no_damage() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Tribal Flames"]);
+    cast(&mut s, "Tribal Flames");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s.assert_life(1, 20);
+}

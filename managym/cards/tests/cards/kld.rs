@@ -1584,3 +1584,51 @@ fn skysovereign_shoots_on_entering_and_crews_with_power_three() {
     settle(&mut s);
     assert!(s.game().characteristics(ship).is_creature());
 }
+
+fn unlicensed_disintegration(
+    with_artifact: bool,
+    indestructible_target: bool,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Unlicensed Disintegration", "Gray Ogre", "Sol Ring"]);
+    if with_artifact {
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+    }
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let _ = indestructible_target;
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Unlicensed Disintegration");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    (s, card)
+}
+
+/// With an artifact, the destroyed creature's controller takes 3.
+#[test]
+fn unlicensed_disintegration_with_an_artifact_deals_three_to_the_controller() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let (s, card) = unlicensed_disintegration(true, false);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 17);
+    s.assert_life(0, 20);
+}
+
+/// Without an artifact the creature still dies but no damage is dealt.
+#[test]
+fn unlicensed_disintegration_without_an_artifact_only_destroys() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let (s, card) = unlicensed_disintegration(false, false);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}

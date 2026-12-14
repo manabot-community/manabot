@@ -327,3 +327,25 @@ fn winds_of_change_redraws_each_players_own_hand_size() {
         assert_eq!(emptied, after[1][0] == 0);
     }
 }
+
+/// Karakas bounces a legendary creature only, and itself taps to do so.
+#[test]
+fn karakas_returns_only_a_legendary_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, tapped, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Karakas", "Alesha, Who Laughs at Fate", "Gray Ogre"]);
+    let land = s.force_permanent_on_battlefield(0, "Karakas");
+    let alesha = s.force_permanent_on_battlefield(1, "Alesha, Who Laughs at Fate");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let alesha_card = card_of(&s, alesha);
+    activate(&mut s, land, 0);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(alesha)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, alesha_card), Some(ZoneType::Hand));
+    assert!(tapped(&s, land));
+}

@@ -1138,3 +1138,26 @@ fn crackling_doom_ignores_hexproof() {
     settle(&mut s);
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn mantis_rider_has_flying_vigilance_and_haste() {
+    use crate::support::{game::five_color_setup, inspect::keywords};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Mantis Rider"]);
+    let rider = s.force_permanent_on_battlefield(0, "Mantis Rider");
+    let k = keywords(&s, rider);
+    assert!(k.has(Keyword::Flying) && k.has(Keyword::Vigilance) && k.has(Keyword::Haste));
+}
+
+#[test]
+fn siege_rhino_drains_three_on_entering() {
+    use crate::support::{game::five_color_setup, inspect::keywords, play::enter_and_settle};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Siege Rhino"]);
+    let rhino = enter_and_settle(&mut s, "Siege Rhino");
+    s.assert_life(0, 23);
+    s.assert_life(1, 17);
+    let id = crate::support::inspect::permanent_named(&s, "Siege Rhino");
+    let _ = rhino;
+    assert!(keywords(&s, id).has(Keyword::Trample));
+}
