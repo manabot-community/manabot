@@ -19,7 +19,7 @@ from manabot.backends.torch.policy import (
     ObjectEncoder,
     warn_execution_shapes,
 )
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.scene_policy import BoardEncoder, ScenePolicy
 from manabot.belief.encoding import (
     BeliefCheckpointBinding,
     BeliefEncodingSchema,
@@ -233,9 +233,19 @@ def save_policy(
         raise ValueError("Checkpoint space differs from the policy's")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    record = policy_record(agent, player_configs=player_configs, extra=extra)
+    write_safetensors(target, policy_arrays(agent), checkpoint_metadata(record))
+
+
+def policy_record(
+    agent: BoardEncoder,
+    *,
+    player_configs: Sequence[managym.PlayerConfig] | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Bind the encoder's parameters to its input layout and ordered vocabulary."""
     model = asdict(agent.config)
-    parameters = policy_arrays(agent)
-    record = {
+    return {
         "policy_input": "scene",
         "source": checkpoint_source(),
         "architecture": policy_architecture(agent.config),
@@ -246,11 +256,11 @@ def save_policy(
         ),
         "hypers": {
             "agent_hypers": model,
-            "observation_hypers": obs_space.settings.model_dump(),
+            "observation_hypers": agent.observation_space.settings.model_dump(),
             "train_hypers": {},
             "training_setup": {
-                "mana_payment": [obs_space.settings.mana_payment] * 2,
-                "mana_floats": [obs_space.settings.mana_floats] * 2,
+                "mana_payment": [agent.observation_space.settings.mana_payment] * 2,
+                "mana_floats": [agent.observation_space.settings.mana_floats] * 2,
                 "skip_trivial": True,
             },
         },
@@ -260,7 +270,6 @@ def save_policy(
         ).model_dump(),
         "bc": extra or {},
     }
-    write_safetensors(target, parameters, checkpoint_metadata(record))
 
 
 def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:

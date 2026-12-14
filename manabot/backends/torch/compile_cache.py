@@ -45,7 +45,7 @@ from manabot.infra.identity import canonical_sha256
 
 if TYPE_CHECKING:
     from manabot.backends.torch.policy import ActorCritic
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.scene_policy import BoardEncoder
     from manabot.policy.prepare import V11Prepared
 
 logger = logging.getLogger(__name__)
@@ -213,7 +213,7 @@ def _runtime_metadata(
     }
 
 
-def scene_cache_key(policy: ScenePolicy, device: torch.device) -> CacheKey:
+def scene_cache_key(policy: BoardEncoder, device: torch.device) -> CacheKey:
     """Share one snapshot across Scene bodies and grad modes."""
     from manabot.scene.checkpoint import training_input
 
