@@ -431,12 +431,11 @@ fn phyrexian_dreadnought_sacrifices_creatures_with_enough_total_power() {
     use managym::state::zone::ZoneType;
 
     let (mut s, giants, spell) = dreadnought_asking(4);
-    assert!(
-        s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::Decline { .. }))
-    );
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
     for &giant in &giants[..3] {
         select_card(&mut s, giant);
         assert!(
@@ -449,12 +448,11 @@ fn phyrexian_dreadnought_sacrifices_creatures_with_enough_total_power() {
     }
     // Only the last giant (or the Dreadnought itself, 12 power) completes it.
     select_card(&mut s, giants[3]);
-    assert!(
-        s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
-    );
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. })));
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     settle(&mut s);
     for giant in giants {
@@ -529,9 +527,7 @@ fn phyrexian_dreadnought_cannot_finish_below_twelve_power() {
     let actions = &s.action_space().actions;
     assert!(!actions.iter().any(|a| matches!(a, Action::PayCost { .. })));
     let spell = crate::support::inspect::now(&s, spell);
-    assert!(
-        actions
-            .iter()
-            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == spell))
-    );
+    assert!(actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == spell)));
 }

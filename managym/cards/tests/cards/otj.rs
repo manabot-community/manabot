@@ -1204,5 +1204,34 @@ fn magda_makes_a_treasure_when_you_counter_an_opponents_spell() {
     assert!(s.choose_target(Target::StackSpell(ogre)));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// CR 700.13: activating an ability that targets a card in an opponent's
+/// graveyard is a crime; a card in your own graveyard is not.
+#[test]
+fn magda_treats_an_activated_ability_targeting_an_opponents_graveyard_card_as_a_crime() {
+    use crate::support::game::{clear_summoning_sickness, plant_in_graveyard};
+    for (grave_owner, treasures) in [(1, 1), (0, 0)] {
+        let mut s = five_color_setup(&[
+            "Magda, the Hoardmaster",
+            "Scavenging Ooze",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+        let ooze = s.force_permanent_on_battlefield(0, "Scavenging Ooze");
+        clear_summoning_sickness(&mut s, ooze);
+        let bolt = plant_in_graveyard(&mut s, grave_owner, "Lightning Bolt");
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, ooze, 0);
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures,
+            "graveyard owned by player {grave_owner}"
+        );
+    }
 }
