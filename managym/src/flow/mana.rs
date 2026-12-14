@@ -3965,6 +3965,15 @@ fn owed_reservation(payment: &Payment) -> Option<SourceReservation> {
 }
 
 impl Game {
+    /// Whether no rule that reads a spell's mana sources can tell the two
+    /// producers apart.
+    fn same_mana_source_reads(&self, left: ObjectId, right: ObjectId) -> bool {
+        HistoryReads::mana_source_predicates().iter().all(|predicate| {
+            self.recorded_object_matches_predicate(left, predicate, Asker::SourceNotKept)
+                == self.recorded_object_matches_predicate(right, predicate, Asker::SourceNotKept)
+        })
+    }
+
     fn same_mana_producer(&self, left: ManaOrigin, right: ManaOrigin) -> bool {
         left.definition == right.definition
             && self.equivalent_mana_producers(left.object, right.object)
@@ -9035,7 +9044,10 @@ impl Game {
                 if !representatives
                     .iter()
                     .any(|&(_, prior)| match (origin, prior) {
-                        (Some(origin), Some(prior)) => self.same_mana_producer(origin, prior),
+                        (Some(origin), Some(prior)) => {
+                            self.same_mana_producer(origin, prior)
+                                || self.same_mana_source_reads(origin.object, prior.object)
+                        }
                         _ => origin == prior,
                     })
                 {

@@ -13,7 +13,7 @@ use crate::{
         card::{CardDefId, Keyword},
         game_object::ObjectId,
         permanent::{CounterKind, PermanentHistoryFlag},
-        predicate::GraveyardArrival,
+        predicate::{CardPredicate, GraveyardArrival},
         walk::{Visitor, Walk},
     },
 };
@@ -350,6 +350,34 @@ impl HistoryReads {
     pub(super) fn definition(id: CardDefId) -> Self {
         static READS: LazyLock<Vec<HistoryReads>> = LazyLock::new(catalog_reads);
         READS.get(id.0 as usize).copied().unwrap_or(Self::ALL)
+    }
+
+    /// Every producer predicate a catalog rule can ask of the mana that paid
+    /// for a spell (CR 601.2h). Producers that agree on all of them leave the
+    /// same future, so a payment has no reason to tell them apart.
+    pub(super) fn mana_source_predicates() -> &'static [CardPredicate] {
+        struct Collector(Vec<CardPredicate>);
+        impl Visitor for Collector {
+            fn node(&mut self, node: &dyn Any) {
+                if let Some(
+                    Condition::SpellManaFrom(predicate)
+                    | Condition::TriggeringSpellManaFrom(predicate),
+                ) = node.downcast_ref::<Condition>()
+                {
+                    if !self.0.contains(predicate) {
+                        self.0.push(predicate.clone());
+                    }
+                }
+            }
+        }
+        static PREDICATES: LazyLock<Vec<CardPredicate>> = LazyLock::new(|| {
+            let mut collector = Collector(Vec::new());
+            for definition in default_content_pack().definitions() {
+                definition.walk(&mut collector);
+            }
+            collector.0
+        });
+        &PREDICATES
     }
 
     pub(super) fn program(program: &impl Walk) -> Self {
