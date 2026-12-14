@@ -265,7 +265,7 @@ fn formidable_activation_checks_power_only_when_activated() {
             condition: intervening_if.clone().map(Box::new),
             ..Default::default()
         },
-        effects: vec![Effect::gain_life(1)],
+        effects: vec![Effect::gain_life(1)].into(),
         ..Default::default()
     };
     // Use the printed threshold in the activation restriction, not its trigger condition.

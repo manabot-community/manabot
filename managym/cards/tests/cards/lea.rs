@@ -276,7 +276,7 @@ fn an_announced_tap_cannot_be_used_to_fund_itself() {
                 .into_iter()
                 .flatten()
                 .collect(),
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 ..Default::default()
             });
         s.set_player_mana_pool(0, "0");

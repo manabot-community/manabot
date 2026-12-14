@@ -1191,7 +1191,8 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
             effects: vec![Effect::Counter {
                 what: ObjectSelector::target(TargetSpec::ability()),
                 exile_if: None,
-            }],
+            }]
+            .into(),
             ..Default::default()
         });
     activate(s, source, 0);

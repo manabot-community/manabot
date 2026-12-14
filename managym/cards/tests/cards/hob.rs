@@ -2229,8 +2229,11 @@ fn elven_passage_fetches_a_tapped_basic_and_untaps_it_when_an_elf_is_beheld() {
             // The printed ability has no response window after beholding.
             // Insert a type change before its untap to exercise CR 701.4b.
             let source = card_of(&s, passage);
-            let Effect::SelectObjects { effects, .. } =
-                &mut s.game_mut().state[source].activated_abilities[0].effects[0]
+            let Effect::SelectObjects { effects, .. } = &mut s.game_mut().state[source]
+                .activated_abilities[0]
+                .effects
+                .effects_mut()
+                .unwrap()[0]
             else {
                 panic!("expected the land search");
             };
@@ -6550,7 +6553,8 @@ fn bolgs_company_mana_ability_reserves_goblin_jointly_and_library_mover_uses_sta
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: std::iter::once(Effect::add_mana(Mana::parse("G")))
             .chain(effects)
-            .collect(),
+            .collect::<Vec<_>>()
+            .into(),
         ..Default::default()
     };
     assert!(tap_for_green(vec![]).is_mana_ability());
@@ -7364,7 +7368,7 @@ fn token_maker(s: &mut crate::support::game::Scenario) -> managym::state::game_o
     s.game_mut().state[object]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::create_tokens("token.treasure", 1)],
+            effects: vec![Effect::create_tokens("token.treasure", 1)].into(),
             ..Default::default()
         });
     maker
@@ -7751,7 +7755,7 @@ fn the_lord_of_the_eagles_locks_flying_power_before_sacrificing_for_mana() {
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Sacrificed)],
-            effects: vec![Effect::add_mana(Mana::parse("1"))],
+            effects: vec![Effect::add_mana(Mana::parse("1"))].into(),
             ..Default::default()
         });
     let unsummon = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
@@ -8263,14 +8267,16 @@ fn thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links() {
             effects: vec![Effect::exile_linked(
                 ObjectSelector::LibraryTop(Box::new(1.into())),
                 LinkedExile::WithSource,
-            )],
+            )]
+            .into(),
             ..Default::default()
         },
         ActivatedAbilityDefinition {
             effects: vec![Effect::gain_life(
                 ObjectSelector::ExiledWithSource
                     .property(ObjectProperty::ManaValue, Aggregate::Sum),
-            )],
+            )]
+            .into(),
             ..Default::default()
         },
     ];
@@ -9965,7 +9971,8 @@ fn bifur_and_wizards_staff_each_double_linked_exile_without_losing_the_sum() {
             effects: vec![Effect::gain_life(
                 ObjectSelector::ExiledWithSource
                     .property(ObjectProperty::ManaValue, Aggregate::Sum),
-            )],
+            )]
+            .into(),
             ..Default::default()
         });
 
@@ -10991,7 +10998,7 @@ fn elrond_draws_for_a_mana_ability_that_sacrifices_its_source_without_tapping() 
     let object = card_of(&s, fodder);
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
-        effects: vec![Effect::add_mana(Mana::parse("B"))],
+        effects: vec![Effect::add_mana(Mana::parse("B"))].into(),
         ..Default::default()
     }];
     let cards = hand(&s, 0).len();

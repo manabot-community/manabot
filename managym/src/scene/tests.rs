@@ -51,7 +51,7 @@ fn admitted_scene(game: &Game, card_frames: bool) -> Scene {
         .unwrap()
 }
 
-fn priority_fixture(names: &[&str]) -> Game {
+pub(super) fn priority_fixture(names: &[&str]) -> Game {
     priority_fixture_with_decklists(names, DecklistMode::Closed)
 }
 
@@ -1509,7 +1509,7 @@ fn green_mana_tap() -> crate::state::card::ActivatedAbilityDefinition {
         costs: vec![crate::state::ability::PaymentCost::source(
             crate::state::payment::How::Tapped,
         )],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }
 }
@@ -1539,7 +1539,7 @@ fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
     let zombie = game.create_token("token.zombie", owner).unwrap();
     let object = game.permanent_object(delver).unwrap();
     let mut grant = green_mana_tap();
-    grant.effects[0] = Effect::AddOneColorManaValue {
+    grant.effects.effects_mut().unwrap()[0] = Effect::AddOneColorManaValue {
         amount: crate::state::ability::EffectValue::Fixed(2),
         chosen_color: false,
         creature_purposes: vec![],
@@ -1903,7 +1903,7 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
     }
     // An ability granted after the loss survives it and reaches the scene.
     let granted = crate::state::card::ActivatedAbilityDefinition {
-        effects: vec![Effect::untap(ObjectSelector::This)],
+        effects: vec![Effect::untap(ObjectSelector::This)].into(),
         ..Default::default()
     };
     game.apply_continuous(
@@ -4845,11 +4845,11 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .extend([hit.clone(), hit]);
 
     let left = ActivatedAbilityDefinition {
-        effects: vec![Effect::tap(ObjectSelector::This)],
+        effects: vec![Effect::tap(ObjectSelector::This)].into(),
         ..Default::default()
     };
     let mut right = left.clone();
-    right.effects = vec![Effect::untap(ObjectSelector::This)];
+    right.effects = vec![Effect::untap(ObjectSelector::This)].into();
     for mut ability in [left, right] {
         ability.restrictions.once_each_turn = true;
         game.apply_continuous(
@@ -4879,7 +4879,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
 
     for active in view.activated_abilities.iter() {
         let mut activated = game.clone();
-        activated.record_activation(ogre, active);
+        activated.record_activation(ogre, active, &[]);
         // A spent triggered ability counts beside the activated one, and the
         // activated one's ledger entry does not also read as triggered.
         let triggered = AbilityKey::printed(creature, creature_face, 0);
@@ -5489,6 +5489,97 @@ pub(crate) fn check_grant_source(game: &Game, name: &str) {
 }
 
 #[test]
+fn modal_activation_projects_picks_targets_and_payment() {
+    use crate::state::{
+        ability::{EffectValue, Modes, PaymentCost, TargetSpec},
+        card::ActivatedAbilityDefinition,
+    };
+    let player = PlayerId(0);
+    for count in [1, 2] {
+        let mut game = priority_fixture(&["Gray Ogre", "Forest"]);
+        let source = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        hand_card(&mut game, player, "Forest");
+        hand_card(&mut game, player, "Island");
+        let object = game.state.permanents[source].as_ref().unwrap().object;
+        let effects = Modes {
+            modes: vec![
+                vec![Effect::gain_life(1)],
+                vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::target(TargetSpec::any_target()),
+                )],
+                vec![Effect::gain_life(3)],
+            ],
+            min: count,
+            up_to: Some(EffectValue::Fixed(count as i32)),
+            allow_repeat: true,
+            ..Default::default()
+        };
+        let chosen: Vec<_> = (2 - count..2).collect();
+        let selected = program(
+            &chosen
+                .iter()
+                .flat_map(|&i| &effects.modes[i])
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::Discard],
+            effects: effects.into(),
+            ..Default::default()
+        }];
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source),
+        );
+        for (index, &mode) in chosen.iter().enumerate() {
+            let scene = admitted_scene(&game, false);
+            let picks = scene.nodes[scene.ask.holder]
+                .programs
+                .iter()
+                .filter(|p| p[0] == TextTerm::ChosenMode.word())
+                .count();
+            assert_eq!(picks, index);
+            step_offer(
+                &mut game,
+                |a| matches!(a, Action::ChooseMode {mode: m, ..} if *m == mode),
+            );
+        }
+        let check = |game: &Game| {
+            let scene = admitted_scene(game, false);
+            assert!(scene
+                .nodes
+                .iter()
+                .any(|n| n.programs.first() == Some(&selected)));
+            if count > 1 {
+                assert!(game.continuation_frames(player).iter().any(|frame| {
+                    crate::agent::effect_execution::chosen_spell_modes(frame)
+                        .eq(chosen.iter().copied())
+                }));
+            }
+        };
+        check(&game);
+        step_offer(&mut game, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(1)),
+                    ..
+                }
+            )
+        });
+        assert!(matches!(
+            game.pending_choice,
+            Some(crate::flow::game::PendingChoice::Pay { .. })
+        ));
+        check(&game);
+    }
+}
+
+#[test]
 fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
     use crate::{cards::tokens::public_activation, state::card::ActivatedAbilityDefinition};
 
@@ -5523,7 +5614,8 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
         on: ObjectSelector::target(TargetSpec::creature()),
         kind: CounterKind::PlusOnePlusOne,
         amount: 2.into(),
-    }];
+    }]
+    .into();
     let expected = program(&public_activation(&activation)).unwrap();
     for card_frames in [false, true] {
         let scene = admitted_scene(&game, card_frames);

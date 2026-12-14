@@ -1077,7 +1077,8 @@ fn cr_702_16c_d_gaining_protection_sheds_matching_aura_and_equipment() {
             Modification::GrantStatic(Box::new(StaticAbility::Protection(SourceQuality::Color(
                 Color::Red,
             )))),
-        )],
+        )]
+        .into(),
         ..Default::default()
     }];
 
@@ -1122,7 +1123,8 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
             effects: vec![Effect::Discard {
                 who: PlayerSelector::target(TargetSpec::player()),
                 count: 1.into(),
-            }],
+            }]
+            .into(),
             ..Default::default()
         }];
         activate(&mut s, source, 0);

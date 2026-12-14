@@ -535,9 +535,27 @@ impl Game {
         ability: &EffectiveActivation,
         x: i32,
     ) -> bool {
-        if Self::unattach_division(ability) {
+        if ability.effects.modes().is_some() {
+            return !matches!(
+                self.activation_mode_selection(player, source, ability_index, ability, x, &[]),
+                super::modes::ModeSelection::Impossible
+            );
+        }
+        self.activation_selection_available(player, source, ability_index, ability, x, &[])
+    }
+
+    pub(super) fn activation_selection_available(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &EffectiveActivation,
+        x: i32,
+        chosen: &[usize],
+    ) -> bool {
+        if Self::unattach_division(ability, chosen) {
             return self
-                .activation_unattach_options(player, source, ability_index, ability, x)
+                .activation_unattach_options(player, source, ability_index, ability, x, chosen)
                 .next()
                 .is_some();
         }
@@ -547,6 +565,7 @@ impl Game {
             ability_index,
             ability,
             x,
+            chosen,
             PaymentReceipt::none(),
         )
     }
@@ -558,31 +577,35 @@ impl Game {
         ability_index: usize,
         ability: &EffectiveActivation,
         x: i32,
+        chosen: &[usize],
         spent: &PaymentReceipt,
     ) -> bool {
         let context =
             self.activation_target_context(player, source, ability_index, ability, x, spent);
-        let requirements = ability.target_clauses();
+        let requirements = ability.target_clauses_for_modes(chosen);
         (0..requirements.len()).all(|index| self.clause_available(context, &requirements, index))
     }
 
     /// Whether a target division reads the Equipment unattached as the cost
     /// ("divided as you choose, where X is its mana value"), so that Equipment
     /// is announced before targets (CR 602.2b, 601.2d).
-    pub(super) fn unattach_division(ability: &EffectiveActivation) -> bool {
+    pub(super) fn unattach_division(ability: &EffectiveActivation, chosen: &[usize]) -> bool {
         ability
             .costs
             .iter()
             .any(|cost| matches!(cost, PaymentCost::Unattach(_)))
-            && ability.target_clauses().iter().any(|clause| {
-                clause.division().is_some_and(|value| {
-                    matches!(
-                        value,
-                        EffectValue::Property { of, .. }
-                            if matches!(**of, ObjectSelector::Paid(How::Unattached))
-                    )
+            && ability
+                .target_clauses_for_modes(chosen)
+                .iter()
+                .any(|clause| {
+                    clause.division().is_some_and(|value| {
+                        matches!(
+                            value,
+                            EffectValue::Property { of, .. }
+                                if matches!(**of, ObjectSelector::Paid(How::Unattached))
+                        )
+                    })
                 })
-            })
     }
 
     /// Equipment the activation could unattach (CR 701.3d) that leaves its
@@ -594,6 +617,7 @@ impl Game {
         ability_index: usize,
         ability: &'a EffectiveActivation,
         x: i32,
+        chosen: &'a [usize],
     ) -> impl Iterator<Item = ObjectId> + 'a {
         let predicate = ability.costs.iter().find_map(|cost| match cost {
             PaymentCost::Unattach(predicate) => Some(predicate.clone()),
@@ -620,6 +644,7 @@ impl Game {
                     ability_index,
                     ability,
                     x,
+                    chosen,
                     &spent,
                 )
             })
@@ -796,7 +821,9 @@ impl Game {
             &targeting.spent,
         );
         let targets = &targeting.targets;
-        let requirements = targeting.ability.target_clauses();
+        let requirements = targeting
+            .ability
+            .target_clauses_for_modes(&targeting.chosen_modes);
         let clause = *requirements.get(targets.clause)?;
         let can_decline = targets.current_count() >= context.minimum(clause);
         Some(
@@ -860,7 +887,9 @@ impl Game {
         );
         let step = self.advance_target_announcement(
             context,
-            &targeting.ability.target_clauses(),
+            &targeting
+                .ability
+                .target_clauses_for_modes(&targeting.chosen_modes),
             &mut targeting.targets,
             false,
             enough_targets,
@@ -933,7 +962,9 @@ impl Game {
                 );
                 let step = self.select_clause_target(
                     context,
-                    &targeting.ability.target_clauses(),
+                    &targeting
+                        .ability
+                        .target_clauses_for_modes(&targeting.chosen_modes),
                     &mut targeting.targets,
                     actor,
                     target,

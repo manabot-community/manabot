@@ -2084,7 +2084,8 @@ fn wildgrowth_archaic_twobrid_converge_and_spell_bound_entry_counters() {
                 what: ObjectSelector::target(TargetSpec::spell_matching(CardPredicate::creature())),
                 exceptions: Vec::new(),
                 targets: CopyTargets::MayChooseNew,
-            }],
+            }]
+            .into(),
             ..Default::default()
         };
         let obj = card_of(&with_copy, archaic);
@@ -2134,7 +2135,7 @@ fn spiritcall_enthusiast_scrollboost_batch_etb_suppression_and_targets() {
     s.game_mut().state[helper_obj]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::create_tokens("token.cat_1_1_w", 2)],
+            effects: vec![Effect::create_tokens("token.cat_1_1_w", 2)].into(),
             ..Default::default()
         });
     // Ability 1: create one creature token and one noncreature token simultaneously.
@@ -2144,7 +2145,8 @@ fn spiritcall_enthusiast_scrollboost_batch_etb_suppression_and_targets() {
             effects: vec![
                 Effect::create_tokens("token.cat_1_1_w", 1),
                 Effect::create_tokens("token.food", 1),
-            ],
+            ]
+            .into(),
             ..Default::default()
         });
     // Ability 2: create one creature token for the opponent.
@@ -2154,7 +2156,8 @@ fn spiritcall_enthusiast_scrollboost_batch_etb_suppression_and_targets() {
             effects: vec![Effect::ForPlayer {
                 player: PlayerSelector::EachOpponent,
                 effects: vec![Effect::create_tokens("token.cat_1_1_w", 1)],
-            }],
+            }]
+            .into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -2253,7 +2256,8 @@ fn spiritcall_enthusiast_scrollboost_batch_etb_suppression_and_targets() {
                 tapped: false,
                 tapped_and_attacking: false,
                 exceptions: Vec::new(),
-            }],
+            }]
+            .into(),
             ..Default::default()
         });
     self_token.game_mut().scenario_refresh_priority().unwrap();
@@ -2292,7 +2296,7 @@ fn scheming_silvertongue_sign_in_blood_second_main_intervening_if() {
     s.game_mut().state[st_obj]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::gain_life(2)],
+            effects: vec![Effect::gain_life(2)].into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -2621,7 +2625,8 @@ fn kirol_history_buff_pack_a_punch_batch_graveyard_leave() {
             effects: vec![Effect::exile(ObjectSelector::graveyard(
                 Actor::You,
                 CardPredicate::default(),
-            ))],
+            ))]
+            .into(),
             ..Default::default()
         });
     // Ability 1: exile all cards from opponent's graveyard.
@@ -2631,7 +2636,8 @@ fn kirol_history_buff_pack_a_punch_batch_graveyard_leave() {
             effects: vec![Effect::exile(ObjectSelector::graveyard(
                 Actor::Opponent,
                 CardPredicate::default(),
-            ))],
+            ))]
+            .into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -2682,7 +2688,7 @@ fn leech_collector_bloodletting_first_life_gain_each_turn() {
     s.game_mut().state[leech_obj]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -3061,7 +3067,8 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
                 ObjectSelector::each_you_control(CardPredicate::subtype("Turtle")),
                 CounterKind::MinusOneMinusOne,
                 3,
-            )],
+            )]
+            .into(),
             ..Default::default()
         });
     lethal_minus.game_mut().state.permanents[aug]
@@ -3183,7 +3190,8 @@ fn fractal_tender_ward_and_each_end_step_counter_history() {
                 ),
                 CounterKind::Quest,
                 1,
-            )],
+            )]
+            .into(),
             ..Default::default()
         });
     // Ability 1 on your helper: flicker Fractal Tender (exile and return).
@@ -3198,7 +3206,8 @@ fn fractal_tender_ward_and_each_end_step_counter_history() {
                     ZoneType::Exile,
                 ),
                 Effect::move_to(ObjectSelector::Moved, ZoneType::Battlefield),
-            ],
+            ]
+            .into(),
             ..Default::default()
         });
     // Ability 0 on opponent's helper: opponent puts a +1/+1 counter on your Fractal Tender.
@@ -3213,7 +3222,8 @@ fn fractal_tender_ward_and_each_end_step_counter_history() {
                 ),
                 CounterKind::PlusOnePlusOne,
                 1,
-            )],
+            )]
+            .into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -3932,7 +3942,7 @@ fn infusion_lumaret_s_favor_cast_trigger_retarget_and_countered_lki() {
     s.game_mut().state[bear_obj]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -3985,7 +3995,7 @@ fn infusion_lumaret_s_favor_cast_trigger_retarget_and_countered_lki() {
     illegal_s.game_mut().state[sole_obj]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         });
     illegal_s.game_mut().scenario_refresh_priority().unwrap();
@@ -4041,7 +4051,7 @@ fn infusion_moseo_vein_s_new_dean_scenarios() {
     s.game_mut().state[moseo_obj]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         });
 
@@ -4125,7 +4135,7 @@ fn infusion_statics_cache_invalidation_and_tenured_concocter_targeting() {
     s.game_mut().state[concocter_obj]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -4229,7 +4239,7 @@ fn infusion_non_intervening_if_triggers_and_ward_discard() {
     s.game_mut().state[helper_obj]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -4339,7 +4349,7 @@ fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
     s.game_mut().state[bear_obj]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -9468,7 +9478,8 @@ fn history_exile_own_graveyard(s: &mut Scenario, source: PermanentId) {
             effects: vec![Effect::exile(ObjectSelector::graveyard(
                 Actor::You,
                 CardPredicate::default(),
-            ))],
+            ))]
+            .into(),
             ..Default::default()
         });
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -12272,7 +12283,8 @@ fn petrified_hamlet_forgets_its_name_across_zones_and_copies() {
             exceptions: Vec::new(),
             retain_ability: false,
             duration: None,
-        }],
+        }]
+        .into(),
         ..Default::default()
     });
     activate(&mut s, market, become_copy);

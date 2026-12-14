@@ -407,7 +407,7 @@ pub(super) fn permanent_programs(
         }
         programs.push(text);
     }
-    if !permanent.spent_abilities.is_empty()
+    if !permanent.spent_abilities().is_empty()
         || permanent.loyalty_activated_this_turn
         || view
             .activated_abilities
@@ -420,7 +420,7 @@ pub(super) fn permanent_programs(
             if game.activation_used(permanent, ability, limits) {
                 let key = game.activation_key(permanent, ability);
                 let spent = permanent
-                    .spent_abilities
+                    .spent_abilities()
                     .iter()
                     .filter(|&&used| used == (key.set, key.slot))
                     .count();

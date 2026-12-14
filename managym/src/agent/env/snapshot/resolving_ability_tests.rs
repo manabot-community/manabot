@@ -274,8 +274,14 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
     let mut known_to = [false; 2];
     known_to[opponent.0] = true;
     // Pause both in the nested cast and after it, with the spell on top.
-    game.state.pending_triggers.push(PendingTrigger {
-        remembered: vec![ObjectBinding {
+    game.state.pending_triggers.push({
+        let mut pending = PendingTrigger::new(
+            TriggerId(0),
+            player,
+            AbilitySource::new(source, Some(source)),
+            0,
+        );
+        pending.remembered = vec![ObjectBinding {
             object: remembered,
             selection: Some(ZoneSelection {
                 owner: opponent,
@@ -283,21 +289,16 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
                 predicate: Default::default(),
             }),
             known_to,
-        }],
-        inline: Some(Box::new(InlineTrigger::new(
+        }];
+        pending.inline = Some(Box::new(InlineTrigger::new(
             TriggerCarrier::Delayed,
             vec![
                 Effect::MayCast(Box::new(CastWindow::new(CastFrom::Hand).free())),
                 Effect::scry(1),
                 Effect::exile(ObjectSelector::Remembered),
             ],
-        ))),
-        ..PendingTrigger::new(
-            TriggerId(0),
-            player,
-            AbilitySource::new(source, Some(source)),
-            0,
-        )
+        )));
+        pending
     });
     assert!(game.flush_triggers().is_none());
     let id = game.state.stack_objects[0].id();

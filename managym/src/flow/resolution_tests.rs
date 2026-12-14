@@ -9,6 +9,7 @@ use crate::state::card::TextSwap;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::state::stack_object::TargetAnswers;
+use crate::state::stack_object::TriggerOccurrence;
 
 use std::collections::BTreeMap;
 
@@ -94,7 +95,7 @@ fn this_does_not_follow_the_activations_sacrifice_cost() {
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
-        effects: vec![Effect::exile(ObjectSelector::This)],
+        effects: vec![Effect::exile(ObjectSelector::This)].into(),
         ..Default::default()
     }];
     game.publish_action_space(game.priority_action_space(player));
@@ -530,14 +531,16 @@ fn stack(
             // cases below use the spell/trigger paths that can announce them.
             assert_eq!(effects.len(), 1);
             game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
-                effects: vec![effects.remove(0)],
+                effects: vec![effects.remove(0)].into(),
                 ..Default::default()
             }];
             StackObject::ActivatedAbility(ActivatedAbilityOnStack {
+                chosen_modes: Vec::new(),
                 copiable_ability: None,
                 effects: game.state[source_object].activated_abilities[0]
                     .effects
-                    .clone(),
+                    .selected(&[])
+                    .into_owned(),
                 program: false,
                 cant_be_copied: false,
                 source_transforms: 0,
@@ -561,40 +564,29 @@ fn stack(
             })
         }
         Entry::Triggered => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-            follows_departure: false,
-            inherited_from: None,
             source_face: Some(game.state[source_object].copiable_definition()),
-            announced_costs: Default::default(),
-            triggering_amount: 0,
-            triggering_modes: 0,
-            program: false,
-            remembered: Vec::new(),
             source_transforms: 0,
             id,
-            controller,
-            source_identity: Some(crate::state::game_object::AbilitySource::new(
-                source_object,
-                Some(source_ref),
-            )),
-            source_lki: None,
             source_definition_id: Some(source_definition_id),
-            ability_index: 0,
             answers: managym_state::stack_object::TargetAnswers {
                 chosen: targets,
                 clauses: indices,
                 divisions: Vec::new(),
             },
-            context: None,
-            departed: None,
-            player: None,
-            chosen_modes: Vec::new(),
-            inline: Some(Box::new(InlineTrigger::new(
-                TriggerCarrier::Delayed,
-                effects,
-            ))),
-            acquired: None,
-            x: 0,
-            spent: Default::default(),
+            occurrence: TriggerOccurrence {
+                inline: Some(Box::new(InlineTrigger::new(
+                    TriggerCarrier::Delayed,
+                    effects,
+                ))),
+                ..TriggerOccurrence::new(
+                    controller,
+                    Some(crate::state::game_object::AbilitySource::new(
+                        source_object,
+                        Some(source_ref),
+                    )),
+                    0,
+                )
+            },
         }),
         Entry::Spell => unreachable!(),
     };
@@ -1163,39 +1155,29 @@ fn counter_spell_cannot_affect_an_ability() {
     let source_object = game.state.permanents[source].as_ref().unwrap().object;
     let id = game.state.id_gen.next_id();
     game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-        follows_departure: false,
-        inherited_from: None,
         source_face: Some(game.state[source_object].copiable_definition()),
-        announced_costs: Default::default(),
-        triggering_amount: 0,
-        triggering_modes: 0,
-        program: false,
-        remembered: Vec::new(),
         source_transforms: 0,
         id,
-        controller: PlayerId(0),
-        source_identity: Some(crate::state::game_object::AbilitySource::new(
-            source_object,
-            game.permanent_object(source),
-        )),
-        source_lki: None,
         source_definition_id: Some(game.state[source_object].definition_id),
-        ability_index: 0,
         answers: Default::default(),
-        context: Some(Target::StackAbility(ability)),
-        departed: None,
-        player: None,
-        chosen_modes: Vec::new(),
-        inline: Some(Box::new(InlineTrigger::new(
-            TriggerCarrier::Delayed,
-            vec![Effect::Counter {
-                what: ObjectSelector::target(TargetSpec::spell()),
-                exile_if: None,
-            }],
-        ))),
-        acquired: None,
-        x: 0,
-        spent: Default::default(),
+        occurrence: TriggerOccurrence {
+            context: Some(Target::StackAbility(ability)),
+            inline: Some(Box::new(InlineTrigger::new(
+                TriggerCarrier::Delayed,
+                vec![Effect::Counter {
+                    what: ObjectSelector::target(TargetSpec::spell()),
+                    exile_if: None,
+                }],
+            ))),
+            ..TriggerOccurrence::new(
+                PlayerId(0),
+                Some(crate::state::game_object::AbilitySource::new(
+                    source_object,
+                    game.permanent_object(source),
+                )),
+                0,
+            )
+        },
     }));
     game.resolve_top_of_stack();
     assert_eq!(game.state.stack_objects.len(), 1);
@@ -3912,6 +3894,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                     ..Default::default()
                 },
             ),
+            vec![],
             &Default::default(),
             0,
         )
@@ -5588,7 +5571,8 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
                 vec![Effect::add_mana(Mana::parse("U"))],
                 vec![Effect::add_mana(Mana::parse("B"))],
             ],
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     game.state[source_object].abilities = vec![crate::state::ability::Ability::Triggered {

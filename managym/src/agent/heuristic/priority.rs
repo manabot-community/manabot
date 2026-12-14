@@ -430,8 +430,17 @@ pub(super) fn mode(board: &Board<'_>) -> Option<usize> {
     // When every bullet can be taken, choosing a later one first would
     // discard all earlier benefits. Take the first useful bullet in print.
     let rule = frame
-        .filter(|f| f.holder == ProgramHolder::Announcement && f.ability.is_none())
-        .and_then(|_| ctx.profile.printed.spell_modes());
+        .filter(|f| f.holder == ProgramHolder::Announcement)
+        .and_then(|f| match f.ability {
+            Some(index) => ctx
+                .profile
+                .printed
+                .activated_abilities
+                .get(index)?
+                .effects
+                .modes(),
+            None => ctx.profile.printed.spell_modes(),
+        });
     if rule.is_some_and(
         |rule| matches!(rule.up_to, Some(EffectValue::Fixed(n)) if n as usize == rule.modes.len()),
     ) {
