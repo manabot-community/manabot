@@ -102,3 +102,50 @@ fn party_size_counts_each_creature_once() {
         1
     );
 }
+
+/// The Destined White Mage [2025-10-02]: a creature dealt lethal damage at the
+/// same time you gain life dies to state-based actions (CR 704.3) before the
+/// counter trigger can resolve (CR 603.3), so the trigger cannot save it.
+#[test]
+fn the_destined_white_mage_counter_cannot_save_a_lifelink_creature_dealt_lethal_damage() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{attack_with, pass_until, resolve_everything},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["The Destined White Mage", "Gray Ogre", "Craw Wurm"]);
+    let mage = s.force_permanent_on_battlefield(0, "The Destined White Mage");
+    let nighthawk = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        nighthawk,
+        Modification::AddKeywords(managym::state::card::Keywords::of(&[
+            managym::state::card::Keyword::Lifelink,
+        ])),
+    );
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    crate::support::game::clear_summoning_sickness(&mut s, nighthawk);
+    let nighthawk_card = card_of(&s, nighthawk);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, nighthawk);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    for _ in 0..4 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(Target::Permanent(mage))),
+            _ => break,
+        }
+    }
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, nighthawk_card), Some(ZoneType::Graveyard));
+    s.assert_life(0, 22);
+    assert_eq!(
+        s.game().state.permanents[mage]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
+}

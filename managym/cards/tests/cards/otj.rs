@@ -1199,6 +1199,24 @@ fn magda_crime_is_fixed_when_the_spell_is_cast_not_by_later_retargeting() {
     }
 }
 
+/// Magda, the Hoardmaster [2024-04-12]: a cast trigger such as Danitha's and
+/// Magda's crime trigger fire together, so their controller orders them
+/// (CR 603.3b).
+#[test]
+fn magda_crime_trigger_and_a_cast_trigger_are_ordered_together() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Danitha, Spear of Agony", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let danitha = s.force_permanent_on_battlefield(0, "Danitha, Spear of Agony");
+    cast(&mut s, "Shock");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(counters(&s, danitha), 1);
+}
+
 /// CR 700.13: targeting your own permanent is no crime.
 #[test]
 fn magda_ignores_targeting_your_own_permanent() {
