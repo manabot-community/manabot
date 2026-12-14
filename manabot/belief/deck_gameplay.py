@@ -385,8 +385,6 @@ def replay_closed_game(
     game: GameInputs,
     *,
     skip_trivial: bool,
-    decision_memory: bool = False,
-    decision_memory_include_own: bool = False,
 ) -> Iterator[tuple[int, managym.Env, managym.Observation, int]]:
     """Yield each pre-action position. The borrowed Env advances on iteration."""
     if (
@@ -404,8 +402,6 @@ def replay_closed_game(
     env = managym.Env(
         seed=game.seed,
         skip_trivial=skip_trivial,
-        decision_memory=decision_memory,
-        decision_memory_include_own=decision_memory_include_own,
     )
     try:
         obs, _ = env.reset(game.setup())

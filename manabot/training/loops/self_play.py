@@ -479,13 +479,11 @@ class SelfPlay(BaseModel):
                 raise ValueError(
                     f"{name} co-training requires run_settings.record_games > 0"
                 )
-        if self.scene is not None:
-            if self.deck_belief is not None or self.hand_belief is not None:
-                raise ValueError("Scene training has no belief co-training")
-        else:
-            assert model is not None
-            if self.hand_belief is not None:
-                self.hand_belief.encoder_config(model)
+        if self.hand_belief is not None:
+            if self.scene is None:
+                raise ValueError("hand co-training requires a PolicyConfig")
+            self.hand_belief.encoder_config(self.scene_space)
+        if model is not None:
             self.observation = self.v11_observation.model_copy(
                 update={"policy_history_version": int(model.recent_events)}
             )
@@ -1663,15 +1661,13 @@ def deck_trainer(
 
 
 def hand_trainer(
-    settings: SelfPlay, learner: Learner[ActorCritic | ScenePolicy], *, seed: int
+    settings: SelfPlay, *, seed: int
 ) -> hand_prediction_fit.HandPredictionTrainer | None:
     if settings.hand_belief is None:
         return None
-    assert isinstance(learner.agent, ActorCritic)
     return hand_prediction_fit.create_hand_prediction_trainer(
         settings.hand_belief,
-        learner.agent.observation_space,
-        settings.v11_model,
+        settings.scene_space,
         seed=seed,
         device=settings.device,
     )
@@ -1787,7 +1783,7 @@ def run_training(
         )
         setup = admitted_setup(settings, learner.agent, policies.references())
         belief_trainer = deck_trainer(settings, seed=run.seed)
-        hands = hand_trainer(settings, learner, seed=run.seed)
+        hands = hand_trainer(settings, seed=run.seed)
         teacher = (
             teacher_policy(loading, learner.agent.observation_space)
             if policies.teacher is not None
@@ -2119,7 +2115,7 @@ def fresh_iteration(settings: SelfPlay, *, seed: int, out: Path) -> FreshIterati
         )
         del fork
         belief_trainer = deck_trainer(settings, seed=seed)
-        hands = hand_trainer(settings, learner, seed=seed)
+        hands = hand_trainer(settings, seed=seed)
         teacher = (
             teacher_policy(loading, learner.agent.observation_space)
             if policies.teacher is not None

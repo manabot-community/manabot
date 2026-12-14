@@ -16,7 +16,6 @@ from typing_extensions import deprecated
 
 from manabot.backends.torch.policy import (
     ActorCritic,
-    ObjectEncoder,
     warn_execution_shapes,
 )
 from manabot.backends.torch.scene_policy import BoardEncoder, ScenePolicy
@@ -136,13 +135,10 @@ def restore_policy(checkpoint: PolicyCheckpoint) -> ActorCritic:
 
 def assemble(
     checkpoint: PolicyCheckpoint,
-    *,
-    object_encoder: bool = False,
 ) -> ActorCritic:
     """An `ActorCritic` holding a container's parameters and buffers; binds
     no world (`load_checkpoint` validates the binding)."""
-    policy_type = ObjectEncoder if object_encoder else ActorCritic
-    agent = policy_type(
+    agent = ActorCritic(
         checkpoint.space,
         checkpoint.model,
         readings=checkpoint.readings,
@@ -272,8 +268,8 @@ def policy_record(
     }
 
 
-def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
-    agent = ScenePolicy.from_config(checkpoint.model, space=checkpoint.space)
+def restore_encoder(agent: BoardEncoder, checkpoint: SceneCheckpoint) -> None:
+    """Bind saved words to the installed vocabulary before restoring weights."""
     parameters = checkpoint.bound_parameters(agent.vocabulary)
     agent.load_state_dict(
         {
@@ -281,6 +277,11 @@ def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
             for name, value in parameters.items()
         }
     )
+
+
+def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
+    agent = ScenePolicy.from_config(checkpoint.model, space=checkpoint.space)
+    restore_encoder(agent, checkpoint)
     agent.world_binding = checkpoint.world_binding
     agent.eval()
     return agent

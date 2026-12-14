@@ -41,7 +41,7 @@ backend:
 | `__init__.py` | lazy attribute access so playing a policy does not import training |
 | `arrays.py` | host/device transfers (`from_numpy`, `to_numpy`, `on_device`), single-readback helpers |
 | `runtime.py` | device setup, execution admission (`admit_execution`), fresh policy construction |
-| `policy.py` | `ActorCritic`, `PolicyInference`, `ObjectEncoder`, and policy sub-encoders (`semantic_cards.py`, `facts.py`, `shared_effects.py`, `records.py`, `recent_events.py`, `name_candidates.py`, `continuation.py`, `packed_gru.py`, `object_attention.py`, `decision_memory.py`, `scene_policy.py`) |
+| `policy.py` | `Policy` and `Inference`, the shared `BoardEncoder` and the fixed-weight card program cache |
 | `collection.py` | frozen collection forwards (`CollectionSession`) and the collector's private RNG |
 | `compile.py`, `compile_cache.py` | dynamic-shape CUDA Inductor dispatch (`eager_forward`, `MANABOT_TORCH_COMPILE`) and local/R2 MegaCache persistence |
 | `rl.py` | policy terms, losses, returns, selection, and `NumericalError` over `torch.Tensor` |

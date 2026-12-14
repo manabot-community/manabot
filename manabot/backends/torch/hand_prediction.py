@@ -1,25 +1,30 @@
-"""Torch object encoder and conditional, without-replacement hand scorer."""
+"""Torch policy encoder and conditional, without-replacement hand scorer."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Self
 
 import numpy as np
 import torch
 from torch import Tensor, nn
 
 from manabot.backends.torch.arrays import device_of, on_device, to_numpy
-from manabot.backends.torch.checkpoint import assemble, policy_arrays, policy_buffers
-from manabot.backends.torch.policy import ObjectEncoder
+from manabot.backends.torch.checkpoint import (
+    policy_arrays,
+    policy_record,
+    restore_encoder,
+)
+from manabot.backends.torch.scene_policy import BoardEncoder, CardRulesCache
 from manabot.belief.hand_checkpoint import (
     HandCheckpoint,
     read_hand_checkpoint,
     write_hand_checkpoint,
 )
 from manabot.belief.hand_prediction import HandInputs
-from manabot.env.observation import ObservationSpace
-from manabot.policy.prepare import Prepared
-from manabot.policy.spans import PolicyObservation
+from manabot.policy.checkpoint import checkpoint_metadata
+from manabot.policy.config import PolicyConfig
+from manabot.policy.input import prepare_rows
+from manabot.policy.rows import PolicyRows, PolicySpace
 
 
 @dataclass(frozen=True)
@@ -71,64 +76,66 @@ class HandHead(nn.Module):
 class OpponentHandPredictor(nn.Module):
     """Learns with its own encoder, card-scoring head and optimizer."""
 
-    def __init__(self, encoder: ObjectEncoder, *, identity: str | None = None) -> None:
+    def __init__(
+        self, config: PolicyConfig, space: PolicySpace, *, identity: str | None = None
+    ) -> None:
         super().__init__()
-        if not isinstance(encoder, ObjectEncoder):
-            raise TypeError("hand prediction requires an ObjectEncoder")
-        if encoder.semantic_cards is None:
-            raise ValueError("hand prediction requires semantic card programs")
-        self.encoder = encoder
+        self.encoder = BoardEncoder(config, space)
         self.identity = identity
-        self.hand = HandHead(encoder.config.hidden_dim)
+        self.hand = HandHead(config.width)
+        self._cache: CardRulesCache[BoardEncoder] | None = None
+        player_kind, _ = self.encoder.vocabulary.viewer_column
+        self._players = tuple(self.encoder.vocabulary.columns).index(player_kind)
 
     @property
-    def observation_space(self) -> ObservationSpace:
+    def observation_space(self) -> PolicySpace:
         return self.encoder.observation_space
 
-    def prepare(
-        self, rows: PolicyObservation, definition_ids: np.ndarray
-    ) -> Prepared[Tensor]:
-        """Admit the viewer rows and the candidate deck programs together."""
-        prepared = self.encoder.prepare(
-            rows, inference=not self.training, program_definitions=definition_ids
-        )
-        if (
-            not self.training
-            and not torch.is_grad_enabled()
-            and self.encoder._program_cache is not None
-        ):
-            prepared = replace(prepared, programs=None)
-        return on_device(prepared, device_of(self))
+    def train(self, mode: bool = True) -> Self:
+        if mode:
+            self._cache = None
+        return super().train(mode)
 
-    def encode(self, prepared: Prepared[Tensor]) -> HandEncoding:
-        objects, valid, definitions = self.encoder.encode_objects(prepared)
-        assert definitions is not None
-        live = valid.unsqueeze(-1)
-        pooled = (objects * live).sum(1) / live.sum(1).clamp_min(1)
-        context = torch.cat((pooled, objects[:, 1]), dim=-1)
-        return HandEncoding(context, definitions)
+    def encode(self, rows: PolicyRows, definition_ids: np.ndarray) -> HandEncoding:
+        """Encode each decision once, sharing candidate card rules across decks."""
+        encoder = self.encoder
+        vocabulary = encoder.vocabulary
+        prepared = prepare_rows(
+            rows,
+            vocabulary,
+            encoder=encoder.config.encoder,
+            prepare_cards=self.training,
+        )
+        batch = on_device(prepared, device_of(self))
+        graph = batch.graph
+        programs = encoder.encode_programs(batch.programs, self._cache)
+        nodes, _ = encoder.encode_batch(graph, programs, max(graph.node_lengths))
+        pooled = encoder.pool_nodes(graph, nodes)
+        # Player nodes are grouped by game. Either seat can be the chooser.
+        players = graph.value_nodes[self._players].reshape(len(rows), 2)
+        opponent = torch.where(
+            players[:, 0] == graph.viewer_players, players[:, 1], players[:, 0]
+        )
+        context = torch.cat((pooled, nodes[opponent]), dim=-1)
+
+        # The hand axis reserves zero for padding. Card programs are zero-based.
+        ids = np.unique(definition_ids)
+        ids = ids[ids != 0]
+        definitions = tuple((ids - 1).tolist())
+        cards = (self._cache or encoder).encode_card_rules(definitions)
+        table = cards.new_zeros(
+            (len(vocabulary.catalog.card_rules) + 1, cards.shape[1])
+        )
+        table.index_copy_(0, torch.as_tensor(ids, device=cards.device), cards)
+        return HandEncoding(context, table)
 
     @torch.no_grad()
     def encode_for_sampling(
-        self, observation: PolicyObservation, definition_ids: np.ndarray
+        self, observation: PolicyRows, definition_ids: np.ndarray
     ) -> HandEncoding:
-        return self.encode(self.prepare(observation, definition_ids))
-
-    def forward(
-        self,
-        prepared: Prepared[Tensor],
-        definition_ids: Tensor,
-        counts: Tensor,
-        partial: Tensor,
-        row_indices: Tensor,
-    ) -> Tensor:
-        return self.score(
-            self.encode(prepared),
-            definition_ids[row_indices],
-            counts[row_indices],
-            partial,
-            row_indices,
-        )
+        if not self.training and self._cache is None:
+            self._cache = CardRulesCache(self.encoder)
+        return self.encode(observation, definition_ids)
 
     def score(
         self,
@@ -138,11 +145,9 @@ class OpponentHandPredictor(nn.Module):
         partial: Tensor,
         row_indices: Tensor,
     ) -> Tensor:
-        assert self.encoder.semantic_cards is not None
-        program_rows = self.encoder.semantic_cards.definition_rows[definition_ids]
         return self.hand(
             encoded.context[row_indices],
-            encoded.definitions[program_rows],
+            encoded.definitions[definition_ids],
             counts,
             partial,
         )
@@ -172,24 +177,22 @@ def save_hand_predictor(model: OpponentHandPredictor, path: Path) -> None:
     encoder = model.encoder
     write_hand_checkpoint(
         path,
-        encoder.config,
-        encoder.observation_space,
-        encoder.readings,
+        checkpoint_metadata(policy_record(encoder)),
         policy_arrays(encoder),
-        policy_buffers(encoder),
         {name: to_numpy(value) for name, value in model.hand.state_dict().items()},
     )
 
 
 def load_hand_predictor(path: Path, *, device: str = "cpu") -> OpponentHandPredictor:
-    model = assemble_hand_predictor(read_hand_checkpoint(path)).to(device).eval()
-    model.encoder.cache_programs()
-    return model
+    return assemble_hand_predictor(read_hand_checkpoint(path)).to(device).eval()
 
 
 def assemble_hand_predictor(checkpoint: HandCheckpoint) -> OpponentHandPredictor:
-    encoder = cast(ObjectEncoder, assemble(checkpoint.encoder, object_encoder=True))
-    model = OpponentHandPredictor(encoder, identity=checkpoint.identity)
+    saved = checkpoint.encoder
+    model = OpponentHandPredictor(
+        saved.model, saved.space, identity=checkpoint.identity
+    )
+    restore_encoder(model.encoder, saved)
     model.hand.load_state_dict(
         {
             name: torch.from_numpy(value.copy())

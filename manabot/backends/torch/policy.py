@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import partial
 from types import TracebackType
-from typing import TYPE_CHECKING, ClassVar, Literal, Optional, Tuple
+from typing import TYPE_CHECKING, Literal, Optional, Tuple
 import warnings
 
 import numpy as np
@@ -160,8 +160,6 @@ class ActorCritic(nn.Module):
     such as why the model appears to always select the default action.
     """
 
-    _object_encoder: ClassVar[bool] = False
-
     def __init__(
         self,
         observation_space: ObservationSpace,
@@ -225,10 +223,9 @@ class ActorCritic(nn.Module):
         self.player_embedding = ProjectionLayer(dims.player, embed_dim)
         self.card_embedding = ProjectionLayer(dims.card, embed_dim)
         self.perm_embedding = ProjectionLayer(dims.permanent, embed_dim)
-        if not self._object_encoder:
-            # Embed policy features; validity only masks legal rows.
-            self.action_embedding = ProjectionLayer(dims.action, embed_dim)
-            self.logger.info(f"Action embedding: ({dims.action} -> {embed_dim})")
+        # Embed policy features; validity only masks legal rows.
+        self.action_embedding = ProjectionLayer(dims.action, embed_dim)
+        self.logger.info(f"Action embedding: ({dims.action} -> {embed_dim})")
 
         self.logger.info(f"Player embedding: ({dims.player} -> {embed_dim})")
         self.logger.info(f"Card embedding: ({dims.card} -> {embed_dim})")
@@ -257,27 +254,26 @@ class ActorCritic(nn.Module):
         else:
             self.logger.info("Attention is off")
 
-        if not self._object_encoder:
-            # Concatenate each action embedding with its focus object embeddings.
-            actions_with_focus_dim = (self.max_focus_objects + 1) * embed_dim
-            self.action_layer = ProjectionLayer(actions_with_focus_dim, embed_dim)
-            self.logger.info(f"Action layer: ({actions_with_focus_dim} -> {embed_dim})")
-            self.policy_head = nn.Sequential(
-                layer_init(nn.Linear(embed_dim, embed_dim)),
-                nn.ReLU(),
-                layer_init(nn.Linear(embed_dim, 1), gain=0.01),
-            )
-            value_dim = 3 if config.value_kind == "categorical_wdl" else 1
-            self.value_head = nn.Sequential(
-                layer_init(nn.Linear(embed_dim, embed_dim)),
-                nn.ReLU(),
-                MeanPoolingLayer(dim=1),
-                layer_init(nn.Linear(embed_dim, embed_dim)),
-                nn.ReLU(),
-                layer_init(nn.Linear(embed_dim, value_dim)),
-            )
-            self.logger.info(f"Policy head: ({embed_dim} -> 1)")
-            self.logger.info(f"Value head: ({embed_dim} -> {value_dim})")
+        # Concatenate each action embedding with its focus object embeddings.
+        actions_with_focus_dim = (self.max_focus_objects + 1) * embed_dim
+        self.action_layer = ProjectionLayer(actions_with_focus_dim, embed_dim)
+        self.logger.info(f"Action layer: ({actions_with_focus_dim} -> {embed_dim})")
+        self.policy_head = nn.Sequential(
+            layer_init(nn.Linear(embed_dim, embed_dim)),
+            nn.ReLU(),
+            layer_init(nn.Linear(embed_dim, 1), gain=0.01),
+        )
+        value_dim = 3 if config.value_kind == "categorical_wdl" else 1
+        self.value_head = nn.Sequential(
+            layer_init(nn.Linear(embed_dim, embed_dim)),
+            nn.ReLU(),
+            MeanPoolingLayer(dim=1),
+            layer_init(nn.Linear(embed_dim, embed_dim)),
+            nn.ReLU(),
+            layer_init(nn.Linear(embed_dim, value_dim)),
+        )
+        self.logger.info(f"Policy head: ({embed_dim} -> 1)")
+        self.logger.info(f"Value head: ({embed_dim} -> {value_dim})")
 
         self.belief_count_buckets = int(config.belief_count_buckets)
         if self.belief_count_buckets > 0:
@@ -320,7 +316,7 @@ class ActorCritic(nn.Module):
         )
         self.value_token = (
             nn.Parameter(torch.randn(1, 1, embed_dim) / embed_dim**0.5)
-            if not self._object_encoder and config.value_aggregation == "value_token"
+            if config.value_aggregation == "value_token"
             else None
         )
         self.decision_memory = (
@@ -350,7 +346,7 @@ class ActorCritic(nn.Module):
         # start. Zero weights keep the initial function additive, and skip_init
         # draws no RNG, so earlier parameters keep their historical values.
         self.policy_film: nn.Linear | None = None
-        if config.policy_film and not self._object_encoder:
+        if config.policy_film:
             self.policy_film = torch.nn.utils.skip_init(nn.Linear, embed_dim, embed_dim)
             nn.init.zeros_(self.policy_film.weight)
             nn.init.zeros_(self.policy_film.bias)
@@ -390,18 +386,12 @@ class ActorCritic(nn.Module):
             numeric=dims.effect,
             vocabulary=record_vocabulary,
         )
-        self.name_candidates = None
-        if (
-            not self._object_encoder
-            or config.definition_names
-            or self.decision_memory is not None
-        ):
-            self.name_candidates = NameCandidateEncoder(
-                tables.definitions,
-                embed_dim,
-                tables.program_rows,
-                onto_definitions=config.definition_names,
-            )
+        self.name_candidates = NameCandidateEncoder(
+            tables.definitions,
+            embed_dim,
+            tables.program_rows,
+            onto_definitions=config.definition_names,
+        )
 
         # Spells and abilities read the definition's program. A zero-initialized
         # source projection adds the source object's pre-attention embedding.
@@ -415,8 +405,7 @@ class ActorCritic(nn.Module):
         # under the same seed, so the two readouts start from one shared model.
         self.value_readout = (
             AttentionReadout(embed_dim, config.num_attention_heads)
-            if not self._object_encoder
-            and config.value_aggregation == "attention_readout"
+            if config.value_aggregation == "attention_readout"
             else None
         )
 
@@ -443,7 +432,7 @@ class ActorCritic(nn.Module):
         # until W moved. Built last so every other parameter keeps the draws
         # of the model without it.
         self.focus_film: nn.Linear | None = None
-        if config.focus_film and not self._object_encoder:
+        if config.focus_film:
             self.focus_film = layer_init(
                 nn.Linear(self.max_focus_objects * embed_dim, embed_dim, bias=False)
             )
@@ -1191,35 +1180,6 @@ class ActorCritic(nn.Module):
         with torch.no_grad():
             _, value = self.forward(obs)
             return value
-
-
-# The internal subclass must not report its own base as deprecated.
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-with warnings.catch_warnings(action="ignore", category=DeprecationWarning):
-
-    class ObjectEncoder(ActorCritic):
-        """The shared object trunk for a model with its own prediction head."""
-
-        _object_encoder = True
-
-        def encode_objects(
-            self, obs: Prepared[torch.Tensor]
-        ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-            """Return object rows, validity and the definitions those rows read.
-
-            Semantic definitions have the prepared catalog coverage.
-            """
-            encoded, state = self._encode_objects(obs, self._prepared_programs(obs))
-            return (
-                encoded[:, : state.validity.shape[1]],
-                state.validity,
-                state.definitions,
-            )
-
-        def forward(
-            self, obs: Prepared[torch.Tensor]
-        ) -> tuple[torch.Tensor, torch.Tensor]:
-            raise TypeError("ObjectEncoder requires encode_objects")
 
 
 def forward_inference(

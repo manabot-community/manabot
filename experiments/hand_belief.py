@@ -12,7 +12,6 @@ import numpy as np
 import torch
 
 from experiments.deck_belief import play_and_record_closed_games, training_pools
-from experiments.tla_frontier import OBSERVATION, SMALL, model as frontier_model
 from experiments.tla_trophies import POOLS, ROOT, corpus_path
 from manabot.backends.torch.hand_prediction import (
     HandEncoding,
@@ -21,7 +20,6 @@ from manabot.backends.torch.hand_prediction import (
     save_hand_predictor,
 )
 from manabot.backends.torch.hand_prediction_fit import train_steps
-from manabot.backends.torch.policy import ObjectEncoder
 from manabot.belief.deck_belief import (
     UniformDeckBelief,
     deck_evidence,
@@ -44,9 +42,9 @@ from manabot.belief.hand_trajectories import (
     extract_hand_trajectory,
 )
 from manabot.belief.state import ViewerHistory
-from manabot.env.observation import ObservationSpace
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.files import atomic_json
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.pools import PoolCorpus
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores, hypothesized_worlds
 from manabot.verify.text_observation import keep_opening_hands
@@ -81,7 +79,7 @@ def turn_bucket(turn: int) -> str:
 
 def journal_roots(
     games_dir: Path,
-    space: ObservationSpace,
+    space: PolicySpace,
     rng: np.random.Generator,
 ) -> Iterator[JournalTrajectory]:
     _, games = JournalCursor().read_new_games(games_dir)
@@ -110,7 +108,7 @@ def encode_roots(
     contexts = []
     definitions = None
     for chunk in batched(roots, 16):
-        rows = ObservationSelection.concatenate([root.observation for _, root in chunk])
+        rows = PolicyRows.concatenate([root.observation for _, root in chunk])
         encoded = model.encode_for_sampling(rows, definition_ids)
         contexts.append(encoded.context)
         # Every chunk covers the same scoring cards. Keep one catalog for all roots.
@@ -293,7 +291,7 @@ def live(
     training_seed, evaluation_seed = np.random.SeedSequence(seed).spawn(2)
     train_rng = np.random.default_rng(training_seed)
     held_rng = np.random.default_rng(evaluation_seed)
-    space = ObservationSpace(OBSERVATION)
+    space = PolicySpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
     train_pools, _ = training_pools(corpus)
     held_pools = [pool for pool in corpus.pools if pool.split == "held_out"]
     if min(len(train_pools), len(held_pools)) < 2:
@@ -318,9 +316,7 @@ def live(
     root_count = len(training_roots)
     print(f"Fitting on {root_count} roots from {training_games} games", flush=True)
     settings = HandBeliefTraining()
-    model = OpponentHandPredictor(
-        ObjectEncoder(space, settings.encoder_config(frontier_model(SMALL)))
-    ).to(device)
+    model = OpponentHandPredictor(settings.encoder_config(space), space).to(device)
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=settings.learning_rate,
@@ -393,12 +389,7 @@ def demo(checkpoint: Path, seed: int, device: str) -> None:
     basic_names = format_cards(fmt).padding_basics
     model = load_hand_predictor(checkpoint, device=device)
     hands = LearnedHandBelief(model)
-    config = model.observation_space.config
-    engine = managym.Env(
-        seed=seed,
-        decision_memory=bool(config.max_decision_records),
-        decision_memory_include_own=config.decision_memory_include_own,
-    )
+    engine = managym.Env(seed=seed)
     players = [
         managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
         for key in ("ur_lessons", "gw_allies")

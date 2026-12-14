@@ -100,18 +100,18 @@ def install_predicted_hands(
     if not deals:
         return worlds, 0
 
-    chooser = engine.decision_observation()
-    if chooser.agent.player_index != viewer or engine.known_decklist(viewer) != known:
+    if engine.current_agent_index() != viewer or engine.known_decklist(viewer) != known:
         raise ValueError("deck evidence does not match the viewer's current decision")
     try:
-        draws = hands.sample(
-            chooser,
-            [deal.conditions for deal in deals.values()],
-            seed=int(sampling_digest(["deck-hands/v1", seed])[:16], 16),
-            check=check,
-        )
-    except managym.ObservationCapacity:
+        rows = hands.observation_space.encode(engine)
+    except (managym.ObservationCapacity, managym.AgentError):
         return worlds, 0
+    draws = hands.sample(
+        rows,
+        [deal.conditions for deal in deals.values()],
+        seed=int(sampling_digest(["deck-hands/v1", seed])[:16], 16),
+        check=check,
+    )
     if len(draws) != len(deals):
         raise ValueError("hand belief must return one draw per eligible deck world")
 
@@ -167,16 +167,6 @@ def hypothesized_worlds(
     if hands is not None:
         if engine.is_game_over() or engine.current_agent_index() != known.viewer:
             raise ValueError("hand belief requires the viewer's active decision")
-        include_own = hands.decision_memory_include_own
-        if include_own is not None:
-            if not engine.decision_memory_enabled():
-                raise ValueError(
-                    "hand belief requires an Env with decision memory enabled"
-                )
-            if engine.decision_memory_include_own() != include_own:
-                raise ValueError(
-                    f"hand belief requires an Env with decision_memory_include_own={include_own}"
-                )
     for sample in batch.samples:
         validate_deck(sample, evidence, fmt)
 

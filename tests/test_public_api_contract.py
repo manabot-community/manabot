@@ -356,8 +356,8 @@ def test_importing_published_modules_raises_no_deprecation() -> None:
 
 
 # compatibility: remove in 0.4.0 (retire-v11-flat)
-def test_v11_entry_points_warn_while_internal_subclasses_do_not() -> None:
-    from manabot.backends.torch.policy import ActorCritic, ObjectEncoder
+def test_v11_entry_points_warn() -> None:
+    from manabot.backends.torch.policy import ActorCritic
     from manabot.env import memory_store, observation
     from manabot.infra import config
 
@@ -372,7 +372,6 @@ def test_v11_entry_points_warn_while_internal_subclasses_do_not() -> None:
     ):
         with pytest.warns(DeprecationWarning, match=name):
             getattr(module, name)
-    assert issubclass(ObjectEncoder, ActorCritic)
     assert python_class(memory_store.Prefix).deprecated
     assert python_class(ActorCritic).deprecated
 

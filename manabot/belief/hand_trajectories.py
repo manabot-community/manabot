@@ -9,14 +9,7 @@ from manabot.belief.hand_prediction import (
     HandConditions,
     hand_conditions,
 )
-from manabot.env.memory_store import (
-    MEMORY_FIELDS,
-    MemoryStore,
-    PrefixIdentity,
-    RetainedMemory,
-)
-from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PolicyRows, PolicySpace
 import managym
 from managym.enums import ZoneEnum
 from managym.recording import GameInputs
@@ -26,7 +19,7 @@ from managym.recording import GameInputs
 class HandTrajectoryRoot:
     decision_index: int
     turn: int
-    observation: ObservationSelection
+    observation: PolicyRows
     conditions: HandConditions
     target: np.ndarray  # Unknown copies only, on the root card axis
 
@@ -40,7 +33,7 @@ class HandTrajectory:
 
 def extract_hand_trajectory(
     game: GameInputs,
-    space: ObservationSpace,
+    space: PolicySpace,
     *,
     game_key: str,
     rng: np.random.Generator,
@@ -55,21 +48,8 @@ def extract_hand_trajectory(
     offsets = rng.integers(stride, size=2)
     seen = [0, 0]
     capacity_overflows = 0
-    store = (
-        MemoryStore(tuple(space.shapes[key][0] for key in MEMORY_FIELDS))
-        if space.config.max_decision_records
-        else None
-    )
     try:
-        for index, env, obs, _ in replay_closed_game(
-            game,
-            skip_trivial=skip_trivial,
-            decision_memory=bool(
-                space.config.max_decision_records
-                or space.config.decision_memory_include_own
-            ),
-            decision_memory_include_own=space.config.decision_memory_include_own,
-        ):
+        for index, env, obs, _ in replay_closed_game(game, skip_trivial=skip_trivial):
             opponent = obs.opponent
             if opponent.zone_counts[int(ZoneEnum.HAND)] <= sum(
                 opponent.known_hand.values()
@@ -81,22 +61,13 @@ def extract_hand_trajectory(
             if not pick:
                 continue
             try:
-                batch = encode_policy_batch(space, [obs])
+                observation = space.encode(env)
             except managym.ObservationCapacity:
-                # The journal used a playing policy that could visit this
-                # position. Exclude the inadmissible row without truncating it.
                 capacity_overflows += 1
                 continue
-            observation = ObservationSelection(space, ((batch, 0),))
-            if store is not None:
-                prefix = store.capture(
-                    observation, 0, PrefixIdentity(game_key, viewer, "journal")
-                )
-                observation = ObservationSelection(
-                    space,
-                    ((batch.blank_decision_memory(), 0),),
-                    RetainedMemory((prefix,), store.capacities),
-                )
+            except managym.AgentError:
+                # A decision that cannot be projected has no training input.
+                continue
             label = game.players[1 - viewer]
             try:
                 branch = env.hypothesize_decklist(

@@ -751,17 +751,21 @@ assert result.hand_belief_identity == hands.identity
 ```
 
 `OpponentHandPredictor` encodes the viewer's policy input once per root
-with a `Policy` encoder (`PolicyConfig` and `DecisionSettings`). For each draw,
-the head scores the remaining copies given the board, the proposed deck and the
-counts already drawn. This includes cards in the public constraints outside the
-deck belief's format. The final scoring weights start at zero, so a fresh
-predictor samples the physical deal. Each deck retains its pooling weight.
+with its own copy of the policy's board and card-program layers. The hand
+head reads the opponent's player node and a mean over the board weighted by
+node multiplicity. For each draw, it scores the remaining copies given that
+context, the proposed deck and the counts already drawn. Public constraints
+can include cards outside the deck belief's format. The final scoring
+weights start at zero, so a fresh predictor samples the physical deal.
+Each deck retains its pooling weight.
 
 `read_hand_predictor_metadata` reads the policy config and decision settings
 from the `opponent-hand-predictor/v1` header without loading a backend.
-`load_hand_predictor` checks the schema, column layout, and catalog keys, then
-caches card programs for serving. Search records its SHA-256 in
-`result.hand_belief_identity`.
+Hand checkpoints written with the flat v11 input require v0.3.4. To train a
+new predictor, replay the original closed-game journals on v0.4.0.
+`load_hand_predictor` checks the schema, column layout and catalog keys.
+The predictor caches card programs as it encounters them during sampling.
+Search records the checkpoint SHA-256 in `result.hand_belief_identity`.
 
 Search keeps the native deal for a fully known hand, an unreadable or
 over-capacity decision, foretold cards, face-down exile or a retained
@@ -806,8 +810,9 @@ When `hands` is omitted (`None`), each `DeckWorld` keeps the native deal from
 counts against the branch's constraints, re-deals with `materialize_sampled_hand`, and
 records the materialized counts on `world.hand` as a `HandDraw` (counts only,
 without an ordered-draw log-probability). `HandBelief.sample` takes the
-chooser's native `Observation` and one `HandConditions` per proposed deck.
-`LearnedHandBelief` encodes that observation and calls the Torch-free
+chooser's single `PolicyRows` read and one `HandConditions` per proposed deck.
+Search reads the live root with `hands.observation_space.encode(game)` before
+calling the sampler. `LearnedHandBelief` calls the Torch-free
 `HandPredictionModel` methods `encode_for_sampling` and `next_card`.
 
 - **Format scope (`Format`).** Use a scoped Limited or Constructed format.

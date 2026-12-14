@@ -13,7 +13,7 @@ history, unified hand representations, and main-player `ActorCritic` improvement
 
 ---
 
-## 1. Current Baseline (`MTG-545`) and Diagnosis
+## 1. Historical baseline (`MTG-545`) and diagnosis
 
 `MTG-545` establishes the end-to-end closed-decklist conditional hand predictor
 `P(H | D, obs)` (`OpponentHandPredictor` = standalone `ObjectEncoder` +
@@ -21,6 +21,10 @@ order-agnostic sequential without-replacement `HandHead`), fixed-world search
 scoring (`Env.flat_mc_scores_fixed_world`), portable `opponent-hand-predictor/v1`
 safetensors checkpoints, and decoupled self-play
 co-training (`SelfPlay.hand_belief`).
+
+As of 0.4.0, the [hand predictor](../manabot/README.md#learned-opponent-hand-predictor)
+uses the policy's `BoardEncoder` with independent weights. The pilot below
+used the flat encoder and requires v0.3.4 for checkpoint reads.
 
 On the 1,200-game closed TLA heuristic pilot
 (`experiments/reports/hand_belief.md`), `OpponentHandPredictor` scored:
@@ -83,16 +87,16 @@ Three independent reviews converged on the same root causes:
 ### Track 1 — Hand Predictor Head Architecture Bake-Off
 Run a converged 3-seed bake-off on existing heuristic journals **plus** a strong
 `w64` closed-game journal (6k–8k steps with LR decay, `prefixes_per_row >= 4`,
-turn-stratified root sampling, and `stream_norm=True`), comparing:
+turn-stratified root sampling), comparing:
 
-1. **Current `HandHead`** (`additive tanh` + unweighted mean pool).
+1. **Current `HandHead`** (additive `tanh` and multiplicity-weighted board mean).
 2. **`board=0` no-obs control** (isolates pure card-semantics + count
    survivorship ceiling cleanly).
 3. **Surgical readout fix:** FiLM and/or bilinear board×card interaction +
    typed zone pooling (separating opponent permanents/lands, agent permanents,
    players) + explicit `hidden_size` / `remaining` / `played` scalars.
 4. **Root-cached candidate→board cross-attention (#1 challenger):** Run
-   `ObjectEncoder` once per root (`[B, N, D]`), then run one pre-norm
+   `BoardEncoder` once per root (packed node vectors), then run one pre-norm
    multi-head cross-attention block once per root with the union of candidate
    definitions `definitions[U]` as queries and board objects (plus raw memory
    summaries when enabled) as keys/values (`num_heads` with head width `% 8 == 0`). Cache `[U, D]`
@@ -165,7 +169,7 @@ release.
 1. **Open-decklist search (cleanest Elo test for `P(H | D, obs)`):** Wire
    `OpponentHandPredictor` into open-decklist search where $D$ is exact (zero
    deck-model error) to measure real playing-strength lift over uniform deals;
-   mask opponent `decklists` rows inside `ObjectEncoder` so one model serves
+   mask the opponent decklist before encoding so one model serves
    open and closed games with identical input distributions.
 2. **Shared self-play replay & deck/hand history coupling:** Share one journal
    replay walk between `deck_belief` and `hand_belief` in `self_play.py`

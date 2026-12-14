@@ -255,7 +255,6 @@ def cache_key(
         "live_tokens": obs is not None and obs.live_index is not None,
         "attention_columns": obs is not None and obs.attention_columns is not None,
         "compact_facts": obs is not None and obs.facts.compact,
-        "object_encoder": bool(agent._object_encoder),
         "belief_binding": (
             None
             if agent.belief_binding is None

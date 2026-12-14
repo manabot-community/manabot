@@ -42,6 +42,7 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
+from manabot.policy.config import PolicyConfig
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -1221,7 +1222,7 @@ def test_fresh_iteration_trains_and_publishes_deck_belief(tmp_path: Path) -> Non
     )
     settings = SelfPlay(
         deck_source=source,
-        model=ModelConfig(hidden_dim=16, num_attention_heads=2, world=WORLD_SETUP),
+        scene=PolicyConfig(16, 2, 1),
         learning=Learning(horizon=1, epochs=1, minibatches=1),
         streams=2,
         transitions=16,
