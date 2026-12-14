@@ -185,18 +185,11 @@ fn audit_restricted_mana_never_pays_unrelated_costs() {
 /// CR 106.6: a restriction may name any subtype. Mana for Ogre spells casts
 /// Gray Ogre and nothing else; mana for abilities of Scarecrow sources pays
 /// Scarecrow Guide's activation but not a Scarecrow spell. The observation
-/// keeps each restriction whole: the policy input's columns name only
-/// Lesson, Shrine and Ally purposes, and any other restriction is a pooled
-/// mana class.
+/// keeps the spending restriction on each pooled mana class.
 #[test]
 fn restrictions_on_any_subtype_pay_exactly_their_purposes() {
     use managym::{
-        agent::{
-            action::Action,
-            observation::{Observation, RestrictedManaData},
-            observation_encoder::{ObservationEncodeError, ObservationEncoderConfig},
-            observation_rows::InputRows,
-        },
+        agent::{action::Action, observation::Observation},
         state::{
             game_object::PlayerId,
             mana::{Mana, ManaRestriction},
@@ -215,8 +208,6 @@ fn restrictions_on_any_subtype_pay_exactly_their_purposes() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, ogre));
     assert!(!can_cast(&s, strike));
-    // Only Lesson, Shrine and Ally purposes have columns; any other
-    // restriction is its own pooled class, a POOLED_MANA fact row.
     let observation = Observation::for_player(s.game(), PlayerId(0));
     assert!(observation.agent.restricted_mana.is_empty());
     let pooled = &observation.agent.pooled_mana_classes;
@@ -226,46 +217,6 @@ fn restrictions_on_any_subtype_pay_exactly_their_purposes() {
         .as_deref()
         .is_some_and(|restriction| restriction.contains("Ogre")));
     assert_eq!(pooled[0].mana, [0, 0, 0, 3, 0, 0]);
-    InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-    // The columns sum Lesson, Shrine and Ally purposes, so only the classes
-    // they solve for encode: these two pools would share one encoding.
-    let class = |spells: &[&str], abilities: &[&str]| RestrictedManaData {
-        spells: spells.iter().map(|name| name.to_string()).collect(),
-        abilities: abilities.iter().map(|name| name.to_string()).collect(),
-        except_nonartifact_spells: false,
-        mana: [0, 0, 0, 1, 0, 0],
-    };
-    for (pool, refused) in [
-        (
-            [
-                class(&["Lesson"], &[]),
-                class(&["Shrine", "Ally"], &["Ally"]),
-            ],
-            "mana restricted to Ally or Shrine spells or abilities of Ally sources",
-        ),
-        (
-            [
-                class(&["Lesson", "Shrine"], &[]),
-                class(&["Ally"], &["Ally"]),
-            ],
-            "",
-        ),
-        (
-            [
-                class(&["Lesson", "Shrine"], &[]),
-                class(&["Ally", "Lesson"], &["Ally"]),
-            ],
-            "mana restricted to Ally or Lesson spells or abilities of Ally sources",
-        ),
-    ] {
-        let mut observation = observation.clone();
-        observation.agent.restricted_mana = pool.to_vec();
-        match InputRows::read(&observation, &ObservationEncoderConfig::default()) {
-            Err(ObservationEncodeError::Unrepresentable(state)) => assert_eq!(state, refused),
-            Ok(_) => assert!(refused.is_empty()),
-            Err(error) => panic!("{error}"),
-        }
-    }
     command(
         &mut s,
         |a| matches!(a, Action::CastSpell { object, .. } if *object == ogre),

@@ -198,10 +198,7 @@ fn retarget_projects_earlier_chosen_targets_before_final_commit() {
         play::{cast, choose_mode, settle},
     };
     use managym::{
-        agent::{
-            action::ActionType, observation::Observation,
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-        },
+        agent::{action::ActionType, observation::Observation},
         state::{
             game_object::{PlayerId, Target},
             player::ManaPayment,
@@ -241,12 +238,9 @@ fn retarget_projects_earlier_chosen_targets_before_final_commit() {
 
     let obs_c = Observation::for_player(fork_c.game(), PlayerId(0));
     let obs_d = Observation::for_player(fork_d.game(), PlayerId(0));
-    let enc_c = InputRows::read(&obs_c, &ObservationEncoderConfig::default()).unwrap();
-    let enc_d = InputRows::read(&obs_d, &ObservationEncoderConfig::default()).unwrap();
     assert_ne!(
-        (enc_c.rows("facts"), enc_c.rows("relations")),
-        (enc_d.rows("facts"), enc_d.rows("relations")),
-        "slot 1 encoded observations must distinguish earlier retarget choices"
+        obs_c.continuation, obs_d.continuation,
+        "the next slot retains the earlier retarget choice"
     );
 
     let ctx_c = fork_c.game().decision_context(PlayerId(0)).unwrap();

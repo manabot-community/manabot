@@ -1018,12 +1018,7 @@ fn drake_hatcher_binds_each_hit_and_spends_incubation_before_resolution() {
     for _ in 0..2 {
         *s.game_mut() = pending.clone();
         for viewer in [PlayerId(0), PlayerId(1)] {
-            use managym::agent::{
-                observation::Observation,
-                observation_encoder::{FactKind, ObservationEncoderConfig},
-                observation_layout::fact,
-                observation_rows::InputRows,
-            };
+            use managym::agent::observation::Observation;
             let observation = Observation::for_player(s.game(), viewer);
             check_labels(
                 observation
@@ -1032,27 +1027,12 @@ fn drake_hatcher_binds_each_hit_and_spends_incubation_before_resolution() {
                     .filter_map(|item| item.description.as_deref())
                     .collect(),
             );
-            let encoding =
-                InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-            let mut hits = Vec::new();
-            for (index, frame) in observation
+            let mut hits: Vec<_> = observation
                 .continuation
                 .iter()
-                .enumerate()
-                .filter(|(_, frame)| frame.kind == 3)
-            {
-                let source = frame.source.object.unwrap();
-                let row = encoding
-                    .rows("facts")
-                    .into_iter()
-                    .find(|row| {
-                        row[fact::KIND] == FactKind::TriggeringAmount as u8 as f32
-                            && row[fact::ID_LOW] == (index + 1) as f32
-                    })
-                    .unwrap();
-                assert_eq!(row[fact::VALUE], frame.triggering_amount as f32);
-                hits.push((source, frame.triggering_amount));
-            }
+                .filter(|frame| frame.kind == 3)
+                .map(|frame| (frame.source.object.unwrap(), frame.triggering_amount))
+                .collect();
             let mut expected = [(first, 1), (second, 3)].map(|(id, amount)| {
                 let permanent = s.game().state.permanents[id].as_ref().unwrap();
                 (permanent.id.0 as i32, amount)
@@ -1798,10 +1778,7 @@ fn attack_batch_thresholds_counts_and_raid_listeners() {
 #[test]
 fn attack_batch_midnight_snack_reads_total_after_sacrifice() {
     use crate::support::play::target_opponent;
-    use managym::agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_layout::turn_state, observation_rows::InputRows,
-    };
+    use managym::agent::observation::Observation;
     let mut s = five_color_setup(&["Midnight Snack", "Ancestor Dragon", "Gray Ogre"]);
     let snack = s.force_permanent_on_battlefield(0, "Midnight Snack");
     s.force_permanent_on_battlefield(0, "Ancestor Dragon");
@@ -1822,12 +1799,13 @@ fn attack_batch_midnight_snack_reads_total_after_sacrifice() {
     settle(&mut s);
     for viewer in 0..2 {
         let obs = Observation::for_player(s.game(), PlayerId(viewer));
-        let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-        let row = encoded.row("player_turn_state", viewer);
-        assert_eq!(
-            (row[turn_state::LIFE_GAINS], row[turn_state::LIFE_GAINED]),
-            (2., 5.)
-        );
+        let history = if viewer == 0 {
+            &obs.agent
+        } else {
+            &obs.opponent
+        }
+        .turn_history;
+        assert_eq!((history.life_gains, history.life_gained), (2, 5));
     }
     let life = s.game().state.players[1].life;
     s.set_player_mana_pool(0, "2B");
@@ -1849,11 +1827,7 @@ fn attack_batch_alesha_reanimates_with_departed_power() {
         play::pass_until,
     };
     use managym::{
-        agent::{
-            action::ActionSpaceKind, observation::Observation,
-            observation_encoder::ObservationEncoderConfig, observation_layout::stack,
-            observation_rows::InputRows,
-        },
+        agent::{action::ActionSpaceKind, observation::Observation},
         state::target::Target,
     };
     let mut s = five_color_setup(&["Alesha, Who Laughs at Fate", "Gray Ogre", "Serra Angel"]);
@@ -1880,8 +1854,6 @@ fn attack_batch_alesha_reanimates_with_departed_power() {
             .as_ref()
             .unwrap()
             .contains("source power 3"));
-        let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-        assert_eq!(encoded.row("stack", 0)[stack::SOURCE_POWER], 0.3);
     }
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
@@ -2011,10 +1983,7 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
         play::{cast, cast_card},
     };
     use managym::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::stack, observation_rows::InputRows,
-        },
+        agent::observation::Observation,
         state::{
             ability::{
                 Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector, TargetSpec,
@@ -2050,12 +2019,6 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
             let obs = Observation::for_player(s.game(), PlayerId(viewer));
             let spent = 7 - u16::from(discount);
             assert_eq!(obs.stack_objects[0].mana_spent, spent);
-            assert_eq!(
-                InputRows::read(&obs, &ObservationEncoderConfig::default())
-                    .unwrap()
-                    .row("stack", 0)[stack::MANA_SPENT],
-                f32::from(spent)
-            );
         }
         s.pass_priority();
         cast_card(&mut s, counter);
@@ -5042,10 +5005,7 @@ fn uncharted_voyage_and_surveil_each_keep_compact_last_known_token_copy() {
         play::{choose_mode, pass_until, spend_named},
     };
     use managym::{
-        agent::{
-            action::ActionSpaceKind, observation::Observation, observation_layout::relation,
-            observation_rows::InputRows,
-        },
+        agent::{action::ActionSpaceKind, observation::Observation},
         cards::tokens::{name_value, TokenKind},
         state::game_object::ObjectKind,
     };
@@ -5077,7 +5037,6 @@ fn uncharted_voyage_and_surveil_each_keep_compact_last_known_token_copy() {
     assert!(s.game().object_lki(object).unwrap().copiable.is_some());
 
     let observation = Observation::for_player(s.game(), viewer);
-    let rows = InputRows::read(&observation, &Default::default()).unwrap();
     let label = |name| (TokenKind::Text as u16, name_value(name));
     let reads: Vec<_> = observation
         .continuation
@@ -5093,13 +5052,6 @@ fn uncharted_voyage_and_surveil_each_keep_compact_last_known_token_copy() {
                 frame.effect_execution_references[slot as usize - 1].definition,
                 Some(definition)
             );
-            assert!(rows
-                .rows("relations")
-                .iter()
-                .any(|row| row[relation::KIND] == 10.0
-                    && row[relation::FRAME] == (index + 1) as f32
-                    && row[relation::ORDINAL] == slot as f32
-                    && row[relation::REFERENCE_DEFINITION] == (definition + 1) as f32));
             Some((index, frame))
         })
         .collect();
@@ -6059,24 +6011,6 @@ fn overlapping_grants_price_each_cast_in_both_orders() {
             costs.sort();
             let caster = s.game().state.players[0].id.0 as i32;
             assert_eq!(costs, [(caster, 0), (caster, 2)]);
-            use managym::agent::{
-                observation_encoder::{ObservationEncoderConfig, PLAY_GRANT},
-                observation_layout::fact,
-                observation_rows::InputRows,
-            };
-            let input = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-            let programs: Vec<_> = input
-                .rows("facts")
-                .into_iter()
-                .filter(|row| {
-                    let id = ((row[fact::ID_HIGH] as u32) << 16) | row[fact::ID_LOW] as u32;
-                    id == managym::cards::tokens::name_value(PLAY_GRANT) as u32
-                        && row[fact::VALUE_2] == 0.
-                })
-                .collect();
-            assert_eq!(programs.len(), 2);
-            assert!(programs[0][fact::OBJECT] > 0.);
-            assert_eq!(programs[0][fact::OBJECT], programs[1][fact::OBJECT]);
             let restored: managym::agent::observation::Observation =
                 serde_json::from_str(&obs.to_json()).unwrap();
             assert_eq!(restored.to_json(), obs.to_json());
@@ -6147,26 +6081,14 @@ fn muldrotha_and_zul_offer_independent_casts() {
     s.set_player_mana_pool(1, "UU");
     s.game_mut().scenario_refresh_priority().unwrap();
     let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
-    use managym::agent::{
-        observation_encoder::ObservationEncoderConfig, observation_layout::action,
-        observation_rows::InputRows,
-    };
-    let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
     let mut labels = Vec::new();
-    for (index, offer) in obs
-        .action_space
-        .actions
-        .iter()
-        .enumerate()
-        .filter(|(_, a)| {
-            a.focus.first() == Some(&(s.game().state[zombie].id.0 as i32))
-                && a.route_mana_value.is_some()
-        })
-    {
+    for offer in obs.action_space.actions.iter().filter(|a| {
+        a.focus.first() == Some(&(s.game().state[zombie].id.0 as i32))
+            && a.route_mana_value.is_some()
+    }) {
         let label = offer.description.as_deref().unwrap();
-        let row = encoded.row("actions", index);
-        assert_eq!(row[action::ROUTE_MANA_VALUE], 0.2);
-        assert_eq!(row[action::QUOTA_TYPE] > 0., label.contains("Muldrotha"));
+        assert_eq!(offer.route_mana_value, Some(2));
+        assert_eq!(offer.quota_type.is_some(), label.contains("Muldrotha"));
         labels.push(label);
     }
     assert_eq!(labels.len(), 2);
@@ -6546,12 +6468,7 @@ fn tinybones_stashes_discards_and_plays_them_on_its_turn() {
         play::{activate, cast_profile, choose, resolve_top},
     };
     use managym::{
-        agent::{
-            action::Action, observation::Observation,
-            observation_encoder::ObservationEncoderConfig, observation_layout::fact,
-            observation_rows::InputRows,
-        },
-        cards::tokens::name_value,
+        agent::{action::Action, observation::Observation},
         state::{card::SpellProfile, game_object::ObjectId, permanent::CounterKind},
     };
     let mut s = five_color_setup(&[
@@ -6590,7 +6507,6 @@ fn tinybones_stashes_discards_and_plays_them_on_its_turn() {
             1
         );
     }
-    let stash = name_value("CounterKind::stash") as u32;
     for viewer in [PlayerId(0), PlayerId(1)] {
         let obs = Observation::for_player(s.game(), viewer);
         let stashed: Vec<_> = obs
@@ -6605,13 +6521,6 @@ fn tinybones_stashes_discards_and_plays_them_on_its_turn() {
             ["Smaug, the Great Calamity", "Forest"],
             "{viewer:?}"
         );
-        let input = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-        let rows = input
-            .rows("facts")
-            .into_iter()
-            .filter(|row| ((row[fact::ID_HIGH] as u32) << 16 | row[fact::ID_LOW] as u32) == stash)
-            .count();
-        assert_eq!(rows, 2, "a stash fact row per card for {viewer:?}");
     }
 
     let offers = |s: &mut crate::support::game::Scenario, card: ObjectId| -> Vec<Action> {
@@ -6712,13 +6621,7 @@ fn a_later_tinybones_plays_an_earlier_stash_beside_an_exact_grant() {
         play::{activate, choose, resolve_top},
     };
     use managym::{
-        agent::{
-            action::Action,
-            observation::Observation,
-            observation_encoder::{ObservationEncoderConfig, ACTION_DIM},
-            observation_layout::action as action_columns,
-            observation_rows::InputRows,
-        },
+        agent::{action::Action, observation::Observation},
         flow::cast_permission::{PlayGrant, PlayRoute},
     };
     let mut s = five_color_setup(&["Tinybones, Bauble Burglar"]);
@@ -6801,8 +6704,7 @@ fn a_later_tinybones_plays_an_earlier_stash_beside_an_exact_grant() {
         .count();
     assert_eq!(exile_offers, 2, "one card, listed once per route");
 
-    // Both routes are free land plays; only `play_route` tells them apart
-    // in the encoded action rows.
+    // Both routes are free land plays with distinct permission codes.
     let observation = Observation::for_player(s.game(), PlayerId(0));
     let indices: Vec<usize> = s
         .action_space()
@@ -6817,17 +6719,6 @@ fn a_later_tinybones_plays_an_earlier_stash_beside_an_exact_grant() {
         .map(|&index| observation.action_space.actions[index].play_route)
         .collect();
     assert_eq!(codes, [Some(6), Some(8)]);
-    assert_ne!(codes[0], codes[1]);
-    let input = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-    let rows: Vec<&[f32]> = indices
-        .iter()
-        .map(|&index| input.row("actions", index))
-        .collect();
-    assert_ne!(rows[0], rows[1]);
-    let differing: Vec<usize> = (0..ACTION_DIM)
-        .filter(|&column| rows[0][column] != rows[1][column])
-        .collect();
-    assert_eq!(differing, [action_columns::PLAY_ROUTE]);
 }
 
 /// Loot gives its controller, and only them, a second land play each turn.
@@ -10068,11 +9959,7 @@ fn abyssal_harvester_exiles_this_turns_graveyard_creature_copies_as_nightmare_an
         play::{activate, cast, pass_until},
     };
     use managym::{
-        agent::{
-            action::ActionSpaceKind, observation::Observation,
-            observation_encoder::ObservationEncoderConfig, observation_layout::card as card_col,
-            observation_rows::InputRows,
-        },
+        agent::{action::ActionSpaceKind, observation::Observation},
         state::{game_object::Target, player::ManaPayment},
     };
 
@@ -10100,7 +9987,6 @@ fn abyssal_harvester_exiles_this_turns_graveyard_creature_copies_as_nightmare_an
     let fresh_ogre = now(&s, milled[0]);
     assert_eq!(zone_of(&s, fresh_ogre), Some(ZoneType::Graveyard));
 
-    // Check observation + v11 card column for put_into_graveyard_this_turn.
     let obs = Observation::for_player(s.game(), PlayerId(0));
     let fresh_obs = obs
         .agent_cards
@@ -10115,15 +10001,6 @@ fn abyssal_harvester_exiles_this_turns_graveyard_creature_copies_as_nightmare_an
     assert!(obs.agent_cards[fresh_obs].put_into_graveyard_this_turn);
     assert!(!obs.agent_cards[fresh_obs].from_battlefield_this_turn);
     assert!(!obs.agent_cards[old_obs].put_into_graveyard_this_turn);
-    let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-    assert_eq!(
-        encoded.row("agent_cards", fresh_obs)[card_col::PUT_INTO_GRAVEYARD_THIS_TURN],
-        1.0
-    );
-    assert_eq!(
-        encoded.row("agent_cards", old_obs)[card_col::PUT_INTO_GRAVEYARD_THIS_TURN],
-        0.0
-    );
 
     // Activate Harvester: only fresh_ogre is offered, never old_creature.
     activate(&mut s, harvester, 0);

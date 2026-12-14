@@ -320,10 +320,7 @@ fn input_and_text_show_reserved_returns_until_payment_completes() {
 #[test]
 fn cast_from_objects_projects_each_live_zone() {
     use crate::{
-        agent::{
-            continuation::kind, observation_encoder::ObservationEncoderConfig,
-            observation_rows::InputRows,
-        },
+        agent::continuation::kind,
         flow::decision::EffectFrame,
         state::ability::{CastFrom, CastWindow},
     };
@@ -355,8 +352,6 @@ fn cast_from_objects_projects_each_live_zone() {
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
 
         let input = project(&game).unwrap().admit().unwrap();
-        let observation = Observation::for_player(&game, player);
-        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
         let frames = game.build_continuation_frames(player, true);
         let decision = frames
             .iter()
@@ -629,6 +624,51 @@ fn foretold_card_and_grant_are_private_to_the_owner() {
             assert!(!node.programs.contains(&terms));
         }
         assert_eq!(answers(&opponent, "grantee").count(), 0);
+    }
+}
+
+#[test]
+fn flameshape_projects_conditional_land_grants_only_for_the_controller() {
+    use crate::state::card::SpellProfile;
+
+    let mut game = priority_fixture(&["Gandalf, Goblins' Bane"]);
+    let owner = PlayerId(0);
+    let gandalf = hand_card(&mut game, owner, "Gandalf, Goblins' Bane");
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("RRRRR"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Adventure, .. } if *object == gandalf),
+    );
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    // Gandalf is the Wizard that permits looking at the two Islands.
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    for card_frames in [false, true] {
+        for viewer in [owner, PlayerId(1)] {
+            let input = project_for_player(&game, viewer, 64, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let grants = answers(&input, "grantee").count();
+            assert_eq!(grants, if viewer == owner { 2 } else { 0 });
+            let terms = input
+                .nodes
+                .iter()
+                .flat_map(|node| &node.programs)
+                .filter(|program| {
+                    ["face_down", "condition", "play_lands"]
+                        .iter()
+                        .all(|key| program.contains(&field(key)))
+                });
+            assert_eq!(terms.count(), grants);
+        }
     }
 }
 
@@ -1060,10 +1100,7 @@ fn input_projects_behold_exile_and_remaining_picks() {
 
 #[test]
 fn input_hideaway_shares_the_exiled_card_with_each_controller() {
-    use crate::{
-        agent::{observation_encoder::ObservationEncoderConfig, observation_rows::InputRows},
-        state::player::DecklistDisclosure,
-    };
+    use crate::state::player::DecklistDisclosure;
 
     let [owner, thief] = [PlayerId(0), PlayerId(1)];
     let legends = [
@@ -1128,7 +1165,6 @@ fn input_hideaway_shares_the_exiled_card_with_each_controller() {
             }
         }
         let observation = Observation::for_player(game, viewer);
-        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
         assert_eq!(
             observation
                 .agent_cards
@@ -1180,8 +1216,6 @@ fn input_hideaway_shares_the_exiled_card_with_each_controller() {
     }
     let input = project(&game).unwrap().admit().unwrap();
     assert_eq!(input.viewer, thief);
-    let observation = Observation::for_player(&game, thief);
-    InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
     let offer = offers(&input)
         .find(|offer| input.nodes[offer.target].definition == Some(definition))
         .unwrap();
@@ -1953,6 +1987,43 @@ fn input_effective_facts_follow_layers_and_copy_exceptions() {
             .filter(|node| matches!(&node.data, NodeData::Object(_)))
             .any(|node| node.programs.contains(&survivor)));
     }
+}
+
+/// Each pool has two red mana and covers the same purposes. Only the first
+/// can pay for a Lesson followed by a Shrine.
+#[test]
+fn input_keeps_overlapping_spending_restrictions_on_separate_mana_units() {
+    use crate::state::mana::ManaRestriction;
+
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let pools = [
+        [
+            ManaRestriction::spell(["Lesson"]),
+            ManaRestriction::only(["Shrine", "Ally"], ["Ally"]),
+        ],
+        [
+            ManaRestriction::spell(["Lesson", "Shrine"]),
+            ManaRestriction::only(["Ally"], ["Ally"]),
+        ],
+    ];
+    let [first, second] = pools.map(|classes| {
+        let mut mana = Mana::default();
+        for restriction in classes {
+            mana.add(&Mana::restricted_to(restriction, [0, 0, 0, 1, 0, 0]));
+        }
+        *game.state.mana_pool_mut(PlayerId(0)) = mana.clone().into();
+        game.refresh_priority_actions(PlayerId(0));
+        let input = admitted_input(&game, false);
+        let viewer = input
+            .nodes
+            .iter()
+            .find(|node| matches!(&node.data, NodeData::Player(row) if row.is_viewer == 1))
+            .unwrap();
+        let expected = program(&mana).unwrap();
+        assert!(viewer.programs.contains(&expected));
+        expected
+    });
+    assert_ne!(first, second);
 }
 
 #[test]
@@ -5319,12 +5390,9 @@ fn departed_power_projects_while_damage_replacements_are_ordered() {
 
 #[test]
 fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
-    use crate::{
-        agent::{observation_encoder::ObservationEncoderConfig, observation_rows::InputRows},
-        state::{
-            card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
-            effect::EffectDuration,
-        },
+    use crate::state::{
+        card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
+        effect::EffectDuration,
     };
 
     let player = PlayerId(0);
@@ -5368,8 +5436,7 @@ fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
         .count();
     assert_eq!(shields, 2);
     let observation = Observation::for_player(&game, player);
-    InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-    let shared = crate::agent::shared_effects::project(&game);
+    let shared = observation.shared_effects.unwrap();
     assert_eq!(
         shared.len(),
         2,

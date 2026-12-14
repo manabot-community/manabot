@@ -19,7 +19,6 @@ use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
         observation::Observation,
-        observation_rows::InputRows,
     },
     flow::turn::StepKind,
     state::{
@@ -444,7 +443,7 @@ fn merchant_cannot_reuse_the_food_reserved_for_its_own_activation() {
 }
 
 #[test]
-fn merchant_tap_count_reaches_the_acting_viewer_and_policy() {
+fn merchant_tap_count_reaches_only_the_acting_viewer() {
     let (mut s, source, foods) = merchant(2);
     s.allow_priority_floats();
     activate(&mut s, source, 0);
@@ -458,7 +457,6 @@ fn merchant_tap_count_reaches_the_acting_viewer_and_policy() {
                 assert!(observation.continuation.is_empty());
                 assert!(observation.action_space.actions.is_empty());
             }
-            InputRows::read(&observation, &Default::default()).unwrap();
         }
         let object = card_of(&s, *food);
         select_card(&mut s, object);

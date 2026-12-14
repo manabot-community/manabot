@@ -306,14 +306,11 @@ fn cr_602_observation_exposes_stack_object_metadata_for_ability() {
     assert!(stack_object.targets.is_empty());
 }
 
-/// Two abilities on the same source must survive observation and encoding.
+/// Each offer resolves the ability its index identifies on the same source.
 #[test]
-fn cr_602_policy_preserves_ability_index_and_resolution() {
+fn cr_602_observation_preserves_ability_index_and_resolution() {
     use managym::{
-        agent::{
-            action::Action, observation_encoder::ObservationEncoderConfig,
-            observation_layout::action, observation_rows::InputRows,
-        },
+        agent::action::Action,
         state::{
             ability::{Effect, ObjectSelector},
             effect::Modification,
@@ -344,13 +341,8 @@ fn cr_602_policy_preserves_ability_index_and_resolution() {
             .collect();
         assert_eq!(indices.len(), 2);
         let obs = Observation::new(s.game(), &[]);
-        let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
         for (ability, &index) in indices.iter().enumerate() {
             assert_eq!(obs.action_space.actions[index].ability_index, Some(ability));
-            assert_eq!(
-                encoded.row("actions", index)[action::ABILITY],
-                (ability + 1) as f32
-            );
         }
         assert_eq!(
             obs.action_space.actions[indices[0]].focus,

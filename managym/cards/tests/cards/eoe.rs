@@ -355,11 +355,6 @@ fn dominion_bracelet_exiles_the_chosen_grantor_at_the_equipped_price() {
         }
         s.game_mut().scenario_refresh_priority().unwrap();
         let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
-        use managym::agent::{
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-        };
-        let config = ObservationEncoderConfig::default();
-        let encoded = InputRows::read(&obs, &config).unwrap();
         let frame = s.game().semantic_decision_frame().unwrap();
         for bracelet in bracelets {
             let grantor = s.game().state.permanent_of(bracelet).unwrap();
@@ -381,17 +376,10 @@ fn dominion_bracelet_exiles_the_chosen_grantor_at_the_equipped_price() {
             let label = &frame.offers[action_index].label;
             assert!(label.starts_with("Activate ability of Gray Ogre:"));
             assert!(label.contains(&expected));
-            for (slot, id) in offer.focus.iter().enumerate() {
-                let row = obs
-                    .agent_permanents
-                    .iter()
-                    .position(|p| p.id == *id)
-                    .unwrap();
-                assert_eq!(
-                    encoded.row("action_focus", action_index)[slot] as usize,
-                    2 + 2 * config.layout.limits.cards_per_player + row
-                );
-            }
+            assert!(offer
+                .focus
+                .iter()
+                .all(|id| obs.agent_permanents.iter().any(|p| p.id == *id)));
             assert_eq!(
                 offer.focus,
                 [ogre, grantor]
@@ -6362,14 +6350,14 @@ fn draw_instruction_riddler_survives_a_fork_between_its_draws() {
     let second = bard(&s).expect("the second draw asks too");
     assert!(exiled(&s) > before, "the first draw is already done");
     let mut fork = s.clone();
-    {
-        use managym::agent::{
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-        };
-        // The pending order choice projects for the policy encoder.
-        let observation = Observation::for_player(s.game(), PlayerId(0));
-        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-    }
+    let pending = |s: &Scenario| Observation::for_player(s.game(), PlayerId(0)).action_space;
+    let order = pending(&s);
+    assert_eq!(order, pending(&fork));
+    assert!(order.actions[second]
+        .description
+        .as_ref()
+        .unwrap()
+        .contains("Bard"));
     assert_eq!(witness(fork.game()), witness(s.game()));
     s.step_action(second);
     fork.step_action(second);

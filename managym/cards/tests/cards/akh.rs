@@ -79,7 +79,7 @@ fn cr_201_4a_dispossess_names_printed_artifacts() {
         play::{cast, choose, choose_mode, resolve_top, select_card},
     };
     use managym::{
-        agent::{action::Action, observation::Observation, observation_rows::InputRows},
+        agent::{action::Action, observation::Observation},
         cards::content_pack::default_content_pack,
         state::{
             card::CardType,
@@ -125,16 +125,11 @@ fn cr_201_4a_dispossess_names_printed_artifacts() {
         .map(|(row, _)| row)
         .collect();
     let group = Observation::for_player(s.game(), caster);
-    let group_rows = InputRows::read(&group, &Default::default()).unwrap();
     let mut reachable = Vec::new();
     let mut ring = None;
     for (mode, action) in group.action_space.actions.iter().enumerate() {
         let [first, last] = action.name_group.unwrap();
         assert!(action.name_group_artifact_only);
-        assert_eq!(
-            group_rows.row("name_candidates", mode),
-            [0.0, 0.0, (first + 1) as f32, (last + 1) as f32, 1.0]
-        );
         let mut branch = s.clone();
         choose_mode(&mut branch, mode);
         let leaf = Observation::for_player(branch.game(), caster);

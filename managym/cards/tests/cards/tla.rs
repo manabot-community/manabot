@@ -40,9 +40,6 @@ use managym::{
         action::{Action, ActionSpaceKind, ActionType},
         decision_surface::{AtomicCommand, DecisionSubmission, DecisionSurfaceError},
         observation::{EventEntityKind, KeywordData, Observation},
-        observation_encoder::ObservationEncoderConfig,
-        observation_layout::relation,
-        observation_rows::InputRows,
         policy_history::HistoryReference,
         record_vocabulary::missing_program_tokens,
     },
@@ -2089,7 +2086,7 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
 }
 
 #[test]
-fn lost_days_copies_keep_waterbend_receipts_within_512_facts() {
+fn lost_days_copies_keep_all_five_waterbend_receipts() {
     let viewer = PlayerId(0);
     let mut s = five_color_setup(&[
         "Hama, the Bloodbender",
@@ -2154,9 +2151,6 @@ fn lost_days_copies_keep_waterbend_receipts_within_512_facts() {
         assert!(!tokens.contains(&label("pre-event object")));
         assert!(!tokens.contains(&label("last known characteristics")));
     }
-    let mut config = ObservationEncoderConfig::default();
-    config.layout.limits.facts = 512;
-    InputRows::read(&observation, &config).expect("the five Lost Days frames fit in 512 fact rows");
 
     let actor = s.action_space().player.unwrap();
     let pending = s.game().decision_context(actor).unwrap().pending;
@@ -17277,26 +17271,6 @@ fn boiling_rock_rioter_departed_graveyard_target() {
                     assert_eq!(entry.targets[0].card_id, Some(target_id));
                 }
             }
-            let rows = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-            assert_eq!(rows.count("stack"), stack.len());
-            let target_joins: Vec<_> = rows
-                .rows("relations")
-                .into_iter()
-                .filter(|row| row[relation::KIND] == 2.0)
-                .map(|row| row[relation::REFERENCE])
-                .collect();
-            assert_eq!(
-                target_joins.len(),
-                stack.len(),
-                "v11 keeps the announced clauses"
-            );
-            for join in target_joins {
-                if live {
-                    assert!(join > 0.0, "v11 joins the live target");
-                } else {
-                    assert_eq!(join, 0.0, "v11 does not join the departed target");
-                }
-            }
         }
     };
     check_views(&s, &[top.0 as i32, bottom.0 as i32], true);
@@ -19552,13 +19526,10 @@ fn fire_lord_sozin_declining_and_zero_payment_are_distinct() {
     assert_eq!(zone_of(&s, nonzero), Some(ZoneType::Graveyard));
 }
 
-/// Name a card through the ordinary group prompts, then the leaf prompt. Each
-/// prompt fits the fresh policy input; groups span sorted names.
+/// Name a card through the sorted group prompts, then the leaf prompt.
 fn sozin_name(s: &mut Scenario, name: &str) {
     loop {
         let observation = Observation::for_player(s.game(), PlayerId(0));
-        managym::agent::observation_rows::InputRows::read(&observation, &Default::default())
-            .expect("every naming prompt fits the fresh policy input");
         let descriptions = observation
             .action_space
             .actions

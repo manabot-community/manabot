@@ -23,9 +23,6 @@ use managym::{
     agent::{
         action::{Action, ActionSpaceKind, ActionType},
         observation::Observation,
-        observation_encoder::ObservationEncoderConfig,
-        observation_layout::stack,
-        observation_rows::InputRows,
     },
     flow::{
         decision::Decision,
@@ -70,11 +67,6 @@ fn check_cast(s: &Scenario, from_graveyard: bool) {
             .unwrap()
             .cast_from_graveyard,
         from_graveyard
-    );
-    let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-    assert_eq!(
-        encoded.row("stack", 0)[stack::CAST_FROM_GRAVEYARD],
-        f32::from(from_graveyard)
     );
 }
 
@@ -142,20 +134,13 @@ fn esper_origins_flashes_back_through_exile_and_finishes_its_saga() {
     assert_eq!(zone_of(&s, revealed), Some(ZoneType::Hand));
     let seen = Observation::for_player(s.game(), PlayerId(1));
     assert_eq!(seen.opponent.known_hand.get(&definition.0), Some(&1));
-    let (slot, projected) = seen
+    let projected = seen
         .opponent_permanents
         .iter()
-        .enumerate()
-        .find(|(_, p)| p.characteristics.name == "Summon: Esper Maduin")
+        .find(|p| p.characteristics.name == "Summon: Esper Maduin")
         .unwrap();
     assert_eq!(projected.mana_value(), 2);
     assert_eq!(projected.characteristics.mana_cost, Default::default());
-    let encoded = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
-    use managym::agent::observation_layout::permanent;
-    assert_eq!(
-        encoded.row("opponent_permanents", slot)[permanent::MANA_VALUE],
-        0.2
-    );
     s.game_mut()
         .transform_permanent(saga, TransformCause::Instruction);
     assert_eq!(s.game().state[entered].name, "Summon: Esper Maduin");
@@ -305,25 +290,13 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
     assert_eq!(s.life(0), 13);
     let before = Observation::for_player(s.game(), PlayerId(1));
     assert_eq!(before.continuation[0].trigger_damage, 3);
-    use managym::{
-        agent::{observation_encoder::FactKind, observation_layout::fact},
-        cards::tokens::{name_value, TokenKind},
-    };
+    use managym::cards::tokens::{name_value, TokenKind};
     let damage_tokens = [
         (TokenKind::Text as u16, name_value("DamageEvent::Amount")),
         (TokenKind::Integer as u16, 3),
     ];
     let program = &before.continuation[0].effect_execution;
-    let rank = program
-        .windows(2)
-        .position(|pair| pair == damage_tokens)
-        .unwrap();
-    let encoded = InputRows::read(&before, &ObservationEncoderConfig::default()).unwrap();
-    assert!(encoded.rows("facts").into_iter().any(|row| row[fact::KIND]
-        == FactKind::ContinuationProgram as u8 as f32
-        && row[fact::VALUE] == TokenKind::Integer as u16 as f32
-        && row[fact::VALUE_2] == (rank + 1) as f32
-        && row[fact::DETAIL_HIGH + 1] == 3.0));
+    assert!(program.windows(2).any(|pair| pair == damage_tokens));
     let front = before
         .opponent_permanents
         .iter()
@@ -1722,16 +1695,6 @@ fn balthier_and_fran_grants_vehicles_and_pays_once_per_vehicle_it_crewed() {
     both.sort_unstable();
     assert_eq!(crewer(balthier), both);
     assert_eq!(crewer(ogre), vec![public(other)]);
-    {
-        use managym::agent::observation_layout::relation;
-        let encoded = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
-        let crew_rows = encoded
-            .rows("relations")
-            .into_iter()
-            .filter(|row| row[relation::KIND] == 12.)
-            .count();
-        assert_eq!(crew_rows, 3, "the opponent sees each crew pair");
-    }
     assert_eq!(
         s.game().characteristics(first).pt(),
         (5, 5),
@@ -2021,17 +1984,6 @@ fn blitzball_taps_for_any_color_and_draws_only_after_a_legendary_combat_hit() {
         [(Some(freya_key), true)]
     );
     assert!(seen.agent.combat_damage_sources.is_empty());
-    {
-        use managym::agent::observation_layout::fact;
-        let encoded = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
-        let sources: Vec<_> = encoded
-            .rows("facts")
-            .into_iter()
-            .filter(|row| row[fact::KIND] == 23.)
-            .map(|row| (row[fact::SOURCE_DEFINITION], row[fact::VALUE]))
-            .collect();
-        assert_eq!(sources, [(freya_key as f32 + 1., 1.)]);
-    }
 
     let combat_hits = |s: &Scenario, id: PermanentId| {
         Observation::for_player(s.game(), PlayerId(0))
@@ -2198,8 +2150,6 @@ mod core_and_mana {
         agent::{
             action::{Action, ActionSpaceKind},
             observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
-            observation_rows::InputRows,
         },
         flow::turn::StepKind,
         state::{
@@ -2406,7 +2356,6 @@ mod core_and_mana {
             .iter()
             .any(|shared| shared.effect.modification == "ModifyPt"
                 && shared.effect.toughness == Some(-9999)));
-        InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
 
         // Indestructible does not stop zero toughness (CR 704.5f).
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
@@ -5622,19 +5571,6 @@ fn zenos_spares_the_chosen_creature_and_transforms_when_it_leaves() {
     assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Graveyard));
     let public = permanent(&s, serpent).id.0 as i32;
     assert_eq!(chosen_permanents(&s, zenos), vec![public]);
-    {
-        use managym::agent::observation_layout::relation;
-        let seen = Observation::for_player(s.game(), PlayerId(1));
-        let encoded = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
-        let rows: Vec<_> = encoded
-            .rows("relations")
-            .into_iter()
-            .filter(|row| row[relation::KIND] == 13.)
-            .collect();
-        assert_eq!(rows.len(), 1, "the opponent sees the chosen creature");
-        assert!(rows[0][relation::SOURCE] >= 0. && rows[0][relation::REFERENCE] >= 0.);
-        assert_ne!(rows[0][relation::SOURCE], rows[0][relation::REFERENCE]);
-    }
 
     // Another creature leaving is not "the chosen creature".
     move_and_settle_permanent(&mut s, giant);
@@ -5652,17 +5588,6 @@ fn zenos_spares_the_chosen_creature_and_transforms_when_it_leaves() {
         )))
     );
     assert!(chosen_permanents(&s, zenos).is_empty());
-    {
-        use managym::agent::observation_layout::relation;
-        let seen = Observation::for_player(s.game(), PlayerId(1));
-        let encoded = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
-        let rows = encoded
-            .rows("relations")
-            .into_iter()
-            .filter(|row| row[relation::KIND] == 13.)
-            .count();
-        assert_eq!(rows, 0, "Shinryu carries no chosen creature relation");
-    }
 }
 
 fn move_and_settle_permanent(s: &mut Scenario, id: PermanentId) {
@@ -6339,59 +6264,38 @@ fn next_own_main(s: &mut Scenario) {
     settle(s);
 }
 
-fn has_lore_grant_fact(s: &Scenario, label: &str) -> bool {
-    use managym::{agent::observation_layout::fact, cards::tokens::name_value};
-    let seen = Observation::for_player(s.game(), PlayerId(1));
-    let rows = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
-    let id = name_value(label) as u32;
-    let detail = name_value("put_lore_counter_on_source") as u32;
-    rows.rows("facts").iter().any(|row| {
-        let row_id = ((row[fact::ID_HIGH] as u32) << 16) | row[fact::ID_LOW] as u32;
-        let row_detail = ((row[fact::DETAIL_HIGH] as u32) << 16) | row[fact::DETAIL_LOW] as u32;
-        row_id == id && row_detail == detail
-    })
-}
-
 /// The entry lore counter opens the exiled card (CR 715.3a), the link
 /// outlives the Saga for that turn, and later turns need a new counter.
 #[test]
 fn brynhildr_card_is_playable_during_turns_you_put_a_lore_counter() {
-    use managym::agent::observation_encoder::{PLAY_GRANT, PLAY_GRANT_SOURCE};
     let mut s = five_color_setup(&["Summon: Brynhildr", "Lightning Bolt"]);
     let (saga, exiled) = brynhildr_exiles(&mut s, "Lightning Bolt");
     s.set_player_mana_pool(0, "R");
     assert!(castable(&mut s, exiled));
-    let permission = &Observation::for_player(s.game(), PlayerId(1))
-        .opponent_cards
-        .iter()
-        .find(|card| !card.cast_permissions.is_empty())
-        .unwrap()
-        .cast_permissions[0]
-        .clone();
-    assert!(permission.put_lore_counter_on_source);
-    assert!(
-        has_lore_grant_fact(&s, PLAY_GRANT),
-        "policy facts carry put_lore_counter_on_source on the exiled card"
-    );
-    assert!(
-        has_lore_grant_fact(&s, PLAY_GRANT_SOURCE),
-        "policy facts carry put_lore_counter_on_source on the granting Saga"
-    );
+    let lore_grant = |s: &Scenario| {
+        let view = Observation::for_player(s.game(), PlayerId(1));
+        let id = s.game().state[exiled].id.0 as i32;
+        view.opponent_cards
+            .iter()
+            .find(|card| card.id == id)
+            .unwrap()
+            .cast_permissions
+            .iter()
+            .any(|grant| grant.put_lore_counter_on_source)
+    };
+    assert!(lore_grant(&s));
 
     move_and_settle(&mut s, saga, ZoneType::Graveyard);
     s.set_player_mana_pool(0, "R");
     assert!(castable(&mut s, exiled), "the link survives the Saga");
-    assert!(
-        has_lore_grant_fact(&s, PLAY_GRANT),
-        "policy facts retain put_lore_counter_on_source after the Saga leaves"
-    );
+    assert!(lore_grant(&s), "the permission survives the Saga");
 
     next_own_main(&mut s);
     s.set_player_mana_pool(0, "R");
     assert!(!castable(&mut s, exiled));
     assert!(
-        !has_lore_grant_fact(&s, PLAY_GRANT),
-        "next turn omits put_lore_counter_on_source until a new lore counter is placed"
+        !lore_grant(&s),
+        "the permission needs a new lore counter next turn"
     );
 }
 
@@ -6498,10 +6402,6 @@ fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
         .cast_permissions[0]
         .clone();
     assert!(!permission.put_lore_counter_on_source);
-    assert!(!has_lore_grant_fact(
-        &s,
-        managym::agent::observation_encoder::PLAY_GRANT
-    ));
     assert_eq!(
         counters_of(&s, saga_permanent, CounterKind::Lore),
         1,
@@ -7235,9 +7135,8 @@ fn kefka_hides_the_first_pick_from_the_second_chooser() {
             let mut fork = s.clone();
             select_card(&mut fork, card);
             let observation = Observation::for_player(fork.game(), PlayerId(1));
-            let rows = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
             let context = fork.game().decision_context(PlayerId(1)).unwrap();
-            (observation, rows, format!("{context:?}"))
+            (observation, format!("{context:?}"))
         })
         .collect();
     assert_eq!(seen[0], seen[1]);
@@ -19134,10 +19033,13 @@ fn clives_hideaway_land_with_an_entry_choice_projects_and_returns_to_the_window(
     activate(&mut s, hideaway, 0);
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    // The offer projects for the viewer and the policy encoder.
     let obs = Observation::for_player(s.game(), PlayerId(0));
-    InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
     let exiled = now(&s, card);
+    assert!(obs
+        .action_space
+        .actions
+        .iter()
+        .any(|action| action.focus.contains(&(s.game().state[exiled].id.0 as i32))));
     choose(
         &mut s,
         |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),

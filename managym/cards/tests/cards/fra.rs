@@ -207,12 +207,7 @@ fn heartwood_mana_pays_its_prepared_spell_but_no_hand_spell() {
         inspect::find_owned_card_off_battlefield,
         play::{cast_card, castable, resolve_top, settle, tap_for_mana},
     };
-    use managym::agent::{
-        observation::Observation,
-        observation_encoder::{unrepresentable_state, ObservationEncoderConfig, POOLED_MANA},
-        observation_layout::{fact, stack},
-        observation_rows::InputRows,
-    };
+    use managym::agent::observation::Observation;
     use managym::state::{game_object::PlayerId, zone::ZoneType};
     let mut s =
         five_color_unfunded_setup(&["Codie, Ravenous Codex", "Heartwood Crafter", "Gray Ogre"]);
@@ -242,17 +237,6 @@ fn heartwood_mana_pays_its_prepared_spell_but_no_hand_spell() {
     );
     assert_eq!(pooled.mana, [0, 0, 0, 0, 0, 1]);
     assert_eq!(obs.agent.lesson_mana, [0, 0, 0, 0, 0, 1]);
-    assert_eq!(unrepresentable_state(&obs), None);
-    let input = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-    let pooled_rows = input
-        .rows("facts")
-        .into_iter()
-        .filter(|row| {
-            let id = ((row[fact::ID_HIGH] as u32) << 16) | row[fact::ID_LOW] as u32;
-            id == managym::cards::tokens::name_value(POOLED_MANA) as u32
-        })
-        .count();
-    assert!(pooled_rows > 0, "the restricted class is a fact program");
 
     let tether = find_owned_card_off_battlefield(&s, 0, "Soul Tether");
     // The pool pays exactly, so the cast completes without a manual choice.
@@ -272,13 +256,6 @@ fn heartwood_mana_pays_its_prepared_spell_but_no_hand_spell() {
             .collect();
         // Top first: Codie's copy above the prepared original.
         assert_eq!(prepared, [(true, 0), (true, 3)]);
-        let input = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-        let rows: Vec<_> = input
-            .rows("stack")
-            .into_iter()
-            .map(|row| (row[stack::FROM_PREPARED], row[stack::MANA_SPENT]))
-            .collect();
-        assert_eq!(rows, [(1.0, 0.0), (1.0, 3.0)]);
         let restored: Observation = serde_json::from_str(&obs.to_json()).unwrap();
         assert_eq!(restored.to_json(), obs.to_json());
     }
@@ -452,10 +429,7 @@ fn theorist_loyalty_is_paid_before_resolution_and_shared_across_abilities() {
         play::{activate, offers_ability, settle},
     };
     use managym::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::permanent, observation_rows::InputRows,
-        },
+        agent::observation::Observation,
         flow::turn::StepKind,
         state::{game_object::PlayerId, permanent::CounterKind},
     };
@@ -473,15 +447,9 @@ fn theorist_loyalty_is_paid_before_resolution_and_shared_across_abilities() {
     assert_eq!(s.battlefield_permanents_named(0, "Illusion Token").len(), 2);
     assert!(!(0..3).any(|index| offers_ability(&mut s, jace, index)));
     let obs = Observation::for_player(s.game(), PlayerId(0));
-    let row = obs
-        .agent_permanents
-        .iter()
-        .position(|p| p.characteristics.name == name)
-        .unwrap();
-    let input = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-    let perm = input.row("agent_permanents", row);
-    assert_eq!(perm[permanent::PRINTED_LOYALTY], 3.0);
-    assert_eq!(perm[permanent::LOYALTY_ACTIVATED_THIS_TURN], 1.0);
+    let perm = crate::support::inspect::visible_permanent(s.game(), &obs, jace);
+    assert_eq!(perm.characteristics.printed_loyalty, Some(3));
+    assert!(perm.loyalty_activated_this_turn);
     let restored: Observation = serde_json::from_str(&obs.to_json()).unwrap();
     assert_eq!(restored.to_json(), obs.to_json());
     s.advance_to_active_step(1, StepKind::Main);
@@ -1168,10 +1136,7 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
         play::{activate, cast_owned, settle},
     };
     use managym::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_rows::InputRows,
-        },
+        agent::observation::Observation,
         state::{
             game_object::{PlayerId, Target},
             permanent::CounterKind,
@@ -1204,7 +1169,6 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
     let description = permission.description.as_deref().unwrap();
     assert!(description.contains("next spell you cast"));
     assert!(description.contains("can't be countered"));
-    InputRows::read(&waiting, &ObservationEncoderConfig::default()).unwrap();
     for expected in [ZoneType::Battlefield, ZoneType::Graveyard] {
         s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         let ogre = cast_owned(&mut s, "Gray Ogre");
@@ -1217,7 +1181,6 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
             .iter()
             .find(|effect| effect.effect.modification == "GrantStatic");
         if expected == ZoneType::Battlefield {
-            InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
             assert_eq!(
                 protected.unwrap().members[0].target.object_id,
                 Some(obs.stack_objects[0].stack_object_id)
@@ -1448,10 +1411,7 @@ fn emblems_buff_only_their_controllers_creatures_after_the_walker_dies() {
         play::{activate, settle},
     };
     use managym::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::card, observation_rows::InputRows,
-        },
+        agent::observation::Observation,
         cards::content_pack::default_content_pack,
         state::{
             card::CardDefId,
@@ -1505,24 +1465,7 @@ fn emblems_buff_only_their_controllers_creatures_after_the_walker_dies() {
                     .has(managym::state::card::Keyword::Indestructible),
                 index > 0
             );
-            let config = ObservationEncoderConfig::default();
-            let rows = InputRows::read(&obs, &config).unwrap();
-            let card_table = if seat == 0 {
-                "agent_cards"
-            } else {
-                "opponent_cards"
-            };
-            let command_slots: Vec<_> = rows
-                .rows(card_table)
-                .iter()
-                .enumerate()
-                .filter(|(_, row)| row[card::ZONE_COMMAND] == 1.0)
-                .map(|(slot, _)| slot)
-                .collect();
-            assert_eq!(command_slots.len(), index + 1);
-            for (slot, emblem) in command_slots.into_iter().zip(&emblems) {
-                let joined = rows.seat("semantic_cards", seat)[slot][0];
-                assert_eq!(joined, (emblem.registry_key + 1) as f32);
+            for emblem in emblems {
                 let def = default_content_pack()
                     .definition(CardDefId(emblem.registry_key as u32))
                     .expect("emblem definition in catalog");
@@ -2317,13 +2260,7 @@ fn loyalty_activation_triggers_read_the_cost_paid() {
         play::{activate, choose, settle},
     };
     use managym::{
-        agent::{
-            action::Action,
-            observation::Observation,
-            observation_encoder::{ObservationEncoderConfig, TURN_STATE_DIM},
-            observation_layout::turn_state,
-            observation_rows::InputRows,
-        },
+        agent::{action::Action, observation::Observation},
         flow::turn::StepKind,
         state::{
             game_object::PlayerId, permanent::CounterKind, stack_object::StackObject,
@@ -2364,12 +2301,7 @@ fn loyalty_activation_triggers_read_the_cost_paid() {
         2
     );
     let obs = Observation::for_player(s.game(), PlayerId(0));
-    let input = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-    assert_eq!(
-        input.row("player_turn_state", 0)[turn_state::LOYALTY_ABILITIES_ACTIVATED],
-        2.0
-    );
-    assert_eq!(input.row("player_turn_state", 0).len(), TURN_STATE_DIM);
+    assert_eq!(obs.agent.turn_history.loyalty_abilities_activated, 2);
     for land in &lands {
         choose(
             &mut s,
@@ -4976,10 +4908,7 @@ fn theorists_sanctum_behold_is_private_until_the_selected_card_is_revealed() {
         play::{activate_first, choose, settle},
     };
     use managym::{
-        agent::{
-            action::Action, observation::Observation,
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-        },
+        agent::{action::Action, observation::Observation},
         decision::Command,
         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
     };
@@ -5005,7 +4934,6 @@ fn theorists_sanctum_behold_is_private_until_the_selected_card_is_revealed() {
         let before = other(&s);
         assert!(before.opponent.known_hand.is_empty());
         assert!(before.action_space.actions.is_empty());
-        InputRows::read(&before, &ObservationEncoderConfig::default()).unwrap();
         let frame = s.game().semantic_decision_frame().unwrap();
         let index = s
             .action_space()
@@ -5690,10 +5618,7 @@ fn emrakul_land_grant_ends_on_cast_and_survives_uncast_departure() {
         play::{activate_card, cast_card, settle},
     };
     use managym::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::effect, observation_rows::InputRows,
-        },
+        agent::observation::Observation,
         state::{
             game_object::{PlayerId, Target},
             player::ManaPayment,
@@ -5733,11 +5658,9 @@ fn emrakul_land_grant_ends_on_cast_and_survives_uncast_departure() {
                 panic!("the land must retain its one mana grant");
             };
             assert!(grant.source.is_none());
-            let rows = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-            assert_eq!(rows.row("effects", 0)[effect::DURATION], 5.0);
-            assert_eq!(rows.row("effects", 0)[effect::SOURCE], 0.0);
-            assert!(rows.row("effects", 0)[effect::SOURCE_DEFINITION] > 0.0);
-            assert_eq!(rows.row("effects", 0)[effect::MEMBER_COUNT], 1.0);
+            assert_eq!(grant.effect.duration, "UntilSourceCastFromExile");
+            assert!(grant.effect.source_registry_key.is_some());
+            assert_eq!(grant.members.len(), 1);
         }
     }
 }
@@ -7001,8 +6924,6 @@ fn extrapolate_reveals_exactly_two_different_outside_game_cards() {
         .collect();
     assert_eq!(names, ["Gray Ogre", "Bear Cub"].into_iter().collect());
     assert!(revealed.validate());
-    let config = managym::agent::observation_encoder::ObservationEncoderConfig::default();
-    managym::agent::observation_rows::InputRows::read(&revealed, &config).unwrap();
     assert_choice_contract(&s);
     select_card(&mut s, bear);
     settle(&mut s);
@@ -9239,9 +9160,6 @@ fn tinybones_pocket_nuisance_one_trigger_per_discard_batch() {
         agent::{
             action::{Action, ActionSpaceKind},
             observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
-            observation_layout::turn_state,
-            observation_rows::InputRows,
         },
         state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
     };
@@ -9294,12 +9212,12 @@ fn tinybones_pocket_nuisance_one_trigger_per_discard_batch() {
     assert_eq!(s.game().state.players[1].life, 18, "two cards, one trigger");
     for viewer in [PlayerId(0), opponent] {
         let obs = Observation::for_player(s.game(), viewer);
-        let rows = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-        assert_eq!(
-            rows.rows("player_turn_state")[usize::from(viewer != opponent)]
-                [turn_state::CARDS_DISCARDED],
-            3.0,
-        );
+        let discarder = if viewer == opponent {
+            &obs.agent
+        } else {
+            &obs.opponent
+        };
+        assert_eq!(discarder.turn_history.cards_discarded, 3);
     }
 }
 
@@ -9878,10 +9796,7 @@ fn grim_repriser_and_command_the_stage_read_the_correct_turns_noncombat_damage()
         play::{activate, activate_card, cast_owned, settle, target_opponent},
     };
     use managym::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::turn_state, observation_rows::InputRows,
-        },
+        agent::observation::Observation,
         flow::turn::StepKind,
         state::{
             effect::EffectDuration, game_object::PlayerId, permanent::CounterKind, zone::ZoneType,
@@ -9947,17 +9862,9 @@ fn grim_repriser_and_command_the_stage_read_the_correct_turns_noncombat_damage()
     let returned = activated.battlefield_permanents_named(0, "Grim Repriser")[0];
     assert_eq!(counters_of(&activated, returned, CounterKind::Finality), 1);
 
-    let config = ObservationEncoderConfig::default();
     let observation = Observation::for_player(s.game(), PlayerId(1));
-    let row = InputRows::read(&observation, &config).unwrap();
-    assert_eq!(
-        row.row("player_turn_state", 0)[turn_state::NONCOMBAT_DAMAGE_TAKEN],
-        3.0
-    );
-    assert_eq!(
-        row.row("player_turn_state", 0)[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN],
-        0.0
-    );
+    assert_eq!(observation.agent.turn_history.noncombat_damage_taken, 3);
+    assert_eq!(observation.agent.noncombat_damage_taken_last_turn, 0);
 
     s.advance_to_active_step(0, StepKind::Upkeep);
     assert_eq!(s.game().state.stack_objects.len(), 1);
@@ -9970,15 +9877,8 @@ fn grim_repriser_and_command_the_stage_read_the_correct_turns_noncombat_damage()
     let json = observation.to_json();
     let decoded: Observation = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded.to_json(), json);
-    let row = InputRows::read(&decoded, &config).unwrap();
-    assert_eq!(
-        row.row("player_turn_state", 1)[turn_state::NONCOMBAT_DAMAGE_TAKEN],
-        0.0
-    );
-    assert_eq!(
-        row.row("player_turn_state", 1)[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN],
-        3.0
-    );
+    assert_eq!(decoded.opponent.turn_history.noncombat_damage_taken, 0);
+    assert_eq!(decoded.opponent.noncombat_damage_taken_last_turn, 3);
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(
         s.game()
@@ -10636,8 +10536,6 @@ fn solitary_cell_pays_only_with_legends_and_fires_committed_discard_triggers() {
         agent::{
             action::{Action, ActionSpaceKind},
             observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
-            observation_rows::InputRows,
         },
         state::{game_object::PlayerId, zone::ZoneType},
     };
@@ -10678,7 +10576,6 @@ fn solitary_cell_pays_only_with_legends_and_fires_committed_discard_triggers() {
     for (viewer, count) in [(PlayerId(0), 2), (PlayerId(1), 0)] {
         let obs = Observation::for_player(s.game(), viewer);
         assert_eq!(obs.action_space.actions.len(), count);
-        InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
     }
 
     let mut alternate = s.clone();

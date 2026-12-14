@@ -1,10 +1,6 @@
 use super::*;
 use crate::{
-    agent::{
-        action::{Action, ActionSpaceKind},
-        observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows,
-    },
+    agent::action::{Action, ActionSpaceKind},
     cards::setups::authored_setup,
     decision::{Command, SemanticError},
     known_decklist::HypothesisError,
@@ -190,9 +186,9 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
         }
         let observation = branch.observation_for_player(0).unwrap();
         assert_eq!(observation.opponent.main_counts, None);
-        let config = ObservationEncoderConfig::default();
-        let encoded = InputRows::read(&observation, &config).unwrap();
-        assert!(encoded.seat("decklists", 1).is_empty());
+        assert_eq!(observation.opponent.unseen_counts, None);
+        assert_eq!(observation.opponent.sideboard_counts, None);
+        assert_eq!(observation.opponent.remaining_sideboard_counts, None);
 
         if root == "viewer" {
             assert!(!game.decision_memory[1].is_empty());
