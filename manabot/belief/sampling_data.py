@@ -23,6 +23,7 @@ from manabot.belief.state import ViewerHistory
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig, RewardConfig
+from manabot.policy.game_input import game_input
 from manabot.policy.protocol import SeededPolicyLoader
 from manabot.sim.search.flat_mc import AgentMatchupPlayer
 import managym
@@ -279,15 +280,13 @@ def collect_frozen_policy(
         raise ValueError("three-way whole-game split requires at least three games")
     policy_identity = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
     agent, obs_space = backend.load_policy(str(checkpoint))
-    if agent.belief_count_buckets:
-        raise ValueError(
-            "frozen sampler collection requires an observation-only behavior policy"
-        )
     if hashlib.sha256(checkpoint.read_bytes()).hexdigest() != policy_identity:
         raise ValueError("behavior checkpoint changed while loading")
     player = AgentMatchupPlayer(agent)
     match = Match(match_config)
-    env = Env(match, obs_space, Reward(RewardConfig()), seed=seed)
+    env = Env(
+        match, game_input(obs_space, seat_mana=True), Reward(RewardConfig()), seed=seed
+    )
     order = list(range(games))
     random.Random(seed).shuffle(order)
     held_out = max(1, games // 5)
@@ -298,7 +297,7 @@ def collect_frozen_policy(
         split_by_game[index] = "test"
     schema: SamplerSchema | None = None
     records: list[SamplerGame] = []
-    with backend.seeded_inference(seed):
+    with backend.seeded_inference(seed), player.catalog_scope():
         for game_index in range(games):
             if check is not None:
                 check()
@@ -359,8 +358,8 @@ def collect_frozen_policy(
                     )
                 )
                 if len(frame.offers) != len(obs.action_space.actions) or (
-                    obs_space.config.action_overflow == "first-legal"
-                    and len(frame.offers) > obs_space.config.max_actions
+                    obs_space.settings.action_overflow == "first-legal"
+                    and len(frame.offers) > obs_space.settings.max_actions
                 ):
                     raise ValueError("frozen policy cannot encode every legal offer")
                 action = player.act(env, obs)

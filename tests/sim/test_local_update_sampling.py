@@ -7,19 +7,16 @@ from typing import Callable, Sequence, cast
 
 import numpy as np
 import pytest
-import torch
 
 from manabot.backends import resolve
 from manabot.backends.torch.belief import AutoregressiveBeliefSampler
 from manabot.belief.checkpoint import FORMAT
 from manabot.belief.sampling_types import SamplerSchema, sampling_digest
 from manabot.belief.state import ViewerHistory
-from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.infra.config import ObservationConfig
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.identity import file_sha256
 from manabot.policy.checkpoint import encode_safetensors
-from manabot.policy.prepare import Prepared
-from manabot.policy.spans import observation_spans
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.search.branch import BranchSession
 from manabot.sim.search.local_update import LocalUpdatePlayer, LocalUpdateTeacher
 from manabot.sim.search.local_update_receipt import (
@@ -40,8 +37,6 @@ from managym.decision import (
 )
 from managym.possible_worlds import PossibleWorldSpace, WorldQuery
 from managym.search import FloatArray
-from tests.fixtures.observation_rows import observation_arrays
-from tests.model.prepared_routes import device_input
 from tests.sim import test_local_update as fixtures
 from tests.sim.test_local_update import make_teacher
 
@@ -231,9 +226,7 @@ def test_learned_arena_replay_without_fitting(
         )
 
     monkeypatch.setattr(fixtures, "attach_learned_sampler", attach)
-    fixtures.test_arena_uses_exact_range_lifecycle_and_replays(
-        tmp_path, scene=False, learned=True
-    )
+    fixtures.test_arena_uses_exact_range_lifecycle_and_replays(tmp_path, learned=True)
 
 
 class ExpiringSampler(PhysicalHandSampler):
@@ -309,16 +302,15 @@ def test_batched_rollouts_match_sequential_evidence(
     before = engine.search_witness_json()
     batch_sizes: list[int] = []
 
-    def observe_forward(module: torch.nn.Module, args: tuple[object, ...]) -> None:
-        prepared = args[0]
-        assert isinstance(prepared, Prepared)
-        batch_sizes.append(prepared.batch)
+    evaluate = teacher.evaluate
 
-    handle = teacher.agent.register_forward_pre_hook(observe_forward)
-    try:
+    def observe_forward(rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
+        batch_sizes.append(len(rows))
+        return evaluate(rows)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(teacher, "evaluate", observe_forward)
         batched = teacher.search(engine, history, seed=17)
-    finally:
-        handle.remove()
     assert batch_sizes == [1] + [len(batched.rollouts)] * depth
     run_rollouts = teacher._run_rollouts
 
@@ -442,9 +434,9 @@ def test_batched_search_checks_deadline_after_forward(
     clock = [100.0]
     evaluate = teacher.evaluate
 
-    def predict(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+    def predict(batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
         result = evaluate(batch)
-        if batch.batch_size > 1:
+        if len(batch) > 1:
             clock[0] += 20
         return result
 
@@ -460,97 +452,43 @@ def test_batch_rejects_incomplete_and_nonfinite_rows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     teacher, env = make_teacher(tmp_path)
-    # A fresh teacher, so native frontier buffers are first sized for this space.
-    narrow, _ = make_teacher(tmp_path)
     with monkeypatch.context() as patch:
         patch.setattr(
-            narrow,
+            teacher,
             "space",
-            ObservationSpace(
-                narrow.space.config.model_copy(
-                    update={"max_actions": 1, "action_overflow": "first-legal"}
-                )
-            ),
+            PolicySpace(DecisionSettings(max_actions=1, action_overflow="first-legal")),
         )
-        with pytest.raises(ValueError, match="complete legal offers|capacity exceeded"):
-            narrow.predict_batch([env._engine, env._engine])
-    forward = teacher.agent.forward
+        with pytest.raises(ValueError, match="complete legal offers"):
+            teacher.predict_batch([env._engine, env._engine])
+    evaluate = teacher.evaluate
 
-    def nonfinite(
-        tensors: dict[str, torch.Tensor],
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        logits, values = forward(tensors)
+    def nonfinite(rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
+        logits, values = evaluate(rows)
         values[-1] = float("nan")
         return logits, values
 
-    monkeypatch.setattr(teacher.agent, "forward", nonfinite)
+    monkeypatch.setattr(teacher, "evaluate", nonfinite)
     with pytest.raises(ValueError, match="nonfinite leaf value"):
         teacher.predict_batch([env._engine, env._engine])
 
 
-@pytest.mark.parametrize("history", [0, 1])
-def test_batch_inputs_match_python_at_selected_capacities(
-    tmp_path: Path, history: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Every selected key and row reaches inference, with no shared buffer state."""
-    teacher, env = make_teacher(
-        tmp_path,
-        observation=ObservationConfig(
-            policy_history_version=history,
-            max_facts=17,
-            max_cards_per_player=33,
-            max_permanents_per_player=7,
-            max_actions=37,
-            max_focus_objects=5,
-            max_events=3,
-        ),
-    )
+def test_batch_matches_single_decisions_in_request_order(tmp_path: Path) -> None:
+    teacher, env = make_teacher(tmp_path)
     branch = env._engine.clone_env()
     branch.step(0)
     engines = [env._engine, branch, env._engine]
     witnesses = [engine.search_witness_json() for engine in engines]
-    expected = [
-        observation_arrays(
-            teacher.space, engine.observation_for_player(engine.current_agent_index())
+    predictions = teacher.predict_batch(engines)
+    for engine, (probabilities, value) in zip(engines, predictions, strict=True):
+        rows = teacher.space.encode(engine)
+        logits, values = teacher.agent.evaluate(
+            teacher.agent.prepare(rows, inference=True)
         )
-        for engine in engines
-    ]
-    tensors = {
-        key: torch.as_tensor(np.stack([row[key] for row in expected]))
-        for key in teacher.space.keys()
-    }
-
-    prepare = teacher.agent.prepare
-
-    def check_inputs(
-        actual: managym.ObservationBatch, *, inference: bool = False
-    ) -> Prepared[np.ndarray]:
-        assert type(actual) is managym.ObservationBatch
-        decoded = observation_spans(
-            actual, teacher.space, bucketed=False, objects=False
+        expected = teacher.agent.normalize_logits(
+            logits[0, : engine.action_count()], double=True
         )
-        for key, tensor in tensors.items():
-            np.testing.assert_array_equal(
-                decoded.dense(key), tensor.numpy(), err_msg=key
-            )
-        return prepare(actual, inference=inference)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(teacher.agent, "prepare", check_inputs)
-        predictions = teacher.predict_batch(engines)
-    with torch.inference_mode():
-        # An independent encoding of the same viewer observations.
-        independent = encode_policy_batch(
-            teacher.space,
-            [e.observation_for_player(e.current_agent_index()) for e in engines],
-        )
-        logits, values = teacher.agent(device_input(teacher.agent, independent))
-    for i, (probabilities, value) in enumerate(predictions):
-        count = int(expected[i]["actions_valid"].sum())
-        np.testing.assert_array_equal(
-            probabilities, logits[i, :count].double().softmax(-1).numpy()
-        )
-        assert value == float(values[i])
+        np.testing.assert_allclose(probabilities, expected, atol=1e-6)
+        assert value == pytest.approx(values.item(), abs=1e-6)
     assert [engine.search_witness_json() for engine in engines] == witnesses
     assert teacher.predict_batch([]) == []
 

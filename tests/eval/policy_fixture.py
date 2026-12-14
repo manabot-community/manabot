@@ -1,4 +1,4 @@
-"""Build a resident v11 evaluator with controlled outputs for game runner tests."""
+"""Build a resident evaluator with controlled outputs for game runner tests."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -6,17 +6,11 @@ from dataclasses import dataclass
 from etude.checkpoints import CheckpointRef
 import numpy as np
 
-from manabot.policy.admission import Spec
-from manabot.policy.checkpoint import read_container
-from manabot.policy.inference import (
-    CheckpointProjection,
-    Evaluator,
-    InferenceExecution,
-    InferenceLayout,
-    checkpoint_projection,
-)
-from manabot.policy.prepare import Layout, Prepared, Tables
+from manabot.policy.inference import Evaluator, InferenceExecution
+from manabot.policy.input import prepare_rows, program_vocabulary
+from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
+from manabot.scene.checkpoint import read_policy_checkpoint
 from manabot.sim.registration import EvalPrecision
 
 type Logits = Callable[[Prepared[np.ndarray]], np.ndarray]
@@ -24,7 +18,7 @@ type Logits = Callable[[Prepared[np.ndarray]], np.ndarray]
 
 @dataclass(frozen=True)
 class StubEvaluator:
-    project: CheckpointProjection
+    project: Callable[[PolicyRows], Prepared[np.ndarray]]
     logits: Logits
     execution: InferenceExecution
     supports_search: bool = False
@@ -42,20 +36,14 @@ class StubEvaluator:
 def stub_evaluator(
     ref: CheckpointRef, precision: EvalPrecision, logits: Logits
 ) -> Evaluator:
-    checkpoint = read_container(ref.path)
-    definitions = checkpoint.parameters.get("card_definitions.weight")
-    spec = Spec(
-        checkpoint.model,
-        checkpoint.space,
-        Tables.from_buffers(
-            {key: value.copy() for key, value in checkpoint.buffers.items()},
-            Layout(checkpoint.readings),
-            fact_kinds=checkpoint.fact_kinds,
-        ),
-        definitions.shape[0] if definitions is not None else 0,
-    )
+    model = read_policy_checkpoint(ref.path).model
+    vocabulary = program_vocabulary(model.card_frames)
+
+    def project(rows: PolicyRows) -> Prepared[np.ndarray]:
+        return prepare_rows(
+            rows, vocabulary, encoder=model.encoder, prepare_cards=False
+        )
+
     return StubEvaluator(
-        checkpoint_projection(spec),
-        logits,
-        InferenceExecution("torch", "cpu", precision, InferenceLayout.PADDED),
+        project, logits, InferenceExecution("torch", "cpu", precision, None)
     )

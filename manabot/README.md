@@ -522,10 +522,10 @@ when the opponent acts, and map it to the same scale as finished simulations
 
 ### Native frontier encoding
 
-Compact-evidence search (`rollout_evidence="compact"`, the default) steps and
-encodes all live branches directly inside `managym.VectorEnv` via
-`load_slots_into_buffers`, `step_into_buffers`, and `DecisionFormat.read`,
-returning `PolicyRows` directly per ply.
+Compact-evidence search (`rollout_evidence="compact"`, the default) loads
+snapshots into a `managym.VectorEnv` and steps the active branches with
+`step_into_buffers`. After each step, `PolicySpace.read` returns `PolicyRows`
+in live slot order. Each row carries its own turn number and offer count.
 Full-evidence search (`rollout_evidence="full"`, `v3` receipts) retains
 `SelectedBranchRuntime(audit=True)` for per-Command native witnesses and actor
 viewer hashes, encoding its live branches through `PolicySpace`. Both backends

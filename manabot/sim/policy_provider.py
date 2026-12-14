@@ -296,9 +296,7 @@ class BaselineSession:
             raise ValueError("Policy session is closed.")
         return replace(self.evaluator.policy.observation_space, complete_offers=True)
 
-    def evaluate(
-        self, batch: managym.ObservationBatch | DecisionRows
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def evaluate(self, batch: DecisionRows) -> tuple[np.ndarray, np.ndarray]:
         if self.evaluator is None:
             raise ValueError("Policy session is closed.")
         return self.evaluator.forward(self.evaluator.prepare(cast("PolicyRows", batch)))

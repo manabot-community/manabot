@@ -1009,8 +1009,8 @@ its own decisions.
 ### Contract, calibration, and deal panels
 
 - **Chooser boundary and determinism.** `DecisionContext` exposes the resident
-  `Evaluator` (`prepare`, `forward`), `layout` (`managym.ObservationLayout` for
-  v11 or `managym.search.DecisionFormat` for Scene), acting seat `actor`, root
+  `Evaluator` (`prepare`, `forward`), `layout` (a `managym.search.DecisionFormat`
+  that reads the live policy rows), acting seat `actor`, root
   viewer `prior`, retained native `offers` in order, checkpoint
   `action_overflow`, decision `seed`, `deadline`,
   `check_deadline()`, `threads`, `rollout_values(roots, depth=...)`, lazy
@@ -2024,7 +2024,7 @@ Any mismatch indicates a wrong ability match rather than an opaque stub.
 
 ### Search benchmark
 
-To search over determinized worlds, use a compatible v11 or Scene checkpoint
+To search over determinized worlds, use a compatible policy checkpoint
 (on Torch or Apple Silicon MLX) with `--search flat_mirror --decklists open`.
 Measure search lift against
 `--search none --decklists open` with the same checkpoint, precision, game

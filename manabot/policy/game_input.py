@@ -76,11 +76,6 @@ class VectorDecisions:
         return tuple(result)
 
 
-def rollout_format(space: PolicySpace) -> managym.ObservationLayout | PolicySpace:
-    """What `rollout_values` reads this policy's decisions through."""
-    return space if isinstance(space, PolicySpace) else space.layout
-
-
 @dataclass(frozen=True)
 class GamePolicyInput:
     settings: DecisionSettings

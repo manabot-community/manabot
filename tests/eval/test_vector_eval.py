@@ -301,12 +301,10 @@ def test_vector_benchmark_records_resident_forward_phases(
         assert timing.phases[f"time/{phase}"] > 0
 
 
-@pytest.mark.parametrize("policy_input", ["v11", "scene"])
 def test_local_update_pools_waiting_paired_legs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cpu_eval: None,
-    policy_input: str,
 ) -> None:
     # Small decks keep a complete paired game cheap while exercising real
     # private draws, casting choices and both native seats.
@@ -319,15 +317,9 @@ def test_local_update_pools_waiting_paired_legs(
         ),
         decklists="open",
     )
-    if policy_input == "scene":
-        path = tmp_path / "scene.safetensors"
-        save_scene_checkpoint(path, DecisionSettings(mana_payment="auto"))
-        ref = _checkpoint_ref(path, 83)
-    else:
-        space = ObservationSpace(
-            ObservationConfig(mana_payment="auto", max_relations=256)
-        )
-        ref = _fixture_checkpoint(tmp_path, 83, space, signed_values=True)
+    path = tmp_path / "policy.safetensors"
+    save_scene_checkpoint(path, DecisionSettings(mana_payment="auto"))
+    ref = _checkpoint_ref(path, 83)
     pilot = checkpoint_player(ref)
     searcher = pilot.model_copy(
         update={
@@ -354,19 +346,15 @@ def test_local_update_pools_waiting_paired_legs(
     def count_roots(
         roots: Sequence[Root],
         evaluate: Evaluate,
-        layout: managym.ObservationLayout | PolicySpace,
+        layout: PolicySpace,
         **settings: Any,
     ) -> list[RolloutValues]:
-        if policy_input == "scene":
-            assert isinstance(layout, PolicySpace)
-        else:
-            assert isinstance(layout, managym.ObservationLayout)
-            assert layout.limits.relations == 1024
+        assert isinstance(layout, PolicySpace)
         calls.append(len(roots))
         forwards: list[int] = []
 
         def count_forward(
-            batch: managym.ObservationBatch,
+            batch: PolicyRows,
         ) -> tuple[np.ndarray, np.ndarray]:
             forwards.append(len(batch.action_counts))
             return evaluate(batch)
@@ -416,7 +404,9 @@ def test_local_update_pools_waiting_paired_legs(
 def test_pooled_search_requires_physical_deal(
     tmp_path: Path,
 ) -> None:
-    ref = _fixture_checkpoint(tmp_path, 83, ObservationSpace(), signed_values=True)
+    path = tmp_path / "policy.safetensors"
+    save_scene_checkpoint(path, DecisionSettings())
+    ref = _checkpoint_ref(path, 83)
     panel = seatings(ref, deals=1)[0]
     player = panel.players[0]
     assert isinstance(player, CheckpointPlayer)
@@ -438,7 +428,9 @@ def test_quick_search_matches_academy_on_cpu(
     cpu_eval: None,
     total_rollouts: int | None,
 ) -> None:
-    ref = _fixture_checkpoint(tmp_path, 83, ObservationSpace(), signed_values=True)
+    path = tmp_path / "policy.safetensors"
+    save_scene_checkpoint(path, DecisionSettings())
+    ref = _checkpoint_ref(path, 83)
     quick = LocalSearchConfig(
         worlds=16,
         depth=12,
@@ -489,7 +481,7 @@ def test_quick_search_matches_academy_on_cpu(
         monkeypatch.setattr(PolicyEvaluator, "_forward", fix_root_prior)
         resident = policy_cache("cpu").forward(ref, "float32")
         layout = policy.observation_layout()
-        batch = managym.encode_observation_batch([obs], layout)
+        batch = layout.encode(engine)
         logits = resident(resident.prepare(batch))
         (base,) = search.policy_probabilities(logits, batch.action_counts)
         prior, actions = search.restrict_prior(base, config.prior_floor)
@@ -514,7 +506,7 @@ def test_quick_search_matches_academy_on_cpu(
         def check_worlds(
             roots: Sequence[Root],
             evaluate: Evaluate,
-            layout: managym.ObservationLayout,
+            layout: PolicySpace,
             **settings: Any,
         ) -> list[RolloutValues]:
             (academy_root,) = roots
@@ -541,10 +533,7 @@ def test_quick_search_matches_academy_on_cpu(
             return search.sample_search_target(target, seed=seed)
 
         monkeypatch.setattr(search_seat, "sample_search_target", sample)
-        game = vector_runner.game_input(resident.inputs.space, seat_mana=False)
-        [action] = search_seat.search_actions(
-            [root], [request], game, record_forward=None
-        )
+        [action] = search_seat.search_actions([root], [request], record_forward=None)
         [target] = arena_targets
         # Different batching layouts can round the shared float32 critic differently.
         np.testing.assert_allclose(target, academy.probabilities, rtol=0, atol=1e-7)

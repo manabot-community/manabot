@@ -15,7 +15,6 @@ import managym
 from managym.decision import SEMANTIC_DECISION_VERSION, DecisionFrame
 from managym.possible_worlds import PossibleWorld, PossibleWorldSpace
 from tests.belief.fresh_env import fresh_env
-from tests.model.prepared_routes import device_input
 
 
 def test_prepared_python_handle_preserves_scalar_parity_and_live_root() -> None:
@@ -87,10 +86,6 @@ class _FakeHypothesis:
 
     def current_agent_index(self) -> int:
         return 1
-
-    def observation_for_player(self, player: int) -> int:
-        assert player == 1
-        return self.row
 
     def semantic_decision_frame_json(self) -> str:
         return json.dumps(
@@ -173,29 +168,26 @@ class _FakeObservationSpace:
 
 
 def _fake_encode(
-    space: _FakeObservationSpace, rows: list[int]
+    space: _FakeObservationSpace, branches: list[_FakeHypothesis]
 ) -> dict[str, np.ndarray]:
-    return space.encode(rows)
+    return space.encode([branch.row for branch in branches])
 
 
 class _FakeAgent:
-    def prepare(
-        self, obs: dict[str, np.ndarray], *, inference: bool = False
-    ) -> dict[str, np.ndarray]:
-        return obs
-
-    def evaluate_probabilities(
+    def evaluate_rows(
         self, batch: dict[str, np.ndarray]
     ) -> tuple[np.ndarray, np.ndarray]:
-        row = torch.from_numpy(batch["row"]).squeeze(-1)
-        logits = torch.stack((torch.zeros_like(row), row + 1.0), dim=-1)
-        return torch.softmax(logits, dim=-1).numpy(), torch.zeros_like(row).numpy()
+        row = batch["row"].squeeze(-1)
+        return np.stack((np.zeros_like(row), row + 1.0), axis=-1), np.zeros_like(row)
+
+    def normalize_logits(self, logits: np.ndarray) -> np.ndarray:
+        return torch.softmax(torch.from_numpy(logits), dim=-1).numpy()
 
 
 def test_frozen_likelihood_uses_one_prepared_handle_and_releases_each_batch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(likelihood_module, "encode_policy_batch", _fake_encode)
+    monkeypatch.setattr(likelihood_module, "encode_decisions", _fake_encode)
     prepared = _FakePrepared()
     root = _FakeRoot(prepared)
     space = PossibleWorldSpace(
@@ -216,7 +208,7 @@ def test_frozen_likelihood_uses_one_prepared_handle_and_releases_each_batch(
     likelihood.batch_size = 2
     likelihood.device = torch.device("cpu")
     likelihood.counterfactual_seed = 907
-    likelihood.agent = _FakeAgent()
+    likelihood.agent = likelihood.inference = _FakeAgent()
     observation_space = _FakeObservationSpace()
     likelihood.obs_space = observation_space
 
@@ -252,7 +244,7 @@ def test_frozen_likelihood_uses_one_prepared_handle_and_releases_each_batch(
 def test_batch_observer_aborts_before_the_next_provider_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(likelihood_module, "encode_policy_batch", _fake_encode)
+    monkeypatch.setattr(likelihood_module, "encode_decisions", _fake_encode)
     prepared = _FakePrepared()
     root = _FakeRoot(prepared)
     space = PossibleWorldSpace(
@@ -271,7 +263,7 @@ def test_batch_observer_aborts_before_the_next_provider_call(
     likelihood.batch_size = 2
     likelihood.device = torch.device("cpu")
     likelihood.counterfactual_seed = 907
-    likelihood.agent = _FakeAgent()
+    likelihood.agent = likelihood.inference = _FakeAgent()
     likelihood.obs_space = _FakeObservationSpace()
 
     def stop_after_first_batch(progress) -> None:
@@ -291,9 +283,8 @@ def test_batch_observer_aborts_before_the_next_provider_call(
 
 
 def test_real_prepared_likelihood_matches_scalar_reference(monkeypatch) -> None:
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ModelConfig
+    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.policy.rows import PolicySpace
 
     root = managym.Env(seed=157)
     deck = {"Mountain": 4, "Raging Goblin": 4}
@@ -306,9 +297,10 @@ def test_real_prepared_likelihood_matches_scalar_reference(monkeypatch) -> None:
     likelihood.batch_size = 1
     likelihood.device = torch.device("cpu")
     likelihood.counterfactual_seed = 907
-    likelihood.obs_space = ObservationSpace()
+    likelihood.obs_space = PolicySpace()
     torch.manual_seed(19)
-    likelihood.agent = ActorCritic(likelihood.obs_space, ModelConfig()).eval()
+    likelihood.agent = ScenePolicy(16, 2, depth=1, space=likelihood.obs_space).eval()
+    likelihood.inference = likelihood.agent.scene_inference()
     progress = []
     likelihood.batch_observer = progress.append
     commitment = {"kind": "pass_priority"}
@@ -319,13 +311,13 @@ def test_real_prepared_likelihood_matches_scalar_reference(monkeypatch) -> None:
         )
         frame = DecisionFrame.from_json(branch.semantic_decision_frame_json())
         indexes, count = _matching_offer_indexes(frame, commitment)
-        with torch.inference_mode():
-            logits, _ = likelihood.agent.forward(
-                device_input(
-                    likelihood.agent, branch.observation_for_player(1 - viewer)
-                )
-            )
-            expected.append(float(torch.softmax(logits, dim=-1)[0, indexes].sum()))
+        rows = likelihood.obs_space.encode(branch)
+        logits, _ = likelihood.agent.evaluate(
+            likelihood.agent.prepare(rows, inference=True)
+        )
+        expected.append(
+            float(torch.softmax(torch.from_numpy(logits), dim=-1)[0, indexes].sum())
+        )
         legal.append(count)
         matching.append(len(indexes))
     root_digest = root.state_digest()
