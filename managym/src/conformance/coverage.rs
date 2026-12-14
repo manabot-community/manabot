@@ -1072,21 +1072,6 @@ fn prepares_this(effect: &Effect) -> bool {
     }
 }
 
-fn static_grants_mana(ability: &StaticAbility) -> bool {
-    match ability {
-        StaticAbility::AttachedHas(ability) => ability.is_mana_ability(),
-        StaticAbility::GrantsAnyColorManaAbility(_) | StaticAbility::SetsLandType(_) => true,
-        StaticAbility::Continuous(effect) => {
-            effect.modifications.iter().any(|change| match change {
-                Modification::GrantActivated(ability) => ability.is_mana_ability(),
-                Modification::GrantStatic(ability) => static_grants_mana(ability),
-                _ => false,
-            })
-        }
-        _ => false,
-    }
-}
-
 fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Option<Need> {
     match condition {
         Condition::PerformedThisTurn { who, any_of } => {
@@ -1376,7 +1361,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     let floats = match kind {
         AbilityKind::Mana | AbilityKind::TriggeredMana => true,
         AbilityKind::Activated => printed.activated_abilities[index].is_mana_ability(),
-        AbilityKind::Static => static_grants_mana(&printed.statics[index]),
+        AbilityKind::Static => printed.statics[index].grants_mana_ability(),
         _ => false,
     };
     if floats {
@@ -2896,6 +2881,9 @@ mod tests {
             ("sos.harmonized_trio", AbilityKind::Prepared, 0),
             ("sos.skycoach_conductor", AbilityKind::Prepared, 0),
             ("sos.tam_observant_sequencer", AbilityKind::Prepared, 0),
+            ("spm.multiversal_passage", AbilityKind::Static, 0),
+            ("mkm.leyline_of_the_guildpact", AbilityKind::Static, 2),
+            ("sos.silverquill_the_disputant", AbilityKind::Static, 0),
             ("lea.plains", AbilityKind::Mana, 0),
             ("rtr.azorius_guildgate", AbilityKind::Activated, 0),
             ("jou.temple_of_epiphany", AbilityKind::Activated, 0),
@@ -2937,6 +2925,59 @@ mod tests {
             missing.is_empty(),
             "unresolved printed abilities: {missing:?}"
         );
+    }
+
+    #[test]
+    fn mana_grant_followups_resolve_the_grantors_printed_slot() {
+        for (card, slot, origin) in [
+            ("spm.multiversal_passage", 0, ZoneType::Hand),
+            ("mkm.leyline_of_the_guildpact", 2, ZoneType::Battlefield),
+        ] {
+            let id = inventory(CoverageScope::Cards(card)).unwrap()[0].id;
+            let key = CoverageKey(id, AbilityKind::Static, slot);
+            let needs = needs(id, key);
+            assert!(needs.contains(&Need::FloatMana));
+            assert_eq!(needs.contains(&Need::StartInHand), origin == ZoneType::Hand);
+            assert_eq!(Followup::for_ability(id, key, &needs).origin(), origin);
+            let wanted = Exercise::from([(key, needs.as_slice())]);
+            let outcome = run_case(
+                Case::new(
+                    start_for(id, Some((origin, &wanted))),
+                    24301,
+                    card_seed_key(card) ^ solo_salt(key),
+                    128,
+                    DEFAULT_CASE_TIMEOUT_MS,
+                    false,
+                ),
+                Actions::Choose(&mut |game, space, rng| {
+                    choose(game, space, rng, id, &wanted, Some(origin))
+                }),
+                case_clock,
+                |_, _| Err("unexpected timeout".into()),
+                |_| {},
+            );
+            assert!(outcome.failure.is_none(), "{:?}", outcome.failure);
+            let count = outcome.counts[&key];
+            assert_eq!((count.stacked, count.resolved), (1, 1), "{card}");
+        }
+    }
+
+    #[test]
+    fn catalog_mana_grants_have_resolution_rows() {
+        let pack = default_content_pack();
+        for row in inventory(CoverageScope::Sets("all")).unwrap() {
+            let printed = pack.definition(row.id).unwrap();
+            for (slot, ability) in printed.statics.iter().enumerate() {
+                if ability.grants_mana_ability() {
+                    assert_eq!(
+                        ability.coverage_rating(),
+                        AbilityRating::Resolution,
+                        "{} slot {slot}",
+                        row.key
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -3064,6 +3105,23 @@ mod tests {
         assert!(row.abilities.iter().any(|ability| {
             ability.kind == AbilityKind::Static && ability.status == Status::NeverReached
         }));
+    }
+
+    #[test]
+    fn coverage_rejects_a_count_on_a_listed_static() {
+        let rows = inventory(CoverageScope::Cards("mkm.leyline_of_the_guildpact")).unwrap();
+        let key = CoverageKey(rows[0].id, AbilityKind::Static, 0);
+        assert!(printed_abilities(rows[0].id).any(|row| row == (key, AbilityRating::Listed)));
+        let counts = BTreeMap::from([(
+            key,
+            AbilityCounts {
+                stacked: 1,
+                resolved: 1,
+                applied: 0,
+            },
+        )]);
+        let error = card_row(&rows[0], &counts).err().unwrap();
+        assert!(error.contains("coverage count has no rated printed row: (mkm.leyline_of_the_guildpact, Front, Static, 0)"), "{error}");
     }
 
     #[test]
