@@ -80,6 +80,153 @@
     "text_box": "Destroy all lands."
   },
   {
+    "key": "lea.balance",
+    "scryfall_id": "6f9ea46a-411f-40ce-a873-a905180093f4",
+    "name": "Balance",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Land"
+              }
+            }
+          }
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Land"
+              }
+            }
+          }
+        },
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Unselected"}]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"Zone": "Hand"},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "right": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"}
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "right": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"}
+        },
+        "effects": [{"effect": "DiscardCards", "what": "Unselected"}]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        },
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Unselected"}]
+      }
+    ],
+    "text_box": "Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way."
+  },
+  {
     "key": "lea.berserk",
     "scryfall_id": "e173c8ce-2352-405e-ad00-e3bb94ced1ad",
     "name": "Berserk",

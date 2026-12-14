@@ -259,3 +259,67 @@ fn steely_resolve_gives_shroud_to_the_chosen_type_on_both_sides() {
     assert!(keywords(&s, theirs).has(Keyword::Shroud));
     assert!(!keywords(&s, bears).has(Keyword::Shroud));
 }
+
+/// Blackmail: the target player picks three cards to reveal, the caster picks
+/// one of those, and only that card is discarded; the fourth card was never
+/// offered.
+#[test]
+fn blackmail_discards_the_casters_pick_among_three_cards_the_target_revealed() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, offered_cards, zone_of},
+        play::{cast, select_card},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let sorted = |mut v: Vec<managym::state::game_object::ObjectId>| {
+        v.sort();
+        v
+    };
+    let mut s = five_color_setup(&["Blackmail", "Gray Ogre", "Savannah Lions", "Llanowar Elves"]);
+    let cards: Vec<_> = ["Gray Ogre", "Savannah Lions", "Llanowar Elves", "Island"]
+        .iter()
+        .map(|name| force_new_card_in_hand(&mut s, 1, name))
+        .collect();
+    cast(&mut s, "Blackmail");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    crate::support::play::resolve_top(&mut s);
+    // The target chooses which three of their four cards to reveal.
+    assert_eq!(sorted(offered_cards(&s)), sorted(cards.clone()));
+    for &card in &cards[..3] {
+        select_card(&mut s, card);
+    }
+    // The caster chooses among exactly the revealed three.
+    assert_eq!(sorted(offered_cards(&s)), sorted(cards[..3].to_vec()));
+    select_card(&mut s, cards[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 1).len(), 3);
+}
+
+/// Blackmail with fewer than three cards in hand reveals all of them.
+#[test]
+fn blackmail_with_two_cards_in_hand_reveals_both_without_a_choice() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, offered_cards, zone_of},
+        play::{cast, select_card},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let sorted = |mut v: Vec<managym::state::game_object::ObjectId>| {
+        v.sort();
+        v
+    };
+    let mut s = five_color_setup(&["Blackmail", "Gray Ogre"]);
+    let a = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let b = force_new_card_in_hand(&mut s, 1, "Island");
+    cast(&mut s, "Blackmail");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(sorted(offered_cards(&s)), sorted(vec![a, b]));
+    select_card(&mut s, b);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, b), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 1), [a]);
+}
