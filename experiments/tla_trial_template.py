@@ -80,6 +80,7 @@ def report() -> Report:
         # summary="...",
         # tier="experiment",
         # verdict="promoted",
+        # inquiries=("self-play-recipe",),
         # tags=("tla", "training"),
         # revisit=("...",),
         # lead=Curve(..., caption="..."),
