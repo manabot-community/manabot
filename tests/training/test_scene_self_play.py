@@ -43,11 +43,11 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
+from manabot.policy.config import Backbone, Encoder, PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
 from manabot.scene import rows as scene_rows
-from manabot.scene.config import Backbone, Encoder, SceneConfig
 from manabot.scene.input import (
     JaggedPrograms,
     PreparedScene,
@@ -107,7 +107,7 @@ def test_scene_publishes_and_forks_from_learner_milestones(
     assert base.checkpoint_learner is True
     max_grad_norm = 1e-6 if separate_critic_clip else 0.267
     values = base.model_dump(exclude={"checkpoint_learner", "model"}) | {
-        "scene": SceneConfig(
+        "scene": PolicyConfig(
             16,
             2,
             depth=1,
@@ -291,25 +291,25 @@ def test_blackwell_scene_study_parity(
 @pytest.mark.parametrize(
     "scene",
     [
-        pytest.param(SceneConfig(64, 4, 2, "gru"), id="w64l2-gru"),
+        pytest.param(PolicyConfig(64, 4, 2, "gru"), id="w64l2-gru"),
         pytest.param(
-            SceneConfig(64, 4, 2, "gru", card_frames=True), id="w64l2-gru-frames"
+            PolicyConfig(64, 4, 2, "gru", card_frames=True), id="w64l2-gru-frames"
         ),
-        pytest.param(SceneConfig(160, 5, 8, "gru"), id="w160l8-gru"),
-        pytest.param(SceneConfig(160, 5, 8, "transformer"), id="w160l8-transformer"),
-        pytest.param(SceneConfig(160, 5, 4, "gru"), id="w160l4-gru"),
-        pytest.param(SceneConfig(256, 4, 8, "gru"), id="w256l8-gru"),
-        pytest.param(SceneConfig(384, 6, 4, "gru"), id="w384l4-gru"),
-        pytest.param(SceneConfig(384, 6, 8, "gru"), id="w384l8-gru"),
-        pytest.param(SceneConfig(384, 6, 8, "transformer"), id="w384l8-transformer"),
+        pytest.param(PolicyConfig(160, 5, 8, "gru"), id="w160l8-gru"),
+        pytest.param(PolicyConfig(160, 5, 8, "transformer"), id="w160l8-transformer"),
+        pytest.param(PolicyConfig(160, 5, 4, "gru"), id="w160l4-gru"),
+        pytest.param(PolicyConfig(256, 4, 8, "gru"), id="w256l8-gru"),
+        pytest.param(PolicyConfig(384, 6, 4, "gru"), id="w384l4-gru"),
+        pytest.param(PolicyConfig(384, 6, 8, "gru"), id="w384l8-gru"),
+        pytest.param(PolicyConfig(384, 6, 8, "transformer"), id="w384l8-transformer"),
         pytest.param(
-            SceneConfig(256, 4, 8, "transformer", program_depth=4), id="w256l8-p4"
-        ),
-        pytest.param(
-            SceneConfig(384, 6, 8, "transformer", program_depth=4), id="w384l8-p4"
+            PolicyConfig(256, 4, 8, "transformer", program_depth=4), id="w256l8-p4"
         ),
         pytest.param(
-            SceneConfig(384, 6, 8, "transformer", program_depth=6), id="w384l8-p6"
+            PolicyConfig(384, 6, 8, "transformer", program_depth=4), id="w384l8-p4"
+        ),
+        pytest.param(
+            PolicyConfig(384, 6, 8, "transformer", program_depth=6), id="w384l8-p6"
         ),
     ],
 )
@@ -318,7 +318,7 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
     device: str,
     precision: Precision,
     atol: float,
-    scene: SceneConfig,
+    scene: PolicyConfig,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -367,7 +367,7 @@ def test_stabilized_scene_collection_learner_parity(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    scene = SceneConfig(
+    scene = PolicyConfig(
         width, heads, depth, program_depth=4, mlp_mult=4, backbone=backbone
     )
     backend = TorchBackend()
@@ -1055,7 +1055,7 @@ def test_tla_scene_scale_bench_declarations() -> None:
     assert {job.max_hours for job in arms} == {0.8}
     assert sum(job.max_usd for job in stage_a + stage_b if job.max_usd is not None) == 3
     assert {(job.config.streams, job.config.updates) for job in arms} == {(256, 8)}
-    wide = SceneConfig(384, 6, 8, "gru")
+    wide = PolicyConfig(384, 6, 8, "gru")
     assert {job.config.rows for job in arms if job.config.scene == wide} == {64, 256}
     score = tla_scene_scale.report().score
     assert score is not None and score.table == "plays"
@@ -1710,7 +1710,7 @@ def test_scene_exact_quota_bootstraps_resumes_and_probes_combat(
 
     base = gray_ogre_self_play(horizon=4)
     values = base.model_dump(exclude={"model"}) | {
-        "scene": SceneConfig(
+        "scene": PolicyConfig(
             16,
             2,
             depth=1,
@@ -1766,7 +1766,7 @@ def test_scene_resumes_a_run_recorded_with_observation_settings(
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     values = base.model_dump(exclude={"model"}) | {
-        "scene": SceneConfig(16, 2, depth=1, encoder="gru"),
+        "scene": PolicyConfig(16, 2, depth=1, encoder="gru"),
         "learning": DampedPolicyLearning(gradient="damped_policy", min_advantage=0),
         "workers": 1,
         "transitions": 4,

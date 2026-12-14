@@ -19,8 +19,8 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
+from manabot.policy.config import Backbone, PolicyConfig
 from manabot.scene.checkpoint import SceneVocabulary, training_input
-from manabot.scene.config import Backbone, SceneConfig
 from manabot.scene.input import PreparedScene
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.verify.scene_modes import choose
@@ -263,9 +263,9 @@ def test_scene_transformer_checkpoint_requires_rotary_architecture(
             managym.PlayerConfig("p1", {"Mountain": 12, "Firebending Lesson": 12}),
         ]
     )
-    policy = ScenePolicy(30, 5, depth=1).eval()
+    policy = ScenePolicy.from_config(PolicyConfig(30, 5, depth=1)).eval()
     space = policy.observation_space
-    config = SceneConfig(30, 5, depth=1)
+    config = PolicyConfig(30, 5, depth=1)
     assert create_scene_policy(space, config).config == policy.config == config
     assert config.encoder == "transformer" and not config.card_frames
     rows = SceneRows.from_scene(_scene(env), space.settings.max_actions)
@@ -309,7 +309,7 @@ def test_scene_transformer_checkpoint_requires_rotary_architecture(
 def test_scene_custom_transformer_checkpoint(
     tmp_path: Path, backbone: Backbone
 ) -> None:
-    config = SceneConfig(32, 4, 2, program_depth=4, mlp_mult=3, backbone=backbone)
+    config = PolicyConfig(32, 4, 2, program_depth=4, mlp_mult=3, backbone=backbone)
     policy = create_scene_policy(SceneSpace(), config).eval()
     assert policy.config == config
     assert len(policy.transformer) == 4

@@ -83,13 +83,13 @@ from manabot.model.world import (
     validate_agent_setup,
 )
 from manabot.policy.checkpoint import PolicyCheckpoint
+from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import InferenceLayout
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
     read_scene_checkpoint,
     scene_metadata,
 )
-from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.combat_probe import combat_probe
@@ -239,7 +239,7 @@ class SelfPlay(BaseModel):
     match: MatchConfig | None = None
     deck_source: UniformDecks | None = None
     deck_schedule: DeckSchedule | None = None
-    scene: SceneConfig | None = None
+    scene: PolicyConfig | None = None
     # v11 runs record `observation`; Scene runs record `decisions`.
     observation: ObservationConfig | None = Field(
         default_factory=lambda data: (
@@ -1633,7 +1633,7 @@ def resume_training(
                     ModelConfig.from_checkpoint(counts.model), settings.v11_model
                 )
             elif "width" in counts.model:
-                if SceneConfig(**counts.model) != settings.scene:
+                if PolicyConfig(**counts.model) != settings.scene:
                     raise ValueError("saved Scene architecture differs from this run")
             # compatibility: remove in 0.4.0 (Scene v11 model companion)
             # Early Scene saves carried a v11 model in counts. The attempt

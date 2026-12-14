@@ -17,7 +17,7 @@ from pydantic import (
 )
 from typing_extensions import deprecated
 
-from manabot.scene.config import SceneConfig
+from manabot.policy.config import PolicyConfig
 from managym import (
     WORLD_SETUP,
     Deck,
@@ -529,9 +529,9 @@ def aligned_training_head_width(width: int, heads: int) -> bool:
     return (width // heads) % ATTENTION_HEAD_ALIGNMENT == 0
 
 
-def cuda_bf16_model_supported(model: ModelConfig | SceneConfig) -> bool:
+def cuda_bf16_model_supported(model: ModelConfig | PolicyConfig) -> bool:
     """Check the measured CUDA width floor and attention-head alignment."""
-    if isinstance(model, SceneConfig):
+    if isinstance(model, PolicyConfig):
         width, heads = model.width, model.heads
     elif model.attention_on:
         width, heads = model.hidden_dim, model.num_attention_heads

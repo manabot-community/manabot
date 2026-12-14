@@ -8,8 +8,8 @@ from torch import Tensor
 
 from experiments.scene_mode_binding import examples, shuffle_scene
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.policy.config import Encoder
 from manabot.policy.readings import input_width
-from manabot.scene.config import Encoder
 from manabot.scene.input import SceneInput
 from manabot.verify.scene_modes import (
     AZULA,

@@ -15,6 +15,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from manabot.policy.config import Encoder
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import (
     ColumnKind,
@@ -22,7 +23,6 @@ from manabot.policy.readings import (
     kind_reading,
     signed_log,
 )
-from manabot.scene.config import Encoder
 from manabot.scene.rows import PackedScenes, SceneRow, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 import managym

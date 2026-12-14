@@ -18,7 +18,7 @@ from manabot.policy.checkpoint import (
     read_metadata,
     read_safetensors,
 )
-from manabot.scene.config import SceneConfig
+from manabot.policy.config import PolicyConfig
 from manabot.scene.input import SceneColumns, Vocabulary, Word, scene_columns
 from manabot.scene.rows import SceneSpace
 
@@ -47,7 +47,7 @@ class SceneVocabulary(BaseModel):
         )
 
 
-def scene_architecture(model: SceneConfig) -> dict[str, object]:
+def scene_architecture(model: PolicyConfig) -> dict[str, object]:
     """Record the Scene computation as well as its configurable dimensions."""
     architecture: dict[str, object] = {
         **asdict(model),
@@ -64,7 +64,7 @@ def scene_architecture(model: SceneConfig) -> dict[str, object]:
     return architecture
 
 
-def training_input(model: SceneConfig, vocabulary: Vocabulary) -> str:
+def training_input(model: PolicyConfig, vocabulary: Vocabulary) -> str:
     """Bind the architecture, lookup indices and printed text used in training."""
     architecture = scene_architecture(model)
     # Preserve saved input hashes when the effective computation has not changed.
@@ -84,7 +84,7 @@ def training_input(model: SceneConfig, vocabulary: Vocabulary) -> str:
 
 @dataclass(frozen=True)
 class SceneCheckpoint:
-    model: SceneConfig
+    model: PolicyConfig
     space: SceneSpace
     vocabulary: SceneVocabulary
     parameters: ParameterArrays
@@ -115,7 +115,7 @@ class SceneCheckpoint:
             bound[matched] = value[sources[matched]]
             table["words.weight"] = bound
 
-    def require_model(self, model: SceneConfig) -> None:
+    def require_model(self, model: PolicyConfig) -> None:
         if self.model != model:
             saved, requested = asdict(self.model), asdict(model)
             fields = sorted(key for key in saved if saved[key] != requested[key])
@@ -191,7 +191,7 @@ def scene_from_arrays(
                 raise ValueError(f"Scene architecture receipt differs on {key}")
             if key not in architecture:
                 architecture[key] = model_hypers[key] = historical
-    model = TypeAdapter(SceneConfig).validate_python(model_hypers, extra="forbid")
+    model = TypeAdapter(PolicyConfig).validate_python(model_hypers, extra="forbid")
     if architecture != scene_architecture(model):
         raise ValueError(
             "Scene architecture receipt differs from its model configuration"

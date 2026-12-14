@@ -55,9 +55,9 @@ from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
 from manabot.infra.files import atomic_json
+from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.scene.config import SceneConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops.search_exit import (
@@ -87,7 +87,7 @@ ARMS: tuple[Arm, ...] = get_args(Arm)
 SEEDS: tuple[int, ...] = (81001, 81002)
 PROBE_SEED = 81001
 
-MODEL = SceneConfig(
+MODEL = PolicyConfig(
     width=160,
     heads=5,
     depth=8,
@@ -317,7 +317,7 @@ class Config(tla_trophy.Config):
     stage: Literal["probe", "train"] = "probe"
     arm: Arm = "exit-pure"
     fixture: bool = False
-    scene: SceneConfig = MODEL
+    scene: PolicyConfig = MODEL
     combat_probe_every: int = 0
     updates: int = Field(default=10_000, ge=1)
     checkpoint_every: int = Field(default=10_000, ge=1)
@@ -358,7 +358,7 @@ def settings(config: Config) -> SelfPlay:
                 "model": None,
                 "observation": None,
                 "decisions": DecisionSettings.from_config(base.v11_observation),
-                "scene": SceneConfig(
+                "scene": PolicyConfig(
                     width=32,
                     heads=2,
                     depth=2,

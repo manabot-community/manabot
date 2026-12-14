@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import asdict
 
 import torch
 
@@ -19,8 +18,8 @@ from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.checkpoint import memory_parameter, pretrained_memory_branch
+from manabot.policy.config import PolicyConfig
 from manabot.scene.checkpoint import SceneCheckpoint
-from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
 from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
@@ -82,7 +81,7 @@ def create_policy(
 
 def create_scene_policy(
     space: SceneSpace,
-    config: SceneConfig,
+    config: PolicyConfig,
     *,
     pretrained: SceneCheckpoint | None = None,
 ) -> ScenePolicy:
@@ -90,7 +89,7 @@ def create_scene_policy(
         pretrained.require_model(config)
         if pretrained.space != space:
             raise ValueError("pretrained Scene policy has another observation config")
-    agent = ScenePolicy(**asdict(config), space=space)
+    agent = ScenePolicy.from_config(config, space=space)
     if pretrained is not None:
         state.load_policy_arrays(agent, pretrained.bound_parameters(agent.vocabulary))
         agent.world_binding = pretrained.world_binding

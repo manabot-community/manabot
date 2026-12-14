@@ -23,8 +23,8 @@ from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import read_safetensors
+from manabot.policy.config import Encoder, PolicyConfig
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.scene.config import Encoder, SceneConfig
 from manabot.scene.rows import SceneReadFailure, SceneRow, SceneSpace
 from manabot.sim.search.decision_bucket import classify_decision
 from manabot.training.learning import DampedPolicyLearning
@@ -103,7 +103,7 @@ def with_scene(
     card_frames: bool = False,
     encoder: Encoder = "transformer",
 ) -> exit_loop.SearchExit:
-    scene = SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames)
+    scene = PolicyConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames)
     base = ex.self_play.model_copy(
         update={
             "model": None,

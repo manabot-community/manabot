@@ -59,6 +59,7 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.cast_timing import CAST_TIMING_BUCKETS
+from manabot.policy.config import PolicyConfig
 from manabot.policy.credit_clock import Clock, trace_name
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import REFERENCE_UPDATES, gray_ogre_self_play
@@ -70,7 +71,6 @@ from manabot.recipes.tla_trophy_pools import (
     deck,
     read_playable_pools,
 )
-from manabot.scene.config import SceneConfig
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import DampedPolicyLearning, IterationSchedule
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
@@ -81,7 +81,7 @@ from manabot.training.state.policy_sources import policy_path
 # Compact Scene architecture matching `small_exit/anchor-u400@81002`:
 # 5.78M params, 5x32 BF16-aligned heads, Transformer program encoder,
 # card_frames=False, RMSNorm + SwiGLU, ema=0.99 with warmup.
-MODEL = SceneConfig(
+MODEL = PolicyConfig(
     width=160,
     heads=5,
     depth=8,
@@ -248,7 +248,7 @@ class Config(tla_trophy.Config):
     checkpoint_every: int = Field(default=FORK_CHECKPOINT_EVERY, ge=1)
     workers: int = Field(default=2, ge=1)
     threads: int = Field(default=2, ge=1)
-    scene: SceneConfig = MODEL
+    scene: PolicyConfig = MODEL
     learning: DampedPolicyLearning = BASE_LEARNING
     use_pretrained: bool = True
     checkpoint_learner: bool = False
@@ -285,7 +285,7 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
                 "model": None,
                 "observation": None,
                 "decisions": DecisionSettings.from_config(base.v11_observation),
-                "scene": SceneConfig(
+                "scene": PolicyConfig(
                     width=32,
                     heads=2,
                     depth=2,

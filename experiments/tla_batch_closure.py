@@ -38,10 +38,10 @@ from manabot.eval.tla_trophy_deals import (
 )
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
+from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import LARGE, MEDIUM
 from manabot.recipes.tla_trophy_pools import corpus_input
-from manabot.scene.config import SceneConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 from manabot.training.learning import BatchClosure
@@ -58,7 +58,7 @@ class Arm:
     checkpoint_every: int
 
 
-SCENE = SceneConfig(
+SCENE = PolicyConfig(
     width=256,
     heads=4,
     depth=12,

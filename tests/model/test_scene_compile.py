@@ -13,7 +13,7 @@ from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.compile_cache import scene_cache_key
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
-from manabot.scene.config import Backbone
+from manabot.policy.config import Backbone
 from manabot.scene.input import JaggedPrograms, PreparedScene
 from manabot.training.learning import Precision
 from tests.fixtures.scene_nodes import reordered_opt_rows

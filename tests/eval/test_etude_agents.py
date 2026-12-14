@@ -382,11 +382,11 @@ def test_recommended_evaluation_precision(
 def test_recommended_scene_precision(
     device: EvalTarget, width: int, expected: EvalPrecision
 ) -> None:
-    from manabot.scene.config import SceneConfig
+    from manabot.policy.config import PolicyConfig
 
     assert (
         agent_loader.recommended_eval_precision(
-            device, SceneConfig(width, heads=4, depth=1)
+            device, PolicyConfig(width, heads=4, depth=1)
         )
         == expected
     )

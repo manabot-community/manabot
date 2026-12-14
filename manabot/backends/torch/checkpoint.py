@@ -348,7 +348,7 @@ def save_scene_policy(
 
 
 def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
-    agent = ScenePolicy(**asdict(checkpoint.model), space=checkpoint.space)
+    agent = ScenePolicy.from_config(checkpoint.model, space=checkpoint.space)
     parameters = checkpoint.bound_parameters(agent.vocabulary)
     agent.load_state_dict(
         {

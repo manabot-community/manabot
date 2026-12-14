@@ -26,9 +26,9 @@ from manabot.eval.tla_trophy_deals import scoring_sources, trophy_heuristic
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
 from manabot.infra.provenance import source_bundle_sha256
+from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import MEDIUM
-from manabot.scene.config import SceneConfig
 from manabot.training.loops.self_play import SelfPlay
 from manabot.training.panels import ML, PERF
 import managym
@@ -46,7 +46,7 @@ SCREEN_EVAL_RESOURCES = DEFAULT_EVAL_RESOURCES.model_copy(
 )
 
 
-PROBE_ANCHOR = SceneConfig(
+PROBE_ANCHOR = PolicyConfig(
     256,
     4,
     8,
@@ -91,7 +91,7 @@ SCREEN = replace(
 
 
 class Config(tla_trophy.Config):
-    scene: SceneConfig | None = None
+    scene: PolicyConfig | None = None
     separate_critic_clip: bool = False
     learning_rate_max: float | None = Field(default=None, gt=0)
 
@@ -179,7 +179,7 @@ def training_jobs(
     preset = PROBE if stage == "probe" else SCREEN
 
     def job(
-        name: str, scene: SceneConfig | None, **overrides: object
+        name: str, scene: PolicyConfig | None, **overrides: object
     ) -> TrainingJob[Config]:
         if scene is not None:
             validate_training_head_width(scene.width, scene.heads)

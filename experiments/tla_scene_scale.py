@@ -73,6 +73,7 @@ from manabot.eval.tla_trophy_deals import (
 from manabot.experiment.setup import machine_setup
 from manabot.infra.artifacts import fetch_etude_checkpoint
 from manabot.infra.config import validate_training_head_width
+from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import (
     LARGE_40902,
@@ -83,7 +84,6 @@ from manabot.recipes.tla_trophy_cohort import (
     Preset,
 )
 from manabot.recipes.tla_trophy_pools import corpus_input
-from manabot.scene.config import SceneConfig
 from manabot.training.learning import recommended_training_precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import ML, PERF
@@ -130,18 +130,18 @@ Stage = Literal[
     "encoder-pace",
     "encoders",
 ]
-BENCH_SCENES: dict[BenchStage, tuple[tuple[SceneConfig, int], ...]] = {
-    "bench-a": tuple((SceneConfig(160, 5, 8, encoder), 64) for encoder in ENCODERS),
+BENCH_SCENES: dict[BenchStage, tuple[tuple[PolicyConfig, int], ...]] = {
+    "bench-a": tuple((PolicyConfig(160, 5, 8, encoder), 64) for encoder in ENCODERS),
     "bench-b": (
-        (SceneConfig(160, 5, 4, "gru"), 64),
-        (SceneConfig(256, 4, 8, "gru"), 64),
-        (SceneConfig(384, 6, 4, "gru"), 64),
-        (SceneConfig(384, 6, 8, "gru"), 64),
-        (SceneConfig(384, 6, 8, "transformer"), 64),
-        (SceneConfig(384, 6, 8, "gru"), 256),
+        (PolicyConfig(160, 5, 4, "gru"), 64),
+        (PolicyConfig(256, 4, 8, "gru"), 64),
+        (PolicyConfig(384, 6, 4, "gru"), 64),
+        (PolicyConfig(384, 6, 8, "gru"), 64),
+        (PolicyConfig(384, 6, 8, "transformer"), 64),
+        (PolicyConfig(384, 6, 8, "gru"), 256),
     ),
     "bench-encoder-rows": tuple(
-        (SceneConfig(160, 5, 8, encoder), 256) for encoder in ENCODERS
+        (PolicyConfig(160, 5, 8, encoder), 256) for encoder in ENCODERS
     ),
 }
 
@@ -199,7 +199,7 @@ class Config(tla_trophy.Config):
     device: Literal["cpu", "cuda"] = "cuda"
     updates: int = Field(default=ENDPOINT.updates, ge=1)
     checkpoint_every: int = Field(default=ENDPOINT.checkpoint_every, ge=1)
-    scene: SceneConfig
+    scene: PolicyConfig
     rows: int = 64
     combat_probe_every: Literal[0] = 0
 
@@ -276,7 +276,7 @@ def encoder_parity_probe(config: Config) -> None:
 def parity_gated_job(
     name: str,
     preset: Preset,
-    scene: SceneConfig,
+    scene: PolicyConfig,
     rows: int,
     train: Callable[[Config], None],
     revision: str | None,
@@ -299,7 +299,7 @@ def parity_gated_job(
     return job.model_copy(update={"setup": setup})
 
 
-def parity_test_command(scene: SceneConfig) -> list[str]:
+def parity_test_command(scene: PolicyConfig) -> list[str]:
     case = f"w{scene.width}l{scene.depth}-{scene.encoder}"
     return scene_test_command(
         f"scene_collection_and_learner_agree_at_training_sizes and cuda and {case}"
@@ -323,7 +323,7 @@ def scene_test_command(selection: str) -> list[str]:
     ]
 
 
-def encoder_probe_job(scene: SceneConfig, revision: str | None) -> TrainingJob[Config]:
+def encoder_probe_job(scene: PolicyConfig, revision: str | None) -> TrainingJob[Config]:
     return TrainingJob(
         name=f"encoder-parity-{scene.encoder}",
         train=encoder_parity_probe,
@@ -356,7 +356,7 @@ def training_jobs(
             )
             for scene, rows in BENCH_SCENES[stage]
         ]
-    scenes = [SceneConfig(160, 5, 8, encoder) for encoder in ENCODERS]
+    scenes = [PolicyConfig(160, 5, 8, encoder) for encoder in ENCODERS]
     if stage == "encoder-parity":
         return [encoder_probe_job(scene, revision) for scene in scenes]
     preset, prefix = (

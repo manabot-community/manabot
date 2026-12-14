@@ -1,8 +1,8 @@
 """A two-stage self-play run: elves for two updates, then elves and ogres."""
 
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.config import PolicyConfig
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.scene.config import SceneConfig
 from manabot.training.deck_schedule import DeckSchedule, DeckStage
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import DampedPolicyLearning
@@ -42,7 +42,7 @@ def self_play_settings(architecture: str, **run_settings: int) -> SelfPlay:
     if architecture == "scene":
         # Scene collection takes whole games only.
         values |= {
-            "scene": SceneConfig(16, 2, depth=1),
+            "scene": PolicyConfig(16, 2, depth=1),
             "model": None,
             "batch_closure": "complete-games",
         }

@@ -46,13 +46,13 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig, validate_training_model
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.config import Encoder, PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import (
     corpus_path,
     read_pools,
     unsupported_pool_cards,
 )
-from manabot.scene.config import Encoder, SceneConfig
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import DampedPolicyLearning, IterationSchedule
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
@@ -148,7 +148,7 @@ def settings(config: Config) -> SelfPlay:
     return SelfPlay(
         deck_source=training_decks(),
         model=network,
-        scene=SceneConfig(
+        scene=PolicyConfig(
             network.hidden_dim,
             network.num_attention_heads,
             network.attention_layers,

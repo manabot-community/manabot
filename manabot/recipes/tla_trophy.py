@@ -25,10 +25,10 @@ from manabot.infra.config import (
     validate_training_head_width,
     validate_training_model,
 )
+from manabot.policy.config import PolicyConfig
 from manabot.recipes.builders import SelfPlayRecipe
 from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
-from manabot.scene.config import SceneConfig
 from manabot.training.deck_schedule import DeckSchedule
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -49,7 +49,7 @@ RECIPE_VERSION = "tla-v4"
 DEFAULT_SCHEDULE_TRANSITIONS = 160_000_000
 TEACHER = LARGE_40902.player(2000)
 DEFAULT_TRAINING_RESOURCES = Resources(vram_gb=10, ram_gb=9, vcpus=2)
-W384L12_P6 = SceneConfig(
+W384L12_P6 = PolicyConfig(
     width=384,
     heads=6,
     depth=12,
@@ -62,7 +62,7 @@ W384L12_P6 = SceneConfig(
 W256L12_P6 = replace(W384L12_P6, width=256, heads=4)
 
 
-def training_resources(scene: SceneConfig | None) -> Resources:
+def training_resources(scene: PolicyConfig | None) -> Resources:
     """One run's share of a GPU; `None` is the v11 path."""
     # w384l12 peaks at 14.4 GiB of CUDA allocation and w256l12 at 8.5 GiB.
     if scene is not None and scene.width >= W384L12_P6.width:
@@ -140,7 +140,7 @@ def stabilized_w384l8() -> ModelConfig:
 def settings(
     config: Config,
     *,
-    scene: SceneConfig | None = W384L12_P6,
+    scene: PolicyConfig | None = W384L12_P6,
     schedule_transitions: int | None = None,
     # compatibility: remove in 0.4.0 (decision-indexed-schedules)
     schedule_steps: int | None = None,

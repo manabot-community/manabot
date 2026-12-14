@@ -18,11 +18,11 @@ from manabot.backends.mlx.gru import PackedGRU
 from manabot.backends.mlx.object_attention import qk_rms_norm
 from manabot.backends.mlx.policy import Projection
 from manabot.infra.profiler import Profiler
+from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import HostForward
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import Precision
 from manabot.policy.readings import input_width
-from manabot.scene.config import SceneConfig
 from manabot.scene.input import (
     JaggedPrograms,
     PreparedScene,
@@ -48,7 +48,7 @@ def _mlp(
     )
 
 
-def _trunk_norm(config: SceneConfig) -> nn.Module:
+def _trunk_norm(config: PolicyConfig) -> nn.Module:
     if config.uses_swiglu:
         return nn.RMSNorm(config.width, eps=1e-5)
     return nn.LayerNorm(config.width)
@@ -65,7 +65,7 @@ class SwiGLU(nn.Module):
         return self.w_down(nn.silu(self.w_gate(tokens)) * self.w_up(tokens))
 
 
-def _feedforward(config: SceneConfig, hidden: int) -> nn.Module:
+def _feedforward(config: PolicyConfig, hidden: int) -> nn.Module:
     if config.uses_swiglu:
         return SwiGLU(config.width, hidden)
     return _mlp(config.width, hidden, config.width, nn.ReLU())
@@ -108,7 +108,7 @@ def _message_weights(
 
 
 class SceneAttention(nn.Module):
-    def __init__(self, config: SceneConfig) -> None:
+    def __init__(self, config: PolicyConfig) -> None:
         super().__init__()
         width = config.width
         self.heads = config.heads
@@ -140,7 +140,7 @@ class SceneAttention(nn.Module):
 
 
 class ProgramBlock(SceneAttention):
-    def __init__(self, config: SceneConfig) -> None:
+    def __init__(self, config: PolicyConfig) -> None:
         super().__init__(config)
         self.rope = nn.RoPE(config.width // config.heads)
         self.mlp_norm = _trunk_norm(config)
@@ -152,7 +152,7 @@ class ProgramBlock(SceneAttention):
 
 
 class SceneBlock(SceneAttention):
-    def __init__(self, config: SceneConfig) -> None:
+    def __init__(self, config: PolicyConfig) -> None:
         width = config.width
         super().__init__(config)
         self.message_norm = _trunk_norm(config)
@@ -190,7 +190,7 @@ class MLXScenePolicy(nn.Module):
 
     def __init__(
         self,
-        config: SceneConfig,
+        config: PolicyConfig,
         space: SceneSpace,
         *,
         precision: Precision | None = None,

@@ -154,7 +154,7 @@ def scoring_sources() -> list[Path]:
         "manabot/policy",
         "manabot/scene/__init__.py",
         "manabot/scene/checkpoint.py",
-        "manabot/scene/config.py",
+        "manabot/policy/config.py",
         "manabot/scene/input.py",
         "manabot/scene/rows.py",
         "manabot/sim",

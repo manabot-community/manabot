@@ -10,8 +10,8 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
+from manabot.policy.config import Encoder
 from manabot.policy.readings import input_width
-from manabot.scene.config import Encoder
 from manabot.scene.input import (
     JaggedPrograms,
     RecurrentPrograms,

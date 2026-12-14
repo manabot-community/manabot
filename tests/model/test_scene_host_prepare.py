@@ -5,9 +5,9 @@ from dataclasses import fields, is_dataclass, replace
 import numpy as np
 import pytest
 
+from manabot.policy.config import Encoder
 from manabot.policy.readings import Reading
 from manabot.scene import input as scene_input
-from manabot.scene.config import Encoder
 from manabot.scene.rows import PackedScenes, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose

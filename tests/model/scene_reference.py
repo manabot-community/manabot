@@ -8,9 +8,9 @@ from typing import NamedTuple
 
 import numpy as np
 
+from manabot.policy.config import Encoder
 from manabot.policy.prepare import pack
 from manabot.policy.readings import ColumnReading, input_width, read_numeric, signed_log
-from manabot.scene.config import Encoder
 from manabot.scene.input import (
     CardBatch,
     JaggedPrograms,

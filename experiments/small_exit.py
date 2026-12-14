@@ -61,9 +61,9 @@ from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
 from manabot.infra.files import atomic_json
+from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.scene.config import SceneConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops.search_exit import (
@@ -100,7 +100,7 @@ PROBE_SEED = 81001
 # Compact BF16-eligible Scene architecture: 5.78M params (4.9x smaller than
 # v11-w384l8), sitting right at BF16_MIN_HIDDEN_DIM=160 with 5x32 FlashAttention
 # heads, RoPE, card_frames=False, and RMSNorm + SwiGLU.
-MODEL = SceneConfig(
+MODEL = PolicyConfig(
     width=160,
     heads=5,
     depth=8,
@@ -246,7 +246,7 @@ class Config(tla_trophy.Config):
     stage: Literal["anchor", "probe", "train"] = "anchor"
     arm: Arm = "pure-rl"
     fixture: bool = False
-    scene: SceneConfig = MODEL
+    scene: PolicyConfig = MODEL
     # Combat edits require legacy v11 observation columns; keep disabled for Scene.
     combat_probe_every: int = 0
     updates: int = Field(default=ANCHOR_UPDATE, ge=1)
@@ -279,7 +279,7 @@ def settings(config: Config) -> SelfPlay:
                 "model": None,
                 "observation": None,
                 "decisions": DecisionSettings.from_config(base.v11_observation),
-                "scene": SceneConfig(
+                "scene": PolicyConfig(
                     width=32,
                     heads=2,
                     depth=2,

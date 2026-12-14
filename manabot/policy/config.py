@@ -1,4 +1,4 @@
-"""Architecture settings for the private Scene input family."""
+"""Architecture of the board and card-program encoders."""
 
 from dataclasses import dataclass
 from typing import ClassVar, Literal
@@ -9,7 +9,7 @@ DEFAULT_ENCODER: Encoder = "transformer"
 
 
 @dataclass(frozen=True)
-class SceneConfig:
+class PolicyConfig:
     width: int
     heads: int
     depth: int
@@ -23,22 +23,22 @@ class SceneConfig:
     def __post_init__(self) -> None:
         if self.width < 1 or self.heads < 1 or self.width % self.heads:
             raise ValueError(
-                "Scene width and heads must be positive and width divisible by heads"
+                "Policy width and heads must be positive and width divisible by heads"
             )
         if self.depth < 0:
-            raise ValueError("Scene depth must be nonnegative")
+            raise ValueError("Policy depth must be nonnegative")
         if self.encoder not in ("transformer", "gru", "separate-gru"):
-            raise ValueError(f"unknown Scene program encoder {self.encoder!r}")
+            raise ValueError(f"unknown Policy program encoder {self.encoder!r}")
         if self.program_depth < 1:
-            raise ValueError("Scene program_depth must be positive")
+            raise ValueError("Policy program_depth must be positive")
         if self.encoder != "transformer" and self.program_depth != 2:
-            raise ValueError("Scene program_depth can only change for the Transformer")
+            raise ValueError("Policy program_depth can only change for the Transformer")
         if self.mlp_mult is not None and self.mlp_mult < 1:
-            raise ValueError("Scene mlp_mult must be positive")
+            raise ValueError("Policy mlp_mult must be positive")
         if self.backbone not in ("layernorm_relu", "rmsnorm_swiglu"):
-            raise ValueError(f"unknown Scene backbone {self.backbone!r}")
+            raise ValueError(f"unknown Policy backbone {self.backbone!r}")
         if self.encoder == "transformer" and (self.width // self.heads) % 2:
-            raise ValueError("Scene program Transformer requires an even head width")
+            raise ValueError("Policy program Transformer requires an even head width")
 
     @property
     def uses_swiglu(self) -> bool:

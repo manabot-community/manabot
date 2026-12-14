@@ -7,8 +7,9 @@ offered edges and the critic reads the board, viewer, and turn.
 
 from collections.abc import Sequence
 from contextlib import nullcontext
+from dataclasses import asdict
 from math import sqrt
-from typing import NamedTuple, overload
+from typing import NamedTuple, Self, overload
 
 import numpy as np
 import torch
@@ -22,10 +23,10 @@ from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.policy import ActorCritic, ProjectionLayer, layer_init
+from manabot.policy.config import Backbone, Encoder, PolicyConfig
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
-from manabot.scene.config import Backbone, Encoder, SceneConfig
 from manabot.scene.input import (
     CardBatch,
     JaggedPrograms,
@@ -159,7 +160,7 @@ def apply_rope(q: Tensor, k: Tensor, cos: Tensor, sin: Tensor) -> tuple[Tensor, 
     return rotate(q), rotate(k)
 
 
-def _trunk_norm(config: SceneConfig) -> nn.Module:
+def _trunk_norm(config: PolicyConfig) -> nn.Module:
     if config.uses_swiglu:
         return nn.RMSNorm(config.width, eps=1e-5)
     return nn.LayerNorm(config.width)
@@ -176,7 +177,7 @@ class SwiGLU(nn.Module):
         return self.w_down(F.silu(self.w_gate(tokens)) * self.w_up(tokens))
 
 
-def _feedforward(config: SceneConfig, hidden: int, output_gain: float) -> nn.Module:
+def _feedforward(config: PolicyConfig, hidden: int, output_gain: float) -> nn.Module:
     width = config.width
     if config.uses_swiglu:
         return SwiGLU(width, hidden, output_gain)
@@ -190,7 +191,7 @@ def _feedforward(config: SceneConfig, hidden: int, output_gain: float) -> nn.Mod
 class SceneAttention(nn.Module):
     """Attention projections shared by both blocks, with checkpoint keys at block scope."""
 
-    def __init__(self, config: SceneConfig, output_gain: float) -> None:
+    def __init__(self, config: PolicyConfig, output_gain: float) -> None:
         super().__init__()
         width = config.width
         self.heads = config.heads
@@ -214,7 +215,7 @@ class SceneAttention(nn.Module):
 class ProgramBlock(SceneAttention):
     """Contextualize each program with pre-norm attention and feed-forward layers."""
 
-    def __init__(self, config: SceneConfig) -> None:
+    def __init__(self, config: PolicyConfig) -> None:
         output_gain = 1 / sqrt(2 * config.program_depth)
         super().__init__(config, output_gain)
         self.mlp_norm = _trunk_norm(config)
@@ -237,7 +238,7 @@ class ProgramBlock(SceneAttention):
 
 
 class SceneBlock(SceneAttention):
-    def __init__(self, config: SceneConfig) -> None:
+    def __init__(self, config: PolicyConfig) -> None:
         width = config.width
         output_gain = 1 / sqrt(2 * config.depth)
         super().__init__(config, output_gain)
@@ -282,17 +283,24 @@ class SceneBlock(SceneAttention):
 class ScenePolicy(nn.Module):
     normalize_logits = staticmethod(ActorCritic.normalize_logits)
 
+    @classmethod
+    def from_config(
+        cls, config: PolicyConfig, *, space: SceneSpace | None = None
+    ) -> Self:
+        """Build the policy with its saved architecture and decision settings."""
+        return cls(**asdict(config), space=space)
+
     def __init__(
         self,
         width: int = 160,
         heads: int | None = None,
         *,
         depth: int = 8,
-        encoder: Encoder = SceneConfig.encoder,
-        card_frames: bool = SceneConfig.card_frames,
-        program_depth: int = SceneConfig.program_depth,
-        mlp_mult: int | None = SceneConfig.mlp_mult,
-        backbone: Backbone = SceneConfig.backbone,
+        encoder: Encoder = PolicyConfig.encoder,
+        card_frames: bool = PolicyConfig.card_frames,
+        program_depth: int = PolicyConfig.program_depth,
+        mlp_mult: int | None = PolicyConfig.mlp_mult,
+        backbone: Backbone = PolicyConfig.backbone,
         space: SceneSpace | None = None,
     ) -> None:
         super().__init__()
@@ -301,7 +309,7 @@ class ScenePolicy(nn.Module):
         if heads is None:
             head_width = next(d for d in (64, 32, 16, 8, 4, 2, 1) if width % d == 0)
             heads = width // head_width
-        self.config = SceneConfig(
+        self.config = PolicyConfig(
             width,
             heads,
             depth,

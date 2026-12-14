@@ -17,8 +17,8 @@ from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.infra.identity import file_sha256
 from manabot.model.catalog import discover_checkpoints
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.policy.config import PolicyConfig
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import DampedPolicyLearning, IterationSchedule, Kickstart
@@ -32,7 +32,7 @@ from tests.fixtures.training_records import recording
 
 
 def settings(
-    scene: SceneConfig = SceneConfig(16, 2, depth=1, encoder="gru"),
+    scene: PolicyConfig = PolicyConfig(16, 2, depth=1, encoder="gru"),
     *,
     ema: float | None = 0.999,
 ) -> SelfPlay:
@@ -69,9 +69,9 @@ def milestone(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.mark.parametrize(
     ("scene", "ema"),
     [
-        pytest.param(SceneConfig(16, 2, 1, "gru"), 0.999, id="gru-ema"),
+        pytest.param(PolicyConfig(16, 2, 1, "gru"), 0.999, id="gru-ema"),
         pytest.param(
-            SceneConfig(16, 2, 1, "transformer", card_frames=True),
+            PolicyConfig(16, 2, 1, "transformer", card_frames=True),
             None,
             id="transformer-frames-no-ema",
         ),
@@ -80,7 +80,7 @@ def milestone(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_shipped_scene_fork_restarts_schedule_and_recovers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    scene: SceneConfig,
+    scene: PolicyConfig,
     ema: float | None,
 ) -> None:
     parent = settings(scene, ema=ema).model_copy(

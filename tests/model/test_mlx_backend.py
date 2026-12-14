@@ -1,6 +1,6 @@
 """Portable Torch policies score the same native decisions on Apple Metal."""
 
-from dataclasses import asdict, replace
+from dataclasses import replace
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -29,10 +29,10 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
+from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import InferenceLayout, PolicyEvaluator
 from manabot.policy.prepare import V11Prepared
 from manabot.scene.checkpoint import read_scene_checkpoint
-from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows
 from manabot.verify.text_observation import priority_root
 import managym
@@ -52,25 +52,25 @@ def metal() -> None:
 @pytest.mark.parametrize(
     "config",
     [
-        SceneConfig(30, 5, 2, encoder=encoder, card_frames=frames)
+        PolicyConfig(30, 5, 2, encoder=encoder, card_frames=frames)
         for encoder in ("transformer", "gru", "separate-gru")
         for frames in (False, True)
     ]
     + [
-        SceneConfig(160, 5, 8, card_frames=True),
-        SceneConfig(64, 2, 2, program_depth=4, mlp_mult=4),
-        SceneConfig(64, 2, 2, program_depth=4, mlp_mult=4, backbone="rmsnorm_swiglu"),
+        PolicyConfig(160, 5, 8, card_frames=True),
+        PolicyConfig(64, 2, 2, program_depth=4, mlp_mult=4),
+        PolicyConfig(64, 2, 2, program_depth=4, mlp_mult=4, backbone="rmsnorm_swiglu"),
     ],
 )
 def test_metal_scene_matches_torch_on_native_rows(
     tmp_path: Path,
-    config: SceneConfig,
+    config: PolicyConfig,
 ) -> None:
     from manabot.backends.mlx.checkpoint import MLXBackend
     from manabot.backends.mlx.scene_policy import MLXScenePolicy
 
     torch.manual_seed(609)
-    reference = ScenePolicy(**asdict(config)).eval()
+    reference = ScenePolicy.from_config(config).eval()
     enable_messages(reference)
     rows = reordered_opt_rows(card_frames=config.card_frames).select(slice(0, 3))
     prepared = reference.prepare(rows, inference=True)

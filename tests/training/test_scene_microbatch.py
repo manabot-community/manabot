@@ -22,7 +22,7 @@ from manabot.backends.torch.scene_policy import (
 )
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
-from manabot.scene.config import SceneConfig
+from manabot.policy.config import PolicyConfig
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import (
@@ -243,7 +243,7 @@ def test_index_add_matches_native() -> None:
 def test_scene_block_retains_only_compact_edge_activations() -> None:
     torch.manual_seed(1)
     width, nodes, edges = 16, 7, 23
-    block = SceneBlock(SceneConfig(width, 2, depth=1))
+    block = SceneBlock(PolicyConfig(width, 2, depth=1))
     inputs = Edges(
         torch.randint(nodes, (edges,)),
         torch.randint(nodes, (edges,)),

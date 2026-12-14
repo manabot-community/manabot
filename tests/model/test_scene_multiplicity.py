@@ -15,8 +15,8 @@ from manabot.backends.torch.scene_policy import (
 )
 from manabot.env.observation import ObservationSpace, column
 from manabot.infra.profiler import Profiler
+from manabot.policy.config import Backbone, Encoder
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.config import Backbone, Encoder
 from manabot.scene.input import prepare
 from manabot.scene.rows import PackedScenes, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS

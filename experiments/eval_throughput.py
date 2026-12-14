@@ -57,10 +57,10 @@ from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.checkpoint import read_container, read_metadata
+from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import InferenceLayout
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path, read_pools
 from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
-from manabot.scene.config import SceneConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 import managym
@@ -494,7 +494,7 @@ def main() -> None:
     config = checkpoint.model
     model_name = (
         f"w{config.width}l{config.depth}"
-        if isinstance(config, SceneConfig)
+        if isinstance(config, PolicyConfig)
         else f"w{config.hidden_dim}l{config.attention_layers}"
     )
     precision = (
@@ -555,7 +555,7 @@ def main() -> None:
                     ]
                 },
             )
-    if layout is None and not isinstance(config, SceneConfig):
+    if layout is None and not isinstance(config, PolicyConfig):
         layout = InferenceLayout.fastest(device, config.attention_on, rows=1)
     summary = {
         "platform": platform.platform(),

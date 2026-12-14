@@ -20,6 +20,7 @@ from manabot.policy.checkpoint import (
     read_container,
     read_metadata,
 )
+from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import (
     EvalTarget as EvalTarget,
     InferenceExecution,
@@ -31,7 +32,6 @@ from manabot.policy.inference import (
     checkpoint_projection,
 )
 from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
-from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
@@ -156,11 +156,11 @@ def select_device(
 
 
 def recommended_eval_precision(
-    device: EvalTarget, model: ModelConfig | SceneConfig
+    device: EvalTarget, model: ModelConfig | PolicyConfig
 ) -> EvalPrecision:
     """Choose precision from device family and model shape, independent of this host."""
     if device == "mlx":
-        width = model.width if isinstance(model, SceneConfig) else model.hidden_dim
+        width = model.width if isinstance(model, PolicyConfig) else model.hidden_dim
         return "bf16" if width >= BF16_MIN_HIDDEN_DIM else "float32"
     # The measured L4 padded SDPA kernel needs 8-aligned head widths.
     if (
@@ -194,7 +194,7 @@ def bf16_supported(device: EvalTarget) -> bool:
 
 
 def resolve_eval_precision(
-    device: EvalTarget, model: ModelConfig | SceneConfig
+    device: EvalTarget, model: ModelConfig | PolicyConfig
 ) -> EvalPrecision:
     """Select the recommended precision if available on this host."""
     precision = recommended_eval_precision(device, model)

@@ -38,8 +38,8 @@ if TYPE_CHECKING:
     from manabot.backends.torch.policy import ActorCritic
     from manabot.backends.torch.rollout import AdmittedRollout
     from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.policy.config import Encoder
     from manabot.policy.prepare import Prepared
-    from manabot.scene.config import Encoder
     from manabot.scene.rows import SceneSpace
     from manabot.training.learning import Precision
     from manabot.training.rollout.actions import ActionRows

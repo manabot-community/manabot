@@ -84,7 +84,7 @@ def slots(config: ProbeConfig) -> Iterator[Slot]:
 
 
 def reading(config: ProbeConfig, slot: Slot) -> Reading:
-    from manabot.scene.config import SceneConfig
+    from manabot.policy.config import PolicyConfig
 
     smoke = config.device == "cpu"
     settings = frontier.settings(
@@ -105,7 +105,7 @@ def reading(config: ProbeConfig, slot: Slot) -> Reading:
         settings.model = stabilized_w384l8()
     else:
         width, depth = SHAPES[slot.shape]
-        settings.scene = SceneConfig(
+        settings.scene = PolicyConfig(
             width,
             4 if width == 256 else 6,
             8,

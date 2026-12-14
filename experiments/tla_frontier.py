@@ -92,11 +92,11 @@ from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import StrictModel, canonical_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.runtime import regime_tag
+from manabot.policy.config import PolicyConfig
 from manabot.recipes.tla_trophy_cohort import (
     SMALL as SMALL_PRESET,
     Preset,
 )
-from manabot.scene.config import SceneConfig
 from manabot.sim.heuristic import (
     HEURISTIC_VERSION,
 )
@@ -379,7 +379,7 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
     scene = None
     if config.policy_input == "scene":
         shape = network_shape(config.size)
-        scene = SceneConfig(
+        scene = PolicyConfig(
             shape["hidden_dim"],
             shape["num_attention_heads"],
             shape["attention_layers"],

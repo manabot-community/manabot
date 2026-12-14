@@ -33,13 +33,13 @@ from manabot.backends.inference import (
     select_device,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
+from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import (
     InferenceLayout,
     PolicyEvaluator,
     ScenePolicy,
     V11Policy,
 )
-from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.registration import EvalPrecision
 import managym
@@ -101,7 +101,7 @@ def checkpoint_runner(summary: CheckpointSummary) -> str:
         device,
         resolve_eval_precision(device, config),
         None
-        if isinstance(config, SceneConfig)
+        if isinstance(config, PolicyConfig)
         else InferenceLayout.fastest(device, config.attention_on, rows=1),
     )
 
