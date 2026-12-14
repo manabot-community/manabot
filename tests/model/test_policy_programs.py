@@ -103,7 +103,7 @@ def test_transformer_packs_long_programs_with_independent_rotary_positions() -> 
         patch.object(model.words, "forward", wraps=model.words.forward) as words,
         patch.object(model.number, "forward", wraps=model.number.forward) as number,
     ):
-        states = model.encode_program_tokens(table, compiled=True)[jagged.gather]
+        states = model._encode_program_tokens(table, compiled=True)[jagged.gather]
         words.assert_called_once()
         number.assert_called_once()
     torch.testing.assert_close(
@@ -115,7 +115,7 @@ def test_transformer_packs_long_programs_with_independent_rotary_positions() -> 
     table = shorts.table(torch.from_numpy)
     assert table.schedule is None
     torch.testing.assert_close(
-        model.encode_program_tokens(table),
+        model._encode_program_tokens(table),
         model.words(table.words) + model.number(table.numbers[:, None]),
         atol=0,
         rtol=0,
@@ -145,7 +145,7 @@ def test_live_target_offers_read_context_from_the_holders_program(
         before_span in tokens_in_program(table, row) for row in holder_rows.tolist()
     )
     table = table._replace(numbers=table.numbers.detach().requires_grad_())
-    states = model.encode_boards([graph], model.encode_programs(table))[0]
+    states = model._encode_boards([graph], model.encode_programs(table))[0]
     (grad,) = torch.autograd.grad(
         states.bindings[graph.offer_edges, 0].sum(), table.numbers
     )
@@ -165,7 +165,7 @@ def test_program_pooling_preserves_empty_and_overlapping_rows() -> None:
     states = torch.tensor(
         [[2.0], [4.0], [8.0], [10.0], [16.0], [32.0]], requires_grad=True
     )
-    pooled = model.pool_programs(table, states)
+    pooled = model._pool_programs(table, states)
     torch.testing.assert_close(
         pooled[[0, whole, card, span, short], 0],
         torch.tensor([0.0, 6.0, 0.0, 6.0, 48.0]),
@@ -195,7 +195,7 @@ def test_program_pooling_preserves_cpu_scores_and_gradients() -> None:
         states.new_zeros(targets.shape).index_add(0, rows, states[table.pool_tokens])
         / table.divisor[:, None]
     )
-    pooled = model.pool_programs(table, states)
+    pooled = model._pool_programs(table, states)
     torch.testing.assert_close(pooled, scatter, atol=0, rtol=0)
     torch.testing.assert_close(
         torch.autograd.grad(pooled, states, grad_outputs=targets),
@@ -264,19 +264,19 @@ def test_node_normalization_keeps_card_rules_live_text_and_columns_separate() ->
             text.index_add(0, graph.text_node, programs[graph.node_text])
         )
 
-    baseline = policy.encode_nodes(empty, programs)
+    baseline = policy._encode_nodes(empty, programs)
     assert not text_stream(empty).count_nonzero()
     assert not torch.allclose(text_stream(one), text_stream(many))
     for supplied in (one, many):
         torch.testing.assert_close(
-            policy.encode_nodes(supplied, programs) - baseline,
+            policy._encode_nodes(supplied, programs) - baseline,
             text_stream(supplied),
             atol=5e-7,
             rtol=1e-5,
         )
     no_cards = replace(empty, node_card=torch.zeros_like(graph.node_card))
     torch.testing.assert_close(
-        baseline - policy.encode_nodes(no_cards, programs),
+        baseline - policy._encode_nodes(no_cards, programs),
         policy.printed_norm(programs[graph.node_card]),
         atol=5e-7,
         rtol=1e-5,
@@ -351,7 +351,7 @@ def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None
             model, "encode_card_rules", wraps=model.encode_card_rules
         ) as encode,
         patch.object(
-            model, "encode_program_tokens", wraps=model.encode_program_tokens
+            model, "_encode_program_tokens", wraps=model._encode_program_tokens
         ) as encode_tokens,
     ):
         cold = inference.evaluate_rows(rows)
@@ -370,7 +370,7 @@ def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None
     with torch.no_grad():
         model.transformer[0].mlp[2].bias[0].add_(2)
         with patch.object(
-            model, "encode_program_tokens", wraps=model.encode_program_tokens
+            model, "_encode_program_tokens", wraps=model._encode_program_tokens
         ) as encode_tokens:
             updated = model.forward_distribution(inputs)
             assert encode_tokens.call_count == 2
@@ -380,7 +380,7 @@ def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None
 
     with (
         patch.object(
-            model, "encode_program_tokens", wraps=model.encode_program_tokens
+            model, "_encode_program_tokens", wraps=model._encode_program_tokens
         ) as encode_tokens,
         patch("manabot.backends.torch.policy.prepare_card_batch") as repack,
     ):
@@ -538,7 +538,7 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
             actions=(),
         )
 
-    weighted, twice, thrice = policy.encode_boards(
+    weighted, twice, thrice = policy._encode_boards(
         [replace(copies(1), node_count=counts), copies(2), copies(3)], programs
     )
     torch.testing.assert_close(weighted.nodes[source], twice.nodes[source])

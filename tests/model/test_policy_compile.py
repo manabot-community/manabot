@@ -122,9 +122,9 @@ def test_policy_learner_opt_in_still_runs_eager_on_cpu() -> None:
         torch.autocast("cpu", dtype=torch.bfloat16),
         patch.object(model, "_run_compiled_program_tokens") as compiled,
     ):
-        actual = model.encode_program_tokens(obs.programs)
+        actual = model._encode_program_tokens(obs.programs)
         with eager_forward():
-            expected = model.encode_program_tokens(obs.programs)
+            expected = model._encode_program_tokens(obs.programs)
     compiled.assert_not_called()
     torch.testing.assert_close(actual, expected)
 

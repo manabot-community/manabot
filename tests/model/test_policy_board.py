@@ -445,8 +445,8 @@ def test_pacifism_attaches_to_the_selected_creature(local_policy: Policy) -> Non
     assert aura == same_aura and first != second
     pair = local_policy.prepare_many(positions)
     programs = local_policy.encode_programs(pair[0].programs)
-    torch.testing.assert_close(*(local_policy.encode_nodes(s, programs) for s in pair))
-    left, right = local_policy.encode_boards(pair, programs)
+    torch.testing.assert_close(*(local_policy._encode_nodes(s, programs) for s in pair))
+    left, right = local_policy._encode_boards(pair, programs)
     for node in (aura, first, second):
         assert not torch.allclose(left.nodes[node], right.nodes[node])
 
@@ -471,7 +471,7 @@ def test_banishing_light_holds_the_exiled_card_until_it_leaves(
     card_rows = position.node_card.clone()
     card_rows[link.target] = 0
     programs = local_policy.encode_programs(position.programs)
-    intact, blank = local_policy.encode_boards(
+    intact, blank = local_policy._encode_boards(
         [position, replace(position, node_card=card_rows)], programs
     )
     assert not torch.allclose(intact.nodes[link.source], blank.nodes[link.source])

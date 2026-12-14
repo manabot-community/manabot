@@ -50,7 +50,7 @@ def test_policy_execution_chunk_batches_projections_and_heads(
 
     prepared = policy.prepare_admitted(rows)
     scalar = policy.prepare_many(rows.inputs)
-    scalar_graph = policy.pack_inputs(scalar)
+    scalar_graph = policy._pack_inputs(scalar)
     actual = array_fields((prepared.graph, prepared.programs), np.ndarray)
     expected = array_fields((scalar_graph, scalar[0].programs), torch.Tensor)
     assert actual.keys() == expected.keys()

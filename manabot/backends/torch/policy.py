@@ -401,8 +401,8 @@ class BoardEncoder(nn.Module):
         inference: "CardRulesCache[BoardEncoder] | None" = None,
     ) -> Tensor:
         compiled = inference is not None and inference.compiled
-        pooled = self.pool_programs(
-            table, self.encode_program_tokens(table, compiled=compiled)
+        pooled = self._pool_programs(
+            table, self._encode_program_tokens(table, compiled=compiled)
         )
         if table.card_definitions:
             cards = (
@@ -413,7 +413,7 @@ class BoardEncoder(nn.Module):
             pooled = pooled.index_copy(0, table.card_rows, cards.to(pooled.dtype))
         return pooled
 
-    def encode_program_tokens(
+    def _encode_program_tokens(
         self, table: ProgramTable[Tensor], *, compiled: bool = False
     ) -> Tensor:
         schedule = table.schedule
@@ -484,7 +484,7 @@ class BoardEncoder(nn.Module):
         )
 
     @staticmethod
-    def pool_programs(table: ProgramTable[Tensor], states: Tensor) -> Tensor:
+    def _pool_programs(table: ProgramTable[Tensor], states: Tensor) -> Tensor:
         occurrences = states[table.pool_tokens]
         if states.device.type == "mps":
             # MPS uses the same scatter reduction as the rest of the graph.
@@ -524,14 +524,14 @@ class BoardEncoder(nn.Module):
                 lambda array: from_numpy(array, device),
                 self.config.encoder,
             )
-        programs = self.pool_programs(
+        programs = self._pool_programs(
             batch.programs,
-            self.encode_program_tokens(batch.programs, compiled=compiled),
+            self._encode_program_tokens(batch.programs, compiled=compiled),
         )
         cards = programs.new_zeros((len(definitions), self.config.width))
         return cards.index_add(0, batch.card_slots, programs[batch.program_rows])
 
-    def encode_nodes(self, graph: InputGraph[Tensor], programs: Tensor) -> Tensor:
+    def _encode_nodes(self, graph: InputGraph[Tensor], programs: Tensor) -> Tensor:
         nodes = self.words(graph.node_kind)
         cards = self.printed_norm(programs[graph.node_card])
         text = nodes.new_zeros(nodes.shape).index_add(
@@ -563,7 +563,7 @@ class BoardEncoder(nn.Module):
         programs: Tensor,
         max_nodes: int,
     ) -> EncodedBoard:
-        nodes = self.encode_nodes(graph, programs)
+        nodes = self._encode_nodes(graph, programs)
         offered = graph.edge_offered.long()
         bindings = self.edge_norm(
             self.words(graph.edge_kind)
@@ -748,7 +748,7 @@ class Policy(BoardEncoder):
         table = graphs[0].programs
         if any(graph.programs is not table for graph in graphs):
             raise ValueError("Policy minibatch must be prepared together")
-        logits, values = self.score_batch(self.pack_inputs(graphs), table)
+        logits, values = self._score_batch(self._pack_inputs(graphs), table)
         return list(
             zip(
                 logits.split([len(s.offer_edges) for s in graphs]),
@@ -760,13 +760,13 @@ class Policy(BoardEncoder):
     def forward_distribution(
         self, obs: Prepared[Tensor], *, inference: "Inference | None" = None
     ) -> tuple[Tensor, Tensor]:
-        logits, values = self.score_batch(obs.graph, obs.programs, inference)
+        logits, values = self._score_batch(obs.graph, obs.programs, inference)
         scores = logits.new_zeros(obs.legal.numel()).index_copy(
             0, obs.offer_slots, logits
         )
         return scores.view_as(obs.legal), values[:, None]
 
-    def score_batch(
+    def _score_batch(
         self,
         graph: InputBatch[Tensor],
         table: ProgramTable[Tensor],
@@ -791,17 +791,17 @@ class Policy(BoardEncoder):
     ) -> tuple[Tensor, Tensor]:
         # CUDA traces tensor shapes and packed offsets, never Python row lengths.
         encoded = self.encode_batch(graph, programs, max_nodes)
-        return self.readout(graph, encoded)
+        return self._readout(graph, encoded)
 
-    def pack_inputs(self, graphs: Sequence[PolicyInput[Tensor]]) -> InputBatch[Tensor]:
+    def _pack_inputs(self, graphs: Sequence[PolicyInput[Tensor]]) -> InputBatch[Tensor]:
         device = self.words.weight.device
         return pack_nodes(graphs, torch.cat, lambda array: from_numpy(array, device))
 
-    def encode_boards(
+    def _encode_boards(
         self, graphs: Sequence[PolicyInput[Tensor]], programs: Tensor
     ) -> tuple[EncodedBoard, ...]:
         """Return per-game states for probes that inspect or blank exact spans."""
-        batch = self.pack_inputs(graphs)
+        batch = self._pack_inputs(graphs)
         nodes, bindings = self.encode_batch(batch, programs, max(batch.node_lengths))
         return tuple(
             EncodedBoard(*states)
@@ -812,7 +812,7 @@ class Policy(BoardEncoder):
             )
         )
 
-    def readout(
+    def _readout(
         self, graph: InputBatch[Tensor], encoded: EncodedBoard
     ) -> tuple[Tensor, Tensor]:
         offers = graph.offer_edges

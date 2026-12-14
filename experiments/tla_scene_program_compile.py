@@ -1,7 +1,7 @@
 """Time compiled program encoding against the board-only compiled baseline.
 
 Each reading is a fresh process running self-play on CUDA BF16. The
-arms differ only in where `encode_program_tokens` is compiled. Block two inherits only MegaCache from
+arms differ only in where `_encode_program_tokens` is compiled. Block two inherits only MegaCache from
 block one, never the Inductor or Triton cache directories.
 """
 
@@ -117,7 +117,7 @@ def run_reading(config: Reading) -> None:
     from manabot.backends.torch.policy import Policy
     from manabot.training.loops import self_play as execution
 
-    encode_tokens = Policy.encode_program_tokens
+    encode_tokens = Policy._encode_program_tokens
     original_collect = execution.collect
     original_step = execution.step
     u1_collection: dict[str, int] = {}
@@ -150,7 +150,7 @@ def run_reading(config: Reading) -> None:
             stack.enter_context(patch.object(execution, "step", step))
             if config.arm in ("board-only", "collection"):
                 stack.enter_context(
-                    patch.object(Policy, "encode_program_tokens", gated)
+                    patch.object(Policy, "_encode_program_tokens", gated)
                 )
         with track(clocks=execution.CLOCKS, config=config) as run:
             execution.self_play(config.settings, run, updates=config.updates)

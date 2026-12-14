@@ -492,7 +492,7 @@ def _assert_compiled_programs(
 
     def encode(*, learner: bool) -> dict[str, torch.Tensor]:
         with forward_precision(collection.session.precision, collection.session.device):
-            tokens = model.encode_program_tokens(table, compiled=not learner)
+            tokens = model._encode_program_tokens(table, compiled=not learner)
         outputs = {"tokens": tokens.detach()}
         if learner:
             grads = torch.autograd.grad(
@@ -894,8 +894,8 @@ def check_card_rules_gradients(
             for program in model.vocabulary.catalog.card_rules[definition]
         ]
         table = ranges.table(partial(torch.as_tensor, device=model.words.weight.device))
-        states = model.encode_program_tokens(table)
-        return model.pool_programs(table, states)[rows].sum(dim=0)
+        states = model._encode_program_tokens(table)
+        return model._pool_programs(table, states)[rows].sum(dim=0)
 
     result = model.encode_card_rules(definitions)
     reversed_vectors = model.encode_card_rules(tuple(reversed(definitions))).flip(0)
@@ -1226,13 +1226,13 @@ def _board_block_trace(
         trace[f"{name}:output"] = output.detach()
 
     def pool(table: ProgramTable[torch.Tensor], states: torch.Tensor) -> torch.Tensor:
-        pooled = Policy.pool_programs(table, states)
+        pooled = Policy._pool_programs(table, states)
         trace["program_pool:input"] = states.detach()
         trace["program_pool:output"] = pooled.detach()
         return pooled
 
     with ExitStack() as stack:
-        stack.enter_context(patch.object(model, "pool_programs", side_effect=pool))
+        stack.enter_context(patch.object(model, "_pool_programs", side_effect=pool))
         for name, module in model.named_modules():
             if isinstance(module, (torch.nn.Linear, torch.nn.LayerNorm)):
                 hook = module.register_forward_hook(partial(capture, name))

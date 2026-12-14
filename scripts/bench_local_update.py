@@ -197,7 +197,7 @@ def _prediction_error(
 @contextmanager
 def measure_network(policy: Policy) -> Iterator[Cost]:
     """Time every batch directly. cProfile can miss calls from rollout callbacks."""
-    score = policy.score_batch
+    score = policy._score_batch
     cost = Cost(self_seconds=None)
 
     def timed(*args, **kwargs):
@@ -208,7 +208,7 @@ def measure_network(policy: Policy) -> Iterator[Cost]:
             cost.calls += 1
             cost.seconds += time.perf_counter() - start
 
-    with patch.object(policy, "score_batch", timed):
+    with patch.object(policy, "_score_batch", timed):
         yield cost
 
 
@@ -250,10 +250,10 @@ def profile_costs(profile: cProfile.Profile) -> dict[str, Cost]:
             name = "prepare"
         elif code.co_filename.endswith("backends/torch/policy.py") and code.co_name in (
             "encode_card_rules",
-            "encode_nodes",
-            "readout",
+            "_encode_nodes",
+            "_readout",
         ):
-            name = "model/" + code.co_name
+            name = "model/" + code.co_name.removeprefix("_")
         else:
             name = None
         if name is not None:

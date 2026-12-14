@@ -1,5 +1,6 @@
 """One shared opening for compact and audited search measurements."""
 
+from cProfile import Profile
 from pathlib import Path
 
 from manabot.backends.torch.checkpoint import BACKEND
@@ -12,6 +13,7 @@ from scripts.bench_local_update import (
     compare_arm,
     measure_network,
     opening_position,
+    profile_costs,
 )
 
 
@@ -32,6 +34,10 @@ def test_benchmark_profiles_root_and_frontiers_without_changing_evidence(
         compact = teacher.search(engine, history, seed=17)
     assert network.calls == 1 + teacher.config.depth
     teacher.config = teacher.config.model_copy(update={"rollout_evidence": "full"})
-    full = teacher.search(engine, history, seed=17)
+    with Profile() as profile:
+        full = teacher.search(engine, history, seed=17)
+    costs = profile_costs(profile)
+    assert costs["model/encode_nodes"].calls == network.calls
+    assert costs["model/readout"].calls == network.calls
     compare_arm(compact, full)
     assert network.calls == 1 + teacher.config.depth

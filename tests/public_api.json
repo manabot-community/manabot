@@ -85,21 +85,9 @@
             "kind": "method",
             "signature": "(self, graph, programs, max_nodes)"
           },
-          "encode_boards": {
-            "kind": "method",
-            "signature": "(self, graphs, programs)"
-          },
           "encode_card_rules": {
             "kind": "method",
             "signature": "(self, definitions, *, batch=..., compiled=...)"
-          },
-          "encode_nodes": {
-            "kind": "method",
-            "signature": "(self, graph, programs)"
-          },
-          "encode_program_tokens": {
-            "kind": "method",
-            "signature": "(self, table, *, compiled=...)"
           },
           "encode_programs": {
             "kind": "method",
@@ -133,20 +121,12 @@
             "kind": "method",
             "signature": "(self)"
           },
-          "pack_inputs": {
-            "kind": "method",
-            "signature": "(self, graphs)"
-          },
           "parameter_count": {
             "kind": "property"
           },
           "pool_nodes": {
             "kind": "staticmethod",
             "signature": "(graph, live)"
-          },
-          "pool_programs": {
-            "kind": "staticmethod",
-            "signature": "(table, states)"
           },
           "prepare": {
             "kind": "method",
@@ -159,14 +139,6 @@
           "prepare_many": {
             "kind": "method",
             "signature": "(self, graphs)"
-          },
-          "readout": {
-            "kind": "method",
-            "signature": "(self, graph, encoded)"
-          },
-          "score_batch": {
-            "kind": "method",
-            "signature": "(self, graph, table, inference=...)"
           }
         }
       }

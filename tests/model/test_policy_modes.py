@@ -104,7 +104,7 @@ def test_swapping_targets_exchanges_their_printed_instructions(
     first, second = left.edge_source[bindings[0]]
     assert first == second
     nodes = [
-        policy.encode_boards([p], policy.encode_programs(p.programs))[0].nodes
+        policy._encode_boards([p], policy.encode_programs(p.programs))[0].nodes
         for p in ends
     ]
     for node in [first, *targets]:
@@ -121,7 +121,7 @@ def test_swapping_targets_exchanges_their_printed_instructions(
     for p in ends:
         programs = policy.encode_programs(p.programs)
         blank = replace(p, edge_span=torch.full_like(p.edge_span, 0))
-        controls.append(policy.encode_boards([blank], programs)[0].nodes)
+        controls.append(policy._encode_boards([blank], programs)[0].nodes)
     torch.testing.assert_close(*controls)
 
 

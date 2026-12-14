@@ -314,7 +314,7 @@ def _policy_replay() -> None:
                 tokens = model._run_compiled_program_tokens(table, table.schedule)
                 if size == 1:
                     readings["collection_programs"] = dict(counters["inductor"])
-                programs = model.pool_programs(table, tokens)
+                programs = model._pool_programs(table, tokens)
                 counters["inductor"].clear()
                 inference.score_board(obs.graph, programs, max(obs.graph.node_lengths))
                 readings[f"board_{size}"] = dict(counters["inductor"])

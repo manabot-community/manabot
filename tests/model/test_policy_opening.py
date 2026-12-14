@@ -146,5 +146,5 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
     left, right = policy.prepare_many(private_inputs)
     programs = policy.encode_programs(left.programs)
     assert not torch.equal(
-        policy.encode_nodes(left, programs), policy.encode_nodes(right, programs)
+        policy._encode_nodes(left, programs), policy._encode_nodes(right, programs)
     )
