@@ -545,6 +545,9 @@ pub struct EffectFrame {
     /// The trigger's player ("they": the caster of the triggering spell).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub triggering_player: Option<PlayerId>,
+    /// What the triggering attacker was attacking (CR 508.1, 608.2c).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attacked: Option<crate::state::game_object::AttackTarget>,
     /// The exact object that granted the resolving ability (CR 400.7: once
     /// it leaves the battlefield, references to it find nothing).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -696,6 +699,7 @@ impl EffectFrame {
             attached: None,
             entered_attached_to: None,
             triggering_player: None,
+            attacked: None,
             grantor: None,
             ability_key: None,
             ability_face: None,
@@ -743,6 +747,7 @@ impl EffectFrame {
             attached: self.attached,
             entered_attached_to: self.entered_attached_to,
             triggering_player: self.triggering_player,
+            attacked: self.attacked,
             grantor: self.grantor,
             ability_key: self.ability_key,
             ability_face: self.ability_face,

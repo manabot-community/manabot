@@ -2069,6 +2069,7 @@ impl Game {
             spent: occurrence.spent,
             context: occurrence.context,
             triggering_player: occurrence.player,
+            attacked: occurrence.attacked,
             ability_key,
             ability_face: ability_key.and(triggered.source_definition_id),
             acquired: occurrence.acquired,
@@ -2846,6 +2847,19 @@ impl Game {
             }
             ObjectSelector::Union(members) => {
                 return select_union(members, |member| self.resolve_affected(member, frame));
+            }
+            ObjectSelector::AttackedDefender => {
+                return match frame.attacked {
+                    Some(crate::state::game_object::AttackTarget::Player(player)) => {
+                        vec![Affected::Player(player)]
+                    }
+                    Some(crate::state::game_object::AttackTarget::Permanent(object))
+                        if self.lookup_current_permanent(object).is_ok() =>
+                    {
+                        vec![Affected::Object(object)]
+                    }
+                    _ => Vec::new(),
+                };
             }
             _ => {}
         }
@@ -7092,6 +7106,7 @@ impl Game {
                     .collect()
             }
             ObjectSelector::Players(_)
+            | ObjectSelector::AttackedDefender
             | ObjectSelector::NextSpellYouCast
             | ObjectSelector::NextSpellOfType(_)
             | ObjectSelector::Affected => Vec::new(),

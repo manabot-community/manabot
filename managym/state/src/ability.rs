@@ -3770,6 +3770,10 @@ pub enum ObjectSelector {
     /// The permanent a `DealsDamage` event damaged ("that permanent"; CR 120.3).
     /// A damaged player is `Players(TriggeringPlayer)`.
     TriggeringDamageRecipient,
+    /// The player or planeswalker the triggering attacker was attacking when
+    /// it was declared ("the player or planeswalker it's attacking",
+    /// CR 508.1, 608.2c). A planeswalker that left the battlefield is nothing.
+    AttackedDefender,
     /// The permanents the triggering spell targeted ("those creatures"),
     /// from its last known targets once it has left the stack (CR 608.2h).
     TriggeringSpellTargets,
@@ -4176,6 +4180,7 @@ impl ObjectSelector {
             | Self::Triggering
             | Self::TriggeringSpellTargets
             | Self::TriggeringDamageRecipient
+            | Self::AttackedDefender
             | Self::Stack { .. }
             | Self::Attached
             | Self::CreatedThisWay
@@ -6629,7 +6634,7 @@ impl ObjectSelector {
             Self::This | Self::Attached => Needs::SOURCE,
             Self::Affected => Needs::AFFECTED,
             Self::Triggering | Self::TriggeringSpellTargets => Needs::TRIGGERING,
-            Self::TriggeringDamageRecipient => Needs::FRAME,
+            Self::TriggeringDamageRecipient | Self::AttackedDefender => Needs::FRAME,
             Self::CountersPutThisWay => Needs::FRAME,
             Self::Players(who) => Needs::FRAME.union(who.needs()),
             Self::Zone(_) => Needs::default(),
@@ -6758,6 +6763,7 @@ impl ObjectSelector {
             | Self::CounteredAbilitySources
             | Self::NextSpellYouCast
             | Self::Stack { .. }
+            | Self::AttackedDefender
             | Self::Affected => false,
         }
     }

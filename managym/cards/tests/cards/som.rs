@@ -1381,3 +1381,163 @@ fn precursor_golem_copies_the_paid_x_kicker_and_chosen_mode() {
         assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
     }
 }
+
+mod myr_battlesphere {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, combat_priority_setup, enters_battlefield_with_triggers,
+            Scenario,
+        },
+        inspect::{pt_modifications, tapped},
+        play::{attack_with, choose, pass_until, resolve_until_priority, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::PermanentId,
+    };
+
+    const SPHERE: &str = "Myr Battlesphere";
+
+    /// A Battlesphere with its four entry Myr, ready to attack.
+    fn sphere_with_myr() -> (Scenario, PermanentId, ()) {
+        let mut s = combat_priority_setup(&[SPHERE]);
+        let sphere = enters_battlefield_with_triggers(&mut s, 0, SPHERE);
+        resolve_until_priority(&mut s);
+        clear_summoning_sickness(&mut s, sphere);
+        (s, sphere, ())
+    }
+
+    fn myr(s: &Scenario) -> Vec<PermanentId> {
+        s.battlefield_permanents_named(0, "Myr Token")
+    }
+
+    fn tap_myr(s: &mut Scenario, chosen: &[PermanentId]) {
+        for &token in chosen {
+            let object = s.game().permanent_object(token).unwrap();
+            select_card(s, object);
+        }
+        if selecting(s) {
+            eprintln!("{:?}", s.action_space());
+            choose(s, |a| !matches!(a, Action::SelectCard { .. }));
+        }
+    }
+
+    #[test]
+    fn taps_summoning_sick_myr_for_power_and_damage_to_the_player() {
+        let (mut s, sphere, _) = sphere_with_myr();
+        let tokens = myr(&s);
+        assert_eq!(tokens.len(), 4, "entry makes four Myr");
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, sphere);
+        settle_to_selection(&mut s);
+        tap_myr(&mut s, &tokens[..3]);
+        settle(&mut s);
+        assert_eq!(s.life(1), 17, "three tapped Myr deal 3 to the defender");
+        assert_eq!(pt_modifications(&s, sphere), (3, 0));
+        assert_eq!(tokens.iter().filter(|&&t| tapped(&s, t)).count(), 3);
+    }
+
+    fn settle_to_selection(s: &mut Scenario) {
+        for _ in 0..6 {
+            if selecting(s) {
+                return;
+            }
+            s.step_action(0);
+        }
+        panic!("no selection offered: {:?}", s.action_space());
+    }
+
+    fn selecting(s: &Scenario) -> bool {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+    }
+
+    #[test]
+    fn declining_to_tap_deals_nothing() {
+        let (mut s, sphere, _) = sphere_with_myr();
+        let tokens = myr(&s);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, sphere);
+        settle_to_selection(&mut s);
+        tap_myr(&mut s, &[]);
+        settle(&mut s);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(pt_modifications(&s, sphere), (0, 0));
+        assert!(tokens.iter().all(|&t| !tapped(&s, t)));
+    }
+
+    const JACE: &str = "The Theorist, Jace Beleren";
+
+    fn attack_planeswalker(s: &mut Scenario, sphere: PermanentId, jace: PermanentId) {
+        use managym::flow::combat::AttackTarget;
+        let _ = jace;
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+        choose(s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(_)), .. }
+                if *permanent == sphere)
+        });
+        settle_to_selection(s);
+    }
+
+    fn setup_with_jace() -> (Scenario, PermanentId, PermanentId) {
+        use crate::support::game::set_counters;
+        let mut s = combat_priority_setup(&[SPHERE, JACE]);
+        let sphere = enters_battlefield_with_triggers(&mut s, 0, SPHERE);
+        resolve_until_priority(&mut s);
+        clear_summoning_sickness(&mut s, sphere);
+        let jace = s.force_permanent_on_battlefield(1, JACE);
+        set_counters(
+            &mut s,
+            jace,
+            managym::state::permanent::CounterKind::Loyalty,
+            5,
+        );
+        (s, sphere, jace)
+    }
+
+    #[test]
+    fn damages_the_planeswalker_it_attacks_not_the_player() {
+        use crate::support::inspect::counters_of;
+        let (mut s, sphere, jace) = setup_with_jace();
+        let tokens = myr(&s);
+        attack_planeswalker(&mut s, sphere, jace);
+        tap_myr(&mut s, &tokens[..2]);
+        settle(&mut s);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(
+            counters_of(&s, jace, managym::state::permanent::CounterKind::Loyalty),
+            3
+        );
+    }
+
+    #[test]
+    fn a_planeswalker_gone_before_resolution_takes_nothing() {
+        let (mut s, sphere, jace) = setup_with_jace();
+        let tokens = myr(&s);
+        attack_planeswalker(&mut s, sphere, jace);
+        let object = s.game().permanent_object(jace).unwrap();
+        s.game_mut()
+            .move_object(object, managym::state::zone::ZoneType::Graveyard);
+        tap_myr(&mut s, &tokens[..2]);
+        settle(&mut s);
+        assert_eq!(s.life(1), 20, "the player was never the defender");
+    }
+
+    #[test]
+    fn leaving_before_resolution_still_taps_and_deals_damage_without_the_bonus() {
+        let (mut s, sphere, _) = sphere_with_myr();
+        let tokens = myr(&s);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, sphere);
+        settle_to_selection(&mut s);
+        let object = s.game().permanent_object(sphere).unwrap();
+        s.game_mut()
+            .move_object(object, managym::state::zone::ZoneType::Graveyard);
+        tap_myr(&mut s, &tokens[..3]);
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+        assert_eq!(tokens.iter().filter(|&&t| tapped(&s, t)).count(), 3);
+    }
+}

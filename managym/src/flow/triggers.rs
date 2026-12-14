@@ -1695,6 +1695,14 @@ impl Game {
             trigger.remembered = remembered;
             trigger.player = player;
             trigger.attacker = attacker;
+            // CR 508.1, 608.2c: "the player or planeswalker it's attacking"
+            // is fixed when the attack is declared.
+            trigger.attacked = attacker.and_then(|id| {
+                self.state
+                    .combat
+                    .as_ref()
+                    .and_then(|combat| combat.defender(id))
+            });
             // CR 400.7d, 702.190: a permanent's other triggers also remember
             // whether its spell was cast with an alternative or additional cost.
             if let Some(spell) = self.state.spell_entry(source_object) {
