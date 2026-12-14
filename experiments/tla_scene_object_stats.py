@@ -44,7 +44,7 @@ from manabot.eval.tla_trophy_deals import (
     trophy_heuristic,
 )
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import validate_training_model
+from manabot.infra.config import validate_training_head_width
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.pools import Pool
@@ -87,13 +87,13 @@ COMPARISONS = (
 def training_jobs(
     revision: str = "HEAD",
 ) -> list[TrainingJob[frontier.FrontierConfig]]:
-    validate_training_model(frontier.model(frontier.SMALL))
+    policy = frontier.model(frontier.SMALL)
+    validate_training_head_width(policy.width, policy.heads)
     setup = machine_setup(" --extra artifacts")
     config = frontier.FrontierConfig(
         size=frontier.SMALL,
         updates=400,
         streams=16,
-        policy_input="scene",
         card_frames=True,
         checkpoint_every=50,
         checkpoint_weights="raw",
@@ -104,7 +104,7 @@ def training_jobs(
     )
     medium = TrainingJob(
         name=V2,
-        train=frontier.train_input_comparison,
+        train=frontier.train,
         config=config,
         smoke=smoke_config,
         seeds=SEEDS,

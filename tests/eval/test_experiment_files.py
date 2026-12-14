@@ -53,7 +53,6 @@ from experiments import (
     cross_set_deck_belief,
     curriculum_2x2,
     elemental,
-    fdn_vs_fdn_tla,
     four_set_curriculum,
     fra_vow_curriculum,
     gpu_packing_bench,
@@ -127,7 +126,6 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         ("--revision", "HEAD", "--updates", "2", "--hours", "1", "--usd-per-run", "1"),
         {"elemental": 1},
     ),
-    (fdn_vs_fdn_tla, (), {"fdn-only": 1, "fdn-tla": 1}),
     (
         four_set_curriculum,
         (),
@@ -181,7 +179,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         ("--revision", "HEAD"),
         {"seat-comparison-one": 4, "seat-comparison-both": 4},
     ),
-    (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
+    (tla_frontier, ("--revision", "HEAD"), {"scene-small": 1}),
     (
         tla_batch_closure,
         (),
@@ -735,7 +733,7 @@ def test_training_declarations_return_typed_jobs_that_lower() -> None:
         *tla_frontier.training_jobs("HEAD"),
         *belief.training_jobs(ExperimentState(experiment="belief")),
     ]
-    assert len(declared) == 7
+    assert len(declared) == 6
     for job in declared:
         assert isinstance(job, TrainingJob)
         plain = job.plain()
@@ -830,15 +828,8 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
         request.job.name: stabilized.Config.model_validate_json(request.job.config)
         for request in screen
     }
-    assert len(configs) == 6
     assert {config.updates for config in configs.values()} == {500}
-    control = configs.pop(stabilized.CONTROL)
-    assert control.scene is None and not control.separate_critic_clip
-    assert control.learning_rate_max is None
-    assert (
-        control.run_settings.combat_probe_every
-        == stabilized.Config().combat_probe_every
-    )
+    assert stabilized.CONTROL not in configs
     assert all(
         config.run_settings.combat_probe_every == 0 for config in configs.values()
     )
@@ -1085,7 +1076,9 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
         assert config.learning.ema == pytest.approx(0.99)
         assert config.learning.ema_warmup is True
         assert config.learning.rates(1) == pytest.approx(
-            forks.PARENT_LEARNING.rates(forks.PARENT_UPDATE + 1)
+            forks.PARENT_LEARNING.rates(
+                forks.PARENT_UPDATE + 1, learner_transitions=16_000_000
+            )
         )
         assert config.learning.rates(400) == config.learning.rates(1)
         assert config.use_pretrained
@@ -1615,44 +1608,20 @@ def test_frontier_eval_jobs_declare_one_typed_pass(tmp_path: Path) -> None:
     assert code_seat(heuristic) == NativeHeuristic(max_actions=64)
 
 
-def test_frontier_card_frames_require_scene_policy_input() -> None:
+def test_frontier_card_frames_are_opt_in() -> None:
     default = tla_frontier.FrontierConfig(size=tla_frontier.SMALL)
-    assert tla_frontier.settings(default).scene is None
-
-    scene = default.model_copy(update={"policy_input": "scene"})
-    without_frames = tla_frontier.settings(scene).scene
-    assert without_frames is not None and not without_frames.card_frames
-
-    with_frames = tla_frontier.settings(
-        scene.model_copy(update={"card_frames": True})
-    ).scene
-    assert with_frames is not None and with_frames.card_frames
-
-    for invalid in (
-        tla_frontier.FrontierConfig(size=tla_frontier.SMALL, card_frames=True),
-        default.model_copy(update={"card_frames": True}),
-    ):
-        with pytest.raises(ValueError, match='requires policy_input="scene"'):
-            tla_frontier.settings(invalid)
+    assert not tla_frontier.settings(default).policy.card_frames
+    frames = default.model_copy(update={"card_frames": True})
+    assert tla_frontier.settings(frames).policy.card_frames
 
 
-def test_frontier_medium_input_training_and_evaluation_use_matched_seeds(
+def test_frontier_medium_input_evaluation_uses_matched_seeds(
     tmp_path: Path,
 ) -> None:
     state = ExperimentState(experiment=tla_frontier.MEDIUM_INPUT_COMPARISON)
     path = EXPERIMENTS / "tla_frontier.py"
     jobs = read_training_jobs(path, state=state, local=True)
-    expected = {"scene-medium", "v11-medium"}
-    assert {(job.job.name, job.seed) for job in jobs} == {
-        (name, seed) for name in expected for seed in (40901, 40902)
-    }
-    for job in tla_frontier.training_jobs(state=state):
-        assert job.config.updates == 400
-        assert job.config.streams == 16
-        assert job.max_usd == Decimal("4.50")
-        settings = tla_frontier.settings(job.config, compare_inputs=True)
-        assert settings.checkpoint_every == 50
-        assert settings.checkpoint_weights == "raw"
+    assert not jobs
 
     def run(job: str, seed: int, updates: tuple[int, ...]) -> TrainingRunSummary:
         return _finished_run(
@@ -1700,20 +1669,7 @@ def test_frontier_medium_rerun_scores_available_checkpoints_against_fixed_anchor
     state = ExperimentState(experiment=tla_frontier.MEDIUM_INPUT_RERUN)
     path = EXPERIMENTS / "tla_frontier.py"
     jobs = read_training_jobs(path, state=state, local=True)
-    assert {(job.job.name, job.seed) for job in jobs} == {
-        (family, seed)
-        for family in ("scene-medium", "v11-medium")
-        for seed in (40903, 40904)
-    }
-    for job in tla_frontier.training_jobs(state=state):
-        settings = tla_frontier.settings(job.config, compare_inputs=True)
-        assert job.config.updates == 400
-        assert settings.checkpoint_every == 50
-        assert settings.checkpoint_weights == "raw"
-        assert settings.game_errors.unreadable_threshold == (
-            0.01 if job.name == "scene-medium" else 0
-        )
-        assert job.max_usd == Decimal("4.50")
+    assert not jobs
 
     runs = (
         _finished_run(tmp_path, updates, name=f"{job}@{seed}", job=job, seed=seed)
@@ -1784,14 +1740,13 @@ def test_scene_parity_scores_each_endpoint_on_crossed_frontier_deals(
     smoke, medium = tla_scene_parity.training_jobs()
     assert smoke.config.updates == 10
     assert smoke.seeds == (tla_scene_parity.SMOKE_SEED,)
-    settings = tla_frontier.settings(medium.config, compare_inputs=True)
-    assert settings.scene is not None
-    assert (settings.scene.width, settings.scene.heads, settings.scene.depth) == (
+    settings = tla_frontier.settings(medium.config)
+    assert (settings.policy.width, settings.policy.heads, settings.policy.depth) == (
         64,
         4,
         2,
     )
-    assert settings.precision == "bf16" and settings.scene.encoder == "gru"
+    assert settings.precision == "bf16" and settings.policy.encoder == "gru"
     assert settings.checkpoint_every == 50 and settings.checkpoint_weights == "raw"
     assert settings.collection_rows == settings.learner_rows == 16
     assert smoke.max_usd + len(medium.seeds) * medium.max_usd == Decimal(11)
@@ -2399,13 +2354,11 @@ def test_small_exit_v2_declares_fixed_exit_only_and_reuses_saved_controls(
         assert cfg.unsearched_anchor_ratio == 1.0
         resolved = small_exit_v2.settings(cfg)
         assert resolved.learning.decision_schedule is None
-        assert resolved.learning.iteration_schedule is None
         assert resolved.learning.learning_rate_min == pytest.approx(1e-4)
         assert resolved.learning.learning_rate_max == pytest.approx(1e-4)
         assert resolved.learning.tau_scale == pytest.approx(0.01259, abs=1e-4)
         assert resolved.learning.tau_power == 0.0
         assert resolved.learning.warmup_transitions == 5 * 256
-        assert resolved.learning.warmup_updates == 0
 
     # Simulate ended ExIt runs across 1h..6h and verify eval_jobs seats saved pure-rl
     # controls with empty `at={}` so Etude keeps them unplaced.

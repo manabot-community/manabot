@@ -192,14 +192,14 @@ def settings(config: Config) -> SelfPlay:
         learning = DampedPolicyLearning(gradient="damped_policy", minibatch_rows=4)
         base = SelfPlay(
             match=gray_ogre_match().model_copy(update={"decklists": "closed"}),
-            scene=PolicyConfig(16, 2, depth=1),
+            policy=PolicyConfig(16, 2, depth=1),
             learning=learning,
             transitions=1,
             game_errors=GameErrorPolicy(recover_capacity=True),
             checkpoint_weights="raw",
         )
     else:
-        base = tla_trophy.settings(config, scene=tla_trophy.W384L12_P6)
+        base = tla_trophy.settings(config, policy=tla_trophy.W384L12_P6)
         learning = base.learning
         assert isinstance(learning, DampedPolicyLearning)
     assert learning.minibatch_rows is not None

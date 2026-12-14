@@ -90,15 +90,14 @@ PROGRESS = (100, 200, 300, ENDPOINT)
 EXPORT_EVERY = 5
 
 
-def recipe(family: Family, updates: int) -> frontier.FrontierConfig:
+def recipe(updates: int) -> frontier.FrontierConfig:
     return frontier.FrontierConfig(
         size=frontier.SMALL,
         updates=updates,
         streams=16,
-        policy_input=family,
         checkpoint_every=EXPORT_EVERY,
         checkpoint_weights="raw",
-        unreadable_threshold=0.01 if family == "scene" else 0,
+        unreadable_threshold=0.01,
     )
 
 
@@ -110,10 +109,9 @@ def training_jobs(
         return [timing_job(revision)]
 
     def job(
-        family: Family,
         updates: int,
         *,
-        name: str | None = None,
+        name: str = "scene",
         seeds: tuple[int, ...] = SEEDS,
         hours: float = 3.25,
         usd: str = "2.45",
@@ -121,10 +119,10 @@ def training_jobs(
         setup_check: str = "",
     ) -> TrainingJob:
         return TrainingJob(
-            name=name or family,
-            train=frontier.train_input_comparison,
-            config=recipe(family, updates),
-            smoke=recipe(family, 1).model_copy(
+            name=name,
+            train=frontier.train,
+            config=recipe(updates),
+            smoke=recipe(1).model_copy(
                 update={"device": "cpu", "streams": 2, "workers": 2}
             ),
             seeds=seeds,
@@ -138,7 +136,6 @@ def training_jobs(
 
     return [
         job(
-            "scene",
             10,
             name="scene-smoke",
             seeds=(SMOKE_SEED,),
@@ -147,8 +144,7 @@ def training_jobs(
             attempts=2,
             setup_check=PARITY_CHECK,
         ),
-        job("scene", SCENE_CEILING),
-        job("v11", ENDPOINT),
+        job(SCENE_CEILING),
     ]
 
 

@@ -10,15 +10,14 @@ import torch
 from torch import Tensor
 
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
 
 
 def bootstrap_predictions(
-    learner: Learner[ActorCritic | ScenePolicy],
+    learner: Learner[ScenePolicy],
     admitted: AdmittedRollout,
-    policy: ActorCritic | ScenePolicy,
+    policy: ScenePolicy,
 ) -> Tensor:
     """Preserve trajectory order; only raw critic predictions survive each chunk."""
     outputs: list[Tensor] = []

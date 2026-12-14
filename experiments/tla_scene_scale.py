@@ -98,7 +98,7 @@ ENDPOINT = Preset(
     max_usd=Decimal("5"),
     max_attempts=1,
 )
-SCHEDULE_STEPS = 2000
+SCHEDULE_TRANSITIONS = 80_000_000
 BENCH = replace(
     ENDPOINT,
     updates=8,
@@ -207,7 +207,7 @@ class Config(tla_trophy.Config):
 def settings(config: Config) -> SelfPlay:
     validate_training_head_width(config.scene.width, config.scene.heads)
     base = tla_trophy.settings(
-        config, scene=config.scene, schedule_steps=SCHEDULE_STEPS
+        config, policy=config.scene, schedule_transitions=SCHEDULE_TRANSITIONS
     )
     return base.model_copy(update={"checkpoint_weights": "raw"})
 

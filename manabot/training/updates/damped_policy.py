@@ -9,7 +9,7 @@ see docs/learning.md#fidelity-to-the-sources for the fidelity boundary and unres
 The minibatch loss is `minibatch_objective`, equation (6) in `updates.objective.damped_policy_loss`
 plus the critic's loss. The learner backpropagates each execution chunk's
 contribution to the logical minibatch. Chunks are bounded by rows and, for
-Scene rows, by total graph nodes and edges.
+policy rows, by total graph nodes and edges.
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ from torch import Tensor
 from manabot.backends.torch import rl, rollout
 from manabot.backends.torch.arrays import from_numpy, to_numpy
 from manabot.backends.torch.learner import Learner, execution_spans
-from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.policy.prepare import reference_distribution
@@ -63,14 +62,13 @@ from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 
 
 def _teacher_targets(
-    learner: Learner[ActorCritic | ScenePolicy],
-    teacher: ActorCritic,
+    learner: Learner[ScenePolicy],
+    teacher: ScenePolicy,
     teacher_admitted: AdmittedRollout,
     rows_host: np.ndarray,
     valid: Tensor,
     checks: list[CheckSet],
     *,
-    categorical: bool,
     policy_weight: float,
     value_weight: float,
     actor_positions: np.ndarray | None = None,
@@ -146,30 +144,18 @@ def _teacher_targets(
                 )
 
             checks.append(check_values)
-            if categorical:
-                if teacher.config.value_kind != "categorical_wdl":
-                    raise ValueError(
-                        "teacher value distillation for a categorical_wdl student "
-                        "requires a categorical_wdl teacher"
-                    )
-                teacher_value_targets = rl.outcome_probabilities(raw_values)
-            elif teacher.config.value_kind == "categorical_wdl":
-                teacher_value_targets = rl.expected_outcome(
-                    rl.outcome_probabilities(raw_values)
-                )
-            else:
-                teacher_value_targets = raw_values.squeeze(-1)
+            teacher_value_targets = raw_values.squeeze(-1)
         return teacher_logs, teacher_value_targets
 
 
 def update_damped_iteration(
-    learner: Learner[ActorCritic | ScenePolicy],
+    learner: Learner[ScenePolicy],
     batch: RolloutBatch,
     learning: DampedPolicyLearning,
     iteration: int,
     *,
-    bootstrap_agent: ActorCritic | ScenePolicy | None = None,
-    teacher: ActorCritic | None = None,
+    bootstrap_agent: ScenePolicy | None = None,
+    teacher: ScenePolicy | None = None,
     learner_transitions: int | None = None,
     targets: BatchTargets | None = None,
     row_cohorts: np.ndarray | None = None,
@@ -213,7 +199,7 @@ def update_damped_iteration(
     teacher_value_weight = 0.0
     if learning.kickstart is not None:
         teacher_policy_weight, teacher_value_weight = learning.kickstart.weights(
-            iteration, learner_transitions=learner_transitions
+            learner_transitions=learner_transitions
         )
     teacher_active = teacher_policy_weight > 0.0 or teacher_value_weight > 0.0
     if teacher_active and teacher is None:
@@ -425,7 +411,6 @@ def update_damped_iteration(
                                 rows_host,
                                 valid,
                                 checks,
-                                categorical=categorical,
                                 policy_weight=teacher_policy_weight,
                                 value_weight=teacher_value_weight,
                                 actor_positions=actor_positions,

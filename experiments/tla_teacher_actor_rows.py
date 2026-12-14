@@ -1,21 +1,17 @@
 """Paired TLA kickstart training and held-out evaluation for MTG-575.
 
-The two frozen source trees differ only in the teacher update module. Train
-one run at a time on the same L4, then select both endpoints from the saved
-clocks before playing any held-out deals.
+Read the two frozen runs at matched clocks. Reproducing training requires
+the pinned source trees and their v11 kickstart teacher.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 import math
 import os
 from pathlib import Path
-from time import monotonic
-from typing import TYPE_CHECKING, Concatenate, Literal
-from unittest.mock import patch
+from typing import Literal
 
 from etude.checkpoints import CheckpointRecord
 from etude.eval.records import (
@@ -27,29 +23,18 @@ from etude.eval.records import (
     checkpoint_player,
 )
 from etude.eval.source import digest_files
-from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
+from etude.jobs import EvalJob, ExperimentState, TrainingRunSummary
 from etude.report import Crosstable, Matches, Report, Score
-from etude.spec import Input, Variable
+from etude.spec import Input
 from etude.train.read import read
-from etude.train.tracking import track
 
 from experiments import tla_trophies as trophies
-from experiments.tla_frontier import model
 from manabot.data import load_manifest
 from manabot.eval.tla_control import DEALS, held_out_deal, play_batch, trophy_heuristic
 from manabot.experiment.setup import machine_setup
-from manabot.infra.identity import StrictModel, file_sha256
 from manabot.recipes.tla_trophy_cohort import LARGE_40902
 from manabot.sim.heuristic import HEURISTIC_VERSION
-from manabot.training.learning import IterationSchedule, Kickstart
 from manabot.training.panels import ML, PERF
-
-if TYPE_CHECKING:
-    from manabot.policy.protocol import BackendPolicy
-    from manabot.training.loops.self_play import SelfPlay
-    from manabot.training.rollout.collection import Collector
-    from manabot.training.state.backend import SelfPlayLearner
-
 
 type Arm = Literal["dense", "actor"]
 type Opponents = tuple[CheckpointPlayer, CheckpointPlayer | Code]
@@ -63,10 +48,6 @@ UPDATE_MODULE_DIGEST: dict[Arm, str] = {
     "dense": "7fd0fe3ec611ce0e7f557362a5c19844d7ae90c5559f0dcebc7b4bf13d49c75c",
     "actor": "ee1d257bd6cd4ffc4698b35bf81bf383b298ec771d27c67dfb9bb2c5858b72e7",
 }
-
-
-class Config(StrictModel):
-    arm: Arm
 
 
 def inputs() -> tuple[Input, Input]:
@@ -90,156 +71,6 @@ def inputs() -> tuple[Input, Input]:
         size_bytes=teacher.size_bytes,
         uri=teacher_uri,
     )
-
-
-def settings(teacher: Path) -> SelfPlay:
-    from manabot.infra.config import validate_training_model
-
-    base = trophies.settings(
-        trophies.Config(
-            updates=UPDATES,
-            threads=1,
-            streams=256,
-            rows=512,
-            checkpoint_every=CHECKPOINT_EVERY,
-        )
-    )
-    student = model("w64").model_copy(
-        update={
-            "hidden_dim": 384,
-            "attention_layers": 8,
-            "num_attention_heads": 6,
-            "attention_feedforward_dim": 1536,
-            "focus_film": True,
-            "stream_norm": True,
-        }
-    )
-    validate_training_model(student)
-    learning = base.learning.model_copy(
-        update={
-            "value_lambda": 0.8,
-            "filter_scope": "actor",
-            "tau_scale": 0.1,
-            "epochs": 1,
-            "kickstart": Kickstart(
-                policy_weight=0.2, value_weight=0.0, schedule="linear", fade_updates=200
-            ),
-            "iteration_schedule": IterationSchedule(steps=2000, reference_steps=10000),
-        }
-    )
-    return base.model_copy(
-        update={
-            "workers": 4,
-            "precision": "bf16",
-            "teacher": teacher,
-            "model": student,
-            "learning": learning,
-        }
-    )
-
-
-def train(config: Config) -> None:
-    import torch
-
-    from manabot.backends import resolve
-    from manabot.training.loops import self_play
-
-    if file_sha256(trophies.ROOT / UPDATE_MODULE) != UPDATE_MODULE_DIGEST[config.arm]:
-        raise ValueError(
-            f"checkout does not contain the pinned {config.arm} teacher update"
-        )
-    if not torch.cuda.is_available() or not torch.cuda.get_device_name().endswith("L4"):
-        raise ValueError("the teacher strength trial requires an NVIDIA L4")
-
-    with track(clocks=self_play.CLOCKS, config=config, strict=True) as run:
-        if run.at("updates") != 0:
-            raise ValueError("the matched wall-time trial requires a fresh run")
-        start: float | None = None
-        timed_updates: set[int] = set()
-        step, publish = self_play.step, self_play.publish
-
-        def start_at_first_step[**P](
-            call: Callable[
-                Concatenate[
-                    SelfPlay, SelfPlayLearner, BackendPolicy | None, Collector, P
-                ],
-                dict[str, object],
-            ],
-        ) -> Callable[
-            Concatenate[SelfPlay, SelfPlayLearner, BackendPolicy | None, Collector, P],
-            dict[str, object],
-        ]:
-            def timed(
-                settings: SelfPlay,
-                learner: SelfPlayLearner,
-                ema: BackendPolicy | None,
-                collector: Collector,
-                /,
-                *args: P.args,
-                **kwargs: P.kwargs,
-            ) -> dict[str, object]:
-                nonlocal start
-                if start is None:
-                    start = monotonic()
-                row = call(settings, learner, ema, collector, *args, **kwargs)
-                row["trial/update_wall_seconds"] = monotonic() - start
-                if (errors := collector.game_error_state) is not None:
-                    row["trial/game_attempts"] = errors.attempted
-                    row["trial/game_errors"] = errors.crashed
-                    row["trial/discarded_samples"] = errors.discarded_samples
-                return row
-
-            return timed
-
-        def record_after_publish[**P](call: Callable[P, Path]) -> Callable[P, Path]:
-            def timed(*args: P.args, **kwargs: P.kwargs) -> Path:
-                path = call(*args, **kwargs)
-                update = int(run.at("updates"))
-                if start is not None and update not in timed_updates:
-                    run.log(
-                        {WALL_METRIC: monotonic() - start},
-                        updates=update,
-                        training_seconds=run.at("training_seconds"),
-                        learner_transitions=run.at("learner_transitions"),
-                    )
-                    timed_updates.add(update)
-                return path
-
-            return timed
-
-        resolved = settings(run.input("teacher.safetensors"))
-        with (
-            patch.object(self_play, "step", start_at_first_step(step)),
-            patch.object(self_play, "publish", record_after_publish(publish)),
-        ):
-            self_play.self_play(
-                resolved, run, updates=UPDATES, backend=resolve("torch")
-            )
-
-
-def training_jobs() -> list[TrainingJob[Config]]:
-    digest = file_sha256(trophies.ROOT / UPDATE_MODULE)
-    return [
-        TrainingJob(
-            name=arm,
-            train=train,
-            config=Config(arm=arm),
-            repo=str(trophies.ROOT),
-            seeds=SEEDS,
-            inputs=inputs(),
-            extras=("artifacts",),
-            environment=tuple(
-                Variable(name=name, value="1")
-                for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
-            ),
-            setup=machine_setup(" --extra artifacts"),
-            max_hours=4,
-            max_usd=Decimal("6.50"),
-            max_attempts=1,
-        )
-        for arm, expected in UPDATE_MODULE_DIGEST.items()
-        if digest == expected
-    ]
 
 
 @dataclass(frozen=True)

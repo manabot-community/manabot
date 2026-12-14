@@ -55,7 +55,6 @@ from pydantic import Field
 import torch
 
 from manabot.backends.torch import runtime
-from manabot.env.decision_settings import DecisionSettings
 from manabot.eval import tla_trophy_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
@@ -267,7 +266,10 @@ def _fork_rates(base: SelfPlay) -> tuple[float, float]:
     """Hold the parent's standing LR and tau at ANCHOR_UPDATE + 1 across all arms."""
     learning = base.learning
     assert isinstance(learning, DampedPolicyLearning)
-    return learning.rates(ANCHOR_UPDATE + 1)
+    return learning.rates(
+        ANCHOR_UPDATE + 1,
+        learner_transitions=ANCHOR_UPDATE * tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE,
+    )
 
 
 def settings(config: Config) -> SelfPlay:
@@ -276,10 +278,7 @@ def settings(config: Config) -> SelfPlay:
         assert base.match is not None
         return base.model_copy(
             update={
-                "model": None,
-                "observation": None,
-                "decisions": DecisionSettings.from_config(base.v11_observation),
-                "scene": PolicyConfig(
+                "policy": PolicyConfig(
                     width=32,
                     heads=2,
                     depth=2,
@@ -310,10 +309,8 @@ def settings(config: Config) -> SelfPlay:
             }
         )
 
-    base = tla_trophy.settings(config, scene=config.scene)
+    base = tla_trophy.settings(config, policy=config.scene)
     if config.stage == "anchor":
-        # Full standing tla-v3 schedule (4,000-step IterationSchedule, ema=0.99
-        # with warmup). Export learner milestones so raw, EMA, and Adam are archived.
         return base.model_copy(
             update={
                 "checkpoint_weights": "raw",
@@ -331,10 +328,10 @@ def settings(config: Config) -> SelfPlay:
         update={
             "learning": learning.model_copy(
                 update={
-                    "iteration_schedule": None,
+                    "decision_schedule": None,
                     "learning_rate_min": parent_lr,
                     "learning_rate_max": parent_lr,
-                    "warmup_updates": 5,
+                    "warmup_transitions": 5 * (learning.minibatch_rows or 256),
                     "tau_scale": parent_tau,
                     "tau_power": 0.0,
                 }

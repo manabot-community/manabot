@@ -1,8 +1,7 @@
 """Time compiled Scene program encoding against the board-only compiled baseline.
 
 Each reading is a fresh process running self-play on CUDA BF16. The Scene
-arms differ only in where `encode_program_tokens` is compiled. A stabilized
-v11 reference runs on the same host. Block two inherits only MegaCache from
+arms differ only in where `encode_program_tokens` is compiled. Block two inherits only MegaCache from
 block one, never the Inductor or Triton cache directories.
 """
 
@@ -30,14 +29,13 @@ from pydantic import BaseModel
 
 from experiments import tla_frontier as frontier
 from manabot.experiment.setup import machine_setup
-from manabot.recipes.tla_trophy import stabilized_w384l8
 from scripts.bench_training_update import BenchmarkConfig, UpdateRow, measure_run
 
 if TYPE_CHECKING:
     from manabot.backends.torch.scene_policy import ScenePolicy
 
 SEEDS = (61001, 61002)
-type ProgramArm = Literal["board-only", "collection", "collection+learner", "v11"]
+type ProgramArm = Literal["board-only", "collection", "collection+learner"]
 SHAPES = {"w256l8-p4": (256, 4), "w384l8-p6": (384, 6)}
 ARM_ORDER: tuple[ProgramArm, ...] = ("board-only", "collection", "collection+learner")
 _PYTEST = "uv run --no-sync --with pytest==9.0.2 python -m pytest -q --tb=short -p no:cacheprovider "
@@ -77,7 +75,6 @@ def slots(config: ProbeConfig) -> Iterator[Slot]:
         yield Slot("w256l8-p4", "collection+learner", 1)
         return
     forward = [(shape, arm) for shape in SHAPES for arm in ARM_ORDER]
-    forward.append(("w384l8", "v11"))
     for block, order in enumerate((forward, forward[::-1]), 1):
         for shape, arm in order:
             yield Slot(shape, arm, block)
@@ -94,24 +91,19 @@ def reading(config: ProbeConfig, slot: Slot) -> Reading:
             device=config.device,
             streams=2 if smoke else 16,
             workers=1 if smoke else 4,
-            policy_input="v11" if slot.arm == "v11" else "scene",
             checkpoint_every=config.updates,
             checkpoint_weights="raw",
             unreadable_threshold=0.01,
         ),
-        compare_inputs=True,
     )
-    if slot.arm == "v11":
-        settings.model = stabilized_w384l8()
-    else:
-        width, depth = SHAPES[slot.shape]
-        settings.scene = PolicyConfig(
-            width,
-            4 if width == 256 else 6,
-            8,
-            encoder="transformer",
-            program_depth=depth,
-        )
+    width, depth = SHAPES[slot.shape]
+    settings.policy = PolicyConfig(
+        width,
+        4 if width == 256 else 6,
+        8,
+        encoder="transformer",
+        program_depth=depth,
+    )
     return Reading(
         settings=settings, updates=config.updates, shape=slot.shape, arm=slot.arm
     )

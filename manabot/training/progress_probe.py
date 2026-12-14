@@ -66,7 +66,6 @@ class ProbeCohort:
 
 def probe_stage(
     schedule: DeckSchedule | None,
-    update: int | None = None,
     *,
     learner_transitions: int | None = None,
 ) -> StageCohorts:
@@ -74,12 +73,11 @@ def probe_stage(
     if schedule is None:
         return StageCohorts(
             stage=0,
-            stage_start_transitions=None,
-            stage_start_update=1,
+            stage_start_transitions=0,
             old_groups=(),
             new_groups=(),
         )
-    return stage_cohorts(schedule, update, learner_transitions=learner_transitions)
+    return stage_cohorts(schedule, learner_transitions=learner_transitions)
 
 
 def probe_cohorts(
@@ -116,14 +114,10 @@ def baseline_update(
     for update, path in sorted(milestones):
         if update > updates:
             break
-        if stage.stage_start_transitions is not None:
-            counts = json.loads(read_safetensor_metadata(path)["bc"])["counts"]
-            if counts["learner_transitions"] >= stage.stage_start_transitions:
-                return update
-        elif (
-            stage.stage_start_update is not None
-            and update >= stage.stage_start_update - 1
-        ):
+        if not stage.stage_start_transitions:
+            return update
+        counts = json.loads(read_safetensor_metadata(path)["bc"])["counts"]
+        if counts["learner_transitions"] >= stage.stage_start_transitions:
             return update
     return None
 

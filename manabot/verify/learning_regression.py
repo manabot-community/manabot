@@ -535,7 +535,7 @@ def report_recipe(
                     directory,
                     exported,
                     [exposure],
-                    space=settings.scene_space,
+                    space=settings.policy_space,
                     backend=backend,
                 )
     except Exception as error:

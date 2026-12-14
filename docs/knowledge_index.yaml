@@ -22,8 +22,8 @@ entries:
 
   - id: standing-tla-recipe
     path: manabot/recipes/tla_trophy.py
-    use_when: Inspecting or overriding standing tla-v4 Scene defaults (W384L12_P6, W256L12_P6, EMA export, bf16, epochs=1, minibatch_rows=256)
-    summary: Authoritative tla-v4 recipe builder, W384L12_P6 / W256L12_P6 presets, training_resources, Config, preset_config, smoke_config, and training_job helpers (plus deprecated scene=None v11 path).
+    use_when: Inspecting or overriding standing tla-v4 defaults (W384L12_P6, W256L12_P6, EMA export, bf16, epochs=1, minibatch_rows=256)
+    summary: Authoritative tla-v4 recipe builder, W384L12_P6 / W256L12_P6 presets, training_resources, Config, preset_config, smoke_config, and training_job helpers.
     tags: [recipe, tla, tla-v4, scene, w384l12, w256l12, minibatch_rows, training]
 
   - id: experiment-file-tests
@@ -53,7 +53,7 @@ entries:
   - id: run-record-schema
     path: manabot/training/state/run_record.py
     use_when: Reading or writing training run config.json or attempts/*.json records
-    summary: Run directories store attempts/<start_update>.json and config.json with top-level settings.{scene, decisions, learning} (Scene) or settings.{model, observation, learning} (v11).
+    summary: Run directories store attempts/<start_update>.json and config.json with top-level settings.{scene, decisions, learning}, where scene stores the policy architecture.
     tags: [run_record, config.json, training, checkpoint, schema, decisions]
 
   - id: rust-extension-builds

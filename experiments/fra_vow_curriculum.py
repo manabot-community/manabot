@@ -1,8 +1,6 @@
 """Exploratory 400-update FRA+VOW bug-hunt and 4-set expanding curriculum probe.
 
-Trains two exploratory `tla-v3` (`w384l8`, `6x64`, QK-RMSNorm, `logit_z_loss=1e-4`,
-`epochs=1`, `minibatch_rows=256`, `bf16` CUDA, `IterationSchedule(steps=4000,
-reference_steps=10000)`) arms from scratch on seed `40902` (400 updates each, raw
+Trains two exploratory `w384l8` arms from scratch on seed `40902` (400 updates each, raw
 checkpoints every 100 updates, closed decklists, 90% train / 10% holdout splits):
 
 - `fra-vow`: 400 updates on 50% FRA / 50% VOW (`UniformDecks.group_sizes`).
@@ -51,6 +49,7 @@ from etude.train.tracking import track
 from pydantic import Field
 
 from manabot.data import load_manifest
+from manabot.env.decision_settings import DecisionSettings
 from manabot.eval.batch_play import play_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.eval.pairing import PairingSpec
@@ -61,17 +60,12 @@ from manabot.eval.tla_trophy_deals import (
     trophy_heuristic,
 )
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import (
-    ModelConfig,
-    ObservationConfig,
-    validate_training_model,
-)
 from manabot.infra.identity import StrictModel
 from manabot.infra.provenance import source_bundle_sha256
+from manabot.policy.config import PolicyConfig
 from manabot.pools import Pool, PoolSplit
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import REFERENCE_UPDATES
-from manabot.recipes.tla_trophy_cohort import LARGE
 from manabot.recipes.tla_trophy_pools import (
     POOLS as TLA_POOLS,
     deck,
@@ -83,7 +77,7 @@ from manabot.sim.registration import EvalPrecision
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     DampedPolicyLearning,
-    IterationSchedule,
+    LearnerDecisionSchedule,
     recommended_training_precision,
 )
 from manabot.training.panels import ML, PERF
@@ -256,23 +250,12 @@ def settings(config: Config) -> SelfPlay:
 
     arm = ARMS_BY_NAME[config.arm]
     local = config.device == "cpu"
-    model = validate_training_model(
-        ModelConfig(
-            world=managym.WORLD_SETUP,
-            hidden_dim=384,
-            attention_layers=8,
-            num_attention_heads=6,
-            attention_feedforward_dim=1536,
-            value_aggregation="masked_mean",
-            focus_film=True,
-            stream_norm=True,
-            attention_qk_norm=True,
-        )
-    )
+    policy = PolicyConfig(384, 6, 8, mlp_mult=4)
     learning = DampedPolicyLearning(
         gradient="damped_policy",
-        iteration_schedule=IterationSchedule(
-            steps=LARGE.updates, reference_steps=REFERENCE_UPDATES
+        decision_schedule=LearnerDecisionSchedule(
+            transitions=tla_trophy.DEFAULT_SCHEDULE_TRANSITIONS,
+            reference_steps=REFERENCE_UPDATES,
         ),
         tau_scale=0.1,
         advantage_quantile=0.75,
@@ -282,30 +265,25 @@ def settings(config: Config) -> SelfPlay:
         logit_z_loss=1e-4,
     )
     if config.stage_offset > 0:
-        lr, tau = learning.rates(config.stage_offset + 1)
+        lr, tau = learning.rates(
+            config.stage_offset + 1,
+            learner_transitions=config.stage_offset
+            * tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE,
+        )
         learning = learning.model_copy(
             update={
                 "learning_rate_min": lr,
                 "learning_rate_max": lr,
-                "warmup_updates": 0,
+                "decision_schedule": None,
                 "tau_scale": tau,
                 "tau_power": 0.0,
             }
         )
-    precision = recommended_training_precision(config.device, model)
+    precision = recommended_training_precision(config.device, policy)
     return SelfPlay(
         deck_source=training_deck_source(arm.populations),
-        observation=ObservationConfig(
-            policy_input_version=11,
-            max_facts=2048,
-            max_cards_per_player=128,
-            max_permanents_per_player=96,
-            max_actions=64,
-            action_overflow="first-legal",
-            max_focus_objects=2,
-            max_events=32,
-        ),
-        model=model,
+        decisions=DecisionSettings(max_actions=64, action_overflow="first-legal"),
+        policy=policy,
         learning=learning,
         device=config.device,
         streams=config.streams,

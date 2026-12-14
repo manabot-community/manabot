@@ -32,16 +32,14 @@ from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.runtime import create_scene_policy
 from manabot.backends.torch.scene_policy import Inference, ScenePolicy
-from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
+from manabot.infra.config import RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import (
     LEARNER_KIND,
     read_safetensors,
-    write_safetensors,
 )
 from manabot.policy.config import Backbone, Encoder, PolicyConfig
 from manabot.policy.input import JaggedPrograms, ProgramTable, prepare_card_batch
@@ -100,8 +98,8 @@ def test_scene_publishes_and_forks_from_learner_milestones(
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
     max_grad_norm = 1e-6 if separate_critic_clip else 0.267
-    values = base.model_dump(exclude={"checkpoint_learner", "model"}) | {
-        "scene": PolicyConfig(
+    values = base.model_dump(exclude={"checkpoint_learner"}) | {
+        "policy": PolicyConfig(
             16,
             2,
             depth=1,
@@ -118,13 +116,12 @@ def test_scene_publishes_and_forks_from_learner_milestones(
         "workers": 1,
         "transitions": 4,
         "checkpoint_every": 1,
-        # Scene has no combat probe, so a due cadence is skipped.
         "run_settings": base.run_settings.model_copy(update={"combat_probe_every": 1}),
     }
     settings = SelfPlay.model_validate(values)
     dumped = settings.model_dump()
     assert dumped["checkpoint_learner"] is True
-    assert dumped["model"] is None
+    assert "model" not in dumped
     assert dumped["learning"]["separate_critic_clip"] is separate_critic_clip
     recorded = resolved_settings(settings)
     assert "model" not in recorded and recorded["scene"] is not None
@@ -152,7 +149,7 @@ def test_scene_publishes_and_forks_from_learner_milestones(
         raw = policy.with_name(f"{update:08d}-raw.safetensors")
         restored, space = TorchBackend().load_policy(raw)
         assert isinstance(restored, ScenePolicy)
-        assert restored.config == settings.scene
+        assert restored.config == settings.policy
         assert isinstance(space, PolicySpace) and space.card_frames is card_frames
         milestone = policy.with_name(f"{update:08d}-learner.safetensors")
         arrays, header = read_safetensors(milestone)
@@ -194,9 +191,9 @@ def _parity_policy(
     torch.manual_seed(609)
     network = tla_frontier.model(size)
     return ScenePolicy(
-        network.hidden_dim,
-        network.num_attention_heads,
-        depth=network.attention_layers,
+        network.width,
+        network.heads,
+        depth=network.depth,
         encoder="gru",
         card_frames=card_frames,
     )
@@ -1066,9 +1063,9 @@ def test_tla_scene_scale_pace_uses_endpoint_recipe(
         assert (endpoint.config.updates, endpoint.config.checkpoint_every) == (300, 50)
         learning = tla_scene_scale.settings(endpoint.config).learning
         assert isinstance(learning, DampedPolicyLearning)
-        schedule = learning.iteration_schedule
+        schedule = learning.decision_schedule
         assert schedule is not None
-        assert (schedule.steps, schedule.reference_steps) == (2000, 10_000)
+        assert (schedule.transitions, schedule.reference_steps) == (80_000_000, 10_000)
         assert probe.config == endpoint.config.model_copy(
             update={"updates": 4, "checkpoint_every": 4}
         )
@@ -1173,20 +1170,12 @@ def test_tla_scene_scale_cpu_smoke(
     monkeypatch.setenv("ETUDE_JOB_NAME", job.name)
     monkeypatch.setenv("ETUDE_SEED", "40901")
 
-    def reject_v11_model(*args: object, **kwargs: object) -> None:
-        raise AssertionError("Scene constructed a v11 ModelConfig")
-
-    with monkeypatch.context() as scoped:
-        scoped.setattr(ModelConfig, "__init__", reject_v11_model)
-        job.train(smoke)
-        original = tla_scene_scale.settings(smoke)
-        policy = tmp_path / "out" / "policies" / "00000001-raw.safetensors"
-        loaded, _ = TorchBackend().load_policy(policy)
-        (record,) = (tmp_path / "out").glob("runs/**/_training/config.json")
-        recorded = json.loads(record.read_bytes())["settings"]
-        reconstructed = SelfPlay.model_validate(
-            {**recorded, "deck_source": original.deck_source}
-        )
+    job.train(smoke)
+    original = tla_scene_scale.settings(smoke)
+    policy = tmp_path / "out" / "policies" / "00000001-raw.safetensors"
+    loaded, _ = TorchBackend().load_policy(policy)
+    (record,) = (tmp_path / "out").glob("runs/**/_training/config.json")
+    recorded = json.loads(record.read_bytes())["settings"]
     assert isinstance(loaded, ScenePolicy)
     assert loaded.config == job.config.scene
     assert (
@@ -1196,11 +1185,7 @@ def test_tla_scene_scale_cpu_smoke(
     assert loaded.parameter_count == sum(p.numel() for p in loaded.parameters())
     assert recorded["scene"] == smoke.model_dump(mode="json")["scene"]
     assert "model" not in recorded
-    assert reconstructed == original and reconstructed.model is None
-    with pytest.raises(ValueError, match="complete world policy vocabulary"):
-        SelfPlay.model_validate(
-            {**recorded, "deck_source": original.deck_source, "scene": None}
-        )
+    assert recorded == resolved_settings(original)
     saved = read_state(tmp_path / "out" / "state")
     assert saved is not None and saved.record.at["updates"] == 1
     (evaluation,) = tla_scene_scale.eval_jobs(
@@ -1447,11 +1432,9 @@ def test_scene_trains_on_complete_tla_games(
             streams=2,
             workers=2,
             updates=1,
-            policy_input="scene",
         )
     )
-    scene = settings.scene
-    assert scene is not None and settings.model is None
+    scene = settings.policy
     with TorchBackend().runtime.scoped(1, settings.precision, "cpu"):
         torch.manual_seed(40902)
         agent = ScenePolicy(
@@ -1464,7 +1447,7 @@ def test_scene_trains_on_complete_tla_games(
         errors = GameErrorPolicy(unreadable_threshold=0.01, recover_capacity=True)
         ledger, _ = open_ledger(tmp_path / "attempts.jsonl", errors)
         collector = open_collector(
-            settings.scene_space,
+            settings.policy_space,
             Match(root_match(settings)),
             Reward(RewardConfig()),
             num_envs=settings.streams,
@@ -1505,7 +1488,11 @@ def test_scene_trains_on_complete_tla_games(
         critic = learner.agent.value_node.weight
         before = critic.detach().clone()
         result = update_damped_iteration(
-            learner, batch, tla_frontier.learning(tla_frontier.SMALL), 1
+            learner,
+            batch,
+            tla_frontier.learning(tla_frontier.SMALL),
+            1,
+            learner_transitions=0,
         )
         assert result["numerical"]["optimizer_steps"] > 0
         assert result["numerical"]["nonfinite_count"] == 0
@@ -1713,8 +1700,8 @@ def test_scene_exact_quota_bootstraps_resumes_and_probes_combat(
     from manabot.infra.run_settings import RunSettings
 
     base = gray_ogre_self_play(horizon=4)
-    values = base.model_dump(exclude={"model"}) | {
-        "scene": PolicyConfig(
+    values = base.model_dump() | {
+        "policy": PolicyConfig(
             16,
             2,
             depth=1,
@@ -1762,45 +1749,3 @@ def test_scene_exact_quota_bootstraps_resumes_and_probes_combat(
     )
     assert isinstance(restored, ScenePolicy)
     assert isinstance(space, PolicySpace)
-
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-def test_scene_resumes_a_run_recorded_with_observation_settings(
-    tmp_path: Path,
-) -> None:
-    base = gray_ogre_self_play(horizon=4)
-    values = base.model_dump(exclude={"model"}) | {
-        "scene": PolicyConfig(16, 2, depth=1, encoder="gru"),
-        "learning": DampedPolicyLearning(gradient="damped_policy", min_advantage=0),
-        "workers": 1,
-        "transitions": 4,
-        "checkpoint_every": 1,
-    }
-    settings = SelfPlay.model_validate(values)
-    assert settings.observation is None and settings.decisions == DecisionSettings()
-    recorded = resolved_settings(settings)
-    assert "observation" not in recorded and "decisions" in recorded
-
-    train(tmp_path, settings, updates=1)
-    _record_as_observation(tmp_path)
-    train(tmp_path, settings, updates=2, resume=True)
-    assert latest(tmp_path).record.at["updates"] == 2
-
-
-def _record_as_observation(root: Path) -> None:
-    """Rewrite a Scene run's records into the shape before `decisions`."""
-    old = ObservationConfig().model_dump(mode="json")
-    records = list(root.rglob("_training/attempts/*.json"))
-    records += root.rglob("_training/config.json")
-    assert records
-    for path in records:
-        attempt_record = json.loads(path.read_bytes())
-        del attempt_record["settings"]["decisions"]
-        attempt_record["settings"]["observation"] = old
-        path.write_text(json.dumps(attempt_record))
-    saved = latest(root)
-    learner_file = saved.path / "learner.safetensors"
-    arrays, header = read_safetensors(learner_file)
-    del header["decisions"]
-    header["observation"] = json.dumps(old, sort_keys=True, separators=(",", ":"))
-    write_safetensors(learner_file, arrays, header)

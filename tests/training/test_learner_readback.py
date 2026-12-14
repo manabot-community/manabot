@@ -273,7 +273,7 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
         gradient="damped_policy",
         filter_scope="actor",
         kickstart=Kickstart(
-            policy_weight=0.2, value_weight=value_weight, fade_updates=10
+            policy_weight=0.2, value_weight=value_weight, fade_transitions=10
         ),
     )
     admitted = AdmittedRollout(student.agent, batch)
@@ -285,7 +285,13 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
     if not value_weight:
         monkeypatch.setattr(AdmittedRollout, "legal", narrow_teacher_legal)
     actual = update_damped_iteration(
-        student, batch, learning, 1, teacher=teacher, targets=targets
+        student,
+        batch,
+        learning,
+        1,
+        teacher=teacher,
+        learner_transitions=0,
+        targets=targets,
     )
     assert sum(forwarded) == (size if value_weight else 3)
     if not value_weight:
@@ -308,7 +314,13 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
 
     with patch.object(damped_policy, "_teacher_targets", side_effect=dense_targets):
         expected = update_damped_iteration(
-            control, batch, learning, 1, teacher=teacher, targets=targets
+            control,
+            batch,
+            learning,
+            1,
+            teacher=teacher,
+            learner_transitions=0,
+            targets=targets,
         )
     for key in ("loss", "policy_loss", "value_loss", "teacher_policy_kl"):
         assert actual[key] == pytest.approx(expected[key], abs=1e-6)
@@ -334,7 +346,7 @@ def test_rejected_teacher_keeps_its_logits_in_the_incident(
         gradient="damped_policy",
         filter_scope="actor",
         epochs=2,
-        kickstart=Kickstart(policy_weight=0.2, fade_updates=10),
+        kickstart=Kickstart(policy_weight=0.2, fade_transitions=10),
     )
     forward = teacher.forward_distribution
 
@@ -349,7 +361,13 @@ def test_rejected_teacher_keeps_its_logits_in_the_incident(
     monkeypatch.setattr(teacher, "forward_distribution", corrupt)
     with pytest.raises(rl.NumericalError, match="nonfinite_legal_logits") as caught:
         update_damped_iteration(
-            learner, batch, learning, 2, teacher=teacher, targets=targets
+            learner,
+            batch,
+            learning,
+            2,
+            teacher=teacher,
+            learner_transitions=0,
+            targets=targets,
         )
 
     tensors = caught.value.tensors
@@ -386,7 +404,7 @@ def test_teacher_targets_are_reused_across_epochs(
         gradient="damped_policy",
         filter_scope="actor",
         kickstart=Kickstart(
-            policy_weight=0.2, value_weight=value_weight, fade_updates=10
+            policy_weight=0.2, value_weight=value_weight, fade_transitions=10
         ),
     )
     two_epochs = one_epoch.model_copy(update={"epochs": 2})
@@ -399,7 +417,13 @@ def test_teacher_targets_are_reused_across_epochs(
         damped_policy, "minibatch_objective", wraps=damped_policy.minibatch_objective
     ) as objective:
         update_damped_iteration(
-            reference, batch, one_epoch, 2, teacher=teacher, targets=targets
+            reference,
+            batch,
+            one_epoch,
+            2,
+            teacher=teacher,
+            learner_transitions=0,
+            targets=targets,
         )
         expected_epoch = objective.call_args_list
         chunks = forwarded.copy()
@@ -413,6 +437,7 @@ def test_teacher_targets_are_reused_across_epochs(
             two_epochs,
             2,
             teacher=teacher,
+            learner_transitions=0,
             targets=replace(targets, learning=two_epochs),
         )
     assert forwarded == chunks

@@ -51,7 +51,6 @@ from pydantic import Field
 from experiments import fdn_vs_fdn_tla as joint
 from experiments.tla_turn_lambda import trained_checkpoints
 from manabot.backends.torch.runtime import admit_execution
-from manabot.env.decision_settings import DecisionSettings
 from manabot.eval import timing_drift, tla_trophy_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.eval.tla_trophy_deals import scoring_sources, trophy_heuristic
@@ -63,7 +62,6 @@ from manabot.policy.config import PolicyConfig
 from manabot.policy.credit_clock import Clock, trace_name
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import REFERENCE_UPDATES, gray_ogre_self_play
-from manabot.recipes.tla_trophy_cohort import LARGE
 from manabot.recipes.tla_trophy_pools import (
     POOLS as TLA_POOLS,
     ROOT,
@@ -72,7 +70,7 @@ from manabot.recipes.tla_trophy_pools import (
     read_playable_pools,
 )
 from manabot.training.decks import UniformDecks
-from manabot.training.learning import DampedPolicyLearning, IterationSchedule
+from manabot.training.learning import DampedPolicyLearning, LearnerDecisionSchedule
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import ML, PERF
 from manabot.training.state.game_errors import GameErrorPolicy
@@ -169,13 +167,12 @@ ADVANTAGE_SCALES: dict[str, float] = {
     "phase-segment-0.70": 0.6196,
 }
 
-# Match the standing `tla-v4` / `small_exit` parent schedule at `PARENT_UPDATE + 1`
-# (`u401` on the 4,000-update `IterationSchedule`: lr=1e-4, tau=0.01259...).
-# Holding LR and tau constant preserves damping when forks start their own clock.
+# Freeze the parent's rates at its u400 reference position for every fork.
 PARENT_LEARNING = DampedPolicyLearning(
     gradient="damped_policy",
-    iteration_schedule=IterationSchedule(
-        steps=LARGE.updates, reference_steps=REFERENCE_UPDATES
+    decision_schedule=LearnerDecisionSchedule(
+        transitions=tla_trophy.DEFAULT_SCHEDULE_TRANSITIONS,
+        reference_steps=REFERENCE_UPDATES,
     ),
     tau_scale=0.1,
     advantage_quantile=0.75,
@@ -184,15 +181,17 @@ PARENT_LEARNING = DampedPolicyLearning(
     epochs=1,
     logit_z_loss=1e-4,
 )
-PARENT_LR, PARENT_TAU = PARENT_LEARNING.rates(PARENT_UPDATE + 1)
+PARENT_LR, PARENT_TAU = PARENT_LEARNING.rates(
+    PARENT_UPDATE + 1,
+    learner_transitions=PARENT_UPDATE * tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE,
+)
 BASE_LEARNING = PARENT_LEARNING.model_copy(
     update={
-        "iteration_schedule": None,
+        "decision_schedule": None,
         "learning_rate_min": PARENT_LR,
         "learning_rate_max": PARENT_LR,
         "tau_scale": PARENT_TAU,
         "tau_power": 0.0,
-        "warmup_updates": 0,
         "filter_scope": "actor_critic",
     }
 )
@@ -282,10 +281,7 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
         assert base.match is not None
         return base.model_copy(
             update={
-                "model": None,
-                "observation": None,
-                "decisions": DecisionSettings.from_config(base.v11_observation),
-                "scene": PolicyConfig(
+                "policy": PolicyConfig(
                     width=32,
                     heads=2,
                     depth=2,
@@ -310,7 +306,7 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
             }
         )
 
-    base = tla_trophy.settings(config, scene=config.scene)
+    base = tla_trophy.settings(config, policy=config.scene)
     return base.model_copy(
         update={
             "learning": config.learning,

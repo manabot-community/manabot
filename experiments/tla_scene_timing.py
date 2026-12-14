@@ -35,7 +35,6 @@ if TYPE_CHECKING:
     import torch
 
     from manabot.backends.torch.learner import Learner
-    from manabot.backends.torch.policy import ActorCritic
     from manabot.backends.torch.rollout import AdmittedRollout
     from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.policy.config import Encoder
@@ -57,7 +56,7 @@ PARITY_CHECK = (
 )
 FORWARD_PHASE = "Learning/Minibatches/Forward and loss"
 
-type Scorer = Literal["scene", "scene-pre-r14", "v11"]
+type Scorer = Literal["scene", "scene-pre-r14"]
 type Workload = tuple[frontier.SizeLabel, int, int | None]
 
 
@@ -83,7 +82,7 @@ class Arm:
         return f"{self.scorer}-{self.size}-{self.execution_rows}"
 
 
-MATCHED: tuple[Scorer, ...] = ("scene-pre-r14", "scene", "v11")
+MATCHED: tuple[Scorer, ...] = ("scene-pre-r14", "scene")
 
 
 def timing_arms(config: TimingConfig) -> Iterator[Arm]:
@@ -95,8 +94,7 @@ def timing_arms(config: TimingConfig) -> Iterator[Arm]:
         for scorer in order:
             yield Arm(scorer, 5, 16, block=block)
     for rows in (64, 128, 256):
-        for scorer in ("scene", "v11") if rows != 128 else ("v11", "scene"):
-            yield Arm(scorer, 5, rows, minibatch_rows=256)
+        yield Arm("scene", 5, rows, minibatch_rows=256)
     yield Arm("scene", 5, 64, frontier.LARGE, minibatch_rows=256)
 
 
@@ -115,12 +113,10 @@ def reading(config: TimingConfig, arm: Arm, history: Path | None = None) -> Read
             device=config.device,
             streams=2 if smoke else 16,
             workers=2 if smoke else 4,
-            policy_input="v11" if arm.scorer == "v11" else "scene",
             checkpoint_every=arm.updates,
             checkpoint_weights="raw",
-            unreadable_threshold=0 if arm.scorer == "v11" else 0.01,
+            unreadable_threshold=0.01,
         ),
-        compare_inputs=True,
     )
     settings.collection_rows = arm.execution_rows
     settings.learner_rows = arm.execution_rows
@@ -131,7 +127,7 @@ def reading(config: TimingConfig, arm: Arm, history: Path | None = None) -> Read
     return Reading(
         settings=settings,
         updates=arm.updates,
-        historical=history if arm.scorer != "v11" else None,
+        historical=history,
         use_historical=arm.scorer == "scene-pre-r14",
     )
 
@@ -226,7 +222,7 @@ def use_historical_scorer(directory: Path) -> Iterator[None]:
             yield
 
 
-def weight_digest(agent: "ScenePolicy | ActorCritic") -> str:
+def weight_digest(agent: "ScenePolicy") -> str:
     digest = sha256()
     for name, parameter in sorted(agent.state_dict().items()):
         digest.update(name.encode() + b"\0")
@@ -236,7 +232,7 @@ def weight_digest(agent: "ScenePolicy | ActorCritic") -> str:
 
 def trace_minibatch(
     out: Path,
-    agent: "ScenePolicy | ActorCritic",
+    agent: "ScenePolicy",
     admitted: "AdmittedRollout",
     indexes: np.ndarray,
     device: "torch.device",
@@ -338,7 +334,6 @@ def trace_learner(config: Reading) -> Iterator[None]:
     """Profile the first learner execution chunk of the separate diagnostic update."""
     import torch
 
-    from manabot.backends.torch.policy import ActorCritic
     from manabot.backends.torch.rollout import AdmittedRollout
     from manabot.backends.torch.scene_policy import ScenePolicy
 
@@ -354,11 +349,11 @@ def trace_learner(config: Reading) -> Iterator[None]:
         if not traced:
             traced = True
             agent = self.agent
-            assert isinstance(agent, (ScenePolicy, ActorCritic))
+            assert isinstance(agent, ScenePolicy)
             # Keep the diagnostic out of the learner's execution caches.
             current = deepcopy(agent)
             weights = weight_digest(current)
-            name = "scene" if isinstance(current, ScenePolicy) else "v11"
+            name = "scene"
             current_result = trace_minibatch(
                 out / name,
                 current,
@@ -412,8 +407,8 @@ def run_reading(config: Reading) -> None:
 
     def record_step(
         settings: execution.SelfPlay,
-        learner: Learner[ActorCritic | ScenePolicy],
-        ema: ActorCritic | ScenePolicy | None,
+        learner: Learner[ScenePolicy],
+        ema: ScenePolicy | None,
         collector: execution.Collector,
         counts: execution.Counts,
         rng: np.random.Generator,
@@ -553,18 +548,13 @@ def train_timing(config: TimingConfig) -> None:
             run.log({"arm": arm.label, **metrics}, readings=index)
         if config.device == "cuda":
             summaries = workloads[frontier.SMALL, 16, None]
-            control = summaries["v11"]["active_ms_per_row"]
             receipt["matched"] = summaries
-            receipt["scene_over_v11"] = (
-                summaries["scene"]["active_ms_per_row"] / control
-            )
             out.write_text(json.dumps(receipt, indent=2) + "\n")
         updates = 2 if config.device == "cuda" else 1
-        for arm in (Arm("scene", updates, 16), Arm("v11", updates, 16)):
-            diagnostic = reading(config, arm, history).model_copy(
-                update={"trace_out": run.out / "profiles"}
-            )
-            measure_run(diagnostic, run_reading, seed=run.seed, timeout=900)
+        diagnostic = reading(config, Arm("scene", updates, 16), history).model_copy(
+            update={"trace_out": run.out / "profiles"}
+        )
+        measure_run(diagnostic, run_reading, seed=run.seed, timeout=900)
 
 
 def timing_job(revision: str) -> TrainingJob[TimingConfig]:

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict
 from etude.carriage import save_number
 from pydantic import TypeAdapter, ValidationError
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
@@ -27,7 +28,6 @@ from manabot.training.state.policy_sources import AdmittedPolicies, retain_polic
 from manabot.training.state.training_setup import (
     AdmittedSetup,
     DeckReference,
-    TrainingInputs,
     decode_inputs,
     explicit_fields,
     setup_payload,
@@ -65,13 +65,9 @@ class SnapshotRequirements(TypedDict, total=False):
 
 
 class AdmittedSettings(TypedDict):
-    model: NotRequired[dict[str, object]]
-    scene: NotRequired[PolicyConfig | None]
-    observation: NotRequired[dict[str, object]]
-    decisions: NotRequired[dict[str, object]]
+    scene: PolicyConfig
+    decisions: DecisionSettings
     learning: dict[str, object]
-    # compatibility: remove in 0.4.0 (implicit training saves)
-    match: NotRequired[MatchConfig | None]
 
 
 class InheritedSave(TypedDict):
@@ -88,7 +84,7 @@ class AttemptAdmission(TypedDict):
 @dataclass(frozen=True)
 class TrainingAdmission:
     settings: AdmittedSettings
-    inputs: AdmittedSetup | TrainingInputs
+    inputs: AdmittedSetup
     latest_start: int
     inherited: InheritedSave | None
     restored_state_sha256: str | None
@@ -242,12 +238,8 @@ def resolved_settings(settings: SelfPlay) -> dict[str, object]:
     # Input references replace only populated sources. In particular, never
     # serialize a multi-megabyte sampled roster into the attempt.
     sources = {"match", "deck_source", "pretrained", "teacher"}
-    excluded = {"world"} | {
-        name for name in sources if getattr(settings, name) is not None
-    }
-    if settings.scene is not None:
-        excluded.add("model")
-    values = settings.model_dump(mode="json", exclude=excluded)
+    excluded = {name for name in sources if getattr(settings, name) is not None}
+    values = settings.model_dump(mode="json", by_alias=True, exclude=excluded)
     values["learning"] = explicit_fields(settings.learning)
     values["run_settings"] = explicit_fields(settings.run_settings)
     if settings.game_errors is not None:
@@ -282,7 +274,13 @@ def training_admission(records: Path) -> TrainingAdmission | None:
     paths = attempt_paths(records)
     if not paths:
         return None
-    first = TypeAdapter(AttemptAdmission).validate_python(earliest_attempt(paths[0]))
+    payload = earliest_attempt(paths[0])
+    try:
+        first = TypeAdapter(AttemptAdmission).validate_python(payload)
+    except ValidationError as error:
+        raise ValueError(
+            "invalid attempt; implicit training settings require v0.3.4"
+        ) from error
     return TrainingAdmission(
         settings=first["settings"],
         inputs=decode_inputs(first["inputs"]),
@@ -337,12 +335,7 @@ def write_run_record(
     if policies.teacher is not policies.pretrained:
         retain_policy(run.out, policies.teacher)
     learning = settings.learning
-    horizon = None
-    if isinstance(learning, Learning):
-        horizon = learning.horizon
-    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
-    elif learning.iteration_schedule is not None:
-        horizon = learning.iteration_schedule.steps
+    horizon = learning.horizon if isinstance(learning, Learning) else None
     source = checkpoint_source()
     attempt: dict[str, object] = {
         "settings": resolved_settings(settings),

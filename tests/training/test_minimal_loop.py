@@ -7,9 +7,8 @@ from etude.train.read import read
 import pytest
 import torch
 
-from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.policy.config import PolicyConfig
 from manabot.training.loops.minimal import MinimalConfig, train
 
 
@@ -17,13 +16,13 @@ def test_minimal_loop_publishes_moved_finite_weights(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     torch.set_num_threads(1)
-    tiny = ModelConfig(attention_on=False, hidden_dim=8)
+    tiny = PolicyConfig(16, 2, 1)
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     monkeypatch.setenv("ETUDE_EXPERIMENT", "minimal")
     monkeypatch.setenv("ETUDE_RUN", "minimal-seed-3")
     monkeypatch.setenv("ETUDE_SEED", "3")
     monkeypatch.setenv("ETUDE_TRACK_DIR", str(tmp_path / "track"))
-    train(MinimalConfig(updates=2, streams=2, decisions=8, model=tiny))
+    train(MinimalConfig(updates=2, streams=2, decisions=8, policy=tiny))
     recorded = read(tmp_path / "track", "minimal", "minimal-seed-3")
     (settings,) = recorded.read_table("training_run", "updates")
     assert settings.rows[0]["behavior"] == "current-self"
@@ -42,7 +41,7 @@ def test_minimal_loop_publishes_moved_finite_weights(
     folder = Path(urlparse(checkpoint.artifact.uri).path)
     weights = torch.load(folder / "policy.pt", weights_only=True)
     torch.manual_seed(3)
-    initial = ActorCritic(ObservationSpace(), tiny)
+    initial = ScenePolicy.from_config(tiny)
     assert all(torch.isfinite(value).all() for value in weights.values())
     assert any(
         not torch.equal(value, initial.state_dict()[name])

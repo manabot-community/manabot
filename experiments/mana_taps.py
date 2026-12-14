@@ -40,12 +40,11 @@ from etude.train.tracking import track
 
 from experiments import mana_taps
 from experiments.tla_corpus import Corpus
-from experiments.tla_frontier import HEURISTIC, learning, model
+from experiments.tla_frontier import DECISIONS, HEURISTIC, learning, model
 from manabot.data import load_manifest
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec, leg_directory
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import ObservationConfig
 from manabot.infra.identity import StrictModel
 from manabot.sim.heuristic import heuristic_source_paths
 from manabot.sim.matchup import DeckMatchup
@@ -63,16 +62,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "experiments/data/mtg213/corpus-v1/corpus.json"
 POPULATION = "a5062cc5130a6fdbc4531f4269c610ee18f922fe81c2639b01c8bf8d1488c5ed"
 SEEDS = (21501, 21502, 21503)
-OBSERVATION = ObservationConfig(
-    policy_input_version=11,
-    max_facts=512,
-    max_cards_per_player=128,
-    max_permanents_per_player=96,
-    max_actions=64,
-    action_overflow="first-legal",
-    max_focus_objects=2,
-    max_events=32,
-)
 
 
 def corpus_input() -> Input:
@@ -131,8 +120,8 @@ def settings(arm: Arm) -> SelfPlay:
     local = arm.device == "cpu"
     return SelfPlay(
         deck_source=corpus(),
-        observation=OBSERVATION.model_copy(update={"mana_floats": arm.taps}),
-        model=model("w64"),
+        decisions=DECISIONS.model_copy(update={"mana_floats": arm.taps}),
+        policy=model("w64"),
         learning=learning("w64"),
         behavior="current-self",
         streams=2 if local else 256,
@@ -332,7 +321,7 @@ def spot_check(record: GameRecord, leg: int, replay_sha256: str) -> list[Row]:
     replay = walk(record, capture_cards=True)
     for decision in replay:
         space = decision.observation.action_space
-        actions = space.actions[: OBSERVATION.max_actions]
+        actions = space.actions[: DECISIONS.max_actions]
         row = counts[int(decision.observation.agent.player_index)]
         row.surfaced += 1
         for index, action in enumerate(actions):

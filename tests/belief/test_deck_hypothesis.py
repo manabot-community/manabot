@@ -313,7 +313,7 @@ def test_self_play_deck_belief_is_decoupled_and_resumes_deterministically(
     deck_source = UniformDecks(decks=decks, decklists="closed")
     base_settings = SelfPlay(
         deck_source=deck_source,
-        scene=PolicyConfig(16, 2, 1),
+        policy=PolicyConfig(16, 2, 1),
         learning=Learning(
             horizon=2,
             minibatches=1,

@@ -664,7 +664,6 @@ def test_resume_binds_card_rules(tmp_path: Path, cpu_eval: None) -> None:
             streams=2,
             workers=1,
             updates=1,
-            policy_input="scene",
             checkpoint_weights="raw",
         )
     )
@@ -672,28 +671,26 @@ def test_resume_binds_card_rules(tmp_path: Path, cpu_eval: None) -> None:
     trained = fresh_iteration(settings, seed=50902, out=out)
     assert trained.counts.updates == 1
     admission = training_admission(out)
-    assert admission is not None and settings.scene is not None
+    assert admission is not None
     inputs = admission.inputs
     assert "policy_input" in inputs
-    space = settings.scene_space
-    resume_setup(inputs, inputs, space)
+    resume_setup(inputs, inputs)
     vocabulary = program_vocabulary()
     catalog = vocabulary.catalog
     rules, *other_rules = catalog.card_rules
     changed = replace(
         vocabulary, catalog=replace(catalog, card_rules=(rules * 2, *other_rules))
     )
-    with pytest.raises(ValueError, match="resumed Scene architecture or input"):
+    with pytest.raises(ValueError, match="resumed policy architecture or input"):
         resume_setup(
             inputs,
             {
                 **inputs,
                 "policy_input": {
                     **inputs["policy_input"],
-                    "scene": training_input(settings.scene, changed),
+                    "scene": training_input(settings.policy, changed),
                 },
             },
-            space,
         )
 
 

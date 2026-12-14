@@ -43,6 +43,12 @@ loaded, loaded_space = load_policy(path)
 - **Cleaned up `experience-v1` wire schema and Academy replay records:** Removed unused compound-choice schema types (`ChoiceStep`, `CandidateSource`, `ChoiceAnswer`, `Candidate`, `CandidateValue`) from `managym/src/experience.rs`, `managym/experience.py`, `academy/ui/src/lib/types.ts`, and `protocol/experience-v1.schema.json`, and removed legacy canonical replay record fallbacks in `managym/academy/attempts.py` and `academy/ui/src/lib/replay.svelte.ts`.
 - **Removed update-indexed training schedules and legacy training shims:** Removed `IterationSchedule`, `Kickstart.fade_updates`, `WsdSchedule.{decay_start_update, decay_updates}`, update-indexed `DeckSchedule` / `guild_curriculum` / `tla_trophy` schedule options (use decision-indexed `LearnerDecisionSchedule`, `fade_transitions`, `decay_start_transitions`, `decay_transitions`, and `schedule_transitions`), implicit `0.3.x` training saves, `bucketed_shapes`/`live_tokens` execution-shape parameters, `SelfPlay` legacy execution-shape fields, the `Scene` v11 model companion shim, and legacy cross-set deck-hypothesis readout headers.
 
+Build `SelfPlay` with `policy=PolicyConfig(...)` and `decisions=DecisionSettings(...)`.
+Run records retain the serialized architecture key `scene`. Resume older runs
+with implicit settings or update schedules on their original 0.3.x revision.
+For kickstarting, provide a published teacher with matching decision settings
+and card frames.
+
 ## Public API rollover (`0.4` line)
 
 `tests/public_api.json` advances to `"line": "0.4"`. In addition to removing the APIs deprecated in `0.3.4`, the following non-deprecated v11 transition fields and parameters are removed on `0.4.0`:

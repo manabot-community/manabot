@@ -38,50 +38,36 @@ from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy
 from manabot.training.state.training_setup import (
     AdmittedSetup,
     buffer_digests,
+    decode_inputs,
     differing_keys,
     setup_payload,
 )
 
 if TYPE_CHECKING:
     from manabot.backends.torch.learner import Learner
-    from manabot.backends.torch.policy import ActorCritic
     from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops.self_play import Counts, SelfPlay
     from manabot.training.state.policy_sources import AdmittedPolicy
-    from manabot.training.state.training_setup import TrainingInputs
 
 
 def learner_header(
-    settings: SelfPlay, setup: AdmittedSetup | TrainingInputs | None, *, has_ema: bool
+    settings: SelfPlay, setup: AdmittedSetup, *, has_ema: bool
 ) -> dict[str, str]:
-    key, value = (
-        ("observation", settings.v11_observation)
-        if settings.decisions is None
-        else ("decisions", settings.decisions)
-    )
-    header = {
+    return {
         "schema": "canonical-v1",
         "has_ema": json.dumps(has_ema),
-        key: canonical_json(value.model_dump(mode="json")).decode(),
+        "decisions": canonical_json(
+            settings.decisions.model_dump(mode="json")
+        ).decode(),
+        "inputs": canonical_json(setup_payload(setup)).decode(),
     }
-    if setup is not None:
-        header["inputs"] = canonical_json(setup_payload(setup)).decode()
-    return header
-
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-def record_decisions(header: dict[str, str]) -> None:
-    """Rename a Scene header that recorded its decisions as `observation`."""
-    if "observation" in header:
-        decisions = DecisionSettings.for_scene(json.loads(header.pop("observation")))
-        header["decisions"] = canonical_json(decisions.model_dump(mode="json")).decode()
 
 
 def write_learner(
     path: Path,
     *,
-    learner: Learner[ActorCritic | ScenePolicy],
-    ema: ActorCritic | ScenePolicy | None,
+    learner: Learner[ScenePolicy],
+    ema: ScenePolicy | None,
     step: int,
     header: dict[str, str],
     buffers: Mapping[str, np.ndarray] | None = None,
@@ -106,8 +92,8 @@ def export_learner_milestone(
     path: Path,
     *,
     raw_policy: Path,
-    learner: Learner[ActorCritic | ScenePolicy],
-    ema: ActorCritic | ScenePolicy | None,
+    learner: Learner[ScenePolicy],
+    ema: ScenePolicy | None,
     settings: SelfPlay,
     counts: Counts,
     setup: AdmittedSetup,
@@ -125,10 +111,6 @@ def export_learner_milestone(
     }
     if ema is not None:
         header["ema_updates"] = str(counts.ema_updates())
-    if settings.scene is None:
-        header["model"] = canonical_json(
-            settings.v11_model.checkpoint_payload()
-        ).decode()
     write_learner(
         path,
         learner=learner,
@@ -220,16 +202,12 @@ def read_pretrained_learner(
         policy_metadata = TypeAdapter(dict[str, str]).validate_json(header["policy"])
         policy_record = decode_policy_record(policy_metadata)
         require_policy_input(policy_record)
-        if settings.scene is None:
-            raise ValueError("learner requires a graph policy")
         if "decisions" not in header:
             raise ValueError("implicit learner settings require v0.3.4")
         decisions = DecisionSettings.model_validate_json(header["decisions"])
         if decisions != settings.decisions:
             raise ValueError("decision settings differ from the requested fork")
-        inputs = TypeAdapter(AdmittedSetup).validate_json(header["inputs"])[
-            "policy_input"
-        ]
+        inputs = decode_inputs(mapping.validate_json(header["inputs"]))["policy_input"]
         parent_learning = mapping.validate_json(header["learning"])
         has_ema = TypeAdapter(bool).validate_json(header["has_ema"], strict=True)
         update = TypeAdapter(int).validate_json(header["update"], strict=True)
@@ -263,13 +241,13 @@ def read_pretrained_learner(
         # the raw policy's catalog joins before restoring them.
         adam = tensors.adam
         checkpoint = scene_from_arrays(tensors.raw, policy_record)
-        checkpoint.require_model(settings.scene)
-        if checkpoint.space != settings.scene_space:
+        checkpoint.require_model(settings.policy)
+        if checkpoint.space != settings.policy_space:
             raise ValueError("policy record differs from the learner settings")
         if inputs["readings"]:
             raise ValueError("input readings differ from the learner record")
         checkpoint.bind_rows(
-            program_vocabulary(settings.scene.card_frames),
+            program_vocabulary(settings.policy.card_frames),
             tensors.ema,
             adam.exp_avg,
             adam.exp_avg_sq,
@@ -290,8 +268,8 @@ def read_pretrained_learner(
 def restore_pretrained_learner(
     fork: AdmittedLearner | None,
     *,
-    learner: Learner[ActorCritic | ScenePolicy],
-    ema: ActorCritic | ScenePolicy | None,
+    learner: Learner[ScenePolicy],
+    ema: ScenePolicy | None,
     counts: Counts,
 ) -> LearningFork | None:
     """Install the admitted parent state, carrying the optimizer and EMA clocks."""

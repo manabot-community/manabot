@@ -38,7 +38,7 @@ def settings(config: BaselineConfig) -> SelfPlay:
     """Scale the measured decision horizon with the recipe length, independent of stop targets."""
     return SelfPlay(
         match=selected_match(),
-        scene=PolicyConfig(width=64, heads=4, depth=2),
+        policy=PolicyConfig(width=64, heads=4, depth=2),
         streams=4,
         transitions=64,
         learning_seats=config.learning_seats,

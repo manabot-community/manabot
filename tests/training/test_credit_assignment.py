@@ -338,12 +338,14 @@ def test_kickstart_adds_teacher_gradient_on_fixed_rollout() -> None:
     batch = collect(collector, student, 1)
     ids = markers(batch)
     trainer = Learner(student, "cpu", minibatch_rows=len(ids))
-    rule = learning(kickstart=Kickstart(policy_weight=0.5, fade_updates=1))
+    rule = learning(kickstart=Kickstart(policy_weight=0.5, fade_transitions=1))
 
     gradients = []
     hook = student.offers.register_hook(gradients.append)
     try:
-        result = update_damped_iteration(trainer, batch, rule, 1, teacher=teacher)
+        result = update_damped_iteration(
+            trainer, batch, rule, 1, teacher=teacher, learner_transitions=0
+        )
     finally:
         hook.remove()
 

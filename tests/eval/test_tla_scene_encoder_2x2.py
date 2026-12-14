@@ -20,7 +20,7 @@ from manabot.eval.pairing import admit_pairing, pairing_legs
 from manabot.eval.tla_trophy_deals import ARENA, trophy_pairings
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import POOLS
-from manabot.training.learning import DampedPolicyLearning, IterationSchedule
+from manabot.training.learning import DampedPolicyLearning, LearnerDecisionSchedule
 from tests.eval.policy_fixture import fixture_checkpoint
 
 
@@ -80,15 +80,15 @@ def test_training_grid_requires_reviewed_blackwell_smokes() -> None:
     baseline = study.settings(study.Config())
     learning = baseline.learning
     assert isinstance(learning, DampedPolicyLearning)
-    assert learning.iteration_schedule == IterationSchedule(
-        steps=2000, reference_steps=10_000
+    assert learning.decision_schedule == LearnerDecisionSchedule(
+        transitions=80_000_000, reference_steps=10_000
     )
     assert learning.minibatch_rows == 64
     assert baseline.deck_source is not None
     assert len(baseline.deck_source.decks) == 7859
     assert baseline.deck_source.decklists == "closed"
     assert baseline.precision == "bf16" and baseline.checkpoint_weights == "raw"
-    controls = baseline.model_dump(exclude={"scene", "checkpoint_every"})
+    controls = baseline.model_dump(exclude={"policy", "checkpoint_every"})
     by_arm = {name: (encoder, frames) for name, encoder, frames in study.ARMS}
     for request in requests:
         job = request.job
@@ -100,13 +100,17 @@ def test_training_grid_requires_reviewed_blackwell_smokes() -> None:
         assert config.checkpoint_every == 50
         assert tuple(job.inputs) == (tla_trophy.corpus_input(),)
         resolved = study.settings(config)
-        assert resolved.scene is not None
-        assert (resolved.scene.width, resolved.scene.heads, resolved.scene.depth) == (
+        assert resolved.policy is not None
+        assert (
+            resolved.policy.width,
+            resolved.policy.heads,
+            resolved.policy.depth,
+        ) == (
             160,
             5,
             8,
         )
-        assert resolved.model_dump(exclude={"scene", "checkpoint_every"}) == controls
+        assert resolved.model_dump(exclude={"policy", "checkpoint_every"}) == controls
 
     assert sum(request.job.max_usd for request in requests) <= 20
 

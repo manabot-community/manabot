@@ -91,13 +91,13 @@ SCREEN = replace(
 
 
 class Config(tla_trophy.Config):
-    scene: PolicyConfig | None = None
+    scene: PolicyConfig
     separate_critic_clip: bool = False
     learning_rate_max: float | None = Field(default=None, gt=0)
 
 
 def settings(config: Config) -> SelfPlay:
-    base = tla_trophy.settings(config, scene=config.scene)
+    base = tla_trophy.settings(config, policy=config.scene)
     learning = base.learning.model_copy(
         update={
             "separate_critic_clip": config.separate_critic_clip,
@@ -178,13 +178,9 @@ def training_jobs(
         return []
     preset = PROBE if stage == "probe" else SCREEN
 
-    def job(
-        name: str, scene: PolicyConfig | None, **overrides: object
-    ) -> TrainingJob[Config]:
-        if scene is not None:
-            validate_training_head_width(scene.width, scene.heads)
-            # Combat edits require the v11 observation columns.
-            overrides["combat_probe_every"] = 0
+    def job(name: str, scene: PolicyConfig, **overrides: object) -> TrainingJob[Config]:
+        validate_training_head_width(scene.width, scene.heads)
+        overrides["combat_probe_every"] = 0
         return tla_trophy.training_job(
             name,
             preset=preset,
@@ -201,18 +197,13 @@ def training_jobs(
             for name, scene in PROBE_ARMS.items()
         ]
     return [
-        *(
-            job(
-                name,
-                replace(scene, backbone=screen_backbone),
-                separate_critic_clip=separate_critic_clip,
-                learning_rate_max=wide_learning_rate_max
-                if scene.width == 384
-                else None,
-            )
-            for name, scene in SCREEN_ARMS.items()
-        ),
-        job(CONTROL, None),
+        job(
+            name,
+            replace(scene, backbone=screen_backbone),
+            separate_critic_clip=separate_critic_clip,
+            learning_rate_max=wide_learning_rate_max if scene.width == 384 else None,
+        )
+        for name, scene in SCREEN_ARMS.items()
     ]
 
 

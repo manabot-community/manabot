@@ -38,9 +38,6 @@ class StepSample(TypedDict, total=False):
     # Pre-clip norm over the critic readout. Value-loss gradients through
     # the shared encoder stay with the actor and encoder gradients.
     gradient_norm_critic_readout: float
-    # Pre-clip norm of the value token, present only in the value_token
-    # aggregation. Actor and critic share it: policy and value loss both reach it.
-    gradient_norm_value_token: float
     gradient_missing_tensors: int
     gradient_zero_tensors: int
     gradient_nonzero_tensors: int
@@ -95,18 +92,16 @@ UNRECORDED_STEP: StepRecorder = UnrecordedStep()
 
 
 def health_module_of(name: str) -> str:
-    """Group policy parameters by top-level module, splitting object attention by layer."""
+    """Split board and program blocks by layer for gradient and movement metrics."""
     parts = name.split(".", 2)
-    if parts[0] == "attention" and len(parts) > 1:
-        return "attention_0"
-    if parts[0] == "extra_attention" and len(parts) == 3 and parts[1].isdecimal():
-        return f"attention_{int(parts[1]) + 1}"
+    if parts[0] in {"blocks", "transformer"} and len(parts) == 3:
+        return f"{parts[0]}_{parts[1]}"
     return parts[0]
 
 
 def critic_readout_parameter(name: str) -> bool:
-    """Identify the v11 or Scene readout parameters used exclusively by the critic."""
-    return name.startswith(("value_head.", "value_readout.", "value.", "value_node."))
+    """Identify the readout parameters used exclusively by the critic."""
+    return name.startswith(("value.", "value_node."))
 
 
 def pre_step_norms(
@@ -133,10 +128,6 @@ def pre_step_norms(
         },
         gradient_norm_critic_readout=math.sqrt(critic_square),
     )
-    if "value_token" in parameter_squares:
-        sample["gradient_norm_value_token"] = math.sqrt(
-            gradient_squares.get("value_token", 0.0)
-        )
     return sample
 
 

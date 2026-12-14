@@ -1,34 +1,23 @@
-"""Standing Scene defaults and recorded TLA recipe compatibility."""
+"""Standing TLA recipe, decision horizon and job limits."""
 
-import ast
 from decimal import Decimal
 import warnings
 
 from etude import Resources
 import pytest
 
-from experiments import (
-    tla_learning_utilization,
-    tla_trial_template,
-    tla_trophies,
-    tla_trophies_colab,
-)
+from experiments import tla_trial_template
 from manabot.env.decision_settings import DecisionSettings
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import validate_training_model
-from manabot.policy.catalog import fresh_policy_tables
 from manabot.pools import Pool, PoolSplit
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import (
     LARGE,
-    LARGE_40902,
     MEDIUM,
     MEDIUM_COLAB_G4,
     SMALL,
     Preset,
 )
 from manabot.training.learning import LearnerDecisionSchedule
-import managym
 
 
 def fixture_pools(split: PoolSplit) -> tuple[Pool, ...]:
@@ -48,7 +37,7 @@ def fixture_pools(split: PoolSplit) -> tuple[Pool, ...]:
     )
 
 
-def test_standing_settings_use_scene_w384l12(
+def test_standing_settings_use_w384l12(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
@@ -60,11 +49,10 @@ def test_standing_settings_use_scene_w384l12(
         warnings.simplefilter("error", DeprecationWarning)
         medium = tla_trophy.settings(default)
         cpu_smoke = tla_trophy.settings(tla_trophy.smoke_config())
-        smaller = tla_trophy.settings(default, scene=tla_trophy.W256L12_P6)
+        smaller = tla_trophy.settings(default, policy=tla_trophy.W256L12_P6)
         large = tla_trophy.settings(tla_trophy.preset_config(LARGE))
         candidate = tla_trial_template.settings(tla_trial_template.Config())
-    assert medium.scene == tla_trophy.W384L12_P6
-    assert (medium.model, medium.observation) == (None, None)
+    assert medium.policy == tla_trophy.W384L12_P6
     assert medium.decisions == DecisionSettings(
         max_actions=64, action_overflow="first-legal"
     )
@@ -76,7 +64,6 @@ def test_standing_settings_use_scene_w384l12(
     assert cpu_smoke.precision == "float32"
     assert medium.learning.minibatch_rows == 256
     assert medium.learning.epochs == 1
-    assert medium.learning.iteration_schedule is None
     assert medium.learning.decision_schedule == LearnerDecisionSchedule(
         transitions=160_000_000, reference_steps=10_000
     )
@@ -90,14 +77,14 @@ def test_standing_settings_use_scene_w384l12(
         LARGE.updates, learner_transitions=(LARGE.updates - 1) * batch
     ) == pytest.approx((5.31e-5, 0.00825), rel=0.001)
     assert medium.learning.logit_z_loss == 1e-4
-    assert smaller.scene == tla_trophy.W256L12_P6
-    assert tla_trophy.training_resources(medium.scene).vram_gb == 16
-    assert tla_trophy.training_resources(smaller.scene).vram_gb == 10
-    assert candidate.scene == medium.scene
+    assert smaller.policy == tla_trophy.W256L12_P6
+    assert tla_trophy.training_resources(medium.policy).vram_gb == 16
+    assert tla_trophy.training_resources(smaller.policy).vram_gb == 10
+    assert candidate.policy == medium.policy
     assert candidate.learning == medium.learning.model_copy(update={"epochs": 2})
 
 
-def test_schedule_overrides_keep_decisions_and_legacy_steps_distinct(
+def test_decision_horizon_override(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
@@ -108,129 +95,18 @@ def test_schedule_overrides_keep_decisions_and_legacy_steps_distinct(
     assert custom.learning.decision_schedule == LearnerDecisionSchedule(
         transitions=1_000_000
     )
-    with pytest.warns(DeprecationWarning, match="update-indexed"):
-        legacy = tla_trophy.settings(config, schedule_steps=2000)
-    assert legacy.learning.decision_schedule is None
-    assert legacy.learning.iteration_schedule.steps == 2000
-    with pytest.raises(ValueError, match="schedule_transitions or schedule_steps"):
-        tla_trophy.settings(config, schedule_steps=2000, schedule_transitions=1_000_000)
     with pytest.raises(ValueError, match="transitions"):
         tla_trophy.settings(config, schedule_transitions=0)
 
 
-def test_scene_none_keeps_the_recorded_v11_recipe(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
-
-    with pytest.warns(DeprecationWarning, match="scene=None"):
-        recorded = tla_trophy.settings(tla_trophy.Config(), scene=None)
-    assert (recorded.scene, recorded.decisions) == (None, None)
-    validate_training_model(recorded.model)
-    assert recorded.model.hidden_dim == 384
-    assert recorded.model.attention_layers == 8
-    assert recorded.model.num_attention_heads == 6
-    assert recorded.model.attention_feedforward_dim == 1536
-    assert recorded.model.attention_qk_norm
-    assert recorded.model.attention_qk_norm_scale == 1.3
-    assert recorded.checkpoint_weights == "raw"
-    assert recorded.batch_closure == "complete-games"
-    assert recorded.learning.decision_schedule is None
-    assert recorded.learning.iteration_schedule.steps == LARGE.updates
-    with pytest.warns(DeprecationWarning, match="scene=None"):
-        custom = tla_trophy.settings(
-            tla_trophy.Config(), scene=None, schedule_transitions=500_000
-        )
-    assert custom.learning.decision_schedule == LearnerDecisionSchedule(
-        transitions=500_000
-    )
-    assert custom.learning.iteration_schedule is None
-    assert recorded.run_settings == tla_trophy.Config().run_settings
-    assert recorded.observation.max_facts == 2048
-    assert recorded.observation.max_stack_objects == 32
-    assert recorded.observation.max_permanents_per_player == 96
-    assert recorded.model.world == managym.WORLD_SETUP
-    assert recorded.model.catalog_records()
-    assert (
-        fresh_policy_tables(
-            ObservationSpace(recorded.observation), recorded.model
-        ).catalog
-        is not None
-    )
-
-
-def test_recorded_experiments_state_their_architecture() -> None:
-    """Only the trial template may follow the standing architecture."""
-    implicit = set()
-    for path in (tla_trophy.ROOT / "experiments").glob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text())):
-            if (
-                isinstance(node, ast.Call)
-                and ast.unparse(node.func) == "tla_trophy.settings"
-                and "scene" not in {keyword.arg for keyword in node.keywords}
-            ):
-                implicit.add(path.name)
-    assert implicit == {"tla_trial_template.py"}
-
-
-def test_retained_control_experiments_keep_their_training_settings(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(tla_trophies, "playable", fixture_pools)
-
-    # Frozen tla-v1 experiment modules keep their original float32 w160l8 settings.
-    v1_medium_config = next(
-        job.config
-        for job in tla_learning_utilization.training_jobs()
-        if job.name == "control"
-    )
-    v1_medium = tla_learning_utilization.settings(v1_medium_config)
-    assert v1_medium.model.num_attention_heads == 8
-    assert v1_medium.precision == "float32"
-    v1_large_config = next(
-        job.config for job in tla_trophies_colab.training_jobs() if job.name == "w160l8"
-    )
-    v1_large = tla_trophies_colab.settings(v1_large_config)
-    assert v1_large.model.num_attention_heads == 8
-    assert v1_large.precision == "float32"
-
-
-def test_kickstart_and_teacher_input_bind_standing_teacher() -> None:
+def test_kickstart_fades_by_learner_decisions() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error", DeprecationWarning)
         schedule = tla_trophy.kickstart(fade_transitions=8_000_000)
     assert schedule.policy_weight == 0.2
     assert schedule.value_weight == 0.0
     assert schedule.schedule == "linear"
-    assert schedule.fade_updates is None
-    assert schedule.scale(200, learner_transitions=4_000_000) == 0.5
-
-    binding = tla_trophy.teacher_input()
-    teacher = LARGE_40902.player(2000).checkpoint.artifact
-    assert binding.name == "teacher"
-    assert binding.uri == teacher.uri
-    assert binding.sha256 == teacher.sha256
-    assert binding.size_bytes == teacher.size_bytes
-
-    job = tla_trophy.training_job(
-        "kickstart-example",
-        preset=MEDIUM,
-        train=tla_trophy.train,
-        config=tla_trophy.preset_config(MEDIUM),
-        smoke=tla_trophy.smoke_config(),
-        inputs=(binding,),
-    )
-    assert [inp.name for inp in job.inputs] == ["pools.json", "teacher"]
-
-
-def test_recorded_kickstart_calls_still_fade_in_updates() -> None:
-    with pytest.warns(DeprecationWarning, match="update-indexed"):
-        positional = tla_trophy.kickstart(200)
-    with pytest.warns(DeprecationWarning, match="update-indexed"):
-        assert tla_trophy.kickstart(fade_updates=200) == positional
-    assert positional.scale(101, learner_transitions=8_000_000) == 0.5
-    with pytest.raises(ValueError, match="exactly one"):
-        tla_trophy.kickstart(200, fade_transitions=8_000_000)
+    assert schedule.scale(learner_transitions=4_000_000) == 0.5
 
 
 @pytest.mark.parametrize("preset", [SMALL, MEDIUM, LARGE], ids=lambda p: p.name)

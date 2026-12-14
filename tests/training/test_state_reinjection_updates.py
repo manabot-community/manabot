@@ -178,9 +178,13 @@ def test_policy_only_teacher_skips_critic_only_restart_rows(
         gradient="damped_policy",
         snapshot_critic_scope="all",
         min_advantage=0.8,
-        kickstart=Kickstart(policy_weight=0.2, fade_updates=10),
+        kickstart=Kickstart(policy_weight=0.2, fade_transitions=10),
     )
-    row = metric_row(update_damped_iteration(learner, batch, rule, 1, teacher=teacher))
+    row = metric_row(
+        update_damped_iteration(
+            learner, batch, rule, 1, teacher=teacher, learner_transitions=0
+        )
+    )
     assert forwarded == [1]
     assert row["actor_exposures"] == row["source_selection/fresh/critic_rows"] == 1
     assert row["source_selection/snapshot/critic_rows"] == 3

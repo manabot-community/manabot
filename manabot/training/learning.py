@@ -2,12 +2,10 @@
 
 import math
 from typing import Literal
-import warnings
 
 from pydantic import Field, model_validator
-from typing_extensions import deprecated
 
-from manabot.infra.config import ModelConfig, cuda_bf16_model_supported
+from manabot.infra.config import cuda_bf16_model_supported
 from manabot.infra.schema import Strict
 from manabot.policy.config import PolicyConfig
 from manabot.policy.credit_clock import Clock
@@ -66,34 +64,6 @@ class Learning(Strict):
     ema_warmup: bool = False
 
 
-# compatibility: remove in 0.4.0 (decision-indexed-schedules)
-UPDATE_SCHEDULE_REMOVAL = (
-    "deprecated: update-indexed training schedules are removed in 0.4.0; "
-    "use decision-indexed schedules"
-)
-
-
-@deprecated(UPDATE_SCHEDULE_REMOVAL, stacklevel=1)
-class IterationSchedule(Strict):
-    """Map a declared run horizon onto a reference iteration schedule.
-
-    Both endpoints are preserved. A one-step run uses the initial rate. The
-    mapping is deterministic in completed updates, never elapsed wall time;
-    continuation must retain the original horizon rather than start a new one.
-    """
-
-    steps: int = Field(ge=1, strict=True)
-    reference_steps: int = Field(default=10_000, ge=2, strict=True)
-
-    def at(self, iteration: int) -> float:
-        if iteration < 1:
-            raise ValueError("iteration must be positive")
-        if self.steps == 1:
-            return 1.0
-        progress = min(1.0, (iteration - 1) / (self.steps - 1))
-        return 1 + progress * (self.reference_steps - 1)
-
-
 class LearnerDecisionSchedule(Strict):
     """Map completed learner decisions onto the method's reference curve.
 
@@ -130,41 +100,20 @@ class Kickstart(Strict):
     Policy distillation adds `policy_weight * scale * KL(pi_teacher || pi_student)`
     (Schmitt et al., 2018); optional value distillation adds `value_weight * scale`
     times the critic loss against teacher value predictions. The scale decays
-    monotonically from 1 to exact 0 over `fade_updates` (1-based updates) or
-    `fade_transitions` (completed learner decisions). Once zero, teacher
-    inference stops completely and training continues as pure self-play.
+    monotonically from 1 to exact 0 over `fade_transitions` learner decisions.
     """
 
     policy_weight: float = Field(default=0.0, ge=0)
     value_weight: float = Field(default=0.0, ge=0)
     schedule: DecayKind = "linear"
-    fade_transitions: int | None = Field(default=None, ge=1, strict=True)
-    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
-    fade_updates: int | None = Field(default=None, ge=1, strict=True)
+    fade_transitions: int = Field(ge=1, strict=True)
 
-    @model_validator(mode="after")
-    def valid_fade_horizon(self) -> "Kickstart":
-        if (self.fade_updates is None) == (self.fade_transitions is None):
-            raise ValueError("choose exactly one of fade_updates or fade_transitions")
-        if self.fade_updates is not None:
-            warnings.warn(UPDATE_SCHEDULE_REMOVAL, DeprecationWarning, stacklevel=3)
-        return self
+    def scale(self, *, learner_transitions: int | None) -> float:
+        completed = completed_transitions(learner_transitions)
+        return _decay_factor(self.schedule, completed, self.fade_transitions)
 
-    def scale(self, iteration: int, *, learner_transitions: int | None = None) -> float:
-        """Decay multiplier in [0, 1] at the start of `iteration`; exact 0 once faded."""
-        if iteration < 1:
-            raise ValueError("kickstart iteration must be positive")
-        if self.fade_transitions is not None:
-            completed = completed_transitions(learner_transitions)
-            return _decay_factor(self.schedule, completed, self.fade_transitions)
-        assert self.fade_updates is not None
-        return _decay_factor(self.schedule, iteration - 1, self.fade_updates)
-
-    def weights(
-        self, iteration: int, *, learner_transitions: int | None = None
-    ) -> tuple[float, float]:
-        """Active `(policy_weight, value_weight)` at the start of `iteration`."""
-        factor = self.scale(iteration, learner_transitions=learner_transitions)
+    def weights(self, *, learner_transitions: int | None) -> tuple[float, float]:
+        factor = self.scale(learner_transitions=learner_transitions)
         return (self.policy_weight * factor, self.value_weight * factor)
 
 
@@ -181,9 +130,6 @@ class WsdSchedule(Strict):
     decay_kind: DecayKind = "cosine"
     decay_start_transitions: int | None = Field(default=None, ge=0, strict=True)
     decay_transitions: int | None = Field(default=None, ge=1, strict=True)
-    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
-    decay_start_update: int | None = Field(default=None, ge=1, strict=True)
-    decay_updates: int | None = Field(default=None, ge=1, strict=True)
 
     @model_validator(mode="after")
     def valid_decay(self) -> "WsdSchedule":
@@ -193,15 +139,9 @@ class WsdSchedule(Strict):
             raise ValueError(
                 "set decay_start_transitions and decay_transitions together"
             )
-        if (self.decay_start_update is None) != (self.decay_updates is None):
-            raise ValueError("set decay_start_update and decay_updates together")
-        if self.decay_updates is not None:
-            if self.decay_transitions is not None:
-                raise ValueError("choose one decay clock")
-            warnings.warn(UPDATE_SCHEDULE_REMOVAL, DeprecationWarning, stacklevel=3)
         return self
 
-    def at(self, iteration: int, *, learner_transitions: int | None = None) -> float:
+    def at(self, *, learner_transitions: int | None) -> float:
         if self.decay_start_transitions is not None:
             assert self.decay_transitions is not None
             elapsed = (
@@ -209,11 +149,6 @@ class WsdSchedule(Strict):
                 - self.decay_start_transitions
             )
             length = self.decay_transitions
-        elif self.decay_start_update is not None:
-            assert self.decay_updates is not None
-            # The first legacy decay update already takes one step off the peak.
-            elapsed = iteration - self.decay_start_update + 1
-            length = self.decay_updates
         else:
             return self.peak_lr
         if elapsed <= 0:
@@ -271,9 +206,6 @@ class DampedPolicyLearning(Strict):
     ema: float | None = Field(default=0.99, ge=0, lt=1)
     ema_warmup: bool = True
     decision_schedule: LearnerDecisionSchedule | None = None
-    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
-    iteration_schedule: IterationSchedule | None = None
-    warmup_updates: int = Field(default=0, ge=0, strict=True)
 
     @model_validator(mode="after")
     def valid_selection_trace(self) -> "DampedPolicyLearning":
@@ -285,32 +217,17 @@ class DampedPolicyLearning(Strict):
     def valid_learning_rate_bounds(self) -> "DampedPolicyLearning":
         if self.learning_rate_min > self.learning_rate_max:
             raise ValueError("learning rate minimum exceeds maximum")
-        if self.iteration_schedule is not None and self.decision_schedule is not None:
-            raise ValueError("choose an iteration or learner-decision schedule")
-        if self.warmup_transitions and self.warmup_updates:
-            raise ValueError("choose warmup_transitions or warmup_updates")
         wsd = self.wsd_schedule
         if wsd is not None and wsd.decay_start_transitions is not None:
-            if self.warmup_updates:
-                raise ValueError(
-                    "decision-indexed decay requires decision-indexed warmup"
-                )
             if wsd.decay_start_transitions < self.warmup_transitions:
                 raise ValueError(
                     "decay_start_transitions must be at least warmup_transitions"
                 )
-        if wsd is not None and wsd.decay_start_update is not None:
-            if self.warmup_transitions:
-                raise ValueError("update-indexed decay requires update-indexed warmup")
-            if wsd.decay_start_update <= self.warmup_updates:
-                raise ValueError("decay_start_update must follow warmup_updates")
-        if self.iteration_schedule is not None or self.warmup_updates:
-            warnings.warn(UPDATE_SCHEDULE_REMOVAL, DeprecationWarning, stacklevel=3)
         return self
 
     def without_warmup(self) -> "DampedPolicyLearning":
         """ExIt warms the shared Adam inside its first generation."""
-        return self.model_copy(update={"warmup_transitions": 0, "warmup_updates": 0})
+        return self.model_copy(update={"warmup_transitions": 0})
 
     def rates(
         self, iteration: int, *, learner_transitions: int | None = None
@@ -326,14 +243,10 @@ class DampedPolicyLearning(Strict):
             raise ValueError("Damped policy iteration must be positive")
         if self.decision_schedule is not None:
             position = self.decision_schedule.at(learner_transitions)
-        elif self.iteration_schedule is not None:
-            position = self.iteration_schedule.at(iteration)
         else:
             position = iteration
         if self.wsd_schedule is not None:
-            rate = self.wsd_schedule.at(
-                iteration, learner_transitions=learner_transitions
-            )
+            rate = self.wsd_schedule.at(learner_transitions=learner_transitions)
         else:
             rate = self.learning_rate_scale / position**self.learning_rate_power
             rate = min(self.learning_rate_max, max(self.learning_rate_min, rate))
@@ -341,8 +254,6 @@ class DampedPolicyLearning(Strict):
             completed = completed_transitions(learner_transitions)
             if completed < self.warmup_transitions:
                 rate *= completed / self.warmup_transitions
-        elif iteration <= self.warmup_updates:
-            rate *= (iteration - 1) / self.warmup_updates
         return rate, self.tau_scale / position**self.tau_power
 
 
@@ -355,7 +266,7 @@ TrainingDevice = Literal["cpu", "mps", "cuda"]
 
 def recommended_training_precision(
     device: TrainingDevice,
-    model: ModelConfig | PolicyConfig,
+    model: PolicyConfig,
 ) -> Precision:
     """Use bf16 for compatible CUDA models and float32 on CPU and MPS."""
     if device not in ("cpu", "mps", "cuda"):

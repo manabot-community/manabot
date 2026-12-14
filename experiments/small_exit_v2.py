@@ -49,7 +49,6 @@ from pydantic import Field
 import torch
 
 from manabot.backends.torch import runtime
-from manabot.env.decision_settings import DecisionSettings
 from manabot.eval import tla_trophy_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
@@ -100,8 +99,8 @@ MODEL = PolicyConfig(
 validate_training_head_width(MODEL.width, MODEL.heads)
 
 ANCHOR_UPDATE = 400
-ANCHOR_SCHEDULE_TRANSITIONS = ANCHOR_UPDATE * (
-    tla_trophy.DEFAULT_SCHEDULE_TRANSITIONS // tla_trophy.LARGE.updates
+ANCHOR_SCHEDULE_TRANSITIONS = (
+    ANCHOR_UPDATE * tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE
 )
 HOUR = 3600
 ACTIVE_HOURS = 6
@@ -355,10 +354,7 @@ def settings(config: Config) -> SelfPlay:
         assert base.match is not None
         return base.model_copy(
             update={
-                "model": None,
-                "observation": None,
-                "decisions": DecisionSettings.from_config(base.v11_observation),
-                "scene": PolicyConfig(
+                "policy": PolicyConfig(
                     width=32,
                     heads=2,
                     depth=2,
@@ -389,7 +385,7 @@ def settings(config: Config) -> SelfPlay:
             }
         )
 
-    base = tla_trophy.settings(config, scene=config.scene)
+    base = tla_trophy.settings(config, policy=config.scene)
     parent_lr, parent_tau = _fork_rates(base)
     learning = base.learning
     assert isinstance(learning, DampedPolicyLearning)
@@ -399,11 +395,9 @@ def settings(config: Config) -> SelfPlay:
             "learning": learning.model_copy(
                 update={
                     "decision_schedule": None,
-                    "iteration_schedule": None,
                     "learning_rate_min": parent_lr,
                     "learning_rate_max": parent_lr,
                     "warmup_transitions": 5 * minibatch_rows,
-                    "warmup_updates": 0,
                     "tau_scale": parent_tau,
                     "tau_power": 0.0,
                 }

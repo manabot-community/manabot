@@ -22,10 +22,10 @@ from etude.train.tracking import track
 from pydantic import BaseModel, Field
 
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import ModelConfig
-from manabot.recipes.builders import PACK, move_learning
+from manabot.policy.config import PolicyConfig
+from manabot.recipes.builders import move_learning
 from manabot.sim.matchup import selected_match
-from manabot.training.learning import IterationSchedule
+from manabot.training.learning import LearnerDecisionSchedule
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import self_play_report
 
@@ -45,10 +45,10 @@ def report() -> Report:
 def train(config: BatchedConfig) -> None:
     inputs = SelfPlay(
         match=selected_match(),
-        model=ModelConfig(
-            world=PACK, value_aggregation="masked_mean", attention_layers=2
+        policy=PolicyConfig(64, 4, 2),
+        learning=move_learning(
+            LearnerDecisionSchedule(transitions=128 * 64 * 64, reference_steps=2048)
         ),
-        learning=move_learning(IterationSchedule(steps=128, reference_steps=2048)),
         streams=64,
         transitions=64,
         matchup_curriculum="cross-balanced",

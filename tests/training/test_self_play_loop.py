@@ -16,29 +16,15 @@ import torch
 
 from manabot.backends import resolve
 from manabot.backends.torch import (
-    policy as policy_module,
     runtime,
-    state as torch_state,
 )
-from manabot.backends.torch.checkpoint import load_checkpoint, load_metadata
+from manabot.backends.torch.checkpoint import load_metadata, load_policy
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
-from manabot.env.decision_memory import MEMORY_FIELDS
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.infra.identity import canonical_json, canonical_sha256
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.infra.run_settings import RunSettings
-from manabot.model.architecture import architecture_identity
-from manabot.policy.checkpoint import (
-    read_safetensors,
-    write_safetensors,
-)
 from manabot.policy.config import PolicyConfig
-from manabot.policy.protocol import BackendPolicy
-from manabot.policy.readings import Reading, fresh_readings, legacy_readings
 from manabot.recipes.builders import (
-    SelfPlayRecipe,
     gray_ogre_match,
     gray_ogre_self_play,
 )
@@ -50,7 +36,6 @@ from manabot.training.learning import (
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
 from manabot.training.rollout.collection import Collector
-from manabot.training.state import run_record, training_setup
 from manabot.training.state.game_errors import GameErrorPolicy
 from managym.recording import runtime_identities
 from tests.fixtures.training_records import recording
@@ -87,17 +72,6 @@ def _settings(learning: Learning | DampedPolicyLearning) -> SelfPlay:
             },
             "requires complete games",
         ),
-        (
-            {
-                "learning_seats": "both",
-                "batch_closure": "exact-quota",
-                "model": {
-                    "world": "elemental-world-v2",
-                    "recent_events": True,
-                },
-            },
-            "recent_events with both learning seats requires complete games",
-        ),
     ],
 )
 def test_settings_refuse_what_the_loop_cannot_run(
@@ -108,37 +82,19 @@ def test_settings_refuse_what_the_loop_cannot_run(
         SelfPlay.model_validate({**values, **fields})
 
 
-def test_one_seat_exact_quota_keeps_recent_events() -> None:
-    values = gray_ogre_self_play(horizon=2).model_dump()
-    settings = SelfPlay.model_validate(
-        {
-            **values,
-            "learning_seats": "one",
-            "batch_closure": "exact-quota",
-            "model": {
-                **values["model"],
-                "world": "elemental-world-v2",
-                "recent_events": True,
-            },
-        }
-    )
-    assert settings.model.recent_events
-
-
 def test_self_play_ledger_replay_checks_the_recorded_runtime(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     out = tmp_path / "out"
     monkeypatch.setenv("ETUDE_OUT", str(out))
     base = gray_ogre_self_play(horizon=2)
-    policy = GameErrorPolicy(recover_capacity=True, warmup=50, window=50)
+    policy = GameErrorPolicy(
+        recover_capacity=True, warmup=1, window=1, max_game_actions=2
+    )
     settings = base.model_copy(
         update={
             "device": "cpu",
             "games_per_stream": 1,
-            "observation": base.observation.model_copy(
-                update={"max_permanents_per_player": 11}
-            ),
             "game_errors": policy,
         }
     )
@@ -149,27 +105,22 @@ def test_self_play_ledger_replay_checks_the_recorded_runtime(
         clocks=CLOCKS,
         directory=tmp_path / "track",
     ) as run:
-        self_play(settings, run, updates=1)
+        with pytest.raises(loop.GameErrorLimit):
+            self_play(settings, run, updates=1)
 
     path = out / "game-attempts/0000.jsonl"
     entries = [json.loads(line) for line in path.read_text().splitlines()]
-    identities = runtime_identities()
-    outcome_lines: dict[str, int] = {}
-    for line, entry in enumerate(entries, start=1):
-        outcome = entry["attempt"]["outcome"]
-        outcome_lines[outcome] = line
+    assert entries
+    for entry in entries:
         assert entry["context"] == {"out": str(out), "seed": SEED, "update": 0}
-        if outcome == "completed":
-            assert "identities" not in entry
-        else:
-            assert entry["identities"] == identities
-    assert outcome_lines.keys() == {"completed", "resource_limit"}
-
-    replay = replay_receipt(path, outcome_lines["resource_limit"])
-    assert replay["status"] == "failed"
-    assert replay["matches_binding"] is True
+        assert entry["identities"] == runtime_identities()
+        assert entry["attempt"]["outcome"] == "action_limit"
+        assert len(entry["attempt"]["actions"]) == 2
+    # The cutoff belongs to collection. Replaying the engine reaches that boundary.
+    replay = replay_receipt(path)
+    assert replay["original_outcome"] == "action_limit"
+    assert replay["status"] == "advanced"
     assert replay["at_retained_failure"] is True
-    assert replay["matches_error"] is True
 
 
 @pytest.mark.parametrize(
@@ -218,13 +169,11 @@ def test_resume_keeps_adam_ema_counts_and_immutable_policies(
         counts, _ = loop.resume_training(settings, run, learner, ema)
         assert counts.updates == 2 and counts.optimizer_updates > 0
         assert counts.training_seconds > 0 and learner.optimizer.state
-        saved = load_checkpoint(final.with_name("00000002-raw.safetensors"))[
-            0
-        ].state_dict()
+        saved = load_policy(final.with_name("00000002-raw.safetensors"))[0].state_dict()
         for name, value in learner.agent.state_dict().items():
             torch.testing.assert_close(value, saved[name], rtol=0, atol=0)
     if ema is not None:
-        averaged = load_checkpoint(final.with_name("00000002-ema.safetensors"))[
+        averaged = load_policy(final.with_name("00000002-ema.safetensors"))[
             0
         ].state_dict()
         for name, value in ema.state_dict().items():
@@ -262,9 +211,8 @@ def test_resume_keeps_adam_ema_counts_and_immutable_policies(
     assert reported.active_seconds is not None and reported.active_seconds > 0
 
 
-@pytest.mark.parametrize("field", ["focus_film", "stream_norm"])
 def test_resume_refuses_changed_model_settings(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     settings = gray_ogre_self_play(horizon=2)
     out = tmp_path / "out"
@@ -277,11 +225,9 @@ def test_resume_refuses_changed_model_settings(
     saved = json.loads(state.read_text())
     initial = out / "policies/00000000-raw.safetensors"
     assert "model" not in load_metadata(initial)["bc"]["counts"]
-    assert saved["extra"]["model"] == settings.model.checkpoint_payload()
+    assert saved["extra"]["model"] == settings.model_dump(mode="json")["policy"]
     initial.unlink()  # A run with recorded settings is self-contained.
-    changed = settings.model_copy(
-        update={"model": settings.model.model_copy(update={field: True})}
-    )
+    changed = settings.model_copy(update={"policy": PolicyConfig(32, 2, 1)})
     with recording(
         experiment="test",
         run="policy",
@@ -289,7 +235,7 @@ def test_resume_refuses_changed_model_settings(
         directory=tmp_path / "track",
         resume=True,
     ) as run:
-        with pytest.raises(ValueError, match=f"{field}: False -> True"):
+        with pytest.raises(ValueError, match="saved policy architecture differs"):
             self_play(changed, run, updates=2)
 
 
@@ -343,266 +289,26 @@ def test_resume_requires_the_saved_learning_settings(
     assert not (child_out / "runs/test/child/_training").exists()
     assert not (child_out / "inputs").exists()
 
+    del saved["extra"]["learning"]["warmup_transitions"]
+    state.write_text(json.dumps(saved))
+    with recording(
+        experiment="test", run="policy", clocks=CLOCKS, directory=track, resume=True
+    ) as run:
+        with pytest.raises(ValueError, match="resumed learning settings differ"):
+            self_play(settings, run, updates=2)
+
     del saved["extra"]["learning"]
     saved["commit"] = "a" * 40
     state.write_text(json.dumps(saved))
     with recording(
         experiment="test", run="policy", clocks=CLOCKS, directory=track, resume=True
     ) as run:
-        with pytest.raises(
-            ValueError, match="predates recorded learning settings"
-        ) as error:
+        with pytest.raises(ValueError, match="v0.3.4"):
             self_play(settings, run, updates=2)
-        assert f"revision that started the run ({saved['commit']})" in str(error.value)
     assert config_path.read_bytes() == config
     assert attempt_path.read_bytes() == attempt
     assert list((records / "attempts").iterdir()) == [attempt_path]
     assert not list(out.glob(".*"))
-
-
-@pytest.mark.parametrize("gradient", ["ppo", "damped_policy"])
-def test_resume_accepts_default_omissions_in_saved_settings(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gradient: str
-) -> None:
-    settings = (
-        gray_ogre_self_play(horizon=2)
-        if gradient == "ppo"
-        else _settings(DampedPolicyLearning(gradient="damped_policy"))
-    )
-    out = tmp_path / "out"
-    track = tmp_path / "track"
-    monkeypatch.setenv("ETUDE_OUT", str(out))
-    prior = {
-        "device": "cpu",
-        "record_games": 0.0,
-        "diagnostics": "standard",
-        "stall_seconds": 600,
-        "statistics": False,
-    }
-    with recording(
-        experiment="test", run="policy", clocks=CLOCKS, directory=track, config=prior
-    ) as run:
-        self_play(settings, run, updates=1)
-    (learner,) = (out / "state").glob("save-*/learner.safetensors")
-    arrays, header = read_safetensors(learner)
-    if gradient == "damped_policy":
-        defaults = {
-            "selection_lambda": None,
-            "selection_lambda_clock": None,
-            "advantage_scale": 1.0,
-            "filter_stratify": "none",
-        }
-        (state,) = (out / "state").glob("save-*/state.json")
-        attempt = out / "runs/test/policy/_training/attempts/0.json"
-        for path, owner in ((state, "extra"), (attempt, "settings")):
-            document = json.loads(path.read_text())
-            learning = document[owner]["learning"]
-            for field, default in defaults.items():
-                assert learning.pop(field) == default
-            path.write_text(json.dumps(document))
-        header["counts_sha256"] = canonical_sha256(
-            json.loads(state.read_text())["extra"]
-        )
-    observation = json.loads(header["observation"])
-    assert observation.pop("max_stack_objects") == 32
-    assert observation.pop("action_overflow") == "error"
-    header["observation"] = json.dumps(observation)
-    write_safetensors(learner, arrays, header)
-
-    with pytest.raises(ValueError, match="resumed collection setting games_per_stream"):
-        with recording(
-            experiment="test",
-            run="policy",
-            clocks=CLOCKS,
-            directory=track,
-            config=SelfPlayRecipe(),
-            resume=True,
-        ) as run:
-            self_play(
-                settings.model_copy(update={"games_per_stream": 2}), run, updates=2
-            )
-    with recording(
-        experiment="test",
-        run="policy",
-        clocks=CLOCKS,
-        directory=track,
-        config=SelfPlayRecipe(),
-        resume=True,
-    ) as run:
-        resumed = self_play(settings, run, updates=2)
-    policy = "raw" if settings.learning.ema is None else "ema"
-    assert resumed.name == f"00000002-{policy}.safetensors"
-
-
-@pytest.mark.parametrize("boundary", ["attempt", "policy", "save"])
-def test_resume_refuses_a_model_that_reads_its_inputs_differently(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, boundary: str
-) -> None:
-    settings = gray_ogre_self_play(horizon=2).model_copy(
-        update={
-            "learning": Learning(horizon=2, epochs=1, minibatches=1),
-            "batch_closure": "exact-quota",
-            "transitions": 4,
-        }
-    )
-    out = tmp_path / "out"
-    monkeypatch.setenv("ETUDE_OUT", str(out))
-
-    def train(*, resume: bool = False, updates: int = 1) -> Path:
-        with recording(
-            experiment="test",
-            run="policy",
-            clocks=CLOCKS,
-            directory=tmp_path / "track",
-            seed=SEED,
-            resume=resume,
-        ) as run:
-            return self_play(settings, run, updates=updates)
-
-    write_json = run_record.atomic_json
-
-    def interrupt_after_attempt(path: str | Path, value: object) -> None:
-        write_json(path, value)
-        if Path(path).name == "0.json":
-            raise RuntimeError("interrupted")
-
-    if boundary == "save":
-        train()
-    else:
-        with monkeypatch.context() as patch:
-            if boundary == "attempt":
-                patch.setattr(run_record, "atomic_json", interrupt_after_attempt)
-            else:
-                patch.setattr(
-                    loop, "step", Mock(side_effect=RuntimeError("interrupted"))
-                )
-            with pytest.raises(RuntimeError, match="interrupted"):
-                train()
-    records = out / "runs/test/policy/_training"
-    attempt = records / "attempts/0.json"
-    committed = attempt.read_bytes()
-    milestone = out / "policies/00000000-raw.safetensors"
-    baseline = milestone.read_bytes() if boundary != "attempt" else None
-    assert milestone.exists() == (baseline is not None)
-    assert (out / "state/current.json").exists() == (boundary == "save")
-
-    # The rule changes between the start and the resume: timestamps read as stored.
-    def changed(space: ObservationSpace) -> dict[str, tuple[Reading, ...]]:
-        readings = fresh_readings(space)
-        return {
-            key: tuple(
-                Reading.AS_IS if value is Reading.RANK else value for value in values
-            )
-            for key, values in readings.items()
-        }
-
-    with monkeypatch.context() as patch:
-        patch.setattr(policy_module, "fresh_readings", changed)
-        with pytest.raises(
-            ValueError, match=r"agent_permanents\.timestamp: rank -> as_is"
-        ):
-            train(resume=True, updates=2)
-    if boundary == "attempt":
-        policy_buffers = torch_state.policy_buffers
-
-        def changed_lookup(agent: BackendPolicy) -> dict[str, np.ndarray]:
-            buffers = policy_buffers(agent)
-            name, value = next(
-                (name, value) for name, value in buffers.items() if value.size
-            )
-            changed = value.copy()
-            changed.reshape(-1).view(np.uint8)[0] ^= 1
-            return {**buffers, name: changed}
-
-        with monkeypatch.context() as patch:
-            patch.setattr(torch_state, "policy_buffers", changed_lookup)
-            with pytest.raises(ValueError, match="incompatible buffer"):
-                train(resume=True, updates=2)
-    assert attempt.read_bytes() == committed
-    assert not (records / "attempts/1.json").exists()
-    assert not (out / "policies/00000002-raw.safetensors").exists()
-    if baseline is None:
-        assert not milestone.exists()
-    else:
-        assert milestone.read_bytes() == baseline
-
-    assert train(resume=True, updates=2).name == "00000002-raw.safetensors"
-    if baseline is not None:
-        assert milestone.read_bytes() == baseline
-    original_inputs = json.loads(committed)["inputs"]
-    retried = json.loads(attempt.read_bytes())
-    assert retried["inputs"] == original_inputs
-
-
-def test_resume_refuses_a_state_saved_before_readings_were_recorded(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    settings = gray_ogre_self_play(horizon=2).model_copy(
-        update={"learning": Learning(horizon=2, epochs=1, minibatches=1)}
-    )
-    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
-    monkeypatch.setenv("ETUDE_SEED", str(SEED))
-    with recording(
-        experiment="test", run="policy", clocks=CLOCKS, directory=tmp_path / "track"
-    ) as run:
-        self_play(settings, run, updates=1)
-    # As written before readings were recorded: the model read legacy readings.
-    (state,) = (tmp_path / "out" / "state").glob("save-*/state.json")
-    saved = json.loads(state.read_text())
-    saved["extra"].pop("inputs_sha256")
-    saved["extra"].pop("producing_run")
-    saved["extra"]["readings"] = None
-    state.write_text(json.dumps(saved))
-    weights = state.with_name("learner.safetensors")
-    arrays, header = read_safetensors(weights)
-    contract = json.loads(header.pop("inputs"))["policy_input"]
-    header["buffers"] = canonical_json(contract["buffers"]).decode()
-    header["counts_sha256"] = canonical_sha256(saved["extra"])
-    write_safetensors(weights, arrays, header)
-
-    with recording(
-        experiment="test",
-        run="policy",
-        clocks=CLOCKS,
-        directory=tmp_path / "track",
-        resume=True,
-    ) as run:
-        with pytest.raises(
-            ValueError,
-            match=r"written before input readings were recorded.*"
-            r"actions\.ability: as_is -> one_hot:15",
-        ):
-            self_play(settings, run, updates=2)
-
-
-def test_resume_readings_accepts_a_legacy_state() -> None:
-    space = ObservationSpace(gray_ogre_self_play(horizon=2).observation)
-    fresh, legacy = fresh_readings(space), legacy_readings(space)
-    training_setup.resume_readings(None, training_setup.named_readings(fresh), space)
-    # A run warm-started from a legacy policy was built with legacy readings.
-    training_setup.resume_readings(
-        None, training_setup.named_readings(legacy), space, updates=3
-    )
-
-
-def test_resume_accepts_historical_memory_readings() -> None:
-    space = ObservationSpace(
-        ObservationConfig(
-            max_decision_records=8,
-            max_decision_references=16,
-            max_decision_reference_details=32,
-            max_decision_members=16,
-        )
-    )
-    readings = fresh_readings(space)
-    historical = {
-        key: [str(value) for value in values]
-        for key, values in readings.items()
-        if key not in MEMORY_FIELDS
-    }
-    training_setup.resume_readings(
-        historical, training_setup.named_readings(readings), space, updates=3
-    )
 
 
 def test_stop_keeps_registered_counts_at_the_completed_boundary(
@@ -617,7 +323,7 @@ def test_stop_keeps_registered_counts_at_the_completed_boundary(
     def stop_after_step(
         settings: SelfPlay,
         learner: Learner,
-        ema: ActorCritic | None,
+        ema: ScenePolicy | None,
         collector: Collector,
         counts: Counts,
         rng: np.random.Generator,
@@ -676,7 +382,7 @@ def test_numerical_failure_keeps_previous_policy_and_private_diagnostics(
 ) -> None:
     settings = SelfPlay(
         match=gray_ogre_match(),
-        scene=PolicyConfig(16, 2, depth=1),
+        policy=PolicyConfig(16, 2, depth=1),
         streams=2,
         transitions=2,
         learning_seats="one",
@@ -862,15 +568,8 @@ def test_stabilization_switches_record_one_self_play_update(
         min_advantage=0,
     )
     base = _settings(learning)
-    model = ModelConfig.model_validate(
-        {
-            **base.model.model_dump(),
-            "attention_layers": 2,
-            "attention_qk_norm_scale": 1.5,
-            "attention_exclusive": True,
-        }
-    )
-    settings = base.model_copy(update={"model": model})
+    model = PolicyConfig(16, 2, 2, backbone="rmsnorm_swiglu")
+    settings = base.model_copy(update={"policy": model})
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     with recording(
         experiment="test",
@@ -886,21 +585,11 @@ def test_stabilization_switches_record_one_self_play_update(
     assert np.isfinite(measured) and measured > 0
     assert list(data.points("numerical/nonfinite_count", "updates").y) == [0]
     assert list(data.points("numerical/rejected_steps", "updates").y) == [0]
-    for layer in ("attention_0", "attention_1"):
+    for layer in ("blocks_0", "blocks_1"):
         (norm,) = data.points(f"numerical/module_gradient_norm/{layer}", "updates").y
         assert np.isfinite(norm) and norm > 0
     policy, space = backend.load_policy(str(checkpoint))
     assert policy.config == model
-    control = model.model_copy(
-        update={
-            "attention_qk_norm": False,
-            "attention_exclusive": False,
-            "attention_qk_norm_scale": 1.3,
-        }
-    )
-    assert architecture_identity(policy.config, space) != architecture_identity(
-        control, space
-    )
 
 
 def test_combat_probe_cadence_and_training_state(
@@ -908,7 +597,7 @@ def test_combat_probe_cadence_and_training_state(
 ) -> None:
     settings = SelfPlay(
         match=gray_ogre_match(),
-        scene=PolicyConfig(16, 2, depth=1),
+        policy=PolicyConfig(16, 2, depth=1),
         learning=Learning(horizon=4, epochs=1, minibatches=1, ema=0.9),
         streams=2,
         transitions=16,

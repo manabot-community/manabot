@@ -49,26 +49,29 @@ def test_stages_inherit_every_group_an_earlier_stage_used() -> None:
     schedule = DeckSchedule(
         groups=("a", "b", "c"),
         stages=(
-            DeckStage(name="a", weights=(1, 0, 0), updates=3, blend_updates=0),
-            DeckStage(name="b", weights=(0, 1, 0), updates=2, blend_updates=0),
-            DeckStage(name="all", weights=(1, 1, 1), updates=None, blend_updates=0),
+            DeckStage(name="a", weights=(1, 0, 0), transitions=3),
+            DeckStage(name="b", weights=(0, 1, 0), transitions=2),
+            DeckStage(name="all", weights=(1, 1, 1)),
         ),
     )
     partitions = [
-        (c.stage, c.stage_start_update, c.old_groups, c.new_groups)
-        for c in (stage_cohorts(schedule, update) for update in (3, 4, 6))
+        (c.stage, c.stage_start_transitions, c.old_groups, c.new_groups)
+        for c in (stage_cohorts(schedule, learner_transitions=n) for n in (2, 3, 5))
     ]
     assert partitions == [
-        (0, 1, (), (0,)),
-        (1, 4, (0,), (1,)),
-        (2, 6, (0, 1), (2,)),
+        (0, 0, (), (0,)),
+        (1, 3, (0,), (1,)),
+        (2, 5, (0, 1), (2,)),
     ]
-    assert [c.name for c in probe_cohorts(stage_cohorts(SCHEDULE, 1), DECKS)] == ["new"]
-    assert probe_cohorts(stage_cohorts(SCHEDULE, 3), DECKS) == (
+    assert [
+        c.name
+        for c in probe_cohorts(stage_cohorts(SCHEDULE, learner_transitions=0), DECKS)
+    ] == ["new"]
+    assert probe_cohorts(stage_cohorts(SCHEDULE, learner_transitions=16), DECKS) == (
         ProbeCohort("old", ((1,),)),
         ProbeCohort("new", ((0,),)),
     )
-    assert probe_cohorts(progress_probe.probe_stage(None, 3), DECKS) == (
+    assert probe_cohorts(progress_probe.probe_stage(None), DECKS) == (
         ProbeCohort("all", ((0, 1),)),
     )
 
@@ -118,20 +121,10 @@ def test_a_deal_counts_only_when_all_four_legs_do() -> None:
     assert "se" not in deal_statistics([1, 1, 1, 1])
 
 
-def test_the_baseline_is_the_stage_first_saved_policy(tmp_path: Path) -> None:
-    stage = stage_cohorts(SCHEDULE, 3)
-    (tmp_path / "policies").mkdir()
-    assert baseline_update(tmp_path, "ema", stage, 6) is None
-    for update, weights in ((1, "ema"), (4, "ema"), (5, "ema"), (2, "raw")):
-        (tmp_path / f"policies/{update:08d}-{weights}.safetensors").touch()
-    assert baseline_update(tmp_path, "ema", stage, 6) == 4
-    assert baseline_update(tmp_path, "raw", stage, 6) == 2
-
-
 def test_a_policy_splits_its_own_deals_at_any_slot_count(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    settings = self_play_settings("scene")
+    settings = self_play_settings()
     learner, _ = loop.create(settings, seed=3)
     agent = learner.agent
     legs = probe_legs(DECKS, None, ProbeCohort("all", ((0, 1),)), stage=0, deals=3)
@@ -174,9 +167,7 @@ def test_probing_a_run_leaves_its_training_unchanged(tmp_path: Path) -> None:
     for every in (0, 1):
         train(
             tmp_path / str(every),
-            self_play_settings(
-                "scene", progress_probe_every=every, progress_probe_deals=2
-            ),
+            self_play_settings(progress_probe_every=every, progress_probe_deals=2),
             updates=4,
         )
     plain, probed = tmp_path / "0", tmp_path / "1"
@@ -222,7 +213,7 @@ def test_a_stage_loads_its_baseline_once(
     monkeypatch.setattr(loop, "load_policy", counting)
     train(
         tmp_path,
-        self_play_settings("scene", progress_probe_every=1, progress_probe_deals=1),
+        self_play_settings(progress_probe_every=1, progress_probe_deals=1),
         updates=4,
     )
     assert loaded == ["00000000-ema.safetensors", "00000002-ema.safetensors"]
@@ -246,7 +237,6 @@ def test_decision_baseline_reads_only_eligible_milestone_headers(
         stage = StageCohorts(
             stage=1,
             stage_start_transitions=start,
-            stage_start_update=None,
             old_groups=(1,),
             new_groups=(0,),
         )

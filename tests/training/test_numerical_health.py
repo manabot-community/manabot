@@ -16,11 +16,11 @@ import pytest
 import torch
 from torch import Tensor
 
+from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner, gradient_step, set_learning_rate
-from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import (
     NumericalError,
     check_behavior,
@@ -30,16 +30,15 @@ from manabot.backends.torch.rl import (
     selected_moves,
 )
 import manabot.backends.torch.rollout as torch_rollout
+from manabot.backends.torch.scene_policy import Inference, ScenePolicy
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
-    ObservationConfig,
     RewardConfig,
 )
 from manabot.policy.prepare import Prepared
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.actions import PackedActions
 from manabot.training.rollout.collection import (
@@ -59,7 +58,6 @@ from manabot.training.updates.objective import damped_policy_loss, minibatch_obj
 from manabot.training.updates.ppo import update_iteration
 from manabot.training.updates.selection import value_scale
 from manabot.verify.text_observation import priority_root
-from tests.model.prepared_routes import device_input
 
 DEVICE = os.environ.get("MANABOT_NUMERICS_DEVICE", "cpu")
 ROOT = Path(__file__).resolve().parents[2]
@@ -199,13 +197,11 @@ def test_forced_action_is_finite_with_exact_zero_gradient() -> None:
     assert torch.isfinite(loss).all()
 
 
-def five_offers() -> ObservationSelection:
+def five_offers() -> PolicyRows:
     """A real decision with exactly five legal offers, in a five-offer space."""
     env = priority_root(("Plains", "Island", "Swamp", "Mountain"), ())
-    obs = env.observation_for_player(env.current_agent_index())
-    assert len(obs.action_space.actions) == 5
-    space = ObservationSpace(ObservationConfig(max_actions=5))
-    return ObservationSelection(space, ((encode_policy_batch(space, [obs]), 0),))
+    assert env.action_count() == 5
+    return PolicySpace(DecisionSettings(max_actions=5)).encode(env)
 
 
 @pytest.mark.parametrize("gap", [87.5, 92.0, 94.75, 103.9, 104.0, 124.0])
@@ -347,13 +343,12 @@ def test_missing_and_frozen_components_and_unsampled_cadence() -> None:
     )
 
 
-def test_module_norms_show_a_single_attention_layer_collapse() -> None:
-    extra_attention = [torch.nn.Linear(1, 1, bias=False) for _ in range(7)]
+def test_module_norms_show_a_single_blocks_layer_collapse() -> None:
+    blocks = [torch.nn.Linear(1, 1, bias=False) for _ in range(8)]
     model = torch.nn.ModuleDict(
         {
-            "attention": torch.nn.Linear(1, 1, bias=False),
-            "extra_attention": torch.nn.ModuleList(extra_attention),
-            "policy_head": torch.nn.Linear(1, 64, bias=False),
+            "blocks": torch.nn.ModuleList(blocks),
+            "score": torch.nn.Linear(1, 64, bias=False),
         }
     ).to(DEVICE)
     with torch.no_grad():
@@ -375,17 +370,17 @@ def test_module_norms_show_a_single_attention_layer_collapse() -> None:
 
     first = measure(1)
     with torch.no_grad():
-        extra_attention[3].weight.div_(7)
+        blocks[4].weight.div_(7)
     later = measure(25)
-    modules = {*(f"attention_{i}" for i in range(8)), "policy_head"}
+    modules = {*(f"blocks_{i}" for i in range(8)), "score"}
     for key, total in (
         ("module_parameter_norm", math.sqrt(72)),
         ("module_gradient_norm", first["gradient_norm_before"]),
     ):
         assert first[key].keys() == later[key].keys() == modules
         assert math.hypot(*first[key].values()) == pytest.approx(total)
-        assert later[key]["attention_4"] == pytest.approx(first[key]["attention_4"] / 7)
-        for name in modules - {"attention_4"}:
+        assert later[key]["blocks_4"] == pytest.approx(first[key]["blocks_4"] / 7)
+        for name in modules - {"blocks_4"}:
             assert later[key][name] == first[key][name]
         assert math.hypot(*later[key].values()) / total == pytest.approx(1, rel=0.01)
     assert math.hypot(*later["module_gradient_norm"].values()) == pytest.approx(
@@ -394,21 +389,20 @@ def test_module_norms_show_a_single_attention_layer_collapse() -> None:
 
 
 def test_max_module_relative_delta_flags_a_single_module_jump() -> None:
-    extra_attention = [torch.nn.Linear(1, 1, bias=False) for _ in range(7)]
+    blocks = [torch.nn.Linear(1, 1, bias=False) for _ in range(8)]
     model = torch.nn.ModuleDict(
         {
-            "attention": torch.nn.Linear(1, 1, bias=False),
-            "extra_attention": torch.nn.ModuleList(extra_attention),
-            "policy_head": torch.nn.Linear(1, 64, bias=False),
+            "blocks": torch.nn.ModuleList(blocks),
+            "score": torch.nn.Linear(1, 64, bias=False),
         }
     ).to(DEVICE)
     with torch.no_grad():
         for p in model.parameters():
             p.fill_(1.0)
-    # Move only attention_4 by 6/7 in a single step while every other module stays put.
+    # Move only blocks_4 by 6/7 in a single step while every other module stays put.
     optimizer = torch.optim.SGD(model.parameters(), lr=6.0 / 7.0)
     health = _health()
-    loss = extra_attention[3].weight.sum()
+    loss = blocks[4].weight.sum()
     gradient_step(
         loss,
         model,
@@ -426,16 +420,13 @@ def test_max_module_relative_delta_flags_a_single_module_jump() -> None:
     )
 
 
-@pytest.mark.parametrize("aggregation", ["value_token", "masked_mean"])
-def test_critic_readout_norm_excludes_the_shared_value_token(
-    aggregation: Literal["value_token", "masked_mean"],
-) -> None:
+def test_critic_readout_norm_excludes_the_shared_board() -> None:
     torch.manual_seed(252)
-    agent = ActorCritic(
-        ObservationSpace(), ModelConfig(value_aggregation=aggregation)
-    ).to(DEVICE)
+    agent = ScenePolicy(16, 2, depth=1).to(DEVICE)
     env = priority_root(("Lightning Bolt",), ("Mountain",))
-    obs = device_input(agent, env.scenario_refresh())
+    obs = on_device(
+        agent.prepare(agent.observation_space.encode(env)), torch.device(DEVICE)
+    )
     optimizer = torch.optim.Adam(agent.parameters())
 
     def measure(loss: Literal["policy", "value"]) -> NumericalHealth:
@@ -462,17 +453,13 @@ def test_critic_readout_norm_excludes_the_shared_value_token(
     # loss does.
     assert policy["gradient_norm_critic_readout"] == 0
     assert value["gradient_norm_critic_readout"] > 0
-    if aggregation == "value_token":
-        # Actor logits read the token through attention: policy loss reaches it.
-        assert policy["gradient_norm_value_token"] > 0
-        assert value["gradient_norm_value_token"] > 0
-    else:
-        assert "gradient_norm_value_token" not in policy
 
 
-class ExtremeAgent(ActorCritic):
-    def forward_distribution(self, obs: dict[str, Tensor]) -> tuple[Tensor, Tensor]:
-        logits, values = super().forward_distribution(obs)
+class ExtremeAgent(ScenePolicy):
+    def forward_distribution(
+        self, obs: Prepared[Tensor], *, inference: Inference | None = None
+    ) -> tuple[Tensor, Tensor]:
+        logits, values = super().forward_distribution(obs, inference=inference)
         # Keep real game/observation/learner flow, make one legal alternative
         # numerically vanish in a deterministic regression, not by long training.
         order = torch.arange(logits.shape[-1], device=logits.device)
@@ -481,10 +468,8 @@ class ExtremeAgent(ActorCritic):
 
 def test_extreme_real_collector_to_learner() -> None:
     torch.manual_seed(213)
-    space = ObservationSpace()
-    agent = ExtremeAgent(space, ModelConfig(hidden_dim=8, num_attention_heads=2)).to(
-        DEVICE
-    )
+    space = PolicySpace()
+    agent = ExtremeAgent(16, 2, depth=1, space=space).to(DEVICE)
     collector = open_collector(
         space,
         Match(MatchConfig()),
@@ -740,21 +725,21 @@ def test_module_norms_persist_in_sampled_update_metrics(tmp_path: Path) -> None:
         }
         modules[measure] = set(norms)
         assert {
-            "policy_head",
-            "value_head",
-            "action_layer",
-            "attention_0",
-            "attention_1",
+            "score",
+            "value",
+            "value_node",
+            "blocks_0",
+            "blocks_1",
         } <= norms.keys()
         assert all(math.isfinite(value) for value in norms.values())
         assert not any(key.startswith(prefix) for key in rows[2])
-        assert f"{prefix}policy_head" in plotted and f"{prefix}attention_1" in plotted
+        assert f"{prefix}score" in plotted and f"{prefix}blocks_1" in plotted
         if measure == "gradient":
             assert math.hypot(*norms.values()) == pytest.approx(
                 rows[1]["numerical/gradient_norm_before"]
             )
         else:
-            assert norms["policy_head"] > 0 and norms["attention_1"] > 0
+            assert norms["score"] > 0 and norms["blocks_1"] > 0
     assert modules["gradient"] == modules["parameter"]
     assert (
         rows[1]["numerical/module_parameter_relative_delta_max"]
@@ -779,12 +764,10 @@ def _small_rollout(
     opponent_mode: Literal["self", "random"] = "self",
     num_envs: int = 2,
     transitions: int = 6,
-) -> tuple[ActorCritic, object]:
+) -> tuple[ScenePolicy, object]:
     torch.manual_seed(seed)
-    space = ObservationSpace()
-    agent = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2)).to(
-        DEVICE
-    )
+    space = PolicySpace()
+    agent = ScenePolicy(16, 2, depth=1, space=space).to(DEVICE)
     collector = open_collector(
         space,
         Match(MatchConfig()),
@@ -843,7 +826,7 @@ def test_behavior_log_ratio_tracks_clean_perturbed_gated_and_two_epoch(
 
     def _run(
         *,
-        bootstrap: ActorCritic | None,
+        bootstrap: ScenePolicy | None,
         epochs: int = 2,
         execution_rows: int | None = None,
         empty: bool = False,
@@ -911,7 +894,7 @@ def test_behavior_log_ratio_tracks_clean_perturbed_gated_and_two_epoch(
 
     # 5. Suppress the least likely legal offer in each row before step 1.
     # This changes the distribution on any row with multiple choices.
-    class PerturbedPolicy(ActorCritic):
+    class PerturbedPolicy(ScenePolicy):
         def forward_distribution(self, obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:
             logits, values = super().forward_distribution(obs)
             least_likely = logits.masked_fill(~obs.legal, torch.inf).argmin(
@@ -921,7 +904,9 @@ def test_behavior_log_ratio_tracks_clean_perturbed_gated_and_two_epoch(
                 1, least_likely, -torch.ones_like(logits[:, :1])
             ), values
 
-    perturbed = PerturbedPolicy(agent.observation_space, agent.config).to(DEVICE)
+    perturbed = PerturbedPolicy.from_config(
+        agent.config, space=agent.observation_space
+    ).to(DEVICE)
     perturbed.load_state_dict(base_state)
     trainer = Learner(perturbed, DEVICE, minibatch_rows=2)
     if rule == "damped":
@@ -1043,7 +1028,7 @@ def test_packed_minibatch_rows_and_optional_max_log_ratio_guard() -> None:
     # Opt-in max_log_ratio rejects a perturbed policy before stepping.
     perturbed = deepcopy(agent)
     with torch.no_grad():
-        for param in perturbed.policy_head.parameters():
+        for param in perturbed.score.parameters():
             param.add_(1.0)
     guarded_cfg = default_cfg.model_copy(update={"max_log_ratio": 1e-4})
     with pytest.raises(NumericalError, match="log_ratio_abs_max_exceeded") as caught:

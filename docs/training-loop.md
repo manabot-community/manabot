@@ -240,7 +240,7 @@ None of these change the update; call them when you want the numbers.
 | --- | --- | --- |
 | `batch_health(action_data, advantages, selected, *, actor_only)` | `manabot.training.updates.health` | A `NumericalHealth` record for the batch: legal-logit range, underflow, forced rows, zero advantages, rows each head trains on. Pass `batch.action_data`. |
 | `behavior_log_ratio(logs, behavior_logs, actions)` | `manabot.training.updates.health` | A `BehaviorLogRatio` record comparing pre-step learner and stored behavior log-probabilities on the host (`abs_max`, `abs_p99`, `abs_mean` over legal actions and `selected_abs_max` over sampled actions, in nats), masking padding before subtracting. Both damped-policy and PPO updates record it on the first trained logical minibatch before `learner.step` when collection used `learner.agent`. |
-| `OptimizerHealth(health, iteration, profiler=None)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to `gradient_step`) to count completed and rejected steps. `Learner` supplies global and per-module pre-clip gradient norms and pre-step parameter norms (with each object-attention layer split into `attention_0`…`attention_<n-1>`), critic-readout (`critic_readout_parameter`: `value_head.`/`value_readout.` on v11, `value.`/`value_node.` on Scene) and optional `value_token` gradient norms, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
+| `OptimizerHealth(health, iteration, profiler=None)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to `gradient_step`) to count completed and rejected steps. `Learner` supplies global and per-module pre-clip gradient norms and pre-step parameter norms (board layers under `blocks_0`, `blocks_1`, … and program layers under `transformer_0`, `transformer_1`, …), critic-readout gradient norms over `value.` and `value_node.`, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
 | `clip_fraction(log_ratio, clip)` | `manabot.backends.torch.rl` | The fraction of rows whose likelihood ratio left `1 ± clip`, the record's `clip_fraction`. |
 | `selection_diagnostics(advantages, residuals, selected, boundaries, action_types)` | `manabot.training.updates.selection` | Advantage and residual quantiles by action type and distance to the game's end ([reading a run](learning.md#reading-a-run)). `boundaries` is a `TrajectoryBoundaries` (`manabot.policy.returns`), typically `targets.boundaries` from `compute_batch_targets` or `trajectory_boundaries(batch)` (`manabot.training.rollout.collection`). The other arguments are `[T,E]` host rows (NumPy, or CPU tensors); `action_types` is `batch.selected_action_types(ACTION_TYPE_DIM)` (`manabot.policy.rows`). |
 | `combat_probe(policy, batch, *, limit=256, execution_rows=None)` | `manabot.training.combat_probe` | Attack and block declare/decline log-odds (`gap`) and board-edit `shift` metrics on evenly spaced two-offer decisions from `batch`, through `policy.prepare` and `policy.evaluate` ([combat probe](experiment-metrics.md#combat-probe)). |
@@ -694,8 +694,7 @@ counts and timings only.
 With `hybrid_rl_steps=k > 0`, each search generation alternates with `k`
 canonical self-play updates on the same Adam. Only the RL updates train the
 critic head. If ExIt takes the first optimizer step, it ramps the learning rate
-over `ceil(warmup_transitions / minibatch_rows)` minibatches (or deprecated
-`warmup_updates` minibatches when set), bounded by the generation's minibatches.
+over `ceil(warmup_transitions / minibatch_rows)` minibatches, bounded by the generation's minibatches.
 Subsequent hybrid steps share the warmed optimizer.
 
 ### Active-time stopping, fallbacks and accounting
@@ -728,9 +727,8 @@ run it as they run those. Write that update directly over PyTorch tensors,
 on complete games, on CPU. It writes its update inline, inside the loop, so
 the whole method reads on one page, and it survives losing its machine: seven
 of its lines are Etude's (`track`, `run.seed`, `run.resume`, `run.steps`,
-`run.log`, `run.save`, `run.checkpoint`). It is a PyTorch loop: it builds the
-`ActorCritic` and its optimizer directly and takes its terms from the torch
-backend's `rl` and `learner`:
+`run.log`, `run.save`, `run.checkpoint`). It builds the policy and Adam optimizer directly
+and uses the Torch backend for the PPO loss.
 
 ```python
 """A resumable self-play PPO loop written from the pieces alone."""
@@ -744,11 +742,11 @@ import torch
 
 from manabot.backends.torch import learner, rl
 from manabot.backends.torch.collection import CollectionSession
-from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, RewardConfig
+from manabot.infra.config import RewardConfig
+from manabot.policy.config import PolicyConfig
 from manabot.training.corpus import log_corpus_outcomes, log_corpus_setup
 from manabot.training.rollout.collection import (
     close_collector,
@@ -765,14 +763,14 @@ class MinimalConfig(BaseModel):
     updates: int = Field(default=3, ge=1)
     streams: int = Field(default=4, ge=2)
     decisions: int = Field(default=64, ge=1)
-    model: ModelConfig = Field(default_factory=lambda: ModelConfig(hidden_dim=64))
+    policy: PolicyConfig = PolicyConfig(64, 4, 2)
 
 
 def train(config: MinimalConfig) -> None:
     """Train `config.updates` collect/update rounds and publish the EMA policy."""
     with track(clocks=["updates"], config=config) as run:
         torch.manual_seed(run.seed)
-        agent = ActorCritic(ObservationSpace(), config.model)
+        agent = ScenePolicy.from_config(config.policy)
         averaged = deepcopy(agent)
         optimizer = torch.optim.Adam(agent.parameters(), lr=2.5e-4, eps=1e-5)
         # Loads the last save into all three; a fresh run starts at update 0.
@@ -832,7 +830,8 @@ def train(config: MinimalConfig) -> None:
                     for rows in order.split(256):
                         obs, _ = admitted.rows(rows.numpy(), torch.device("cpu"))
                         valid = admitted.legal(obs)
-                        logits, value = agent(obs)
+                        logits, value = agent.forward_distribution(obs)
+                        value = value.squeeze(-1)
                         logs = rl.policy_logs(logits, valid)
                         chosen = rl.action_logs(logs, actions[rows])
                         loss = (

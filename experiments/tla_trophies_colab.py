@@ -31,7 +31,8 @@ from experiments.tla_frontier import SIZES, SizeLabel, learning, model
 from experiments.tla_trophies_floor import final_environment
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
-from manabot.training.learning import IterationSchedule
+from manabot.recipes import tla_trophy
+from manabot.training.learning import LearnerDecisionSchedule
 from manabot.training.panels import ML, PERF
 from manabot.training.report import behaviour_curves, head_to_head
 
@@ -94,14 +95,13 @@ def settings(config: Config) -> "SelfPlay":
     return base.model_copy(
         update={
             "workers": config.workers,
-            "model": model(config.size).model_copy(
-                update={"focus_film": True, "stream_norm": True}
-            ),
+            "policy": model(config.size),
             "learning": learning("w64").model_copy(
                 update={
                     "tau_scale": config.tau_scale,
-                    "iteration_schedule": IterationSchedule(
-                        steps=config.schedule_steps,
+                    "decision_schedule": LearnerDecisionSchedule(
+                        transitions=config.schedule_steps
+                        * tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE,
                         reference_steps=10_000,
                     ),
                 }
@@ -186,9 +186,7 @@ def equal_time_partner(
         return None
     if not small_ended and all(seconds < target_seconds for seconds, _ in timed):
         return None
-    _, partner = min(
-        timed, key=lambda item: (abs(item[0] - target_seconds), item[0])
-    )
+    _, partner = min(timed, key=lambda item: (abs(item[0] - target_seconds), item[0]))
     return partner
 
 
@@ -364,9 +362,7 @@ def size_evaluations(
                     aligned_w64,
                 )
             )
-            small_checkpoints = [
-                c for run in small_runs for c in run.checkpoints
-            ]
+            small_checkpoints = [c for run in small_runs for c in run.checkpoints]
             small_ended = bool(small_runs) and all(run.ended for run in small_runs)
             equal_time_pairs: list[tuple[CheckpointRecord, CheckpointRecord]] = []
             for large_ckpt in trained:

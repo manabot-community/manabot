@@ -40,7 +40,7 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
 from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import LARGE, MEDIUM
+from manabot.recipes.tla_trophy_cohort import MEDIUM
 from manabot.recipes.tla_trophy_pools import corpus_input
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
@@ -102,7 +102,7 @@ class Config(tla_trophy.Config):
 
 def settings(config: Config) -> SelfPlay:
     validate_training_head_width(SCENE.width, SCENE.heads)
-    base = tla_trophy.settings(config, scene=SCENE, schedule_steps=LARGE.updates)
+    base = tla_trophy.settings(config, policy=SCENE)
     local = config.device == "cpu"
     learning = base.learning.model_copy(update={"ema": 0.99, "ema_warmup": True})
     return base.model_copy(

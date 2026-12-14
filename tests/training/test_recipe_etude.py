@@ -19,7 +19,6 @@ from manabot.belief.sampling_data import read_dataset
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, capture_scope
 from manabot.env.match import Match
-from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.policy.config import PolicyConfig
 from manabot.policy.rows import PolicySpace
 from manabot.recipes import baseline, elemental
@@ -33,7 +32,6 @@ from manabot.recipes.builders import (
 from manabot.recipes.local import LocalConfig
 from manabot.training.learning import (
     DampedPolicyLearning,
-    IterationSchedule,
     LearnerDecisionSchedule,
 )
 from manabot.training.loops.self_play import (
@@ -66,27 +64,25 @@ def test_baseline_and_local_share_the_policy_and_scale_decision_horizons() -> No
     half = baseline.settings(baseline.BaselineConfig(updates=64))
     local = baseline.settings(LocalConfig())
     assert (
-        base.scene
-        == half.scene
-        == local.scene
+        base.policy
+        == half.policy
+        == local.policy
         == PolicyConfig(width=64, heads=4, depth=2)
     )
-    assert base.scene_space == local.scene_space == PolicySpace()
+    assert base.policy_space == local.policy_space == PolicySpace()
     assert base.learning.decision_schedule == LearnerDecisionSchedule(
         transitions=109_116
     )
     assert half.learning.decision_schedule == LearnerDecisionSchedule(
         transitions=54_558
     )
-    assert all(s.learning.iteration_schedule is None for s in (base, half, local))
 
 
-def test_move_learning_preserves_recorded_and_unscheduled_curves() -> None:
-    with pytest.warns(DeprecationWarning, match="update-indexed"):
-        legacy = move_learning(IterationSchedule(steps=128, reference_steps=2048))
-    unscheduled = move_learning()
-    assert legacy.rates(128) == unscheduled.rates(2048)
-    assert legacy.rates(128) != unscheduled.rates(128)
+def test_move_learning_maps_decisions_onto_the_reference_curve() -> None:
+    mapped = move_learning(
+        LearnerDecisionSchedule(transitions=128, reference_steps=2048)
+    )
+    assert mapped.rates(3, learner_transitions=128) == move_learning().rates(2048)
 
 
 def test_elemental_records_games_for_one_update(
@@ -127,37 +123,26 @@ def test_recipe_refuses_retired_backend_before_opening_a_run(
 
 
 @pytest.mark.parametrize(
-    ("width", "heads", "attention", "accepted"),
-    [
-        (160, 5, True, True),
-        (160, 8, True, False),
-        (64, 16, True, False),
-        (160, 8, False, True),
-        (16, 2, True, True),
-    ],
+    ("width", "heads", "accepted"),
+    [(160, 5, True), (160, 8, False), (64, 16, False), (16, 2, True)],
 )
 def test_sampled_recipe_validates_new_attention_head_widths(
-    width: int, heads: int, attention: bool, accepted: bool
+    width: int, heads: int, accepted: bool
 ) -> None:
-    model = ModelConfig(
-        hidden_dim=width, num_attention_heads=heads, attention_on=attention
-    )
-
+    model = PolicyConfig(width, heads, 2)
     error = "training attention head width must be divisible by 8"
     with nullcontext() if accepted else pytest.raises(ValueError, match=error):
         settings = sampled_self_play(
-            world="world",
-            agent=model,
-            observation=ObservationConfig(),
+            policy=model,
+            decisions=DecisionSettings(),
             match=gray_ogre_match(),
             wall_seconds=61,
             seconds_per_update=2,
         )
-        assert settings.model == model
+        assert settings.policy == model
         assert settings.learning.decision_schedule == LearnerDecisionSchedule(
             transitions=30 * 256 * 64
         )
-        assert settings.learning.iteration_schedule is None
 
 
 def test_unavailable_device_refused_before_creating_run(
@@ -174,10 +159,11 @@ def test_unavailable_device_refused_before_creating_run(
         elemental.train(elemental.ElementalConfig(device="cuda"))
 
 
-def test_saved_execution_shapes_load_ignored() -> None:
+def test_retired_execution_shapes_are_refused() -> None:
     settings = elemental.settings(elemental.ElementalConfig(device="cpu"))
     saved = {**settings.model_dump(), "bucketed_shapes": False, "live_tokens": True}
-    assert SelfPlay.model_validate(saved) == settings
+    with pytest.raises(ValueError, match="bucketed_shapes"):
+        SelfPlay.model_validate(saved)
 
 
 def test_belief_sampler_uses_given_policy_and_restarts_its_work(
@@ -294,7 +280,7 @@ def test_selection_step_keeps_replayed_population_and_refuses_stale_output(
     torch.set_num_threads(1)
     settings = SelfPlay(
         match=gray_ogre_match(),
-        scene=PolicyConfig(16, 2, 1, card_frames=weights == "ema"),
+        policy=PolicyConfig(16, 2, 1, card_frames=weights == "ema"),
         learning=DampedPolicyLearning(gradient="damped_policy"),
     )
     learner, ema = create(settings, seed=197)

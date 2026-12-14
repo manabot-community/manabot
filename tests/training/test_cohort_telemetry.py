@@ -32,8 +32,16 @@ def one_torch_thread() -> Iterator[None]:
 def test_rows_follow_the_stage_that_first_used_their_group() -> None:
     groups = np.array([0, 1, -1])
     # Group 1 is elves, alone in stage 0; ogres (0) arrive at update 3.
-    assert classify_cohort_rows(SCHEDULE, 2, groups).tolist() == [1, 1, -1]
-    assert classify_cohort_rows(SCHEDULE, 3, groups).tolist() == [1, 0, -1]
+    assert classify_cohort_rows(SCHEDULE, groups, learner_transitions=8).tolist() == [
+        1,
+        1,
+        -1,
+    ]
+    assert classify_cohort_rows(SCHEDULE, groups, learner_transitions=16).tolist() == [
+        1,
+        0,
+        -1,
+    ]
 
 
 def test_decision_cohorts_change_at_entry_even_before_the_blend_moves() -> None:
@@ -45,9 +53,11 @@ def test_decision_cohorts_change_at_entry_even_before_the_blend_moves() -> None:
         ),
     )
     groups = np.array([0, 1, -1])
-    assert classify_cohort_rows(
-        schedule, 100, groups, learner_transitions=12
-    ).tolist() == [1, 1, -1]
+    assert classify_cohort_rows(schedule, groups, learner_transitions=12).tolist() == [
+        1,
+        1,
+        -1,
+    ]
     assert classify_cohort_rows(
         schedule, deck_groups=groups, learner_transitions=13
     ).tolist() == [0, 1, -1]
@@ -89,16 +99,22 @@ def test_chunked_sums_are_weighted_means_without_empty_cells() -> None:
     }
 
 
-@pytest.mark.parametrize("run", ["v11", "scene", "ppo"])
+@pytest.mark.parametrize("run", ["damped", "ppo"])
 def test_cohorts_reconstruct_the_pooled_losses(tmp_path: Path, run: str) -> None:
-    settings = self_play_settings("scene" if run == "scene" else "v11")
+    settings = self_play_settings()
     if run == "ppo":
         learning = Learning(horizon=4, epochs=2, minibatches=1)
     else:
         # One minibatch, so the pooled metrics cover every trained row.
         learning = settings.learning.model_copy(update={"minibatch_rows": 4096})
     # Long enough for exact-quota games to end and redeal under the second stage.
-    settings = settings.model_copy(update={"learning": learning, "transitions": 32})
+    initial, tail = SCHEDULE.stages
+    schedule = SCHEDULE.model_copy(
+        update={"stages": (initial.model_copy(update={"transitions": 128}), tail)}
+    )
+    settings = settings.model_copy(
+        update={"learning": learning, "transitions": 32, "deck_schedule": schedule}
+    )
     train(tmp_path, settings, updates=16)
 
     recorded = read(tmp_path / "track", "test", "portable")

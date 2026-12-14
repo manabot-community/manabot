@@ -58,14 +58,13 @@ def training_jobs(revision: str = "HEAD") -> list[TrainingJob[frontier.FrontierC
         size=frontier.SMALL,
         updates=400,
         streams=16,
-        policy_input="scene",
         checkpoint_every=50,
         checkpoint_weights="raw",
         unreadable_threshold=0.01,
     )
     medium = TrainingJob(
         name="scene-medium",
-        train=frontier.train_input_comparison,
+        train=frontier.train,
         config=config,
         smoke=config.model_copy(
             update={"device": "cpu", "updates": 1, "workers": 2, "streams": 2}

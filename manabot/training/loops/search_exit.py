@@ -136,8 +136,6 @@ class SearchExit(BaseModel):
                 raise ValueError("ExIt requires manual mana payment in both seats")
         if disclosure != "closed":
             raise ValueError("ExIt needs closed-deck games")
-        if base.scene is None:
-            raise ValueError("ExIt requires a graph policy")
         if not isinstance(base.learning, DampedPolicyLearning):
             raise ValueError("ExIt shares the damped-policy Adam schedule")
         if base.behavior != "current-self" or base.learning_seats != "both":
@@ -222,12 +220,11 @@ def _settle_game(
     complete = outcome == "completed"
     make_attempt: Callable[..., GameAttempt] = GameAttempt
     if outcome == "unreadable":
-        assert settings.scene is not None and settings.decisions is not None
         make_attempt = partial(
             UnreadableAttempt,
             unreadable_site=info["unreadable_site"],
             scene_settings=settings.decisions,
-            card_frames=settings.scene.card_frames,
+            card_frames=settings.policy.card_frames,
         )
     attempt = make_attempt(
         stream=slot,

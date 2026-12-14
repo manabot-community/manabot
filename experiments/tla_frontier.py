@@ -5,17 +5,9 @@ input capacities, four producers and wall budget. The large size is w64 with onl
 width, depth, heads and damping horizon replaced. The
 design and results are `experiments/reports/tla-frontier-c5fba4-results.md`.
 
-This file is the experiment `tla_frontier` for Etude: `train(config)` runs one
-size on the current self-play loop with policy input v11.
-`training_jobs()` declares one wall-bounded job per size,
-`eval_jobs(state)` plays the comparisons below and `report()` draws them.
-
-    uv run etude launch experiments/tla_frontier.py --revision COMMIT --rent l40s
-    uv run etude report experiments/tla_frontier.py --source r2://manabot/jobs --open
-
-`etude launch` reads both declarations: typed again once checkpoints are
-stored, it launches the comparisons that have not been played (on `--rent
-cpu32`, which the evaluation limits below are sized for).
+The live training job exercises the small graph policy on the same corpus.
+The original v11 comparisons remain available for historical reporting.
+Use the matching source revision to reproduce them.
 
 The executed runs (revision ab2b757d9) trained with input v9 under the retired
 executor. Their checkpoints retain their recorded input. `eval_jobs` admits
@@ -84,11 +76,11 @@ from etude.train.tracking import track
 from pydantic import BaseModel, ConfigDict, Field
 
 from experiments import tla_frontier
+from manabot.env.decision_settings import DecisionSettings
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.tla_trophy_deals import HEURISTIC, trophy_heuristic
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import StrictModel, canonical_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.runtime import regime_tag
@@ -102,7 +94,7 @@ from manabot.sim.heuristic import (
 )
 from manabot.sim.matchup import DeckMatchup
 from manabot.training.decks import UniformDecks
-from manabot.training.learning import DampedPolicyLearning, IterationSchedule
+from manabot.training.learning import DampedPolicyLearning, LearnerDecisionSchedule
 from manabot.training.panels import ML, PERF
 from manabot.training.report import (
     against_earlier_self,
@@ -180,7 +172,7 @@ class LargeSize(StrictModel):
     hidden_dim: int
     attention_layers: int
     num_attention_heads: int
-    # `IterationSchedule.steps`: the updates calibration expects it to reach.
+    # Update ceiling: the updates calibration expects it to reach.
     expected_updates: int
 
 
@@ -267,16 +259,7 @@ def _regime_id(label: SizeLabel) -> str:
     return f"tla-frontier-c5fba4-{label}"
 
 
-# The executed runs' input capacities, shared by both sizes.
-OBSERVATION = ObservationConfig(
-    max_facts=512,
-    max_cards_per_player=128,
-    max_permanents_per_player=96,
-    max_actions=64,
-    action_overflow="first-legal",
-    max_focus_objects=2,
-    max_events=32,
-)
+DECISIONS = DecisionSettings(max_actions=64, action_overflow="first-legal")
 
 
 def corpus() -> UniformDecks:
@@ -292,13 +275,13 @@ def network_shape(size: SizeLabel) -> dict[str, int]:
     )
 
 
-def model(size: SizeLabel) -> ModelConfig:
-    return ModelConfig(
-        world="world",
-        value_kind="scalar",
-        value_aggregation="masked_mean",
-        attention_on=True,
-        **network_shape(size),
+def model(size: SizeLabel) -> PolicyConfig:
+    shape = network_shape(size)
+    return PolicyConfig(
+        shape["hidden_dim"],
+        shape["num_attention_heads"],
+        shape["attention_layers"],
+        encoder="gru",
     )
 
 
@@ -323,8 +306,10 @@ def learning(size: SizeLabel) -> DampedPolicyLearning:
         tau_power=0.3,
         max_grad_norm=0.267,
         ema=0.999,
-        iteration_schedule=IterationSchedule(
-            steps=2474 if size == SMALL else PROTOCOL.large.expected_updates,
+        decision_schedule=LearnerDecisionSchedule(
+            transitions=(2474 if size == SMALL else PROTOCOL.large.expected_updates)
+            * 256
+            * 64,
             reference_steps=10000,
         ),
     )
@@ -343,7 +328,6 @@ class FrontierConfig(BaseModel):
     device: Literal["cpu", "mps", "cuda"] = "cuda"
     workers: Literal[1, 2, 4] = 4
     streams: int = Field(default=256, ge=2)
-    policy_input: Literal["v11", "scene"] = "v11"
     card_frames: bool = Field(default=False, exclude_if=lambda value: not value)
     checkpoint_every: int | None = Field(
         default=None, ge=1, exclude_if=lambda value: value is None
@@ -356,38 +340,19 @@ class FrontierConfig(BaseModel):
     )
 
 
-def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPlay:
-    """The size's executed settings on the current self-play loop.
-
-    Population, input capacities, model, learning rule with its damping
-    horizon, game-error recovery, precision and forward layout are the
-    executed runs'; the world is the installed one. Exports fall on the
-    protocol's cadence, which every milestone is a multiple of.
-    """
-    if config.card_frames and config.policy_input != "scene":
-        raise ValueError('card_frames=True requires policy_input="scene"')
+def settings(config: FrontierConfig) -> SelfPlay:
+    """Keep the frontier corpus and scale the horizon by the original quota."""
+    from dataclasses import replace
 
     protocol = PROTOCOL
     if any(update % protocol.export_every for update in protocol.milestones):
         raise ValueError("milestones must fall on the export cadence")
     from manabot.training.loops.self_play import SelfPlay
 
-    scene = None
-    if config.policy_input == "scene":
-        shape = network_shape(config.size)
-        scene = PolicyConfig(
-            shape["hidden_dim"],
-            shape["num_attention_heads"],
-            shape["attention_layers"],
-            encoder="gru",
-            card_frames=config.card_frames,
-        )
-    capped = scene is not None or compare_inputs
     return SelfPlay(
         deck_source=corpus(),
-        observation=OBSERVATION,
-        model=model(config.size) if scene is None else None,
-        scene=scene,
+        decisions=DECISIONS,
+        policy=replace(model(config.size), card_frames=config.card_frames),
         learning=learning(config.size),
         behavior="current-self",
         streams=config.streams,
@@ -402,14 +367,13 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
             recover_capacity=True,
             unreadable_threshold=config.unreadable_threshold,
         ),
-        run_settings=RunSettings(combat_probe_every=0) if capped else RunSettings(),
+        run_settings=RunSettings(combat_probe_every=0),
         device=config.device,
-        precision="bf16" if capped and config.device == "cuda" else "float32",
+        precision="bf16" if config.device == "cuda" else "float32",
         workers=config.workers,
-        collection_rows=16 if capped else None,
-        learner_rows=16 if capped else None,
-        checkpoint_every=config.checkpoint_every
-        or (SMALL_PRESET.checkpoint_every if capped else protocol.export_every),
+        collection_rows=16,
+        learner_rows=16,
+        checkpoint_every=config.checkpoint_every or SMALL_PRESET.checkpoint_every,
         checkpoint_weights=config.checkpoint_weights,
     )
 
@@ -421,79 +385,32 @@ def train(config: FrontierConfig) -> None:
         self_play(settings(config), run, updates=config.updates)
 
 
-def train_input_comparison(config: FrontierConfig) -> None:
-    from manabot.training.loops.self_play import CLOCKS, self_play
-
-    with track(clocks=CLOCKS, config=config) as run:
-        self_play(settings(config, compare_inputs=True), run, updates=config.updates)
-
-
 def training_jobs(
     revision: str = "HEAD",
-    scene_smoke: bool = False,
-    compare_inputs: bool = False,
     state: ExperimentState | None = None,
 ) -> list[TrainingJob]:
-    """Declare the input comparison, the Scene smoke, or the original frontier."""
+    """Historical comparisons are read-only. Run the surviving small policy."""
     name = state.experiment if state is not None else EXPERIMENT
-    preset = INPUT_COMPARISONS.get(name)
-    compare_inputs = compare_inputs or preset is not None
-    if scene_smoke or compare_inputs:
-        preset = preset or SMALL_PRESET
-        medium = preset.name == "medium"
-        families: tuple[Literal["scene", "v11"], ...] = (
-            ("scene", "v11") if compare_inputs else ("scene",)
-        )
-        return [
-            TrainingJob(
-                name=f"{config.policy_input}-{preset.name}",
-                train=train_input_comparison if compare_inputs else train,
-                config=config,
-                smoke=config.model_copy(
-                    update={"device": "cpu", "updates": 1, "workers": 2, "streams": 2}
-                ),
-                seeds=preset.seeds,
-                repo=str(ROOT),
-                revision=revision,
-                setup=machine_setup(" --extra artifacts"),
-                # The 16-stream L4 smoke implies about five active hours for Scene.
-                max_hours=6 if medium else 0.5,
-                max_usd=Decimal("4.50") if medium else preset.max_usd,
-                max_attempts=preset.max_attempts,
-            )
-            for family in families
-            for config in (
-                FrontierConfig(
-                    size=SMALL,
-                    updates=preset.updates,
-                    streams=16,
-                    policy_input=family,
-                    checkpoint_every=preset.checkpoint_every if medium else None,
-                    checkpoint_weights="raw" if medium else "ema",
-                    unreadable_threshold=0.01
-                    if name == MEDIUM_INPUT_RERUN and family == "scene"
-                    else 0,
-                ),
-            )
-        ]
-    protocol = PROTOCOL
+    if name in INPUT_COMPARISONS:
+        return []
+    preset = SMALL_PRESET
+    config = FrontierConfig(size=SMALL, updates=preset.updates, streams=16)
     return [
         TrainingJob(
-            name=_regime_id(label),
+            name=f"scene-{preset.name}",
             train=train,
-            config=FrontierConfig(size=label),
-            smoke=FrontierConfig(
-                size=label, updates=1, device="cpu", workers=1, streams=2
+            config=config,
+            smoke=config.model_copy(
+                update={"device": "cpu", "updates": 1, "workers": 2, "streams": 2}
             ),
-            seeds=(protocol.training_seed,),
+            seeds=preset.seeds,
             repo=str(ROOT),
             revision=revision,
             setup=machine_setup(" --extra artifacts"),
-            max_hours=protocol.training_hours,
-            max_usd=protocol.training_usd,
-            max_attempts=1,
+            max_hours=0.5,
+            max_usd=preset.max_usd,
+            max_attempts=preset.max_attempts,
         )
-        for label in SIZES
     ]
 
 

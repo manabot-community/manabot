@@ -21,7 +21,11 @@ from manabot.policy.config import PolicyConfig
 from manabot.policy.rows import PolicyRows
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.decks import UniformDecks
-from manabot.training.learning import DampedPolicyLearning, IterationSchedule, Kickstart
+from manabot.training.learning import (
+    DampedPolicyLearning,
+    Kickstart,
+    LearnerDecisionSchedule,
+)
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.verify.text_observation import priority_root
@@ -37,9 +41,9 @@ def settings(
     ema: float | None = 0.999,
 ) -> SelfPlay:
     return SelfPlay.model_validate(
-        gray_ogre_self_play(horizon=4).model_dump(exclude={"model"})
+        gray_ogre_self_play(horizon=4).model_dump()
         | {
-            "scene": scene,
+            "policy": scene,
             "learning": DampedPolicyLearning(
                 gradient="damped_policy", min_advantage=0, ema=ema
             ),
@@ -132,9 +136,9 @@ def test_shipped_scene_fork_restarts_schedule_and_recovers(
     monkeypatch.setenv("ETUDE_OUT", str(out))
     learning = parent.learning.model_copy(
         update={
-            "iteration_schedule": IterationSchedule(steps=4),
+            "decision_schedule": LearnerDecisionSchedule(transitions=32),
             "tau_scale": 0.02,
-            "warmup_updates": 1,
+            "warmup_transitions": 1,
         }
     )
     arm_decks = decks("Island")
@@ -163,7 +167,7 @@ def test_shipped_scene_fork_restarts_schedule_and_recovers(
         == first_attempt["learning_fork"]
         == {
             "parent_learning": parent.learning.model_dump(mode="json"),
-            "changed": ["iteration_schedule", "tau_scale", "warmup_updates"],
+            "changed": ["decision_schedule", "tau_scale", "warmup_transitions"],
         }
     )
     deck_reference = config["inputs"]["decks"]
@@ -362,7 +366,7 @@ def test_scene_milestone_rejects_incompatible_run_settings(
     base = settings()
     arm = base.model_copy(update={"pretrained": milestone})
     rejects(
-        arm.model_copy(update={"scene": replace(base.scene, width=32)}),
+        arm.model_copy(update={"policy": replace(base.policy, width=32)}),
         tmp_path / "model",
         r"pretrained learner.*Policy settings differ.*\(width\)",
     )
@@ -397,11 +401,13 @@ def test_scene_milestones_are_fork_inputs_only(milestone: Path, tmp_path: Path) 
         update={
             "teacher": milestone,
             "learning": base.learning.model_copy(
-                update={"kickstart": Kickstart(policy_weight=0.1, fade_updates=1)}
+                update={"kickstart": Kickstart(policy_weight=0.1, fade_transitions=1)}
             ),
         }
     )
-    rejects(teacher, tmp_path / "teacher", "Scene.*teacher")
+    rejects(
+        teacher, tmp_path / "teacher", "teacher requires a published raw or EMA policy"
+    )
     train(tmp_path, base, updates=1)
     rolling = latest(tmp_path).path / "learner.safetensors"
     rejects(

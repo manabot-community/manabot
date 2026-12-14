@@ -8,7 +8,6 @@ import pytest
 
 from manabot.training.learning import (
     DampedPolicyLearning,
-    IterationSchedule,
     LearnerDecisionSchedule,
     WsdSchedule,
 )
@@ -50,7 +49,7 @@ def test_rates_follow_completed_decisions(kind: str, quarter: float) -> None:
         assert lr == pytest.approx(expected)
         assert tau == cold.rates(2, learner_transitions=completed)[1]
         assert learning.rates(99, learner_transitions=completed) == (lr, tau)
-    assert wsd().at(1) == 1e-3
+    assert wsd().at(learner_transitions=0) == 1e-3
 
 
 @pytest.mark.parametrize("completed", [None, -1])
@@ -59,37 +58,6 @@ def test_each_decision_phase_requires_a_clock(completed: int | None) -> None:
     for learning in (damped(warmup_transitions=1), damped(wsd_schedule=decay)):
         with pytest.raises(ValueError, match="nonnegative learner_transitions"):
             learning.rates(1, learner_transitions=completed)
-
-
-def test_legacy_schedule_warnings_on_construction_and_reload() -> None:
-    with pytest.warns(DeprecationWarning, match="0.4.0"):
-        old = IterationSchedule(steps=100)
-    with pytest.warns(DeprecationWarning, match="0.4.0"):
-        IterationSchedule.model_validate({"steps": 100})
-    with pytest.warns(DeprecationWarning, match="0.4.0"):
-        damped(iteration_schedule=old)
-    with pytest.warns(DeprecationWarning, match="0.4.0"):
-        damped(warmup_updates=1)
-    with pytest.warns(DeprecationWarning, match="0.4.0"):
-        wsd(decay_start_update=7, decay_updates=4)
-
-
-def test_legacy_warmup_plateau_and_decay() -> None:
-    cosine = wsd(decay_start_update=7, decay_updates=4)
-    learning = damped(warmup_updates=2, wsd_schedule=cosine)
-    rates = [learning.rates(update)[0] for update in range(1, 13)]
-    assert rates == pytest.approx(
-        [0, 5e-4, 1e-3, 1e-3, 1e-3, 1e-3]
-        + [8.68198e-4, 5.5e-4, 2.31802e-4, 1e-4, 1e-4, 1e-4]
-    )
-    linear = wsd(decay_start_update=7, decay_updates=4, decay_kind="linear")
-    assert [linear.at(update) for update in (6, 7, 8, 10, 11)] == pytest.approx(
-        [1e-3, 7.75e-4, 5.5e-4, 1e-4, 1e-4]
-    )
-    assert wsd().at(1_000_000) == 1e-3
-    # Only the learning rate changes.
-    for update in (1, 8, 40):
-        assert learning.rates(update)[1] == damped().rates(update)[1]
 
 
 @pytest.mark.parametrize(
@@ -102,28 +70,9 @@ def test_legacy_warmup_plateau_and_decay() -> None:
         lambda: wsd(decay_transitions=5),
         lambda: wsd(decay_start_transitions=-1, decay_transitions=5),
         lambda: wsd(decay_start_transitions=0, decay_transitions=0),
-        lambda: wsd(
-            decay_start_transitions=0,
-            decay_transitions=5,
-            decay_start_update=1,
-            decay_updates=2,
-        ),
-        lambda: damped(warmup_updates=1, warmup_transitions=1),
-        lambda: damped(
-            warmup_updates=1,
-            wsd_schedule=wsd(decay_start_transitions=2, decay_transitions=5),
-        ),
-        lambda: damped(
-            warmup_transitions=1,
-            wsd_schedule=wsd(decay_start_update=2, decay_updates=5),
-        ),
         lambda: damped(
             warmup_transitions=3,
             wsd_schedule=wsd(decay_start_transitions=2, decay_transitions=5),
-        ),
-        lambda: damped(
-            warmup_updates=5,
-            wsd_schedule=wsd(decay_start_update=5, decay_updates=2),
         ),
     ],
 )
@@ -133,30 +82,18 @@ def test_inconsistent_schedules_are_refused(build) -> None:
 
 
 def test_resume_keeps_the_schedule_it_started_with() -> None:
-    older = damped().model_dump(mode="json")
-    del older["wsd_schedule"]
-    del older["warmup_transitions"]
-    resume_learning(older, damped().model_dump(mode="json"))
     saved, moved = (
-        damped(wsd_schedule=wsd(decay_start_update=start, decay_updates=2)).model_dump(
-            mode="json"
-        )
+        damped(
+            wsd_schedule=wsd(decay_start_transitions=start, decay_transitions=2)
+        ).model_dump(mode="json")
         for start in (5, 6)
     )
-    legacy = damped(wsd_schedule=wsd(decay_start_update=5, decay_updates=2)).model_dump(
-        mode="json",
-        exclude={
-            "warmup_transitions": True,
-            "wsd_schedule": {"decay_start_transitions", "decay_transitions"},
-        },
-    )
-    resume_learning(legacy, saved)
     with pytest.raises(ValueError, match="differ"):
         resume_learning(saved, moved)
 
 
 def test_a_self_play_run_logs_the_schedule(tmp_path: Path) -> None:
-    settings = self_play_settings("v11")
+    settings = self_play_settings()
     batch = settings.streams * settings.transitions
     schedule = wsd(
         decay_start_transitions=batch, decay_transitions=2 * batch, decay_kind="linear"
@@ -171,3 +108,43 @@ def test_a_self_play_run_logs_the_schedule(tmp_path: Path) -> None:
     assert list(recorded.points("learning_rate", "updates").y) == pytest.approx(
         [0, 1e-3, 5.5e-4, 1e-4]
     )
+
+
+def test_rates_follow_decisions_independently_of_update_count() -> None:
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        decision_schedule=LearnerDecisionSchedule(transitions=1000),
+    )
+    assert learning.rates(1, learner_transitions=0) == (1e-4, 0.05)
+    assert learning.rates(2, learner_transitions=500) == learning.rates(
+        99, learner_transitions=500
+    )
+    assert learning.rates(20, learner_transitions=1000) == learning.rates(
+        21, learner_transitions=1200
+    )
+    with pytest.raises(ValueError, match="completed transitions"):
+        learning.rates(1)
+    with pytest.raises(ValueError, match="nonnegative"):
+        learning.rates(1, learner_transitions=-1)
+
+
+@pytest.mark.parametrize("ceiling", [1, 5])
+def test_decision_target_stops_the_run_or_reports_a_shortfall(
+    tmp_path: Path, ceiling: int
+) -> None:
+    base = self_play_settings()
+    schedule = LearnerDecisionSchedule(transitions=12)
+    settings = base.model_copy(
+        update={
+            "learning": base.learning.model_copy(
+                update={"decision_schedule": schedule}
+            ),
+            "learner_transitions": 12,
+        }
+    )
+    if ceiling == 1:
+        with pytest.raises(RuntimeError, match="before learner-decision target"):
+            train(tmp_path, settings, updates=ceiling)
+    else:
+        saved = train(tmp_path, settings, updates=ceiling)
+        assert saved.name == "00000002-ema.safetensors"

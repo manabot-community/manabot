@@ -77,7 +77,7 @@ def settings(
 ) -> exit_loop.SearchExit:
     base = SelfPlay(
         match=gray_ogre_match().model_copy(update={"decklists": "closed"}),
-        scene=PolicyConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames),
+        policy=PolicyConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames),
         learning=DampedPolicyLearning(
             gradient="damped_policy",
             ema=None,
@@ -706,7 +706,7 @@ def test_unreadable_decision_settles_its_game(
         "unreadable",
         "fixture",
     )
-    assert failed.scene_settings is not None and failed.observation is None
+    assert failed.scene_settings is not None
     assert [attempt.outcome for attempt in completed] == ["completed"]
     assert collection.games == 1 and collection.targets
 

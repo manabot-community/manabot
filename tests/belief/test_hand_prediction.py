@@ -361,7 +361,7 @@ def test_self_play_validates_hand_attention_alignment() -> None:
     with pytest.raises(ValueError, match="training attention head width"):
         SelfPlay(
             match=MatchConfig(decklists="closed"),
-            scene=PolicyConfig(16, 2, 1),
+            policy=PolicyConfig(16, 2, 1),
             learning=Learning(horizon=2),
             run_settings=RunSettings(record_games=1.0),
             hand_belief=HandBeliefTraining(hidden_dim=24, num_attention_heads=4),
@@ -375,7 +375,7 @@ def test_self_play_beliefs_require_closed_decklist_games(
 ) -> None:
     decks = (managym.Deck({"Forest": 40}), managym.Deck({"Mountain": 40}))
     options = {
-        "scene": PolicyConfig(16, 2, 1),
+        "policy": PolicyConfig(16, 2, 1),
         "learning": Learning(horizon=2),
         "run_settings": RunSettings(record_games=1.0),
         belief: HandBeliefTraining()
@@ -470,7 +470,7 @@ def test_self_play_hand_belief_is_decoupled_and_resumes(
             ),
             decklists="closed",
         ),
-        scene=PolicyConfig(16, 2, 1),
+        policy=PolicyConfig(16, 2, 1),
         learning=Learning(horizon=2, minibatches=1, epochs=1, ema=0.99),
         streams=2,
         transitions=16,

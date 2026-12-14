@@ -52,39 +52,17 @@ PERF: tuple[MetricPanel, ...] = (
 )
 
 MODULE_GROUPS = (
+    ("Head and readout", ("score", "value_node", "value")),
     (
-        "Head and readout",
-        (
-            "policy_head",
-            "value_head",
-            "value_readout",
-            "action_layer",
-            "action_embedding",
-            "policy_film",
-            "focus_film",
-        ),
+        "Board input",
+        ("columns", "column_norm", "offered", "operand", "edge_norm", "norm"),
     ),
     (
-        "Object and record encoder",
-        (
-            "card_embedding",
-            "perm_embedding",
-            "player_embedding",
-            "stack_embedding",
-            "stack_source",
-            "name_candidates",
-            "link_from_target",
-            "link_to_target",
-            "card_definitions",
-            "semantic_cards",
-            "facts",
-            "shared_effects",
-            "continuation",
-            "stream_norms",
-            "final_norm",
-        ),
+        "Card programs",
+        ("words", "number", "gru", "program_norm", "printed_norm", "text_norm"),
     ),
-    ("Attention layer", tuple(f"attention_{i}" for i in range(8))),
+    ("Program layer", tuple(f"transformer_{i}" for i in range(6))),
+    ("Board layer", tuple(f"blocks_{i}" for i in range(12))),
 )
 
 MODULE_NORMS: tuple[MetricPanel, ...] = tuple(

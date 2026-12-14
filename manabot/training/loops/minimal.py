@@ -9,11 +9,11 @@ import torch
 
 from manabot.backends.torch import learner, rl
 from manabot.backends.torch.collection import CollectionSession
-from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, RewardConfig
+from manabot.infra.config import RewardConfig
+from manabot.policy.config import PolicyConfig
 from manabot.training.corpus import log_corpus_outcomes, log_corpus_setup
 from manabot.training.rollout.collection import (
     close_collector,
@@ -30,14 +30,14 @@ class MinimalConfig(BaseModel):
     updates: int = Field(default=3, ge=1)
     streams: int = Field(default=4, ge=2)
     decisions: int = Field(default=64, ge=1)
-    model: ModelConfig = Field(default_factory=lambda: ModelConfig(hidden_dim=64))
+    policy: PolicyConfig = PolicyConfig(64, 4, 2)
 
 
 def train(config: MinimalConfig) -> None:
     """Train `config.updates` collect/update rounds and publish the EMA policy."""
     with track(clocks=["updates"], config=config) as run:
         torch.manual_seed(run.seed)
-        agent = ActorCritic(ObservationSpace(), config.model)
+        agent = ScenePolicy.from_config(config.policy)
         averaged = deepcopy(agent)
         optimizer = torch.optim.Adam(agent.parameters(), lr=2.5e-4, eps=1e-5)
         # Loads the last save into all three; a fresh run starts at update 0.
@@ -97,7 +97,8 @@ def train(config: MinimalConfig) -> None:
                     for rows in order.split(256):
                         obs, _ = admitted.rows(rows.numpy(), torch.device("cpu"))
                         valid = admitted.legal(obs)
-                        logits, value = agent(obs)
+                        logits, value = agent.forward_distribution(obs)
+                        value = value.squeeze(-1)
                         logs = rl.policy_logs(logits, valid)
                         chosen = rl.action_logs(logs, actions[rows])
                         loss = (
