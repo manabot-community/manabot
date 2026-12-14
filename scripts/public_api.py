@@ -36,7 +36,6 @@ PUBLIC_MODULES = (
     "manabot.training.decks",
     "manabot.backends.torch.policy",
     "manabot.backends.torch.checkpoint",
-    "manabot.backends.torch.bot",
     "manabot.backends.torch.arrays",
     "manabot.backends.torch.collection",
     "manabot.backends.torch.rollout",

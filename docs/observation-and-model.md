@@ -462,76 +462,44 @@ up to floating-point summation order.
 
 ## Running a checkpoint on a later revision
 
-A v11 checkpoint keeps loading as cards are added, Rust types are renamed and
-input columns are appended:
+Load the policy with its saved decision settings. Score the current chooser
+before stepping the game.
 
 ```python
-from manabot.backends.torch.checkpoint import load_checkpoint
+from manabot.backends.torch.checkpoint import load_policy
 
-model, observation_space = load_checkpoint("policy.safetensors")
+policy, space = load_policy("policy.safetensors")
+logits, values = policy.evaluate(policy.prepare(space.encode(env), inference=True))
+legal_logits = logits[0, :env.action_count()]
 ```
-
-The bound `PolicyCheckpoint.report` holds the catalog binding counts (bound
-stored card programs, renamed or retired token/record keys, new token and name
-rows initialized at their table means, and matched saved column prefixes), and
-the loader logs them at INFO level.
-
-Academy checks the same tensor binding when it lists a checkpoint. A missing
-learned key or an unsupported policy-input version appears on the bot’s catalog
-row with the loader’s reason.
-
-Nothing in the file is rewritten. `model` then plays any deck the pool admits,
-including cards it never saw. Evaluate its strength on those decks through
-[local evaluation](evaluation.md#quick-local-evaluation). Earlier v9 and v10
-checkpoints (such as the historical frontier Small u1952) are refused with
-`UnsupportedPolicyInput` naming `v0.2.6`; run them from the `v0.2.6` tag.
 
 ### What a checkpoint is bound to
 
-A checkpoint is bound to the meaning of what it reads and chooses, by name. It
-can use an expanded card set on a later revision.
+A portable checkpoint records its architecture, decision settings,
+`world_binding` and `writer_catalog`. The loader checks the model settings
+against the architecture and the ordered node columns against the selected
+`card_frames` layout. A layout mismatch or a duplicate word key fails the
+load. The saved input identifier `"scene"` stays unchanged.
 
-| Since the checkpoint was written | Loading it |
-| --- | --- |
-| Cards, tokens or names were added | Loads. Learned rows move to their keys' new positions. A row for a key the checkpoint never saw starts at the mean of its table's learned rows. |
-| A card it trained on is serialized differently (a renamed Rust type, a variant folded into another) | Loads. The model treats every serialization change as a respelling, including a change in the card’s rules. It reads the program stored in the checkpoint for every trained card. |
-| A token or record name the runtime emits was renamed, folded or removed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
-| A column was appended to an input array | Loads. The model reads the columns it was trained on; the rest are dropped before it sees the array. |
-| A column it reads was removed, renamed or moved | Refused, naming the column. |
-| A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Policy inference uses the game's limits. `ObservationConfig.from_checkpoint` keeps recorded limits and fills omitted relation or effect limits with the runtime defaults (1024/128/4096/2048). Fixed-layout evaluation games widen `relations` to at least 1024. Training resume and fork require the saved observation config to match the run. |
-| An object stride (`cards_per_player`, `permanents_per_player`, `stack_objects`), `max_focus_objects`, or decision-memory table presence changed | Refused, naming the buffer. |
-| A column's kind was corrected, or the rule from kind to reading changed | Loads and computes what it did. The model reads each column by the reading the checkpoint recorded (`input_readings`), never by the running rule. |
-| A category gained values | Loads at its recorded width (`one_hot:14`). A value above the recorded size lights the "above" flag; every value it trained on reads as before. |
-| It records a reading this revision does not know, or one with a malformed size | Refused, naming the column and the revision that wrote the checkpoint. |
-| A decision kind, the naming representation or naming branching changed | Refused, naming the field. |
-| The token kinds or roles changed (`learning_schema_sha256`) | Refused. |
-| The model architecture differs from the saved configuration | Refused, as before. |
-| The policy input version is not v11 | `UnsupportedPolicyInput`, naming `v0.2.6` for v9–v10 and `ac601834d` for v1–v8. |
-| The possible-world version changed | Refused only for a model with belief inputs; no other model reads it. |
-| Engine rules changed | Loads. Play uses the current rules. An evaluation measures the effect on strength. |
+The loader matches learned embedding rows by word key. Rows that moved in
+the runtime catalog keep their learned vectors. New words start with zero
+vectors. The engine supplies current printed card programs. Changes to
+rules or printed programs can change play, so compare predictions on the
+[pinned pilot](development.md#pinned-pilots) and measure playing strength
+again on the current revision.
 
-If the checkpoint recorded exact decks (`setups` and `content_manifest`), the
-loader checks the saved column prefixes in the same way, including for the
-Elemental roster. All other binding fields must match exactly. When adding
-cards changes the manifest, the loader refuses the checkpoint. Its card
-programs are then the running pack's; record names and runtime tokens still
-bind by key, with the same renames and retirements as any other checkpoint.
-
-The terms:
+Academy shows the loader's reason for incompatible checkpoints. For a
+checkpoint bound to two decks, either seating of those decks is valid.
+For a larger roster, both decks must belong to it. Sideboards count.
 
 - The **training corpus** of a checkpoint consists of the decks its run actually
   trained on through the update that wrote it. Recorded outcomes identify each
   completed matchup, including which deck was on the play. The configured
   roster alone cannot establish which matchups occurred.
 - A **format** (TLA Limited, Standard) is a named card pool plus deck rules.
-- The **model interface** is what the table above compares: input columns,
-  token and record names, and action kinds. It has no version number. A name
-  is never reused with a new meaning, and a rename is an entry in the rename
-  table. The existing version keys (`policy_input_version`,
-  `decision_version`) keep their spelling and their checks.
 - **Card identity** is the definition key (`tla.aang_swift_savior`,
-  `token.spirit`). A definition's row number is a per-revision pointer and is
-  never learned: tables indexed by card or name bind by key or name.
+  `token.spirit`). Each revision can assign a different row number to a
+  definition. Tables indexed by card or name bind by key or name.
 - An **execution record** (a replay, a scored evaluation, a frozen receipt)
   names the revision that produced it and is reproduced there. Main does not
   replay another revision's games exactly; a checkpoint running here after
@@ -543,123 +511,19 @@ seated.
 
 ### The rename table
 
-The engine hashes names to identify learned rows. When it stops emitting a
-token or record name, add its old spelling and optional live successor to
-[the rename table](../managym/src/cards/token_renames.rs).
-
-```rust
-(Field, "opponent_picks", Some("picks")),
-(Variant, "PlayWindow::ThisTurn", Some("PlayDuration::ThisTurn")),
-(Structure, "ManaUse", None),
-```
-
-With `Some(new)`, the live successor uses its own learned vector when present
-and inherits a predecessor's vector otherwise. When several old tokens share a
-successor, the first learned predecessor in table order supplies the vector.
-Stored card programs always read their original vectors. Use `None` for a name
-that was removed or split.
-
-A learned key that is neither in the running vocabulary nor in this table
-refuses the load:
-
-```text
-ValueError: unexplained record_name key 5779523629; classify it in
-managym/src/cards/token_renames.rs; it records no source revision
-```
-
-One refusal lists every unclassified key in a family, comma-separated.
-
-Run `uv run python scripts/pinned_pilot.py names --at ab2b757d9` with the
-writer revision. It traces the names hashed by that revision's Rust engine
-in a temporary Git archive. Look up the family and packed key together:
-
-```text
-record_name 5779523629 execution/6/land choices remaining
-```
-
-The Rust tests check that successors are live and unique. The checkpoint
-regressions catch missing entries for keys the enrolled policies learned.
-See [pinned pilots](development.md#pinned-pilots).
-
-### Checkpoints written before keys were recorded
-
-A checkpoint now records its column names, each column's reading, its
-definition keys and naming names in row order, and the revision and Etude run
-that wrote it. The container carries these in `input_columns`,
-`input_readings`, `writer_catalog` and `source`. A saved pilot can load on
-another revision using its embedded catalog. Earlier checkpoints can lack any of these fields. Their columns are the first N of their input version's layout
-at the recorded width, which holds because columns are only appended. A
-checkpoint without `input_readings` gets the readings every model used before
-they were recorded (`legacy_readings`): references gathered, ids looked up,
-fact and effect timestamps divided by 128 (the effect one by its row
-capacity, which is 128), fact payloads as stored (`fact_value_raw`), the
-placed readings above, and every other column as stored, the permanent timestamp and
-unscaled counts included. It computes what it always did. A warm start
-or memory branch builds its model from the checkpoint and so keeps those
-readings and writes them back. A resume builds from the rule and is refused
-when the saved state read differently (see "How the network reads a column").
-Their keys and names come from a writer catalog found by the card digest the
-file records, `manabot/model/writer_catalogs/<world_digest>.json`. The loader
-checks that the ordered naming candidates (name and optional definition row)
-reproduce the file's naming digest and that its key count equals the file's
-definition rows. Back faces and rules fixtures without keys use their registry
-names.
-
-For an earlier file, matching card and naming digests allow the loader to use
-the running catalog. If the digests differ and the external catalog is missing,
-the refusal names the digest and destination. Generate the catalog at the writing
-revision and commit its output:
-
-```sh
-uv run python -m manabot.model.writer_catalog > "manabot/model/writer_catalogs/${digest}.json"
-```
-
-For revisions that predate the exporter, run the current
-`manabot/model/writer_catalog.py` file with the writing revision’s interpreter
-and engine. At `ab2b757d9` the engine package lives under `manabot/`. From
-that historical checkout, with its native extension built, run
-`PYTHONPATH="$PWD/manabot" uv run python /path/to/current/manabot/model/writer_catalog.py`.
+Keep the [historical token ledger](../managym/src/cards/token_renames.rs)
+intact. To trace a v11 record key, use `scripts/pinned_pilot.py names --at
+<writer-revision>` from a v0.3.4 checkout.
 
 ## Policy inputs
 
-> **0.3.4 deprecation notice:** Policy input v11 and the published flat
-> observation, layout, decision-memory prefix, and model APIs
-> (`ObservationConfig`, `ModelConfig`, `UnsupportedPolicyInput`,
-> `POLICY_INPUT_VERSION`, `PolicyInputVersion`, `ObservationSpace`,
-> `encode_policy_batch`, `manabot.env.memory_store`, `ActorCritic`,
-> `PolicyInference`, `load_checkpoint`/`save_checkpoint`,
-> `evaluate_observation`, and the `managym` flat layout/batch bindings) emit
-> `DeprecationWarning` in `0.3.4` and are scheduled for removal in `0.4.0`,
-> when the Scene API is published. Existing v11 code and checkpoints continue
-> to run on `0.3.x`.
+Use v0.3.4 for v11 policies and training saves with implicit architecture
+settings. Earlier v9 and v10 checkpoints require v0.2.6. For v1 through v8
+use [ac601834d](https://github.com/loopflowstudio/manabot/tree/ac601834d).
+Changing an input identifier cannot convert a checkpoint.
 
-Main supports policy input v11 only (`ObservationConfig.policy_input_version == 11`,
-always serialized). A configuration, checkpoint, replay or saved regime bound to
-any other version, or omitting it, raises `UnsupportedPolicyInput`, naming the
-tag or revision to run it from (`v0.2.6` is the last release supporting v9–v10,
-and [`ac601834d`](https://github.com/loopflowstudio/manabot/tree/ac601834d) is
-the last revision supporting v1–v8):
-
-```python
-from manabot.infra.config import ObservationConfig, UnsupportedPolicyInput
-
-try:
-    ObservationConfig(policy_input_version=10)
-except UnsupportedPolicyInput as error:
-    print(error)
-# The error names v0.2.6 for v9-v10 and ac601834d for v1-v8.
-```
-
-Load saved configurations through `ObservationConfig.from_checkpoint` (where an
-omitted version still means v1); do not edit a checkpoint's version or reshape
-its weights to get past the error.
-
-A layout change on main does not bump the version. A column is appended to
-its table and named in `managym.observation_layout`; a checkpoint trained
-before it keeps reading the columns it knows
-([running a checkpoint on a later revision](#running-a-checkpoint-on-a-later-revision)).
-Removing, renaming or reordering a column refuses every checkpoint that reads
-it.
+The following v11 tables describe historical saves and require their
+writing revision.
 
 ### Input v11: one row per game thing
 

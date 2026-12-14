@@ -53,7 +53,6 @@ backend:
 | `belief.py`, `belief_fit.py` | open-decklist belief sampling (`SamplerCodec` / `BeliefSampling`) and fitting (`BeliefTrainer`) |
 | `deck_hypothesis.py`, `deck_hypothesis_fit.py` | closed-decklist `OpponentDeckHypothesizer` inference/checkpointing and `DeckHypothesisTrainer` co-training |
 | `hand_prediction.py`, `hand_prediction_fit.py` | closed-decklist `OpponentHandPredictor` inference/checkpointing and `HandPredictionTrainer` co-training |
-| `bot.py`, `verify_decision_memory.py` | single-observation evaluation (`evaluate_observation`) and decision-memory probes |
 
 Model changes start in Torch. Implement the corresponding MLX forward for
 Metal support. Package boundary tests keep the backends independent. The

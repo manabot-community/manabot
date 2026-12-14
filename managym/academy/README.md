@@ -227,9 +227,8 @@ publicly revealed in hand (such as a miracle trigger) sets `source_object` into
 `agent.hand` for its owner and `agent.inspected` for the opponent. The opponent's
 view keeps `opponent.hand` empty. The link ends when that card leaves hand or
 the trigger leaves the stack. Open and declined reveals create no trigger.
-The board and context come from the native decision view, with no v11
-`ContinuationFrame` rows, validated against `LegacyHeroObservation`
-(`protocol/experience-v1.schema.json`):
+The board and context come from the native decision view. The projection
+validates against `LegacyHeroObservation` in `protocol/experience-v1.schema.json`.
 
 ```python
 import managym
@@ -381,10 +380,10 @@ searched offer or a `rollouts` target per decision, with depth up to 40.
 The target rounds up to whole worlds after pruning. Native physical-deal sampling, parallel `VectorEnv`
 rollouts (`managym.search.rollout_values`) and bound Commands remain
 authoritative; the two-KL numerical update (`regularized_update`) lives beside
-them in `managym.search`. Full legal probabilities, compatible signed values and
-a batched current-view evaluator (`observation_layout()` returning an
-`ObservationLayout` or `DecisionFormat`, and `evaluate(batch)` over the
-matching `ObservationBatch` or `DecisionRows`) are mandatory. Actions below the configured prior floor
+them in `managym.search`. Search requires complete legal probabilities and
+signed values from a batched evaluator. Its `observation_layout()` returns a
+`DecisionFormat` and `evaluate(batch)` scores the matching `DecisionRows`.
+Actions below the configured prior floor
 (0.01 by default) are pruned with
 exact zero target weight (playing immediately without rollouts if only one
 clears the floor), and receipts retain the searched action set so Watch labels
@@ -521,11 +520,11 @@ At each of the seat's deliberate decisions (automation is skipped) `read_decisio
 calls `ask` on the walk's observation and Env, keeping the `BotDecision` as a
 `DecisionAnnotation` plus the value semantic and discarding its sampled action.
 The walk checks each step's actor and action description, not whole boards.
-`offer_estimates` steps each offer on a clone and encodes the next choosers'
-observations together for one history-free `evaluate(batch)` call. Opponent
-estimates use a world `determinize`d from the analysed seat's view and are
-converted back to that seat's perspective; with closed decklists, opponent
-estimates are absent. Terminal offers take the actual game result from the
+`offer_estimates` steps each offer on a clone, reads the next chooser's
+decision and combines the rows for one history-free `evaluate(batch)` call.
+Opponent estimates use a world sampled by `Env.determinize` from the analysed
+seat's view. Academy converts them back to that seat's perspective and omits
+them entirely with closed decklists. Terminal offers take the actual game result from the
 clone.
 
 If an offer exceeds a policy's observation capacity, only its estimate is

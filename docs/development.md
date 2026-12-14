@@ -791,76 +791,38 @@ GitHub API errors appear as warnings in the log and summary.
 
 ## Pinned pilots
 
-One small trained `v11` player is committed under
-`tests/fixtures/pinned_pilot/v11/`, with one recorded game: its seed and decks,
-the action taken at every decision and the player's action probabilities there.
-The pilot received one SGD update on an opening decision and was saved on main
-at `44f76fe987`. `tests/model/test_pinned_pilot.py` (Integration) loads it
-through `load_checkpoint`, replays the recorded actions on the current tree and
-compares. Earlier v9/v10 checkpoints (such as frontier Small u1952) are verified
-from `v0.2.6`. A change that would alter what a stored player computes fails,
-and the failure names the layer:
+The current pilot lives in `tests/fixtures/pinned_pilot/v04/`. It is a
+width-16, two-head, two-layer Transformer policy written at `fedd0aced1`
+with seed 353. It received one CPU SGD step at learning rate 0.01 on the
+opening decision, minimizing negative log probability of the first offer
+plus squared error against value +1. The game uses the seed and decks of
+the original v11 pilot. Keep `tests/fixtures/pinned_pilot/v11/` unchanged.
+The last release that can play it is v0.3.4.
 
-```text
-FAILED test_pinned_pilot.py::test_recorded_game
-  the loader refused pilot.safetensors: unexplained record_name key 5779523629;
-  classify it in managym/src/cards/token_renames.rs
-```
-
-```text
-FAILED test_pinned_pilot.py::test_recorded_game
-  the game replays; policy changed at decision 14
-  (maximum probability difference 0.031, chosen-action rank 1 -> 2).
-```
-
-```text
-FAILED test_pinned_pilot.py::test_recorded_game
-  decision 22: the legal actions changed.
-```
-
-The replay checks the acting seat, the ordered offers and their focus before
-using a recorded index. It also checks the winner and the player-column
-prefix the model reads, including columns that were zero throughout this game.
-The save/load regression in `tests/model/test_checkpoint_binding.py` also
-checks that appended card, stack, action, history and decklist columns preserve the
-saved pilot’s logits and value after it is loaded and exported again. The
-vocabulary regression (`test_checkpoint_token_vocabulary_binds`) loads every
-`tests/fixtures/checkpoint-vocabulary-*.json` file, binds its
-`record_token_keys` against the running catalog, and checks that its
-`record_name_keys` remain live or classified in
-[`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs).
-Whenever a current experiment reads a checkpoint — a champion, warm-fork
-anchor, or evaluation baseline — add its key tables under
-`tests/fixtures/checkpoint-vocabulary-*.json` alongside the
-[TLA champion u800 fixture](../tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json),
-recording `checkpoint`, `writer_revision`, `decision_memory`,
-`record_token_keys`, and `record_name_keys`, then verify it binds:
+`tests/model/test_pinned_pilot.py` verifies the checkpoint digest and
+loads the current pilot on CPU. Before each recorded action, it checks the
+chooser, ordered legal offers and their focus. It compares the probabilities
+and signed value within 1e-5, checks the chosen action's rank and verifies
+the final winner. The test also checks that loading the v11 pilot names
+its last compatible reader.
 
 ```bash
-uv run python -m pytest tests/model/test_checkpoint_binding.py -k vocabulary -q
+uv run --no-sync python -m pytest tests/model/test_pinned_pilot.py -q
 ```
 
-Probabilities agree within 1e-5 and the chosen action keeps its rank; bit
-equality across Linux and macOS is not claimed.
-
-There are two ways to pass. If the change forgot something, add it: the
-[rename table](observation-and-model.md#the-rename-table) entry, or append the
-new column instead of inserting it. A change to how the model reads a column
-belongs in the rule for fresh models
-([how the network reads a column](observation-and-model.md#how-the-network-reads-a-column));
-the pilots record no readings, so they replay unchanged. If the change means to alter what stored
-players compute (a rules fix reaching the recorded game, a corrected encoder
-column), declare it:
+A loader refusal points to the [checkpoint contract](observation-and-model.md#what-a-checkpoint-is-bound-to).
+A changed legal action points to a difference in the game or its projection.
+If the game replays and predictions differ, check the input columns, word
+bindings and model computation. When a deliberate rules or policy change
+requires a new recording, explain the change and run
 
 ```bash
 uv run python scripts/pinned_pilot.py record --reason "<what changed and why>"
 ```
 
-This rewrites the recordings on the current tree with the reason and commit in
-their headers, as `managym/perf/baseline.json` carries its reference's reason.
-The pilots' weights never change. The recordings' git history is the list of
+This updates only `v04/game.json`, including the reason and revision.
+Recording refuses changed weights. The history of the recording tracks
 declared breaks for [cross-revision comparisons](evaluation.md#comparing-measurements-across-revisions).
-For a pilot the loader refuses, fix the named incompatibility before recording.
 
 ## Engine performance budget
 
