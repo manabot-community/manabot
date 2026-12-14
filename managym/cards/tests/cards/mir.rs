@@ -514,3 +514,24 @@ fn phyrexian_dreadnought_offers_only_creatures_that_can_still_reach_twelve() {
         .collect();
     assert_eq!(rest, vec![spell]);
 }
+
+/// Negative control: 9 power from three giants is short of 12, so the payment
+/// cannot finish until the Dreadnought itself is added.
+#[test]
+fn phyrexian_dreadnought_cannot_finish_below_twelve_power() {
+    use crate::support::play::select_card;
+    use managym::agent::action::Action;
+
+    let (mut s, giants, spell) = dreadnought_asking(3);
+    for &giant in &giants {
+        select_card(&mut s, giant);
+    }
+    let actions = &s.action_space().actions;
+    assert!(!actions.iter().any(|a| matches!(a, Action::PayCost { .. })));
+    let spell = crate::support::inspect::now(&s, spell);
+    assert!(
+        actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == spell))
+    );
+}
