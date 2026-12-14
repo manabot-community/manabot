@@ -364,7 +364,7 @@ def _game(
 ) -> ControlGame:
     reconstruct = arm == "rebuilt"
     seed, seat = request.seed, request.seat
-    env = policy.env(seed & U64_MASK)
+    env = Env(seed & U64_MASK)
     obs, _ = env.reset(setup)
     opening = env.state_digest()
     deadline = perf_counter() + request.game_timeout_seconds

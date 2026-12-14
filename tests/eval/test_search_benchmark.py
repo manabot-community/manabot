@@ -28,11 +28,10 @@ from experiments import search_ladder, search_u1868_meta
 from experiments.eval_throughput import checkpoint_ref
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match as EngineMatch
-from manabot.env.observation import ObservationSpace
 from manabot.eval import search_benchmark as search
 from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PARTICIPANTS, pairing_legs
-from manabot.policy.game_input import require_v11_space
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.matchup import DeckMatchup
 from manabot.verify.text_observation import priority_root
 import managym
@@ -49,7 +48,6 @@ INFERENCE = {
     "backend": "torch",
     "device": "cpu",
     "precision": "float32",
-    "layout": {"attention": "padded", "facts": "used_columns"},
     "compiled": False,
 }
 
@@ -70,11 +68,11 @@ def _root_state(checkpoint: Path, label: str):
     resident = resident_policies("cpu").forward(
         checkpoint_ref(checkpoint, label), "float32"
     )
-    space = require_v11_space(resident.inputs.space)
+    space = resident.inputs.space
     env = managym.Env(seed=11)
-    obs, _ = env.reset(EngineMatch().to_rust())
+    env.reset(EngineMatch().to_rust())
     frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
-    prior, value = search.predict_root(resident.active, space.layout, obs)
+    prior, value = search.predict_root(resident.active, space, env)
     return resident, space, env, frame, prior, value
 
 
@@ -228,7 +226,6 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
     resident, space, env, frame, prior, value = _root_state(
         checkpoint, "search-fixture"
     )
-    layout = space.layout
     altered = env.clone_env()
     altered.determinize(seed=455, perspective=frame.actor)
     assert altered.state_digest() != env.state_digest()
@@ -236,9 +233,7 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
         frame.actor
     ) == env.semantic_viewer_state_hash(frame.actor)
     seed = 37
-    projected, altered_value = search.predict_root(
-        resident.active, layout, altered.observation_for_player(frame.actor)
-    )
+    projected, altered_value = search.predict_root(resident.active, space, altered)
     np.testing.assert_array_equal(prior, projected)
     assert altered_value == value
 
@@ -264,18 +259,18 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
     skip = np.zeros_like(prior)
     skip[0] = 1.0
     skipped = search.decision_context(
-        env, frame, resident.active, layout, skip, seed, deadline, bucket=bucket
+        env, frame, resident.active, space, skip, seed, deadline, bucket=bucket
     )
     assert search.flat_mirror_choice(skipped, FLAT).reason == "floor-skip"
     assert not calls
     original = search.decision_context(
-        env, frame, resident.active, layout, prior, seed, deadline, bucket=bucket
+        env, frame, resident.active, space, prior, seed, deadline, bucket=bucket
     )
     other = search.decision_context(
         altered,
         DecisionFrame.from_json(altered.semantic_decision_frame_json()),
         resident.active,
-        layout,
+        space,
         projected,
         seed,
         deadline,
@@ -311,7 +306,7 @@ def test_filtering_and_ladder_keep_the_same_seeded_flat_choice(
             env,
             frame,
             resident.active,
-            space.layout,
+            space,
             weights,
             seed,
             perf_counter() + 10,
@@ -368,7 +363,7 @@ def test_builtin_choosers_default_to_beta_002_and_frozen_carries_params(
         env,
         frame,
         resident.active,
-        space.layout,
+        space,
         uniform,
         37,
         perf_counter() + 10,
@@ -1681,7 +1676,7 @@ def test_flat_mirror_auto_mana_changes_the_first_rollout_frontier(
         env,
         frame,
         policy.active,
-        managym.ObservationLayout(),
+        policy.inputs.space,
         prior,
         37,
         perf_counter() + 10,
@@ -1693,12 +1688,10 @@ def test_flat_mirror_auto_mana_changes_the_first_rollout_frontier(
     rows: list[list[int]] = []
 
     def forward(
-        self: search.DecisionContext, batch: managym.ObservationBatch
+        self: search.DecisionContext, batch: PolicyRows
     ) -> tuple[np.ndarray, np.ndarray]:
-        rows.append(batch.action_counts)
-        return np.zeros((batch.batch_size, max(batch.action_counts))), np.zeros(
-            batch.batch_size
-        )
+        rows.append(batch.action_counts.tolist())
+        return np.zeros((len(batch), max(batch.action_counts))), np.zeros(len(batch))
 
     monkeypatch.setattr(search.DecisionContext, "forward", forward)
     for payment in (
@@ -1728,7 +1721,9 @@ def test_search_retains_same_native_prefix_in_root_and_simulation(
         checkpoint_ref(checkpoint, "fixture"), "float32"
     )
     cap = 2
-    layout = managym.ObservationLayout(limits=managym.ObservationLimits(actions=cap))
+    layout = PolicySpace(
+        DecisionSettings(max_actions=cap, action_overflow="first-legal")
+    )
     lands = managym.Deck(
         {name: 8 for name in ("Island", "Mountain", "Plains", "Swamp", "Forest")}
     )
@@ -1744,7 +1739,7 @@ def test_search_retains_same_native_prefix_in_root_and_simulation(
     obs, *_ = env.step(0)
     frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
     assert len(frame.offers) > cap
-    prior, _ = search.predict_root(resident.active, layout, obs, "first-legal")
+    prior, _ = search.predict_root(resident.active, layout, env)
     ctx = search.decision_context(
         env,
         frame,
@@ -1775,10 +1770,15 @@ def test_search_retains_same_native_prefix_in_root_and_simulation(
         return native_vector(count, **options)
 
     def trace(
-        self: search.DecisionContext, batch: managym.ObservationBatch
+        self: search.DecisionContext, batch: PolicyRows
     ) -> tuple[np.ndarray, np.ndarray]:
         assert all(count <= cap for count in batch.action_counts)
-        forwards.append((batch.action_counts, batch.tables()["actions"]))
+        forwards.append(
+            (
+                batch.action_counts.tolist(),
+                [actions.tobytes() for actions in batch.action_metadata],
+            )
+        )
         return forward(self, batch)
 
     monkeypatch.setattr(search.DecisionContext, "forward", trace)
@@ -1821,12 +1821,9 @@ def test_search_deadline_names_binding_clock(
     leg_elapsed: float,
     limit: str,
 ) -> None:
-    from manabot.policy.game_input import game_input
-
     pin = checkpoint_ref(checkpoint, "test")
     resident = resident_policies("cpu").forward(pin, "float32")
-    space = require_v11_space(resident.inputs.space)
-    space = ObservationSpace(space.config.model_copy(update={"max_relations": 256}))
+    space = resident.inputs.space
     deployment = search.SearchDeployment("test", pin, "float32", "cpu")
     (job,) = search.search_eval_jobs(
         deployment=deployment,
@@ -1842,14 +1839,13 @@ def test_search_deadline_names_binding_clock(
         search_ladder.smoke_pairing(search.SearchDeal.model_validate(match.config)),
         game_seconds=3600,
     )
-    settings = game_input(space, seat_mana=True).settings
+    settings = space.settings
     leg = next(iter(pairing_legs(match, spec, dict.fromkeys(PARTICIPANTS, settings))))
     readings = iter((0.0, leg_elapsed, leg_elapsed, leg_elapsed + 121.0))
     monkeypatch.setattr(search, "perf_counter", lambda: next(readings))
 
     def late(ctx: search.DecisionContext, arm: search.SearchArm) -> search.SearchChoice:
-        assert isinstance(ctx.layout, managym.ObservationLayout)
-        assert ctx.layout.limits.relations == 1024
+        assert ctx.layout is space
         ctx.check_deadline()
         raise AssertionError("expected the deadline to bind")
 

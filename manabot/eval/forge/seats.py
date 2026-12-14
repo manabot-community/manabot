@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
-from functools import cached_property
 from math import inf
 from pathlib import Path
 from time import perf_counter
@@ -18,11 +17,6 @@ from manabot.eval.agents import Sampler, local_checkpoint_ref, policy_cache
 from manabot.eval.forge.protocol import GameRequest
 from manabot.eval.forge.translate import Choose, PositionLoss
 from manabot.infra.config import MatchConfig
-from manabot.policy.game_input import (
-    GamePolicyInput,
-    game_input,
-    rollout_format,
-)
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 from manabot.sim.search.decision_bucket import classify_decision
@@ -121,16 +115,11 @@ class EvaluationSeat:
     device: EvalTarget | None = None
     search: SearchArm | None = None
 
-    @cached_property
-    def inputs(self) -> GamePolicyInput | None:
-        return game_input(self.sampler.space, seat_mana=True) if self.sampler else None
-
     def open_game(self, *, metrics: SearchMetrics | None = None) -> NativeChoice:
         sampler = self.sampler
-        inputs = self.inputs
         if self.search is not None:
-            assert sampler is not None and inputs is not None
-            return _search_choice(sampler, inputs, self.search, metrics=metrics)
+            assert sampler is not None
+            return _search_choice(sampler, self.search, metrics=metrics)
         heuristic = heuristic_seat() if sampler is None else None
 
         def choose(
@@ -142,10 +131,7 @@ class EvaluationSeat:
             loss: PositionLoss | None = None,
         ) -> int:
             if sampler is not None:
-                assert inputs is not None
-                return sampler.choose_native(
-                    env, observation, seed, v11_space=inputs.v11
-                )
+                return sampler.choose_native(env, seed)
             assert heuristic is not None
             return heuristic(env, observation)
 
@@ -155,32 +141,14 @@ class EvaluationSeat:
         sampler = self.sampler
         if sampler is None:
             return
-        inputs = self.inputs
-        assert inputs is not None
-        env = self.env(request.seed % 2**64)
-        obs, _ = env.reset(self.setup(request, control=control))
+        env = Env(request.seed % 2**64)
+        env.reset(self.setup(request, control=control))
         if self.search is None:
-            sampler.choose_native(env, obs, 0, v11_space=inputs.v11)
+            sampler.choose_native(env, 0)
             return
         from manabot.eval.search_benchmark import predict_root
 
-        predict_root(
-            sampler.policy.active,
-            rollout_format(inputs.v11 or sampler.space),
-            obs,
-            inputs.settings.action_overflow,
-            env=env,
-        )
-
-    def env(self, seed: int) -> Env:
-        inputs = self.inputs
-        if inputs is None:
-            return Env(seed)
-        return Env(
-            seed,
-            decision_memory=inputs.decision_memory,
-            decision_memory_include_own=inputs.decision_memory_include_own,
-        )
+        predict_root(sampler.policy.active, sampler.space, env)
 
     def setup(self, request: GameRequest, *, control: bool) -> GameSetup:
         sampler = self.sampler
@@ -193,7 +161,7 @@ class EvaluationSeat:
             PlayerConfig(str(i), {card.name: card.count for card in deck}, world=world)
             for i, deck in enumerate(request.decks)
         )
-        settings = self.inputs.settings if self.inputs else None
+        settings = sampler.space.settings if sampler else None
         candidate = settings.mana_payment if settings else "auto"
         floats = settings.mana_floats if settings else "off"
         opponent = "manual" if control else "auto"
@@ -212,7 +180,7 @@ class EvaluationSeat:
 
     def receipt(self) -> dict:
         sampler = self.sampler
-        settings = self.inputs.settings if self.inputs else None
+        settings = sampler.space.settings if sampler else None
         return {
             "decklists": self.decklists,
             "mana_payment": settings.mana_payment if settings else "auto",
@@ -255,7 +223,6 @@ def checkpoint_seat(
 
 def _search_choice(
     sampler: Sampler,
-    inputs: GamePolicyInput,
     arm: SearchArm,
     *,
     metrics: SearchMetrics | None,
@@ -270,8 +237,7 @@ def _search_choice(
     )
 
     evaluator = sampler.policy.active
-    settings = inputs.settings
-    layout = rollout_format(inputs.v11 or sampler.space)
+    settings = sampler.space.settings
     overflow = settings.action_overflow
     threads = arm.positive_int("threads", 1)
 
@@ -299,11 +265,11 @@ def _search_choice(
         actions = obs.action_space.actions
         if len(actions) > settings.max_actions:
             return SearchChoice(
-                sampler.choose_native(env, obs, seed, v11_space=inputs.v11),
+                sampler.choose_native(env, seed),
                 "action-overflow",
                 skipped=True,
             )
-        prior, _ = predict_root(evaluator, layout, obs, overflow, env=env)
+        prior, _ = predict_root(evaluator, sampler.space, env)
 
         def skip(reason: str) -> SearchChoice:
             slot = sampler.sample(np.log(prior), np.ones(len(prior), dtype=bool), seed)
@@ -325,7 +291,7 @@ def _search_choice(
                 env,
                 frame,
                 evaluator,
-                layout,
+                sampler.space,
                 prior,
                 seed,
                 deadline,

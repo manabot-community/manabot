@@ -45,31 +45,18 @@ def test_control_keeps_combat_batches_without_launching_forge(tmp_path, monkeypa
 def test_checkpoint_seat_uses_saved_native_settings_and_choices(tmp_path, monkeypatch):
     import torch
 
-    from manabot.backends.torch.checkpoint import save_checkpoint
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.env.observation import ObservationSpace
-    from manabot.eval import agent_loader
-    from manabot.infra.config import ModelConfig, ObservationConfig
+    from manabot.env.decision_settings import DecisionSettings
     from manabot.infra.identity import file_sha256
     from managym import PlayerConfig
+    from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 
     torch.set_num_threads(1)
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
-    load_evaluator = agent_loader.load_evaluator
-
-    def eager_evaluator(*args, compiled, **kwargs):
-        assert not compiled  # CPU alone would mask an accidental CUDA compile request.
-        return load_evaluator(*args, compiled=compiled, **kwargs)
-
-    monkeypatch.setattr(agent_loader, "load_evaluator", eager_evaluator)
-    space = ObservationSpace(
-        ObservationConfig(mana_payment="manual", mana_floats="usable")
-    )
-    model = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+    settings = DecisionSettings(mana_payment="manual", mana_floats="usable")
     deck = smoke_fdn_deck()
     players = [PlayerConfig(str(i), {c.name: c.count for c in deck}) for i in (0, 1)]
     path = tmp_path / "policy.safetensors"
-    save_checkpoint(model, space, path, player_configs=GameSetup(players))
+    save_scene_checkpoint(path, settings, player_configs=GameSetup(players))
     seat = checkpoint_seat(path, deterministic=True, decklists="closed")
     request = GameRequest(seed=42, seat=0, decks=(deck, deck))
     swapped = request.model_copy(update={"seat": 1})

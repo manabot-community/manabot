@@ -52,7 +52,6 @@ from manabot.eval.tla_trophy_deals import (
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.game_input import game_input, rollout_format
 from manabot.policy.inference import Evaluator
 from manabot.policy.rows import PolicySpace
 from manabot.recipes.limited_pools import corpus_input, corpus_path
@@ -123,7 +122,7 @@ class SearchArm(StrictModel):
 @dataclass(frozen=True)
 class DecisionContext:
     evaluator: Evaluator
-    layout: managym.ObservationLayout | DecisionFormat
+    layout: DecisionFormat
     actor: int
     prior: FloatArray
     offers: tuple[Mapping[str, JsonValue], ...]
@@ -137,9 +136,7 @@ class DecisionContext:
     def check_deadline(self) -> None:
         check_deadline(self.deadline)
 
-    def forward(
-        self, batch: managym.ObservationBatch | DecisionRows
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def forward(self, batch: DecisionRows) -> tuple[np.ndarray, np.ndarray]:
         return self.evaluator.forward(self.evaluator.prepare(batch))
 
     def rollout_values(
@@ -240,7 +237,7 @@ def mirror_tree_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     ]
 
     def evaluate(
-        batch: managym.ObservationBatch | DecisionRows,
+        batch: DecisionRows,
     ) -> tuple[list[FloatArray], np.ndarray]:
         logits, values = ctx.forward(batch)
         return policy_probabilities(logits, batch.action_counts), values
@@ -314,20 +311,11 @@ def check_deadline(deadline: float) -> float:
 
 def predict_root(
     evaluator: Evaluator,
-    layout: managym.ObservationLayout | DecisionFormat,
-    obs: managym.Observation,
-    action_overflow: str = "error",
-    *,
-    env: managym.Env | None = None,
+    space: PolicySpace,
+    env: managym.Env,
 ) -> tuple[FloatArray, float]:
-    """The checkpoint's prior at `obs`. A `DecisionFormat` reads the live `env`."""
-    batch: managym.ObservationBatch | DecisionRows
-    if isinstance(layout, managym.ObservationLayout):
-        batch = managym.encode_observation_batch([obs], layout, action_overflow)
-    elif env is None:
-        raise ValueError("this policy input requires the live decision")
-    else:
-        batch = layout.encode(env)
+    """Read the live chooser's prior with the checkpoint's offer limit."""
+    batch = space.encode(env)
     logits, values = evaluator.forward(evaluator.prepare(batch))
     (prior,) = policy_probabilities(logits, batch.action_counts)
     if np.any(prior <= 0):
@@ -339,7 +327,7 @@ def decision_context(
     env: managym.Env,
     frame: DecisionFrame,
     evaluator: Evaluator,
-    layout: managym.ObservationLayout | DecisionFormat,
+    layout: DecisionFormat,
     prior: FloatArray,
     seed: int,
     deadline: float,
@@ -446,7 +434,6 @@ def play_search_match(
             "search requires a signed-outcome checkpoint without belief inputs"
         )
     spec = pairing(deal)
-    game = game_input(space, seat_mana=True)
     plays: list[Row] = []
     decisions: list[Row] = []
     records: list[bytes] = []
@@ -455,7 +442,7 @@ def play_search_match(
         name: (choosers[arm.algorithm], arm) if arm is not None else None
         for name, arm in arms.items()
     }
-    settings = {name: game.settings for name, arm in arms.items() if arm is not None}
+    settings = {name: space.settings for name, arm in arms.items() if arm is not None}
     with TemporaryDirectory(prefix="search-deal-") as directory:
         for leg in pairing_legs(match, spec, settings):
             resident.inputs.admit(leg.setup, allow_deck_repetition=True)
@@ -519,29 +506,19 @@ def play_search_leg(
     *,
     threads: int,
 ) -> tuple[int | None, float, list[Row]]:
-    inputs = game_input(space, seat_mana=True)
-    options = dict(
-        decision_memory=inputs.decision_memory,
-        decision_memory_include_own=inputs.decision_memory_include_own,
-    )
-    env = managym.Env(seed=spec.deal, skip_trivial=True, **options)
+    env = managym.Env(seed=spec.deal, skip_trivial=True)
     decisions: list[Row] = []
     counts = [0, 0]
     started = perf_counter()
     leg_deadline = started + spec.game_seconds
     if heuristic is not None:
         heuristic.reset()
-    layout = rollout_format(inputs.v11 or space)
-    overflow = inputs.settings.action_overflow
+    overflow = space.settings.action_overflow
     with closing(
-        ScalarCapture(
-            spec.deal, games_path=record, failure_directory=record.parent, **options
-        )
+        ScalarCapture(spec.deal, games_path=record, failure_directory=record.parent)
     ) as capture:
         obs, _ = capture.reset(env, EngineMatch(leg.setup).to_rust())
-        predict_root(
-            evaluator, layout, obs, overflow, env=env
-        )  # Warm the resident root outside the clock.
+        predict_root(evaluator, space, env)  # Warm the resident root outside the clock.
         with capture.guard():
             for revision in range(spec.max_commands):
                 clock = perf_counter()
@@ -574,9 +551,7 @@ def play_search_leg(
                         root_cut = 0
                     else:
                         choose, arm = seated
-                        prior, _ = predict_root(
-                            evaluator, layout, obs, overflow, env=env
-                        )
+                        prior, _ = predict_root(evaluator, space, env)
                         retained = len(prior)
                         if arm.algorithm == "flat_mirror":
                             _, actions = restrict_prior(prior, ROOT_FLOOR)
@@ -590,7 +565,7 @@ def play_search_leg(
                             env,
                             frame,
                             evaluator,
-                            layout,
+                            space,
                             prior,
                             seed,
                             deadline,
@@ -972,7 +947,6 @@ def timing_issue(
     if (
         not isinstance(inference, dict)
         or not inference.get("backend")
-        or not isinstance(inference.get("layout"), dict)
         or type(inference.get("compiled")) is not bool
         or any(
             inference.get(key) != scheduled.get(key) for key in ("device", "precision")

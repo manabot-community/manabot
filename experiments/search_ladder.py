@@ -890,24 +890,13 @@ def smoke_checkpoint(path: Path) -> CheckpointRef:
     import torch
 
     from experiments.eval_throughput import checkpoint_ref
-    from manabot.backends.torch.checkpoint import save_checkpoint
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ModelConfig
+    from manabot.backends.torch.checkpoint import save_policy
+    from manabot.backends.torch.scene_policy import ScenePolicy
 
-    space = ObservationSpace()
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(738)
-        policy = ActorCritic(
-            space,
-            ModelConfig(
-                hidden_dim=8,
-                num_attention_heads=2,
-                value_kind="categorical_wdl",
-                world=managym.WORLD_SETUP,
-            ),
-        )
-    save_checkpoint(policy, space, path, player_configs=None)
+        policy = ScenePolicy(width=16, heads=2, depth=1)
+    save_policy(policy, policy.observation_space, path, player_configs=None)
     return checkpoint_ref(path, EXPERIMENT)
 
 

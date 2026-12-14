@@ -19,7 +19,6 @@ import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EvalTarget,
     clear_backend_cache,
@@ -31,7 +30,6 @@ from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.model.world import validate_setup_binding
 from manabot.policy.checkpoint import UnsupportedPolicy, read_metadata
-from manabot.policy.game_input import v11_decision_rows
 from manabot.policy.inference import Evaluator, InferenceExecution
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows, PolicySpace
@@ -320,29 +318,11 @@ class Sampler:
         )
 
     def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
-        return self.choose_native(env._engine, obs, seed, v11_space=env.obs_space)
+        return self.choose_native(env._engine, seed)
 
-    def choose_native(
-        self,
-        engine: managym.Env,
-        obs: managym.Observation,
-        seed: int,
-        *,
-        v11_space: ObservationSpace | None = None,
-    ) -> int:
-        """Read a native decision without allocating a second match or encoder."""
-        space = self.space
-        rows = (
-            space.decision_rows(
-                engine, obs, blank_decision_memory=self.blank_decision_memory
-            )
-            if isinstance(space, PolicySpace)
-            else v11_decision_rows(
-                v11_space or space,
-                obs,
-                blank_decision_memory=self.blank_decision_memory,
-            )
-        )
+    def choose_native(self, engine: managym.Env, seed: int) -> int:
+        """Read the acting player's decision from the live game."""
+        rows = self.space.encode(engine)
         batch = self.policy.prepare(rows)
         logits = checked_logits(self.policy(batch), batch)
         return self.sample(logits[0], batch.legal[0], seed)
