@@ -114,7 +114,6 @@ def test_payment_preview_is_authenticated_read_only_and_stale_after_tap(
                         "expected_revision": current.revision,
                         "prompt_id": current.prompt.id,
                         "offer_id": offer_id,
-                        "answers": [],
                     }
                 )
                 assert outcome["status"] == "accepted"

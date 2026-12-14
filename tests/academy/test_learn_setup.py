@@ -37,7 +37,6 @@ def test_session_reveal_evidence_uses_definition_identity(tmp_path: Path) -> Non
             "expected_revision": frame["revision"],
             "prompt_id": frame["prompt"]["id"],
             "offer_id": offer["id"],
-            "answers": [],
         }
     )
     assert result["status"] == "accepted"
@@ -246,7 +245,6 @@ def test_checked_demo_uses_normal_commands_and_viewer_safe_projection(
         "expected_revision": frame["revision"],
         "prompt_id": frame["prompt"]["id"],
         "offer_id": offer["id"],
-        "answers": [],
     }
     result = session.hero_command(command)
     assert result["status"] == "accepted"

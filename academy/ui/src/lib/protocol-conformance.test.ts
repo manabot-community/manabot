@@ -246,8 +246,6 @@ describe('experience protocol v1 conformance', () => {
     const interfaceSchemas = {
       ProtocolV1ConformanceBundle: 'ProtocolV1ConformanceBundle',
       AssetPackReference: 'AssetPackReference',
-      Candidate: 'Candidate',
-      CandidateSource: 'CandidateSource',
       Command: 'Command',
       CommandReceipt: 'CommandReceipt',
       DeckNames: 'DeckNames',
@@ -300,9 +298,6 @@ describe('experience protocol v1 conformance', () => {
     for (const name of [
       'SubjectRef',
       'RetargetSubjectView',
-      'CandidateValue',
-      'ChoiceStep',
-      'ChoiceAnswer',
       'PresentationKind',
     ]) {
       const typeScriptVariants = taggedTypeAliasShapes(name);

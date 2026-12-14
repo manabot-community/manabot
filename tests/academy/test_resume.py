@@ -87,7 +87,6 @@ def test_a_game_resumes_as_the_same_game_at_its_pending_decision(
         "expected_revision": pending["revision"],
         "prompt_id": pending["prompt"]["id"],
         "offer_id": pending["offers"][0]["id"],
-        "answers": [],
     }
     assert resumed.hero_command(held)["rejection"]["code"] == "stale_revision"
     assert frame["offers"] == pending["offers"]
@@ -149,7 +148,6 @@ def test_the_opponent_replies_when_the_game_stopped_on_its_turn(
                     "expected_revision": frame["revision"],
                     "prompt_id": frame["prompt"]["id"],
                     "offer_id": offer["id"],
-                    "answers": [],
                 },
                 committed=killed,
             )

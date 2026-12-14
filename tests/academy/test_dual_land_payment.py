@@ -67,7 +67,6 @@ def _choose(
             "expected_revision": frame.revision,
             "prompt_id": frame.prompt.id,
             "offer_id": offer.id,
-            "answers": [],
         }
     )
     assert outcome["status"] == "accepted"

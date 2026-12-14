@@ -151,6 +151,15 @@ fn required_nullable_fields_and_closed_presentation_kinds_are_enforced() {
         );
     }
 
+    for (pointer, field) in [
+        ("/recovery/frame/offers/0", "choices"),
+        ("/command", "answers"),
+    ] {
+        let mut invalid = source.clone();
+        invalid.pointer_mut(pointer).unwrap()[field] = serde_json::json!([]);
+        serde_json::from_value::<ProtocolV1ConformanceBundle>(invalid).unwrap_err();
+    }
+
     let mut unknown = source;
     unknown["recovery"]["presentation_tail"][0]["kind"]["client_only"] = serde_json::json!(true);
     serde_json::from_value::<ProtocolV1ConformanceBundle>(unknown).unwrap_err();

@@ -33,7 +33,7 @@ function card(id: number, name: string, isLand = false): CardState {
   };
 }
 function offer(id: number, verb: InteractionOffer['verb'], label: string, actionType: string, focus: number[]): InteractionOffer {
-  return { id, actor: 0, verb, source: null, label, help: null, choices: [], confirm_label: label, action_type: actionType, focus };
+  return { id, actor: 0, verb, source: null, label, help: null, confirm_label: label, action_type: actionType, focus };
 }
 
 /** Your main phase: Lightning Bolt casts one way, Shock two ways, Island plays, Opt does nothing. */

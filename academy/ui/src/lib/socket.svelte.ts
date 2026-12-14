@@ -116,7 +116,7 @@ function validPendingCommand(value: unknown): value is PendingSubmission {
     return !!command
       && typeof command.command_id === 'string' && typeof command.match_id === 'string'
       && Number.isSafeInteger(command.expected_revision) && Number.isSafeInteger(command.prompt_id)
-      && Number.isSafeInteger(command.offer_id) && Array.isArray(command.answers) && command.answers.length === 0;
+      && Number.isSafeInteger(command.offer_id) && Object.keys(command).length === 5;
   }
   if (request.type === 'decision_group_command') {
     const command = request.command;
@@ -381,7 +381,7 @@ export class GameSocketController {
       command: {
         command_id: crypto.randomUUID(), match_id: frame.match_id,
         expected_revision: frame.revision, prompt_id: prompt.id,
-        offer_id: offerId, answers: [],
+        offer_id: offerId,
       },
     });
   }

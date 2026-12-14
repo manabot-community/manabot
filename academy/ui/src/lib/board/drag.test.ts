@@ -5,7 +5,7 @@ import { carriedAt, cancel, DRAG_THRESHOLD_PX, dropLabel, IDLE, marqueeBounds, o
 import type { PlacedOffer } from './view';
 
 const offer = (id: number, verb: InteractionOffer['verb'], label: string): PlacedOffer => ({
-  offer: { id, actor: 0, verb, source: null, label, help: null, choices: [], confirm_label: label, action_type: 'PRIORITY_CAST_SPELL', focus: [7] },
+  offer: { id, actor: 0, verb, source: null, label, help: null, confirm_label: label, action_type: 'PRIORITY_CAST_SPELL', focus: [7] },
   number: id + 1,
   anchor: { kind: 'object', id: 7 },
 });

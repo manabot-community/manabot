@@ -258,7 +258,6 @@ def test_academy_records_a_real_elemental_command_with_the_exact_pack(
             "expected_revision": frame["revision"],
             "prompt_id": frame["prompt"]["id"],
             "offer_id": frame["offers"][0]["id"],
-            "answers": [],
         }
     )
     assert result["status"] == "accepted"

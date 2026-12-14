@@ -206,7 +206,7 @@ describe('primaryLabel', () => {
     frame.offers = [{
       id: 0, actor: frame.projection.agent.player_index, verb: 'pass_priority',
       label: 'Pass priority', confirm_label: 'Pass priority', action_type: 'PASS_PRIORITY',
-      source: null, help: null, choices: [], focus: [],
+      source: null, help: null, focus: [],
     }];
     return frame;
   }
@@ -290,7 +290,6 @@ describe('offerChoiceLabel', () => {
         source: null,
         label,
         help: null,
-        choices: [],
         confirm_label: label,
         action_type: 'CHOOSE_TARGET',
         focus: [displayId],

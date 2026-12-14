@@ -33,8 +33,6 @@ PYTHON_SCHEMA = ProtocolV1ConformanceBundle.model_json_schema()
 
 STRUCT_MODELS = (
     "AssetPackReference",
-    "Candidate",
-    "CandidateSource",
     "Command",
     "CommandReceipt",
     "DeckNames",
@@ -80,26 +78,6 @@ ENUM_MODELS = (
 UNION_VARIANTS = {
     "RetargetSubjectView": ("RetargetStackView", "RetargetCopyView"),
     "SubjectRef": ("ObjectSubject", "StackSubject", "PlayerSubject"),
-    "CandidateValue": (
-        "SubjectCandidateValue",
-        "ModeCandidateValue",
-        "PaymentPlanCandidateValue",
-        "BooleanCandidateValue",
-    ),
-    "ChoiceStep": (
-        "SelectChoiceStep",
-        "NumberChoiceStep",
-        "AssignChoiceStep",
-        "OrderChoiceStep",
-        "PaymentChoiceStep",
-    ),
-    "ChoiceAnswer": (
-        "CandidatesChoiceAnswer",
-        "NumberChoiceAnswer",
-        "AssignmentsChoiceAnswer",
-        "OrderChoiceAnswer",
-        "PaymentChoiceAnswer",
-    ),
     "PresentationKind": (
         "CastPresentation",
         "TargetedPresentation",
@@ -420,6 +398,14 @@ def test_version_unknown_field_and_presentation_discriminant_drift_are_rejected(
     unknown_field["command"]["action_index"] = 1
     _assert_both_reject(unknown_field)
 
+    compound_offer = deepcopy(FIXTURE)
+    compound_offer["recovery"]["frame"]["offers"][0]["choices"] = []
+    _assert_both_reject(compound_offer)
+
+    compound_command = deepcopy(FIXTURE)
+    compound_command["command"]["answers"] = []
+    _assert_both_reject(compound_command)
+
     unknown_presentation = deepcopy(FIXTURE)
     unknown_presentation["recovery"]["presentation_tail"][0]["kind"]["kind"] = "opaque"
     _assert_both_reject(unknown_presentation)
@@ -434,7 +420,10 @@ def test_day_night_is_day_night_or_absent_on_both_sides():
     _assert_both_reject(turn)
 
     told = deepcopy(FIXTURE)
-    told["recovery"]["presentation_tail"][0]["kind"] = {"kind": "day_night", "to": "day"}
+    told["recovery"]["presentation_tail"][0]["kind"] = {
+        "kind": "day_night",
+        "to": "day",
+    }
     RUST_VALIDATOR.validate(told)
     ProtocolV1ConformanceBundle.model_validate(told)
     told["recovery"]["presentation_tail"][0]["kind"]["to"] = "dusk"

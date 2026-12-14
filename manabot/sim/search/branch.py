@@ -181,7 +181,6 @@ class _ReferenceSession:
             "expected_revision": context["revision"],
             "prompt_id": context["prompt_id"],
             "offer_id": offer["id"],
-            "answers": [],
         }
         observation, reward, terminated, truncated, info = branch.step(policy_index)
         self.apply_sequence += 1

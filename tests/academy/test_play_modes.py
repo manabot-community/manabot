@@ -348,7 +348,6 @@ def test_curated_combat_tape_is_identical_live_trace_and_inspector_fixture(
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": frame["offers"][chosen]["id"],
-                "answers": [],
             }
         )
         assert outcome["status"] == "accepted"
@@ -471,7 +470,6 @@ def test_projection_states_combat_assignments_only_while_they_hold(
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": frame["offers"][chosen]["id"],
-                "answers": [],
             }
         )
         assert outcome["status"] == "accepted"
@@ -684,7 +682,6 @@ def finish(game: server.GameSession) -> None:
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )
         assert result["status"] == "accepted"
@@ -1058,7 +1055,6 @@ def test_player_targets_name_roles_at_either_native_seat(
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )
         assert result["status"] == "accepted"

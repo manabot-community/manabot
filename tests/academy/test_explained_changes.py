@@ -40,7 +40,6 @@ def _command(session: GameSession, label: str, command_id: str) -> dict[str, Any
             "expected_revision": prompt.revision,
             "prompt_id": prompt.prompt_id,
             "offer_id": offer_id,
-            "answers": [],
         }
     )
 
@@ -218,7 +217,6 @@ def test_real_game_tracks_stay_private_per_seat(tmp_path: Path) -> None:
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )
 
@@ -865,7 +863,6 @@ def test_illegal_target_fizzles_for_spells_and_abilities_through_session(
             "expected_revision": prompt.revision,
             "prompt_id": prompt.prompt_id,
             "offer_id": ogre_target_idx,
-            "answers": [],
         }
     )
     advance_until(
@@ -896,7 +893,6 @@ def test_illegal_target_fizzles_for_spells_and_abilities_through_session(
             "expected_revision": prompt.revision,
             "prompt_id": prompt.prompt_id,
             "offer_id": ogre_target_idx2,
-            "answers": [],
         }
     )
     advance_until(

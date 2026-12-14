@@ -93,7 +93,6 @@ def test_bracelet_cost_labels_bind_the_selected_permanent(
             "expected_revision": prompt.revision,
             "prompt_id": prompt.prompt_id,
             "offer_id": offer.id,
-            "answers": [],
         }
     )
     assert result["status"] == "accepted"

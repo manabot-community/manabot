@@ -83,7 +83,6 @@ def test_learn_rejections_preserve_full_root(tmp_path, field, value):
         "expected_revision": frame["revision"],
         "prompt_id": frame["prompt"]["id"],
         "offer_id": frame["offers"][0]["id"],
-        "answers": [],
     }
     command[field] = value
     before = session.env.search_witness_json()

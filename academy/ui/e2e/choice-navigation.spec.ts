@@ -103,7 +103,7 @@ for (const family of FAMILIES) {
     // Inside the card's own edge: an attacker's tilt puts its box's corners outside it.
     await card.click({ position: { x: box.width - 16, y: box.height / 2 } });
     await expect.poll(() => commands.length).toBe(1);
-    expect(commands[0]).toMatchObject({ offer_id: target.id, expected_revision: frame.revision, prompt_id: frame.prompt!.id, answers: [] });
+    expect(commands[0]).toMatchObject({ offer_id: target.id, expected_revision: frame.revision, prompt_id: frame.prompt!.id });
     await expect(page.getByTestId('action-option')).toHaveCount(frame.offers.length);
     await page.mouse.move(2, 2);
     await page.keyboard.press(String(Math.min(2, frame.offers.length)));
@@ -179,7 +179,7 @@ for (const family of ['CHOOSE_TARGET', 'DISCARD'] as const) {
         state.socket!.send(JSON.stringify({ type: 'command', command: {
           command_id: `navigation.live.${ordinal}`, match_id: frame.match_id,
           expected_revision: frame.revision, prompt_id: frame.prompt!.id,
-          offer_id: step.offer_id, answers: [],
+          offer_id: step.offer_id,
         } }));
         return frame.revision;
       }, { ordinal, step });

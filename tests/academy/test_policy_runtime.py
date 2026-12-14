@@ -282,7 +282,6 @@ def test_failed_opponent_policy_preserves_commitment_until_explicit_retry(
                     "expected_revision": frame["revision"],
                     "prompt_id": frame["prompt"]["id"],
                     "offer_id": frame["offers"][-1]["id"],
-                    "answers": [],
                 }
                 websocket.send_json({"type": "command", "command": command})
                 payload = settled_message(websocket)
@@ -701,7 +700,6 @@ def test_receipt_and_cached_resume_are_published_before_bot_finishes(
                         "expected_revision": frame["revision"],
                         "prompt_id": frame["prompt"]["id"],
                         "offer_id": frame["offers"][-1]["id"],
-                        "answers": [],
                     }
                     socket.send_json({"type": "command", "command": command})
                     # Read the early acknowledgement itself, never a settled helper.

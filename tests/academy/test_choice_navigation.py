@@ -98,7 +98,6 @@ def test_retained_choice_position(tmp_path: Path, family: str) -> None:
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )
         assert result["status"] == "accepted"
@@ -125,7 +124,6 @@ def test_retained_choice_position(tmp_path: Path, family: str) -> None:
             "expected_revision": frame["revision"] - 1,
             "prompt_id": frame["prompt"]["id"],
             "offer_id": frame["offers"][0]["id"],
-            "answers": [],
         }
     )
     assert result["status"] == "rejected"
@@ -168,7 +166,6 @@ def test_accumulate_wisdom_order_survives_reconnect_and_commits_once(
                             "expected_revision": frame["revision"],
                             "prompt_id": frame["prompt"]["id"],
                             "offer_id": step.offer_id,
-                            "answers": [],
                         },
                     }
                 )
@@ -191,7 +188,6 @@ def test_accumulate_wisdom_order_survives_reconnect_and_commits_once(
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": frame["offers"][-1]["id"],
-                "answers": [],
             }
         with client.websocket_connect("/ws/play") as socket:
             socket.send_json(

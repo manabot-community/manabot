@@ -111,7 +111,6 @@ def test_the_spell_being_paid_for_is_announced_with_its_target(
                             "expected_revision": frame.revision,
                             "prompt_id": frame.prompt.id,
                             "offer_id": chosen.id,
-                            "answers": [],
                         },
                     }
                 )

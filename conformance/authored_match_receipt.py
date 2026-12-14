@@ -84,13 +84,7 @@ class DeterministicServerOfferPolicy:
             return next(
                 offer for offer in validated if offer["action_type"] == "PAY_COST"
             )
-        offer = validated[self._rng.randrange(len(validated))]
-        if offer["choices"]:
-            raise UnsupportedAuthorityPrompt(
-                f"unsupported prompt actor={actor} revision={revision} "
-                f"family={prompt_family}: deterministic structured answers required"
-            )
-        return offer
+        return validated[self._rng.randrange(len(validated))]
 
     def __call__(self, context: DecisionContext) -> int:
         offer = self.choose(
@@ -264,7 +258,6 @@ def play_fixed_authored_match(
                 "expected_revision": frame["revision"],
                 "prompt_id": prompt["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )
         if outcome["status"] != "accepted":
@@ -381,6 +374,10 @@ def generate_authored_match_receipt() -> dict[str, Any]:
     programs_by_definition, programs_by_key = _program_index()
     session, terminal_frame = play_fixed_authored_match(automatic_source_payments=True)
     ledger, program_revisions = _ledger(session, programs_by_definition)
+    # The frozen w17 authority receipt includes these empty arrays in its digest.
+    for row in ledger:
+        row["offer"]["choices"] = []
+        row["command"]["answers"] = []
 
     encountered_programs = []
     for key, revisions in sorted(program_revisions.items()):

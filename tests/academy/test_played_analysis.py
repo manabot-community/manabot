@@ -497,7 +497,6 @@ def commit_first(game: server.GameSession, index: int) -> dict[str, Any]:
             "expected_revision": frame["revision"],
             "prompt_id": frame["prompt"]["id"],
             "offer_id": frame["offers"][0]["id"],
-            "answers": [],
         }
     )
     assert result["status"] == "accepted"

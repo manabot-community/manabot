@@ -148,11 +148,7 @@ def test_protocol_v1_bolt_and_pass_offers_round_trip(
                 command = _command(frame, offer, command_id)
                 if action_type == "CHOOSE_TARGET":
                     fixture_command = PROTOCOL_V1_BOLT_FIXTURE["command"]
-                    for key in (
-                        "command_id",
-                        "answers",
-                    ):
-                        assert command[key] == fixture_command[key]
+                    assert command["command_id"] == fixture_command["command_id"]
                     record = next(iter(server.LIVE_GAMES.values()))
                     live_bundle = {
                         "recovery": record.game.current_recovery("explicit_resync"),

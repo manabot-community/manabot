@@ -212,7 +212,10 @@ describe('what a tab keeps for its game', () => {
     latest().receive(board());
     expect(first.sendAction(fixture.command.offer_id)).toBe(true);
     const sent = latest().sent.at(-1)!;
-    expect(sent.type).toBe('command');
+    expect(sent).toEqual({
+      type: 'command',
+      command: { ...fixture.command, command_id: expect.any(String) },
+    });
 
     // The shared pointer holds an id and nothing else.
     expect(window.localStorage.getItem('academy.game')).toBe(GAME);
@@ -229,6 +232,18 @@ describe('what a tab keeps for its game', () => {
     latest().open();
     latest().receive(board());
     expect(latest().sent).toEqual([{ type: 'resume', game: GAME }, sent]);
+  });
+
+  it('never resends a stored command with fields the server no longer accepts', () => {
+    window.sessionStorage.setItem(`academy.tab.${GAME}`, JSON.stringify({
+      pending_command: { type: 'command', command: { ...fixture.command, answers: [] } },
+    }));
+    const controller = new GameSocketController();
+    controller.resume(GAME);
+    latest().open();
+    latest().receive(board());
+    expect(latest().sent).toEqual([{ type: 'resume', game: GAME }]);
+    expect(gameStore.commandPending).toBe(false);
   });
 
   it('drops what it kept for the game it leaves, and keeps that game out of `/`', () => {

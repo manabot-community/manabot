@@ -414,7 +414,6 @@ def test_live_saves_keep_the_whole_trace_as_one_encoding_would(tmp_path):
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )
         assert outcome["status"] == "accepted", outcome

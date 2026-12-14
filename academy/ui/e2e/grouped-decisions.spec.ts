@@ -38,7 +38,7 @@ function inspectedCard(id: number, name: string): CardState {
 
 function offer(id: number, label: string, actionType: string, focus: number[]): InteractionOffer {
   return {
-    id, actor: 0, verb: 'choose', source: null, label, help: null, choices: [], confirm_label: label,
+    id, actor: 0, verb: 'choose', source: null, label, help: null, confirm_label: label,
     action_type: actionType, focus,
   };
 }
@@ -224,8 +224,8 @@ for (const count of [3, 1] as const) {
       'DECLARE_ATTACKER',
       'Declare attackers',
       [
-        { id: 0, actor: 0, verb: 'declare_attackers', source: null, label: 'Attack with Ogre', help: null, choices: [], confirm_label: 'Attack', action_type: 'DECLARE_ATTACKER', focus: [ids[0]] },
-        { id: 1, actor: 0, verb: 'declare_attackers', source: null, label: 'Do not attack', help: null, choices: [], confirm_label: 'No', action_type: 'NO_ATTACK', focus: [ids[0]] },
+        { id: 0, actor: 0, verb: 'declare_attackers', source: null, label: 'Attack with Ogre', help: null, confirm_label: 'Attack', action_type: 'DECLARE_ATTACKER', focus: [ids[0]] },
+        { id: 1, actor: 0, verb: 'declare_attackers', source: null, label: 'Do not attack', help: null, confirm_label: 'No', action_type: 'NO_ATTACK', focus: [ids[0]] },
       ],
       obs => {
         obs.turn = { ...obs.turn, phase: 'COMBAT', step: 'DECLARE_ATTACKERS_STEP' };
@@ -242,7 +242,7 @@ for (const count of [3, 1] as const) {
       committed: [],
     };
     const nextFrame = makeFrame(10 + count, 'PRIORITY', 'Your priority', [
-      { id: 0, actor: 0, verb: 'pass_priority', source: null, label: 'Pass priority', help: null, choices: [], confirm_label: 'Pass', action_type: 'PRIORITY_PASS_PRIORITY', focus: [] },
+      { id: 0, actor: 0, verb: 'pass_priority', source: null, label: 'Pass priority', help: null, confirm_label: 'Pass', action_type: 'PRIORITY_PASS_PRIORITY', focus: [] },
     ]);
 
     const recorded = await mountScenario(page, { frame, group }, {
@@ -299,7 +299,7 @@ test('Scry 2 opens ArrangePanel, requires placing both cards, and confirms in on
     committed_bottom: [],
   };
   const after = makeFrame(22, 'PRIORITY', 'Your priority', [
-    { id: 0, actor: 0, verb: 'pass_priority', source: null, label: 'Pass priority', help: null, choices: [], confirm_label: 'Pass', action_type: 'PRIORITY_PASS_PRIORITY', focus: [] },
+    { id: 0, actor: 0, verb: 'pass_priority', source: null, label: 'Pass priority', help: null, confirm_label: 'Pass', action_type: 'PRIORITY_PASS_PRIORITY', focus: [] },
   ]);
 
   const recorded = await mountScenario(page, { frame, group }, {
@@ -464,7 +464,7 @@ test('Surveil 2 transitions cleanly into OrderLibrary across two grouped Confirm
   };
 
   const doneFrame = makeFrame(42, 'PRIORITY', 'Your priority', [
-    { id: 0, actor: 0, verb: 'pass_priority', source: null, label: 'Pass priority', help: null, choices: [], confirm_label: 'Pass', action_type: 'PRIORITY_PASS_PRIORITY', focus: [] },
+    { id: 0, actor: 0, verb: 'pass_priority', source: null, label: 'Pass priority', help: null, confirm_label: 'Pass', action_type: 'PRIORITY_PASS_PRIORITY', focus: [] },
   ]);
 
   const recorded = await mountScenario(page, { frame: surveilFrame, group: surveilGroup }, {

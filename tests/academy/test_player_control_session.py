@@ -38,7 +38,6 @@ def _command(
         "expected_revision": frame.revision,
         "prompt_id": frame.prompt.id,
         "offer_id": offer.id,
-        "answers": [],
     }
 
 

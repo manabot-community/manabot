@@ -73,7 +73,6 @@ def _send_command(
             ),
             "prompt_id": frame.prompt.id,
             "offer_id": offer.id if offer_id is None else offer_id,
-            "answers": [],
         }
     )
 

@@ -26,7 +26,6 @@ def _command(session: GameSession, index: int, identity: str) -> dict[str, objec
         "expected_revision": prompt.revision,
         "prompt_id": prompt.prompt_id,
         "offer_id": index,
-        "answers": [],
     }
 
 

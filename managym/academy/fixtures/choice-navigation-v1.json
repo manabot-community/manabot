@@ -1068,7 +1068,6 @@
             "source": null,
             "label": "Target Gran-Gran",
             "help": null,
-            "choices": [],
             "confirm_label": "Target Gran-Gran",
             "action_type": "CHOOSE_TARGET",
             "focus": [
@@ -1099,7 +1098,6 @@
             "source": null,
             "label": "Target Knowledge Seeker",
             "help": null,
-            "choices": [],
             "confirm_label": "Target Knowledge Seeker",
             "action_type": "CHOOSE_TARGET",
             "focus": [
@@ -1130,7 +1128,6 @@
             "source": null,
             "label": "Target Brineborn Cutthroat",
             "help": null,
-            "choices": [],
             "confirm_label": "Target Brineborn Cutthroat",
             "action_type": "CHOOSE_TARGET",
             "focus": [
@@ -1161,7 +1158,6 @@
             "source": null,
             "label": "Target Otter-Penguin",
             "help": null,
-            "choices": [],
             "confirm_label": "Target Otter-Penguin",
             "action_type": "CHOOSE_TARGET",
             "focus": [
@@ -1192,7 +1188,6 @@
             "source": null,
             "label": "Target First-Time Flyer",
             "help": null,
-            "choices": [],
             "confirm_label": "Target First-Time Flyer",
             "action_type": "CHOOSE_TARGET",
             "focus": [
@@ -1223,7 +1218,6 @@
             "source": null,
             "label": "Target Wind Drake",
             "help": null,
-            "choices": [],
             "confirm_label": "Target Wind Drake",
             "action_type": "CHOOSE_TARGET",
             "focus": [
@@ -1254,7 +1248,6 @@
             "source": null,
             "label": "Target Spectral Sailor",
             "help": null,
-            "choices": [],
             "confirm_label": "Target Spectral Sailor",
             "action_type": "CHOOSE_TARGET",
             "focus": [
@@ -1285,7 +1278,6 @@
             "source": null,
             "label": "Target Man-o'-War",
             "help": null,
-            "choices": [],
             "confirm_label": "Target Man-o'-War",
             "action_type": "CHOOSE_TARGET",
             "focus": [
@@ -1314,7 +1306,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "024874a38a59c771c5a31f9e0b6ff242477c548b5924e6e8381c60c238609267"
+        "frame_hash": "a3516db81368359604a2d26fbeb49aca2889461d5cccea33405db7d4912c5f31"
       }
     },
     "LEARN": {
@@ -2131,7 +2123,6 @@
             "source": null,
             "label": "Discard Tiger-Seal, then draw a card",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard Tiger-Seal, then draw a card",
             "action_type": "LEARN_DISCARD",
             "focus": [
@@ -2162,7 +2153,6 @@
             "source": null,
             "label": "Discard Firebending Lesson, then draw a card",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard Firebending Lesson, then draw a card",
             "action_type": "LEARN_DISCARD",
             "focus": [
@@ -2202,7 +2192,6 @@
             "source": null,
             "label": "Discard Igneous Inspiration, then draw a card",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard Igneous Inspiration, then draw a card",
             "action_type": "LEARN_DISCARD",
             "focus": [
@@ -2233,7 +2222,6 @@
             "source": null,
             "label": "Discard It'll Quench Ya!, then draw a card",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard It'll Quench Ya!, then draw a card",
             "action_type": "LEARN_DISCARD",
             "focus": [
@@ -2247,7 +2235,6 @@
             "source": null,
             "label": "Take Accumulate Wisdom",
             "help": null,
-            "choices": [],
             "confirm_label": "Take Accumulate Wisdom",
             "action_type": "LEARN_TAKE_LESSON",
             "focus": [
@@ -2261,7 +2248,6 @@
             "source": null,
             "label": "Take Firebending Lesson",
             "help": null,
-            "choices": [],
             "confirm_label": "Take Firebending Lesson",
             "action_type": "LEARN_TAKE_LESSON",
             "focus": [
@@ -2275,7 +2261,6 @@
             "source": null,
             "label": "Take It'll Quench Ya!",
             "help": null,
-            "choices": [],
             "confirm_label": "Take It'll Quench Ya!",
             "action_type": "LEARN_TAKE_LESSON",
             "focus": [
@@ -2306,7 +2291,6 @@
             "source": null,
             "label": "Decline Learn",
             "help": null,
-            "choices": [],
             "confirm_label": "Decline Learn",
             "action_type": "DECLINE_CHOICE",
             "focus": [
@@ -2340,7 +2324,7 @@
           "version": "2.0.0",
           "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
         },
-        "frame_hash": "c6ea4d8d4d12996f5ec83f295f688ac1c40a5b7d5ad724eb836c78d394755363"
+        "frame_hash": "0ef0464ce4a9f3a4c598185058e774cca5d93935ecfc60e5cb3a49023153283c"
       }
     },
     "DISCARD": {
@@ -2855,7 +2839,6 @@
             "source": null,
             "label": "Discard First-Time Flyer",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard First-Time Flyer",
             "action_type": "SELECT_CARD",
             "focus": [
@@ -2886,7 +2869,6 @@
             "source": null,
             "label": "Discard Mountain",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard Mountain",
             "action_type": "SELECT_CARD",
             "focus": [
@@ -2917,7 +2899,6 @@
             "source": null,
             "label": "Discard Divide by Zero",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard Divide by Zero",
             "action_type": "SELECT_CARD",
             "focus": [
@@ -2948,7 +2929,6 @@
             "source": null,
             "label": "Discard Tiger-Seal",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard Tiger-Seal",
             "action_type": "SELECT_CARD",
             "focus": [
@@ -2979,7 +2959,6 @@
             "source": null,
             "label": "Discard Island",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard Island",
             "action_type": "SELECT_CARD",
             "focus": [
@@ -3010,7 +2989,6 @@
             "source": null,
             "label": "Discard Fire Nation Cadets",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard Fire Nation Cadets",
             "action_type": "SELECT_CARD",
             "focus": [
@@ -3041,7 +3019,6 @@
             "source": null,
             "label": "Discard Accumulate Wisdom",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard Accumulate Wisdom",
             "action_type": "SELECT_CARD",
             "focus": [
@@ -3072,7 +3049,6 @@
             "source": null,
             "label": "Discard Firebending Lesson",
             "help": null,
-            "choices": [],
             "confirm_label": "Discard Firebending Lesson",
             "action_type": "SELECT_CARD",
             "focus": [
@@ -3106,7 +3082,7 @@
           "version": "2.0.0",
           "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
         },
-        "frame_hash": "6ac75226e024633934b2497a5685cca3f33f24b3063a6567771a30567b7d20e1"
+        "frame_hash": "287e56c62bd1896fcb0b503d73641f5a470b6415d10bacca7170ca1c0ad15166"
       }
     },
     "DECLARE_BLOCKER": {
@@ -3567,7 +3543,6 @@
             "source": null,
             "label": "Block Raging Goblin with Callous Inspector",
             "help": null,
-            "choices": [],
             "confirm_label": "Block Raging Goblin with Callous Inspector",
             "action_type": "DECLARE_BLOCKER",
             "focus": [
@@ -3599,7 +3574,6 @@
             "source": null,
             "label": "Callous Inspector: do not block",
             "help": null,
-            "choices": [],
             "confirm_label": "Callous Inspector: do not block",
             "action_type": "DECLARE_BLOCKER",
             "focus": [
@@ -3628,7 +3602,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "ea5f133d54df986610ed59ca081fdff3e5737a22d03a7284e619385262a37785"
+        "frame_hash": "566636ca5929cea8374a96956ec470cbb44421e566d3cf3e8d732303c402aa62"
       }
     },
     "PAY_OR_NOT": {
@@ -4617,7 +4591,6 @@
             "source": null,
             "label": "Tap Forest for {G}",
             "help": null,
-            "choices": [],
             "confirm_label": "Tap Forest for {G}",
             "action_type": "TAP_FOR_COST",
             "focus": [
@@ -4648,7 +4621,6 @@
             "source": null,
             "label": "Tap Llanowar Elves for {G}",
             "help": null,
-            "choices": [],
             "confirm_label": "Tap Llanowar Elves for {G}",
             "action_type": "TAP_FOR_COST",
             "focus": [
@@ -4688,7 +4660,6 @@
             "source": null,
             "label": "Tap Plains for {W}",
             "help": null,
-            "choices": [],
             "confirm_label": "Tap Plains for {W}",
             "action_type": "TAP_FOR_COST",
             "focus": [
@@ -4719,7 +4690,6 @@
             "source": null,
             "label": "Tap Llanowar Elves to pay {1} (convoke)",
             "help": null,
-            "choices": [],
             "confirm_label": "Tap Llanowar Elves to pay {1} (convoke)",
             "action_type": "TAP_FOR_COST",
             "focus": [
@@ -4750,7 +4720,6 @@
             "source": null,
             "label": "Tap Savannah Lions to pay {W} or {1} (convoke)",
             "help": null,
-            "choices": [],
             "confirm_label": "Tap Savannah Lions to pay {W} or {1} (convoke)",
             "action_type": "TAP_FOR_COST",
             "focus": [
@@ -4781,7 +4750,6 @@
             "source": null,
             "label": "Tap Healer's Hawk to pay {W} or {1} (convoke)",
             "help": null,
-            "choices": [],
             "confirm_label": "Tap Healer's Hawk to pay {W} or {1} (convoke)",
             "action_type": "TAP_FOR_COST",
             "focus": [
@@ -4795,7 +4763,6 @@
             "source": null,
             "label": "Pay the cost",
             "help": null,
-            "choices": [],
             "confirm_label": "Pay the cost",
             "action_type": "PAY_COST",
             "focus": []
@@ -4822,7 +4789,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "9bfde4aa82209ba5cd0a07a7bc92af0c6f35e920ba27f9f48108030364fb679a"
+        "frame_hash": "09d97a4faa19952ace3f9f3f2411756908c11480e9c9a10a7501f14aca53d291"
       }
     }
   },

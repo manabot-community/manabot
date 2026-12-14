@@ -68,7 +68,6 @@
           "source": null,
           "label": "Target Hero",
           "help": null,
-          "choices": [],
           "confirm_label": "Target Hero",
           "action_type": "CHOOSE_TARGET",
           "focus": [0]
@@ -80,7 +79,6 @@
           "source": null,
           "label": "Target Villain",
           "help": null,
-          "choices": [],
           "confirm_label": "Target Villain",
           "action_type": "CHOOSE_TARGET",
           "focus": [1]
@@ -218,7 +216,6 @@
     "match_id": "fixture-match",
     "expected_revision": 2,
     "prompt_id": 3,
-    "offer_id": 1,
-    "answers": []
+    "offer_id": 1
   }
 }

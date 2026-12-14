@@ -1387,7 +1387,6 @@ class GameSession:
                         "expected_revision": context.revision,
                         "prompt_id": context.prompt_id,
                         "offer_id": recorded("hero"),
-                        "answers": [],
                     }
                 )
                 if result["status"] != "accepted":
@@ -1679,8 +1678,6 @@ class GameSession:
         offer_id = raw.get("offer_id")
         if offer_id not in range(len(context.actions)):
             return self._reject_command(raw, "unknown_offer", recover=True)
-        if raw.get("answers") != []:
-            return self._reject_command(raw, "invalid_selection", recover=False)
         if self.obs.game_over:
             return self._reject_command(raw, "authority_busy", recover=True)
         if not _is_hero_turn(self.obs, self.human_seat):
@@ -1795,7 +1792,6 @@ class GameSession:
                 expected_revision=step_context.revision,
                 prompt_id=step_context.prompt_id,
                 offer_id=step.action_index,
-                answers=[],
             )
             self._apply_bound_command(step_context, step_command, source="client")
 
@@ -1925,7 +1921,6 @@ class GameSession:
             expected_revision=context.revision,
             prompt_id=context.prompt_id,
             offer_id=offer_id,
-            answers=list(native_command.answers) if native_command is not None else [],
         )
 
     def _apply_bound_command(
@@ -2396,7 +2391,6 @@ class GameSession:
                 ),
                 "label": action["description"],
                 "help": None,
-                "choices": [],
                 "confirm_label": action["description"],
                 # Retained readers use raw fields; the table navigates typed subjects.
                 "action_type": action.get("type", ""),

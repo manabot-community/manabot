@@ -310,9 +310,16 @@ def _replay_game(
             counts["actor_mismatches"] += 1
         if env._engine.state_digest() != expected["pre_state_digest"]:
             counts["state_mismatches"] += 1
-        command = Command.model_validate(expected["command"])
-        if canonical_sha256(expected["command"]) != expected.get("command_sha256"):
+        recorded_command = expected["command"]
+        if canonical_sha256(recorded_command) != expected.get("command_sha256"):
             counts["command_mismatches"] += 1
+        if game.get("viewer_frame_version") != VIEWER_FRAME_VERSION:
+            # Only the empty array belonged to the historical command tape.
+            recorded_command = recorded_command.copy()
+            if recorded_command.pop("answers", None) != []:
+                counts["command_mismatches"] += 1
+                break
+        command = Command.model_validate(recorded_command)
         offer_ids = {int(offer["id"]) for offer in frame["offers"]}
         if (
             command.match_id != frame["match_id"]
@@ -323,7 +330,7 @@ def _replay_game(
             counts["command_mismatches"] += 1
             break
         rebuilt_command = build_command(frame, int(command.offer_id))
-        if rebuilt_command != expected["command"]:
+        if rebuilt_command != recorded_command:
             counts["command_mismatches"] += 1
         selected_offer = next(
             (offer for offer in frame["offers"] if offer["id"] == command.offer_id),

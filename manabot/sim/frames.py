@@ -33,7 +33,8 @@ from managym.experience_projection import (
 )
 
 _VIEWER_FRAME_V1 = "native-decision-context-v1"
-VIEWER_FRAME_VERSION = "native-decision-context-v2"
+_VIEWER_FRAME_V2 = "native-decision-context-v2"
+VIEWER_FRAME_VERSION = "native-decision-context-v3"
 
 
 def recorded_viewer_frame(
@@ -44,7 +45,7 @@ def recorded_viewer_frame(
 ) -> dict[str, Any]:
     """Rebuild the frame under the projection bound by the game record."""
     version = game.get("viewer_frame_version")
-    if version not in (None, _VIEWER_FRAME_V1, VIEWER_FRAME_VERSION):
+    if version not in (None, _VIEWER_FRAME_V1, _VIEWER_FRAME_V2, VIEWER_FRAME_VERSION):
         raise ValueError(f"unsupported viewer frame version: {version!r}")
 
     projection = serialize_observation(raw)
@@ -92,7 +93,6 @@ def recorded_viewer_frame(
             "source": None,
             "label": str(action["description"]),
             "help": None,
-            "choices": [],
             "confirm_label": str(action["description"]),
             "action_type": str(action["type"]),
             "focus": [int(value) for value in action["focus"]],
@@ -130,8 +130,17 @@ def recorded_viewer_frame(
             "auto_pass": False,
         },
     }
-    validated = ExperienceFrame.model_validate(frame)
-    return validated.model_dump(mode="json", exclude_unset=True)
+    recorded = ExperienceFrame.model_validate(frame).model_dump(
+        mode="json", exclude_unset=True
+    )
+    if version != VIEWER_FRAME_VERSION:
+        # Earlier traces hash both the original offer list and the full frame.
+        for offer in recorded["offers"]:
+            offer["choices"] = []
+        recorded["frame_hash"] = canonical_sha256(
+            {**core, "offers": recorded["offers"]}
+        )
+    return recorded
 
 
 def build_command(frame: dict[str, Any], action: int) -> dict[str, Any]:
@@ -148,7 +157,6 @@ def command_for_offer(frame: dict[str, Any], offer: dict[str, Any]) -> dict[str,
         expected_revision=int(frame["revision"]),
         prompt_id=int(frame["prompt"]["id"]),
         offer_id=int(offer["id"]),
-        answers=[],
     )
     return command.model_dump(mode="json")
 

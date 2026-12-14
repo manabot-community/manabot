@@ -94,9 +94,6 @@ impl<'de> Deserialize<'de> for ProtocolVersion {
 numeric_id!(Revision, u64);
 numeric_id!(PromptId, u64);
 numeric_id!(OfferId, u32);
-numeric_id!(CandidateId, u32);
-numeric_id!(CandidateSourceId, u32);
-numeric_id!(RoleId, u16);
 numeric_id!(PlayerId, u8);
 numeric_id!(StackRenderId, u64);
 numeric_id!(PresentationSeq, u64);
@@ -110,7 +107,6 @@ string_id!(ContentHash);
 string_id!(AssetManifestHash);
 string_id!(FrameHash);
 string_id!(CheckpointId);
-string_id!(PaymentPlanId);
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, JsonSchema, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -141,79 +137,6 @@ pub enum OfferVerb {
     Special,
 }
 
-// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
-#[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
-pub enum CandidateValue {
-    Subject { subject: SubjectRef },
-    Mode { key: String },
-    PaymentPlan { id: PaymentPlanId },
-    Boolean { value: bool },
-}
-
-// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Candidate {
-    pub id: CandidateId,
-    pub value: CandidateValue,
-    pub label: String,
-    #[serde(deserialize_with = "deserialize_required_nullable")]
-    pub help: RequiredNullable<String>,
-    #[serde(deserialize_with = "deserialize_required_nullable")]
-    pub preview: RequiredNullable<String>,
-}
-
-// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct CandidateSource {
-    pub id: CandidateSourceId,
-    pub depends_on: Vec<RoleId>,
-    #[serde(deserialize_with = "deserialize_required_nullable")]
-    pub initial: RequiredNullable<Vec<Candidate>>,
-}
-
-// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
-#[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
-pub enum ChoiceStep {
-    Select {
-        role: RoleId,
-        label: String,
-        candidates: CandidateSource,
-        min: u16,
-        max: u16,
-        ordered: bool,
-        distinct: bool,
-    },
-    Number {
-        role: RoleId,
-        label: String,
-        min: i32,
-        max: i32,
-    },
-    Assign {
-        role: RoleId,
-        label: String,
-        sources: CandidateSource,
-        destinations: CandidateSource,
-        min_per_source: u16,
-        max_per_source: u16,
-    },
-    Order {
-        role: RoleId,
-        label: String,
-        candidates: CandidateSource,
-    },
-    Payment {
-        role: RoleId,
-        label: String,
-        plans: CandidateSource,
-        allow_auto: bool,
-    },
-}
-
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct InteractionOffer {
@@ -231,38 +154,11 @@ pub struct InteractionOffer {
     pub label: String,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub help: RequiredNullable<String>,
-    pub choices: Vec<ChoiceStep>,
     pub confirm_label: String,
     /// Transitional bridge to today's positional engine action.
     pub action_type: String,
     /// Transitional direct-manipulation focus IDs for the current table.
     pub focus: Vec<u32>,
-}
-
-// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
-#[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
-pub enum ChoiceAnswer {
-    Candidates {
-        role: RoleId,
-        candidates: Vec<CandidateId>,
-    },
-    Number {
-        role: RoleId,
-        value: i32,
-    },
-    Assignments {
-        role: RoleId,
-        pairs: Vec<(CandidateId, CandidateId)>,
-    },
-    Order {
-        role: RoleId,
-        candidates: Vec<CandidateId>,
-    },
-    Payment {
-        role: RoleId,
-        plan: PaymentPlanId,
-    },
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
@@ -273,7 +169,6 @@ pub struct Command {
     pub expected_revision: Revision,
     pub prompt_id: PromptId,
     pub offer_id: OfferId,
-    pub answers: Vec<ChoiceAnswer>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

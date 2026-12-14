@@ -587,68 +587,6 @@ export const OFFER_VERBS = [
 
 export type OfferVerb = (typeof OFFER_VERBS)[number];
 
-// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-export type CandidateValue =
-  | { kind: 'subject'; subject: SubjectRef }
-  | { kind: 'mode'; key: string }
-  | { kind: 'payment_plan'; id: string }
-  | { kind: 'boolean'; value: boolean };
-
-// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-export interface Candidate {
-  id: number;
-  value: CandidateValue;
-  label: string;
-  help: string | null;
-  preview: string | null;
-}
-
-// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-export interface CandidateSource {
-  id: number;
-  depends_on: number[];
-  initial: Candidate[] | null;
-}
-
-// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-export type ChoiceStep =
-  | {
-      kind: 'select';
-      role: number;
-      label: string;
-      candidates: CandidateSource;
-      min: number;
-      max: number;
-      ordered: boolean;
-      distinct: boolean;
-    }
-  | { kind: 'number'; role: number; label: string; min: number; max: number }
-  | {
-      kind: 'assign';
-      role: number;
-      label: string;
-      sources: CandidateSource;
-      destinations: CandidateSource;
-      min_per_source: number;
-      max_per_source: number;
-    }
-  | { kind: 'order'; role: number; label: string; candidates: CandidateSource }
-  | {
-      kind: 'payment';
-      role: number;
-      label: string;
-      plans: CandidateSource;
-      allow_auto: boolean;
-    };
-
-// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-export type ChoiceAnswer =
-  | { kind: 'candidates'; role: number; candidates: number[] }
-  | { kind: 'number'; role: number; value: number }
-  | { kind: 'assignments'; role: number; pairs: [number, number][] }
-  | { kind: 'order'; role: number; candidates: number[] }
-  | { kind: 'payment'; role: number; plan: string };
-
 // Each offer binds one current native decision. Raw action_type/focus remain
 // for retained readers and outside-game Learn candidate navigation.
 export interface InteractionOffer {
@@ -661,7 +599,6 @@ export interface InteractionOffer {
   source: SubjectRef | null;
   label: string;
   help: string | null;
-  choices: ChoiceStep[];
   confirm_label: string;
   action_type: string;
   focus: number[];
@@ -693,7 +630,6 @@ export interface Command {
   expected_revision: number;
   prompt_id: number;
   offer_id: number;
-  answers: ChoiceAnswer[];
 }
 
 export interface CommandReceipt {

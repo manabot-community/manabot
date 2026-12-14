@@ -45,7 +45,6 @@ def _step_command(
             "expected_revision": frame.revision,
             "prompt_id": frame.prompt.id,
             "offer_id": offer_id,
-            "answers": [],
         }
     )
     assert outcome["status"] == "accepted", outcome
@@ -112,7 +111,6 @@ def _advance_ws_to_surveil(
                     "expected_revision": frame["revision"],
                     "prompt_id": frame["prompt"]["id"],
                     "offer_id": chosen["id"],
-                    "answers": [],
                 },
             }
         )

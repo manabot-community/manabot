@@ -60,7 +60,6 @@ def replay_checked_prefix(
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )
         if result["status"] != "accepted":
