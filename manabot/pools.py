@@ -1,4 +1,4 @@
-"""The frozen TLA pool corpus: 17Lands trophy drafts as plain source data.
+"""Frozen Limited pool corpora: 17Lands trophy drafts as plain source data.
 
 A `Pool` is the cards one player drafted (basic lands removed) and the human's
 main deck from the draft's seventh win. `PoolCorpus` owns the frozen
@@ -8,10 +8,12 @@ to whoever plays it (`managym.unsupported_cards`), and loading never fetches,
 repairs or resamples data.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from functools import cache
 from hashlib import sha256
 from pathlib import Path
-from typing import Annotated, Literal
+from types import MappingProxyType
+from typing import Annotated, Literal, get_args
 
 from pydantic import Field, model_validator
 
@@ -20,6 +22,42 @@ from manabot.infra.identity import SHA256_PATTERN, StrictModel, canonical_sha256
 Count = Annotated[int, Field(strict=True, gt=0)]
 PoolSplit = Literal["train", "held_out"]
 SPLIT_RULE = "mtg-282-held-out-v1"
+
+
+Population = Literal[
+    "FDN",
+    "VOW",
+    "FRA",
+    "TLA",
+    "FIN",
+    "DFT",
+    "TMT",
+    "MSH",
+    "HOB",
+    "SPM",
+    "EOE",
+    "TDM",
+    "SOS",
+    "ECL",
+]
+POPULATIONS: tuple[Population, ...] = get_args(Population)
+
+
+# Corpora outside experiments/data/<set>/pools-v1.
+LEGACY_POOL_PATHS: Mapping[Population, str] = MappingProxyType(
+    {
+        "FDN": "experiments/data/mtg540/pools-v1/corpus.json",
+        "TLA": "experiments/data/mtg409/pools-v2/corpus.json",
+    }
+)
+
+
+def corpus_relpath(population: Population) -> str:
+    if population not in POPULATIONS:
+        raise KeyError(population)
+    return LEGACY_POOL_PATHS.get(
+        population, f"experiments/data/{population.lower()}/pools-v1/corpus.json"
+    )
 
 
 def held_out_ids(pool_ids: Iterable[str], count: int) -> frozenset[str]:
@@ -97,3 +135,20 @@ class PoolCorpus(StrictModel):
     @classmethod
     def read(cls, path: Path) -> "PoolCorpus":
         return cls.model_validate_json(path.read_bytes())
+
+
+@cache
+def read_pools(path: Path, expected_sha256: str, split: PoolSplit) -> tuple[Pool, ...]:
+    """Read a split in its digest-verified corpus order."""
+    data = path.read_bytes()
+    actual_sha256 = sha256(data).hexdigest()
+    if actual_sha256 != expected_sha256:
+        raise ValueError(
+            f"Trophy corpus SHA-256 mismatch for {path}: "
+            f"expected {expected_sha256}, got {actual_sha256}"
+        )
+    return tuple(
+        pool
+        for pool in PoolCorpus.model_validate_json(data).pools
+        if pool.split == split
+    )

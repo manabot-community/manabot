@@ -422,3 +422,25 @@ fn big_score_discards_as_a_cost_then_draws_two_and_makes_two_treasures() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
     s.assert_zone_size(0, ZoneType::Graveyard, 2);
 }
+
+#[test]
+fn crucible_void_rend_destroys_an_owned_nonland() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, offered_targets, zone_of},
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Void Rend", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    let card = card_of(&s, ring);
+    cast(&mut s, "Void Rend");
+    assert!(offered_targets(&s).contains(&Target::Permanent(ogre)));
+    assert!(!offered_targets(&s).contains(&Target::Permanent(land)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

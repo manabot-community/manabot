@@ -25,7 +25,7 @@ from manabot.eval.tla_trophy_deals import Deal
 from manabot.eval.vector import ForwardTiming
 from manabot.infra.provenance import process_fingerprints
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
-from manabot.recipes import tla_trophy_pools
+from manabot.recipes import limited_pools
 from manabot.recipes.tla_trophy_cohort import (
     MEDIUM,
     cohort,
@@ -62,7 +62,7 @@ def test_evaluation_environment_hashes_playing_code(
         return original + b"\n# Edited source\n" if path == changed_source else original
 
     monkeypatch.setattr(Path, "read_bytes", changed_bytes)
-    root = tla_trophy_pools.ROOT
+    root = limited_pools.ROOT
     for source in (
         "manabot/recipes/tla_trophy_cohort.py",
         "manabot/eval/tla_control.py",
@@ -75,7 +75,7 @@ def test_evaluation_environment_hashes_playing_code(
     for source in (
         "manabot/backends/torch/facts.py",
         "manabot/backends/torch/shared_effects.py",
-        "manabot/recipes/tla_trophy_pools.py",
+        "manabot/recipes/limited_pools.py",
         "manabot/scene/input.py",
         "manabot/eval/tla_trophy_deals.py",
         "manabot/eval/vector.py",
@@ -96,7 +96,7 @@ def test_evaluation_environment_hashes_playing_code(
 def test_evaluation_environment_binds_the_loaded_catalog(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    corpus = tla_trophy_pools.corpus_input()
+    corpus = limited_pools.corpus_input("TLA")
     original = tla_trophy_deals.trophy_environment(corpus.sha256)
     monkeypatch.setattr(
         tla_trophy_deals.managym, "world_identity", lambda: {"card_digest": "0" * 64}
@@ -156,15 +156,19 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     digest = sha256(data).hexdigest()
     manifest = DataManifest(
         store="r2://fixture",
-        files={tla_trophy_pools.POOLS: DataFile(sha256=digest, bytes=len(data))},
+        files={
+            limited_pools.corpus_relpath("TLA"): DataFile(
+                sha256=digest, bytes=len(data)
+            )
+        },
     )
-    monkeypatch.setattr(tla_trophy_pools, "load_manifest", lambda: manifest)
+    monkeypatch.setattr(limited_pools, "load_manifest", lambda: manifest)
     if delivered:
         monkeypatch.setenv("ETUDE_INPUTS_DIR", str(tmp_path))
     else:
         monkeypatch.delenv("ETUDE_INPUTS_DIR", raising=False)
-        monkeypatch.setattr(tla_trophy_pools, "ROOT", tmp_path)
-    path = tla_trophy_pools.corpus_path()
+        monkeypatch.setattr(limited_pools, "ROOT", tmp_path)
+    path = limited_pools.corpus_path("TLA")
     path.parent.mkdir(parents=True, exist_ok=True)
     reordered = corpus.model_copy(update={"pools": corpus.pools[::-1]})
     path.write_text(reordered.model_dump_json())
@@ -192,9 +196,7 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
         checked.update(names)
         return sorted(unsupported.intersection(names))
 
-    monkeypatch.setattr(
-        tla_trophy_pools.managym, "unsupported_cards", unsupported_cards
-    )
+    monkeypatch.setattr(limited_pools.managym, "unsupported_cards", unsupported_cards)
     target: EvalTarget = "cpu"
     caches = {"cpu": agents.policy_cache("cpu"), "mlx": agents.policy_cache("mlx")}
     # Scoring is injected, so the scheduled remote refs need no delivery.
@@ -288,12 +290,12 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     assert played == [other.key, key, key]
 
 
-@pytest.mark.experiment_data(tla_trophy_pools.POOLS)
+@pytest.mark.experiment_data(limited_pools.corpus_relpath("TLA"))
 def test_pinned_corpus_keeps_the_existing_192_deal_schedule() -> None:
-    path = tla_trophy_pools.ROOT / tla_trophy_pools.POOLS
-    digest = tla_trophy_pools.corpus_input().sha256
-    pools = tla_trophy_pools.read_pools(path, digest, "held_out")
-    previous = tla_trophy_pools.read_playable_pools(path, digest, "held_out")
+    path = limited_pools.ROOT / limited_pools.corpus_relpath("TLA")
+    digest = limited_pools.corpus_input("TLA").sha256
+    pools = limited_pools.read_pools(path, digest, "held_out")
+    previous = limited_pools.read_playable_pools(path, digest, "held_out")
     assert len(pools) == len(previous) == 873
     for index in range(192):
         deal = tla_trophy_deals.held_out_deal(index)

@@ -41,6 +41,28 @@ it('shows stacked next-spell cost grants once with a count instead of crashing o
   expect(body.match(/>the next spell costs \{1\} less ×2<\/span>/g)).toHaveLength(1);
 });
 
+it('shows the next spell’s counter protection and stacked entry grants', () => {
+  const protection = "The next creature spell you cast can't be countered until end of turn";
+  const entry = 'The next creature spell you cast enters with additional plus_one_plus_one counters: 1';
+  const effects = [
+    { modification: 'GrantStatic', duration: 'EndOfTurn', description: protection, timestamp: 1 },
+    { modification: 'EntersWithCounters', duration: 'EndOfTurn', description: entry, timestamp: 2 },
+  ];
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    effects: [...effects, ...effects.map(effect => ({ ...effect, timestamp: effect.timestamp + 2 }))],
+  };
+  const { body } = render(Plate, {
+    props: {
+      player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
+      onactivate: () => {}, onzone: () => {},
+    },
+  });
+  expect(body.split(`>${protection}</span>`)).toHaveLength(2);
+  expect(body).toContain(`>${entry} ×2</span>`);
+});
+
 it("shows a player's granted protection", () => {
   const player: PlayerState = {
     id: 1, player_index: 1, is_active: false, is_agent: false, life: 20,

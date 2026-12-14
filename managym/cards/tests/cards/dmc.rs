@@ -42,7 +42,8 @@ fn dane_retains_its_written_cost_when_the_activation_was_discounted() {
         vec![CostModification::reduce(
             CostSubject::This,
             ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
-        )];
+        )]
+        .into_boxed_slice();
     s.force_permanent_on_battlefield(0, "Aegis Turtle");
     s.set_player_mana_pool(0, "0");
 

@@ -8,25 +8,91 @@ import pytest
 
 from experiments import deck_schedule_eval
 from manabot.data import load_manifest
-from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
-from manabot.recipes import limited_pools
-from manabot.recipes.limited_pools import POPULATIONS
+from manabot.eval import probe_decks
+from manabot.pools import (
+    POPULATIONS,
+    Pool,
+    PoolCorpus,
+    PoolProvenance,
+    corpus_relpath,
+    held_out_ids,
+)
+from manabot.recipes import limited_pools, tla_trophy_pools
 import managym
+from scripts.cards.seventeen_lands import trophy_corpus_paths
 
 
 def test_every_population_is_pinned_by_the_manifest() -> None:
-    inputs = [limited_pools.corpus_input(p) for p in POPULATIONS]
+    manifest = load_manifest()
+    inputs = [limited_pools.corpus_input(p, manifest=manifest) for p in POPULATIONS]
     paths = {
         path
-        for path in load_manifest().files
-        if Path(path).match("experiments/data/*/pools-v1/corpus.json")
+        for path in manifest.files
+        if Path(path).match("experiments/data/*/pools-v*/corpus.json")
     }
-    paths.update(limited_pools._OTHER_PATHS.values())
+    paths.remove("experiments/data/mtg282/pools-v2/corpus.json")  # TLA pilot
+    assert paths == {corpus_relpath(p) for p in POPULATIONS}
+    for p in POPULATIONS:
+        assert corpus_relpath(p) == trophy_corpus_paths(p.lower()).pools
     assert {i.uri for i in inputs} == {
         (limited_pools.ROOT / path).as_uri() for path in paths
     }
     assert len({i.sha256 for i in inputs}) == len(POPULATIONS)
     assert len({i.name for i in inputs}) == len(POPULATIONS)
+
+
+def test_frozen_tla_helpers_use_the_staged_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ETUDE_INPUTS_DIR", str(tmp_path))
+    assert tla_trophy_pools.POOLS == corpus_relpath("TLA")
+    assert tla_trophy_pools.corpus_input() == limited_pools.corpus_input("TLA")
+    assert tla_trophy_pools.corpus_path() == tmp_path / "pools.json"
+    with pytest.raises(FileNotFoundError):
+        tla_trophy_pools.playable("train")
+
+
+def test_probe_populations_use_the_pinned_held_out_splits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manifest = load_manifest()
+    monkeypatch.setattr(probe_decks, "load_manifest", lambda: manifest)
+    monkeypatch.setattr(probe_decks, "fetch_data", lambda paths, **kwargs: None)
+    reads = []
+    pools = [
+        Pool(id=name, cards={}, human_build={name: 40}, split="held_out")
+        for name in ("Island", "Forest")
+    ]
+
+    def read(path: Path, digest: str, split: str) -> list[Pool]:
+        relative = path.relative_to(probe_decks.ROOT).as_posix()
+        assert manifest.files[relative].sha256 == digest
+        assert split == "held_out"
+        reads.append(relative)
+        return pools
+
+    monkeypatch.setattr(probe_decks, "read_playable_pools", read)
+    for p in POPULATIONS:
+        assert len(probe_decks.deck_populations(p.lower())[0]) == 2
+    assert reads == [corpus_relpath(p) for p in POPULATIONS]
+    assert len(probe_decks.deck_populations("tla-fdn")) == 2
+    assert reads[-2:] == [corpus_relpath("TLA"), corpus_relpath("FDN")]
+    pools.pop()
+    with pytest.raises(ValueError, match="two playable decks"):
+        probe_decks.deck_populations("HOB")
+
+
+def test_probe_clis_accept_every_set(tmp_path: Path) -> None:
+    from scripts import credit_assignment_probe, run_value_lens
+
+    args = ["--checkpoint", __file__, "--out-dir", str(tmp_path), "--population"]
+    for p in POPULATIONS:
+        code = p.lower()
+        assert (
+            credit_assignment_probe.arguments(["filter-replay", *args, code]).population
+            == code
+        )
+        assert run_value_lens.arguments(["capture", *args, code]).population == code
 
 
 def test_scheduled_populations_keep_their_frozen_inputs() -> None:

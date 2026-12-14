@@ -623,6 +623,24 @@ impl Game {
             && enchant.matches_player(source.controller, player)
     }
 
+    /// Match an exact graveyard card without battlefield targeting restrictions.
+    pub(super) fn matches_graveyard_card(
+        &self,
+        object: crate::state::game_object::ObjectId,
+        enchant: &TargetSpec,
+        controller: PlayerId,
+        asker: Asker<'_>,
+    ) -> bool {
+        self.state.card_of(object).is_some()
+            && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+            && enchant
+                .graveyard_predicates(controller, self.state[object].owner)
+                .any(|predicate| {
+                    predicate.is_default()
+                        || self.object_matches_predicate(object, predicate, asker)
+                })
+    }
+
     /// Whether something that is an Aura now (its layered `view`) is
     /// unattached, attached to itself or to an object its enchant ability
     /// doesn't allow, has lost that ability, or is also a creature
@@ -635,32 +653,68 @@ impl Game {
         if !view.has_subtype("Aura") {
             return false;
         }
+        self.state.permanents[aura]
+            .as_ref()
+            .is_some_and(|permanent| {
+                permanent
+                    .attached_to
+                    .is_none_or(|host| !self.aura_can_enchant(aura, host, view))
+            })
+    }
+
+    pub(super) fn aura_can_enchant(
+        &self,
+        aura: PermanentId,
+        host: crate::state::game_object::AttachmentTarget,
+        view: &Characteristics,
+    ) -> bool {
+        use crate::state::game_object::AttachmentTarget;
         if view.is_creature() {
-            return true;
+            return false;
         }
         let Some(permanent) = self.state.permanents[aura].as_ref() else {
             return false;
         };
+        if let Some(exact) = view.enchant_creature {
+            return exact.is_some_and(|object| {
+                host == AttachmentTarget::Permanent(object)
+                    && self.lookup_current_permanent(object).is_ok_and(|id| {
+                        id != aura
+                            && self.layer_view(id).is_creature()
+                            && !self.protected_from_permanent(id, aura)
+                    })
+            });
+        }
         let enchant = view.enchant(&self.state[permanent.object]);
         let Some(enchant) = enchant else {
-            return true;
+            return false;
         };
-        if let Some(player) = permanent.attached_player() {
+        if let Some(player) = host.player() {
             let source = TargetingSource::layered(permanent.controller, view);
-            return !self.can_enchant_player(player, enchant, &source);
+            return self.can_enchant_player(player, enchant, &source);
         }
-        !self.attached_permanent(aura).is_some_and(|object| {
-            object != aura
-                && !self.protected_from_permanent(object, aura)
-                && enchant.permanent_clause().is_some_and(|clause| {
-                    self.permanent_matches_clause(
-                        object,
-                        clause,
-                        permanent.controller,
-                        Asker::Source(permanent.object),
-                    )
-                })
-        })
+        if let AttachmentTarget::Card(card) = host {
+            return self.matches_graveyard_card(
+                card,
+                enchant,
+                permanent.controller,
+                Asker::Source(permanent.object),
+            );
+        }
+        host.object()
+            .and_then(|object| self.lookup_current_permanent(object).ok())
+            .is_some_and(|object| {
+                object != aura
+                    && !self.protected_from_permanent(object, aura)
+                    && enchant.permanent_clause().is_some_and(|clause| {
+                        self.permanent_matches_clause(
+                            object,
+                            clause,
+                            permanent.controller,
+                            Asker::Source(permanent.object),
+                        )
+                    })
+            })
     }
 }
 

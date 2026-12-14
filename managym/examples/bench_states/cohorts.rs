@@ -39,4 +39,5 @@ cohorts! {
     trk_stardates => "trk_stardates.rs",
     mar => "mar.rs",
     spm_mar => "spm_mar.rs",
+    crucible => "crucible.rs",
 }

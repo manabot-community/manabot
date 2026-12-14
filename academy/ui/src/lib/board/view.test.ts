@@ -328,6 +328,23 @@ describe('where decisions land', () => {
     expect(fieldItems(view.opponent).filter(item => item.permanent.id === 9002)).toHaveLength(1);
   });
 
+  it('names the graveyard card an Aura enchants and keeps the Aura on its controller’s board', () => {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    const { agent, opponent } = frame.projection;
+    const target = { ...opponent.graveyard[0], id: 9010, name: 'Gray Ogre' };
+    opponent.graveyard = [target];
+    const aura = {
+      ...agent.battlefield[0], id: 9011, name: 'Animate Dead', attached_to: target.id,
+      power: null, toughness: null, base_power: null, base_toughness: null,
+      types: { is_creature: false, is_land: false, is_spell: false, is_artifact: false, is_enchantment: true, is_planeswalker: false, is_battle: false },
+    };
+    agent.battlefield.push(aura);
+    const view = boardView(frame, PLAYERS);
+    const displayed = fieldItems(view.you).find(item => item.permanent.id === aura.id);
+    expect(displayed?.enchanting).toBe('Gray Ogre in the graveyard');
+    expect(fieldItems(view.opponent).some(item => item.permanent.id === aura.id)).toBe(false);
+  });
+
   it('fans identical lands into one pile, keeping each copy', () => {
     const view = boardView(navigation.CHOOSE_TARGET.frame, PLAYERS);
     const piles = [...view.you.support, ...view.you.creatures];
@@ -1128,6 +1145,7 @@ describe('stack provenance', () => {
     expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
     expect(stackProvenance(spell)).toEqual([]);
     expect(stackProvenance({ ...spell, flashback: true })).toEqual(['flashback']);
+    expect(stackProvenance({ ...spell, flash_cleanup_sacrifice: true })).toEqual(['sacrifice at next cleanup']);
     expect(stackProvenance({ ...spell, cast_with: 'BeamMeUp' })).toEqual(['beam me up']);
     expect(stackProvenance({ ...spell, cast_with: 'Harmonize' })).toEqual(['harmonize']);
   });

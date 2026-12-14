@@ -123,6 +123,7 @@
   const toughness = $derived(permanent?.toughness ?? card?.toughness ?? null);
   const object = $derived(permanent ?? card ?? offered);
   const face = $derived(cardFace(cardRef(name, object, 'face')));
+  const cost = $derived(permanent?.prototype_cost ?? card?.prototype_cost ?? face?.cost);
   // Type comes from the six sizes of DESIGN.md, each with its line height.
   // Battlefield names are 12 px at every size: a crowded row wraps them.
   const LINE: Record<number, number> = { 12: 16, 14: 20 };
@@ -252,11 +253,11 @@
     <span class="bar" aria-hidden="true" style={barStyle} style:--slice={slice === null ? undefined : `${slice - 10}px`}>
       <span class="title" class:with-overflow={titleOverflow}>
         {#if titleOverflow}<i class="chip overflow" title={overflowTitle}>+{chips.hidden.length}</i>{/if}
-        {#if slice !== null && face?.cost && !showType}<span class="bar-cost" data-testid="slice-cost"><Pips cost={face.cost} size={pip} /></span>{/if}
+        {#if slice !== null && cost && !showType}<span class="bar-cost" data-testid="slice-cost"><Pips cost={cost} size={pip} /></span>{/if}
         <span class="name" style:font-size={`${nameSize}px`} style:line-height={`${LINE[nameSize]}px`}>{name}{#if count}{' '}<b class="count" data-testid="pile-count-badge">×{count}</b>{/if}</span>
       </span>
       {#if showType && face}
-        {#if slice !== null && face.cost}<span class="bar-cost on-type" data-testid="slice-cost"><Pips cost={face.cost} size={pip} /></span>{/if}
+        {#if slice !== null && cost}<span class="bar-cost on-type" data-testid="slice-cost"><Pips cost={cost} size={pip} /></span>{/if}
         <span class="type">{face.type_line ?? ''}</span>
       {/if}
     </span>
@@ -265,7 +266,7 @@
         {#if !$art}<span class="no-art">{face?.type_line ?? ''}</span>{/if}
       </span>
       <span class="corner">
-        {#if showCost && face?.cost}<span class="cost"><Pips cost={face.cost} size={pip} /></span>{/if}
+        {#if showCost && cost}<span class="cost"><Pips cost={cost} size={pip} /></span>{/if}
         {#if offers.length > 1 && live}<span class="many">{offers.length}</span>{/if}
       </span>
       {#if field && chips.rows.length}

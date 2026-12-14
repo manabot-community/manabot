@@ -241,5 +241,92 @@
       }
     ],
     "text_box": "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token."
+  },
+  {
+    "key": "woe.twining_twins",
+    "scryfall_id": "043718ea-59f6-4d1a-94c5-271704c1a38a",
+    "name": "Twining Twins",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "statics": [{"Ward": {"Mana": "{1}"}}],
+    "inset": {
+      "Adventure": {
+        "name": "Swift Spiral",
+        "mana_cost": "{1}{W}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "none_of": [{"token": true}],
+              "card_type": "Creature"
+            },
+            "to": "Exile"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [
+              {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+            ]
+          }
+        ],
+        "text_box": "Exile target nontoken creature. Return it to the battlefield under its owner's control at the beginning of the next end step."
+      }
+    },
+    "text_box": "Flying, vigilance, ward {1}"
+  },
+  {
+    "key": "woe.werefox_bodyguard",
+    "scryfall_id": "572eff52-c141-4587-857b-e71050899bdb",
+    "name": "Werefox Bodyguard",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Fox", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"subtype": "Fox"}],
+                  "card_type": "Creature"
+                },
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}{W}",
+        "effects": [{"effect": "GainLife", "amount": 2}]
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, exile up to one other target non-Fox creature until this creature leaves the battlefield.\n{1}{W}, Sacrifice this creature: You gain 2 life."
   }
 ]

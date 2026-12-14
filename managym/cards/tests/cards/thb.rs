@@ -555,6 +555,70 @@ fn underworld_breach_and_flashback_offer_separate_casts() {
     assert_ne!(routes[0], routes[1]);
 }
 
+#[test]
+fn escape_and_an_equal_price_permission_record_different_casts() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{card_of, top_spell, zone_of},
+        play::{choose, pay_rest},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::cast_permission::PlayRoute,
+        state::{card::StaticAbility, permission::PlayKeyword, zone::ZoneType},
+    };
+    use std::sync::Arc;
+
+    let mut s = five_color_setup(&["Underworld Breach", "Gray Ogre", "Forest"]);
+    let breach = s.force_permanent_on_battlefield(0, "Underworld Breach");
+    let source = card_of(&s, breach);
+    let statics = &mut s.game_mut().state[source].statics;
+    let escape = statics
+        .iter()
+        .find_map(StaticAbility::play_permission)
+        .unwrap();
+    let mut unmarked = escape.clone();
+    unmarked.keyword = None;
+    statics.insert(0, StaticAbility::PlayPermission(Arc::new(unmarked)));
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let fuel = [(); 3].map(|_| plant_in_graveyard(&mut s, 0, "Forest"));
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let slots: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object,
+                route: Some(PlayRoute::Static { slot, .. }),
+                ..
+            } if *object == ogre => Some(*slot),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(slots, [0, 1]);
+    for (slot, escaped) in [(0, false), (1, true)] {
+        let mut branch = s.clone();
+        choose(&mut branch, |action| {
+            matches!(action, Action::CastSpell {
+                object,
+                route: Some(PlayRoute::Static { slot: offered, .. }),
+                ..
+            } if *object == ogre && *offered == slot)
+        });
+        pay_rest(&mut branch);
+        assert_eq!(
+            top_spell(&branch).spent.was_cast_with(PlayKeyword::Escape),
+            escaped
+        );
+        for card in fuel {
+            assert_eq!(zone_of(&branch, card), Some(ZoneType::Exile));
+        }
+    }
+}
+
 /// An adventurer card in the graveyard may escape as the creature or as its
 /// Adventure half; each half pays its own mana cost plus the three exiles.
 #[test]
@@ -699,4 +763,98 @@ fn arasta_triggers_for_an_opponents_cast_even_if_countered() {
         s.zone_size(1, managym::state::zone::ZoneType::Hand),
         hands[1]
     );
+}
+
+#[test]
+fn crucible_kroxa_sacrifices_after_normal_cast_but_still_triggers_discard() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, pay_rest, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Kroxa, Titan of Death's Hunger", "Hill Giant"]);
+    let giant = crate::support::game::move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+    let card = cast(&mut s, "Kroxa, Titan of Death's Hunger");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn crucible_kroxa_escapes_using_five_other_cards() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::inspect::{permanent_of, top_spell, zone_of};
+    use crate::support::play::{cast_card, castable, pay_rest, select_card, settle};
+    use managym::state::{
+        ability::{CopyTargets, Effect, ObjectSelector, TargetSpec},
+        game_object::Target,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&[
+        "Kroxa, Titan of Death's Hunger",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let kroxa = plant_in_graveyard(&mut s, 0, "Kroxa, Titan of Death's Hunger");
+    let mut fodder: Vec<_> = (0..4)
+        .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+        .collect();
+    assert!(!castable(&mut s, kroxa));
+    fodder.push(plant_in_graveyard(&mut s, 0, "Forest"));
+    assert!(castable(&mut s, kroxa));
+    cast_card(&mut s, kroxa);
+    for &card in &fodder {
+        select_card(&mut s, card);
+    }
+    pay_rest(&mut s);
+    for card in fodder {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    let mut copied = s.clone();
+    let original = top_spell(&copied).object;
+    let copier = force_new_card_in_hand(&mut copied, 0, "Lightning Bolt");
+    copied.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::target(TargetSpec::spell()),
+        targets: CopyTargets::MayChooseNew,
+        exceptions: Vec::new(),
+    }]
+    .into();
+    cast_card(&mut copied, copier);
+    assert!(copied.choose_target(Target::StackSpell(original)));
+    pay_rest(&mut copied);
+    settle(&mut copied);
+    assert!(permanent_of(&copied, kroxa).is_some());
+    assert_eq!(
+        copied
+            .battlefield_permanents_named(0, "Kroxa, Titan of Death's Hunger")
+            .len(),
+        1
+    );
+    copied.assert_life(1, 14);
+
+    settle(&mut s);
+    assert!(permanent_of(&s, kroxa).is_some());
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn crucible_kroxa_loses_life_for_land_or_no_discard() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, pay_rest, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut empty = five_color_setup(&["Kroxa, Titan of Death's Hunger"]);
+    let mut land = empty.clone();
+    let forest = force_new_card_in_hand(&mut land, 1, "Forest");
+    for s in [&mut empty, &mut land] {
+        cast(s, "Kroxa, Titan of Death's Hunger");
+        pay_rest(s);
+        settle(s);
+        s.assert_life(1, 17);
+    }
+    assert_eq!(zone_of(&land, forest), Some(ZoneType::Graveyard));
 }

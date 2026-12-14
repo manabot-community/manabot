@@ -613,7 +613,7 @@ macro_rules! collections {
     )+};
 }
 
-collections!(<T> Vec<T>, <T: Ord> BTreeSet<T>);
+collections!(<T> Vec<T>, <T> Box<[T]>, <T: Ord> BTreeSet<T>);
 
 impl<T: Authoring, const N: usize> Authoring for [T; N] {
     fn to_json(&self) -> Json {

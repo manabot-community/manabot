@@ -11,7 +11,7 @@ import numpy as np
 
 from manabot.belief.deck_belief import UniformDeckBelief
 from manabot.belief.state import ViewerHistory
-from manabot.env.observation import encode_policy_batch
+from manabot.env.observation import encode_policy_batch, shared_space
 from manabot.model.world import validate_agent_setup
 from manabot.policy.protocol import BackendPolicy, InferenceScope
 from manabot.sim.anchors import RandomMatchupPlayer
@@ -249,9 +249,10 @@ def score_checkpoint(
         )
     setup = matchup(position)
     validate_agent_setup(policy, setup)
+    evaluation_space = shared_space(space, seat_mana=True)
 
     def greedy(_env: managym.Env, obs: managym.Observation) -> int:
-        batch = encode_policy_batch(space, [obs])
+        batch = encode_policy_batch(evaluation_space, [obs])
         return legal_argmax(inference.infer(batch).logits[0], batch.action_counts[0])
 
     return score_deal(position, seed, setup, greedy)

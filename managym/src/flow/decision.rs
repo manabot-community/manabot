@@ -410,6 +410,12 @@ pub struct EffectFrame {
     /// stack, so "its controller" still finds them (CR 608.2h).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub countered_abilities: Vec<(PublicId, PlayerId)>,
+    /// Exact permanent sources of abilities countered by the latest instruction (CR 113.7a).
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    pub countered_ability_sources: Vec<ObjectId>,
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
@@ -642,6 +648,7 @@ impl EffectFrame {
             counters_moved: 0,
             countered: 0,
             countered_abilities: Vec::new(),
+            countered_ability_sources: Vec::new(),
             applied_replacements: None,
             chosen_value: None,
             accepting: [false; 2],
@@ -681,6 +688,15 @@ impl EffectFrame {
     }
 
     fn child_scope(&self, effects: Vec<Effect>) -> Self {
+        self.child_scope_with_targets(effects, self.targets.clone(), self.active_requirement)
+    }
+
+    fn child_scope_with_targets(
+        &self,
+        effects: Vec<Effect>,
+        targets: Vec<ResolutionTarget>,
+        active_requirement: usize,
+    ) -> Self {
         Self {
             resolving_controller: self.resolving_controller,
             program: self.program.clone(),
@@ -703,8 +719,8 @@ impl EffectFrame {
             announced_costs: self.announced_costs.clone(),
             x: self.x,
             spent: self.spent.clone(),
-            targets: self.targets.clone(),
-            active_requirement: self.active_requirement,
+            targets,
+            active_requirement,
             context: self.context,
             attached: self.attached,
             entered_attached_to: self.entered_attached_to,
@@ -778,12 +794,14 @@ impl EffectFrame {
             return self;
         };
         let effects = iteration.effects.clone();
-        let mut child = self.child_scope(effects);
-        child.targets = vec![ResolutionTarget {
-            requirement: 0,
-            ..target
-        }];
-        child.active_requirement = 0;
+        let mut child = self.child_scope_with_targets(
+            effects,
+            vec![ResolutionTarget {
+                requirement: 0,
+                ..target
+            }],
+            0,
+        );
         child.completion = FrameCompletion::Frame(Box::new(self));
         child
     }
@@ -1014,6 +1032,8 @@ pub enum SpendCompletion {
     Resolution(PaymentProgress),
     Foretell(CardId),
     Suspend(CardId),
+    /// Payment of the plot cost (CR 702.170a).
+    Plot(CardId),
 }
 
 /// What a `ManaChoice` adds mana for.
@@ -1181,6 +1201,13 @@ pub struct SelectionWalk {
     pub min: crate::state::ability::EffectValue,
     pub max: Option<crate::state::ability::EffectValue>,
     pub max_total_power: Option<i32>,
+    /// CR 101.4: one choice for each card type, with overlapping eligibility.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub card_types: Vec<crate::state::card::CardType>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_type: Option<crate::state::card::CardType>,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub next_type: usize,
     /// Players still to choose, in order.
     pub waiting: Vec<PlayerId>,
     /// Earlier players' choices.
@@ -1838,6 +1865,7 @@ fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: &CastChoices
             object,
             profile: cast.profile,
             route: None,
+            flash_cleanup_sacrifice: false,
         }
     }
 }
@@ -2052,8 +2080,14 @@ impl Game {
         effects: Vec<Effect>,
         frame: &mut EffectFrame,
     ) -> Option<Decision> {
-        while !walk.waiting.is_empty() {
-            let player = walk.waiting.remove(0);
+        while let Some(&player) = walk.waiting.first() {
+            let first_choice = walk.next_type == 0;
+            walk.card_type = walk.card_types.get(walk.next_type).copied();
+            walk.next_type += 1;
+            if walk.next_type >= walk.card_types.len() {
+                walk.waiting.remove(0);
+                walk.next_type = 0;
+            }
             // "A card from their hand": each chooser's own zone, never the
             // resolving player's.
             let hand_filter = match &walk.from {
@@ -2076,7 +2110,7 @@ impl Game {
             } else {
                 self.select(&walk.from, frame)
                     .into_iter()
-                    .filter(|object| !walk.chosen.contains(object))
+                    .filter(|object| !walk.card_types.is_empty() || !walk.chosen.contains(object))
                     .filter(|&object| {
                         !walk.own
                             || self
@@ -2086,6 +2120,19 @@ impl Game {
                                 .is_some_and(|permanent| permanent.controller == player)
                     })
                     .collect()
+            };
+            let pool = if let Some(card_type) = walk.card_type {
+                if first_choice {
+                    walk.unchosen.extend(&pool);
+                }
+                let predicate = CardPredicate::card_type(card_type);
+                pool.into_iter()
+                    .filter(|&object| {
+                        self.object_matches_predicate(object, &predicate, Asker::Frame(frame))
+                    })
+                    .collect()
+            } else {
+                pool
             };
             let mut bound = |value: &crate::state::ability::EffectValue| {
                 self.effect_value_for(value, frame, player).max(0) as usize
@@ -2131,7 +2178,7 @@ impl Game {
             }
             if min > 0 {
                 walk.chosen.extend(pool);
-            } else {
+            } else if walk.card_types.is_empty() {
                 walk.unchosen.extend(pool);
             }
         }
@@ -2144,12 +2191,17 @@ impl Game {
             return None;
         }
         let SelectionWalk {
-            chosen,
+            mut chosen,
             mut unchosen,
+            card_types,
             ..
         } = walk;
-        unchosen.retain(|object| !chosen.contains(object));
         let mut seen = std::collections::HashSet::new();
+        if !card_types.is_empty() {
+            chosen.retain(|object| seen.insert(*object));
+            seen.clear();
+        }
+        unchosen.retain(|object| !chosen.contains(object));
         unchosen.retain(|object| seen.insert(*object));
         frame.select_scope(chosen, unchosen, None, effects);
         None
@@ -2257,7 +2309,12 @@ impl Game {
     }
 
     fn named_search_match(&self, object: ObjectId, name: Option<&str>) -> bool {
-        self.state.card_of(object).is_some() && name == Some(self.state[object].name.as_str())
+        self.state.card_of(object).is_some()
+            && name.is_some_and(|name| {
+                let card = &self.state[object];
+                // An object-seeded search may carry the combined card label.
+                name == card.name.as_str() || card.matches_name(|candidate| candidate == name)
+            })
     }
 
     fn object_focus(&self, ids: &[ObjectId]) -> Vec<PublicId> {
@@ -4940,10 +4997,12 @@ impl Game {
                 use crate::state::game_object::AttachmentTarget;
                 let attachment = match *target {
                     Target::Permanent(id) => AttachmentTarget::Permanent(
-                        self.permanent_object(id).expect("pending attachment"),
+                        self.permanent_object(id)
+                            .ok_or_else(|| AgentError("stale entry attachment".into()))?,
                     ),
                     Target::Player(player) => AttachmentTarget::of_player(player),
-                    _ => unreachable!("entry attachments are permanents or players"),
+                    Target::GraveyardCard(card) => AttachmentTarget::Card(card),
+                    _ => return Err(AgentError("invalid entry attachment".into())),
                 };
                 suspended
                     .frame
@@ -6091,7 +6150,9 @@ impl Game {
         }
         if let Some(mut walk) = walk {
             walk.chosen.extend(selected);
-            walk.unchosen.extend(unselected);
+            if walk.card_types.is_empty() {
+                walk.unchosen.extend(unselected);
+            }
             let mut frame = suspended.frame;
             let next = self.walk_selection(*walk, effects, &mut frame);
             self.continue_resolution(frame, next);
@@ -6137,7 +6198,7 @@ impl Game {
                     };
                     &permanent.counters
                 }
-                Affected::NextSpell(_) => continue,
+                Affected::NextSpell(_) | Affected::NextSpellOfType(_, _) => continue,
             };
             events.extend(
                 counters
@@ -7932,6 +7993,82 @@ mod payment_tests {
         assert_eq!(witness(&branch), root);
         assert_eq!(witness(&game), root);
         assert_eq!(witness(&sibling), sibling_witness);
+    }
+}
+
+#[cfg(test)]
+mod iteration_tests {
+    use super::{
+        EffectFrame, FrameCompletion, PlayerId, ResolutionTarget, Target, TargetIteration,
+    };
+
+    fn iteration(count: i32) -> EffectFrame {
+        let mut frame = EffectFrame::new(PlayerId(0), vec![]);
+        frame.active_requirement = 2;
+        frame.targets = (1..=count)
+            .map(|division| ResolutionTarget {
+                target: Target::Player(PlayerId((division % 2) as usize)),
+                requirement: 2,
+                legal: true,
+                division,
+            })
+            .collect();
+        frame.iteration = Some(TargetIteration {
+            remaining: frame.active_targets().collect(),
+            effects: vec![],
+        });
+        frame
+    }
+
+    #[test]
+    fn iteration_rebinds_each_slot_and_preserves_parent_results() {
+        let mut frame = iteration(2);
+        frame.cards_drawn = 3;
+        let targets = frame.targets.clone();
+        for &slot in &targets {
+            let mut child = frame.next_iteration();
+            assert_eq!(child.active_requirement, 0);
+            assert_eq!(
+                child.targets,
+                [ResolutionTarget {
+                    requirement: 0,
+                    ..slot
+                }]
+            );
+            assert_eq!(child.cards_drawn, 0);
+            child.cards_drawn = 1;
+            let FrameCompletion::Frame(parent) = child.completion else {
+                panic!("missing iteration parent");
+            };
+            frame = *parent;
+            assert_eq!(frame.targets, targets);
+            assert_eq!(frame.active_requirement, 2);
+            assert_eq!(frame.cards_drawn, 3);
+        }
+        assert!(frame.next_iteration().iteration.is_none());
+    }
+
+    #[cfg(feature = "benchmark")]
+    #[test]
+    #[ignore = "process-wide allocation counter, run alone with --test-threads 1"]
+    fn iteration_allocated_bytes_scale_linearly() {
+        fn bytes(count: i32) -> u64 {
+            let mut frame = iteration(count);
+            crate::allocator::start();
+            for _ in 0..count {
+                let child = std::hint::black_box(frame.next_iteration());
+                let FrameCompletion::Frame(parent) = child.completion else {
+                    panic!("missing iteration parent");
+                };
+                frame = *parent;
+            }
+            crate::allocator::stop().1
+        }
+
+        let single = bytes(128);
+        let double = bytes(256);
+        eprintln!("128 targets {single} bytes, 256 targets {double} bytes");
+        assert!(single > 0 && double <= 2 * single);
     }
 }
 

@@ -399,6 +399,11 @@ impl Game {
                     player, completion, ..
                 }) if private_choices && *player == opponent => match completion.as_ref() {
                     SpendCompletion::Announced(_) => return Err(casting_or_activating()),
+                    SpendCompletion::Plot(_) => {
+                        return Err(AgentError(
+                            "cannot sample while the opponent is plotting".into(),
+                        ));
+                    }
                     SpendCompletion::Suspend(_) => {
                         return Err(AgentError(
                             "cannot sample while the opponent is suspending".into(),

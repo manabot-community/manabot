@@ -13,7 +13,7 @@ use crate::{
     agent::{
         ability_description::{
             cost_description, effects_description, flash_surcharge_description,
-            predicate_description,
+            payment_description, predicate_description,
         },
         action::AgentError,
         continuation::hybrid_codes,
@@ -292,6 +292,7 @@ impl Game {
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
                     | Action::Foretell { .. }
+                    | Action::Plot { .. }
                     | Action::Suspend { .. } => "source",
                     Action::DeclareAttacker {
                         attack: Some(_), ..
@@ -769,7 +770,8 @@ impl Game {
                 },
                 Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
-                Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(crate::state::ability::PaymentCost::Mana(cost)))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke. Evoke cost: {}. If evoked, the permanent is sacrificed when it enters.", payment_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_,
@@ -1343,6 +1345,15 @@ impl Game {
             };
             view.stage = stage.into();
             view.instruction = instruction.into();
+            if let Decision::SelectObjects {
+                walk: Some(walk), ..
+            } = &suspended.decision
+            {
+                if let Some(card_type) = walk.card_type {
+                    let kind = crate::agent::ability_description::card_type(card_type);
+                    view.instruction = format!("Choose a permanent of type {kind}.");
+                }
+            }
             // The reveal is not a payment: it has no cost to show, and the
             // card it names is the one just drawn.
             if let Some(cost) = miracle {
