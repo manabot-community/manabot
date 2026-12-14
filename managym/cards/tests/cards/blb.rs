@@ -934,3 +934,40 @@ fn mockingbird_copies_only_creatures_within_the_mana_spent() {
     assert!(copy.subtypes.iter().any(|t| t == "Bird"));
     assert!(copy.keywords.has(Keyword::Flying));
 }
+
+/// CR 707.9b, 601.2h: put onto the battlefield without being cast, zero mana
+/// was spent, so no creature qualifies and Mockingbird stays itself.
+#[test]
+fn mockingbird_put_onto_the_battlefield_uncast_copies_nothing() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Mockingbird", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bird = enter_and_settle(&mut s, "Mockingbird");
+    settle(&mut s);
+    let permanent = crate::support::inspect::permanent_of(&s, bird).expect("entered");
+    assert_eq!(s.game().characteristics(permanent).name, "Mockingbird");
+}
+
+/// "You may have Mockingbird enter as a copy": declining keeps Mockingbird.
+#[test]
+fn mockingbird_may_decline_to_copy() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::permanent_of,
+        play::{cast_card, choose, choose_mode, resolve_top},
+    };
+    let mut s = five_color_unfunded_setup(&["Mockingbird", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bird = force_new_card_in_hand(&mut s, 0, "Mockingbird");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, bird);
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let permanent = permanent_of(&s, bird).expect("entered");
+    assert_eq!(s.game().characteristics(permanent).name, "Mockingbird");
+}
