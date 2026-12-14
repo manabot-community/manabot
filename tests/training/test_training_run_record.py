@@ -48,6 +48,7 @@ from manabot.training.learning import (
     Kickstart,
     LearnerDecisionSchedule,
     Learning,
+    WsdSchedule,
 )
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
@@ -63,7 +64,7 @@ from manabot.training.state import policy_sources, run_record, training_setup
 from manabot.training.state.learner_checkpoint import AdmittedLearner
 from manabot.training.state.policy_sources import learner_digest
 from managym import Deck
-from tests.fixtures.self_play import train
+from tests.fixtures.self_play import latest, train
 from tests.fixtures.training_records import recording
 
 SEED = 197
@@ -91,6 +92,79 @@ def test_decision_horizon_stays_out_of_update_horizon(tmp_path: Path) -> None:
     record = json.loads(attempt.read_bytes())
     assert record["horizon"] is None
     assert record["settings"]["learning"]["decision_schedule"] == schedule.model_dump()
+
+
+def test_resume_explicit_034_decision_schedules(tmp_path: Path) -> None:
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        decision_schedule=LearnerDecisionSchedule(transitions=32),
+        warmup_transitions=4,
+        wsd_schedule=WsdSchedule(
+            peak_lr=1e-3, final_lr=1e-4, decay_start_transitions=4, decay_transitions=16
+        ),
+        kickstart=Kickstart(policy_weight=0.2, fade_transitions=24),
+    )
+    teacher = train(tmp_path / "teacher", record_settings(), updates=1)
+    settings = record_settings(learning).model_copy(update={"teacher": teacher})
+    train(tmp_path, settings, updates=1)
+
+    # Both receipts in 0.3.4 included the unused update clocks.
+    saved = learning.model_dump(mode="json")
+    saved.update(iteration_schedule=None, warmup_updates=0)
+    saved["wsd_schedule"].update(decay_start_update=None, decay_updates=None)
+    saved["kickstart"]["fade_updates"] = None
+    attempt = tmp_path / "out/runs/test/portable/_training/attempts/0.json"
+    record = json.loads(attempt.read_bytes())
+    record["settings"]["learning"] = saved
+    attempt.write_bytes(canonical_json(record))
+    folder = latest(tmp_path).path
+    state = json.loads((folder / "state.json").read_bytes())
+    state["extra"]["learning"] = saved
+    (folder / "state.json").write_bytes(canonical_json(state))
+
+    # Even inert fields are covered by the digest of the original counts.
+    with pytest.raises(ValueError, match="counts_sha256.*damaged or mixed"):
+        train(tmp_path, settings, updates=2, resume=True)
+    weights = folder / "learner.safetensors"
+    arrays, header = read_safetensors(weights)
+    header["counts_sha256"] = canonical_sha256(state["extra"])
+    write_safetensors(weights, arrays, header)
+
+    train(tmp_path, settings, updates=2, resume=True)
+    resumed = latest(tmp_path)
+    assert resumed.record.at["updates"] == 2
+    assert resumed.record.extra is not None
+    assert resumed.record.extra["learning"] == learning.model_dump(mode="json")
+    metadata = read_safetensor_metadata(resumed.path / "learner.safetensors")
+    assert metadata["counts_sha256"] == canonical_sha256(resumed.record.extra)
+    assert json.loads(attempt.read_bytes()) == record
+
+
+@pytest.mark.parametrize(
+    ("schedule", "field", "value"),
+    [
+        (None, "iteration_schedule", {"steps": 10, "reference_steps": 10000}),
+        (None, "warmup_updates", 1),
+        (None, "warmup_updates", False),
+        ("wsd_schedule", "decay_start_update", 1),
+        ("wsd_schedule", "decay_updates", 3),
+        ("kickstart", "fade_updates", 5),
+        ("kickstart", "fade_transitions", 6),
+    ],
+)
+def test_resume_rejects_schedule_mismatch(
+    schedule: str | None, field: str, value: object
+) -> None:
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        wsd_schedule=WsdSchedule(peak_lr=1e-3, final_lr=1e-4),
+        kickstart=Kickstart(fade_transitions=5),
+    )
+    saved = learning.model_dump(mode="json")
+    target = saved if schedule is None else saved[schedule]
+    target[field] = value
+    with pytest.raises(ValueError, match="resumed learning settings differ"):
+        loop.resume_learning(saved, learning.model_dump(mode="json"))
 
 
 @pytest.mark.parametrize("implicit_clocks", [False, True])
