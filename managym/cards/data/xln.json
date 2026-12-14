@@ -95,6 +95,28 @@
     "text_box": "Choose one —\n• Destroy target creature with flying.\n• Destroy target enchantment."
   },
   {
+    "key": "xln.depths_of_desire",
+    "scryfall_id": "63420437-76a9-40cf-aedc-0ca1e73fcc0b",
+    "name": "Depths of Desire",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Hand"},
+          {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "Return target creature to its owner's hand. Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "xln.dive_down",
     "scryfall_id": "b33e493e-1aef-43b3-9716-52158b002430",
     "name": "Dive Down",
@@ -120,6 +142,27 @@
       }
     ],
     "text_box": "Target creature you control gets +0/+3 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)"
+  },
+  {
+    "key": "xln.heartless_pillage",
+    "scryfall_id": "c5e791ce-1380-4de0-b314-246ea6dfc3cc",
+    "name": "Heartless Pillage",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Discard", "who": {"Target": {"players": "Opponent"}}, "count": 2},
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "AttackedThisTurn"},
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+      }
+    ],
+    "text_box": "Target opponent discards two cards.\nRaid — If you attacked this turn, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
     "key": "xln.new_horizons",
@@ -218,6 +261,40 @@
       }
     ],
     "text_box": "When this Equipment enters, attach it to target Pirate you control.\nEquipped creature gets +2/+1.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "xln.regisaur_alpha",
+    "scryfall_id": "d6a322c5-aa4c-4a99-a3ca-48c1353104f0",
+    "name": "Regisaur Alpha",
+    "mana_cost": "{3}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.dinosaur_3_3_g_trample", "count": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Dinosaur"},
+            "another": true
+          }
+        },
+        "keywords": ["haste"]
+      }
+    ],
+    "text_box": "Other Dinosaurs you control have haste.\nWhen this creature enters, create a 3/3 green Dinosaur creature token with trample."
   },
   {
     "key": "xln.rivers_rebuke",

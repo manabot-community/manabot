@@ -157,6 +157,24 @@
     "text_box": "Defender\nWhen this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "rix.hornswoggle",
+    "scryfall_id": "b10b8f15-b323-44d8-85a7-ed662a40889d",
+    "name": "Hornswoggle",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Stack"], "card_type": "Creature"}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "Counter", "what": "Target"},
+          {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "Counter target creature spell. You create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "rix.kitesail_corsair",
     "scryfall_id": "4b8d0e8d-c2d4-4682-8095-827ffd79539b",
     "name": "Kitesail Corsair",

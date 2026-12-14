@@ -207,6 +207,34 @@
     "text_box": "If a creature dying causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.\n{B/P}{B/P}, Exile three creature cards from your graveyard: Put an indestructible counter on Drivnod. ({B/P} can be paid with either {B} or 2 life.)"
   },
   {
+    "key": "one.gleeful_demolition",
+    "scryfall_id": "a3e4efa6-5783-4a51-99c6-116d1a8f01cf",
+    "name": "Gleeful Demolition",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Destroy", "what": "Target"},
+          {
+            "effect": "If",
+            "condition": {"if": "TargetMatches", "whose": {"controlled_by": "You"}},
+            "then": [
+              {"effect": "CreateToken", "token": "token.phyrexian_goblin_1_1_r", "count": 3}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy target artifact. If you controlled that artifact, create three 1/1 red Phyrexian Goblin creature tokens."
+  },
+  {
     "key": "one.offer_immortality",
     "scryfall_id": "b0aac10a-6d47-4a6c-8a10-2b7c06f3ff32",
     "name": "Offer Immortality",

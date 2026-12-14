@@ -542,6 +542,73 @@
     "text_box": "Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand."
   },
   {
+    "key": "m20.rotting_regisaur",
+    "scryfall_id": "d88c61cb-dbf9-46c3-8795-8896ba1208d5",
+    "name": "Rotting Regisaur",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Dinosaur"],
+    "power": 7,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "Discard"}]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, discard a card."
+  },
+  {
+    "key": "m20.shifting_ceratops",
+    "scryfall_id": "8e318600-21af-4003-bcfa-be926cd24c5c",
+    "name": "Shifting Ceratops",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 5,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "mana_cost": "{G}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["reach"]},
+                  "duration": "EndOfTurn"
+                }
+              ],
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ],
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": ["CantBeCountered", {"Protection": {"Color": "Blue"}}],
+    "text_box": "This spell can't be countered.\nProtection from blue (This creature can't be blocked, targeted, dealt damage, enchanted, or equipped by anything blue.)\n{G}: This creature gains your choice of reach, trample, or haste until end of turn."
+  },
+  {
     "key": "m20.spectral_sailor",
     "scryfall_id": "67483891-36d1-46f2-8b4f-b8b7bd54bdcc",
     "name": "Spectral Sailor",

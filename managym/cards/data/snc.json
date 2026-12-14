@@ -117,6 +117,26 @@
     "text_box": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "snc.jewel_thief",
+    "scryfall_id": "736e498e-1245-40c1-96a4-c9bcfd1cfe1f",
+    "name": "Jewel Thief",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Vigilance, trample\nWhen this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "snc.venom_connoisseur",
     "scryfall_id": "04897d8c-ee05-45eb-80f7-76487dbcc449",
     "name": "Venom Connoisseur",
