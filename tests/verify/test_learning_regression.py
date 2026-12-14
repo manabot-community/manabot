@@ -14,7 +14,7 @@ from manabot.backends import resolve
 from manabot.backends.torch.checkpoint import save_policy
 from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.runtime import scoped
-from manabot.policy.rows import PolicySpace
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.recipes.baseline import BaselineConfig, settings, train
 from manabot.verify.choice_corpus import choice_setup, collect_choices
 from manabot.verify.learning_regression import (
@@ -151,13 +151,11 @@ def test_saved_policy_scores_the_combined_mass_of_equal_copies(
         torch.manual_seed(15)
         agent = Policy(16, 2, depth=1, card_frames=card_frames).eval()
         save_policy(agent, space, path, player_configs=choice_setup(space))
-        # Repeat a case across the 32-row chunk boundary without another game.
-        corpus = (cases * 2)[:33]
-        assert len(corpus) == 33
-        distinct: set[int] = set()
-        for case in cases:
-            prepared = agent.prepare(case.rows, inference=True)
-            distinct.update(prepared.programs.card_definitions)
+        # Score the same grouped choice again in a second 32-row chunk.
+        corpus = [*cases, grouped]
+        assert len(corpus) > 32
+        rows = PolicyRows.concatenate([case.rows for case in cases])
+        distinct = set(agent.prepare(rows, inference=True).programs.card_definitions)
         assert len(distinct) < managym.CARD_DEFINITION_COUNT
         with patch.object(
             Policy,
@@ -172,8 +170,7 @@ def test_saved_policy_scores_the_combined_mass_of_equal_copies(
             encoded[policy].extend(definitions)
         assert len(encoded) == 2
         for definitions in encoded.values():
-            assert len(definitions) == len(set(definitions))
-            assert set(definitions) == distinct
+            assert sorted(definitions) == sorted(distinct)
 
         logits, values = agent.evaluate(agent.prepare(grouped.rows))
         changed, _ = backend.load_policy(path)
@@ -199,7 +196,7 @@ def test_saved_policy_scores_the_combined_mass_of_equal_copies(
         logits[0, right]
     )
     assert [score.case for score in snapshot.choices] == [case.name for case in corpus]
-    score = next(score for score in snapshot.choices if score.case == grouped.name)
+    score = snapshot.choices[-1]
     assert score.log_odds == pytest.approx(expected, abs=1e-6)
     assert score.value == pytest.approx(values[0], abs=1e-6)
     assert snapshot.maximum_invariance_error < 1e-4
