@@ -449,3 +449,38 @@ fn goblin_welder_still_returns_its_card_when_rest_in_peace_exiles_the_sacrifice(
     assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, monolith), Some(ZoneType::Battlefield));
 }
+
+/// A stolen artifact: the graveyard is the sacrificed artifact's controller's,
+/// not its owner's (`OwnedByControllerOf`), and the sacrificed card still goes
+/// to its owner's graveyard.
+#[test]
+fn goblin_welder_reads_the_graveyard_of_a_stolen_artifacts_controller() {
+    let mut s = five_color_setup(&["Goblin Welder", "Sol Ring", "Grim Monolith"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let welder = s.force_permanent_on_battlefield(0, "Goblin Welder");
+    crate::support::game::clear_summoning_sickness(&mut s, welder);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = crate::support::inspect::card_of(&s, ring);
+    s.game_mut().state.permanents[ring]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(0);
+    let owners_monolith = crate::support::game::plant_in_graveyard(&mut s, 1, "Grim Monolith");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !crate::support::inspect::can_activate(&s, welder),
+        "only the owner's graveyard holds an artifact card"
+    );
+    let controllers_monolith = crate::support::game::plant_in_graveyard(&mut s, 0, "Grim Monolith");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, welder, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    assert!(s.choose_target(Target::GraveyardCard(controllers_monolith)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+    assert_eq!(
+        zone_of(&s, controllers_monolith),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(zone_of(&s, owners_monolith), Some(ZoneType::Graveyard));
+}
