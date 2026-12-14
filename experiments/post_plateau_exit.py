@@ -1074,58 +1074,79 @@ def report() -> Report:
 
 def summarize_gate(source: str, experiment: str = "post_plateau_exit") -> None:
     """Print Stage 0 search-lift pre-gate scores, paired lift, and latencies."""
+    from contextlib import closing
+
+    from etude.eval.query import statsdb
+    from etude.eval.records import TournamentRun
+    from etude.run import RunListing
     from etude.storage import storage_from_uri
 
     store = storage_from_uri(source)
+    listing = RunListing.read(store, experiments=(experiment,))
     tournaments = (
         "u1500-ema-confirm-pre-gate-flat_mirror-vs-raw",
         "u1500-ema-confirm-pre-gate-flat_mirror-vs-heuristic",
         "u1500-ema-confirm-pre-gate-raw-vs-heuristic",
     )
-    by_name: dict[str, list[search_benchmark.DealResult]] = {}
+    by_name: dict[str, search_benchmark.SearchRun] = {}
+    with closing(statsdb(experiment, listing)) as db:
+        for run_name, folders in sorted(listing.folders.items()):
+            decl_key = folders[0] + "tournament.json"
+            if decl_key not in listing.objects:
+                continue
+            held = TournamentRun.model_validate_json(store.get(decl_key))
+            if held.tournament.name not in tournaments:
+                continue
+            src = search_benchmark.SearchDeliverySource(run_name, db, run_name, None)
+            by_name[held.tournament.name] = search_benchmark.search_results(held, [src])
+
     for name in tournaments:
-        results = search_benchmark.search_results(store, experiment, name)
-        by_name[name] = results
-        if not results:
+        sr = by_name.get(name)
+        if sr is None:
             print(f"{name}: no completed deals")
             continue
-        complete = [r for r in results if r.complete]
-        wins = sum(r.wins for r in complete)
-        draws = sum(r.draws for r in complete)
-        losses = sum(r.losses for r in complete)
-        interval = search_benchmark.score_interval([r.score for r in complete])
-        lat = [t for r in complete for t in r.candidate_decision_seconds]
+        complete = [d for d in sr.deals if d.score is not None]
+        if not complete:
+            print(f"{name}: 0/{len(sr.deals)} complete deals")
+            continue
+        interval = search_benchmark.score_interval(sr.deals)
+        lat = [
+            t
+            for d in complete
+            for g in d.times
+            for t in (g if isinstance(g, (list, tuple)) else (g,))
+        ]
         timing = search_benchmark.Timing.measure(lat) if lat else None
         t_str = (
             f"mean={timing.mean:.3f}s p50={timing.median:.3f}s p95={timing.p95:.3f}s"
             if timing is not None
             else "no timing"
         )
+        pts = sum(d.score for d in complete if d.score is not None) * 4
         print(
-            f"{name}: {len(complete)}/{len(results)} complete deals "
-            f"({wins}W/{draws}D/{losses}L) "
+            f"{name}: {len(complete)}/{len(sr.deals)} complete deals "
+            f"({pts:.1f}/{4 * len(complete)} pts) "
             f"score={100 * interval.mean:.2f}% "
-            f"[{100 * interval.low:.2f}%, {100 * interval.high:.2f}%] | {t_str}"
+            f"[{100 * interval.lower:.2f}%, {100 * interval.upper:.2f}%] | {t_str}"
         )
 
-    fm_h = {
-        r.deal: r.score
-        for r in by_name["u1500-ema-confirm-pre-gate-flat_mirror-vs-heuristic"]
-        if r.complete
-    }
-    raw_h = {
-        r.deal: r.score
-        for r in by_name["u1500-ema-confirm-pre-gate-raw-vs-heuristic"]
-        if r.complete
-    }
-    shared = sorted(fm_h.keys() & raw_h.keys())
-    if shared:
-        diffs = [fm_h[d] - raw_h[d] for d in shared]
-        lift = search_benchmark.score_interval(diffs)
-        print(
-            f"paired lift vs native-v4 ({len(shared)} deals): "
-            f"{100 * lift.mean:+.2f} pp [{100 * lift.low:+.2f}, {100 * lift.high:+.2f}]"
-        )
+    fm_sr = by_name.get("u1500-ema-confirm-pre-gate-flat_mirror-vs-heuristic")
+    raw_sr = by_name.get("u1500-ema-confirm-pre-gate-raw-vs-heuristic")
+    if fm_sr is not None and raw_sr is not None:
+        fm_h = {d.seed: d.score for d in fm_sr.deals if d.score is not None}
+        raw_h = {d.seed: d.score for d in raw_sr.deals if d.score is not None}
+        shared = sorted(fm_h.keys() & raw_h.keys())
+        if shared:
+            diffs = np.array([fm_h[d] - raw_h[d] for d in shared])
+            rng = np.random.default_rng(0)
+            boots = rng.choice(diffs, size=(10_000, len(diffs)), replace=True).mean(
+                axis=1
+            )
+            lo, hi = np.quantile(boots, (0.025, 0.975))
+            print(
+                f"paired lift vs native-v4 ({len(shared)} deals): "
+                f"{100 * diffs.mean():+.2f} pp [{100 * lo:+.2f}, {100 * hi:+.2f}]"
+            )
 
 
 def main() -> None:
