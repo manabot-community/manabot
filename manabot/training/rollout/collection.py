@@ -50,6 +50,7 @@ from manabot.infra.profiler import Profiler
 from manabot.policy.credit_clock import ENGINE_CLOCKS
 from manabot.policy.returns import TrajectoryBoundaries
 from manabot.policy.rows import (
+    ACTION_TYPE_DIM,
     PolicyRow,
     PolicyRows,
     PolicySpace,
@@ -495,11 +496,16 @@ class RolloutBatch:
     def selected_action_types(self, type_width: int) -> np.ndarray:
         """Action type of each sampled decision in learner row order."""
         selected = self.action_data._selected_positions(self.actions)
-        return (
-            self.action_columns(selected, range(type_width))
-            .argmax(-1)
-            .reshape(self.actions.shape)
-        )
+        if type_width == ACTION_TYPE_DIM:
+            offers = self.observation_selection.action_metadata
+            slots = self.action_data.slots[selected]
+            kinds = np.fromiter(
+                (row[slot, 0] for row, slot in zip(offers, slots, strict=True)),
+                dtype=np.intp,
+            )
+        else:
+            kinds = self.action_columns(selected, range(type_width)).argmax(-1)
+        return kinds.reshape(self.actions.shape)
 
     def action_columns(
         self, positions: np.ndarray, columns: Sequence[int]

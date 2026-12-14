@@ -62,11 +62,9 @@ class PackedActions:
         Distribution/selected-action checks run before learning on every row.
         Padding must be checked here because it is deliberately not retained.
         """
-        counts = observation.action_counts.astype(np.int64, copy=False)
-        mask = np.arange(observation.action_capacity) < counts[:, None]
-        valid = validator.packing_mask(mask, log_probabilities)
+        valid = validator.packing_mask(observation.legal, log_probabilities)
         return cls(
-            np.concatenate(([0], counts.cumsum())).astype(np.int64),
+            np.concatenate(([0], observation.action_counts.cumsum(dtype=np.int64))),
             np.nonzero(valid)[1].astype(np.int32),
             valid.shape[1],
             log_probabilities[valid],

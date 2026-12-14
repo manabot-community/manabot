@@ -203,7 +203,7 @@ def score_choices(
         policy: DecisionInference, rows: PolicyRows
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         logits, values = policy.evaluate_rows(rows)
-        legal = np.arange(rows.action_capacity) < rows.action_counts[:, None]
+        legal = rows.legal
         if (
             not np.isfinite(logits[legal]).all()
             or not np.isneginf(logits[~legal]).all()

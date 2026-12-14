@@ -106,29 +106,14 @@ def reference_distribution(obs: PolicyRows, kind: str) -> Array:
     """Full-support KL reference [B,A], with zero mass off the legal offers."""
     if kind not in {"uniform", "action_type_uniform"}:
         raise ValueError(f"unknown reference: {kind}")
-    counts = obs.action_counts
-    rows = np.repeat(np.arange(len(obs)), counts)
-    ends = counts.cumsum()
-    slots = np.arange(counts.sum()) - np.repeat(ends - counts, counts)
-    types = (
-        obs.action_columns(rows, slots, range(ACTION_TYPE_DIM))
-        if kind == "action_type_uniform"
-        else None
-    )
-    return offer_probabilities((len(obs), obs.action_capacity), rows, slots, types)
-
-
-def offer_probabilities(
-    shape: tuple[int, int], rows: Array, slots: Array, types: Array | None
-) -> Array:
-    weights = np.zeros(shape, np.float32)
-    if types is None:
-        weights[rows, slots] = 1
-    else:
-        # Each type gets one unit of mass, shared by the offers of that type.
-        groups = rows * types.shape[1] + types.argmax(-1)
-        weights[rows, slots] = 1 / np.bincount(groups)[groups]
-    total = weights.sum(axis=1, keepdims=True)
-    if (total == 0).any():
-        raise ValueError("reference requires at least one legal offer per row")
-    return weights / total
+    obs.check_action_support()
+    legal = obs.legal
+    weights = legal.astype(np.float32)
+    if kind == "action_type_uniform" and len(obs):
+        # Each kind gets one unit of mass per decision, shared by its offers.
+        kinds = np.concatenate(obs.action_metadata)[:, 0]
+        groups = (
+            np.repeat(np.arange(len(obs)), obs.action_counts) * ACTION_TYPE_DIM + kinds
+        )
+        weights[legal] = 1 / np.bincount(groups)[groups]
+    return weights / weights.sum(axis=1, keepdims=True)

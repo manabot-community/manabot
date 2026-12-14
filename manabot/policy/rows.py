@@ -347,6 +347,11 @@ class PolicyRows:
             (row.action_count for row in self.inputs), np.int32, len(self)
         )
 
+    @property
+    def legal(self) -> np.ndarray:
+        """Materialize the offer mask without retaining padding on the rollout."""
+        return np.arange(self.action_capacity) < self.action_counts[:, None]
+
     @cached_property
     def node_counts(self) -> np.ndarray:
         return np.fromiter((row.node_count for row in self.inputs), np.int64, len(self))

@@ -187,9 +187,10 @@ def test_selected_types_read_the_chosen_action_of_every_row() -> None:
             for row, action in zip(obs.action_metadata, actions, strict=True)
         ]
     )
-    np.testing.assert_array_equal(
-        batch.selected_action_types(ACTION_TYPE_DIM), expected.reshape(2, 2)
-    )
+    for width in (ACTION_TYPE_DIM, ACTION_TYPE_DIM + 1):
+        np.testing.assert_array_equal(
+            batch.selected_action_types(width), expected.reshape(2, 2)
+        )
 
 
 def test_selected_types_reject_an_action_outside_packed_support() -> None:
