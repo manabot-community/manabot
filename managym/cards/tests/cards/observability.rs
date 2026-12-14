@@ -451,6 +451,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Targets => "ObjectSelector::Targets",
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
+        ObjectSelector::AttackedDefender => "ObjectSelector::AttackedDefender",
         ObjectSelector::TriggeringDamageRecipient => "ObjectSelector::TriggeringDamageRecipient",
         ObjectSelector::TriggeringSpellTargets => "ObjectSelector::TriggeringSpellTargets",
         ObjectSelector::Stack { .. } => "ObjectSelector::Stack",
@@ -498,6 +499,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::TargetAndSameName(Some(Box::new(TargetSpec::creature()))),
         ObjectSelector::Triggering,
         ObjectSelector::TriggeringDamageRecipient,
+        ObjectSelector::AttackedDefender,
         ObjectSelector::TriggeringSpellTargets,
         ObjectSelector::Stack {
             controller: Actor::Opponent,

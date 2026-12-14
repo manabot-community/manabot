@@ -78,6 +78,9 @@ pub enum SourceRelation {
     /// Candidates without an object identity (printings) are never the
     /// source.
     Other,
+    /// The asking source itself ("her", "this permanent", CR 109.1): the
+    /// exact appearance that carries the ability.
+    This,
 }
 
 #[derive(Clone, Copy)]
@@ -116,6 +119,7 @@ impl SourceRelation {
     ) -> bool {
         match self {
             Self::Other => source.object.is_none_or(|own| candidate != Some(own)),
+            Self::This => candidate.is_some() && candidate == source.object,
             Self::Namesake => !name.is_empty() && name == source.name,
             Self::ChosenColor => {
                 matches!(source.chosen, Some(ValueChoice::Color(c)) if has_color(*c))

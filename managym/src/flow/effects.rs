@@ -704,6 +704,25 @@ impl Game {
             .count()
     }
 
+    /// Whether a functioning static lets `player` activate `source`'s loyalty
+    /// abilities at instant speed, asked from that static's own source (The
+    /// Wandering Emperor's "her loyalty abilities").
+    pub(super) fn static_loyalty_at_instant_speed(
+        &self,
+        player: PlayerId,
+        source: PermanentId,
+    ) -> bool {
+        if self.with_layer_board(|board| board.player_modifications[player.0].is_empty()) {
+            return false;
+        }
+        let board = self.layer_board();
+        board.player_modifications[player.0].iter().any(|rule| {
+            matches!(&rule.modification, Modification::LoyaltyAtInstantSpeed(predicate)
+                if rule.applies(self)
+                    && self.permanent_matches_predicate(source, predicate, super::statics::Asker::Source(rule.source)))
+        })
+    }
+
     pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::CostBudget {
         super::mana::CostBudget {
             life: self.state.players[player.0].life,

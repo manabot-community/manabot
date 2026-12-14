@@ -996,7 +996,7 @@ impl ReadSet {
                 POWER
             }
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
-            Some(SourceRelation::Other) => 0,
+            Some(SourceRelation::Other | SourceRelation::This) => 0,
         };
         if p.named.is_some() {
             fields |= NAME;

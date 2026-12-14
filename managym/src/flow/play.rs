@@ -4753,13 +4753,15 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) -> Result<(), AgentError> {
         if ability.loyalty_cost().is_some() && !self.can_cast_sorceries(player) {
-            let instant_timing =
-                self.player_effects(player)
-                    .any(|record| match &record.modification {
-                        Modification::LoyaltyAtInstantSpeed(predicate) => self
-                            .permanent_matches_predicate(source, predicate, Asker::SourceNotKept),
-                        _ => false,
-                    });
+            let instant_timing = self
+                .player_effects(player)
+                .any(|record| match &record.modification {
+                    Modification::LoyaltyAtInstantSpeed(predicate) => {
+                        self.permanent_matches_predicate(source, predicate, Asker::SourceNotKept)
+                    }
+                    _ => false,
+                })
+                || self.static_loyalty_at_instant_speed(player, source);
             if !instant_timing {
                 return Err(AgentError(
                     "loyalty activation requires sorcery timing".into(),
