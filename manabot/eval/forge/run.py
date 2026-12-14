@@ -42,11 +42,12 @@ from manabot.eval.forge.translate import (
     PositionLoss,
     translate,
 )
-from manabot.eval.probe_decks import FDN_POOLS, TLA_POOLS
 from manabot.eval.results import bootstrap_mean_interval
 from manabot.infra.confidence import wilson_interval
+from manabot.pools import POPULATIONS, corpus_relpath
 from managym import Env, Observation
 
+TROPHY_CORPORA = {f"{p.lower()}-trophies": corpus_relpath(p) for p in POPULATIONS}
 _SCORE = {"win": 1.0, "loss": 0.0, "draw": 0.5}
 
 
@@ -242,7 +243,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--control", action="store_true")
     parser.add_argument(
         "--deck-suite",
-        choices=["smoke-fdn", "fdn-trophies", "tla-trophies", "random-pools"],
+        choices=["smoke-fdn", *TROPHY_CORPORA, "random-pools"],
         default="smoke-fdn",
     )
     parser.add_argument("--pairs", type=int, default=2)
@@ -303,10 +304,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         else EvaluationSeat(decklists=args.decklists)
     )
     screening = None
-    corpora = {"fdn-trophies": FDN_POOLS, "tla-trophies": TLA_POOLS}
-    if args.deck_suite in corpora:
+    if args.deck_suite in TROPHY_CORPORA:
         decks, screening = trophy_main_decks(
-            args.pairs, args.seed, corpus=corpora[args.deck_suite]
+            args.pairs, args.seed, corpus=TROPHY_CORPORA[args.deck_suite]
         )
         scheduled_decks = list(decks.items())
     elif args.deck_suite == "random-pools":

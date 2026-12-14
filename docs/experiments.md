@@ -342,7 +342,7 @@ scoring code, native rules sources, policy catalog binding and its learning
 schema, loaded card catalog, and pool snapshot.
 Report edits leave that identity stable. Extend scored trials from their
 recorded revision.
-[Deal worker](../manabot/eval/tla_trophy_deals.py) · [Pool and deck helpers](../manabot/recipes/tla_trophy_pools.py)
+[Deal worker](../manabot/eval/tla_trophy_deals.py) · [Pool and deck helpers](../manabot/recipes/limited_pools.py)
 
 ### Running a trial
 

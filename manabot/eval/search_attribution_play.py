@@ -1,34 +1,20 @@
 """Canonical play callbacks for search runs that attribute lift to decisions."""
 
-import os
-from pathlib import Path
-
 from etude.eval.records import Match
 from etude.eval.result import Result
 from etude.spec import Input
 
-from manabot.data import load_manifest
 from manabot.eval.pairing import PairingSpec
-from manabot.eval.probe_decks import FDN_POOLS
 from manabot.eval.search_benchmark import SearchDeal, play_search_match, search_pairing
-from manabot.recipes.tla_trophy_pools import ROOT
+from manabot.recipes.limited_pools import corpus_input, corpus_path
 
 
 def fdn_input() -> Input:
-    entry = load_manifest().files[FDN_POOLS]
-    return Input(
-        name="fdn_pools.json",
-        key=f"sha256/{entry.sha256}",
-        sha256=entry.sha256,
-        size_bytes=entry.bytes,
-        uri=(ROOT / FDN_POOLS).as_uri(),
-    )
+    return corpus_input("FDN")
 
 
 def fdn_pairing(deal: SearchDeal) -> PairingSpec:
-    directory = os.environ.get("ETUDE_INPUTS_DIR")
-    path = Path(directory) / "fdn_pools.json" if directory else ROOT / FDN_POOLS
-    return search_pairing(deal, corpus=fdn_input(), path=path)
+    return search_pairing(deal, corpus=fdn_input(), path=corpus_path("FDN"))
 
 
 def require_full_offers(result: Result) -> Result:

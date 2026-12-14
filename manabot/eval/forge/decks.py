@@ -18,10 +18,12 @@ from manabot.eval.forge.protocol import (
     GameRequest,
 )
 from manabot.eval.forge.setup import VERSION, card_catalog_path
-from manabot.eval.probe_decks import FDN_POOLS, TLA_POOLS
-from manabot.pools import Pool
-from manabot.recipes.tla_trophy_pools import read_pools
+from manabot.pools import POPULATIONS, Pool, corpus_relpath, read_pools
 from managym import card_definitions_json, unsupported_cards
+
+FDN_POOLS = corpus_relpath("FDN")
+TLA_POOLS = corpus_relpath("TLA")
+_SET_BY_CORPUS = {corpus_relpath(p): p for p in POPULATIONS}
 
 BASICS = dict(
     zip(
@@ -122,7 +124,7 @@ def trophy_main_decks(
     if pairs > len(eligible):
         raise ValueError(
             f"Requested {pairs} distinct pairs, but only {len(eligible)} "
-            f"{'FDN' if corpus == FDN_POOLS else 'TLA'} trophy decks passed screening"
+            f"{_SET_BY_CORPUS.get(corpus, corpus)} trophy decks passed screening"
         )
     selected = random.Random(seed).sample(eligible, pairs)
     return {pool.id: _deck_cards(pool.human_build) for pool in selected}, {
