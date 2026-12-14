@@ -58,7 +58,7 @@ from manabot.policy.game_input import (
     rollout_format,
 )
 from manabot.policy.inference import Evaluator
-from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
+from manabot.recipes.limited_pools import corpus_input, corpus_path
 from manabot.sim.heuristic import HEURISTIC_VERSION, require_heuristic_version
 from manabot.sim.registration import EvalPrecision
 from manabot.sim.search.decision_bucket import (
@@ -402,8 +402,10 @@ class SearchDeal(Deal):
 def search_pairing(
     deal: SearchDeal, *, corpus: Input | None = None, path: Path | None = None
 ) -> PairingSpec:
-    source = corpus or corpus_input()
-    spec = held_out_pairing(deal, path or corpus_path(), source.sha256, arena=ARENA)
+    source = corpus or corpus_input("TLA")
+    spec = held_out_pairing(
+        deal, path or corpus_path("TLA"), source.sha256, arena=ARENA
+    )
     return replace(
         spec,
         matchup=spec.matchup.model_copy(update={"decklists": "open"}),
@@ -697,7 +699,7 @@ def search_environment(
         name=ARENA,
         files=source_bundle_sha256(paths),
         config={
-            "pools": (corpus or corpus_input()).sha256,
+            "pools": (corpus or corpus_input("TLA")).sha256,
             "decklists": "open",
             "heuristic_version": HEURISTIC_VERSION,
             "card_digest": managym.world_identity()["card_digest"],
@@ -796,7 +798,7 @@ def search_eval_jobs(
         for index in positions
     ]
     setup = machine_setup("".join(f" --extra {extra}" for extra in extras))
-    inputs = (corpus or corpus_input(),)
+    inputs = (corpus or corpus_input("TLA"),)
     jobs: list[EvalJob] = []
     for arm in arms:
         candidate = player(arm)

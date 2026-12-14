@@ -30,7 +30,7 @@ from manabot.eval.credit_assignment_probe import (
     sample_roots,
 )
 from manabot.eval.policy_games import PolicyGame
-from manabot.eval.probe_decks import deck_populations
+from manabot.eval.probe_decks import PROBE_POPULATIONS, deck_populations
 from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
@@ -98,7 +98,7 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         )
         sub.add_argument(
             "--population",
-            choices=("tla-fdn", "tla", "fdn", "elemental"),
+            choices=PROBE_POPULATIONS,
             default="tla-fdn",
             help="deck population admitted by the checkpoint",
         )

@@ -30,7 +30,7 @@ from manabot.policy.cast_timing import CAST_TIMING_BUCKETS, cast_opportunities
 from manabot.policy.game_input import PolicyRows, decision_settings
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
-from manabot.recipes.tla_trophy_pools import read_playable_pools
+from manabot.recipes.limited_pools import read_playable_pools
 from manabot.scene.rows import SceneSpace
 from manabot.sim.registration import EvalPrecision
 import managym
