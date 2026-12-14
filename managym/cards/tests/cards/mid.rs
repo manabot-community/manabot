@@ -541,3 +541,24 @@ fn infernal_grasp_loses_life_only_if_the_spell_resolves() {
         assert_eq!(permanent_of(&s, card).is_some(), !remove_target);
     }
 }
+
+#[test]
+fn crucible_malevolent_hermit_disturbs_and_exiles_when_it_dies() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, cast_card, pay_rest, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Malevolent Hermit", "Pyroclasm"]);
+    let card = plant_in_graveyard(&mut s, 0, "Malevolent Hermit");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Benevolent Geist").len(),
+        1
+    );
+    cast(&mut s, "Pyroclasm");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}

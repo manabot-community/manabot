@@ -374,6 +374,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         leave_stack: managym::state::permission::LeaveStack::Normal,
         cast_from: Some(managym::state::zone::ZoneType::Hand),
         from_prepared: false,
+        flash_cleanup_sacrifice: false,
         id: PublicId(101),
         object: make_game(23).state.zones.latest().nth(3).unwrap(),
         controller: PlayerId(0),

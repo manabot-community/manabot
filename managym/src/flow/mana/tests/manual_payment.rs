@@ -855,7 +855,8 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
         cost_modifications: vec![CostModification::reduce(
             CostSubject::This,
             ObjectSelector::each_you_control(powerful.clone()).count(),
-        )],
+        )]
+        .into_boxed_slice(),
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
             condition: Box::new(Condition::at_least(
@@ -3073,7 +3074,7 @@ fn modal_activation_discount_applies_to_the_required_pair() {
         .unwrap();
     let object = game.live_permanent(permanent).object;
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        cost_modifications: vec![CostModification::reduce(CostSubject::This, 1)],
+        cost_modifications: vec![CostModification::reduce(CostSubject::This, 1)].into_boxed_slice(),
         effects: Modes {
             modes: (1..=3).map(|n| vec![Effect::gain_life(n)]).collect(),
             costs: ["{2}", "{1}", "{1}"].map(ManaCost::parse).to_vec(),

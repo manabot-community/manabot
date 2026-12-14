@@ -456,5 +456,33 @@
       }
     ],
     "text_box": "Obliterating Bolt deals 4 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead."
+  },
+  {
+    "key": "bro.phyrexian_fleshgorger",
+    "scryfall_id": "62d37423-3445-412a-9abd-0480da404637",
+    "name": "Phyrexian Fleshgorger",
+    "mana_cost": "{7}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Wurm"],
+    "power": 7,
+    "toughness": 5,
+    "keywords": ["lifelink", "menace"],
+    "statics": [{"Ward": {"LifeValue": {"value": "Property", "of": "This", "property": "Power"}}}],
+    "inset": {
+      "Prototype": {
+        "name": "Phyrexian Fleshgorger",
+        "mana_cost": "{1}{B}{B}",
+        "types": ["Creature", "Artifact"],
+        "subtypes": ["Phyrexian", "Wurm"],
+        "power": 3,
+        "toughness": 3,
+        "keywords": ["lifelink", "menace"],
+        "statics": [
+          {"Ward": {"LifeValue": {"value": "Property", "of": "This", "property": "Power"}}}
+        ],
+        "text_box": "Prototype {1}{B}{B} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nMenace, lifelink\nWard—Pay life equal to this creature's power."
+      }
+    },
+    "text_box": "Prototype {1}{B}{B} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nMenace, lifelink\nWard—Pay life equal to this creature's power."
   }
 ]

@@ -141,6 +141,44 @@
     "text_box": "Shadow (This creature can block or be blocked by only creatures with shadow.)\nIf a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.\n{T}, Sacrifice this creature: Choose an exiled card an opponent owns with a void counter on it. You may play it this turn without paying its mana cost."
   },
   {
+    "key": "mh2.fury",
+    "scryfall_id": "bd281158-8180-40b9-a5b7-03cfc712d81a",
+    "name": "Fury",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Incarnation"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["double_strike"],
+    "alternative_costs": [{"Evoke": {"cost": "ExileFromHand", "colors_any": ["Red"]}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+                "max": 4,
+                "division": 4
+              },
+              "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Double strike\nWhen this creature enters, it deals 4 damage divided as you choose among any number of target creatures and/or planeswalkers.\nEvoke—Exile a red card from your hand."
+  },
+  {
     "key": "mh2.power_depot",
     "scryfall_id": "032eba04-0a63-4823-85e1-64861330a8d7",
     "name": "Power Depot",
@@ -400,6 +438,52 @@
       }
     ],
     "text_box": "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste and returns to its owner's hand at the beginning of the next end step.)"
+  },
+  {
+    "key": "mh2.strike_it_rich",
+    "scryfall_id": "1c7c2814-a617-4123-acdf-1b01b2768210",
+    "name": "Strike It Rich",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{2}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nFlashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "mh2.sudden_edict",
+    "scryfall_id": "57cc8aeb-221d-46a1-b03f-df8499bba26d",
+    "name": "Sudden Edict",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "keywords": ["split_second"],
+    "spell_effects": [
+      {
+        "effect": "ForPlayer",
+        "player": {"Target": {"players": "AnyPlayer"}},
+        "effects": [
+          {
+            "effect": "Sacrifice",
+            "what": {
+              "select": "Chosen",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Split second (As long as this spell is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)\nTarget player sacrifices a creature of their choice."
   },
   {
     "key": "mh2.tireless_provisioner",

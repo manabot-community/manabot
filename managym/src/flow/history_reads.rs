@@ -799,6 +799,9 @@ mod tests {
             "prepared",
             "cleave",
             "overload",
+            "split_left",
+            "split_right",
+            "prototype",
             "is_token",
             "is_emblem",
         ];

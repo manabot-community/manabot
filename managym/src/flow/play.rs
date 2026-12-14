@@ -175,9 +175,10 @@ pub(crate) struct CastPrice {
     pub enters_with: Option<CounterKind>,
     pub warped: bool,
     pub cost_increase: Option<ManaCost>,
-    /// Harmonize shares flashback's exit replacement but not its name or its
-    /// creature tap (CR 702.180a), so equal prices stay two routes.
-    pub harmonize: bool,
+    /// Casting keywords can change what happens after paying an equal price
+    /// (CR 702.138b, 702.180a).
+    pub keyword: Option<PlayKeyword>,
+    pub flash_cleanup_sacrifice: bool,
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
@@ -482,43 +483,63 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         route: PlayRoute,
+        flash_cleanup_sacrifice: bool,
     ) -> Option<u8> {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
         let permission = self.resolve_play_permission(object, route);
-        let cast =
-            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref())?;
+        let cast = self.priority_cast_choices(
+            player,
+            object,
+            profile,
+            route,
+            spell,
+            permission.as_ref(),
+            flash_cleanup_sacrifice,
+        )?;
         self.casting_mana_cost_with_permission(object, &cast, permission.as_ref())
             .map(|cost| cost.mana_value)
     }
 
     /// A price fixed by this offer that differs from the focused printing.
-    #[cfg(any(feature = "python", test))]
     pub(crate) fn priority_cast_price(
         &self,
         player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
         route: Option<PlayRoute>,
+        flash_cleanup_sacrifice: bool,
     ) -> Option<CastPrice> {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
         let route = route.unwrap_or(PlayRoute::Hand);
         let permission = self.resolve_play_permission(object, route);
-        let cast =
-            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref())?;
+        let cast = self.priority_cast_choices(
+            player,
+            object,
+            profile,
+            route,
+            spell,
+            permission.as_ref(),
+            flash_cleanup_sacrifice,
+        )?;
         let free_cast = self.free_cast_offered(player, object, &cast);
         if cast.route.is_none()
             && !cast.announced_costs.has_flash_surcharge()
             && !matches!(profile, SpellProfile::Swapped(_) | SpellProfile::FaceDown)
             && !free_cast
+            && !flash_cleanup_sacrifice
         {
             return None;
         }
         let mut price = self.priority_cast_terms(object, &cast, spell, permission.as_ref());
-        let fixed = free_cast
+        let quote_required = free_cast
             || (cast.announced_costs.has_flash_surcharge()
                 && self.alternative_cost_available(player, object, &cast));
+        let quote = (quote_required || matches!(route, PlayRoute::Grant(_)))
+            .then(|| self.fixed_cast_price(player, object, cast.clone()))
+            .flatten();
+        let fixed = quote_required || quote.is_some();
         if fixed {
-            price.mana = self.fixed_cast_price(player, object, cast.clone());
+            price.mana = quote;
         }
         let surcharge = match cast
             .announced_costs
@@ -566,7 +587,14 @@ impl Game {
             enters_with: permission.and_then(|p| p.terms().enters_with),
             warped: cast.alternative == Some(CastAlternative::Warp),
             cost_increase: permission.and_then(|p| p.terms().cost_increase.clone()),
-            harmonize: permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Harmonize),
+            // Printed flashback and unmarked grants such as Iroh's share
+            // the same stack-exit instruction (CR 702.34a).
+            keyword: permission
+                .and_then(PlayPermission::keyword)
+                .filter(|&keyword| {
+                    keyword != PlayKeyword::Flashback || cast.leave_stack != LeaveStack::Exile
+                }),
+            flash_cleanup_sacrifice: cast.flash_cleanup_sacrifice,
         }
     }
 
@@ -578,6 +606,7 @@ impl Game {
         route: PlayRoute,
         spell: &PrintedCharacteristics,
         permission: Option<&PlayPermission<'_>>,
+        flash_cleanup_sacrifice: bool,
     ) -> Option<CastChoices> {
         let base = if permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Warp) {
             CastChoices::default()
@@ -588,7 +617,12 @@ impl Game {
         };
         let mut cast = CastChoices {
             route: (route != PlayRoute::Hand).then_some(route),
-            leave_stack: permission.map_or(LeaveStack::Normal, |p| p.terms().leave_stack),
+            flash_cleanup_sacrifice,
+            leave_stack: if spell.keywords.has(Keyword::Aftermath) {
+                LeaveStack::Exile
+            } else {
+                permission.map_or(LeaveStack::Normal, |p| p.terms().leave_stack)
+            },
             limited_route: permission
                 .and_then(PlayPermission::static_play)
                 .is_some_and(|play| play.limit != PlayLimit::Unlimited),
@@ -729,7 +763,9 @@ impl Game {
         if !playable {
             return Cow::Borrowed(&[]);
         }
-        let this_card = |play: &crate::state::permission::StaticPlay| matches!(play.from, PlayScope::ThisCard(from) if Some(from) == zone);
+        let this_card = |play: &crate::state::permission::StaticPlay| {
+            zone.is_some_and(|zone| play.from.places().contains(&PlayScope::ThisCard(zone)))
+        };
         let hand = zone == Some(ZoneType::Hand) && card.owner == player;
         if hand && rules.play_permissions.is_empty() && !card.play_permissions().any(this_card) {
             return Cow::Borrowed(&[PlayRoute::Hand]);
@@ -857,6 +893,17 @@ impl Game {
         })
     }
 
+    /// Aftermath prohibits casting the chosen half from any other zone,
+    /// including when a separate permission allows a cast (CR 702.127a).
+    pub(super) fn aftermath_prohibits(
+        &self,
+        object: ObjectId,
+        spell: &PrintedCharacteristics,
+    ) -> bool {
+        spell.keywords.has(Keyword::Aftermath)
+            && self.casting_zone(object) != Some(ZoneType::Graveyard)
+    }
+
     /// Whether the cast's route permits its selected face: a library or
     /// graveyard permission tests the characteristics of that face.
     pub(super) fn play_terms_permit_face(
@@ -870,10 +917,17 @@ impl Game {
         let transforming_back = profile == SpellProfile::BackFace && !self.state[object].modal_back;
         let permitted_face = match terms.face {
             PlayFace::Any => !transforming_back,
-            PlayFace::FrontOnly => profile.is_front(),
+            PlayFace::FrontOnly => matches!(
+                profile,
+                SpellProfile::Front
+                    | SpellProfile::SplitLeft
+                    | SpellProfile::SplitRight
+                    | SpellProfile::Prototype
+            ),
             PlayFace::TransformedBack => transforming_back,
         };
         permitted_face
+            && !self.aftermath_prohibits(object, face)
             && Self::play_terms_cast(profile, Some(terms)).is_some()
             && (!face.types.is_land() || terms.play_lands)
             && (terms.predicate.is_default()
@@ -915,7 +969,8 @@ impl Game {
             PlayPermission::Grant(_) => (Asker::SourceNotKept, player),
         };
         let terms = permission.terms();
-        (!terms.own_turn_only || self.active_player() == player)
+        (!terms.sorcery_only || self.can_cast_sorceries(player))
+            && (!terms.own_turn_only || self.active_player() == player)
             // CR 702.190a: a granted sneak needs its timing and a creature to return.
             && (permission.keyword() != Some(PlayKeyword::Sneak) || self.can_sneak(player))
             && self.play_terms_permit_face(object, profile, face, terms, asker)
@@ -969,19 +1024,22 @@ impl Game {
             .then(|| crate::cards::content_pack::spell_face(card, profile))
             .flatten()
             .filter(|face| {
-                (zone == Some(ZoneType::Hand) && card.owner == player)
-                    || face.types.is_land()
-                    || !self.casts_only_from_hand(player)
+                !self.aftermath_prohibits(object, face)
+                    && ((zone == Some(ZoneType::Hand) && card.owner == player)
+                        || face.types.is_land()
+                        || !self.casts_only_from_hand(player))
             });
         let compare = routes.len() > 1;
         let mut admitted = Vec::new();
-        (0..routes.len()).filter_map(move |index| {
+        let mut zone_casts = (0..routes.len()).filter_map(move |index| {
             let spell = spell?;
             let route = routes[index];
             if route == PlayRoute::Hand {
                 return (profile != SpellProfile::BackFace || card.modal_back)
                     .then(|| {
-                        self.priority_cast_choices(player, object, profile, route, spell, None)
+                        self.priority_cast_choices(
+                            player, object, profile, route, spell, None, false,
+                        )
                     })
                     .flatten();
             }
@@ -997,6 +1055,7 @@ impl Game {
                 route,
                 spell,
                 Some(permission),
+                false,
             )?;
             if compare
                 && matches!(route, PlayRoute::Static { .. } | PlayRoute::SelfCard(_))
@@ -1020,6 +1079,47 @@ impl Game {
                 admitted.push(signature);
             }
             Some(cast)
+        });
+        // CR 117.1a, 603.7a: the spell's cleanup permission applies outside
+        // sorcery timing, independently of any other route granting flash.
+        let cleanup = spell.is_some_and(|face| {
+            !self.can_cast_sorceries(player)
+                && face
+                    .statics
+                    .iter()
+                    .any(|ability| matches!(ability, StaticAbility::FlashWithCleanupSacrifice))
+                && self.object_ability_functions(
+                    object,
+                    crate::flow::functioning_abilities::FunctionZones::Casting,
+                )
+                && !self.casts_only_as_sorcery(player)
+        });
+        // Only a spell with two timing permissions needs a second visit.
+        // Retain its route, never a second complete set of cast choices.
+        let mut pending_cleanup = None;
+        std::iter::from_fn(move || loop {
+            if let Some(route) = pending_cleanup.take() {
+                let permission = self.resolve_play_permission(object, route);
+                if let Some(cleanup) = self.priority_cast_choices(
+                    player,
+                    object,
+                    profile,
+                    route,
+                    spell?,
+                    permission.as_ref(),
+                    true,
+                ) {
+                    return Some(cleanup);
+                }
+            }
+            let cast = zone_casts.next()?;
+            if !cleanup {
+                return Some(cast);
+            }
+            pending_cleanup = Some(cast.route.unwrap_or(PlayRoute::Hand));
+            if self.has_instant_timing(player, object, &cast) {
+                return Some(cast);
+            }
         })
     }
 
@@ -1029,10 +1129,12 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         selected: Option<PlayRoute>,
+        flash_cleanup_sacrifice: bool,
     ) -> Result<CastChoices, AgentError> {
         let board = self.layer_board();
-        let mut casts =
-            self.permitted_priority_casts(player, object, profile, &board.play_rules[player.0]);
+        let mut casts = self
+            .permitted_priority_casts(player, object, profile, &board.play_rules[player.0])
+            .filter(|cast| cast.flash_cleanup_sacrifice == flash_cleanup_sacrifice);
         match selected {
             Some(route) => casts.find(|cast| cast.route.unwrap_or(PlayRoute::Hand) == route),
             None => casts.next().filter(|_| casts.next().is_none()),
@@ -1049,6 +1151,7 @@ impl Game {
             object,
             route,
             profile,
+            ..
         }
         | Action::PlayLand {
             player,
@@ -1074,9 +1177,15 @@ impl Game {
         {
             return None;
         }
-        self.selected_priority_cast(*player, *object, *profile, None)
-            .ok()?
-            .route
+        self.selected_priority_cast(
+            *player,
+            *object,
+            *profile,
+            None,
+            action.flash_cleanup_sacrifice(),
+        )
+        .ok()?
+        .route
     }
 
     /// Record a once-each-turn permission's use; a permission is counted
@@ -1384,6 +1493,7 @@ impl Game {
         selected: Option<PlayRoute>,
         profile: SpellProfile,
         land: bool,
+        flash_cleanup_sacrifice: bool,
     ) -> Result<CastChoices, AgentError> {
         if self.pending_choice.is_some() {
             return Err(AgentError("a choice is already pending".to_string()));
@@ -1391,7 +1501,13 @@ impl Game {
         if self.state.priority.holder != player {
             return Err(AgentError("player does not have priority".to_string()));
         }
-        let cast = self.selected_priority_cast(player, object, profile, selected)?;
+        let cast = self.selected_priority_cast(
+            player,
+            object,
+            profile,
+            selected,
+            flash_cleanup_sacrifice,
+        )?;
         if cast.spell(&self.state[object]).types.is_land() != land {
             return Err(AgentError(if land {
                 "only land faces can be played".into()
@@ -1410,7 +1526,7 @@ impl Game {
         profile: SpellProfile,
     ) -> Result<(), AgentError> {
         let object = self.state.object_of(card);
-        let cast = self.priority_play(player, object, selected, profile, true)?;
+        let cast = self.priority_play(player, object, selected, profile, true, false)?;
         if !self.can_play_land(player, object, &cast) {
             return Err(AgentError("cannot play land now".to_string()));
         }
@@ -1456,7 +1572,7 @@ impl Game {
         if crate::cards::content_pack::spell_face(&self.state[object], profile)
             .is_some_and(|face| face.types.is_creature())
         {
-            self.end_next_creature_cast_flash(player);
+            self.end_next_creature_cast_flash(player, true);
         }
         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
             self.emit_trigger_event(GameEvent::ExiledCardPlayed {
@@ -1491,11 +1607,19 @@ impl Game {
         object: ObjectId,
         selected: Option<PlayRoute>,
         profile: SpellProfile,
+        flash_cleanup_sacrifice: bool,
     ) -> Result<(), AgentError> {
         self.state
             .object(object)
             .map_err(|_| AgentError("spell must name a current object".into()))?;
-        let cast = self.priority_play(player, object, selected, profile, false)?;
+        let cast = self.priority_play(
+            player,
+            object,
+            selected,
+            profile,
+            false,
+            flash_cleanup_sacrifice,
+        )?;
         if self.has_instant_timing(player, object, &cast) {
             if !self.can_cast_instants(player) {
                 return Err(AgentError("cannot cast instant now".to_string()));
@@ -1517,7 +1641,10 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        if self.nonmana_priority_locked(player) || self.cast_source_prohibited(player, object) {
+        if self.nonmana_priority_locked(player)
+            || self.cast_source_prohibited(player, object)
+            || self.aftermath_prohibits(object, cast.spell(&self.state[object]))
+        {
             return Err(AgentError("casting this spell is prohibited".into()));
         }
         if self.with_layer_board(|board| !board.play_rules[player.0].cast_prohibitions.is_empty())
@@ -1605,6 +1732,17 @@ impl Game {
             .ok_or_else(|| AgentError("stale cast source".into()))?;
         let prepared_source = self.preparation_source(object);
         let cast = CastChoices {
+            // The third aftermath ability applies even when another effect
+            // gave the permission to cast this half (CR 702.127a).
+            leave_stack: if cast
+                .spell(&self.state[object])
+                .keywords
+                .has(Keyword::Aftermath)
+            {
+                LeaveStack::Exile
+            } else {
+                cast.leave_stack
+            },
             origin: Some(CastOrigin {
                 object,
                 zone: self.casting_zone(object),
@@ -2337,7 +2475,6 @@ impl Game {
 
     /// Quote the casting cost only when the remaining announcements cannot
     /// change it.
-    #[cfg(any(feature = "python", test))]
     pub(crate) fn fixed_cast_price(
         &self,
         player: PlayerId,
@@ -3865,7 +4002,7 @@ impl Game {
             },
         );
         if cast.spell(&self.state[object]).types.is_creature() {
-            self.end_next_creature_cast_flash(player);
+            self.end_next_creature_cast_flash(player, false);
         }
         // Discounts match when the cost is fixed. Free-cast grants expire on
         // the next matching cast, even when the player paid its mana cost.
@@ -3887,7 +4024,8 @@ impl Game {
             self.end_until_source_cast_from_exile(origin.object);
         }
         if self.state.effects.awaits_spell(player) {
-            self.state.effects.bind_next_spell(player, object);
+            let types = cast.spell(&self.state[object]).types;
+            self.state.effects.bind_next_spell(player, object, types);
         }
         let permission = self.cast_play_permission(object, &cast);
         let warped = cast.alternative == Some(CastAlternative::Warp);
@@ -4423,8 +4561,8 @@ impl Game {
         let ability = self
             .card_ability_in_zone(player, card, ability_index)
             .ok_or_else(|| AgentError("no ability of this card functions here".into()))?;
-        // Off the battlefield the printed slot is the list position.
-        let ability = &EffectiveActivation::printed(ability_index, ability.clone());
+        // Off the battlefield the action slot is the list position.
+        let ability = &EffectiveActivation::printed(ability_index, ability.into_owned());
         self.check_activation_terms(player, object, ability)?;
         if !self.activation_costs_payable(player, object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
@@ -4580,16 +4718,27 @@ impl Game {
         }
     }
 
-    /// A card's activated abilities outside the battlefield: its own, then
-    /// those continuous effects grant this appearance, indexed in that order.
-    pub(crate) fn card_abilities(
+    /// Index off-battlefield activations in order of the current face's abilities,
+    /// continuous grants on this appearance, then static scavenge grants.
+    pub(super) fn card_abilities(
         &self,
         object: ObjectId,
-    ) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
-        self.state[object]
-            .activated_abilities
+        scavenge_grants: usize,
+    ) -> impl Iterator<Item = Cow<'_, ActivatedAbilityDefinition>> {
+        let face = self.state[object].copiable_face();
+        let scavenge_cost = (scavenge_grants > 0 && face.types.is_creature())
+            .then_some(face.mana_cost.as_ref())
+            .flatten();
+        face.activated_abilities
             .iter()
             .chain(self.state.effects.card_abilities_on(object))
+            .map(Cow::Borrowed)
+            .chain(scavenge_cost.into_iter().flat_map(move |cost| {
+                (0..scavenge_grants).map(move |_| {
+                    // A missing cost is unpayable (CR 118.6). X is zero (CR 107.3b).
+                    Cow::Owned(ActivatedAbilityDefinition::scavenge(cost.with_x(0)))
+                })
+            }))
     }
 
     /// The ability at `ability_index` of `card` when the card is in the
@@ -4599,9 +4748,19 @@ impl Game {
         player: PlayerId,
         card: CardId,
         ability_index: usize,
-    ) -> Option<&ActivatedAbilityDefinition> {
+    ) -> Option<Cow<'_, ActivatedAbilityDefinition>> {
+        let object = self.state.object_of(card);
+        let scavenge_grants = if self
+            .state
+            .zones
+            .contains(object, ZoneType::Graveyard, player)
+        {
+            self.layer_board().play_rules[player.0].scavenge_grants
+        } else {
+            0
+        };
         let ability = self
-            .card_abilities(self.state.object_of(card))
+            .card_abilities(object, scavenge_grants)
             .nth(ability_index)?;
         if ability.zone == ActivationZone::Battlefield
             || !self
@@ -4614,6 +4773,12 @@ impl Game {
             return None;
         }
         Some(ability)
+    }
+
+    /// The counter amount Scavenge will use if this graveyard appearance
+    /// pays now (CR 702.97a, 107.1b).
+    pub(crate) fn scavenge_amount(&self, object: ObjectId) -> i32 {
+        self.object_pt(object).0.max(0)
     }
 
     pub(crate) fn card_activation_cost(
@@ -4993,11 +5158,17 @@ impl Game {
         }
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
+        // Read before exile changes the graveyard and any CDA inputs.
+        let effects = if ability.scavenge {
+            ActivatedAbilityDefinition::scavenge_effects(self.scavenge_amount(object).into())
+        } else {
+            ability.ability.effects.into_selected(&chosen_modes)
+        };
         Ok(ActivatedAbilityOnStack {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.cant_be_copied,
-            effects: ability.ability.effects.into_selected(&chosen_modes),
+            effects,
             chosen_modes,
             program: false,
             source_transforms: 0,

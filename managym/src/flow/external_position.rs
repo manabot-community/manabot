@@ -724,8 +724,16 @@ impl Game {
             let target = match host.kind {
                 RefKind::Player => AttachmentTarget::of_player(seat(host.id as usize)?),
                 _ => {
-                    map.permanent(host)?;
-                    AttachmentTarget::Permanent(map.card(host)?.0)
+                    let (object, _) = map.card(host)?;
+                    match game.state.zones.zone_of(object) {
+                        Some(ZoneType::Graveyard) => AttachmentTarget::Card(object),
+                        Some(ZoneType::Battlefield) => AttachmentTarget::Permanent(object),
+                        _ => {
+                            return Err(invalid(
+                                "attachment host is outside the battlefield and graveyards",
+                            ))
+                        }
+                    }
                 }
             };
             game.state.permanents[id]
@@ -1316,6 +1324,7 @@ impl Game {
                         return Err(invalid("stack spell has unmatched target clauses"));
                     }
                     StackObject::Spell(SpellOnStack {
+                        flash_cleanup_sacrifice: false,
                         leave_stack: Default::default(),
                         cast_from: Some(ZoneType::Hand),
                         from_prepared: false,

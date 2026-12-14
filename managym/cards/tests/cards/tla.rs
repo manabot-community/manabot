@@ -9481,6 +9481,7 @@ fn iroh_leaves_graveyard_permanents_to_muldrothas_permission() {
             slot: 1,
             kind: None,
         }),
+        flash_cleanup_sacrifice: false,
         profile: SpellProfile::Front,
     });
     let before = witness(&forged);

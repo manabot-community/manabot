@@ -733,7 +733,7 @@ fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
         let off_battlefield = zone != ZoneType::Battlefield;
         let outside_batch = !matches!(
             zone,
-            ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Exile
+            ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Exile | ZoneType::Stack
         );
         assert_eq!(contains("/Chosen/clause"), off_battlefield, "{zone:?}");
         assert_eq!(contains("/Each/clause"), outside_batch, "{zone:?}");
@@ -819,7 +819,10 @@ impl TargetAudit {
                 _ => {}
             }
         }
-        if let Some(inset) = &card.inset {
+        if let Some((left, right)) = card.split_halves() {
+            self.definition(left, &format!("{path}/split_left"));
+            self.definition(right, &format!("{path}/split_right"));
+        } else if let Some(inset) = &card.inset {
             self.definition(inset.characteristics(), &format!("{path}/inset"));
         }
     }
@@ -1164,6 +1167,7 @@ impl TargetAudit {
                 | Effect::DiscardHand { .. }
                 | Effect::Destroy { .. }
                 | Effect::Airbend { .. }
+                | Effect::BecomePlotted { .. }
                 | Effect::AdditionalCombatPhase { .. }
                 | Effect::AdditionalStep { .. }
                 | Effect::PayLifeBid { .. }
@@ -1651,6 +1655,8 @@ fn rejects_invalid_target_provenance() {
         &[Effect::If {
             condition: Box::new(Condition::Always),
             then: vec![Effect::WhenYouDo {
+                per_created_token: None,
+                intervening_if: None,
                 x: None,
                 program: vec![clause(vec![damage(ObjectSelector::ClauseTarget(0))])].into(),
             }],
@@ -1681,7 +1687,12 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
     audit.program(
         &[
             Effect::declare_target(target),
-            Effect::WhenYouDo { x: None, program },
+            Effect::WhenYouDo {
+                per_created_token: None,
+                intervening_if: None,
+                x: None,
+                program,
+            },
         ],
         "/fixture",
     );
@@ -2252,7 +2263,8 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
             cost_modifications: vec![CostModification::reduce(
                 CostSubject::activated(CardPredicate::default()),
                 1,
-            )],
+            )]
+            .into_boxed_slice(),
             ..Default::default()
         }],
         ..Default::default()
@@ -2833,11 +2845,13 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Dr. Leonard \"Bones\" McCoy",
             "Dragonback Lancer",
             "Elrond, Moon-Reader",
+            "Emperor of Bones",
             "Ennis, Debate Moderator",
             "Erica Ortegas, Plucky Pilot",
             "Explosive Getaway",
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
+            "Flickerwisp",
             "Ghost of Illyria",
             "Gray and Adira, Forever Joined",
             "Hide on the Ceiling",
@@ -2861,6 +2875,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Roll-Roll-Roll-Roll",
             "Roll-Roll-Roll-Roll",
             "Roll-Roll-Roll-Roll",
+            "Rotting Rats",
             "S.H.I.E.L.D. Flying Car",
             "Salt Road Skirmish",
             "Shock Brigade",
@@ -2870,6 +2885,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Tasha Yar, Out of Time",
             "Test of Priorities",
             "The Fire Crystal",
+            "Twining Twins",
             "Unexpected Request",
             "Venerated Stormsinger",
             "Vindictive Triumph",
@@ -2892,6 +2908,8 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Pigment Wrangler",
             "Rediscover the Way",
             "Rimefire Torque",
+            "Sea Gate Stormcaller",
+            "Sea Gate Stormcaller",
             "Summon: Brynhildr",
             "Summon: Brynhildr",
             "Summon: Fenrir",
@@ -2899,6 +2917,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Summon: G.F. Cerberus",
             "Teach by Example",
             "The Clone Saga",
+            "Twinferno",
             "Way of the Cryomancer",
         ],
     ),
@@ -2927,6 +2946,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         8,
         &[
             "All-Out Assault",
+            "Animate Dead",
             "Captain Howler, Sea Scourge",
             "Casey Jones, Vigilante",
             "Dalkovan Encampment",
@@ -2943,6 +2963,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Lyra, Tolarian Archangel",
             "Mana Sculpt",
             "Mysterio, Master of Illusion",
+            "Necromancy",
             "Pit Automaton",
             "Roads Go Ever, Ever On",
             "Stolen Uniform",

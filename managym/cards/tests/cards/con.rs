@@ -209,3 +209,82 @@ fn path_to_exile_fizzles_against_a_target_that_became_illegal() {
     assert!(permanent_of(&s, card_of(&s, giant)).is_some());
     assert_eq!(library(&s, 1), order);
 }
+
+#[test]
+fn crucible_rotting_rats_unearths_with_haste_and_exiles_at_end_step() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::{keywords, permanent_of, zone_of};
+    use crate::support::play::{activate_card, pay_rest, settle};
+    use managym::flow::turn::StepKind;
+    use managym::state::card::Keyword;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Rotting Rats"]);
+    let card = plant_in_graveyard(&mut s, 0, "Rotting Rats");
+    activate_card(&mut s, card, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let rat = permanent_of(&s, card).unwrap();
+    assert!(keywords(&s, rat).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn crucible_rotting_rats_selects_both_discards_before_moving_either_card() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{pay_rest, resolve_top, select_card};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Rotting Rats"]);
+    let first = force_new_card_in_hand(&mut s, 0, "Forest");
+    force_new_card_in_hand(&mut s, 0, "Island");
+    let second = force_new_card_in_hand(&mut s, 1, "Mountain");
+    force_new_card_in_hand(&mut s, 1, "Swamp");
+    cast(&mut s, "Rotting Rats");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    select_card(&mut s, first);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Hand));
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    select_card(&mut s, second);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn crucible_rotting_rats_unearth_replaces_bounce_but_allows_an_exile_and_return() {
+    use crate::support::game::{move_from_library, plant_in_graveyard};
+    use crate::support::inspect::permanent_of;
+    use crate::support::play::{activate_card, cast_card, pay_rest};
+
+    let mut s = five_color_setup(&["Rotting Rats", "Unsummon", "Ephemerate"]);
+    let rat = plant_in_graveyard(&mut s, 0, "Rotting Rats");
+    activate_card(&mut s, rat, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let unearthed = permanent_of(&s, rat).unwrap();
+
+    let mut bounce = s.clone();
+    let unsummon = cast(&mut bounce, "Unsummon");
+    assert!(bounce.choose_target(Target::Permanent(unearthed)));
+    pay_rest(&mut bounce);
+    settle(&mut bounce);
+    assert_eq!(zone_of(&bounce, rat), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&bounce, unsummon), Some(ZoneType::Graveyard));
+
+    let ephemerate = move_from_library(&mut s, 0, "Ephemerate", ZoneType::Hand);
+    cast_card(&mut s, ephemerate);
+    assert!(s.choose_target(Target::Permanent(unearthed)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    let returned = permanent_of(&s, rat).unwrap();
+    assert_ne!(returned, unearthed);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(permanent_of(&s, rat), Some(returned));
+}

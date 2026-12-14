@@ -267,6 +267,66 @@
     "text_box": "Kicker {3}{B} (You may pay an additional {3}{B} as you cast this spell.)\nLifelink\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, if it was kicked, return target creature card from your graveyard to the battlefield."
   },
   {
+    "key": "znr.sea_gate_stormcaller",
+    "scryfall_id": "17b79895-30ac-4bb4-bbe3-033a0dfcf1d6",
+    "name": "Sea Gate Stormcaller",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "additional_costs": [{"Kicker": {"Mana": "{4}{U}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": "Kicked",
+              "then": [
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {
+                    "Whenever": {
+                      "when": "Casts",
+                      "who": "You",
+                      "predicate": {"card_types_any": ["Instant", "Sorcery"], "max_mana_value": 2}
+                    }
+                  },
+                  "frequency": "Once",
+                  "expiry": "ThisTurn",
+                  "program": [
+                    {"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"},
+                    {"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}
+                  ]
+                }
+              ],
+              "otherwise": [
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {
+                    "Whenever": {
+                      "when": "Casts",
+                      "who": "You",
+                      "predicate": {"card_types_any": ["Instant", "Sorcery"], "max_mana_value": 2}
+                    }
+                  },
+                  "frequency": "Once",
+                  "expiry": "ThisTurn",
+                  "program": [
+                    {"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Kicker {4}{U}\nWhen this creature enters, copy the next instant or sorcery spell with mana value 2 or less you cast this turn when you cast it. If this creature was kicked, copy that spell twice instead. You may choose new targets for the copies."
+  },
+  {
     "key": "znr.spitfire_lagac",
     "scryfall_id": "47f26493-812f-4c14-91c4-d2ab549a7b8a",
     "name": "Spitfire Lagac",

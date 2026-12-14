@@ -3990,6 +3990,7 @@ fn a_rejected_action_leaves_the_loop_watch() {
         object,
         profile: Default::default(),
         route: None,
+        flash_cleanup_sacrifice: false,
     }];
     let before = witness(s.game());
     assert!(s.game_mut().step(0).is_err());

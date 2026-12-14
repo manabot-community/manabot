@@ -405,3 +405,70 @@ fn archangel_of_thune_counter_arrives_too_late_to_save_a_lethally_damaged_creatu
     // The 2/2 Ogre took 3 from the Giant while the Angel's lifelink triggered.
     assert!(s.game().state.permanents[ogre].is_none());
 }
+
+const SAVAGE: &str = "Savage Summoning";
+
+#[test]
+fn savage_summoning_waits_through_a_noncreature_then_stacks_on_an_exile_cast() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        play::{cast, castable},
+    };
+
+    let mut s = five_color_setup(&[SAVAGE, "Consider", "Squee, the Immortal", "Savannah Lions"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let squee = move_to_hand(&mut s, "Squee, the Immortal");
+    let squee = move_card(&mut s, squee, ZoneType::Exile);
+    let lion = move_to_hand(&mut s, "Savannah Lions");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.set_player_mana_pool(0, "10GGGWWUURRR");
+    assert!(!castable(&mut s, squee));
+    for _ in 0..2 {
+        cast(&mut s, SAVAGE);
+        settle(&mut s);
+    }
+    cast(&mut s, "Consider");
+    settle(&mut s);
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert!(observation.shared_effects.unwrap().iter().any(|entry| {
+        entry.effect.description.as_deref().is_some_and(|text| {
+            text.contains(
+                "next creature spell you cast this turn can be cast as though it had flash",
+            )
+        })
+    }));
+    assert!(castable(&mut s, squee));
+    cast_card(&mut s, squee);
+    settle(&mut s);
+    assert_eq!(counters(&s, permanent_of(&s, squee).unwrap()), 2);
+    assert!(
+        !castable(&mut s, lion),
+        "the next creature has already been cast"
+    );
+}
+
+#[test]
+fn savage_summoning_and_the_creature_survive_a_counterspell_that_draws() {
+    use crate::support::{
+        inspect::{hand, now},
+        play::{cast, choose_mode},
+    };
+
+    let mut s = five_color_setup(&[SAVAGE, "Cryptic Command", "Savannah Lions"]);
+    s.set_player_mana_pool(0, "10WWUUUUUUUUGG");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    for name in [SAVAGE, "Savannah Lions"] {
+        let spell = cast(&mut s, name);
+        cast(&mut s, "Cryptic Command");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(Target::StackSpell(now(&s, spell))));
+        let before = hand(&s, 0).len();
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "the draw still resolves");
+        if name == "Savannah Lions" {
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Battlefield));
+            assert_eq!(counters(&s, permanent_of(&s, spell).unwrap()), 1);
+        }
+    }
+}

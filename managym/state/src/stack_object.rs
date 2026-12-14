@@ -275,6 +275,9 @@ impl TargetAnswers {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellOnStack {
+    /// CR 603.7a: this cast used the spell's own conditional flash permission.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flash_cleanup_sacrifice: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
     /// The zone it was cast from (CR 601.2a); `None` from outside the game

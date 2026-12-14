@@ -33,6 +33,7 @@
     (effect.keywords ?? []).map(keyword => ({ kind: 'ability', label: labelText(keyword), granted: true, source: effect.source }) as Badge)));
   const abilities = $derived([...badges, ...grants].filter(badge => badge.kind === 'ability' || badge.kind === 'status'));
   const facts = $derived(badges.filter(badge => badge.kind !== 'ability' && badge.kind !== 'status').map(badgeReading).join(' · '));
+  const cost = $derived(object?.prototype_cost ?? face?.cost);
   const pt = $derived(permanent ? ptProvenance(permanent, face) : null);
   const printedLoyalty = $derived(permanent?.printed_loyalty ?? card?.printed_loyalty);
   const plain = $derived(!permanent && card?.types.is_creature ? `${card.power}/${card.toughness}` : face?.power != null && !permanent ? `${face.power}/${face.toughness}` : null);
@@ -42,7 +43,7 @@
 
 <div class="inspect" data-testid="inspect-card">
   {#if artRef}<div class="art" style:height={`${art}px`} style:background-image={$image ? `url('${$image}')` : undefined}></div>{/if}
-  <p class="name"><span>{name}</span>{#if face?.cost}<Pips cost={face.cost} size={14} />{/if}</p>
+  <p class="name"><span>{name}</span>{#if cost}<Pips cost={cost} size={14} />{/if}</p>
   {#if face?.type_line}<p class="type">{face.type_line}</p>{/if}
   {#if abilities.length}
     <p class="keywords">

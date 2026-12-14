@@ -16,7 +16,7 @@ use crate::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
-            PrintedCharacteristics, Restriction, StaticAbility, StaticScope,
+            PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         mana::{Color, Mana},
@@ -880,7 +880,7 @@ impl Profile {
 
 struct CardProfiles {
     front: Profile,
-    inset: Option<(u8, Profile)>,
+    insets: Vec<(u8, Profile)>,
     back: Option<i32>,
 }
 
@@ -891,13 +891,17 @@ fn profiles() -> &'static [CardProfiles] {
         pack.definitions()
             .map(|definition| {
                 let printed = &definition.printed;
-                let inset = printed.inset.as_ref().and_then(|inset| {
-                    let code = spell_profile_code(inset.casting_profile()?);
-                    Some((code, Profile::from_printed(inset.characteristics())))
-                });
+                let insets = printed
+                    .spell_profiles()
+                    .filter(|profile| *profile != SpellProfile::FaceDown)
+                    .filter_map(|profile| {
+                        let face = printed.inset_definition(profile)?;
+                        Some((spell_profile_code(profile), Profile::from_printed(face)))
+                    })
+                    .collect();
                 CardProfiles {
                     front: Profile::from_printed(printed),
-                    inset,
+                    insets,
                     back: definition
                         .back_face
                         .as_deref()
@@ -915,9 +919,9 @@ pub(super) fn profile(key: i32, spell_profile: u8) -> Option<&'static Profile> {
         0 => Some(&row.front),
         3 => profile(row.back?, 0),
         code => row
-            .inset
-            .as_ref()
-            .filter(|(id, _)| code == *id)
+            .insets
+            .iter()
+            .find(|(id, _)| code == *id)
             .map(|(_, p)| p),
     }
 }

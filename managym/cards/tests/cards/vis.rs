@@ -135,6 +135,213 @@ fn vampiric_tutor_puts_the_found_card_on_top_and_costs_two_life() {
 }
 
 #[test]
+fn necromancy_sorcery_timing_returns_creature_without_cleanup_sacrifice() {
+    use crate::support::{
+        game::move_card,
+        inspect::{library_card, permanent_of},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Necromancy", "Gray Ogre"]);
+    let ogre = library_card(&s, 1, "Gray Ogre");
+    let graveyard = move_card(&mut s, ogre, ZoneType::Graveyard);
+    let necromancy = cast(&mut s, "Necromancy");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let aura = permanent_of(&s, necromancy).unwrap();
+    assert!(!s.game().characteristics(aura).has_subtype("Aura"));
+    assert!(s.choose_target(Target::GraveyardCard(graveyard)));
+    settle(&mut s);
+    assert!(s.game().characteristics(aura).has_subtype("Aura"));
+    assert_eq!(
+        s.game().state.permanents[permanent_of(&s, ogre).unwrap()]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(permanent_of(&s, necromancy).is_some());
+    assert!(permanent_of(&s, ogre).is_some());
+}
+
+#[test]
+fn necromancy_own_flash_sacrifices_at_cleanup_and_grants_priority() {
+    use crate::support::{
+        game::move_card,
+        inspect::{library_card, zone_of},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Necromancy", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "2B");
+    let ogre = library_card(&s, 1, "Gray Ogre");
+    let graveyard = move_card(&mut s, ogre, ZoneType::Graveyard);
+    let necromancy = cast(&mut s, "Necromancy");
+    spend_colorless(&mut s);
+    let observed = Observation::for_player(s.game(), PlayerId(0));
+    assert!(observed.stack_objects[0].flash_cleanup_sacrifice);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(graveyard)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Cleanup);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(!s.game().state.stack_objects.is_empty());
+    settle(&mut s);
+    assert_eq!(zone_of(&s, necromancy), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+}
+
+#[test]
+fn necromancy_casting_permission_determines_cleanup_sacrifice() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::{library_card, now, permanent_of, zone_of},
+        play::{command, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::{action::Action, observation::Observation},
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    for own_flash in [false, true] {
+        let mut s = five_color_setup(&["Necromancy", "Gray Ogre", "High Fae Trickster"]);
+        s.force_permanent_on_battlefield(0, "High Fae Trickster");
+        let necromancy = move_to_hand(&mut s, "Necromancy");
+        let object = now(&s, necromancy);
+        let ogre = library_card(&s, 1, "Gray Ogre");
+        let graveyard = move_card(&mut s, ogre, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "2B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let is_cast = |action: &Action| matches!(action, Action::CastSpell { object: offered, .. } if *offered == object);
+        let main_phase: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| is_cast(a))
+            .collect();
+        assert!(matches!(
+            main_phase.as_slice(),
+            [Action::CastSpell {
+                route: None,
+                flash_cleanup_sacrifice: false,
+                ..
+            }]
+        ));
+
+        s.advance_to_active_step(0, StepKind::End);
+        s.set_player_mana_pool(0, "2B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let observed = Observation::for_player(s.game(), PlayerId(0));
+        let terms: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .zip(&observed.action_space.actions)
+            .filter(|(action, _)| is_cast(action))
+            .map(|(_, option)| option.description.as_deref().unwrap())
+            .collect();
+        assert_eq!(terms.len(), 2, "{terms:?}");
+        assert_eq!(terms[0], "Cast Necromancy from hand");
+        assert!(terms[1].contains("sacrifice at cleanup"), "{terms:?}");
+
+        let snapshot = s.snapshot();
+        let (mut fork, recorded) = command(&mut s, |action| {
+            matches!(action, Action::CastSpell { flash_cleanup_sacrifice, .. }
+                if is_cast(action) && *flash_cleanup_sacrifice == own_flash)
+        });
+        fork.restore(&snapshot);
+        fork.game_mut().execute_semantic_command(&recorded).unwrap();
+        for branch in [&mut s, &mut fork] {
+            spend_colorless(branch);
+            let observed = Observation::for_player(branch.game(), PlayerId(0));
+            assert_eq!(observed.stack_objects[0].flash_cleanup_sacrifice, own_flash);
+            resolve_top(branch);
+            assert!(branch.choose_target(Target::GraveyardCard(graveyard)));
+            settle(branch);
+            branch.advance_to_active_step(1, StepKind::Upkeep);
+            for card in [necromancy, ogre] {
+                if own_flash {
+                    assert_eq!(zone_of(branch, card), Some(ZoneType::Graveyard));
+                } else {
+                    assert!(permanent_of(branch, card).is_some());
+                }
+            }
+        }
+        assert_eq!(
+            managym::search_state::witness(s.game()),
+            managym::search_state::witness(fork.game())
+        );
+    }
+}
+
+#[test]
+fn necromancy_completes_the_returned_creatures_entry_choice_before_attaching() {
+    use crate::support::{
+        game::move_card,
+        inspect::{library_card, now, permanent_of},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::state::game_object::{AttachmentTarget, Target};
+
+    let mut s = five_color_setup(&["Necromancy", "Gray Ogre", "Clone"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let clone = library_card(&s, 1, "Clone");
+    let graveyard = move_card(&mut s, clone, ZoneType::Graveyard);
+    let necromancy = cast(&mut s, "Necromancy");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(graveyard)));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().state[now(&s, clone)].name, "Gray Ogre");
+    let aura = permanent_of(&s, necromancy).unwrap();
+    assert_eq!(
+        s.game().state.permanents[aura]
+            .as_ref()
+            .unwrap()
+            .attached_to,
+        Some(AttachmentTarget::Permanent(now(&s, clone)))
+    );
+}
+
+#[test]
+fn necromancy_falls_off_and_sacrifices_a_creature_with_protection() {
+    use crate::support::{
+        game::move_card,
+        inspect::{library_card, now, zone_of},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Necromancy", "Gray Ogre", "Akroma's Memorial"]);
+    s.force_permanent_on_battlefield(0, "Akroma's Memorial");
+    let ogre = library_card(&s, 1, "Gray Ogre");
+    let graveyard = move_card(&mut s, ogre, ZoneType::Graveyard);
+    let necromancy = cast(&mut s, "Necromancy");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(graveyard)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, necromancy), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_ne!(now(&s, ogre), graveyard);
+}
+
+#[test]
 fn relentless_assault_untaps_previous_attackers_and_adds_combat_and_main() {
     use crate::support::{
         game::{clear_summoning_sickness, combat_priority_setup},

@@ -734,3 +734,75 @@ fn monstrous_rage_doubled_by_a_token_doubler_leaves_one_role() {
     assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
     assert_eq!(s.battlefield_permanents_named(0, "Monster").len(), 1);
 }
+
+#[test]
+fn crucible_swift_spiral_returns_the_exiled_creature_at_the_next_end_step() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast_profile, pay_rest, settle};
+    use managym::flow::turn::StepKind;
+    use managym::state::card::SpellProfile;
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Twining Twins", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let exiled = card_of(&s, giant);
+    let twins = crate::support::game::move_to_hand(&mut s, "Twining Twins");
+    cast_profile(&mut s, twins, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+#[test]
+fn crucible_werefox_bodyguard_returns_the_exiled_creature_when_sacrificed() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_of, zone_of},
+        play::{activate, cast, pay_rest, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Werefox Bodyguard", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let fox = cast(&mut s, "Werefox Bodyguard");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let fox = permanent_of(&s, fox).unwrap();
+    activate(&mut s, fox, 0);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    settle(&mut s);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn crucible_werefox_departing_before_its_trigger_leaves_the_target_in_play() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, zone_of},
+        play::{cast, pay_rest, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Werefox Bodyguard", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let fox = cast(&mut s, "Werefox Bodyguard");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    move_card(&mut s, fox, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}

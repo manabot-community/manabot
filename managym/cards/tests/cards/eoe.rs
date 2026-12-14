@@ -10862,7 +10862,8 @@ fn attached_host(s: &Scenario, equipment: Id) -> Option<Id> {
         managym::state::game_object::AttachmentTarget::Permanent(host) => {
             s.game().state.permanent_of(host)
         }
-        managym::state::game_object::AttachmentTarget::Player(_) => None,
+        managym::state::game_object::AttachmentTarget::Player(_)
+        | managym::state::game_object::AttachmentTarget::Card(_) => None,
     }
 }
 

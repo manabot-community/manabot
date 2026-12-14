@@ -930,6 +930,7 @@ impl<'a> Chooser<'a> {
                 object, profile, ..
             } => self.score_land(object, profile),
             Action::Foretell { object, .. }
+            | Action::Plot { object, .. }
             | Action::Suspend { object, .. }
             | Action::TurnFaceUp { object, .. }
                 if self.ctx.player && self.ctx.is_card(object) =>

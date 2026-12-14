@@ -705,6 +705,7 @@ fn search_offer_verb(action: &Action) -> DecisionVerb {
         | Action::ActivateCardAbility { .. }
         | Action::TurnFaceUp { .. }
         | Action::Foretell { .. }
+        | Action::Plot { .. }
         | Action::Suspend { .. } => DecisionVerb::ActivateAbility,
         Action::PassPriority { .. } => DecisionVerb::PassPriority,
         Action::DeclareAttacker { .. } => DecisionVerb::DeclareAttacker,

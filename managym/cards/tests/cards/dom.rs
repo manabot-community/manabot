@@ -955,3 +955,29 @@ fn jhoira_draws_once_for_a_legendary_artifact_spell() {
         "drawn once, not twice"
     );
 }
+
+/// CR 601.3, 302.1: a zone permission leaves the casting timing and cost intact.
+#[test]
+fn squee_casts_from_hand_graveyard_and_exile() {
+    use crate::support::{game::five_color_unfunded_setup, play::cast_profiles};
+    use managym::state::{card::SpellProfile, player::ManaPayment};
+
+    let name = "Squee, the Immortal";
+    for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
+        let mut s = five_color_unfunded_setup(&[name, "Lightning Bolt"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let squee = move_from_library(&mut s, 0, name, zone);
+        let bolt = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Hand);
+        assert!(cast_profiles(&mut s, squee).is_empty());
+        s.set_player_mana_pool(0, "1RRR");
+        let mut response = s.clone();
+        cast_card(&mut response, bolt);
+        assert!(response.choose_target(Target::Player(PlayerId(1))));
+        assert!(cast_profiles(&mut response, squee).is_empty());
+
+        assert_eq!(cast_profiles(&mut s, squee), [SpellProfile::Front]);
+        cast_card(&mut s, squee);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, squee), Some(ZoneType::Battlefield));
+    }
+}

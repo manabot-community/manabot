@@ -498,6 +498,8 @@ pub struct CastChoices {
     pub route: Option<crate::flow::cast_permission::PlayRoute>,
     /// The announced permission spends a turn allowance when the play commits.
     pub limited_route: bool,
+    /// The cast used its own flash permission and creates a delayed trigger (CR 603.7a).
+    pub flash_cleanup_sacrifice: bool,
     /// Cast from a prepared copy: a prepared spell (Codie), regardless of
     /// which permission supplies its casting cost.
     pub from_prepared: bool,
@@ -542,6 +544,7 @@ impl serde::Serialize for CastChoices {
             profile,
             route,
             limited_route,
+            flash_cleanup_sacrifice,
             from_prepared,
             announced_costs,
             alternative,
@@ -555,7 +558,7 @@ impl serde::Serialize for CastChoices {
             origin: _,
             window_keyword,
         } = self;
-        let mut fields = serializer.serialize_struct("CastChoices", 15)?;
+        let mut fields = serializer.serialize_struct("CastChoices", 16)?;
         if !crate::state::is_zero(leave_stack) {
             fields.serialize_field("leave_stack", leave_stack)?;
         }
@@ -567,6 +570,9 @@ impl serde::Serialize for CastChoices {
         }
         if *limited_route {
             fields.serialize_field("limited_route", limited_route)?;
+        }
+        if *flash_cleanup_sacrifice {
+            fields.serialize_field("flash_cleanup_sacrifice", flash_cleanup_sacrifice)?;
         }
         if *from_prepared {
             fields.serialize_field("from_prepared", from_prepared)?;
@@ -1099,6 +1105,7 @@ const _: () = assert!(HISTORY_LOG_LEN.is_power_of_two());
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
+    pub(super) stack_revision: u32,
     /// Facts written at each of the last `HISTORY_LOG_LEN` history revisions;
     /// revision `n` lives at slot `n % HISTORY_LOG_LEN`.
     history_log: [HistoryWrite; HISTORY_LOG_LEN],
@@ -1138,6 +1145,7 @@ impl TrackedState {
         Self {
             state: self.state.clone_with_events(keep_observation_events),
             revisions: self.revisions,
+            stack_revision: self.stack_revision,
             history_log: self.history_log,
             stable_sba: self.stable_sba.clone(),
             transients_checked: self.transients_checked,
@@ -1163,6 +1171,7 @@ impl TrackedState {
         Self {
             state,
             revisions: Revisions::default(),
+            stack_revision: 0,
             history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
             stable_sba: None,
             transients_checked: false,
@@ -1401,7 +1410,8 @@ impl TrackedState {
     }
 
     pub(crate) fn stack_objects_mut(&mut self) -> &mut Vec<StackObject> {
-        self.note_turn_or_stack_write();
+        self.note_turn_write(|reads| reads.stack);
+        self.stack_revision += 1;
         &mut self.state.stack_objects
     }
 
@@ -2447,6 +2457,7 @@ impl TrackedState {
         self.log_history(HistoryWrite::ALL);
         self.revisions.hand += 1;
         self.revisions.graveyard_and_exile += 1;
+        self.stack_revision += 1;
         self.note_write();
     }
 }

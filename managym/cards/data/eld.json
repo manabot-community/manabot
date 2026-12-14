@@ -15,6 +15,88 @@
     "text_box": "Destroy target creature. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
   },
   {
+    "key": "eld.bonecrusher_giant",
+    "scryfall_id": "09fd2d9c-1793-4beb-a3fb-7a869f660cd4",
+    "name": "Bonecrusher Giant",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTargeted", "subject": "This", "spell": {}},
+          "program": [
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "TriggeringController"}}
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Stomp",
+        "mana_cost": "{1}{R}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {"DamageCantBePrevented": "Any"},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ],
+        "text_box": "Damage can't be prevented this turn. Stomp deals 2 damage to any target."
+      }
+    },
+    "text_box": "Whenever this creature becomes the target of a spell, this creature deals 2 damage to that spell's controller."
+  },
+  {
+    "key": "eld.brazen_borrower",
+    "scryfall_id": "c2089ec9-0665-448f-bfe9-d181de127814",
+    "name": "Brazen Borrower",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flying", "flash"],
+    "statics": [{"BlockRestriction": {"CantBlock": {"none_of": [{"keyword": "flying"}]}}}],
+    "inset": {
+      "Adventure": {
+        "name": "Petty Theft",
+        "mana_cost": "{1}{U}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "none_of": [{"card_type": "Land"}]
+            },
+            "to": "Hand"
+          }
+        ],
+        "text_box": "Return target nonland permanent an opponent controls to its owner's hand."
+      }
+    },
+    "text_box": "Flash\nFlying\nThis creature can block only creatures with flying."
+  },
+  {
     "key": "eld.charming_prince",
     "scryfall_id": "dcb94950-3f3e-4876-84f8-d5e4d9cfecee",
     "name": "Charming Prince",
@@ -326,6 +408,33 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
     "text_box": "As this artifact enters, choose a color.\nCreatures you control of the chosen color get +1/+0.\n{T}: Add one mana of the chosen color."
+  },
+  {
+    "key": "eld.hypnotic_sprite",
+    "scryfall_id": "7acbd812-b994-4e68-8f95-04222796e994",
+    "name": "Hypnotic Sprite",
+    "mana_cost": "{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "inset": {
+      "Adventure": {
+        "name": "Mesmeric Glare",
+        "mana_cost": "{2}{U}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "Counter",
+            "what": {"select": "Target", "zones": ["Stack"], "max_mana_value": 3}
+          }
+        ],
+        "text_box": "Counter target spell with mana value 3 or less. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Flying"
   },
   {
     "key": "eld.kenrith_the_returned_king",
