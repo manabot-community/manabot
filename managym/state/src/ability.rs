@@ -1002,6 +1002,9 @@ pub enum TriggerCondition {
         /// "a land from anywhere other than your hand".
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         outside_hand: bool,
+        /// "Whenever you play another land": not the source itself.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
     },
     /// The inner condition, for an ability that functions only while its
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
@@ -1363,6 +1366,7 @@ impl TriggerCondition {
             predicate,
             played_from: None,
             outside_hand: false,
+            another: false,
         }
     }
 

@@ -3718,6 +3718,10 @@ impl Game {
                                     .map_or(0, |permanent| permanent.counter_count(kind));
                                 if count > 0 {
                                     self.change_counters(id, kind, -count);
+                                    let left = self.state.permanents[id]
+                                        .as_ref()
+                                        .map_or(count, |permanent| permanent.counter_count(kind));
+                                    frame.counters_removed += count - left;
                                 }
                             }
                         }

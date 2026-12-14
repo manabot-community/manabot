@@ -4081,6 +4081,7 @@ impl Game {
                     predicate,
                     played_from,
                     outside_hand,
+                    another,
                 },
                 GameEvent::LandPlayed { player, land, from },
             ) => {
@@ -4089,6 +4090,7 @@ impl Game {
                     set,
                 });
                 who.includes(source_controller, *player)
+                    && (!another || *land != source_object)
                     && played_from.is_none_or(|zone| Some(zone) == *from)
                     && (!outside_hand
                         || *from != Some(ZoneType::Hand)

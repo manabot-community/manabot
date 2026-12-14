@@ -17,3 +17,25 @@ fn culling_the_weak_sacrifices_a_creature_for_four_black_mana() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert_eq!(s.game().state.players[0].mana_pool.total(), 4);
 }
+
+/// CR 305.1: the trigger watches land plays by this player, never itself.
+#[test]
+fn city_of_traitors_survives_its_own_play() {
+    use crate::support::play::play_land;
+    let mut s = five_color_setup(&["City of Traitors"]);
+    play_land(&mut s, "City of Traitors");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "City of Traitors").len(), 1);
+}
+
+/// 2008-style ruling: playing another land sacrifices it; the land stays played.
+#[test]
+fn city_of_traitors_is_sacrificed_when_you_play_another_land() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["City of Traitors", "Forest"]);
+    enter_and_settle(&mut s, "City of Traitors");
+    crate::support::play::play_land(&mut s, "Forest");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "City of Traitors").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+}

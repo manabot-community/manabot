@@ -941,6 +941,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             predicate,
             played_from,
             outside_hand,
+            another,
         } => {
             let land = describe_play_origin(
                 predicate_description(predicate, "land"),
@@ -948,7 +949,11 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 *played_from,
                 *outside_hand,
             );
-            format!("Whenever {} a {land}", actor_does(*who, "play", "plays"))
+            format!(
+                "Whenever {} {} {land}",
+                actor_does(*who, "play", "plays"),
+                if *another { "another" } else { "a" }
+            )
         }
         TriggerCondition::InGraveyard { condition } => {
             format!(
