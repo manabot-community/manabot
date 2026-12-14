@@ -362,3 +362,15 @@ fn containment_priest_exiles_an_uncast_nontoken_creature_but_not_a_cast_one() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn containment_priest_lets_creature_tokens_enter() {
+    use crate::support::{game::five_color_setup, play::play_and_settle};
+
+    // CR 614.12, Oracle ruling: Containment Priest says "nontoken", so
+    // creature tokens created by an effect enter normally.
+    let mut s = five_color_setup(&["Containment Priest", "Heroic Reinforcements"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    play_and_settle(&mut s, "Heroic Reinforcements");
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+}
