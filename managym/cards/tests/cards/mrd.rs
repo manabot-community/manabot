@@ -410,3 +410,32 @@ fn platinum_angel_prevents_the_life_loss_until_she_leaves() {
     s.pass_priority();
     s.assert_winner(1);
 }
+
+/// Platinum Angel (CR 704.5b/704.5c): ten poison counters and a draw from
+/// an empty library also fail to make her controller lose the game.
+#[test]
+fn platinum_angel_ignores_poison_and_empty_library_draws() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::state::permanent::CounterKind;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Platinum Angel"]);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    let library: Vec<_> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(0))
+        .iter()
+        .copied()
+        .collect();
+    for object in library {
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+    }
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Poison, 10);
+    s.game_mut().draw_cards(managym::state::game_object::PlayerId(0), 1);
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+}
