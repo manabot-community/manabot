@@ -215,6 +215,7 @@ fn every_player_quantity_reaches_tokens_and_description() {
         TurnsTaken => TurnsTaken, "the number of turns each opponent has taken";
         TotalCounters => TotalCounters, "the number of counters on each opponent";
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "the number of +1/+1 counters on each opponent";
+        PartySize => PartySize, "the number of creatures in each opponent's party";
         Speed => Speed, "each opponent's speed";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);
