@@ -1687,6 +1687,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::ActivatesLoyaltyAbility { .. } => {
             "TriggerCondition::ActivatesLoyaltyAbility"
         }
+        TriggerCondition::CommitsCrime { .. } => "TriggerCondition::CommitsCrime",
         TriggerCondition::GainsLife { .. } => "TriggerCondition::GainsLife",
         TriggerCondition::LosesLife { .. } => "TriggerCondition::LosesLife",
         TriggerCondition::PutsCountersOn { .. } => "TriggerCondition::PutsCountersOn",
@@ -1821,6 +1822,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             min_counters_removed: 2,
         },
+        TriggerCondition::CommitsCrime { who: Actor::You },
         TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
         TriggerCondition::Performs {
             who: Actor::Opponent,

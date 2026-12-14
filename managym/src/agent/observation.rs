@@ -3037,6 +3037,7 @@ impl Observation {
             // activation is its stack row and the player's turn-state count.
             GameEvent::CardDrawn { .. }
             | GameEvent::LoyaltyAbilityActivated { .. }
+            | GameEvent::CrimeCommitted { .. }
             | GameEvent::AbilityActivated { .. }
             | GameEvent::DeathBatch { .. }
             | GameEvent::Simultaneous { .. }

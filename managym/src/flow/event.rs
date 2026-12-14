@@ -208,6 +208,13 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         counters_removed: u32,
     },
+    /// A player committed a crime (CR 700.13): a spell they cast or an
+    /// ability they activated or put on the stack targeted an opponent or
+    /// something an opponent controls or owns in a graveyard. At most once
+    /// per spell or ability (CR 700.13a). Trigger-only.
+    CrimeCommitted {
+        player: PlayerId,
+    },
     /// A player activated an ability (CR 602.2b, 601.2i), a mana ability included
     /// (CR 605.3b), of `source_object` as it was at activation.
     /// Trigger-only (`Game::emit_trigger_event`), and emitted only while an
@@ -558,6 +565,7 @@ event_kinds! {
     LandPlayed,
     PermanentUntapped,
     LoyaltyAbilityActivated,
+    CrimeCommitted,
     AbilityActivated,
     DeathBatch,
     Simultaneous,
@@ -604,6 +612,7 @@ impl GameEvent {
             GameEvent::AbilityCountered { .. } => EventKind::AbilityCountered,
             GameEvent::AbilityTriggered { .. } => EventKind::AbilityTriggered,
             GameEvent::LoyaltyAbilityActivated { .. } => EventKind::LoyaltyAbilityActivated,
+            GameEvent::CrimeCommitted { .. } => EventKind::CrimeCommitted,
             GameEvent::AbilityActivated { .. } => EventKind::AbilityActivated,
             GameEvent::DeathBatch { .. } => EventKind::DeathBatch,
             GameEvent::Simultaneous { .. } => EventKind::Simultaneous,

@@ -476,6 +476,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::ActivatesLoyaltyAbility { .. } => {
             EventKinds::of(EventKind::LoyaltyAbilityActivated)
         }
+        TriggerCondition::CommitsCrime { .. } => EventKinds::of(EventKind::CrimeCommitted),
         TriggerCondition::ActivatesAbility { .. } => EventKinds::of(EventKind::AbilityActivated),
         TriggerCondition::NthCounter { .. }
         | TriggerCondition::Trains { .. }
@@ -983,6 +984,7 @@ impl Game {
         let source_object = trigger.source_object();
         let answers = trigger.targets.answers;
         self.emit_targeted(&answers.chosen, Target::StackAbility(id), controller);
+        self.emit_crime_if_committed(&answers.chosen, controller);
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
             source_transforms: trigger
@@ -2499,6 +2501,7 @@ impl Game {
             GameEvent::LandPlayed { player, .. } => Some(*player),
             GameEvent::CardsDiscarded { player, .. } => Some(*player),
             GameEvent::LoyaltyAbilityActivated { player, .. }
+            | GameEvent::CrimeCommitted { player }
             | GameEvent::AbilityActivated { player, .. }
             | GameEvent::CardCycled { player, .. } => Some(*player),
             GameEvent::LifeChanged { player, .. } => Some(*player),
@@ -4672,6 +4675,9 @@ impl Game {
                 },
             ) => {
                 who.includes(source_controller, *player) && counters_removed >= min_counters_removed
+            }
+            (TriggerCondition::CommitsCrime { who }, GameEvent::CrimeCommitted { player }) => {
+                who.includes(source_controller, *player)
             }
             (
                 TriggerCondition::ActivatesAbility {

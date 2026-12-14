@@ -2671,6 +2671,7 @@ impl Game {
                         let target = Target::StackAbility(ability.id);
                         let controller = ability.controller;
                         self.emit_targeted(&ability.answers.chosen, target, controller);
+                        self.emit_crime_if_committed(&ability.answers.chosen, controller);
                         let loyalty = ability.loyalty_change.map(|change| {
                             GameEvent::LoyaltyAbilityActivated {
                                 player: controller,

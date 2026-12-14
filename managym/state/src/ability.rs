@@ -869,6 +869,11 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "crate::is_zero")]
         min_counters_removed: u32,
     },
+    /// "Whenever [who] commit(s) a crime" (CR 700.13): [who] cast a spell,
+    /// activated an ability, or put a triggered ability on the stack that
+    /// targets an opponent, an opponent's permanent, spell, or ability, or a
+    /// card in an opponent's graveyard.
+    CommitsCrime { who: Actor },
     /// "Whenever [who] activates an ability of a [source]" (CR 602.2b),
     /// mana abilities included (CR 605.3b). The source is a permanent as it
     /// is or last existed on the battlefield (CR 109.2). The activating
@@ -9634,6 +9639,7 @@ impl TriggerCondition {
             | Self::Performs { .. }
             | Self::Discards { .. }
             | Self::ActivatesLoyaltyAbility { .. }
+            | Self::CommitsCrime { .. }
             | Self::ActivatesAbility { .. }
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }

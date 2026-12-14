@@ -730,6 +730,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             let restriction = event_player_condition_text(player_condition.as_deref());
             format!("Whenever {} life{ordinal}{restriction}", actor_does(*who, "gain", "gains"))
         }
+        TriggerCondition::CommitsCrime { who } => {
+            format!("Whenever {} a crime", actor_does(*who, "commit", "commits"))
+        }
         TriggerCondition::ActivatesLoyaltyAbility {
             who,
             min_counters_removed,

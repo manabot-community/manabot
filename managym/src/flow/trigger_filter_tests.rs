@@ -404,6 +404,10 @@ fn coarse_filter_admits_trigger_occurrences() {
         },
     );
     check(
+        C::CommitsCrime { who },
+        E::CrimeCommitted { player },
+    );
+    check(
         C::YourAttackingCreatureTriggers,
         E::AbilityTriggered {
             controller: player,

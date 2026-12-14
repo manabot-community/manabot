@@ -1126,3 +1126,60 @@ fn plotted_spell_can_pay_optional_kicker() {
     settle(&mut s);
     assert_eq!((s.life(1), pool(&s, 0)), (16, 0));
 }
+
+/// CR 700.13: targeting an opponent's permanent is a crime, and Magda's
+/// trigger makes a tapped Treasure at most once each turn (700.13a: one crime
+/// per spell, however many spells commit one).
+#[test]
+fn magda_makes_one_tapped_treasure_per_turn_for_crimes() {
+    use crate::support::inspect::tapped;
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let other_ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    for victim in [ring, other_ring] {
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(victim)]);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+    assert_eq!(treasures.len(), 1);
+    assert!(tapped(&s, treasures[0]));
+}
+
+/// CR 700.13: targeting your own permanent is no crime.
+#[test]
+fn magda_ignores_targeting_your_own_permanent() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+}
+
+/// Sacrificing three Treasures makes a 4/4 flying, haste Scorpion Dragon.
+#[test]
+fn magda_sacrifices_three_treasures_for_a_dragon() {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s = five_color_unfunded_setup(&[
+        "Magda, the Hoardmaster",
+        "Rapacious Dragon",
+        "Dori, Bearer of Friends",
+    ]);
+    let magda = s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    clear_summoning_sickness(&mut s, magda);
+    crate::support::play::enter_and_settle(&mut s, "Rapacious Dragon");
+    crate::support::play::enter_and_settle(&mut s, "Dori, Bearer of Friends");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+    activate(&mut s, magda, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Scorpion Dragon Token").len(),
+        1
+    );
+}
