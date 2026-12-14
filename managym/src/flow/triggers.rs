@@ -457,7 +457,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             players, spells, ..
         } => {
             let mut kinds = EventKinds::of(EventKind::PermanentTargeted);
-            if *players {
+            if players.is_some() {
                 kinds = kinds | EventKinds::of(EventKind::PlayerTargeted);
             }
             if *spells {
@@ -4259,17 +4259,18 @@ impl Game {
                 TriggerCondition::BecomesTargeted {
                     by,
                     spell,
-                    players: true,
+                    players: Some(who),
                     abilities_only,
                     ..
                 },
                 GameEvent::PlayerTargeted {
+                    player,
                     by: targeting,
                     by_controller,
-                    ..
                 },
             ) => {
-                by.includes(source_controller, *by_controller)
+                who.includes(source_controller, *player)
+                    && by.includes(source_controller, *by_controller)
                     && self.targeting_object_matches(
                         targeting,
                         *abilities_only,

@@ -1800,7 +1800,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: Some(CounterKind::PlusOnePlusOne),
             subject: TriggerSubject::This,
             per: managym_state::ability::Per::Object,
-            players: false,
+            players: None,
             first_this_turn: false,
         },
         TriggerCondition::ActivatesAbility {
@@ -1952,7 +1952,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: this(),
             by: Actor::You,
             spell: Some(CardPredicate::subtype("Aura")),
-            players: false,
+            players: None,
             abilities_only: false,
             spells: true,
         },
@@ -1961,7 +1961,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: None,
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             per: managym_state::ability::Per::Object,
-            players: false,
+            players: None,
             first_this_turn: false,
         },
         TriggerCondition::LeavesTheBattlefield {

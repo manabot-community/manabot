@@ -65,7 +65,7 @@ fn keyword_label(ability: &Ability) -> Option<String> {
                 subject: TriggerSubject::This,
                 by: crate::state::ability::Actor::Opponent,
                 spell: None,
-                players: false,
+                players: None,
                 abilities_only: false,
                 spells: false,
             }

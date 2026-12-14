@@ -602,8 +602,13 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 Actor::Opponent => " an opponent controls",
                 Actor::AnyPlayer => "",
             };
-            let subject = if *players {
-                format!("a player or {}", subject_description(subject, attached))
+            let subject = if let Some(who) = players {
+                let player = match who {
+                    Actor::You => "you",
+                    Actor::Opponent => "an opponent",
+                    Actor::AnyPlayer => "a player",
+                };
+                format!("{player} or {}", subject_description(subject, attached))
             } else if *spells {
                 format!(
                     "{} or a spell like it",
@@ -6179,7 +6184,7 @@ mod tests {
             subject: TriggerSubject::This,
             by: Actor::Opponent,
             spell,
-            players: false,
+            players: None,
             abilities_only,
             spells: false,
         };

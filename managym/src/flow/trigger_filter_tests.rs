@@ -350,7 +350,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         subject,
         by: any,
         spell: None,
-        players: true,
+        players: Some(Actor::AnyPlayer),
         abilities_only: false,
         spells: true,
     };

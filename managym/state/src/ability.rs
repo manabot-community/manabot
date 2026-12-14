@@ -91,7 +91,7 @@ impl Ability {
                 subject: TriggerSubject::This,
                 by: Actor::Opponent,
                 spell: None,
-                players: false,
+                players: None,
                 abilities_only: false,
                 spells: false,
             },
@@ -749,9 +749,10 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         spell: Option<CardPredicate>,
         /// "Whenever a player or permanent becomes the target": players
-        /// are targets too, whichever player (CR 115.1).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        players: bool,
+        /// matching this actor ("you", "an opponent", any player) are
+        /// targets too (CR 115.1).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        players: Option<Actor>,
         /// Only an ability on the stack matches, never a spell.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         abilities_only: bool,

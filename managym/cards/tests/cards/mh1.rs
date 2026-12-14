@@ -1470,3 +1470,79 @@ fn crucible_lesser_masticore_requires_a_card_to_discard_before_casting() {
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
 }
+
+/// Unsettled Mariner counters an opponent's spell that targets it, a permanent
+/// its controller owns, or its controller, unless its controller pays {1}
+/// (2019-06-14 rulings); the trigger is per opponent's targeting.
+#[test]
+fn unsettled_mariner_counters_an_opponents_spell_aimed_at_you_or_your_permanents() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands},
+        play::cast_only,
+    };
+    use managym::agent::action::ActionType;
+    for aim_at_player in [false, true] {
+        for pay in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                "Unsettled Mariner",
+                "Gray Ogre",
+                "Lightning Strike",
+            ]);
+            let mariner = s.force_permanent_on_battlefield(0, "Unsettled Mariner");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            force_lands(&mut s, 1, "Mountain", 4);
+            clear_hand(&mut s, 0);
+            clear_hand(&mut s, 1);
+            s.force_card_in_hand(1, "Lightning Strike");
+            s.advance_to_active_step(1, StepKind::Main);
+            cast_only(&mut s);
+            let life = s.life(0);
+            if aim_at_player {
+                assert!(s.choose_target(Target::Player(PlayerId(0))));
+            } else {
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            s.pass_priority();
+            s.pass_priority();
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            assert!(s.take_action_by_type(if pay {
+                ActionType::PayCost
+            } else {
+                ActionType::DeclineChoice
+            }));
+            s.pass_priority();
+            s.pass_priority();
+            if aim_at_player {
+                assert_eq!(s.life(0), if pay { life - 3 } else { life });
+            } else {
+                assert_eq!(s.game().state.permanents[ogre].is_some(), !pay);
+            }
+            assert!(s.game().state.permanents[mariner].is_some());
+        }
+    }
+}
+
+/// An opponent's own targets and the Mariner's controller's own spells never
+/// trigger it.
+#[test]
+fn unsettled_mariner_ignores_the_opponents_own_targets_and_your_own_spells() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands},
+        play::cast_only,
+    };
+    let mut s = five_color_unfunded_setup(&["Unsettled Mariner", "Lightning Strike"]);
+    s.force_permanent_on_battlefield(0, "Unsettled Mariner");
+    force_lands(&mut s, 1, "Mountain", 4);
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    s.force_card_in_hand(1, "Lightning Strike");
+    s.advance_to_active_step(1, StepKind::Main);
+    cast_only(&mut s);
+    let life = s.life(1);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.life(1), life - 3);
+}

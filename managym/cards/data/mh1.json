@@ -675,6 +675,33 @@
     "text_box": "Equipped creature gets +2/+2 and has protection from black and from red.\nWhenever equipped creature deals combat damage to a player, destroy up to one target planeswalker and up to one target artifact.\nEquip {2}"
   },
   {
+    "key": "mh1.unsettled_mariner",
+    "scryfall_id": "eaea2e54-ee50-47b9-a2a5-e3353831248c",
+    "name": "Unsettled Mariner",
+    "mana_cost": "{W}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["changeling"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {}}},
+            "by": "Opponent",
+            "players": "You"
+          },
+          "program": [
+            {"effect": "CounterUnlessPays", "what": "Triggering", "cost": {"Mana": "{1}"}}
+          ]
+        }
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nWhenever you or a permanent you control becomes the target of a spell or ability an opponent controls, counter that spell or ability unless its controller pays {1}."
+  },
+  {
     "key": "mh1.urza_lord_high_artificer",
     "scryfall_id": "9e7fb3c0-5159-4d1f-8490-ce4c9a60f567",
     "name": "Urza, Lord High Artificer",
