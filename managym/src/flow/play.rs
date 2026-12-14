@@ -41,7 +41,9 @@ use crate::{
         turn::{PhaseKind, StepKind},
     },
     state::{
-        ability::{Effect, EffectValue, Modes, PaymentCost, TargetRequirement, TurnOccurrence},
+        ability::{
+            Effect, EffectValue, Modes, PaymentCost, Program, TargetRequirement, TurnOccurrence,
+        },
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, AlternativeCost, CardType,
             EffectiveActivation, Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
@@ -4896,9 +4898,26 @@ impl Game {
         Some(ability)
     }
 
+    /// Preview the program at the current payment point. Keep the announcement
+    /// symbolic until mana abilities finish and the source pays (CR 601.2g–h).
+    pub(crate) fn card_activation_effects<'a>(
+        &self,
+        object: ObjectId,
+        ability: &'a ActivatedAbilityDefinition,
+    ) -> Cow<'a, Program> {
+        if ability.scavenge {
+            Cow::Owned(
+                ActivatedAbilityDefinition::scavenge_effects(self.scavenge_amount(object).into())
+                    .into(),
+            )
+        } else {
+            Cow::Borrowed(&ability.effects)
+        }
+    }
+
     /// The counter amount Scavenge will use if this graveyard appearance
     /// pays now (CR 702.97a, 107.1b).
-    pub(crate) fn scavenge_amount(&self, object: ObjectId) -> i32 {
+    fn scavenge_amount(&self, object: ObjectId) -> i32 {
         self.object_pt(object).0.max(0)
     }
 
@@ -5279,19 +5298,26 @@ impl Game {
         }
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
-        // Read before exile changes the graveyard and any CDA inputs.
-        let effects = if ability.scavenge {
-            ActivatedAbilityDefinition::scavenge_effects(self.scavenge_amount(object).into())
-        } else {
-            ability.ability.effects.into_selected(&chosen_modes)
+        let effects = self.card_activation_effects(object, &ability);
+        let program = !self.activation_catalog_program(
+            source_object,
+            source_definition_id,
+            None,
+            ability_index,
+            None,
+            &effects,
+        );
+        let effects = match effects {
+            Cow::Borrowed(_) => ability.ability.effects,
+            Cow::Owned(bound) => bound,
         };
         Ok(ActivatedAbilityOnStack {
             answers: TargetAnswers::default(),
             copiable_ability: None,
             cant_be_copied: ability.ability.cant_be_copied,
-            effects,
+            effects: effects.into_selected(&chosen_modes),
             chosen_modes,
-            program: false,
+            program,
             source_transforms: 0,
             inherited_from: None,
             id,

@@ -5879,12 +5879,19 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
 
     let player = PlayerId(0);
     let varolz = "Varolz, the Scar-Striped";
-    let mut game = priority_fixture(&[varolz, "Gray Ogre"]);
+    let mut game = priority_fixture(&[varolz, "Gray Ogre", "Savannah Lions", "Lightning Bolt"]);
+    let lion = game
+        .scenario_force_battlefield(player, "Savannah Lions", true)
+        .unwrap();
+    for seat in [player, PlayerId(1)] {
+        hand_card(&mut game, seat, "Lightning Bolt");
+        *game.state.mana_pool_mut(seat) = Mana::parse("R").into();
+    }
     game.scenario_force_battlefield(player, varolz, true)
         .unwrap();
     let ogre = hand_card(&mut game, player, "Gray Ogre");
     let ogre = game.move_object(ogre, ZoneType::Graveyard);
-    *game.state.mana_pool_mut(player) = Mana::parse("2R").into();
+    *game.state.mana_pool_mut(player) = Mana::parse("2RR").into();
     game.scenario_refresh_priority().unwrap();
 
     let slot = game
@@ -5921,5 +5928,77 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
             Some(game.state[ogre].definition_id.0),
         );
         assert!(offer.literal.ends_with(&expected));
+    }
+
+    let counters = program(&activation.effects.selected(&[])).unwrap();
+    game.step(slot).unwrap();
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert!(input.nodes[input.ask.holder].programs.contains(&counters));
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == lion),
+    );
+    let Some(StackObject::ActivatedAbility(stacked)) = game.state.stack_objects.last() else {
+        panic!("expected Scavenge on the stack");
+    };
+    assert!(stacked.program);
+    assert_eq!(stacked.effects, activation.effects.selected(&[]).as_ref());
+    for seat in [player, PlayerId(1)] {
+        assert_eq!(game.action_space().unwrap().player, Some(seat));
+        assert!(game
+            .continuation_frames(seat)
+            .iter()
+            .any(|frame| frame.program == counters));
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert!(input.nodes.iter().any(|node| {
+                matches!(&node.data, NodeData::Effect(data) if data.stack_depth == 1)
+                    && node.programs.contains(&counters)
+            }));
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+}
+
+#[test]
+fn varolz_scavenge_leaves_printed_card_activations_in_the_catalog() {
+    let player = PlayerId(0);
+    let varolz = "Varolz, the Scar-Striped";
+    for (name, zone, mana) in [
+        ("Deathless Pilot", ZoneType::Graveyard, "3B"),
+        ("Chitin Gravestalker", ZoneType::Hand, "2"),
+    ] {
+        let mut game = priority_fixture(&[varolz, name, "Lightning Bolt"]);
+        game.scenario_force_battlefield(player, varolz, true)
+            .unwrap();
+        hand_card(&mut game, PlayerId(1), "Lightning Bolt");
+        *game.state.mana_pool_mut(PlayerId(1)) = Mana::parse("R").into();
+        let mut source = hand_card(&mut game, player, name);
+        if zone == ZoneType::Graveyard {
+            source = game.move_object(source, zone);
+        }
+        *game.state.mana_pool_mut(player) = Mana::parse(mana).into();
+        game.scenario_refresh_priority().unwrap();
+        let printed = &game.state[source].activated_abilities[0];
+        assert!(matches!(
+            game.card_activation_effects(source, printed),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        let expected = program(&crate::cards::tokens::public_activation(printed)).unwrap();
+        let slot = game.action_space().unwrap().actions.iter().position(|a| matches!(a,
+            Action::ActivateCardAbility { object, ability_index: 0, .. } if *object == source
+        )).unwrap();
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert!(offers(&input)
+                .any(|edge| edge.offered == Some(slot) && edge.literal.ends_with(&expected)));
+        }
+        game.step(slot).unwrap();
+        let Some(StackObject::ActivatedAbility(stacked)) = game.state.stack_objects.last() else {
+            panic!("expected {name} on the stack");
+        };
+        assert!(!stacked.program, "{name}");
     }
 }
