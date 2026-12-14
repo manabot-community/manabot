@@ -1764,10 +1764,9 @@ choice **its choice**. An estimate after an option reads the policy at the
 next decision: your own when you choose next, otherwise the opponent's in a
 world re-dealt from what you knew, never the real hidden cards. With closed
 decklists nothing can be re-dealt, so options after which the opponent
-chooses have no estimate. Likewise, if choosing an option would push the board
-past a fixed-capacity policy's observation limit (such as resolving a token
-trigger past a legacy checkpoint's permanent cap), that option alone omits its
-after-choice estimate while the decision and its other options still read.
+chooses have no estimate. If a provider cannot read the position after one
+option, only that option loses its after-choice estimate. Manabot reads
+every legal offer at the next decision.
 
 Each of your moves in the rail reads **same** when you chose as the policy
 would and **differs** otherwise, with a small track of the two estimates on

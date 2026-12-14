@@ -194,8 +194,8 @@ The local recipe writes under `$ETUDE_HOME/track/local` when `ETUDE_HOME` is
 set. If `local` already exists, use `--experiment NAME` to train another run
 and replace `local` in the checkpoint path with that name.
 
-- `--candidate` and `--opponent` accept any local policy file (`.safetensors`,
-  or `.pt` from an earlier revision) or code anchor (`heuristic`,
+- `--candidate` and `--opponent` accept a portable `.safetensors` policy
+  or code anchor (`heuristic`,
   `scripted_greedy`, `random`; `--opponent` defaults to `heuristic`). Repeat
   `--candidate` to compare multiple checkpoints against the same opponent on
   shared deals (for example initial vs. endpoint).
@@ -364,7 +364,7 @@ auto_seat = CheckpointPlayer(checkpoint=u1868_ref, config={"mana_payment": "auto
 manual_seat = CheckpointPlayer(checkpoint=u1868_ref, config={"mana_payment": "manual"})
 ```
 
-[Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+[Checkpoint compatibility](observation-and-model.md#what-a-checkpoint-is-bound-to)
 
 When a leg finishes, the slot writes one `LegContext`
 (`manabot.sim.card_evidence.LegContext`) to `record.context["evaluation"]` and
@@ -478,7 +478,7 @@ unprofiled runs for the games/hour comparison and separate profiled runs for
 phase and transfer diagnostics. Paired Etude results record the resolved
 layout, precision, compilation, device and backend for each checkpoint seat in
 `Result.execution`. MLX seats record `compiled=true` for the bucketed board trunk.
-[Scene profiling on M4 Max](../manabot/backends/mlx.md#scene-profiling-on-m4-max)
+[Policy profiling on M4 Max](../manabot/backends/mlx.md#policy-profiling-on-m4-max)
 
 The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)
 records the managed and standalone measurements and their host load.

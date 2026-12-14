@@ -24,7 +24,7 @@ controls and evidence for each version.
 [How a manabot learns](../docs/learning.md)
 
 For new `tla-v4` training runs, default to **RunPod RTX PRO 6000 Blackwell (G4)**
-(packed at 6–8 slots for `W256L12_P6`/v11 or up to 6 at 16 GiB VRAM for
+(packed at 6–8 slots for `W256L12_P6` or up to 6 at 16 GiB VRAM for
 `W384L12_P6`; historical `tla-v3` packing bench: `114.5k–118.8k games/hr`,
 `42.5k–44.2k games/$` at `$2.69/hr`, 2.20× faster than L40S; supersedes RunPod
 A100-80GB PCIe) with **RunPod L40S** as the cheapest-per-game fallback

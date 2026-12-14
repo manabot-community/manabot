@@ -1122,10 +1122,6 @@ Self-play update diagnostics live in the run's Etude metrics and referenced
 outcome tables. The [dashboard guide](../docs/training.md#monitoring)
 covers reading them offline and separate checkpoint monitoring.
 
-Optional [public recent-event input](../docs/observation-and-model.md#policy-inputs) uses the existing
-semantic catalog and a bounded native history suffix. Recipe history-on/off is
-independent of capacity and learning rules; comparison plans remain unexecuted.
-
 Self-play [numerical health](../docs/training.md#numerical-health) records policy support,
 selection, gradients and actual optimizer effects, with bounded private failure
 artifacts. CPU correctness does not imply CUDA validation or improved play.
@@ -1329,9 +1325,8 @@ The checkpoint records `"policy_input": "scene"` (retained as the serialized
 format key), decision settings, architecture (all `PolicyConfig` fields plus
 `"actor": "relu" | "silu"` and `"critic": "count_weighted_relu" | "count_weighted_silu"`),
 learned word keys, and ordered node columns. Checkpoints must declare
-`program_depth`, `mlp_mult`, and `backbone` explicitly; pre-`scene-backbone`
-checkpoints and v11 checkpoints are refused naming `v0.3.4` as the last
-compatible reader. `training_input` omits pinned historical defaults
+`program_depth`, `mlp_mult`, and `backbone` explicitly. Use `v0.3.4` to
+read checkpoints with implicit settings or v11 inputs. `training_input` omits pinned historical defaults
 (`program_depth=2`, `mlp_mult=None` or `== heads`, `backbone="layernorm_relu"`)
 so existing configs keep identical input hashes. The compile cache also hashes
 the policy source. Transformer checkpoints additionally record

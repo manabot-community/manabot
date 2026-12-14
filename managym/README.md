@@ -266,10 +266,8 @@ each zone holds only the objects the Comprehensive Rules allow it
 ([objects and zones](../docs/engine.md#objects-and-zones)). The engine runs these values
 directly, and
 the learning catalog (`src/cards/tokens.rs`, `managym.catalog_tokens`)
-derives printed policy tokens from it; runtime program tokens
-(`managym.runtime_tokens`), hashed record names (`managym.record_vocabulary`)
-and decision-memory names (`managym.decision_memory_names`) live in separate
-lists ([program-token vocabulary](../docs/engine.md#program-token-vocabulary)).
+derives printed policy tokens from it. `managym.runtime_tokens` adds symbols
+that appear during play. See [program-token vocabulary](../docs/engine.md#program-token-vocabulary).
 `src/cards/pool.rs` marks non-fixture `DefinitionKind::Card` rows eligible for
 deck entry. `src/world.rs` filters the pool by set. Known rules bugs are
 tracked as Tasks without revoking playability. Keep
@@ -1212,9 +1210,10 @@ The default policy read accepts up to 512 offers. A wider decision raises
 with their original indices and Commands. Native play and Academy retain
 the complete set of legal actions. See [observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility).
 
-The optional [policy-history v1 projection](../docs/observation-and-model.md#policy-inputs) is a bounded
-derived suffix updated at the native event append. Observation reads share it;
-clone and diagnostic injection must preserve its documented lifecycle.
+The native policy-history suffix updates at event append. Viewer observations
+share it. Preserve it across clones and diagnostic injection. The
+[policy graph](../docs/engine.md#policy-graph) reads rules-relevant history
+from game state.
 
 Every match, authored or not, runs on the world's one catalog
 (`cards::content_pack::default_content_pack`): every set-file definition in name
@@ -1826,15 +1825,13 @@ changed and pending; a pending turn action cannot enter priority stabilization.
 Immediate fixture/arithmetic helpers require completion without a question and
 fail explicitly if used for a choice-bearing event. Sacrifice facts match their
 pre-move subjects after replacement choices and before any batch member leaves;
-trigger placement still waits for resolution. The policy input projects the
-retained program, results, completion and proposals through fact-kind 14 as bare
-name/value facts, with viewer-safe reference slots in relation kind 10; a frame
-that retains nothing emits no occurrence. Each frame that reads a departed
+trigger placement still waits for resolution. Policy inputs link visible
+results and proposals to the resolving program. Each frame that reads a departed
 object carries its last-known snapshot. Catalog-matched copies use a
 definition reference and ordered exceptions. Decision context and capture
 render text with the same projection.
 See [relations and facts](../docs/observation-and-model.md#relations-and-facts)
-for the token and text encodings.
+for the distinction between current state and a lasting effect.
 
 A permanent's `damaged_permanents` lists the live permanents it dealt damage
 to this turn. Multiple hits on one recipient give one entry. Either permanent
@@ -2408,7 +2405,7 @@ characteristics if the source has left. The engine checks each target again
 on resolution. Knight of Grace therefore permits its controller’s black
 spells and excludes an opponent’s black spells and abilities from black
 sources. Shroud bars both players from targeting a permanent. Python exposes
-it as `Keywords.shroud` and policy observations report it in keyword fact rows.
+it as `Keywords.shroud` and the policy reads it in the effective characteristics program.
 Choices, batches and entry copies share the [object clause](../docs/engine.md#object-clauses)
 used by targets and can select a shrouded permanent. Academy and the text
 observation show effective protection and qualified hexproof on permanents

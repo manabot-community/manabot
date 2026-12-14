@@ -159,7 +159,7 @@ diff. The common Rust routes appear below.
 | Printing records (`printings/*.tsv`) | Printing and catalog tests and Oracle rulings guard |
 | Collation data (`collation/*.json`) | Catalog tests |
 | Rules, game state, shared card or token code, test support | All card targets, plus representative Rust or Python checks where CI selects them |
-| Observation rows, encoding, history, effects or vocabulary | Native observation and card observability tests, named-layout and capacity checks. Effect projection and vocabulary also select Python effect-token and admission tests. |
+| Policy inputs, history, effects or vocabulary | Native policy graph and card observability tests, offer capacity checks and checkpoint admission. |
 | Vector or snapshot handling | Vector slot-load or replay-divergence tests and the corresponding Python checks |
 | A Cargo-tested example | The example with its required features. Curated inputs select `bench_search` and `bench_layers`. Engine `benchmark_*.rs` modules select every tested example requiring `benchmark`. |
 | Clone allocation test or its shared engine inputs | The named allocation test, alongside ordinary checks for shared inputs |
@@ -269,9 +269,8 @@ including semantic-kernel conformance, and focused browser interactions. Also:
 - A world or manifest change also needs `tests/academy/test_learn_setup.py`
   (its Learn fixture pins manifest and state digests) and
   `uv run --extra dev pytest tests/model/ -q` (checkpoint loading, the
-  [pinned pilots](#pinned-pilots) and refusals by column, key and input
-  version). [manabot/AGENTS.md](../manabot/AGENTS.md) lists the arena-admission and monitoring suite for world
-  or observation-shape changes.
+  [pinned pilots](#pinned-pilots) and refusals for incompatible node columns,
+  word keys and architectures).
 - Trigger-order browser cases need the test-only ASGI root in
   `academy/ui/playwright.release.config.ts`. After building the frontend, run
   `npm --prefix academy/ui run test:e2e -- --config playwright.release.config.ts trigger-order.spec.ts`
@@ -373,10 +372,10 @@ For non-breaking additions on the current `0.Y.x` line, update
 [Patch-clean main](#patch-clean-main) for breaking changes and minor rollovers.
 
 **Policy backends.** Update, policy-input, or backend changes need
-`uv run --extra dev --extra evaluation python -m pytest tests/model/test_torch_backend_protocol.py tests/model/test_torch_container_load.py tests/model/test_prepare_rows.py tests/model/test_mlx_backend.py tests/eval/test_etude_agents.py tests/test_package_boundaries.py -q`.
+`uv run --extra dev --extra evaluation python -m pytest tests/model/test_policy_checkpoint.py tests/model/test_policy_container.py tests/model/test_prepare_rows.py tests/model/test_mlx_backend.py tests/eval/test_etude_agents.py tests/test_package_boundaries.py -q`.
 MLX cases skip where `mlx` is unavailable; run them on Apple Silicon with
 `--extra mlx` to verify MLX Metal forward parity (`float32` and `bfloat16`),
-`ModelConfig` field classification, and unsupported-checkpoint fallback to MPS.
+both card layouts and hosted checkpoint loading.
 
 **Loopflow workflows.** With `lf` installed, run
 `uv run python scripts/check_loopflow_workflows.py` for graph/skill changes.
@@ -561,7 +560,7 @@ uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_ca
 uv run --no-project python scripts/rulings_census.py --set <set>
 uv run --no-project python scripts/judge_qa_census.py check
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
-uv run --extra dev pytest tests/model/test_input_scales.py -q
+uv run --extra dev pytest tests/model/test_input_readings.py -q
 ```
 
 For a cross-set change, omit `--set` to audit the whole catalog. Report the
@@ -1227,9 +1226,8 @@ should stay measured is a constructed stress state (`counted-tap`,
 One release contains two PyPI distributions at the same `X.Y.Z` version:
 `managym`, the native engine and its Python API, and `manabot`, the Python
 training library and clients. `manabot` requires `managym==X.Y.Z`.
-`import managym` owns the engine; `manabot.managym` remains a compatibility
-alias when `manabot` is installed. One `vX.Y.Z` tag builds and publishes both;
-neither package has an independent release cadence. The Python projects and
+Import the engine with `import managym`. One `vX.Y.Z` tag builds and publishes both packages.
+Neither package has an independent release cadence. The Python projects and
 Rust workspace crates share that version, checked before building. The first
 public release, before this split, is
 [0.2.0](https://pypi.org/project/manabot/0.2.0/). Package versions do not replace

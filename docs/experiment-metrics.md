@@ -441,7 +441,7 @@ policy against itself (`current == stage_start`) yields exact `0.5` `score`
 and `0.0` `se`, and results are bit-identical for any slot count.
 
 Native `AgentError`, `ObservationCapacity`, truncation, a 4,000-step cap, or
-`SceneReadFailure` invalidate only the affected leg and never fail training. A
+`ReadFailure` invalidate only the affected leg and never fail training. A
 deal enters `score` and `se` only when all four legs are valid. `score` is
 omitted when no complete deal is valid (`deals == 0`), and `se` is omitted when
 fewer than two complete deals are valid (`deals < 2`).
@@ -452,7 +452,7 @@ not replace held-out [evaluation](#evaluation).
 
 ## Cast-timing telemetry
 
-Every v11 damped-policy update slices sampled priority passes
+Every damped-policy update slices sampled priority passes
 (`PRIORITY_PASS_PRIORITY`) on rows where at least one spell cast
 (`PRIORITY_CAST_SPELL`) was also legal, and logs per-bucket diagnostics under
 `cast_timing/<bucket>/*`. Read them directly from Etude update rows:

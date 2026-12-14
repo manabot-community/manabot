@@ -29,7 +29,7 @@ Fixed weights can cache encoded card programs across decisions.
   managed evaluations use Metal and default to `bf16` at width ≥ 160.
   Both backends require the same policy checkpoint format.
   [Etude evaluation](../../docs/evaluation.md#etude-evaluation) ·
-  [MLX Metal evaluation](mlx.md) · [Scene profiling on M4 Max](mlx.md#scene-profiling-on-m4-max)
+  [MLX Metal evaluation](mlx.md) · [Policy profiling on M4 Max](mlx.md#policy-profiling-on-m4-max)
 
 ## Layout
 

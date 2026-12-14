@@ -742,8 +742,8 @@ import torch
 
 from manabot.backends.torch import learner, rl
 from manabot.backends.torch.collection import CollectionSession
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
 from manabot.policy.config import PolicyConfig
@@ -770,7 +770,7 @@ def train(config: MinimalConfig) -> None:
     """Train `config.updates` collect/update rounds and publish the EMA policy."""
     with track(clocks=["updates"], config=config) as run:
         torch.manual_seed(run.seed)
-        agent = ScenePolicy.from_config(config.policy)
+        agent = Policy.from_config(config.policy)
         averaged = deepcopy(agent)
         optimizer = torch.optim.Adam(agent.parameters(), lr=2.5e-4, eps=1e-5)
         # Loads the last save into all three; a fresh run starts at update 0.
@@ -876,15 +876,20 @@ and exits 75; the third carries that run on to update
 To watch the games, give the collector a `games_path` and open one of its
 games in Academy ([watch a game from your training loop](academy.md#watch-a-game-from-your-training-loop)).
 
-`run.checkpoint(policy=averaged)` publishes plain weights. To publish a policy
-bound to the decks it played, as a recipe's are bound to their setups, write
-it with `save_checkpoint(policy, policy.observation_space, "policy.safetensors",
-player_configs=Match().to_rust())` from `manabot.backends.torch.checkpoint`
-and record the file with `run.checkpoint(path)`;
-`load_checkpoint(path)` returns the policy and its observation space. The file
-is the [shared container](../manabot/backends/README.md#policy-checkpoints)
-every backend loads; `load_checkpoint` also reads `.pt` policies saved by
-earlier revisions.
+`run.checkpoint(policy=averaged)` publishes plain weights. For a portable
+[policy checkpoint](../manabot/backends/README.md#policy-checkpoints)
+bound to the decks in this loop, replace that call inside `track` with
+
+```python
+from manabot.backends.torch.checkpoint import save_policy
+
+path = run.out / "policy.safetensors"
+save_policy(averaged, averaged.observation_space, path, player_configs=Match().to_rust())
+run.checkpoint(path)
+```
+
+`load_policy(path)` from the same module returns the policy and its
+`PolicySpace`. Use v0.3.4 for legacy `.pt` policies.
 
 The entropy bonus is there to show that a term is one line. manabot's own
 updates use none; they regularize with KL penalties instead

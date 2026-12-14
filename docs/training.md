@@ -355,8 +355,8 @@ What stays on main:
   from main: every report naming a regime, a `RegimeRun` or an
   `experiments/data/<name>/` SQLite store is rebuilt from the revision it
   records, or from the one above.
-- Policy checkpoints. `load_checkpoint` reads the original serialized keys, including
-  fields named for the regime that wrote them (`regime_digest`, the regime tag).
+- Policy checkpoints. Inspect historical regime keys with `read_metadata`
+  in `manabot.policy.checkpoint`. Run v11 policies with v0.3.4.
 - Run history written through Etude. Update rows, row tables, checkpoints and
   evaluation runs are read with `etude.train.read`, `etude report` and
   [the readers that remain](experiment-metrics.md).
@@ -1113,7 +1113,7 @@ retry before the first save reloads the retained input even if the staged path
 disappears. After that save, ordinary recovery restores the arm and checks its
 learning settings.
 [Run record](#run-record) · [Recovery](#recovery) ·
-[Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+[Checkpoint compatibility](observation-and-model.md#what-a-checkpoint-is-bound-to)
 
 ## Experiments
 
@@ -1431,12 +1431,12 @@ chain; never put keys in recipes. Training exports are retained as Etude
 checkpoints; experiment results are published with
 `uv run --extra artifacts python -m manabot.data publish <path>`. A
 `StoredArtifact` (`manabot.infra.artifacts`) names retained bytes by location
-and digest; `load_checkpoint` accepts one directly, caching
-under `MANABOT_ARTIFACT_CACHE` (default `.runs/artifact-cache`) and rehashing
-on every hit. Storage never relaxes world, architecture or setup admission.
-A policy file is a [safetensors container](../manabot/backends/README.md#policy-checkpoints)
-of arrays and JSON; policies saved by earlier revisions are `.pt` pickles,
-which still load, so load only trusted producers' `.pt` files.
+and digest. Call `materialize_artifact(reference)` from that module, then
+pass the returned path to `load_policy` in `manabot.backends.torch.checkpoint`.
+The cache under `MANABOT_ARTIFACT_CACHE` (default `.runs/artifact-cache`)
+verifies each hit. The loader checks the architecture and world or setup binding of
+the [safetensors container](../manabot/backends/README.md#policy-checkpoints).
+Use v0.3.4 for trusted historical `.pt` files.
 
 ## Numerical health
 
@@ -1578,7 +1578,7 @@ Training precision selection is separate from managed evaluation:
 
 | Context | Rule |
 | --- | --- |
-| CUDA training (`device="cuda"`) | `"bf16"` when attention is on, `hidden_dim >= 160` (`BF16_MIN_HIDDEN_DIM`), and head width (`hidden_dim // num_attention_heads`) is divisible by 8; else `"float32"`. Never selects `"tf32"`. |
+| CUDA training (`device="cuda"`) | `"bf16"` when `width >= 160` (`BF16_MIN_HIDDEN_DIM`) and `width // heads` is divisible by 8. Otherwise `"float32"`. Select `"tf32"` explicitly. |
 | MPS and CPU training | `"float32"`. |
 | Managed evaluation | `recommended_eval_precision` ([Evaluation precision](evaluation.md#etude-evaluation)). |
 
@@ -1619,28 +1619,10 @@ no longer stores or compares
 used bucketed shapes without live-token attention; their combination with
 BF16 has no learning admission from this run. TF32 remains explicit.
 
-Before training a reduced precision on another GPU, run the
-[CUDA numerics validation](#validation), which checks float32, and the bf16
-dtype-join admission on that host:
-
-```bash
-MANABOT_REQUIRE_CUDA=1 uv run --extra dev pytest tests/model/test_semantic_card_precision.py -q -s
-```
-
-```text
-{"precision": "float32", "gru_output_dtypes": ["torch.float32"], "table_dtype": "torch.float32", ...}
-{"precision": "bf16", "gru_output_dtypes": ["torch.float32"], "table_dtype": "torch.float32", ...}
-```
-
-The admission exercises both `float32` and `bf16` across semantic-card programs
-(full, selected and empty rows, cached inference, optimizer step and reload)
-and GRU decision memory (cold and warm serving folds, learner fold with finite
-GRU gradients, and stateless encoding). Because packed GRUs disable autocast
-and run at the parameters' dtype on every device, each printed receipt reports
-`torch.float32` for both `gru_output_dtypes` and `table_dtype`. Without CUDA,
-`MANABOT_REQUIRE_CUDA=1` fails rather than skipping. This is an execution and
-dtype-join admission, not a learning-equivalence claim for `bf16` with GRU
-memory.
+Before training with reduced precision on another GPU, run the
+[CUDA numerics validation](#validation) on that host. Compare the same
+policy's legal logits, values and update diagnostics against float32.
+Passing a numerical check alone does not establish equal playing strength.
 
 ### Terminal incidents
 

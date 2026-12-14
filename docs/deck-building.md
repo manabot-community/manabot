@@ -507,10 +507,11 @@ Add `decklists="closed"` to train without either player knowing the other's
 list, or `decklists="mixed"` for a seeded 50/50 per-game draw; the default is open
 ([closed training](../manabot/README.md#closed-decklists)).
 
-Limited games outgrow the default observation capacities; a run on these decks
-stops with a typed capacity error within its first few dozen games. Copy
-`OBSERVATION` and the `game_errors` policy (with `recover_capacity=True`) of
-[`experiments/tla_frontier.py`](../experiments/tla_frontier.py).
+For Limited self-play the [TLA recipe](../manabot/recipes/tla_trophy.py)
+uses `DecisionSettings(max_actions=64, action_overflow="first-legal")`.
+This keeps the first 64 native offers at a wide decision. For strict
+coverage, use `action_overflow="error"` and inspect any
+[capacity failures](training.md#game-failures).
 
 ### Deriving and publishing
 

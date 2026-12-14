@@ -1152,10 +1152,10 @@ Installing `managym` alone does not provide the `manabot` namespace. The native
 batch class is `managym.VectorEnv`. Training uses
 `manabot.env.failures.RecordedVectorEnv`.
 
-The two packages release together at the same version. Package upgrades do
-not change frozen observation layouts. Retain the package versions, configuration
-and seeds with collected data, and reproduce old runs in their original
-environments.
+Retain both package versions, configuration and seeds with collected data.
+Reproduce old runs in their original environments. See
+[checkpoint compatibility](observation-and-model.md#what-a-checkpoint-is-bound-to)
+before loading an older policy.
 
 Recorded search annotations can also supply `search_scores` in legal-action
 order and a `belief` summary (`model`, `digest`, `condition_mass`,

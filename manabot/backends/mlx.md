@@ -89,24 +89,24 @@ powers of two for up to four games to reuse compiled traces. Larger batches
 use smaller padding increments to limit attention work. Requesting only
 logits skips the value head.
 
-## Scene profiling on M4 Max
+## Policy profiling on M4 Max
 
 A one-worker, four-slot smoke with MLX 0.32.4 and Torch 2.15.0 replay-verified
-all four legs of the first held-out TLA trophy deal per arm. Both Scene
+all four legs of the first held-out TLA trophy deal per arm. Both graph policy
 precisions and the v11 comparison used trained `w160l8` checkpoints.
 `performance.json` reports cumulative phase seconds. Divide by the number
 of policy forwards to compare batch latency across runs.
 
 | Checkpoint and runtime | Games/hour | Model + sync (ms/forward) |
 | --- | ---: | ---: |
-| Scene MLX bf16, compiled trunk | 5,530–8,190 | 9.8–16.9 |
-| Scene MLX float32, compiled trunk | 5,095 | 13.7 |
-| Scene Torch CPU float32 | 4,221 | 13.6 |
-| Scene Torch MPS float32 | 2,706 | 28.3 |
+| Graph MLX bf16, compiled trunk | 5,530–8,190 | 9.8–16.9 |
+| Graph MLX float32, compiled trunk | 5,095 | 13.7 |
+| Graph Torch CPU float32 | 4,221 | 13.6 |
+| Graph Torch MPS float32 | 2,706 | 28.3 |
 | v11 MLX bf16 | 3,194 | 7.4 |
 
 Rates on this small panel varied with host activity and game length. The MLX
-bf16 Scene arm made 69 policy forwards, Torch Scene made 109, and MLX v11
+bf16 graph policy made 69 forwards, Torch made 109, and MLX v11
 made 257. Compare the figures as smoke measurements of full games and use
 fixed decision batches for kernel comparisons.
 

@@ -2,7 +2,7 @@
 
 This note records the shared architecture plan emerging from `MTG-545` (PR #666)
 and the follow-up tracks to iterate on opponent hand prediction, between-decision
-history, unified hand representations, and main-player `ActorCritic` improvements.
+history, unified hand representations, and playing policy improvements.
 
 > **Status & API policy:** The `MTG-545` baseline and Track 2's public
 > checkpoints are implemented. Keep all belief, hand-prediction, and experimental
@@ -159,11 +159,10 @@ to the correct turn.
    the hand predictor.
 
 The deck predictor's existing `PublicEventLog` omits dispatch-dependent passes
-and retains their saved vocabulary index. Legacy `decision_memory` can still
-reveal whether an opponent's pass was exposed to a policy, which depends on
-private legality. The public fact stream supplies passes independently of
-the decision surface. Legacy memory removal is planned for the next minor
-release.
+and retains their saved vocabulary index. Native decision-memory capture can
+reveal whether a policy saw an opponent's pass, which depends on private
+legality. The public fact stream supplies passes independently of the decision
+surface. The playing policy does not consume the native decision log.
 
 ### Track 3 — Open-Decklist Search, Shared Replay, and Unified Hand Representation
 1. **Open-decklist search (cleanest Elo test for `P(H | D, obs)`):** Wire
@@ -175,9 +174,8 @@ release.
    replay walk between `deck_belief` and `hand_belief` in `self_play.py`
    (halving duplicate ~8 s/update replay work), and later expose Track 2's
    public history stream to `OpponentDeckHypothesizer` too.
-3. **Unified opponent-hand channel into `ActorCritic`:** Replace the split
-   between `known_hand` (inside `SemanticCardEncoder`) and predicted hands
-   (search-only) with one per-card opponent-hand belief channel where:
+3. **Unified opponent-hand channel into the policy.** Combine known cards
+   from the graph and predicted hands from search in one per-card channel.
    - Known/revealed cards have `p = 1.0` (exact copies),
    - Unrevealed cards carry predicted marginals `p ∈ [0, 1]` from the detached
      hand predictor,
@@ -193,16 +191,18 @@ Bring `MTG-525`'s `deck_belief` continuation contract in `continuation.py` and
 files into `learner.safetensors` (`deck_belief_sha256`) and wire `deck_belief`
 into `fresh_iteration`.
 
-### Track 5 — Main-Player `ActorCritic` Improvements
-Reapply the architectural findings that transfer directly to the playing policy
-on our TLA frontier recipe (`focus_film=True, stream_norm=True`):
+### Track 5 — Playing policy
+
+The original proposals below target the historical flat policy. For the
+current [offer scorer](observation-and-model.md#what-the-network-does),
+check which questions still apply. Even a pass has a holder and a binding.
 
 1. **Enable `policy_film=True` alongside `focus_film=True`:** Zero new code;
    fixes the additive-before-ReLU cancellation trap on unfocused actions
    (`PassPriority`, `Mulligan`, `ChooseMode`, `NameCard`, `Done` actions where
    `focus_mask == 0` makes `focus_film` a no-op).
-2. **Raw `K`-summary memory attention:** Replace `summaries.mean(1)` broadcast
-   in `GameObjectAttention` (`manabot/backends/torch/policy.py`) with direct
+2. **Raw `K`-summary memory attention.** Replace the mean broadcast
+   in the old `GameObjectAttention` with direct
    attention over the `K` summaries / Track 2 public checkpoints.
 3. **Action-to-board cross-attention (conditional):** If #1 moves Elo, test
    reusing Track 1's cross-attention block so unfocused/multi-target actions can
@@ -304,5 +304,4 @@ checkpoint tensors), run a dedicated cleanup pass to:
   belief headers with explicit variant fields),
 - Promote only the settled, minimal public interfaces into `PUBLIC_MODULES` and
   `managym/__init__.pyi`,
-- Delete superseded experimental paths (including `DecisionMemory` if replaced
-  by a cleaner public between-decision stream).
+- Delete superseded experimental paths once the replacement is verified.

@@ -128,9 +128,7 @@ that hasn't finished:
 
 Exact quota rejects `games_per_stream`, `snapshot`, adaptive collection,
 two-model `opponent_mode="learning"` (`collect_pair`), and `game_errors`
-without `recover_capacity=True`. With both learning seats it also rejects
-`model.recent_events=True`: viewer reads at a cut carry no event history. One
-seat bootstraps from its paused decision observation, which keeps its events.
+without `recover_capacity=True`.
 
 At an unfinished game's boundary, no action is sampled for the cut observation.
 Three things follow:
@@ -174,13 +172,11 @@ $$\delta_t = r_t + V_{t+1} - V_t \qquad A_t = \delta_t + \lambda A_{t+1}$$
 
 At an end, $V_{t+1}$ and $A_{t+1}$ are zero. At a paused tail, $V_{t+1}$ is the
 bootstrap and $A_{t+1}$ is zero. Advantages use λ = 0.5, which leans on the
-value network and gives low-variance credit near the decision. With a
-categorical value head, $V$ is P(win) − P(loss).
+value network and gives low-variance credit near the decision.
 
 The **value target** is what the value output should have said. It is the same
-recursion with λ = 0.8, which leans more on what actually happened. A
-categorical value head uses a three-way loss/draw/win mixture with the same λ
-and a one-hot terminal. A scalar head uses $A_t + V_t$.
+recursion with λ = 0.8, which leans more on what actually happened. Add
+this trace to $V_t$ to obtain the scalar target.
 
 Damped policy learning configures the policy and value traces independently with
 `policy_lambda_clock` and `value_lambda_clock`. Both default to `"decision"`.
@@ -420,9 +416,8 @@ chosen action:
 
 $$L_\pi = -\min\big(rA,\ \mathrm{clip}(r, 0.8, 1.2)\,A\big) + 0.1\,\mathrm{KL}(\pi \,\|\, \pi_{\text{behavior}}) + \tau_i\,\mathrm{KL}(\pi \,\|\, \pi_{\text{magnet}}) + \varepsilon\,\mathrm{KL}(\pi_{\text{magnet}} \,\|\, \pi) + c\,\big(\mathrm{logsumexp}(z_{\text{legal}})\big)^2$$
 
-The total loss is the mean of $L_\pi$ over retained rows plus the value loss:
-cross-entropy for a categorical head, squared error for a scalar one. Each term
-has a separate job:
+The total loss is the mean of $L_\pi$ over retained rows plus the squared
+error of the scalar value estimate.
 
 - **The clipped ratio** pushes up actions with positive advantage and pushes
   down the rest, and stops pushing once the policy has moved 20%. Ratios matter
@@ -521,10 +516,10 @@ probabilities unchanged. The PaLM z-loss (Chowdhery et al., 2022) penalizes
 that drift by pulling the legal log-partition toward zero. It adds
 $c\,(\operatorname{logsumexp}(z_{\text{legal}}))^2$ to each retained actor
 row in the damped policy objective. This is an extension to Ataraxos and
-applies only to the policy head (`categorical_wdl` value logits are excluded).
+applies only to the policy head.
 
-`DampedPolicyLearning` enables `logit_z_loss=1e-4` by default, alongside
-`ModelConfig.attention_qk_norm=True`. In the exploratory
+`DampedPolicyLearning` enables `logit_z_loss=1e-4` by default. The attention
+blocks normalize queries and keys per head. In the exploratory
 `l4_depth_stabilizers` screen (interim report at `12d3f9acb`), the pair held
 the mean squared legal log-partition at 5.6–5.8 where controls grew to 58–71,
 kept the deep layers of a 12-layer stack moving, and had no rejected steps;
@@ -554,7 +549,7 @@ The `ML` report plots it on a log scale even when the coefficient is zero.
 
 ### Kickstarting with a decaying teacher loss
 
-A fresh student of any architecture (`ModelConfig`) can train with an auxiliary
+A fresh student of any architecture (`PolicyConfig`) can train with an auxiliary
 distillation loss from a frozen published teacher checkpoint whose weight decays
 to exact zero (Schmitt et al., 2018):
 
@@ -569,11 +564,10 @@ learning = DampedPolicyLearning(
 )
 ```
 
-Set `teacher=Path(...)` on `SelfPlay` alongside `learning.kickstart`. The
-teacher is admitted against the run's observation space and deck setup,
-independently of the student's width, depth, heads or architecture, and remains
-frozen in eval mode. A teacher trained with a 512-fact limit can read rows from a
-2,048-fact run. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+Set `teacher=Path(...)` on `SelfPlay` alongside `learning.kickstart`.
+The frozen teacher must accept the training decks and match the student's
+`DecisionSettings` and `card_frames`. Width, depth, head count and program
+encoder can differ. See [checkpoint compatibility](observation-and-model.md#what-a-checkpoint-is-bound-to).
 
 While kickstarting is active, the teacher supplies
 `teacher_policy_weight * KL(π_teacher ‖ π_student)` on actor-selected rows.
@@ -601,7 +595,7 @@ independent forward pass on its stored observation, with no backpropagation
 through game time. The game's result reaches the weights only as those numbers.
 
 Both losses train one shared encoder. The gradient norm is clipped to 0.267
-before each Adam step. The Scene probe also tested `separate_critic_clip=True`,
+before each Adam step. The stabilization probe also tested `separate_critic_clip=True`,
 which gives the critic readout and the remaining parameters independent
 `max_grad_norm` limits. The shared encoder and `value_token` belong to the
 second group. When both groups reach the limit, the global post-clip norm is
@@ -621,8 +615,7 @@ are independent of batch size, stream count and `batch_closure`.
 `builders.sampled_self_play()` estimates $T$ by multiplying the fitted update
 count by the per-update quota of `256 × 64`. Without a schedule,
 `DampedPolicyLearning` uses the one-based update as $p$, as in
-`builders.elemental_self_play()`. The deprecated `IterationSchedule` maps
-updates onto the reference curve through `0.3.x`.
+`builders.elemental_self_play()`.
 
 For a positive `warmup_transitions` of $W$, multiply the learning rate by
 $\min(1, c / W)$. Adam accumulates moments at zero learning rate on the first
@@ -653,12 +646,9 @@ Discovery batches with zero sample weight skip both Adam and EMA. A recipe can
 collect with the EMA by setting `behavior="ema-self"`; otherwise it is only an
 evaluation output.
 
-A checkpoint is bound to the meaning of what it reads and chooses: its input
-columns, token names and action kinds, each by name. It keeps loading as cards
-are added and as the engine changes; `model_interface` in
-[`manabot/model/interface.py`](../manabot/model/interface.py) decides, and a
-refusal names the column, key or field that no longer means what the model
-learned ([running a checkpoint on a later revision](observation-and-model.md#running-a-checkpoint-on-a-later-revision)).
+[Policy admission](../manabot/policy/checkpoint.py) checks the architecture
+and ordered node columns, then binds learned vectors by word key.
+See [running a checkpoint on a later revision](observation-and-model.md#running-a-checkpoint-on-a-later-revision).
 Evaluation runs outside
 the training clock and plays on held-out deals with both decks and seats
 ([evaluation.md](evaluation.md)). Its scores don't affect the loss. A run's
@@ -747,7 +737,7 @@ for Magic.
 | [PPO](https://arxiv.org/abs/1707.06347) | The clipped ratio | One pass in batch order, with no advantage normalization |
 | [GAE](https://arxiv.org/abs/1506.02438) | The advantage recursion | No discounting, and steps are same-seat decisions |
 | [Magnetic mirror descent](https://arxiv.org/abs/2206.05825) | The KL pull toward a fixed reference | The reference is uniform over action types, then over actions |
-| [Ataraxos](https://doi.org/10.1038/s41586-026-11036-y) | The combination: both KL terms, filter, schedules, categorical value, EMA | No learned setup, no ordered past moves by default, and a much smaller network |
+| [Ataraxos](https://doi.org/10.1038/s41586-026-11036-y) | The combination: both KL terms, filter, schedules, EMA | Scalar value instead of categorical, no learned setup, no ordered past moves by default, and a much smaller network |
 
 The rules engine, viewer-safe observations, scoring of legal actions over game
 objects, and paired evaluation were built for this project. The PPO-style
@@ -765,13 +755,10 @@ advantage surrogate plus `collection_kl * KL(current || behavior)` and
 `tau * KL(current || magnet)`, summed over all legal offers, plus
 `reference_forward_kl * KL(magnet || current)` when that weight is nonzero,
 plus `logit_z_loss * logsumexp(logits_legal)²` on policy logits when that
-weight is nonzero (`categorical_wdl` value logits are excluded). Advantages use
-signed expected outcomes with their own lambda. Outcome targets are three-way
-lambda mixtures stored in **loss, draw, win** order with one-hot terminals; the
-critic gets cross-entropy, equally weighted with the policy loss. The scalar
-ablation uses squared-error lambda returns instead. Only current logits receive
-gradients: behavior, references, estimates and targets are detached; the
-shared encoder receives both losses.
+weight is nonzero. Advantages and scalar value targets use separate lambda
+returns. The critic minimizes squared error against the value targets.
+Behavior, references and targets are detached. The shared encoder receives
+gradients from both heads.
 
 Collection freezes learner weights within each batch; complete-game closure
 finishes games before updating, while an exact-quota game may span updates. One epoch still changes parameters between
@@ -802,12 +789,12 @@ outputs are selected explicitly at arena registration.
 | S3.4 eq. (6), clipped surrogate | `damped_policy_loss`; both clipping branches tested | Same loss |
 | Both reverse KLs, S3.4 | Exact legal-support sums against saved behavior and magnet | Finite legal log support required; rounded zeros counted, no smoothing |
 | Forward-KL floor (not in the source) | `reference_forward_kl * KL(magnet ‖ current)` over legal offers of retained rows | Departure, default 0: the reverse KL's pull vanishes at a locked choice |
-| Policy-logit z-loss (PaLM; not in the source) | `logit_z_loss * logsumexp(logits_legal)²` on retained actor rows (policy logits only; `categorical_wdl` value logits excluded) | Departure, default `1e-4` on `DampedPolicyLearning` (`0` in `damped_policy_loss`): pins the shift-invariant gauge of legal policy logits |
+| Policy-logit z-loss (PaLM; not in the source) | `logit_z_loss * logsumexp(logits_legal)²` on retained actor rows (policy logits only) | Departure, default `1e-4` on `DampedPolicyLearning` (`0` in `damped_policy_loss`): pins the shift-invariant gauge of legal policy logits |
 | Kickstarting (Schmitt et al., 2018) | `Kickstart` on `DampedPolicyLearning` + `SelfPlay.teacher`: decaying `KL(π_teacher ‖ π_student)` (plus optional value distillation) on trained rows | Opt-in, default off (`None`); exact zero past fade horizon stops teacher inference |
 | Magnet, S3.4 | `reference_distribution`, action-type uniform by default; uniform-offer control | MTG action types replace piece-then-move groups |
 | Scalar advantage, S3.4 | Transition-end GAE, gamma=1, lambda=.5; detached collection values | Learner decisions replace same-player positions |
-| Outcome estimator, eq. (5) | Vector lambda=.8, terminal one-hot, paused-tail bootstrap | Loss/draw/win storage order is a permutation |
-| Value representation, S3.4 | Categorical head with CE | Scalar MSE is an explicit ablation |
+| Outcome estimator, eq. (5) | Scalar lambda=.8, signed terminal outcome, paused-tail bootstrap | Same expectation as the three-way target |
+| Value representation, S3.4 | Scalar with squared error | The source uses a categorical head with cross-entropy |
 | Filtering, S3.4/Table S7 | Inclusive .75 quantile and .01 minimum; ties included | Torch linear quantile; source interpolation unspecified |
 | Optimizer damping, Table S7 | Adam, clip=.2, collection KL=.1, max norm=.267, value weight=1 | Adam betas .9/.999, epsilon 1e-5 (source unspecified) |
 | Schedules, Table S7 | LR clip(.5 / iteration^1.1, 5e-6, 1e-4); tau=.05 / iteration^.3 | One-based iterations; no elapsed-budget substitution; optional LR warmup for trained weights |
@@ -821,11 +808,9 @@ outputs are selected explicitly at arena registration.
 initialization, quantile interpolation and exact bootstrap pseudocode at a
 collection boundary. The choices above are explicit implementations, not
 recovered details. Supplement S5–S7 recipes are not blended in; DeepNash's
-R-NaD is not implemented. Departures also include the value token as a local
-choice and missing ordered past-move inputs. Attention is pre-normalized, as
-the paper specifies, in a model with
-[`stream_norm`](observation-and-model.md#one-scale-for-every-stream); a model
-without the field keeps the historical post-normalization.
+R-NaD is not implemented. The policy uses pre-normalized attention,
+[graph pooling for value](observation-and-model.md#what-the-network-does)
+and no ordered past-move input.
 
 Before any scientific comparison of PPO, categorical and scalar move learning,
 freeze a protocol, independent seeds, budgets, world and code identities,

@@ -92,11 +92,10 @@ The opponent's hand and both library orders are absent, not masked later.
   structured authority built directly from `Game`: the visible board, typed
   current decision holder (`DecisionHolder`), public pending programs
   (stack-entry answers, delayed triggers, and scheduled turns/phases), and
-  legal `ActionOption` offers, without allocating v11 continuation frames or
-  history buffers. The built-in heuristic and Academy's decision context and
-  surface projection read it; `Observation` wraps that same board and offers
-  with v11 continuation and history buffers for `0.3.x` policy inputs, LLM
-  decision text and published APIs. An out-of-bounds viewer fails
+  legal `ActionOption` offers. The built-in heuristic and Academy's decision
+  context and surface projection read it. `Observation` wraps the same
+  board and offers with viewer history for text and published APIs.
+  An out-of-bounds viewer fails
   closed with an error, a non-acting viewer sees public board state with
   `DecisionHolder::Waiting`, empty offers, and no private continuation details,
   and a terminal game sees `DecisionHolder::GameOver` with empty offers.
@@ -104,8 +103,7 @@ The opponent's hand and both library orders are absent, not masked later.
   LLM text, and Academy in the same change
   ([observations and the policy network](observation-and-model.md)).
 
-Consumers read the encoded arrays by name; see
-[encoded observations](#encoded-observations).
+See [encoded observations](#encoded-observations) for a live policy read.
 
 #### Recent events and hidden-zone moves
 
@@ -229,10 +227,10 @@ arrival flags for both seats (graveyards are public, CR 404.2) and omit them
 when false. An absent key reads as false, including in older captures and
 imported MTG Arena logs. The flags expire at turn change and belong to that
 graveyard appearance (CR 400.7). A discard redirected to exile never sets them.
-Semantic text appends `; discarded this turn` to the arrival clause. Scene emits
+Semantic text appends `; discarded this turn` to the arrival clause. The graph emits
 `PutIntoGraveyardThisTurn`, `FromBattlefieldThisTurn`, and `DiscardedThisTurn`
-when a roster card reads them. Frozen v11 policy inputs omit these flags.
-[Scene history gating](#runtime-facts-history-gating-and-coverage)
+when a roster card reads them.
+[History gating](#runtime-facts-history-gating-and-coverage)
 
 A hand card has `Card.drawn_this_turn` when its current appearance was recorded
 as a draw this turn (CR 121.1) and the viewer shares its owner's information.
@@ -242,7 +240,6 @@ leave and return (CR 400.7), and draws from earlier turns read as false. Action
 and target folding use the same visibility rule.
 Observation JSON and Experience v1 omit the field when false. Older captures
 default to false. Semantic text marks recorded draws with `drawn this turn`.
-Frozen v11 policy inputs omit this field.
 
 Non-layered permanent status, designations, Class level, and per-permanent
 modal history live directly on `Permanent` rather than as `ContinuousEffect`
@@ -271,9 +268,9 @@ Observation JSON (`Observation.toJSON()`) and Experience/Academy omit each key
 at its default so unaffected states keep byte-identical JSON and hashes; absent
 keys in older captures read as defaults while historical continuous-effect
 records remain readable in text and Academy fallbacks. Semantic text renders
-these fields from the permanent, Scene encodes them as sparse programs on the
+these fields from the permanent. The graph encodes them as sparse programs on the
 permanent node (`phased_out`, `harnessed`, `suspected`, `prepared`,
-`class_level`, `chosen_mode`), and frozen v11 policy inputs omit them.
+`class_level`, `chosen_mode`).
 
 `Permanent.colors` reports a permanent's effective colors in WUBRG order
 whenever a Layer 5 effect changes them from its visible copiable colors (or
@@ -842,10 +839,9 @@ selector.reset()  # clear step-local declaration plans before the next game
 `select_action` returns an index into the live observation's legal offers and
 rejects an empty action space. A positive `max_actions=N` restricts the
 selector to the first N offers, as does `"heuristic:<N>"` for a built-in seat.
-Built-in `"heuristic"` seats step directly from native `DecisionView` without
-allocating v11 `Observation` or `ContinuationFrame` buffers. `select_action(obs)`
-remains available on `0.3.x` for live `Observation` values returned by `Env`
-(which carry their live typed decision holder); passing an observation
+Built-in `"heuristic"` seats step directly from native `DecisionView`.
+`select_action(obs)` accepts live `Observation` values returned by `Env`
+with their typed decision holder. Passing an observation
 reconstructed through `Observation.from_json(...)` raises `ValueError`.
 Use `--opponent heuristic` to evaluate a compatible checkpoint.
 [Local evaluation](evaluation.md#quick-local-evaluation)
@@ -917,20 +913,20 @@ The capture wrapper is a separate Python class:
 |---|---|
 | One game, explicit reset, readable observations | `managym.Env` (and `manabot.env.env.Env`) |
 | A fixed viewer's observation | `Env.observation_for_player(player_index)` |
-| Encoded fixed-viewer observations for all or selected slots, including nonchoosing seats | `VectorEnv.observations_for_players` ([fixed-seat observations](#fixed-seat-observations)) |
+| Fixed-seat policy reads for training | `PolicySpace.read_vector_for_players` ([fixed-seat observations](#fixed-seat-observations)) |
 | Live snapshots and batched slot loading (`GameSnapshot`, `RestoreOptions`, `SlotLoad`) | `Env.snapshot` / `restore`; `VectorEnv.snapshot_slots`, `slot_metadata`, `load_slots_into_buffers` ([Batched slot loading and snapshots](engine-python.md#batched-slot-loading-and-snapshots)) |
 | Counterfactual state edits (`GameStateEdit`) | `Env.edit_game_state`; `RestoreOptions.exact(game_state_edits=...)` ([Counterfactual state edits](engine-python.md#counterfactual-state-edits)) |
 | Proven opponent cards and closed-decklist search branches (`KnownDecklist`) | `Env.known_decklist` / `Env.hypothesize_decklist` ([Closed-decklist hypotheses](#closed-decklist-hypotheses)) |
 | Revision-bound Commands, decision captures, search forks and possible worlds | Scalar `Env`; these are not general `VectorEnv` operations |
 | Batched readable observations | `managym.VectorEnv.reset_all` / `step` |
-| Native `ObservationBatch` stepping, per-slot setups, sparse slot loading and partial stepping | `VectorEnv.set_observation_layout` with `observation_rows()` / `step_into_buffers`, or `step_observation_batch` |
+| Buffered stepping, per-slot setups, sparse slot loading and partial stepping | `VectorEnv.set_step_outcomes` with `reset_each_into_buffers`, `load_slots_into_buffers` and `step_into_buffers` |
 | Private failure replay inputs around buffered execution | `manabot.env.failures.RecordedVectorEnv` |
 
 The scalar `manabot.env.env.Env` returns a viewer's `managym.Observation` on
 reset, step, and semantic step. After a scenario injection, `scenario_refresh()`
 returns the refreshed observation. Read legal offers from
-`observation.action_space.actions`. A checkpoint player encodes the observation
-with its own input layout when it acts. A terminal step waits for an explicit reset.
+`observation.action_space.actions`. A checkpoint player reads the live game
+with its own policy settings when it acts. A terminal step waits for an explicit reset.
 Native `VectorEnv` and `RecordedVectorEnv` return the terminal observation,
 reward, flags and winner, then park that slot with chooser `-1`. Restart
 all slots with the matching readable or buffered reset, or use
@@ -949,7 +945,7 @@ Strict batch errors can occur after other slots have advanced. Do not retry
 the same batch assuming nothing changed. `RecordedVectorEnv` retains private
 pre-call replay inputs; explicit `step_isolated_into_buffers` instead reports
 individual game failures for replacement. Buffer-integrity failures remain
-fatal, and capacity recovery requires its separate opt-in. See
+fatal. Check offer capacity when reading active slots after the step. See
 [game failures](training.md#game-failures).
 
 ### Hand snapshots
@@ -1037,80 +1033,17 @@ player may observe, and requires no policy-input version or checkpoint migration
 
 ### Fixed-seat observations
 
-Read seat 0 in one game and seat 1 in another, even when those seats are not
-choosing, after registering an `ObservationLayout` on the vector environment:
+Use `Env.observation_for_player(seat)` for a readable view. For a training
+batch the collector calls `space.read_vector_for_players(recorded, players)`
+on a `RecordedVectorEnv`. Supply one entry per slot, either native seat 0
+or 1, or `None` to skip the game. This selects viewers independently of
+the step mask. Only the chooser sees legal actions.
 
-```python
-import numpy as np
-import managym
-from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-
-space = ObservationSpace()
-state = {
-    "rewards": np.zeros(2, dtype=np.float64),
-    "terminated": np.zeros(2, dtype=np.uint8),
-    "truncated": np.zeros(2, dtype=np.uint8),
-}
-games = managym.VectorEnv(num_envs=2, seed=42, player_policies=("agent", "agent"))
-games.set_observation_layout(state, space.layout, space.config.action_overflow)
-games.reset_all_into_buffers(Match().to_rust())
-
-players = [0, 1]
-reads, batch = games.observations_for_players(players)
-# Row i in `batch` describes players[i] in reads[i].slot.
-print(batch.batch_size, [(r.slot, r.player) for r in reads])
-# 2 [(0, 0), (1, 1)]
-
-# Read the opposite hands at the same boundary, without stepping in between.
-hands = games.hand_snapshots([1 - player for player in players])
-for slot, (read, hand) in enumerate(zip(reads, hands, strict=True)):
-    assert (read.slot, read.game_id, read.revision) == (
-        slot, hand.game_id, hand.revision
-    )
-    assert read.player == 1 - hand.player
-```
-
-`observations_for_players(players)` takes one entry per slot using the layout
-and `action_overflow` policy registered via `set_observation_layout`. Pass seat
-`0` or `1` to read it, or `None` to skip that slot. This permits reads beside
-terminal, poisoned or unset slots. The call returns `(reads, batch)`: one
-`ObservationRead` per requested slot in ascending slot order, and one immutable
-`ObservationBatch` containing those rows in the same order.
-
-| Field | Meaning |
-|---|---|
-| `slot: int` | The source slot in `VectorEnv` |
-| `player: int` | Requested native seat, unchanged by control effects |
-| `game_id: int`, `seed: int`, `revision: int` | The same values a `HandSnapshot` of that slot reports at this read boundary |
-
-Pair a read with a hand snapshot at `read.slot` when game ID and
-revision agree, selecting matching or opposite seats as needed. Save a
-collection/run identity too: `game_id` distinguishes resets within the process,
-even to the same seed, but is not a portable replay ID.
-
-The returned `ObservationBatch` carries the same v11 encoding as
-`encode_observation_batch([env.observation_for_player(player)], layout)` for
-the requested seat. Native visibility rules apply, including closed decklists
-and information shared through player-control effects. Requesting a seat does
-not remap it to its controller or grant access to hidden information. Only the
-published chooser sees legal actions. Hand snapshots are separate privileged
-records and must stay out of viewer-safe inputs and exports.
-
-`RecordedVectorEnv` exposes the same `observations_for_players` method. A
-fixed-seat read preserves the chooser's observations, legal choices and RNG,
-and the returned `ObservationBatch` stays immutable across later steps. A
-parked terminal slot describes the finished game until reloaded (or pass `None`
-to skip it). The seat list selects rows independently of the preceding step's
-active mask. Ordinary steps and resets only encode the chooser's view.
-Fixed-seat reads confer no Command or decision-capture authority.
-
-A wrong-length seat list, an invalid seat, calling before
-`set_observation_layout` or reset raises an error. Encoding uses the registered
-capacities and `action_overflow` policy. Overflow errors by default;
-`action_overflow="first-legal"` permits only the existing action-prefix policy,
-never truncation of other data. Correct the request or increase capacity before
-retrying. After a failed step, recover or reset the games first.
+The result contains read identities, policy rows and failures keyed by
+slot. Match a read with a [hand snapshot](#hand-snapshots) by slot, game ID
+and revision before using the opposite hand as a training label. Game IDs
+distinguish repeated resets within a process. Keep privileged hand contents
+out of policy inputs and viewer exports.
 
 ## Encoded observations
 
@@ -1217,21 +1150,8 @@ admitted_program_tokens = printed | runtime
 including `Null` and `DefinitionRef`, needs an exact pair in this union.
 Admission reports missing pairs as `(kind, 0x…)`.
 
-`managym.record_vocabulary()` lists the names fact and shared-effect encoders
-hash into the `token`, `name` and `restriction` namespaces. Each entry is a
-`(namespace, name, value, token_kind, token_value)` tuple. A name with a token
-shares that token's embedding row (for example, granted `flying` shares the
-row for printed `Keyword::flying`). Other names get their own rows.
+See [how the policy reads names and references](observation-and-model.md#catalog-naming-input).
 
-Policies that read decision memory also allocate name rows in the `token`
-namespace for the `(name, value)` pairs in `managym.decision_memory_names()`,
-such as `DecisionMemory::Priority`. The program vocabulary is the same with
-decision memory enabled or disabled.
-
-An expanded naming source can supply a chosen card name outside the installed
-catalog. Suspended entries and named exile or search programs encode it as
-`Null`, and permanent facts omit its vocabulary row. Rules state and readable
-observations keep the chosen spelling.
 ## Cards as programs
 
 Cards live in per-set authoring JSON files under [`managym/cards/data/`](../managym/cards/data/)
@@ -1649,7 +1569,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   }
   ```
 
-  Both effects suspend on `Decision::ChooseOption` (Scene ask
+  Both effects suspend on `Decision::ChooseOption` (policy question
   `AskTerm::ChooseOne`, wire action `Action::ChooseMode` in
   `ActionSpaceKind::Modal`). A nonempty branch followed by an empty decline
   branch gets stage `optional_effect`. Other choices get `resolution_mode`.
@@ -1669,7 +1589,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   [`token_renames.rs`](../managym/src/cards/token_renames.rs)),
   `Effect::ChooseOne` inherits the learned token of retired `Effect::Modal`,
   and `Effect::May` emits `Effect::May`.
-  Projected waiting, placing, stacked, delayed and Scene trigger programs use
+  Projected waiting, placing, stacked, delayed and policy trigger programs use
   `TriggerRuleBody` (`intervening_if` alongside `program`), emitting a bare
   effect sequence when `intervening_if` is absent and the program is non-modal.
 - A numeric quantity is an `EffectValue` composed from reads, arithmetic and
@@ -3097,7 +3017,7 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Catalog validation limits `CastWindow.cost` to the costs available during
   resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`, `Miracle`).
-  Use `CastFrom::Objects` for exact cards in exile or a graveyard. Scene and
+  Use `CastFrom::Objects` for exact cards in exile or a graveyard. The graph and
   execution text read each card's live zone. For linked exile (CR 607),
   `CastFrom::ExiledWithSource { owner }` filters by owner relative to the
   caster. Boiling Rock Rioter uses `Actor::You` for “cards you own.”
@@ -3568,7 +3488,7 @@ result at zero.
 `Game::characteristics` applies Layer 6 keyword grants, removals and ability
 loss in dependency order (CR 613.8), then timestamp order (CR 613.7).
 `EffectRecords` retains each resolved effect with its timestamp and duration.
-Observations, v11 rows, Scene, text, permanent details and the experience
+Observations, policy inputs, text, permanent details and the experience
 projection all read the resulting keywords.
 
 | Source | Effective timestamp | Order on a tie |
@@ -3592,10 +3512,8 @@ the copy timestamp applies only to the abilities acquired by copying.
 `Game::attach` currently handles timestamp renewal. Face changes and
 transforms (CR 613.7f/g) still need equivalent support. After an
 attachment moves, an entry keyword counter still uses its entry timestamp.
-v11 ranks the renewed permanent timestamp and explicit counter placements,
-so it can omit that entry timestamp from its ranks.
 
-### Activated abilities in Scene
+### Activated abilities in the policy graph
 
 At priority, an activation offer points to its permanent or card and carries its
 effective cost and instructions. For Forecasting Fortune Teller’s Clue, the
@@ -3617,14 +3535,14 @@ number of counters its current power would give. Exiling the card pays the
 cost. The stacked ability uses the card's last power in the graveyard and can
 resolve after Varolz leaves the battlefield (CR 702.97a).
 
-When Katara, Water Tribe's Hope asks for X, Scene links the prompt to the
+When Katara, Water Tribe's Hope asks for X, the graph links the prompt to the
 announced ability and its source. Spells and abilities use the same X
 prompt, with one offer for each legal amount. Katara requires a positive X.
 The ability keeps the selected amount through waterbend payment and on the
 stack. On resolution, creatures the activating player controls have base
 power and toughness X/X until end of turn.
 
-When Boiling Rock Rioter asks which Ally to tap, Scene keeps the ability's
+When Boiling Rock Rioter asks which Ally to tap, the graph keeps the ability's
 graveyard target in view. Harmonized Trio shows how many creatures still need
 to tap and links each reserved creature to the announced ability. The chosen
 creatures tap together when the chosen costs commit. The stacked ability keeps
@@ -3633,7 +3551,7 @@ the links to the permanents that paid, and resolving the Trio prepares Brainstor
 Professor Zei's discard cost offers each card in hand. Solitary Cell's cost
 shows the legendary filter and offers only matching cards. The discard
 commits before any remaining mana payment. While the card stays visible,
-Scene links it to the announced and stacked spell or ability that it paid
+the graph links it to the announced and stacked spell or ability that it paid
 for. Zei and the Cell draw when their abilities resolve.
 
 For a modal activated ability such as Umezawa's Jitte, priority presents one
@@ -3643,12 +3561,12 @@ before targets and payment), offering each legal bullet in printed order via
 `ChooseMode`. Targeting, payment, and the stacked ability link the chosen
 bullets and targets, and stack copies retain those chosen modes.
 
-When Kaito, Cunning Infiltrator activates his +1, Scene shows which Kaito
+When Kaito, Cunning Infiltrator activates his +1, the graph shows which Kaito
 is activating and offers each eligible creature plus the choice to finish
 without a target. The stacked ability points to the chosen creature. On
 resolution that creature gains “can't be blocked” until end of turn. With
 either choice, Kaito's controller draws and then chooses a card from their
-hand to discard. For a discard of several cards, Scene marks earlier picks
+hand to discard. For a discard of several cards, the graph marks earlier picks
 and shows how many remain. The cards leave the hand together.
 
 ### Loyalty abilities
@@ -3680,10 +3598,8 @@ planeswalker’s last loyalty counter.
 | Class (CR 717) | Class level | Pay mana to activate the next level ability at sorcery timing |
 | Room (CR 709) | Which doors are unlocked | Pay a door’s mana cost as a special action |
 
-Input v11 exposes the face’s starting value in `printed_loyalty`, the current
-loyalty among its counter facts, and the per-turn limit in
-`loyalty_activated_this_turn`. Each available loyalty activation names its
-cost and effect in the shared offer.
+The permanent's counter program records current loyalty. Each available
+loyalty activation names its cost and effect in the shared offer.
 
 Empower Jace first creates a blue Jace planeswalker token if you control
 none. You choose one Jace planeswalker token you control and put the stated
@@ -3716,17 +3632,13 @@ Each loyalty activation is an event once its cost is paid. Way of the Paradox
 and Gideon the Oathless trigger on any activation. Way of the Mind Sculptor
 triggers only when the cost removed two or more loyalty counters.
 Kiora of Salt and Sand reads how many loyalty abilities you activated this
-turn. Input v11 shows that count in the `loyalty_abilities_activated` column
-of `player_turn_state`, and the text observation lists it under the player's
-turn.
+turn. The text observation lists the count under the player's turn.
 
 ### Attacking a planeswalker
 
 Each attacker can attack the defending player or one of that player’s
-planeswalkers. In v11 a planeswalker attack puts the defending permanent in the
-action’s second `action_focus` slot, and `attacked_permanent` on an attacking
-permanent joins its current defender (a one-based object reference; 0 for a
-player attack). The first two ordinary declaration offers still attack the
+planeswalkers. The attack edge links the attacker to its defender.
+The first two ordinary declaration offers still attack the
 player and decline, respectively.
 
 Combat damage removes loyalty from the planeswalker. Ordinary trample can
@@ -3735,7 +3647,7 @@ the creature stays attacking and can still deal damage to its blockers.
 Tomik, Orzhov Lawmage limits declarations to one attacker per planeswalker
 its controller controls. A token entering tapped and attacking chooses its
 own defender as it enters. This can include a planeswalker already under
-attack, and multiple tokens entering together choose independently. Scene
+attack, and multiple tokens entering together choose independently. The graph
 points the entry prompt at the token about to enter, shows whether it enters
 tapped, and links each attack offer to its defending player or permanent.
 After entry, the token's attack link points to the chosen defender.
@@ -3800,7 +3712,7 @@ the card's width.
 | --- | --- | --- |
 | Unconditional static "can't block" | `{"static": "Restriction", "scope": ..., "kind": "CantBlock"}` (with optional `"unless"`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
 | Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `"modification": {"Restriction": "CantBlock"}` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
-| Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and Scene expose the printed definition and the active effect record. |
+| Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and the graph expose the printed definition and the active effect record. |
 | Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` as a static or inside `Effect::ApplyContinuous`'s `modification`, with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
 The catalog test rejects an empty `CardPredicate` in both
@@ -3847,8 +3759,8 @@ can block another attacker but retains its blocking status (CR 509.1g).
 Effect-added blockers participate in combat damage. An attacker blocked
 without a blocker needs trample to deal combat damage to its defender.
 Observation and Academy expose `PermanentData.blocked` and the live attacker
-in `PermanentData.blocking`. Scene shows the same links. When an attacker
-leaves, Scene and decision memory retain its blocker's blocking status.
+in `PermanentData.blocking`. The graph shows the same links. When an attacker
+leaves, the graph and decision memory retain its blocker's blocking status.
 `BlockersDeclared` records only the declaration.
 
 ### Creature rules
@@ -3966,7 +3878,7 @@ normally. Copying the face-down creature creates a face-up, nameless
 that token again preserves those characteristics. With priority, the controller can
 show a manifested creature card and pay its mana cost to turn it face up. Both
 players learn the printing while its controller chooses how to pay. Its
-characteristics stay face down until payment completes. Scene's priority offer
+characteristics stay face down until payment completes. The graph's priority offer
 names the permanent and its mana cost, and the payment prompt keeps the link
 to the permanent through mana spending. The permanent keeps its counters and
 public object reference. Spells already targeting it still target the same
@@ -3981,7 +3893,7 @@ At game end, each owner reveals their remaining face-down permanents, including
 phased-out ones (CR 708.9). Each emits `CARD_REVEALED` and stays face down.
 Hands, libraries, and face-down exile keep their usual visibility.
 
-In the experimental Scene input, the resolving spell links to the inspected
+In the policy graph, the resolving spell links to the inspected
 cards in library order. Each offer points to the card that will enter face down
 and records that the other card goes to the graveyard. The battlefield node
 records `face_down` and effective `power` and `toughness` from the layered view
@@ -4153,7 +4065,7 @@ copy changes its departure record and therefore the canonical state hash.
 When two Boiling Rock Rioter activations target the same graveyard card,
 the first to resolve exiles it. The remaining activation still targets the
 graveyard appearance and fails to resolve under CR 608.2b.
-[Stack target and focus rows](observation-and-model.md#input-v11-one-row-per-game-thing)
+[Stack targets and bindings](observation-and-model.md#relations-and-facts)
 
 A stale id is an ordinary outcome, not a bug: a spell whose target left fizzles
 on it, and a delayed trigger watching one creature retires on it. Code picks
@@ -4262,14 +4174,14 @@ Twinmaw Stormbrood asks for its target. Once the cast commits, Etali offers
 the remaining spell before anyone receives priority. The last spell cast
 resolves first.
 
-Scene links each Etali prompt to the resolving trigger and the cards still
+The graph links each Etali prompt to the resolving trigger and the cards still
 in its exile group. Each cast names its card and spell face. Planetarium's
 prompt links the resolving trigger to the inspected top card for the chooser.
 Passing on that cast keeps the card on top and preserves the use for a later
 scry or surveil that turn. Casting uses it for the turn and makes the spell
 public when it reaches the stack.
 
-When Yue, the Moon Spirit's activated ability resolves, Scene links the
+When Yue, the Moon Spirit's activated ability resolves, the graph links the
 prompt to Yue and shows the legal free casts from the chooser's hand.
 Declining leaves the hand as it was. Solstice Revelations instead shows the
 public card it exiled and the mana value bound. Its decline offer points to
@@ -4277,7 +4189,7 @@ that card and gives the hand as its destination. If the chooser casts an
 alternate face such as Charring Bite, that face's instructions carry through
 target selection and onto the stack.
 
-For a paid cast during resolution, Scene shows the spell face and the mana
+For a paid cast during resolution, the graph shows the spell face and the mana
 price when it is already determined. Chandra, Torch of Defiance's decline
 offer shows the two damage dealt to each opponent. Bilbo, Thief in the Night
 offers Spew Flame at its reduced price and keeps the exile replacement
@@ -4292,7 +4204,7 @@ below five. If it finds Scavenger Regent, the chooser can cast Regent, cast
 Exude Toxin at X=0, or decline. The resulting spell must also have mana
 value below five.
 
-In Scene, both cascade casts point to the same card in exile. Each offer
+In the policy graph, both cascade casts point to the same card in exile. Each offer
 carries the instructions of the face it casts. A paid Exude Toxin offers
 the legal values of X, and the chosen value follows the spell through payment
 and onto the stack. An Adventure such as Spew Flame keeps its own instructions
@@ -4307,17 +4219,15 @@ on the stack. Declining counters it.
 
 Exude Toxin costs {X}{B}{B}. At X=1 its stack mana value is 3. Casting it
 without paying its mana cost fixes X at zero, spends no mana, and gives it
-stack mana value 2. Both viewers can inspect this value. The v11 stack row
-keeps the selected printing’s base value in `mana_value` and reports the
-on-stack value in `effective_mana_value`.
+stack mana value 2. Both viewers can inspect this value.
 
 Copying a prepare spell preserves `from_prepared`, including when copying a
 copy. The copy spends no mana, fires no cast triggers and has no flashback
 exit replacement. Both viewers can read `from_prepared` and `flashback` in
-the observation and v11 stack rows. Text observations and Academy label the
+the observation. Text observations and Academy label the
 first flag `prepare spell`.
 
-In the experimental Scene input, a prepared Soul Tether in exile carries its
+In the policy graph, a prepared Soul Tether in exile carries its
 spell text and links to the permanent that prepared it. Its cast offer focuses
 that exile copy. Casting it triggers Codie, Ravenous Codex once. The original
 and its copy each create a Heartwood token. If the original was countered
@@ -4564,8 +4474,8 @@ let zone = game.state.zones.zone_of(game.state.object_of(card));
 
 A prepared permanent carries `"prepared"` in `Permanent.designations` on its
 battlefield appearance rather than a continuous-effect record. Both viewers see
-the designation in observations, semantic text, Academy, and Scene (as a sparse
-`prepared` program on the permanent node); frozen v11 policy inputs omit it. Its
+the designation in observations, semantic text, Academy, and the graph (as a sparse
+`prepared` program on the permanent node). Its
 linked spell copy in exile belongs to whoever controlled the permanent when the
 copy was created. Casting permission follows the
 permanent’s current controller. Both viewers see the current caster and the
@@ -4655,7 +4565,7 @@ zone.
   reads "not a card", which is what a viewer can tell. The match-state hash
   likewise records a token's or copy's characteristics with `is_token` set.
 
-## Experimental Scene graph
+## Policy graph
 
 The chooser sees a graph of players, objects, effects, and the turn.
 Player nodes carry life, zone counts, opening-hand progress, floating mana
@@ -4666,7 +4576,7 @@ plus sparse programs for player counters, schedule entries, and turn history
 ([runtime facts, history gating and coverage](#runtime-facts-history-gating-and-coverage)).
 
 Each object node links to its printing when disclosed and uses one of two
-column layouts selected by `SceneConfig.card_frames` (both share the object's
+column layouts selected by `PolicyConfig.card_frames` (both share the object's
 single attention token):
 
 - **Default (`card_frames=False`, 20 columns):** carries zone, rank, ownership,
@@ -4686,7 +4596,7 @@ single attention token):
 - **Card frames (`card_frames=True`, 47 columns):** populates `power` and
   `toughness` across all visible zones and appends 27 explicit frame columns —
   `mana_value`, `plus_one_counters`, `outside`, all nine card types,
-  `is_legendary`, and v11's 14 evergreen keyword flags in `Keyword::ALL` order.
+  `is_legendary`, and 14 evergreen keyword flags in `Keyword::ALL` order.
 
 The source of an object's rules characteristics depends on what the viewer can
 see (card-frame columns and off-battlefield `power`/`toughness` apply when
@@ -4719,7 +4629,7 @@ see (card-frame columns and off-battlefield `power`/`toughness` apply when
 Outside-game cards appear in both layouts at `zone = 0` (with `outside = 1`
 when `card_frames=True`, distinct from departed-target references at
 `zone = 0, outside = 0`). An offered, selected or publicly revealed copy gets
-its own node. Scene groups remaining copies by owner and printing when the
+its own node. The graph groups remaining copies by owner and printing when the
 viewer knows that owner's decklist and either its main deck or a visible
 in-game object can access outside the game. Pop Quiz in the main deck makes
 available Lessons visible before casting. Taking a Lesson moves one copy to
@@ -4734,7 +4644,7 @@ and resolving instructions, linked to their subject permanent or player by
 after passes, and remaining count) and carries the active `day_night` program
 (`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding
 runtime facts as sparse node programs and standing edges leaves both the
-20-column and 47-column layouts unchanged so 0.3.x Scene checkpoints keep
+20-column and 47-column layouts unchanged so compatible 0.3.x checkpoints keep
 loading, giving newly added program words a zero embedding while preserving
 existing weights.
 
@@ -4751,7 +4661,7 @@ even when the mana price matches the normal cast. A later cast from Warp
 exile carries the play grant, not the Warp payment keyword. An exile-from-hand
 payment binds each choice to the card its payer can see.
 
-Scene has six edge kinds. Answers bind choices and established context to
+The graph has six edge kinds. Answers bind choices and established context to
 text. Source edges connect a spell copy or ability to its origin. Affects
 edges connect continuous effects to their subjects. Attached edges identify
 the host permanent or player, including when a pending entry specifies its
@@ -4763,76 +4673,8 @@ for the pile, with edges to members the chooser can see. Concealed cards
 have no join to their exact occurrence. During priority the turn's question
 points to the top stack item, if any.
 
-The Scene policy encodes each holder's program longer than two tokens with
-either a contextual packed GRU (`encoder="gru"` / `"separate-gru"`) or the
-default pre-norm Transformer (`encoder="transformer"`, `program_depth=2` layers
-by default), then pools the contextual token states inside each edge's span;
-shorter programs bypass the sequence encoder and pool raw token embeddings
-directly. The Transformer encoder runs packed variable-length attention with the
-same head count as the board blocks (`SceneConfig.heads`), per-head QK RMSNorm,
-FP32 rotary position embeddings (requiring an even head width), a feed-forward
-layer per block (`2 × width` ReLU on `backbone="layernorm_relu"`, or a
-64-aligned parameter-matched `SwiGLU` on `backbone="rmsnorm_swiglu"`), and a
-final norm (`LayerNorm`, or `RMSNorm` with `eps=1e-5` on `rmsnorm_swiglu`)
-before pooling, without padded length buckets.
-That span, the literal, and the committed or offered status contribute
-to the edge binding. Each node kind projects its columns through a two-layer
-projection and normalizes its printed card content, summed live text, and
-column streams separately with `LayerNorm` before combining them; absent streams
-remain zero and multiplicity stays on the count path. After attention, every
-board block exchanges messages in both directions on committed and offered edges,
-followed by a feed-forward block whose expansion multiplier is `SceneConfig.mlp_mult`
-(or `SceneConfig.heads` when `mlp_mult` is `None`). Each direction uses separate
-incoming degree normalization for the two statuses. The graph keeps the same
-attention tokens as the visible position. Fresh policies scale residual output
-projections by `1 / sqrt(2 * num_layers)` (`depth` in board blocks,
-`program_depth` in program blocks), start edge-message output projections at
-zero, and initialize the final critic projection with `gain=0.01`.
-
-To score an offer, the policy reads its two endpoint states, its binding,
-and the elementwise product of the holder state and binding through a hidden
-`ReLU` (or `SiLU` on `rmsnorm_swiglu`) layer to a scalar logit. The value head
-computes a count-weighted mean over live nodes (after a `ReLU`/`SiLU` hidden
-projection, accumulated in fp32 so stacked copies match their unstacked
-expansion), concatenates it with the chooser's player node and the turn node,
-and maps that through a hidden `ReLU`/`SiLU` layer in fp32 to a scalar value.
-Both the 20-column (`card_frames=False`) and 47-column (`card_frames=True`)
-layouts and both backbones load through the Scene checkpoint reader; checkpoints
-written before `card_frames` was recorded infer it from their saved object-node
-columns, and checkpoints omitting `program_depth`, `mlp_mult`, or `backbone`
-from both `architecture` and `agent_hypers` default to `2`, `None`, and
-`"layernorm_relu"`. Checkpoints with `encoder="transformer"`
-record `program_encoder: "rope_qk_norm"` in their architecture receipt; earlier
-transformer checkpoints without it are refused on load with their writing
-revision, while `encoder="gru"` checkpoints keep their existing receipt
-unchanged. Serving gives installed words absent from the checkpoint's learned
-keys a zero embedding. Private Scene checkpoints with any other architecture or
-node layout report their writing revision on load.
-
-Printings have no learned card-ID embedding and no identity dropout: every
-card is encoded from its public printed program and rules-derived object
-columns. When a printed or runtime instruction references another definition, host preparation expands
-the reference transitively to that definition's public printed content,
-falling back to the generic reference marker on a cycle (such as Hare
-Apparent). Both layouts share the expanded printing programs and their bound
-integer rows in the process's host catalog. Card-naming prompts and committed
-name choices keep a public name literal so printings with identical rules text
-(such as Bear Cub and Runeclaw Bear) stay distinguishable when named. Vector
-self-play retains the chooser's native decision with the sampled action and its
-behavior probability. Flat
-tables hold nodes, answer edges, native action metadata, and interned
-programs. Each collection scope, loaded evaluator, scalar player and Academy
-session caches card-rules vectors at fixed weights, device and precision.
-The encoder processes all cache misses in one pass. Collection discards its
-cache before the optimizer step. The learner recomputes the vectors with
-gradients. Scene uses no stochastic identity dropout, so at fixed weights and
-precision both training and evaluation reproduce collection log-probabilities
-and values within batching tolerance.
-
-Scene applies the same action capacity as v11. A first-legal prefix keeps
-the engine's original indexes, and the native action kinds determine the
-action-type-uniform learning reference. Step outcomes and replay records use
-the ordinary vector game path.
+See [how the policy scores these edges](observation-and-model.md#what-the-network-does)
+and [how checkpoints bind words and columns](observation-and-model.md#what-a-checkpoint-is-bound-to).
 
 ### Runtime facts, history gating and coverage
 
@@ -4853,7 +4695,7 @@ their activation programs on the permanent node.
 **History and folding.** Two identical Gray Ogres can fold into one node even
 if only one attacked. If a disclosed roster includes Varragoth, Bloodsky Sire,
 its boast ability reads that history. The attacker then carries
-`AttackedThisTurn` and has its own node. Scene and
+`AttackedThisTurn` and has its own node. The graph and
 [object interchangeability](../managym/README.md#indistinguishable-objects)
 use the same history mask over both rosters, sideboards and reachable cards.
 Closed decklists enable all history. Source-specific reads also follow the
@@ -4915,27 +4757,18 @@ the `AbilityResolved` count.
 
 **Coverage.** The inventory checks every field of `TurnData`, `PlayerData`,
 `PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData` and
-`SpellData`. Five per-record fields are deliberately omitted: Scene shows live
+`SpellData`. The graph omits five fields. It shows live
 zones, the unseen pool and the remaining sideboard, so it omits initial main
-and sideboard counts; permanent and keyword counter timestamps are inputs to
-layer evaluation; and the legacy `CardData.x` field is empty on non-stack
+and sideboard counts. Permanent and keyword counter timestamps are inputs to
+layer evaluation. The legacy `CardData.x` field is empty on non-stack
 cards.
 
-Scene also intentionally omits v11's flat `recent_events` buffer
-(`policy_history`) and legacy `decision_memory`, leaving both the 20-column
-(`card_frames=False`) and 47-column (`card_frames=True`) layouts unchanged.
-Rules-relevant turn and card history is already carried by `HistoryReads`-gated
-Scene node programs and `Answers` edges. Cross-turn opponent inference belongs
-to Track 2's viewer-safe public fact log (`public_facts`) and hand-belief
-models ([belief and memory](belief-and-memory.md)), avoiding the v11
-`recent_events` restriction on exact-quota two-seat batch cuts
-([batch boundaries](learning.md)) and legacy `decision_memory`'s
-dispatch-dependent pass visibility. That omission rests on the v11
-`recent_events=False` null (no Scene event-suffix run has been measured; adding
-event nodes later would change Scene checkpoint layouts). Tests check the
-admitted vocabulary for every object history bit and project each player
+`HistoryReads` gates the turn and card history in node programs and
+`Answers` edges. Viewer event logs and decision-memory recordings stay
+separate. For cross-turn inference see [belief and memory](belief-and-memory.md).
+The [field inventory](../managym/src/policy_input/coverage.rs) checks the
+admitted vocabulary for every object history bit and projects each player
 history bit in isolation for both the current and previous turn.
-[Scene field inventory](../managym/src/scene/coverage.rs)
 
 When a 0.3.x checkpoint rebinds, a new one-token flag such as
 `WasActiveLastTurn` adds a zero embedding to the text sum and preserves logits
@@ -5111,7 +4944,7 @@ replacement source's controller with the conniver remembered. Leader,
 Super-Genius makes you draw before your creature connives. The same replacement
 can apply only once to that event (CR 614.5). [Leader, Super-Genius](../managym/cards/data/msh.json)
 
-At a damage or counter replacement choice, Scene points the prompt at the
+At a damage or counter replacement choice, the graph points the prompt at the
 recipient. It shows the proposed amount and the source the chooser can see.
 Damage records whether it is combat damage. Counter placement records the
 counter kind, who places it, its original cause (effect, cost or turn action),
@@ -5121,7 +4954,7 @@ example, an opponent facing a Lightning Bolt, Twinflame Tyrant and Fated
 Firepower with one fire counter can choose which rule applies first. Doubling
 first deals seven damage. Adding one first deals eight.
 
-For a pending zone move, Scene shows the source and destination zones and
+For a pending zone move, the graph shows the source and destination zones and
 identifies the moving card when the chooser can see it. When Seize the Spoils
 discards Lightning Bolt as a cost, the prompt points to the Bolt in hand and
 names Seize the Spoils as the source. Each Dryad Militant offers its own exile
@@ -5151,7 +4984,7 @@ apply and the cards never receive `EventBinding::Milled`.
 
 A mode chosen during resolution carries the instructions that choosing it will
 execute. For example, when Uncharted Voyage targets an opponent’s Gray Ogre,
-the Ogre’s owner chooses the top or bottom of their library. Scene links the
+the Ogre’s owner chooses the top or bottom of their library. The graph links the
 resolving Voyage to that Ogre and shows the caster’s remaining surveil
 instruction. A resolving effect can also point to a selected object or to
 the next subjects of a repeated instruction. A pending scry or surveil
@@ -5159,7 +4992,7 @@ completion identifies the event and its player. If a remaining instruction
 uses a departed source’s power, the resolving node carries the power the
 rules will use.
 
-When Bushwhack resolves its search mode, Scene shows the chooser their
+When Bushwhack resolves its search mode, the graph shows the chooser their
 library in printing order. Each basic land has a legal offer pointing to its
 card and carrying the instructions to reveal it, put it into hand and shuffle.
 Declining also shuffles the library. In a search for several cards, such as
@@ -5167,23 +5000,23 @@ Springbloom Druid’s, the prompt marks the cards
 already chosen and gives the remaining minimum and maximum. Finishing with
 one card runs the selected branch.
 
-For Elemental Teachings, Scene marks earlier search picks and shows how
+For Elemental Teachings, the graph marks earlier search picks and shows how
 many more names the search can take. Each offered land has a new name.
 The opponent's split shows the revealed lands and how many still go to
 the graveyard. The first pick stays revealed and marked until the split
 commits. Then the chosen lands go to the graveyard and the unchosen lands
 enter tapped.
 
-When Yuyan Archers enters, Scene shows that the chooser is selecting from
+When Yuyan Archers enters, the graph shows that the chooser is selecting from
 their own hand. Each offered card carries the discard and draw instructions.
 Declining leaves their hand and library as they were.
 
-When Dai Li Indoctrination resolves its reveal mode, Scene links the discard
+When Dai Li Indoctrination resolves its reveal mode, the graph links the discard
 prompt to the opponent and shows the nonland permanent filter. The reveal
 adds every printing in that hand to the opponent’s known hand counts. Each
 legal offer points to the card the opponent will discard.
 
-When Perforating Artist's raid trigger reaches the sacrifice choice, Scene
+When Perforating Artist's raid trigger reaches the sacrifice choice, the graph
 links the prompt to the resolving ability and to the player selecting a
 permanent. Each legal sacrifice offer points to the exact nonland permanent
 and carries the sacrifice instruction. Declining skips that instruction and
@@ -5194,62 +5027,62 @@ the current group. If another group still needs a choice, the prompt marks
 the permanents already chosen to stay. After the last choice, unchosen
 permanents in those groups move to their owners' graveyards together.
 
-When Clone is about to enter, Scene points the prompt at Clone. Each copy
+When Clone is about to enter, the graph points the prompt at Clone. Each copy
 offer points to the exact creature and carries the entry replacement rule.
 The copy uses the chosen creature's applicable entry rules, so a copy of
 Wolf Cove Villager enters tapped. Altered Ego's copy offers also carry its
 paid X for the additional counters. Declining leaves the entrant as itself.
 
-Scene links Uncharted Haven's entry prompt to the land and gives each color
+The graph links Uncharted Haven's entry prompt to the land and gives each color
 its own offer. Adaptive Automaton's creature-type offers first name the
 bounds of each group. Choosing a group opens its individual types, and only
 choosing a type commits the entry. Choosing Elf gives Llanowar Elves +1/+1.
 An entry choice of opponent points to that player's row.
 
 When Doubling Season makes Rite of Replication create two copies of Voice of
-All, each order offer points to one pending copy. Scene shows the chosen
+All, each order offer points to one pending copy. The graph shows the chosen
 copy at its color prompt and marks the earlier copy with its chosen color.
 Both copies enter together after both colors are chosen, and each gains
 protection from its own color.
 
 When Sorcerous Spyglass and Heraldic Banner return together, the hand
-inspection updates Scene's known hand counts when Spyglass's question
+inspection updates the graph's known hand counts when Spyglass's question
 opens. Card naming offers first show the endpoints of each native group,
 then one name per leaf offer. Choosing a group only narrows the prompt.
 The chosen name stays on its entrant through the rest of the draft and on
 the permanent after entry. When Dispossess resolves, the offer groups cover
-only artifact names and Scene links the pending search to the targeted
+only artifact names and the graph links the pending search to the targeted
 player. Choosing a name opens the search, with each exile offer pointing
 to an eligible copy.
 
-For Squad Rallier’s ability, Scene shows the four inspected cards in
+For Squad Rallier’s ability, the graph shows the four inspected cards in
 library order to the chooser. Only creatures with power 2 or less get
 selection offers. Taking one reveals it and puts it into hand. Declining
 puts all four on the bottom in a random order. When Accumulate Wisdom
-requires a card to be taken, Scene offers the remaining cards for bottom
+requires a card to be taken, the graph offers the remaining cards for bottom
 placement and marks the order chosen so far. The other player sees none
 of those private library choices.
 
-When Gather the White Lotus resolves, Scene shows the inspecting player
+When Gather the White Lotus resolves, the graph shows the inspecting player
 the cards in their original library order. Each remaining card has a top
 offer and a bottom offer. A draft marks the destination and draw order of
 each pick. The first top pick stays above later top picks, and the
 first bottom pick goes deepest. The library moves only after the final pick.
 The inspection and draft are private to the chooser.
 
-When Wary Thespian triggers, Scene shows the inspected top card to its
+When Wary Thespian triggers, the graph shows the inspected top card to its
 controller and offers to put it into the graveyard or keep it on top.
-When several cards are inspected, Scene marks the cards already chosen
+When several cards are inspected, the graph marks the cards already chosen
 for the graveyard while they are still in the library. Finishing commits
 those moves and opens a library ordering choice if several cards remain.
 The resolving node shows who completes the surveil after any ordering.
 
-When several triggers from the same placement group are waiting, Scene gives
+When several triggers from the same placement group are waiting, the graph gives
 each occurrence its own node with its instructions and a link to its visible
 source. A `TriggeredBy` edge points to the visible event subject when the
 trigger carries one, such as the spell that targeted a warded permanent. The
 edge stays with the occurrence during placement and on the stack. If the
-subject leaves and the engine retains its public printing, Scene uses that
+subject leaves and the engine retains its public printing, the graph uses that
 printing for the departed subject. Each order offer places one occurrence
 next. If that trigger asks for a mode or target, the prompt points to it
 while the others still wait. The first placed trigger sits below the next one
@@ -5263,7 +5096,7 @@ grants them. On the caster’s turn the offer carries those terms, including
 flash timing and permission to spend mana of any type. If Azula leaves, the
 cards stay in exile and her permission ends.
 
-Scene keeps priority cast offers in native order and points each to the
+The graph keeps priority cast offers in native order and points each to the
 physical card. A route with different terms shows its mana price, additional
 costs and what happens when the spell leaves the stack. An Escape offer
 stays distinct from other permissions even when their prices match. The
@@ -5299,39 +5132,39 @@ sets X to zero (CR 107.3g), and reduces only generic mana. The resulting
 unpayable cost (CR 118.6). Flash sacrifices the creature during the same
 resolution if the cost goes unpaid.
 
-Scene prices each offer using the same `CastCostPrompt::answer` transition
+The graph prices each offer using the same `CastCostPrompt::answer` transition
 as casting. With five Mountains and no modifiers, Burst Lightning shows
 `{4}{R}` for paying kicker and `{R}` for declining before targets are chosen.
 The stack shows the choice so an opponent can distinguish four damage from two.
 When a temporary free-cast grant covers a spell with kicker (such as World War
-Hulk with Goblin Bushwhacker), Scene first shows the free-cast choice pricing
+Hulk with Goblin Bushwhacker), the graph first shows the free-cast choice pricing
 `{0}` against the spell's mana cost, then follows with the kicker choice priced
 from that selection. Alternative-cost prompts (printed or granted web-slinging,
 sneak, evoke, or conditional alternatives) use `alternative_costs`
 (`AskTerm::AlternativeCosts`), while additional-cost prompts use
 `additional_costs` (`AskTerm::AdditionalCosts`); both preserve the
 `"additional_cost"` wire stage. On granted Casualty and Conspire prompts — and
-on pending spell payments while those grants are announced — Scene attaches
+on pending spell payments while those grants are announced — the graph attaches
 `From` provenance edges to each granting permanent (for example, Silverquill,
 the Disputant or Raiding Schemes), matching the `#id` grantor labels and
 forfeiture warnings in text observations. An answer that forces a follow-up
-cost shows the resulting price. If another choice remains, Scene quotes the
+cost shows the resulting price. If another choice remains, the graph quotes the
 current route only if payable. A sneaked spell and the permanent it becomes carry `cast_with = Sneak`
-with `kicked = 0` across Scene, `Experience`, and text observations, so an
+with `kicked = 0` across the graph, `Experience`, and text observations, so an
 opponent reading only the observation can still tell
 a sneaked Leonardo, Leader in Blue from a hard-cast one while its enters
 trigger is on the stack.
 
-Scene keeps the full unspent cost in the question, including at a spend
+The graph keeps the full unspent cost in the question, including at a spend
 choice. A separate `remaining` program on the payer's node shows the pips
 not covered by eligible floating mana beside the whole pool. The balance
 never spends mana or removes offers. A direct payment tap points to the
 permanent and shows the payment method and the pip it can pay. If several pips
 are eligible for the same tap, as with a white creature convoking a spell
-that owes both {W} and {1}, Scene shows each possibility. The next prompt
+that owes both {W} and {1}, the graph shows each possibility. The next prompt
 keeps the tapped permanent in view and offers the choice of which pip it pays.
 
-Before White Lotus Hideout adds unrestricted mana, Scene points to the
+Before White Lotus Hideout adds unrestricted mana, the graph points to the
 announced activation and shows its {1} fee. The native offers can pay the
 fee or tap another source. When two pooled colors can pay it, the spending
 prompt keeps the same activation in view. Supportive Parents instead asks
@@ -5351,12 +5184,12 @@ After payment, the opponent sees a card back in exile, and the owner sees
 the printing and its permission to cast for the foretell cost on a later
 turn. The later cast offer carries that same permission.
 
-For Deadly Precision, Scene shows the choice of an added {4} or a sacrifice
+For Deadly Precision, the graph shows the choice of an added {4} or a sacrifice
 before the caster chooses a target. If the caster chooses the sacrifice cost,
 the payment prompt points to each eligible artifact or creature. The chosen
 permanent stays reserved on the battlefield until the casting cost is paid.
 Return-to-hand costs reserve chosen permanents on the battlefield the same way.
-When a sacrifice or return-to-hand cost requires more than one permanent, Scene
+When a sacrifice or return-to-hand cost requires more than one permanent. The graph
 and text payment views report how many remain (`sacrifices remaining` /
 `returns remaining`) and link each reserved permanent to the announced spell or
 ability (`sacrificed` / `returned`) until the payment completes; once returned,
@@ -5377,12 +5210,12 @@ reserved counters (including owed source-counter costs) or make that permanent
 leave, though it can still tap for mana or satisfy the same payment's tapped
 return; costs with multiple chosen counter-removal components check joint
 feasibility and hide picks that would starve a later component. While the
-payment is pending (announced or resolving), Scene links each reserved counter
+payment is pending (announced or resolving), the graph links each reserved counter
 from the payment subject to its permanent with `counter_removed` carrying the
 `CounterKind` token as the edge literal, and text and observation views report
 each reserved counter with its kind.
 
-For Countersculpt, Scene shows the choice of beholding a Jace or paying
+For Countersculpt, the graph shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on
 the battlefield from revealing one in hand and shows the mana still owed.
 The paid card stays linked to Countersculpt through payment and on the
@@ -5397,7 +5230,7 @@ then chooses a creature with power 4 or less, and either player can respond
 to that trigger. Declining leaves the Drill untapped. For a ward payment,
 the decline offer points to the spell or ability that will be countered.
 
-When Wildborn Preserver's trigger resolves, Scene links the resolving ability
+When Wildborn Preserver's trigger resolves, the graph links the resolving ability
 to the Preserver. Each payable value of X carries the instructions for the
 reflexive trigger. Choosing a value opens the payment prompt for that amount.
 After payment, the reflexive trigger on the stack shows the chosen X.
@@ -5505,11 +5338,10 @@ observations and learning tokens tell them apart. Lita, Mechanical Engineer
 makes a 5/5 colorless Zeppelin Vehicle with flying and crew 3, a token with no
 printing and so no Scryfall id.
 
-Bloodchief Ascension, Brought Back and Cityscape Leveler read turn-level state
-that policy input v11 carries in `player_turn_state` and `card_turn_state`:
+Bloodchief Ascension, Brought Back and Cityscape Leveler depend on
 life lost this turn, cards put into a graveyard from the battlefield this turn,
 and Powerstone mana that can't be spent on nonartifact spells
-([policy inputs](observation-and-model.md#input-v11-one-row-per-game-thing)).
+([policy inputs](observation-and-model.md#relations-and-facts)).
 
 `managym.set_cards(["tla", "tle"])` selects installed definitions printed in
 either set, including earlier-key reprints from the bonus sheet. Use
@@ -5577,4 +5409,4 @@ shuffles.
 | Possible worlds | [`possible_worlds.rs`](../managym/src/possible_worlds.rs) |
 | Cards and rules types | [`managym/cards/data/`](../managym/cards/data/), [`managym/state/`](../managym/state/) |
 | Worlds | [`world.rs`](../managym/src/world.rs), [WORLDS.md](../WORLDS.md) |
-| Python bindings | [`managym/src/python/`](../managym/src/python/), `manabot.managym` |
+| Python bindings | [`managym/src/python/`](../managym/src/python/), `managym` |
