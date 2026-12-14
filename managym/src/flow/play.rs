@@ -5167,7 +5167,7 @@ impl Game {
         Ok(ActivatedAbilityOnStack {
             answers: TargetAnswers::default(),
             copiable_ability: None,
-            cant_be_copied: ability.cant_be_copied,
+            cant_be_copied: ability.ability.cant_be_copied,
             effects,
             chosen_modes,
             program: false,
