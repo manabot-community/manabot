@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from manabot.env.decision_settings import DecisionSettings
+from manabot.env.decision_settings import DecisionSettings, shared_settings
 from manabot.env.observation import ObservationSpace, encode_policy_batch, shared_space
 from manabot.policy.rows import PolicySpace
 from manabot.policy.spans import ObservationSelection
@@ -31,7 +31,6 @@ def v11_decision_rows(
 class GamePolicyInput:
     settings: DecisionSettings
     v11: ObservationSpace | None
-    on_demand: bool
 
     @property
     def decision_memory(self) -> bool:
@@ -44,24 +43,15 @@ class GamePolicyInput:
 
 def game_input(*spaces: PolicySpace, seat_mana: bool) -> GamePolicyInput:
     """Resolve shared capacity and widen the encoder only when a v11 seat reads it."""
-    if not spaces:
-        spaces = (ObservationSpace(),)
-    settings = decision_settings(spaces[0])
-    fields = ("max_actions", "action_overflow")
-    if seat_mana:
-        fields += ("mana_payment", "mana_floats")
-    for space in spaces[1:]:
-        other = decision_settings(space)
-        for field in fields:
-            if getattr(other, field) != getattr(settings, field):
-                raise ValueError(
-                    f"players have different observation layouts ({field})"
-                )
+    settings = shared_settings(
+        *(decision_settings(space) for space in spaces), seat_mana=seat_mana
+    )
     v11 = [space for space in spaces if isinstance(space, ObservationSpace)]
-    on_demand = len(v11) != len(spaces)
-    if on_demand and any(space.config.decision_memory_include_own for space in v11):
+    if len(v11) != len(spaces) and any(
+        space.config.decision_memory_include_own for space in v11
+    ):
         raise ValueError(
             "players have different observation layouts (decision_memory_include_own)"
         )
     shared = shared_space(*v11, seat_mana=seat_mana) if v11 else None
-    return GamePolicyInput(settings, shared, on_demand)
+    return GamePolicyInput(settings, shared)

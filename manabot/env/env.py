@@ -82,9 +82,7 @@ class Env(gym.Env[managym.Observation, int]):
         game = (
             obs_space
             if isinstance(obs_space, GamePolicyInput)
-            else GamePolicyInput(
-                decision_settings(obs_space), obs_space, on_demand=False
-            )
+            else GamePolicyInput(decision_settings(obs_space), obs_space)
         )
         self._capture = (
             capture

@@ -209,11 +209,7 @@ def determine_outcome(terminated: bool, info: Mapping[str, object]) -> GameOutco
 
 
 def _game_input(*players: Player) -> GamePolicyInput:
-    """The environment's policy input for every model player; the default when none plays.
-
-    Both seats share one environment and its mana settings, so models must agree
-    on strides, decisions and mana; the environment takes the larger row budgets.
-    """
+    """Check the offer and mana settings both seats share in a scalar game."""
     spaces = [
         player.agent.observation_space
         for player in players
@@ -390,7 +386,7 @@ def load_player(model_str: str, *, backend: PolicyLoader | None = None) -> Playe
         record = CheckpointRecord.model_validate_json(path.read_bytes())
         with tempfile.TemporaryDirectory(prefix="manabot-policy-") as directory:
             policy_path = fetch_etude_checkpoint(
-                record.artifact, Path(directory) / "policy.pt"
+                record.artifact, Path(directory) / "policy.safetensors"
             )
             agent, _ = backend.load_policy(str(policy_path))
     else:
