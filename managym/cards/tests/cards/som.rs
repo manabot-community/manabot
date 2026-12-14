@@ -1417,7 +1417,6 @@ mod myr_battlesphere {
             select_card(s, object);
         }
         if selecting(s) {
-            eprintln!("{:?}", s.action_space());
             choose(s, |a| !matches!(a, Action::SelectCard { .. }));
         }
     }
@@ -1539,5 +1538,19 @@ mod myr_battlesphere {
         settle(&mut s);
         assert_eq!(s.life(1), 17);
         assert_eq!(tokens.iter().filter(|&&t| tapped(&s, t)).count(), 3);
+    }
+
+    #[test]
+    fn taps_a_non_token_myr_too() {
+        let (mut s, sphere, _) = sphere_with_myr();
+        let other = s.force_permanent_on_battlefield(0, SPHERE);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, sphere);
+        settle_to_selection(&mut s);
+        tap_myr(&mut s, &[other]);
+        settle(&mut s);
+        assert!(tapped(&s, other), "a Myr card is a Myr, token or not");
+        assert_eq!(s.life(1), 19);
+        assert_eq!(pt_modifications(&s, sphere), (1, 0));
     }
 }
