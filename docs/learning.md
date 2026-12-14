@@ -286,19 +286,20 @@ built-in ten-deck set. With `tla-fdn`, filter replay draws each seat's set
 independently with equal TLA and FDN probability, then draws uniformly among
 that set's playable held-out pools. Branch probe alternates sets between games.
 
-The commands below use the TLA/FDN champion's raw update-400 policy. Set
-`CHECKPOINT` to its local path. For another checkpoint, choose a population
-compatible with the checkpoint's recorded deck binding.
+Set `CHECKPOINT` to a local policy compatible with the selected deck population.
+Filter replay collects complete games by default. Use `--batch-closure exact-quota`
+to collect exactly `streams × transitions` decisions, as in this example.
 
 ```sh
 # 1. Replay every clock and filter variant on one collected batch
 uv run python scripts/credit_assignment_probe.py filter-replay \
   --checkpoint "$CHECKPOINT" \
   --population tla-fdn --backend torch --device cpu \
-  --streams 4 --transitions 16 --out-dir /tmp/probe-demo/filter-replay
+  --streams 4 --transitions 16 --batch-closure exact-quota \
+  --out-dir /tmp/probe-demo/filter-replay
 ```
 
-The 64-row CPU run on the parent produced these rows.
+The historical 64-row CPU run on the TLA/FDN champion's raw update-400 policy produced these rows.
 
 ```text
 | trace | adv_std | advantage_scale | kept_global | kept_decoupled | kept_action_type | kept_within_round |

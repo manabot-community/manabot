@@ -7,8 +7,6 @@ from typing import ClassVar, Literal, Protocol
 
 import numpy as np
 
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.policy.prepare import AttentionLayout, FactLayout, Prepared
 from manabot.policy.protocol import BackendName
@@ -87,31 +85,19 @@ class Evaluator(Protocol):
     def forward(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]: ...
 
 
-class CriticPolicy(Protocol):
+class EvaluatedPolicy(Protocol):
     @property
     def value_semantic(self) -> str | None: ...
 
-
-class V11Policy(CriticPolicy, Protocol):
-    @property
-    def observation_space(self) -> ObservationSpace: ...
-
-    @property
-    def config(self) -> ModelConfig: ...
-
-    def clear_cache(self) -> None: ...
-
-
-class ScenePolicy(CriticPolicy, Protocol):
     @property
     def observation_space(self) -> PolicySpace: ...
 
 
 @dataclass(frozen=True)
-class PolicyEvaluator[P: CriticPolicy]:
-    """A resident checkpoint, its input layout and its synchronous host forward."""
+class PolicyEvaluator:
+    """A resident policy, its input preparation and synchronous host forward."""
 
-    policy: P
+    policy: EvaluatedPolicy
     execution: InferenceExecution
     project: Callable[[PolicyRows], Prepared[np.ndarray]]
     run: HostForward

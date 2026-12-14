@@ -22,7 +22,6 @@ from manabot.env.decision_settings import DecisionSettings
 from manabot.eval.agents import (
     CheckpointInputs,
     CheckpointReader,
-    blank_decision_memory,
     code_seat,
     read_checkpoint_inputs,
     seat_kind,
@@ -32,7 +31,6 @@ from manabot.eval.card_metrics import game_card_tables
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.policy.inference import InferenceExecution
-from manabot.policy.rows import PolicySpace
 from manabot.sim.card_evidence import (
     EvidenceRef,
     GameEvidence,
@@ -146,13 +144,7 @@ def admit_pairing(
             raise ValueError("a pairing seats checkpoints and code players")
         checkpoint = read(player.checkpoint)
         checkpoint.admit(setup, allow_deck_repetition=True)
-        scene = isinstance(checkpoint.space, PolicySpace)
-        blank = blank_decision_memory(player)
-        if blank and scene:
-            raise ValueError("Scene does not support decision-memory ablation")
         if "local_update" in player.config:
-            if blank:
-                raise ValueError("local-update seats cannot blank decision memory")
             search = LocalSearchConfig.model_validate(player.config["local_update"])
             if (
                 search.sampling != "physical_deal"

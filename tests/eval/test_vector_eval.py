@@ -53,7 +53,7 @@ from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.pairing import PairingSpec, admit_pairing
 from manabot.eval.vector import play_pairings
 from manabot.infra.config import MatchConfig
-from manabot.policy.inference import CriticPolicy, Evaluator, PolicyEvaluator
+from manabot.policy.inference import Evaluator, PolicyEvaluator
 from manabot.policy.input import program_vocabulary
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
@@ -413,7 +413,7 @@ def test_quick_search_matches_academy_on_cpu(
         original_forward = PolicyEvaluator._forward
 
         def fix_root_prior(
-            self: PolicyEvaluator[CriticPolicy],
+            self: PolicyEvaluator,
             batch: Prepared[np.ndarray],
             *,
             values: bool,

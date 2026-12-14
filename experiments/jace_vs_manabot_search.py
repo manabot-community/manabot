@@ -38,7 +38,7 @@ from manabot.infra.artifacts import verify_file
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.model.world import validate_agent_setup
 from manabot.policy.game_input import game_input
-from manabot.policy.inference import PolicyEvaluator, V11Policy
+from manabot.policy.inference import PolicyEvaluator
 from manabot.policy.rows import step_buffers
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.search.mirror_tree import mirror_tree
@@ -483,7 +483,7 @@ def allocated(name: str) -> Arm:
 
 def timed_choice(
     arm: Arm,
-    model: PolicyEvaluator[V11Policy],
+    model: PolicyEvaluator,
     env: managym.Env,
     obs: managym.Observation,
     seed: int,

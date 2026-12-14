@@ -67,36 +67,35 @@ def play_policy_games(
     vector.set_step_outcomes(buffers)
     outcomes: dict[int, GameOutcome] = {}
 
-    def load(requests: Sequence[managym.SlotLoad]) -> None:
-        results = vector.load_slots_into_buffers(requests)
-        infos = vector.get_last_info()
-        for result in results:
-            if result.terminal:
-                winner = infos[result.slot].get("winner_index")
-                outcomes[result.slot] = GameOutcome(winner=winner)
-
     vector.reset_each_into_buffers(
         [game.setup for game in games], seeds=[game.seed for game in games]
     )
     if branches:
-        load(branches)
-    else:
-        infos = vector.get_last_info()
-        for slot in np.flatnonzero(buffers["terminated"]):
-            if slot not in outcomes:
-                outcomes[slot] = GameOutcome(winner=infos[slot].get("winner_index"))
+        vector.load_slots_into_buffers(branches)
+    infos = vector.get_last_info()
+    for slot in np.flatnonzero(buffers["terminated"]):
+        outcomes[slot] = GameOutcome(winner=infos[slot].get("winner_index"))
 
     rngs = [np.random.default_rng(seed) for seed in seeds]
     for _ in range(max_steps):
-        slots = np.array([slot for slot in range(n) if slot not in outcomes], np.intp)
-        if not len(slots):
+        if len(outcomes) == n:
             break
-        actors = np.asarray(vector.current_agent_indices())[slots]
-        live = np.zeros(n, dtype=bool)
-        live[slots] = True
-        rows, read_failures = space.read_slots(
-            vector, live.tolist(), space.settings.action_overflow
-        )
+        live = np.ones(n, dtype=bool)
+        live[list(outcomes)] = False
+        overflow = space.settings.action_overflow
+        try:
+            rows, read_failures = space.read_slots(vector, live.tolist(), overflow)
+        except managym.ObservationCapacity:
+            # Offer overflow aborts the whole read before per-slot projection.
+            # Identify oversized lanes only on failure and retry the others once.
+            summaries = vector.current_action_summaries()
+            for slot in np.flatnonzero(live):
+                if summaries[slot][0] > space.settings.max_actions:
+                    outcomes[slot] = GameOutcome(failure="capacity")
+                    live[slot] = False
+            if not live.any():
+                break
+            rows, read_failures = space.read_slots(vector, live.tolist(), overflow)
         if read_failures:
             if not censor_game_errors:
                 first_slot, first = next(iter(read_failures.items()))
@@ -106,11 +105,11 @@ def play_policy_games(
                 )
             for failed_slot in read_failures:
                 outcomes[failed_slot] = GameOutcome(failure="game_error")
-            keep = np.array([slot not in read_failures for slot in slots], bool)
-            slots = slots[keep]
-            actors = actors[keep]
-            if not len(slots):
-                break
+                live[failed_slot] = False
+        slots = np.flatnonzero(live)
+        if not len(slots):
+            break
+        actors = np.asarray(vector.current_agent_indices())[slots]
         prepared = prepare(rows)
         legal = prepared.legal
         raw, values = forward(prepared)
@@ -131,12 +130,10 @@ def play_policy_games(
         )
         visit(vector, DecisionWave(slots, actors, rows, legal, logits, actions, values))
 
-        active = np.zeros(n, bool)
-        active[slots] = True
         commands = np.zeros(n, np.intp)
         commands[slots] = actions
         vector.step_isolated_into_buffers(
-            commands.tolist(), active.tolist(), recover_capacity=True
+            commands.tolist(), live.tolist(), recover_capacity=True
         )
         infos = vector.get_last_info()
         for slot in slots:

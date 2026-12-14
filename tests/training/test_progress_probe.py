@@ -128,11 +128,10 @@ def test_the_baseline_is_the_stage_first_saved_policy(tmp_path: Path) -> None:
     assert baseline_update(tmp_path, "raw", stage, 6) == 2
 
 
-@pytest.mark.parametrize("architecture", ["v11", "scene"])
 def test_a_policy_splits_its_own_deals_at_any_slot_count(
-    architecture: str, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    settings = self_play_settings(architecture)
+    settings = self_play_settings("scene")
     learner, _ = loop.create(settings, seed=3)
     agent = learner.agent
     legs = probe_legs(DECKS, None, ProbeCohort("all", ((0, 1),)), stage=0, deals=3)
@@ -173,15 +172,12 @@ def _tensors(root: Path) -> dict[str, np.ndarray]:
     }
 
 
-@pytest.mark.parametrize("architecture", ["v11", "scene"])
-def test_probing_a_run_leaves_its_training_unchanged(
-    tmp_path: Path, architecture: str
-) -> None:
+def test_probing_a_run_leaves_its_training_unchanged(tmp_path: Path) -> None:
     for every in (0, 1):
         train(
             tmp_path / str(every),
             self_play_settings(
-                architecture, progress_probe_every=every, progress_probe_deals=2
+                "scene", progress_probe_every=every, progress_probe_deals=2
             ),
             updates=4,
         )

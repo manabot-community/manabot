@@ -95,7 +95,6 @@ def register_checkpoint(
     expected_sha256: str | None = None,
     expected_bytes: int | None = None,
     allow_deck_repetition: bool = False,
-    blank_decision_memory: bool = False,
 ) -> CheckpointAdmission:
     """Admit local bytes; a missing producer seed remains unknown, never invented.
 
@@ -107,8 +106,6 @@ def register_checkpoint(
     ):
         raise ValueError("checkpoint differs from recorded artifact")
     record = backend.metadata(str(path))
-    if blank_decision_memory:
-        raise ValueError("policy does not support decision-memory ablation")
     agent, space = backend.load_policy(path)
     writer_revision = (record.get("source") or {}).get("commit")
     validate_agent_setup(

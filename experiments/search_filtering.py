@@ -42,7 +42,7 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.artifacts import verify_file
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.model.world import validate_agent_setup
-from manabot.policy.inference import PolicyEvaluator, ScenePolicy
+from manabot.policy.inference import PolicyEvaluator
 from manabot.policy.rows import PolicyRows
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.search.flat_mirror import SearchChoice, flat_mirror
@@ -122,7 +122,7 @@ def flat_choice(
     arm: Arm,
     env: managym.Env,
     prior: FloatArray,
-    model: PolicyEvaluator[ScenePolicy],
+    model: PolicyEvaluator,
     seed: int,
     check: Callable[[], None],
 ) -> SearchChoice:
@@ -166,7 +166,7 @@ def flat_choice(
 
 def choose(
     arm: Arm,
-    model: PolicyEvaluator[ScenePolicy],
+    model: PolicyEvaluator,
     env: managym.Env,
     seed: int,
 ) -> tuple[int, Row]:

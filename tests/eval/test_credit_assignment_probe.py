@@ -11,11 +11,9 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import save_checkpoint, save_policy
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.checkpoint import save_policy
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match as EnvMatch
-from manabot.env.observation import ObservationSpace
 from manabot.eval.agents import PolicyCache
 from manabot.eval.credit_assignment_probe import (
     CreditRows,
@@ -26,14 +24,17 @@ from manabot.eval.credit_assignment_probe import (
 )
 from manabot.eval.policy_games import Evaluate, GameOutcome, PolicyGame, Prepare, Visit
 from manabot.eval.timing_drift import TimingDeal, play, timing_divergences
-from manabot.infra.config import MatchConfig, ModelConfig
+from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
-from manabot.policy.cast_timing import CAST_TIMING_BUCKETS, cast_opportunities
+from manabot.policy.cast_timing import (
+    CAST_TIMING_BUCKETS,
+    cast_opportunities,
+    cast_timing,
+)
 from manabot.policy.inference import Evaluator
 from manabot.policy.prepare import Prepared
 from manabot.policy.returns import TrajectoryBoundaries
 from manabot.policy.rows import PolicySpace
-from manabot.policy.spans import ObservationSelection
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
 from manabot.sim.registration import EvalPrecision
 import managym
@@ -62,7 +63,7 @@ def test_branch_credit_drops_both_members_of_a_failed_pair(
     )
 
     def play_branches(
-        _space: ObservationSpace,
+        _space: PolicySpace,
         games: Sequence[PolicyGame],
         seeds: Sequence[int],
         _prepare: Prepare,
@@ -93,9 +94,7 @@ def test_branch_credit_drops_both_members_of_a_failed_pair(
         "manabot.eval.credit_assignment_probe.play_policy_games", play_branches
     )
     paired, failures = branch_credit(
-        ActorCritic(
-            ObservationSpace(), ModelConfig(hidden_dim=8, num_attention_heads=2)
-        ),
+        ScenePolicy(16, 2, depth=1),
         root,
         [18, 21, 52],
         [3, 5, 8],
@@ -202,12 +201,19 @@ def test_directional_kl_and_cast_probability_use_only_legal_offers() -> None:
 
 def save_test_policy(path: Path, seed: int) -> Path:
     torch.manual_seed(seed)
-    space = ObservationSpace()
-    agent = ActorCritic(
-        space,
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+    space = PolicySpace()
+    agent = ScenePolicy(
+        width=16,
+        heads=2,
+        depth=2,
+        encoder="transformer",
+        card_frames=False,
+        program_depth=2,
+        mlp_mult=2,
+        backbone="rmsnorm_swiglu",
+        space=space,
     )
-    save_checkpoint(agent, space, path, player_configs=None)
+    save_policy(agent, space, path, player_configs=None)
     return path
 
 
@@ -225,6 +231,10 @@ def checkpoint(tmp_path: Path) -> Iterator[Path]:
     ("verb", "options"),
     [
         ("filter-replay", ["--streams", "2", "--transitions", "8"]),
+        (
+            "filter-replay",
+            ["--streams", "2", "--transitions", "8", "--batch-closure", "exact-quota"],
+        ),
         ("branch-probe", ["--roots", "3", "--rollouts", "2"]),
     ],
 )
@@ -269,8 +279,14 @@ def test_probe_cli_writes_summary(
         retained = baseline["filters"]["decoupled"]["overall"]["retained"]
         assert baseline["advantage_scale"] == (1.0 if retained else None)
         assert output["deck_group_sizes"] == [2, len(decks) - 2]
-        assert output["rows"] == 16
-        assert output["bootstrapped_tail_fraction"] == 1
+        if "exact-quota" in options:
+            assert output["batch_closure"] == "exact-quota"
+            assert output["rows"] == 16
+            assert output["bootstrapped_tail_fraction"] == 1
+        else:
+            assert output["batch_closure"] == "complete-games"
+            assert output["rows"] >= 16
+            assert output["bootstrapped_tail_fraction"] == 0
     else:
         assert (
             output["roots_sampled"]
@@ -283,8 +299,9 @@ def test_probe_cli_writes_summary(
         )
 
 
+@pytest.mark.parametrize("controlled", [True, False])
 def test_timing_callback_keeps_parent_rows_fixed_across_forks(
-    checkpoint: Path,
+    controlled: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -335,8 +352,8 @@ def test_timing_callback_keeps_parent_rows_fixed_across_forks(
         precision="float32",
     )
 
-    # Use two checkpoint receipts with real input bindings and controlled logits.
-    other = save_test_policy(tmp_path / "fork.safetensors", 680)
+    checkpoint = save_test_policy(tmp_path / "parent.safetensors", 765)
+    other = save_test_policy(tmp_path / "fork.safetensors", 766)
 
     def ref(path: Path) -> CheckpointRef:
         return CheckpointRef(
@@ -356,10 +373,11 @@ def test_timing_callback_keeps_parent_rows_fixed_across_forks(
 
         return stub_evaluator(ref, precision, logits)
 
-    policies = PolicyCache(load)
-    monkeypatch.setattr(
-        "manabot.eval.timing_drift.resident_policies", lambda _target: policies
-    )
+    if controlled:
+        policies = PolicyCache(load)
+        monkeypatch.setattr(
+            "manabot.eval.timing_drift.resident_policies", lambda _target: policies
+        )
     parent, fork = checkpoint_player(ref(checkpoint)), checkpoint_player(ref(other))
     identical = play(Match[TimingDeal](config=deal, players=(parent, parent))).tables[
         "timing_kl"
@@ -368,195 +386,50 @@ def test_timing_callback_keeps_parent_rows_fixed_across_forks(
         "timing_kl"
     ][0]
     assert identical["seat"] == changed["seat"] == 0
+    assert sum(identical[f"{bucket}_rows"] for bucket in CAST_TIMING_BUCKETS) > 0
     for bucket in CAST_TIMING_BUCKETS:
-        assert identical[f"{bucket}_rows"] == changed[f"{bucket}_rows"] > 0
-        assert (
-            identical[f"{bucket}_kl_sum"] == identical[f"{bucket}_reverse_kl_sum"] == 0
-        )
-        assert identical[f"{bucket}_cast_delta_sum"] == 0
+        assert identical[f"{bucket}_rows"] == changed[f"{bucket}_rows"]
+        if not controlled and not changed[f"{bucket}_rows"]:
+            continue
+        assert changed[f"{bucket}_rows"] > 0
+        assert identical[f"{bucket}_kl_sum"] == pytest.approx(0.0, abs=1e-6)
+        assert identical[f"{bucket}_reverse_kl_sum"] == pytest.approx(0.0, abs=1e-6)
+        assert identical[f"{bucket}_cast_delta_sum"] == pytest.approx(0.0, abs=1e-6)
         assert changed[f"{bucket}_kl_sum"] > 0
         assert changed[f"{bucket}_reverse_kl_sum"] > 0
 
 
-def save_test_scene_policy(path: Path, seed: int) -> Path:
-    torch.manual_seed(seed)
-    space = PolicySpace()
-    agent = ScenePolicy(
-        width=16,
-        heads=2,
-        depth=2,
-        encoder="transformer",
-        card_frames=False,
-        program_depth=2,
-        mlp_mult=2,
-        backbone="rmsnorm_swiglu",
-        space=space,
-    )
-    save_policy(agent, space, path, player_configs=None)
-    return path
-
-
-def test_scene_cast_opportunities_match_v11_on_live_game() -> None:
+def test_cast_opportunities_match_live_offers() -> None:
     setup = EnvMatch(
         MatchConfig.authored("elemental-world-v2", "elemental_ur", "elemental_bg")
     ).to_rust()
     env = managym.Env(seed=42)
     obs, _ = env.reset(setup)
-    v11_space = ObservationSpace()
-    scene_space = PolicySpace()
+    space = PolicySpace()
     seen_buckets: set[str] = set()
     rng = np.random.default_rng(42)
     for _ in range(400):
-        v11_rows = ObservationSelection.from_batch(
-            v11_space,
-            managym.encode_observation_batch(
-                [obs],
-                v11_space.layout,
-                action_overflow=v11_space.config.action_overflow,
-            ),
+        actions = obs.action_space.actions
+        casts = [
+            a.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL for a in actions
+        ]
+        passes = [
+            a.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY for a in actions
+        ]
+        bucket = cast_timing(
+            obs.agent.is_active, obs.turn.phase, any(casts), any(passes)
         )
-        scene_rows = scene_space.encode(env)
-        v11_choices = list(cast_opportunities(v11_rows))
-        scene_choices = list(cast_opportunities(scene_rows))
-        assert len(scene_choices) == len(v11_choices)
-        for v11_choice, scene_choice in zip(v11_choices, scene_choices, strict=True):
-            assert scene_choice.bucket == v11_choice.bucket
-            np.testing.assert_array_equal(scene_choice.casts, v11_choice.casts)
-            np.testing.assert_array_equal(scene_choice.passes, v11_choice.passes)
-            seen_buckets.add(scene_choice.bucket)
+        choices = list(cast_opportunities(space.encode(env)))
+        if bucket is None:
+            assert not choices
+        else:
+            (choice,) = choices
+            assert choice.bucket == bucket
+            np.testing.assert_array_equal(choice.casts, casts)
+            np.testing.assert_array_equal(choice.passes, passes)
+            seen_buckets.add(choice.bucket)
         action = int(rng.integers(env.action_count()))
         obs, _, terminated, truncated, _ = env.step(action)
         if terminated or truncated:
             obs, _ = env.reset(setup)
     assert "main1" in seen_buckets
-
-
-@pytest.mark.parametrize(
-    ("verb", "options"),
-    [
-        ("filter-replay", ["--streams", "2", "--transitions", "8"]),
-        ("branch-probe", ["--roots", "3", "--rollouts", "2"]),
-    ],
-)
-def test_scene_probe_cli_writes_summary(
-    verb: str,
-    options: list[str],
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    ckpt = save_test_scene_policy(tmp_path / "scene.safetensors", 765)
-    out = tmp_path / verb
-    main(
-        [
-            verb,
-            "--checkpoint",
-            str(ckpt),
-            "--out-dir",
-            str(out),
-            "--device",
-            "cpu",
-            "--population",
-            "elemental",
-            *options,
-        ]
-    )
-    output = json.loads((out / "summary.json").read_bytes())
-    printed = capsys.readouterr().out
-    assert output["checkpoint_sha256"] == file_sha256(ckpt)
-    assert "| own-turn-0.10 |" in printed
-    if verb == "filter-replay":
-        assert output["batch_closure"] == "complete-games"
-        assert output["bootstrapped_tail_fraction"] == 0
-    else:
-        assert (
-            output["roots_sampled"]
-            == output["results"]["overall"]["roots_with_variance"]
-            == 3
-        )
-        assert output["results"]["overall"]["paired_rollouts"] == 6
-
-
-def test_scene_timing_callback_keeps_parent_rows_fixed_across_forks(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    ids = ["one", "two", "three"]
-    held = held_out_ids(ids, 2)
-    basics = ("Forest", "Island", "Mountain", "Plains", "Swamp")
-    pools = []
-    for name, key in zip(
-        ids, ("elemental_ur", "elemental_bg", "elemental_wb"), strict=True
-    ):
-        player = managym.authored_deck_setup("elemental-world-v2", key)
-        pools.append(
-            Pool(
-                id=name,
-                cards={
-                    card: count
-                    for card, count in player.decklist.items()
-                    if card not in basics
-                },
-                human_build=player.decklist,
-                split="held_out" if name in held else "train",
-            )
-        )
-    corpus = PoolCorpus(
-        provenance=PoolProvenance(
-            source_corpus_sha256="0" * 64,
-            source_dump_sha256="0" * 64,
-            url="fixture",
-            attribution="fixture",
-            license="fixture",
-            held_out_count=2,
-            basic_lands=basics,
-            human_build_indexes=dict.fromkeys(ids, 0),
-        ),
-        pools=tuple(pools),
-    )
-    corpus_path = tmp_path / "pools.json"
-    corpus_path.write_text(corpus.model_dump_json())
-    monkeypatch.setenv("ETUDE_INPUTS_DIR", str(tmp_path))
-    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
-    deal = TimingDeal(
-        corpus="fixture.json",
-        input_name=corpus_path.name,
-        corpus_sha256=file_sha256(corpus_path),
-        first=0,
-        second=1,
-        seed=125,
-        precision="float32",
-    )
-    parent_path = save_test_scene_policy(tmp_path / "parent.safetensors", 765)
-    fork_path = save_test_scene_policy(tmp_path / "fork.safetensors", 766)
-
-    def ref(path: Path) -> CheckpointRef:
-        return CheckpointRef(
-            address=f"fixture/{path.stem}",
-            artifact=ArtifactRef(
-                uri=path.as_uri(),
-                sha256=file_sha256(path),
-                size_bytes=path.stat().st_size,
-            ),
-        )
-
-    parent, fork = (
-        checkpoint_player(ref(parent_path)),
-        checkpoint_player(ref(fork_path)),
-    )
-    identical = play(Match[TimingDeal](config=deal, players=(parent, parent))).tables[
-        "timing_kl"
-    ][0]
-    changed = play(Match[TimingDeal](config=deal, players=(fork, parent))).tables[
-        "timing_kl"
-    ][0]
-    assert identical["seat"] == changed["seat"] == 0
-    total_rows = sum(identical[f"{bucket}_rows"] for bucket in CAST_TIMING_BUCKETS)
-    assert total_rows > 0
-    for bucket in CAST_TIMING_BUCKETS:
-        assert identical[f"{bucket}_rows"] == changed[f"{bucket}_rows"]
-        assert identical[f"{bucket}_kl_sum"] == pytest.approx(0.0, abs=1e-6)
-        assert identical[f"{bucket}_reverse_kl_sum"] == pytest.approx(0.0, abs=1e-6)
-        assert identical[f"{bucket}_cast_delta_sum"] == pytest.approx(0.0, abs=1e-6)
-        if changed[f"{bucket}_rows"] > 0:
-            assert changed[f"{bucket}_kl_sum"] > 0
-            assert changed[f"{bucket}_reverse_kl_sum"] > 0

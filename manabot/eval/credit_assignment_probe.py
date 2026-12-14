@@ -95,7 +95,7 @@ class TimingRoot:
 
 
 class ProbePolicy(Protocol):
-    """Minimal backend-free policy surface shared by v11 and Scene probes."""
+    """Acting-viewer predictions used to sample and branch timing decisions."""
 
     observation_space: PolicySpace
 

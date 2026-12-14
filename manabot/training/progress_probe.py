@@ -24,27 +24,23 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import read_safetensor_metadata
-from manabot.policy.game_input import decision_settings
 from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
-from manabot.policy.spans import ObservationSelection
 from manabot.training.deck_schedule import DeckSchedule, StageCohorts, stage_cohorts
 from manabot.training.decks import UniformDecks
 import managym
 
 if TYPE_CHECKING:
     from manabot.backends.torch.collection import CollectionSession
-    from manabot.backends.torch.policy import ActorCritic
     from manabot.backends.torch.scene_policy import ScenePolicy
 
 PROBE_MAX_STEPS = 4_000
 
 # Log probabilities [rows, actions] of one wave of decisions; padding is -inf.
-type Forward = Callable[[ObservationSelection | PolicyRows], np.ndarray]
+type Forward = Callable[[PolicyRows], np.ndarray]
 
 
 @dataclass(frozen=True)
@@ -211,7 +207,7 @@ class _Game:
 
 
 def play_probe_legs(
-    space: ObservationSpace | PolicySpace,
+    space: PolicySpace,
     legs: Sequence[ProbeLeg],
     candidate: Forward,
     opponent: Forward | None,
@@ -224,7 +220,7 @@ def play_probe_legs(
     Without an `opponent` the native heuristic plays the other seat. Results do
     not depend on `slots`, up to the forwards' batch-size rounding.
     """
-    heuristic = f"heuristic:{decision_settings(space).max_actions}"
+    heuristic = f"heuristic:{space.settings.max_actions}"
 
     def policies(leg: ProbeLeg) -> tuple[str, str]:
         if opponent is not None:
@@ -239,24 +235,9 @@ def play_probe_legs(
         return _Game(index, leg, (first, second))
 
     count = min(slots, len(legs))
-    scene = space if isinstance(space, PolicySpace) else None
-    v11 = space if isinstance(space, ObservationSpace) else None
-    vector = managym.VectorEnv(
-        count,
-        skip_trivial=True,
-        threads=min(workers, count),
-        decision_memory=v11 is not None and v11.config.max_decision_records > 0,
-        decision_memory_include_own=v11 is not None
-        and v11.config.decision_memory_include_own,
-        decision_events=v11 is not None and v11.config.policy_history_version == 1,
-    )
+    vector = managym.VectorEnv(count, skip_trivial=True, threads=min(workers, count))
     buffers = step_buffers(count)
-    if v11 is None:
-        vector.set_step_outcomes(buffers)
-    else:
-        vector.set_observation_layout(
-            buffers, v11.layout, action_overflow=v11.config.action_overflow
-        )
+    vector.set_step_outcomes(buffers)
 
     scores: list[float | None] = [None] * len(legs)
     seated: list[_Game | None] = [game(index) for index in range(count)]
@@ -327,23 +308,16 @@ def play_probe_legs(
             if not wave:
                 continue
             assert forward is not None
-            if scene is not None:
-                mask = np.zeros(count, dtype=bool)
-                mask[wave] = True
-                rows, failures = scene.read_slots(
-                    vector, mask.tolist(), scene.settings.action_overflow
-                )
-                for slot in failures:
-                    seated[slot] = None
-                wave = [slot for slot in wave if slot not in failures]
-                if not wave:
-                    continue
-            else:
-                assert v11 is not None
-                coordinates = vector.observation_rows()
-                rows = ObservationSelection(
-                    v11, tuple(coordinates[slot] for slot in wave)
-                )
+            mask = np.zeros(count, dtype=bool)
+            mask[wave] = True
+            rows, failures = space.read_slots(
+                vector, mask.tolist(), space.settings.action_overflow
+            )
+            for slot in failures:
+                seated[slot] = None
+            wave = [slot for slot in wave if slot not in failures]
+            if not wave:
+                continue
             for slot, logs in zip(wave, forward(rows), strict=True):
                 current = seated[slot]
                 assert current is not None
@@ -386,8 +360,8 @@ def deal_statistics(scores: Sequence[float | None]) -> dict[str, int | float]:
 
 
 def run_progress_probe(
-    candidate: "ActorCritic | ScenePolicy",
-    baseline: "ActorCritic | ScenePolicy",
+    candidate: "ScenePolicy",
+    baseline: "ScenePolicy",
     numerics: "CollectionSession",
     *,
     cohorts: StageCohorts,
@@ -400,7 +374,6 @@ def run_progress_probe(
 ) -> list[dict[str, str | int | float]]:
     """One row per (cohort, opponent) for the weights after the update."""
     space = candidate.observation_space
-    assert isinstance(space, (ObservationSpace, PolicySpace))
     rows: list[dict[str, str | int | float]] = []
     with ExitStack() as scopes:
         forwards: list[Forward] = []

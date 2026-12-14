@@ -47,7 +47,7 @@ from managym.recording import ScalarCapture, read_record
 from managym.replay import walk
 
 if TYPE_CHECKING:
-    from manabot.policy.inference import PolicyEvaluator, V11Policy
+    from manabot.policy.inference import PolicyEvaluator
     from manabot.sim.search.mirror_tree import Leaf
     from managym.search import FloatArray
 
@@ -103,7 +103,7 @@ def filtered(p: FloatArray, rule: Interior) -> FloatArray:
 def choose(
     arm: Arm,
     config: Setting,
-    model: PolicyEvaluator[V11Policy],
+    model: PolicyEvaluator,
     env: managym.Env,
     obs: managym.Observation,
     seed: int,

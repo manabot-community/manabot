@@ -34,7 +34,6 @@ from manabot.backends.inference import (
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.policy.inference import (
     PolicyEvaluator,
-    ScenePolicy,
 )
 from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.registration import EvalPrecision
@@ -273,7 +272,7 @@ class BaselineSession:
             profiler=profiler,
             metrics=metrics,
         )
-        self.evaluator: PolicyEvaluator[ScenePolicy] | None = evaluator
+        self.evaluator: PolicyEvaluator | None = evaluator
         self.runner_identity = runner_identity(
             evaluator.execution.device, evaluator.execution.precision
         )

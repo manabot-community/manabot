@@ -625,7 +625,6 @@ authoring an experiment off-GPU. It chooses from the device family and model sha
 
 On the L4, 32-, 40- and 48-wide bf16 heads used memory-efficient SDPA.
 20- and 36-wide heads fell back to math SDPA and ran slower than float32.
-The shared CUDA and MLX width floor keeps `w64` in float32.
 [L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md)
 
 On the M4 Max, eager MLX bf16 improved median throughput over compiled float32

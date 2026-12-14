@@ -16,7 +16,6 @@ import numpy as np
 from pydantic import Field, model_validator
 
 from manabot.env.match import Match
-from manabot.env.observation import shared_space
 from manabot.eval.policy_games import (
     DecisionWave,
     Failure,
@@ -27,8 +26,8 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import SHA256_PATTERN, StrictModel
 from manabot.model.world import validate_agent_decks
-from manabot.policy.inference import PolicyEvaluator, V11Policy
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.inference import PolicyEvaluator
+from manabot.policy.rows import PolicyRows
 import managym
 from managym.enums import ZoneEnum
 
@@ -72,7 +71,7 @@ class ValueLensRoot(StrictModel):
 
 
 def capture_stratified_roots(
-    policy: PolicyEvaluator[V11Policy],
+    policy: PolicyEvaluator,
     games: Iterable[PolicyGame],
     *,
     count: int,
@@ -120,7 +119,7 @@ def capture_stratified_roots(
                     else int(np.abs(progress - (target + 0.5) / DECILES).argmin())
                 )
                 roots.append(
-                    _capture_root(policy, game, actions[:index], float(progress[index]))
+                    _capture_root(game, actions[:index], float(progress[index]))
                 )
         if len(roots) == count:
             break
@@ -128,19 +127,13 @@ def capture_stratified_roots(
 
 
 def _capture_root(
-    policy: PolicyEvaluator[V11Policy],
     game: PolicyGame,
     prefix: Sequence[int],
     progress: float,
 ) -> ValueLensRoot:
     # Replay selected commands once, rather than cloning a native game and its
     # growing history at every candidate decision before the length is known.
-    config = policy.policy.observation_space.config
-    env = managym.Env(
-        seed=game.seed,
-        decision_memory=config.max_decision_records > 0,
-        decision_memory_include_own=config.decision_memory_include_own,
-    )
+    env = managym.Env(seed=game.seed)
     obs, _ = env.reset(game.setup)
     for action in prefix:
         obs, _, terminated, truncated, _ = env.step(action)
@@ -212,7 +205,7 @@ class RootPack(StrictModel):
 
 
 def capture_root_pack(
-    policy: PolicyEvaluator[V11Policy],
+    policy: PolicyEvaluator,
     parent_sha256: str,
     groups: Sequence[Sequence[managym.Deck]],
     capture: LensCapture,
@@ -222,7 +215,7 @@ def capture_root_pack(
         raise ValueError("value lens requires a signed-outcome critic")
     deal_seed, capture_seed, branch_seed = np.random.SeedSequence(capture.seed).spawn(3)
     rng = np.random.default_rng(deal_seed)
-    config = policy.policy.observation_space.config
+    config = policy.policy.observation_space.settings
 
     def games() -> Iterable[PolicyGame]:
         # Balance populations without tying their order to progress deciles.
@@ -279,7 +272,7 @@ def load_root_pack(path: Path) -> RootPack:
 
 
 def run_split_half_rollouts(
-    policy: PolicyEvaluator[V11Policy],
+    policy: PolicyEvaluator,
     roots: Sequence[ValueLensRoot],
     *,
     pilot: int,
@@ -302,7 +295,6 @@ def run_split_half_rollouts(
         _root_game(policy, root, snapshot)
         for root, snapshot in zip(roots, snapshots, strict=True)
     ]
-    memory = policy.policy.observation_space.config.max_decision_records > 0
     outcomes: list[list[float | None]] = [[] for _ in roots]
     # Spawn once per root, then once per lane group. Seed assignment does not
     # depend on the batch size or on survival of any continuation.
@@ -331,7 +323,7 @@ def run_split_half_rollouts(
                     snapshots[i],
                     managym.RestoreOptions.shuffle_libraries(
                         shuffle,
-                        enable_decision_memory=memory,
+                        enable_decision_memory=False,
                     ),
                 )
                 for slot, (i, shuffle, _) in enumerate(batch)
@@ -362,7 +354,7 @@ def _ignore_wave(_vector: managym.VectorEnv, _wave: DecisionWave) -> None:
 
 
 def _root_game(
-    policy: PolicyEvaluator[V11Policy],
+    policy: PolicyEvaluator,
     root: ValueLensRoot,
     snapshot: managym.GameSnapshot,
 ) -> PolicyGame:
@@ -372,38 +364,30 @@ def _root_game(
 
 
 def score_critic_on_roots(
-    policy: PolicyEvaluator[V11Policy],
+    policy: PolicyEvaluator,
     roots: Sequence[ValueLensRoot],
     *,
     streams: int,
 ) -> np.ndarray:
-    """Read signed critic values through the candidate's evaluation layout."""
+    """Read signed critic values from each restored decision."""
     if policy.policy.value_semantic != "signed_outcome":
         raise ValueError("value lens requires a signed-outcome critic")
-    space = shared_space(policy.policy.observation_space, seat_mana=True)
+    space = policy.policy.observation_space
     predictions = np.full(len(roots), np.nan)
     for batch in batched(enumerate(roots), streams):
         positions: list[int] = []
-        rows: list[tuple[managym.ObservationBatch, int]] = []
+        rows: list[PolicyRows] = []
         for i, root in batch:
             snapshot = root.restore()
             validate_agent_decks(policy.policy, Match(root.match).to_rust())
             try:
-                encoded = managym.encode_observation_batch(
-                    [snapshot.restore()],
-                    space.layout,
-                    space.config.action_overflow,
-                )
+                encoded = space.encode(snapshot.restore())
             except managym.ObservationCapacity:
                 continue
             positions.append(i)
-            rows.append((encoded, 0))
+            rows.append(encoded)
         if rows:
-            _, values = policy.forward(
-                policy.prepare(
-                    ObservationSelection(space, tuple(rows)),
-                )
-            )
+            _, values = policy.forward(policy.prepare(space.concatenate(rows)))
             if values.shape != (len(rows),) or not np.isfinite(values).all():
                 raise ValueError("critic must return one finite signed value per root")
             predictions[positions] = np.clip((values + 1) / 2, 0, 1)
@@ -435,7 +419,7 @@ class ValueLensReport:
 
 
 def score_root_pack(
-    policy: PolicyEvaluator[V11Policy],
+    policy: PolicyEvaluator,
     pack: RootPack,
     *,
     streams: int,

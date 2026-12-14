@@ -19,7 +19,6 @@ from manabot.policy.inference import (
     EvalTarget as EvalTarget,
     InferenceExecution,
     PolicyEvaluator,
-    ScenePolicy,
 )
 from manabot.policy.rows import PolicyRows
 from manabot.scene.checkpoint import read_policy_checkpoint
@@ -182,7 +181,7 @@ def load_evaluator(
     device: EvalTarget,
     profiler: Profiler | None = None,
     metrics: ForwardMetrics | None = None,
-) -> PolicyEvaluator[ScenePolicy]:
+) -> PolicyEvaluator:
     if precision is not None:
         validate_eval_precision(device, precision)
     checkpoint = read_policy_checkpoint(path)

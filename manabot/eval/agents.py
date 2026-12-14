@@ -301,8 +301,6 @@ class Sampler:
     policy: ResidentPolicy
     deterministic: bool = False
     allow_deck_repetition: bool = False
-    # Memory ablation: the policy sees the live board with an empty decision log.
-    blank_decision_memory: bool = False
     search: LocalSearchConfig | None = None
 
     def sample(self, logits: np.ndarray, legal: np.ndarray, seed: int) -> int:
@@ -399,16 +397,8 @@ def seat_flag(player: CheckpointPlayer, name: str) -> bool:
     return value
 
 
-def blank_decision_memory(player: CheckpointPlayer) -> bool:
-    """Whether the seat declares the memory ablation."""
-    return seat_flag(player, "blank_decision_memory")
-
-
 def checkpoint_sampler(player: CheckpointPlayer, forward: ResidentPolicy) -> Sampler:
     """Seat a checkpoint; a `local_update` config makes it a pooled-search seat."""
-    blank = blank_decision_memory(player)
-    if blank and isinstance(forward.inputs.space, PolicySpace):
-        raise ValueError("Scene does not support decision-memory ablation")
     search = None
     if "local_update" in player.config:
         if not forward.active.supports_search:
@@ -421,7 +411,6 @@ def checkpoint_sampler(player: CheckpointPlayer, forward: ResidentPolicy) -> Sam
         policy=forward,
         deterministic=seat_flag(player, "deterministic"),
         allow_deck_repetition=seat_flag(player, "allow_deck_repetition"),
-        blank_decision_memory=blank,
         search=search,
     )
 

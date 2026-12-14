@@ -17,7 +17,6 @@ from manabot.env.match import Match as EnvMatch
 from manabot.eval.agent_loader import select_device
 from manabot.eval.agents import (
     PolicyCache,
-    blank_decision_memory,
     checked_logits,
     checkpoint_sampler,
     resident_policies,
@@ -27,10 +26,6 @@ from manabot.eval.policy_games import DecisionWave, PolicyGame, play_policy_game
 from manabot.eval.tla_trophy_deals import Deal, filtered_pool_pairing
 from manabot.infra.provenance import process_fingerprints
 from manabot.policy.cast_timing import CAST_TIMING_BUCKETS, cast_opportunities
-from manabot.policy.game_input import decision_settings
-from manabot.policy.prepare import Prepared
-from manabot.policy.rows import PolicyRows, PolicySpace
-from manabot.policy.spans import ObservationSelection
 from manabot.recipes.limited_pools import read_playable_pools
 from manabot.sim.registration import EvalPrecision
 import managym
@@ -102,14 +97,8 @@ def timing_drift(
     parent_inputs = policies.read(parent.checkpoint)
     fork_inputs = policies.read(fork.checkpoint)
     space = parent_inputs.space
-    if type(space) is not type(fork_inputs.space):
-        raise ValueError("timing drift requires matching policy input families")
-    if (
-        isinstance(space, PolicySpace)
-        and isinstance(fork_inputs.space, PolicySpace)
-        and space.card_frames != fork_inputs.space.card_frames
-    ):
-        raise ValueError("timing drift requires matching Scene card_frames layouts")
+    if space.card_frames != fork_inputs.space.card_frames:
+        raise ValueError("timing drift requires matching card_frames settings")
     parent_forward = policies.forward(parent.checkpoint, spec.precision)
     fork_forward = policies.forward(
         fork.checkpoint,
@@ -117,16 +106,6 @@ def timing_drift(
         active={(parent_inputs.sha256, spec.precision)},
     )
     parent_sampler = checkpoint_sampler(parent, parent_forward)
-    blank_fork_memory = blank_decision_memory(fork)
-
-    def prepare_parent(rows: PolicyRows) -> Prepared[np.ndarray]:
-        observations: PolicyRows = (
-            rows.batch.blank_decision_memory()
-            if parent_sampler.blank_decision_memory
-            and isinstance(rows, ObservationSelection)
-            else rows
-        )
-        return parent_forward.prepare(observations)
 
     totals = np.zeros((len(CAST_TIMING_BUCKETS), 4), dtype=np.float64)
 
@@ -137,12 +116,7 @@ def timing_drift(
         selected = np.array([choice.row for choice in choices])
         buckets = np.array([choice.bucket for choice in choices])
         rows = wave.rows.select(selected)
-        observations: PolicyRows = (
-            rows.batch.blank_decision_memory()
-            if blank_fork_memory and isinstance(rows, ObservationSelection)
-            else rows
-        )
-        prepared = fork_forward.prepare(observations)
+        prepared = fork_forward.prepare(rows)
         legal = wave.legal[selected]
         if not np.array_equal(legal, prepared.legal):
             raise ValueError("fork and parent must score the same legal action prefix")
@@ -164,7 +138,7 @@ def timing_drift(
                 drift.cast_probability_delta[mask].sum(),
             )
 
-    settings = decision_settings(space)
+    settings = space.settings
     starts = []
     for leg in spec.leg_numbers:
         match = spec.matchup.match(leg).model_copy(
@@ -184,7 +158,7 @@ def timing_drift(
         space,
         starts,
         seeds,
-        prepare_parent,
+        parent_forward.prepare,
         lambda inputs: (parent_forward(inputs), None),
         visit,
         max_steps=spec.max_commands,

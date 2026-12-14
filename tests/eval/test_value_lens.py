@@ -1,6 +1,5 @@
 from collections.abc import Iterator, Sequence
 from itertools import product
-import json
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -9,9 +8,7 @@ import pytest
 import torch
 
 from manabot.backends.inference import load_evaluator
-from manabot.backends.torch.checkpoint import save_checkpoint
-from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import ObservationSpace
+from manabot.env.decision_settings import DecisionSettings
 from manabot.eval import value_lens
 from manabot.eval.policy_games import (
     DecisionWave,
@@ -32,10 +29,12 @@ from manabot.eval.value_lens import (
     score_critic_on_roots,
     summarize_value_lens,
 )
-from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
-from manabot.policy.inference import PolicyEvaluator, V11Policy
+from manabot.infra.config import MatchConfig
+from manabot.policy.inference import PolicyEvaluator
+from manabot.policy.rows import PolicySpace
 import managym
 from scripts.run_value_lens import main
+from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 
 
 def _root(**props: object) -> ValueLensRoot:
@@ -152,25 +151,17 @@ def checkpoint(tmp_path: Path) -> Iterator[Path]:
         torch.set_num_threads(1)
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(788)
-            space = ObservationSpace()
-            agent = ActorCritic(
-                space,
-                ModelConfig(
-                    hidden_dim=8,
-                    num_attention_heads=2,
-                    attention_on=False,
-                    value_kind="categorical_wdl",
-                ),
-            )
             path = tmp_path / "policy.safetensors"
-            save_checkpoint(agent, space, path, player_configs=_game(0).setup)
+            save_scene_checkpoint(
+                path, DecisionSettings(), player_configs=_game(0).setup
+            )
         yield path
     finally:
         torch.set_num_threads(threads)
 
 
 @pytest.fixture
-def evaluator(checkpoint: Path) -> PolicyEvaluator[V11Policy]:
+def evaluator(checkpoint: Path) -> PolicyEvaluator:
     return load_evaluator(checkpoint, "float32", device="cpu")
 
 
@@ -181,45 +172,54 @@ def _game(seed: int) -> PolicyGame:
     )
 
 
-@pytest.mark.parametrize(("saved", "expected"), [(256, 1024), (2048, 2048)])
-def test_policy_game_uses_evaluation_limits(saved: int, expected: int) -> None:
-    space = ObservationSpace(ObservationConfig(max_relations=saved, max_actions=64))
+def test_policy_game_reads_the_saved_offer_prefix() -> None:
+    space = PolicySpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
     prepare = Mock(side_effect=StopIteration)
     with pytest.raises(StopIteration):
         value_lens.play_policy_games(
             space, [_game(788)], [788], prepare, Mock(), Mock(), max_steps=1
         )
-    (selection,) = prepare.call_args.args
-    batch, _ = selection.coordinates[0]
-    assert selection.space.layout == batch.layout
-    assert batch.layout.limits.relations == expected
-    assert batch.layout.limits.actions == 64
+    (rows,) = prepare.call_args.args
+    assert rows.action_capacity == 1
+    assert rows.action_counts.tolist() == [1]
 
 
-def test_critic_scores_root_above_saved_relation_limit(monkeypatch) -> None:
-    opening, _ = managym.Env(seed=788).reset(_game(788).setup)
-    frame = json.loads(opening.continuation_json())[0]
-    frame.update(kind=10, decision=4, mode=None, targets=[])
-    obs = managym.Observation.from_json(
-        opening.toJSON(), continuation_json=json.dumps([frame] * 257)
+def test_offer_overflow_censors_only_the_oversized_branch(
+    evaluator: PolicyEvaluator,
+) -> None:
+    deck = managym.Deck({"Mountain": 8, "Forest": 8})
+    game = PolicyGame(
+        managym.GameSetup([deck.player(), deck.player()], decklists="closed"), 788
     )
-    snapshot = Mock()
-    snapshot.restore.return_value = obs
-    monkeypatch.setattr(ValueLensRoot, "restore", lambda self: snapshot)
-    evaluator = Mock()
-    evaluator.policy.world_binding = None
-    evaluator.policy.value_semantic = "signed_outcome"
-    evaluator.policy.observation_space = ObservationSpace(
-        ObservationConfig(max_relations=256)
+    engine = managym.Env(seed=game.seed)
+    engine.reset(game.setup)
+    opening = engine.snapshot()
+    engine.step(0)
+    engine.step(0)
+    assert engine.action_count() > 2
+    visit = Mock()
+    outcomes = value_lens.play_policy_games(
+        PolicySpace(DecisionSettings(max_actions=2)),
+        [game, game],
+        [1, 2],
+        evaluator.prepare,
+        evaluator.forward,
+        visit,
+        max_steps=1,
+        branches=[
+            managym.SlotLoad.snapshot(0, engine.snapshot()),
+            managym.SlotLoad.snapshot(1, opening),
+        ],
     )
-    evaluator.forward.return_value = (None, np.array([0.5]))
-    assert score_critic_on_roots(evaluator, [_root()], streams=1).tolist() == [0.75]
-    (selection,) = evaluator.prepare.call_args.args
-    assert selection.space.layout.limits.relations == 1024
+    assert outcomes == [
+        GameOutcome(failure="capacity"),
+        GameOutcome(failure="step_limit"),
+    ]
+    assert visit.call_args.args[1].slots.tolist() == [1]
 
 
 def test_capture_replays_the_actual_stratified_decisions(
-    evaluator: PolicyEvaluator[V11Policy],
+    evaluator: PolicyEvaluator,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -239,7 +239,7 @@ def test_capture_replays_the_actual_stratified_decisions(
                 digests.setdefault(seeds[slot], []).append(digest)
 
     def record(
-        space: ObservationSpace,
+        space: PolicySpace,
         games: Sequence[PolicyGame],
         seeds: Sequence[int],
         prepare: Prepare,
@@ -309,10 +309,10 @@ def test_capture_replays_the_actual_stratified_decisions(
 
 
 def test_rollout_seeds_are_distinct_and_scoring_seeds_survive_pilot_omission(
-    evaluator: PolicyEvaluator[V11Policy],
+    evaluator: PolicyEvaluator,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    root = value_lens._capture_root(evaluator, _game(788), (), 0)
+    root = value_lens._capture_root(_game(788), (), 0)
     shuffle_seeds: list[int] = []
     policy_seeds: list[int] = []
     native_options = managym.RestoreOptions
@@ -328,7 +328,7 @@ def test_rollout_seeds_are_distinct_and_scoring_seeds_survive_pilot_omission(
             )
 
     def settle(
-        _space: ObservationSpace,
+        _space: PolicySpace,
         games: Sequence[PolicyGame],
         seeds: Sequence[int],
         *_: object,
@@ -416,7 +416,7 @@ def test_capture_and_score_cli_keeps_the_parent_pilot(
 
 
 def test_censor_game_errors_records_failure_instead_of_raising(
-    evaluator: PolicyEvaluator[V11Policy],
+    evaluator: PolicyEvaluator,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     real_vector = managym.VectorEnv
