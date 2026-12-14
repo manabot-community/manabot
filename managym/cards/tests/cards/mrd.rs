@@ -439,3 +439,23 @@ fn platinum_angel_ignores_poison_and_empty_library_draws() {
     settle(&mut s);
     assert!(!s.game().is_game_over());
 }
+
+/// Platinum Angel (CR 104.3e): "you lose the game" instructions and an
+/// opponent's "you win the game" both do nothing while she is controlled;
+/// the Angel's controller can still win.
+#[test]
+fn platinum_angel_blocks_instructed_loss_and_opposing_wins() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Platinum Angel"]);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    s.game_mut().lose_game(PlayerId(0));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    s.game_mut().win_game(PlayerId(1));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    s.game_mut().win_game(PlayerId(0));
+    s.assert_winner(0);
+}
