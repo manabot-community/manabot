@@ -2785,7 +2785,9 @@ fn static_witnesses() -> Vec<StaticAbility> {
             by_spells: None,
         }),
         StaticAbility::SpellsCantTarget(managym::state::card::SourceQuality::Everything),
-        StaticAbility::ControlledCreaturesSpellsCantTarget(managym::state::card::SourceQuality::Everything),
+        StaticAbility::ControlledCreaturesSpellsCantTarget(
+            managym::state::card::SourceQuality::Everything,
+        ),
         StaticAbility::CantBeTargetedBy(managym::state::card::SourceQuality::Everything),
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
