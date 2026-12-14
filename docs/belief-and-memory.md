@@ -272,8 +272,10 @@ block. Color KL skips decks with no colored pips. Macro MSE uses source-training
 means and fixed reference scales. The supervised E0 fits weight these profile
 losses by 0.25 and prototype balance by 0.01.
 
-Checkpoints store the readout shape and ordered member card files. Loading
-rebinds card counts by key. Replay buffers bind game member indices by name.
+Checkpoints store the readout shape and ordered member card files. Use v0.3.4
+to load and re-save older checkpoints with `aux_only`, `stats_weight` and
+`balance_weight` in the readout header. Loading rebinds card counts by key.
+Replay buffers bind game member indices by name.
 With no members or readout the single-format model retains its original
 initialization, predictions, identity and checkpoint bytes. Live self-play
 continues to use the single-format model.

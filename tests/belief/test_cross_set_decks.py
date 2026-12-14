@@ -1,6 +1,7 @@
 """Behavior of the Torch deck hypothesizer on a shared card axis."""
 
 from collections.abc import Iterator
+import json
 import math
 from pathlib import Path
 
@@ -25,9 +26,11 @@ from manabot.backends.torch.deck_hypothesis_fit import (
 from manabot.belief.deck_belief import format_cards
 from manabot.belief.deck_gameplay import GameTrajectory
 from manabot.belief.deck_hypothesis import (
+    FORMAT,
     ArchetypeSettings,
     DeckBeliefTraining,
     member_format,
+    parse_deck_hypothesizer_metadata,
 )
 from manabot.belief.deck_stats import (
     MACRO_SCALES,
@@ -422,7 +425,10 @@ def test_macro_objective_is_centered_on_source_and_excludes_land(
         stats_weight=0.25,
         balance_weight=0.01,
     )
-    assert type(header).model_validate(saved) == header
+    with pytest.raises(ValueError, match="aux_only"):
+        parse_deck_hypothesizer_metadata(
+            {"format": FORMAT, "hypothesizer": json.dumps(saved)}
+        )
     restored = load_deck_hypothesizer(path, cards.format)
     assert header.archetypes == settings
     assert restored.identity == model.identity
