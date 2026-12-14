@@ -43,6 +43,35 @@ fn eternal_witness_returns_a_graveyard_card() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
 }
 
+/// A resolving spell that puts Eternal Witness onto the battlefield is already
+/// in the graveyard when the trigger is put on the stack, so it can target the
+/// spell (CR 608.2n, CR 603.3).
+#[test]
+fn eternal_witness_returned_by_a_spell_can_target_that_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{cast_card, choose, pass_until, pay_rest, resolve_top},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Cosmic Rebirth", "Eternal Witness"]);
+    let witness = plant_in_graveyard(&mut s, 0, "Eternal Witness");
+    let rebirth = force_new_card_in_hand(&mut s, 0, "Cosmic Rebirth");
+    cast_card(&mut s, rebirth);
+    assert!(s.choose_target(Target::GraveyardCard(witness)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(zone_of(&s, witness), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, rebirth), Some(ZoneType::Graveyard));
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, rebirth))));
+}
+
 /// Declining Eternal Witness's "may" leaves the card in the graveyard.
 #[test]
 fn eternal_witness_may_be_declined() {
