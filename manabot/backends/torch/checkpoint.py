@@ -273,7 +273,10 @@ def seeded_inference(seed: int, *, cpu_only: bool = False) -> Iterator[None]:
         torch.random.fork_rng(devices=[] if cpu_only else None),
         torch.inference_mode(),
     ):
-        torch.manual_seed(seed)
+        if cpu_only:
+            torch.random.default_generator.manual_seed(seed)
+        else:
+            torch.manual_seed(seed)
         yield
 
 

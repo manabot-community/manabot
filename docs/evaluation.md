@@ -1859,8 +1859,16 @@ uv run --extra openrouter python -m manabot.verify.llm_game \
   --openrouter configs/llm/openrouter-haiku-high.json --out .runs/openrouter/game
 ```
 
-`GameConfig.opponent_checkpoint` substitutes a frozen policy for the random
-opponent, which is how Haiku 5.5 played MTG-183's final checkpoint to 51–49
+Set `GameConfig.opponent_checkpoint` to a compatible local `.safetensors`
+policy to replace the random opponent. Its seat uses the saved mana settings.
+The game stops if the policy cannot read every native offer, even with
+`action_overflow="first-legal"`. Each CPU draw uses `opponent_seed` plus the
+number of previous checkpoint decisions. The game folder records the digest,
+decision settings and card frames in `opponent.json`. Etude matches seed the
+resident policy once per game. Both paths record the chosen reference and
+timings in each checkpoint decision's `policy.json`.
+
+Historical v11 checkpoints require v0.3.4. Haiku 5.5 played MTG-183's final checkpoint to 51–49
 over 100 games at $0.37 a game
 ([Haiku versus MTG-183](../experiments/reports/haiku-mtg183.md)). Qwen3.5-9B on an L4
 won one functional game in 308 decisions with every selection valid first time

@@ -1,10 +1,12 @@
 """Hosted requests retain the shared selection protocol and honest billing."""
 
 import asyncio
+from dataclasses import replace
 from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
+from unittest.mock import call, patch
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer
@@ -14,18 +16,18 @@ import pytest
 import torch
 
 from manabot.backends import resolve
-from manabot.backends.torch.checkpoint import save_checkpoint
-from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.identity import file_sha256
 from manabot.llm.budget import BudgetConfig, BudgetLedger
 from manabot.llm.openrouter import OpenRouterConfig, OpenRouterResult, OpenRouterSession
 from manabot.llm.schema import DecisionInput
 from manabot.llm.selection import REPAIR, decision_messages
+from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.llm_game import GameConfig, play
 from manabot.verify.llm_match import checkpoint_opponent
+from manabot.verify.llm_opponent import CheckpointOpponent
 import managym
+from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 
 
 def decision() -> DecisionInput:
@@ -338,23 +340,27 @@ def test_hosted_game_replays_and_accounts_for_every_attempt(tmp_path: Path) -> N
     assert summary.llm_phases == {}
 
 
+@pytest.fixture
+def checkpoint(tmp_path: Path) -> Path:
+    path = tmp_path / "policy.safetensors"
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(91)
+        save_scene_checkpoint(
+            path,
+            DecisionSettings(mana_payment="auto", mana_floats="usable"),
+            card_frames=True,
+            player_configs=[
+                managym.PlayerConfig(str(seat), GameConfig().deck) for seat in (0, 1)
+            ],
+        )
+    return path
+
+
 def test_preloaded_campaign_opponent_keeps_timing_and_model_seat_control(
-    tmp_path: Path,
+    tmp_path: Path, checkpoint: Path
 ) -> None:
     config = GameConfig(max_decisions=8)
-    path = tmp_path / "policy.pt"
-    space = ObservationSpace(ObservationConfig())
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(91)
-        agent = ActorCritic(space, ModelConfig(hidden_dim=16, attention_layers=1))
-    save_checkpoint(
-        agent,
-        space,
-        path,
-        player_configs=[
-            managym.PlayerConfig(str(seat), config.deck) for seat in (0, 1)
-        ],
-    )
+    path = checkpoint
     artifact = ArtifactRef(
         uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
     )
@@ -362,10 +368,19 @@ def test_preloaded_campaign_opponent_keeps_timing_and_model_seat_control(
         name="control",
         checkpoint=CheckpointRef(address=artifact.uri, artifact=artifact),
     )
-    opponent = checkpoint_opponent(player, tmp_path / "cache", backend=resolve("torch"))
-    summary = play(
-        config, tmp_path / "game", None, opponent=opponent, backend=resolve("torch")
-    )
+    backend = resolve("torch")
+    opponent = checkpoint_opponent(player, tmp_path / "cache", backend=backend)
+    with (
+        patch.object(backend, "seed", wraps=backend.seed) as seed,
+        patch.object(
+            backend, "seeded_inference", wraps=backend.seeded_inference
+        ) as isolated,
+    ):
+        summary = play(
+            config, tmp_path / "game", None, opponent=opponent, backend=backend
+        )
+    seed.assert_called_once_with(config.opponent_seed)
+    isolated.assert_not_called()
     assert summary.replay_matches and summary.decisions == 8
     assert summary.mode == "random-v-checkpoint-control"
     assert summary.opponent_sha256 == file_sha256(path)
@@ -379,29 +394,83 @@ def test_preloaded_campaign_opponent_keeps_timing_and_model_seat_control(
 
 
 def test_checkpoint_decision_records_its_inputs_and_replays(
-    tmp_path: Path,
+    tmp_path: Path, checkpoint: Path
 ) -> None:
-    config = GameConfig(max_decisions=8, opponent_checkpoint=tmp_path / "policy.pt")
-    space = ObservationSpace(ObservationConfig())
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(91)
-        agent = ActorCritic(space, ModelConfig(hidden_dim=16, attention_layers=1))
-    save_checkpoint(
-        agent,
-        space,
-        config.opponent_checkpoint,
-        player_configs=[
-            managym.PlayerConfig(str(seat), config.deck) for seat in (0, 1)
-        ],
-    )
-    summary = play(config, tmp_path / "game", None, backend=resolve("torch"))
+    config = GameConfig(max_decisions=8, model_seat=1, opponent_checkpoint=checkpoint)
+    backend = resolve("torch")
+    with patch.object(
+        backend, "seeded_inference", wraps=backend.seeded_inference
+    ) as isolated:
+        summary = play(config, tmp_path / "game", None, backend=backend)
     assert summary.replay_matches and summary.decisions == 8
     assert summary.mode == "random-v-checkpoint-control"
-    assert summary.origins["checkpoint-opponent"] > 0
+    draws = summary.origins["checkpoint-opponent"]
+    assert draws > 1
+    assert isolated.call_args_list == [
+        call(config.opponent_seed + i, cpu_only=True) for i in range(draws)
+    ]
     identity = json.loads((tmp_path / "game/opponent.json").read_text())
-    assert identity["policy_input_version"] == 11
-    assert identity["policy_history_version"] == 0
-    assert identity["sha256"]
+    assert (
+        identity["settings"]
+        == DecisionSettings(mana_payment="auto", mana_floats="usable").model_dump()
+    )
+    assert identity["card_frames"] is True
+    assert identity["sha256"] == summary.opponent_sha256 == file_sha256(checkpoint)
+    assert identity["seed"] == config.opponent_seed
+
+
+def test_checkpoint_binds_the_native_offer_even_if_text_actions_move(
+    checkpoint: Path,
+) -> None:
+    backend = resolve("torch")
+    opponent = CheckpointOpponent(checkpoint, backend=backend)
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(str(seat), GameConfig().deck) for seat in (0, 1)],
+        decklists="closed",
+    )
+    setup = opponent.admit(setup, 1, allow_deck_repetition=False)
+    assert setup.decklists == "closed"
+    assert setup.mana_payment == ("manual", "auto")
+    assert setup.mana_floats == ("off", "usable")
+    env = managym.Env(seed=23, skip_trivial=True)
+    env.reset(setup)
+    decision = capture_text_decision(env)
+    first, second = decision.actions
+    before = torch.random.get_rng_state()
+    with (
+        patch.object(torch.cuda, "manual_seed_all") as seed_gpu,
+        backend.seeded_inference(5, cpu_only=True),
+    ):
+        original = opponent.choose(env, decision)
+    seed_gpu.assert_not_called()
+    assert torch.equal(before, torch.random.get_rng_state())
+    with backend.seeded_inference(5, cpu_only=True):
+        shuffled = opponent.choose(env, replace(decision, actions=(second, first)))
+    assert shuffled.reference == original.reference
+    with pytest.raises(ValueError, match="no unique captured semantic reference"):
+        opponent.choose(env, replace(decision, actions=(first, first)))
+
+
+def test_checkpoint_rejects_partial_offers_before_sampling(tmp_path: Path) -> None:
+    path = tmp_path / "limited.safetensors"
+    save_scene_checkpoint(
+        path,
+        DecisionSettings(max_actions=1, action_overflow="first-legal"),
+        player_configs=[
+            managym.PlayerConfig(str(i), GameConfig().deck) for i in (0, 1)
+        ],
+    )
+    out = tmp_path / "game"
+    summary = play(
+        GameConfig(model_seat=1, opponent_checkpoint=path),
+        out,
+        None,
+        backend=resolve("torch"),
+    )
+    assert summary.failure and "complete legal offers" in summary.failure
+    assert summary.decisions == 0
+    assert (out / "decision-00000/capture.json").exists()
+    assert not (out / "decision-00000/command.json").exists()
 
 
 def test_game_stops_before_next_hosted_decision_at_spend_threshold(

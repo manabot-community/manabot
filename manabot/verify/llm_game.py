@@ -8,8 +8,8 @@ is retained before the next decision. One game cannot establish playing strength
 import argparse
 from collections import Counter
 from collections.abc import Iterator
-from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from contextlib import contextmanager, nullcontext
+from dataclasses import asdict
 import json
 import os
 from pathlib import Path
@@ -22,24 +22,17 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 from manabot.env.match import Match
-from manabot.env.observation import encode_policy_batch
-from manabot.infra.artifacts import verify_file
 from manabot.infra.config import MatchConfig
 from manabot.llm.schema import DecisionInput, InferenceConfig, SelectionResult
 from manabot.llm.session import InferenceSession
-from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import SeededPolicyLoader, SimulationBackend
 from manabot.semantic.text_observation import (
-    TextDecision,
     capture_text_decision,
     resolve_action,
     submit_response,
 )
-from manabot.verify.llm_opponent import (
-    CheckpointOpponent as ConfiguredCheckpointOpponent,
-)
+from manabot.verify.llm_opponent import CheckpointOpponent, GameBackend
 import managym
-from managym.decision import DecisionFrame, apply_semantic_command
+from managym.decision import apply_semantic_command
 
 if TYPE_CHECKING:
     from manabot.llm.openrouter import OpenRouterResult, OpenRouterSession
@@ -59,8 +52,7 @@ class GameConfig(BaseModel):
     # model. Disable only to exercise forced-decision paths themselves.
     skip_trivial: bool = True
     # Record the viewer-safe log of the opponent's decisions for the whole game
-    # and show it in the prompt, as `managym.Env(decision_memory=True)`. Off by
-    # default, like the policy's `ModelConfig.decision_memory`.
+    # and show it in the prompt, as `managym.Env(decision_memory=True)`.
     decision_memory: bool = False
     opponent_checkpoint: Path | None = None
     # Stop before another decision after this reported spend. An in-flight
@@ -113,69 +105,6 @@ class GameSummary(BaseModel):
     reported_cost_usd: float = 0
     # Totals above include only reported values, including repairs and failures.
     unpriced_attempts: int = 0
-
-
-@dataclass(frozen=True)
-class PolicyChoice:
-    reference: str
-    encoding_seconds: float
-    inference_seconds: float
-
-
-class CheckpointOpponent:
-    """One resident CPU policy; tensor offers bind back to native Commands.
-
-    Loading happens once outside the game window; setup admission repeats for
-    each game and remains in its unattributed host overhead. The complete native
-    offer space must fit the checkpoint encoder; truncation fails closed.
-    """
-
-    def __init__(
-        self, path: Path, sha256: str, size: int, *, backend: SimulationBackend
-    ) -> None:
-        started = time.monotonic()
-        verify_file(path, sha256, size)
-        self.backend = backend
-        self.agent, self.space = backend.load_policy(str(path))
-        self.agent.eval()
-        self.load_seconds = time.monotonic() - started
-        self.sha256 = sha256
-
-    def admit(self, players: list[managym.PlayerConfig], seed: int) -> None:
-        validate_agent_setup(self.agent, players, allow_deck_repetition=True)
-        self.backend.seed(seed)
-
-    def choose(self, env: managym.Env, decision: TextDecision) -> PolicyChoice:
-        started = time.monotonic()
-        actor = env.current_agent_index()
-        raw = env.observation_for_player(actor)
-        if (
-            len(raw.action_space.actions) > self.space.config.max_actions
-            or max(len(raw.agent_cards), len(raw.opponent_cards))
-            > self.space.config.max_cards_per_player
-            or max(len(raw.agent_permanents), len(raw.opponent_permanents))
-            > self.space.config.max_permanents_per_player
-        ):
-            raise ValueError(
-                "checkpoint encoding would truncate native observations or offers"
-            )
-        encoded = encode_policy_batch(self.space, [raw])
-        encoding_seconds = time.monotonic() - started
-        started = time.monotonic()
-        index = int(
-            self.agent.sample(
-                self.agent.prepare(encoded, inference=True), deterministic=False
-            )[0]
-        )
-        inference_seconds = time.monotonic() - started
-        if not 0 <= index < len(raw.action_space.actions):
-            raise ValueError("policy returned an invalid action index")
-        frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
-        offer_id = int(frame.offers[index]["id"])
-        choices = [a for a in decision.actions if a.command.offer_id == offer_id]
-        if len(choices) != 1:
-            raise ValueError("tensor action has no unique captured semantic reference")
-        return PolicyChoice(choices[0].reference, encoding_seconds, inference_seconds)
 
 
 def write_payload(path: Path, payload: str) -> None:
@@ -273,7 +202,7 @@ def play(
     *,
     progress_path: Path | None = None,
     opponent: CheckpointOpponent | None = None,
-    backend: SeededPolicyLoader,
+    backend: GameBackend,
 ) -> GameSummary:
     """Run once; failures never reset the game or retry uncertain execution.
 
@@ -314,30 +243,31 @@ def play(
             summary.model_behavior_version = session.behavior_version
     origins: Counter[str] = Counter()
     latencies: list[float] = []
+    resident = opponent is not None
     try:
         players = (
             Match(config.match).to_rust()
             if config.match is not None
-            else [managym.PlayerConfig(f"seat-{seat}", config.deck) for seat in (0, 1)]
+            else managym.GameSetup(
+                [managym.PlayerConfig(f"seat-{seat}", config.deck) for seat in (0, 1)]
+            )
         )
         if opponent is not None and config.opponent_checkpoint is not None:
             raise ValueError("choose one checkpoint opponent source")
-        configured_opponent = None
         if config.opponent_checkpoint is not None:
-            configured_opponent = ConfiguredCheckpointOpponent(
-                config.opponent_checkpoint,
-                players,
-                config.opponent_seed,
-                backend=backend,
-            )
-            retain(
-                out / "opponent.json",
-                configured_opponent.identity.model_dump_json(indent=2),
-            )
-            summary.opponent_sha256 = configured_opponent.identity.sha256
+            opponent = CheckpointOpponent(config.opponent_checkpoint, backend=backend)
         if opponent is not None:
+            players = opponent.admit(
+                players, 1 - config.model_seat, allow_deck_repetition=resident
+            )
             summary.opponent_sha256 = opponent.sha256
-            opponent.admit(players, config.opponent_seed)
+            if resident:
+                backend.seed(config.opponent_seed)
+            else:
+                retain(
+                    out / "opponent.json",
+                    opponent.identity(config.opponent_seed).model_dump_json(indent=2),
+                )
 
         def root() -> managym.Env:
             started_env = managym.Env(
@@ -422,8 +352,21 @@ def play(
                 )
                 summary.peak_gpu_bytes = result.peak_gpu_bytes
             elif opponent is not None and actor != config.model_seat:
-                choice = opponent.choose(env, decision)
-                reference, producer = choice.reference, "checkpoint-stochastic-cpu"
+                # Campaign matches draw from one stream. Standalone games isolate
+                # each CPU draw from the language model's RNG.
+                producer = (
+                    "checkpoint-stochastic-cpu" if resident else "checkpoint-opponent"
+                )
+                with (
+                    nullcontext()
+                    if resident
+                    else backend.seeded_inference(
+                        config.opponent_seed + origins[producer],
+                        cpu_only=True,
+                    )
+                ):
+                    choice = opponent.choose(env, decision)
+                reference = choice.reference
                 summary.opponent_latencies.append(choice.inference_seconds)
                 for name, seconds in (
                     ("policy_encoding", choice.encoding_seconds),
@@ -431,9 +374,6 @@ def play(
                 ):
                     observations[name] = observations.get(name, 0) + seconds
                 retain(step / "policy.json", json.dumps(asdict(choice)))
-            elif configured_opponent is not None and actor != config.model_seat:
-                reference = configured_opponent.select(env, decision)
-                producer = "checkpoint-opponent"
             else:
                 reference = rng.choice(decision.actions).reference
                 producer = "seeded-uniform-opponent" if session else "random-control"
@@ -478,6 +418,8 @@ def play(
     except Exception as error:
         summary.failure = f"{type(error).__name__}: {error}"
     finally:
+        if opponent is not None and not resident:
+            opponent.inference.close()
         summary.game_seconds = time.monotonic() - started
         if env is not None:
             summary.skipped_trivial = env.skip_trivial_count()
@@ -495,7 +437,7 @@ def play(
     return summary
 
 
-def run(config: GameConfig, *, backend: SeededPolicyLoader) -> None:
+def run(config: GameConfig, *, backend: GameBackend) -> None:
     """Etude entry point; setup has acquired bytes, so inference is offline."""
     os.environ["HF_HUB_OFFLINE"] = "1"
     inference = InferenceConfig.model_validate_json(config.inference.read_text())
