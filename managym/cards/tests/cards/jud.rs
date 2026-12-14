@@ -302,4 +302,95 @@ mod wishes {
         resolve_top(&mut s);
         assert_eq!(offered_names(&s), ["Opt"]);
     }
+
+    /// Casts a second Living Wish after `leave` moved the first fetched Gray
+    /// Ogre away from the hand; the card is no longer outside the game.
+    fn second_living_wish_finds_nothing(
+        leave: impl FnOnce(&mut Scenario, managym::state::game_object::ObjectId),
+    ) {
+        let mut s = cast_wish("Living Wish", "1G", &[("Gray Ogre", 1)]);
+        let ogre = offered_cards(&s)[0];
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        let ogre = hand(&s, 0)
+            .into_iter()
+            .find(|&card| s.game().state[card].name == "Gray Ogre")
+            .unwrap();
+        leave(&mut s, ogre);
+        s.set_player_mana_pool(0, "1G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Living Wish");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(offered_cards(&s).is_empty());
+        assert!(hand(&s, 0)
+            .iter()
+            .all(|&card| s.game().state[card].name != "Gray Ogre"));
+        let wishes = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(0))
+            .iter()
+            .filter(|&&card| s.game().state[card].name == "Living Wish")
+            .count();
+        assert_eq!(wishes, 2);
+    }
+
+    /// CR 400.11: a fetched card that was exiled is in the game, not outside it.
+    #[test]
+    fn a_wish_does_not_offer_a_fetched_card_that_was_exiled() {
+        second_living_wish_finds_nothing(|s, ogre| {
+            crate::support::game::move_card(s, ogre, ZoneType::Exile);
+        });
+    }
+
+    /// CR 702.26b + CR 400.11: a phased-out permanent is still in the game.
+    #[test]
+    fn a_wish_does_not_offer_a_fetched_card_that_is_phased_out() {
+        second_living_wish_finds_nothing(|s, ogre| {
+            let permanent = {
+                let object = crate::support::game::move_card(s, ogre, ZoneType::Battlefield);
+                s.game().state.permanent_of(object).unwrap()
+            };
+            s.game_mut().phase_out([permanent]);
+            assert!(
+                s.game().state.permanents[permanent]
+                    .as_ref()
+                    .unwrap()
+                    .phased_out
+            );
+        });
+    }
+
+    /// CR 724.4: controlling a player gives no access to the cards that player
+    /// owns outside the game.
+    #[test]
+    fn a_controlled_player_offers_no_outside_game_card_to_their_controller() {
+        use managym::{flow::turn::PlayerControl, state::ability::PlayerControlDuration};
+        let mut s = Scenario::with_sideboards(
+            deck(&[("Island", 35), ("Living Wish", 4)]),
+            deck(&[("Island", 40)]),
+            deck(&[("Gray Ogre", 1)]),
+            deck(&[]),
+            71,
+        );
+        s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "1G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Living Wish");
+        cast_card(&mut s, spell);
+        s.game_mut().state.turn.player_controls.push(PlayerControl {
+            player: PlayerId(0),
+            controller: PlayerId(1),
+            duration: PlayerControlDuration::NextTurn,
+            active: true,
+        });
+        resolve_top(&mut s);
+        assert!(offered_cards(&s).is_empty());
+        assert!(Observation::for_player(s.game(), PlayerId(1))
+            .agent_sideboard
+            .is_empty());
+    }
 }
