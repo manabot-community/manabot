@@ -4713,11 +4713,14 @@ impl Game {
                     step,
                     whose,
                     attached_controller,
+                    chosen_player,
                 },
                 GameEvent::StepStarted { step: started },
             ) => {
                 turn_step(*started) == Some(*step)
-                    && if *attached_controller {
+                    && if *chosen_player {
+                        self.source_chosen_player(source_object) == Some(self.active_player())
+                    } else if *attached_controller {
                         let host_controller = || {
                             let aura = self.lookup_current_permanent(source_object).ok()?;
                             let host = self.attached_permanent(aura)?;

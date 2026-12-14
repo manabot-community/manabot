@@ -2395,6 +2395,13 @@ impl Game {
         self.enchanted_player(frame.source_ref()?)
     }
 
+    /// The opponent `source`'s as-enters choice named (CR 607.2d), while it is
+    /// on the battlefield.
+    pub(crate) fn source_chosen_player(&self, source: ObjectId) -> Option<PlayerId> {
+        let id = self.state.permanent_of(source)?;
+        self.live_permanent(id).chosen_opponent()
+    }
+
     /// The player the Aura `aura` enchants, or enchanted as it left the
     /// battlefield (CR 303.4, 702.5d).
     pub(crate) fn enchanted_player(&self, aura: ObjectId) -> Option<PlayerId> {
@@ -2625,6 +2632,7 @@ impl Game {
                 return Some(seats.into_iter().flatten());
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
+            PlayerSelector::ChosenPlayer => self.source_chosen_player(frame?.source_ref()?),
             PlayerSelector::SourceOwner => {
                 frame?.source().and_then(|source| self.object_owner(source))
             }

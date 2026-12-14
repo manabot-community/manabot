@@ -51,3 +51,70 @@ fn strip_mine_destroys_any_land() {
     assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
     assert!(s.battlefield_permanents_named(0, "Strip Mine").is_empty());
 }
+
+/// The Rack's trigger belongs to the chosen player's upkeep (CR 607.2d, 503.1):
+/// X is 3 minus their hand, and nothing happens at three or more cards.
+#[test]
+fn the_rack_damages_the_chosen_player_by_three_minus_their_hand() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::ValueChoice},
+    };
+
+    for (hand, damage) in [(0, 3), (1, 2), (2, 1), (3, 0), (4, 0)] {
+        let mut s = five_color_setup(&["The Rack", "Gray Ogre"]);
+        let rack = s.force_permanent_on_battlefield(0, "The Rack");
+        s.game_mut().state.permanents[rack]
+            .as_mut()
+            .unwrap()
+            .chosen = Some(ValueChoice::Opponent(PlayerId(1)).into());
+        s.game_mut().scenario_clear_hand(PlayerId(1));
+        for _ in 0..hand {
+            crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        let life = s.life(1);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        s.assert_life(1, life - damage);
+        
+    }
+}
+
+/// The controller's own upkeep never triggers it, and a new controller's
+/// upkeep is the chosen player's when the choice names them (2004-10-04).
+#[test]
+fn the_rack_keeps_its_chosen_player_when_control_changes() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::ValueChoice},
+    };
+
+    let mut s = five_color_setup(&["The Rack"]);
+    let rack = s.force_permanent_on_battlefield(0, "The Rack");
+    s.game_mut().state.permanents[rack]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(ValueChoice::Opponent(PlayerId(1)).into());
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let (mine, theirs) = (s.life(0), s.life(1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    s.assert_life(1, theirs - 3);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    s.assert_life(0, mine);
+    s.assert_life(1, theirs - 3);
+
+    s.game_mut().state.permanents[rack]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(1);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    s.assert_life(1, theirs - 6);
+    s.assert_life(0, mine);
+}

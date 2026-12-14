@@ -39,5 +39,38 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target land."
+  },
+  {
+    "key": "atq.the_rack",
+    "scryfall_id": "ec0686ba-1277-4412-a397-7a6227808311",
+    "name": "The Rack",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "Opponent", "chosen_player": true},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "Max",
+                "left": 0,
+                "right": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": 3,
+                  "right": {"value": "Player", "who": "ChosenPlayer", "quantity": "CardsInHand"}
+                }
+              },
+              "what": {"Players": "ChosenPlayer"}
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Opponent"}],
+    "text_box": "As this artifact enters, choose an opponent.\nAt the beginning of the chosen player's upkeep, this artifact deals X damage to that player, where X is 3 minus the number of cards in their hand."
   }
 ]

@@ -774,8 +774,10 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             step,
             whose,
             attached_controller,
+            chosen_player,
         } => {
             let whose = match whose {
+                _ if *chosen_player => "the chosen player's".into(),
                 // A player Aura's host already names the player.
                 _ if *attached_controller && attached.contains("player") => format!("{attached}'s"),
                 _ if *attached_controller => format!("{attached}'s controller's"),
@@ -2435,6 +2437,7 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
             .chosen(target)
             .unwrap_or_else(|| "target player".into()),
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
+        PlayerSelector::ChosenPlayer => "the chosen player".into(),
         PlayerSelector::SourceOwner => "this object's owner".into(),
         PlayerSelector::OwnerOf(what) => {
             format!(

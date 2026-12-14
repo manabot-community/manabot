@@ -908,6 +908,11 @@ pub enum TriggerCondition {
         whose: Actor,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         attached_controller: bool,
+        /// The step of the opponent this source's entry choice named (CR
+        /// 607.2d, 503.1): that player must be the active one, and `whose` is
+        /// ignored.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        chosen_player: bool,
     },
     /// "Whenever [who] [does one of these keyword actions]": once per
     /// search (even one that finds nothing, CR 701.23), scry with a count
@@ -1404,6 +1409,7 @@ impl TriggerCondition {
             step,
             whose,
             attached_controller: false,
+            chosen_player: false,
         }
     }
 
@@ -2530,6 +2536,10 @@ pub enum PlayerSelector {
     /// The owner of the resolving ability's source, as it is or last existed
     /// ("Gandalf's owner", CR 108.3).
     SourceOwner,
+    /// The opponent the source's as-enters choice named ("the chosen
+    /// player", CR 607.2d); it stays with the permanent through control
+    /// changes.
+    ChosenPlayer,
     /// Each player the preceding damage instruction dealt damage to ("a
     /// player is dealt damage this way", CR 120.3), after prevention and
     /// redirection.
@@ -2592,6 +2602,7 @@ impl PlayerSelector {
             | Self::Declining
             | Self::EnchantedPlayer
             | Self::SourceOwner
+            | Self::ChosenPlayer
             | Self::DamagedThisWay => Needs::FRAME,
             Self::OwnerOf(what) => Needs::FRAME.union(what.needs()),
         }
@@ -2605,7 +2616,7 @@ impl PlayerSelector {
                 read == ContextRead::TriggeringEventValue
             }
             Self::EnchantedPlayer => read == ContextRead::SourceAttachment,
-            Self::SourceOwner => read == ContextRead::SourceObject,
+            Self::SourceOwner | Self::ChosenPlayer => read == ContextRead::SourceObject,
             Self::You
             | Self::EachOpponent
             | Self::EachPlayer
@@ -2649,6 +2660,7 @@ impl PlayerSelector {
             | Self::Declining
             | Self::EnchantedPlayer
             | Self::SourceOwner
+            | Self::ChosenPlayer
             | Self::OwnerOf(_)
             | Self::DamagedThisWay => None,
         }

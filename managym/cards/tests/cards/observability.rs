@@ -3143,6 +3143,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
             step,
             whose: Actor::You,
             attached_controller: false,
+            chosen_player: false,
         });
         expected.push(format!("TurnStep::{step:?}"));
     }
