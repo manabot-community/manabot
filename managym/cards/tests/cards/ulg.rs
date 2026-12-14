@@ -364,3 +364,30 @@ fn mother_of_runes_grants_protection_from_the_color_chosen_on_resolution() {
     let _ = spend_colorless;
     let _ = cast;
 }
+
+/// CR 702.16d, 704.5m: protection from green makes the green Aura on the
+/// creature illegal, so it goes to the graveyard (Rancor then returns to hand).
+#[test]
+fn mother_of_runes_protection_drops_an_aura_of_that_color() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::{activate_first, cast, choose_entry_value, settle, spend_colorless};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Mother of Runes", "Gray Ogre", "Rancor"]);
+    let mother = s.force_permanent_on_battlefield(0, "Mother of Runes");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mother);
+    let rancor = cast(&mut s, "Rancor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, rancor)), Some(ZoneType::Battlefield));
+    activate_first(&mut s, mother);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "Green");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, rancor)), Some(ZoneType::Hand));
+}

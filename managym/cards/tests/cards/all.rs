@@ -173,7 +173,10 @@ fn lake_of_the_dead_needs_a_sacrificed_swamp_or_goes_to_the_graveyard() {
     let swamp = s.force_permanent_on_battlefield(0, "Swamp");
     let swamp_card = card_of(&s, swamp);
     let lake = play_lake(&mut s);
-    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == swamp_card));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == swamp_card),
+    );
     settle(&mut s);
     assert_eq!(at(&s, lake), Some(ZoneType::Battlefield));
     assert_eq!(at(&s, swamp_card), Some(ZoneType::Graveyard));
@@ -210,7 +213,10 @@ fn lake_of_the_dead_taps_and_sacrifices_a_swamp_for_four_black() {
     let enter_swamp = s.force_permanent_on_battlefield(0, "Swamp");
     let enter_card = card_of(&s, enter_swamp);
     let lake = play_lake(&mut s);
-    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == enter_card));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == enter_card),
+    );
     settle(&mut s);
     let swamp = s.force_permanent_on_battlefield(0, "Swamp");
     let swamp_card = card_of(&s, swamp);
@@ -221,7 +227,10 @@ fn lake_of_the_dead_taps_and_sacrifices_a_swamp_for_four_black() {
     s.set_player_mana_pool(0, "");
     crate::support::play::cast_card(&mut s, lich);
     tap_for_mana(&mut s, lake_permanent);
-    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == swamp_card));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == swamp_card),
+    );
     settle(&mut s);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
     assert_eq!(zone_of(&s, now(&s, swamp_card)), Some(ZoneType::Graveyard));

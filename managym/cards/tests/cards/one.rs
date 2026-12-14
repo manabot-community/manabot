@@ -639,10 +639,7 @@ fn thrun_ignores_nongreen_opponent_spells_but_not_green_ones() {
     use crate::support::play::{cast, cast_card, settle, spend_colorless};
     use managym::state::{card::Keyword, game_object::Target};
 
-    let mut s = five_color_setup(&[
-        "Thrun, Breaker of Silence",
-        "Lightning Bolt",
-    ]);
+    let mut s = five_color_setup(&["Thrun, Breaker of Silence", "Lightning Bolt"]);
     let thrun = s.force_permanent_on_battlefield(0, "Thrun, Breaker of Silence");
     assert!(crate::support::inspect::keywords(&s, thrun).has(Keyword::Indestructible));
     let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");

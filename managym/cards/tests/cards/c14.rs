@@ -386,7 +386,12 @@ fn containment_priest_exiles_creatures_entering_together_but_spares_a_noncreatur
     use managym::state::zone::ZoneType;
 
     // CR 614.1a, 614.12: each uncast creature in the same entry event is replaced.
-    let mut s = five_color_unfunded_setup(&["Containment Priest", "Genesis Wave", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Containment Priest",
+        "Genesis Wave",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
     s.force_permanent_on_battlefield(0, "Containment Priest");
     s.set_player_mana_pool(0, "4GGG");
     let entering = resolve_genesis_wave_into(&mut s, &["Gray Ogre", "Hill Giant"], 4);
@@ -399,4 +404,24 @@ fn containment_priest_exiles_creatures_entering_together_but_spares_a_noncreatur
     s.force_permanent_on_battlefield(0, "Containment Priest");
     let god = enter_and_settle(&mut s, "Purphoros, God of the Forge");
     assert_eq!(zone_of(&s, now(&s, god)), Some(ZoneType::Battlefield));
+}
+
+/// CR 614.12: Containment Priest entering with other creatures (here via
+/// Genesis Wave) is not yet on the battlefield, so it neither exiles them nor
+/// itself.
+#[test]
+fn containment_priest_entering_with_other_creatures_exiles_nothing() {
+    use crate::support::{
+        cards::resolve_genesis_wave_into,
+        game::five_color_unfunded_setup,
+        inspect::{now, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Genesis Wave", "Containment Priest", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "4GGG");
+    let entering = resolve_genesis_wave_into(&mut s, &["Containment Priest", "Gray Ogre"], 4);
+    for card in entering {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+    }
 }

@@ -929,7 +929,9 @@ fn mockingbird_copies_only_creatures_within_the_mana_spent() {
     assert_eq!(offered, vec![Target::Permanent(ogre)]);
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    let copy = s.game().characteristics(permanent_of(&s, bird).expect("entered"));
+    let copy = s
+        .game()
+        .characteristics(permanent_of(&s, bird).expect("entered"));
     assert_eq!(copy.name, "Gray Ogre");
     assert!(copy.subtypes.iter().any(|t| t == "Bird"));
     assert!(copy.keywords.has(Keyword::Flying));

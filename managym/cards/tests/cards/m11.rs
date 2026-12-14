@@ -924,6 +924,49 @@ fn autumns_veil_stops_blue_and_black_spells_from_targeting_your_creatures_only_t
     assert!(s.choose_target(Target::Permanent(theirs)));
 }
 
+/// Autumn's Veil is itself a spell and can be countered by a blue spell; it
+/// protects only after it resolves.
+#[test]
+fn autumns_veil_itself_can_be_countered() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Counterspell"]);
+    let veil = cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    let spell = match s.game().state.stack_objects.last().unwrap() {
+        managym::state::stack_object::StackObject::Spell(spell) => spell.object,
+        _ => panic!("a spell"),
+    };
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, veil)), Some(ZoneType::Graveyard));
+}
+
+/// Autumn's Veil covers creatures that enter after it resolves, this turn.
+#[test]
+#[ignore = "66ef54: Veil locks in the creatures present on resolution"]
+fn autumns_veil_protects_a_creature_that_enters_afterwards() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Fatal Push", "Gray Ogre"]);
+    cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let push = force_new_card_in_hand(&mut s, 1, "Fatal Push");
+    s.pass_priority();
+    cast_card(&mut s, push);
+    assert!(!s.choose_target(Target::Permanent(late)));
+}
+
 fn cast_lich(s: &mut Scenario) -> managym::state::game_object::ObjectId {
     use crate::support::{
         game::force_new_card_in_hand,
