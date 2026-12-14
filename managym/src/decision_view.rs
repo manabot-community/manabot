@@ -101,7 +101,7 @@ pub struct DecisionView {
     pub pending: PendingPrograms,
 }
 
-/// The viewer-safe records a v11 `Observation` also carries, from one builder.
+/// Viewer-safe board records shared with `Observation`.
 #[derive(Clone, Debug)]
 pub struct DecisionBoard {
     pub decklists_closed: bool,
@@ -488,18 +488,23 @@ pub struct OfferedTrigger {
     pub x: i32,
 }
 
-impl Game {
-    /// The decision as `viewer` may read it. Builds no v11 continuation
-    /// frames, event history or decision memory, and no display strings
-    /// beyond the board records'.
-    pub fn try_decision_view(&self, viewer: PlayerId) -> Result<DecisionView, AgentError> {
-        if viewer.0 >= self.state.players.len() {
-            return Err(AgentError("viewer must name a player".into()));
-        }
-        let board = Observation::try_board(self, viewer)?;
-        let (holder, pending) = self.try_decision_holder(viewer)?;
+impl TryFrom<Observation> for DecisionView {
+    type Error = AgentError;
+
+    fn try_from(mut observation: Observation) -> Result<Self, AgentError> {
+        let (holder, pending) = *observation.decision.take().ok_or_else(|| {
+            AgentError(
+                "heuristic needs a live observation; this one lost its decision holder".into(),
+            )
+        })?;
+        Ok(Self::from_board(observation, holder, pending))
+    }
+}
+
+impl DecisionView {
+    fn from_board(board: Observation, holder: DecisionHolder, pending: PendingPrograms) -> Self {
         let space = board.action_space;
-        Ok(DecisionView {
+        Self {
             board: DecisionBoard {
                 decklists_closed: board.decklists_closed,
                 shared_effects: board.shared_effects,
@@ -520,7 +525,21 @@ impl Game {
             focus: space.focus,
             holder,
             pending,
-        })
+        }
+    }
+}
+
+impl Game {
+    /// The decision as `viewer` may read it. Builds no continuation
+    /// frames, event history or decision memory, and no display strings
+    /// beyond the board records'.
+    pub fn try_decision_view(&self, viewer: PlayerId) -> Result<DecisionView, AgentError> {
+        if viewer.0 >= self.state.players.len() {
+            return Err(AgentError("viewer must name a player".into()));
+        }
+        let board = Observation::try_board(self, viewer)?;
+        let (holder, pending) = self.try_decision_holder(viewer)?;
+        Ok(DecisionView::from_board(board, holder, pending))
     }
 
     pub(crate) fn try_decision_holder(

@@ -267,7 +267,6 @@ OBSERVATION_MODULES = (
     "decision_memory",
     "observation",
     "observation_encoder",
-    "observation_extents",
     "observation_json",
     "observation_layout",
     "observation_limits",

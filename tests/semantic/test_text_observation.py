@@ -126,11 +126,7 @@ NATIVELY_DESCRIBED = frozenset(
 
 def test_every_modification_without_description_is_phrased() -> None:
     """A new engine modification fails here until it is phrased or described."""
-    names = {
-        name.removeprefix("Modification::")
-        for _, name, *_ in managym.record_vocabulary()
-        if name.startswith("Modification::")
-    }
+    names = set(managym._managym._MODIFICATION_NAMES)
     assert NATIVELY_DESCRIBED <= names
     unphrased = set()
     for name in names:

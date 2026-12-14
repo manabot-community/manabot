@@ -3074,9 +3074,7 @@ fn crashing_wave_replays_pending_counters_in_input_context_and_heuristic() {
     let pick = |env: &Env| {
         let view = env.decision_view(caster).unwrap();
         assert_eq!(view.offers.len(), 2);
-        Heuristic::default()
-            .select_action_from_view(&view, None)
-            .unwrap() as i64
+        Heuristic::default().select_action(&view, None).unwrap() as i64
     };
     let first = pick(&env);
     env.step(first).unwrap();

@@ -11,13 +11,20 @@ from managym.recording import RecordedVectorEnv
 REMOVED = {
     managym: (
         "ObservationRead",
+        "ObservationBatch",
+        "ObservationLayout",
+        "ObservationLimits",
+        "observation_layout",
+        "encode_observation_batch",
+        "decision_memory_names",
+        "record_vocabulary",
         "unrepresentable_state",
         "encode_observation_into",
         "encode_observations_into",
         "input_v10_state",
         "legacy_card_lists",
     ),
-    managym._managym: ("_relation_count",),
+    managym._managym: ("_relation_count", "_restore_observation_batch"),
     managym.Env: ("encode_observation", "encode_observation_into"),
     managym.VectorEnv: (
         "set_buffers",
@@ -30,7 +37,14 @@ REMOVED = {
         "decision_memory_cursors",
         "decision_memory_counts",
     ),
-    managym.RolloutPool: ("set_buffers", "encode_active", "step_active"),
+    managym.RolloutPool: (
+        "set_buffers",
+        "encode_active",
+        "step_active",
+        "set_observation_layout",
+        "encode_active_batch",
+        "step_active_batch",
+    ),
     RecordedVectorEnv: (
         "set_buffers",
         "write_observations_for_players",

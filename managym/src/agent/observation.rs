@@ -477,7 +477,7 @@ pub struct CardData {
     /// (`TurnState::graveyard_arrivals`); policy input v10.
     pub from_battlefield_this_turn: bool,
     /// A graveyard card that was put there from any zone this turn
-    /// (`TurnState::graveyard_arrivals`); policy input v11.
+    /// (`TurnState::graveyard_arrivals`).
     pub put_into_graveyard_this_turn: bool,
     /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).
     pub discarded_this_turn: bool,
@@ -1387,7 +1387,6 @@ pub struct Observation {
     pub continuation: Vec<super::continuation::ContinuationFrame>,
     /// The typed holder this observation was built with, for the built-in
     /// heuristic. Lost by serialization; absent from public and packed views.
-    // compatibility: remove in 0.4.0 (retire-v11-flat)
     #[doc(hidden)]
     #[serde(skip)]
     pub decision: Option<
@@ -1700,7 +1699,7 @@ impl Observation {
     }
 
     /// The board and offers `viewer` may read, without continuation frames or
-    /// history. [`Game::try_decision_view`] and v11 observations share it.
+    /// history. [`Game::try_decision_view`] and viewer observations share it.
     pub(crate) fn try_board(game: &Game, viewer: PlayerId) -> Result<Self, AgentError> {
         Self::project_full_board(game, viewer, Self::viewer_has_actions(game, viewer))
     }
@@ -1827,7 +1826,7 @@ impl Observation {
         Ok(obs)
     }
 
-    /// Add the v11 buffers: continuation frames and retained history.
+    /// Attach continuation frames and retained viewer history.
     pub(super) fn attach_pending<'a>(
         &mut self,
         game: &Game,
@@ -1995,7 +1994,7 @@ impl Observation {
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
             hexproof: game.player_has(player, &Modification::Hexproof),
-            // The v11 flag tracks a resolved effect. Printed statics are in the card program.
+            // This flag tracks a resolved effect. Printed statics are in the card program.
             // A later "maximum hand size is N" overrides an earlier record.
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
                 && game.maximum_hand_size(player).is_none(),

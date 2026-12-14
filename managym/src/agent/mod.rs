@@ -8,8 +8,6 @@ pub mod env;
 pub mod heuristic;
 pub mod observation;
 pub mod observation_encoder;
-#[cfg(feature = "python")]
-pub mod observation_extents;
 pub mod observation_json;
 pub mod observation_layout;
 pub mod observation_limits;

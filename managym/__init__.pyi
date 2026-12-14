@@ -34,144 +34,6 @@ ALLOCATION_COUNTING: bool
 ManaPayment = Literal["auto", "manual"]
 ManaFloats = Literal["off", "usable", "all"]
 
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-class ObservationValueLayout(TypedDict):
-    kind: Literal[
-        "id",
-        "reference",
-        "category",
-        "flag",
-        "count",
-        "number",
-        "mana",
-        "rank",
-        "position",
-        "selector",
-        "tagged",
-    ]
-    scale: NotRequired[int]
-    size: NotRequired[int]
-    encoding: str
-    range: str
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-class ObservationColumnLayout(ObservationValueLayout):
-    index: int
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-class ObservationArrayLayout(TypedDict):
-    axes: list[str]
-    shape: list[int | None]
-    dtype: Literal["float32", "int32"]
-    columns: dict[str, ObservationColumnLayout]
-    row_kinds: dict[int, str]
-    # Each row kind's name (facts), for readers that look kinds up by name.
-    row_kind_names: dict[str, int]
-    program_token_kinds: NotRequired[dict[int, int]]
-    element: NotRequired[ObservationValueLayout]
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-class ObservationLimits:
-    def __init__(
-        self,
-        *,
-        cards_per_player: int = 60,
-        permanents_per_player: int = 256,
-        stack_objects: int = 32,
-        actions: int = 512,
-        events: int = 32,
-        facts: int = 2048,
-        relations: int = 1024,
-        effects: int = 128,
-        effect_details: int = 4096,
-        effect_members: int = 2048,
-        decision_records: int = 0,
-        decision_references: int = 0,
-        decision_reference_details: int = 0,
-        decision_members: int = 0,
-    ) -> None: ...
-    @property
-    def cards_per_player(self) -> int: ...
-    @property
-    def permanents_per_player(self) -> int: ...
-    @property
-    def stack_objects(self) -> int: ...
-    @property
-    def actions(self) -> int: ...
-    @property
-    def events(self) -> int: ...
-    @property
-    def facts(self) -> int: ...
-    @property
-    def relations(self) -> int: ...
-    @property
-    def effects(self) -> int: ...
-    @property
-    def effect_details(self) -> int: ...
-    @property
-    def effect_members(self) -> int: ...
-    @property
-    def decision_records(self) -> int: ...
-    @property
-    def decision_references(self) -> int: ...
-    @property
-    def decision_reference_details(self) -> int: ...
-    @property
-    def decision_members(self) -> int: ...
-    def as_dict(self) -> dict[str, int]: ...
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-class ObservationLayout:
-    def __init__(
-        self,
-        *,
-        policy_input_version: int = 11,
-        policy_history: bool = False,
-        focus_objects: int | None = None,
-        limits: ObservationLimits | None = None,
-    ) -> None: ...
-    @property
-    def limits(self) -> ObservationLimits: ...
-    @property
-    def focus_objects(self) -> int: ...
-    @property
-    def policy_history(self) -> bool: ...
-    def accepts_shape(
-        self, key: str, shape: Sequence[int], *, column_prefix: bool = False
-    ) -> bool: ...
-    def accepts_layout(self, other: ObservationLayout) -> bool: ...
-    @property
-    def arrays(self) -> dict[str, ObservationArrayLayout]: ...
-    @property
-    def csr_fact_divisors(self) -> dict[int, int]: ...
-    @property
-    def csr_fields(self) -> dict[str, list[tuple[str, str, int]]]: ...
-    @property
-    def shapes(self) -> dict[str, tuple[int, ...]]: ...
-    @property
-    def axis_buffers(self) -> dict[str, list[tuple[str, int]]]: ...
-    @property
-    def dtypes(self) -> dict[str, str]: ...
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-def observation_layout(
-    *,
-    policy_history: bool = False,
-    decision_memory: bool = False,
-) -> dict[str, ObservationArrayLayout]:
-    """Column names, value encodings and fixed extents of each encoded array.
-
-    Variable extents are caller-selected capacities. Seats are viewer-relative.
-    `policy_history` selects public history in the events table.
-    No game or buffer is created.
-    """
-
 class PoolDefinition(TypedDict):
     card_def_id: int
     key: str | None
@@ -239,11 +101,6 @@ def catalog_tokens() -> CatalogTokens:
 def runtime_tokens() -> list[tuple[int, str, int]]:
     """Runtime program symbols as (kind, name, value), including record aliases."""
 
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-def decision_memory_names() -> list[tuple[str, int]]:
-    """Decision-memory names and their stable hashes in the token namespace."""
-
 def card_definitions_json() -> str:
     """Every catalog definition as the JSON its catalog tokens serialize."""
 
@@ -255,16 +112,6 @@ def catalog_token_renames() -> tuple[
     list[tuple[int, str, str | None]], list[tuple[str, str, str | None]]
 ]:
     """Historical catalog tokens and record names with their optional successors."""
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-def record_vocabulary() -> list[tuple[str, str, int, int | None, int | None]]:
-    """Names hashed by fact and shared-effect encoders, as
-    `(namespace, name, value, token_kind, token_value)`.
-
-    When present, `(token_kind, token_value)` aliases an existing program token.
-    Namespaces:
-    `token`, `name`, `restriction`."""
 
 class PreparedPossibleWorldMaterializer:
     @property
@@ -614,27 +461,6 @@ class RolloutPool:
     def root_actions(self) -> list[int]: ...
     def finish_random(self) -> int: ...
     def scores(self) -> tuple[list[float], int, int]: ...
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-class ObservationBatch:
-    """Immutable v11 values and native-endian int32 offsets, grouped by observation."""
-    @property
-    def layout(self) -> ObservationLayout: ...
-    @property
-    def batch_size(self) -> int: ...
-    @property
-    def action_counts(self) -> list[int]: ...
-    def gather(
-        self, rows: Sequence[tuple[ObservationBatch, int]]
-    ) -> ObservationBatch: ...
-    def to_bytes(self) -> bytes: ...
-    @staticmethod
-    def from_bytes(data: bytes) -> ObservationBatch: ...
-    def blank_decision_memory(self) -> ObservationBatch: ...
-    def tables(self) -> dict[str, tuple[bool, bytes, bytes]]:
-        """Seat grouping, offsets and live values for each table. Masks derive from spans."""
-        ...
 
 class SlotLoad:
     @property
@@ -1277,7 +1103,7 @@ class Card:
     x: Optional[int]
     # A graveyard card put there from the battlefield this turn (input v10).
     from_battlefield_this_turn: bool
-    # A graveyard card put there from any zone this turn (input v11).
+    # A graveyard card put there from any zone this turn.
     put_into_graveyard_this_turn: bool
     # A graveyard card discarded into the graveyard this turn.
     discarded_this_turn: bool
@@ -1678,14 +1504,6 @@ def policy_action_count(
     `action_overflow="first-legal"`, which keeps the first `capacity`.
     """
     ...
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-def encode_observation_batch(
-    envs: Sequence[Env | Observation],
-    layout: ObservationLayout,
-    action_overflow: str = "error",
-) -> ObservationBatch: ...
 
 class CardPool:
     """The cards available to a build: supported names and positive counts."""

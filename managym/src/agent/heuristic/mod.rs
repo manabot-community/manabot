@@ -16,8 +16,8 @@ use crate::{
         action::ActionSpaceKind as Space,
         action::{ActionType as Action, AgentError},
         observation::{
-            object_records, ActionOption, CardData, ObjectData, Observation, PermanentData,
-            PlayerData, SideboardCardData, StackObjectData, TurnData,
+            object_records, ActionOption, CardData, ObjectData, PermanentData, PlayerData,
+            SideboardCardData, StackObjectData, TurnData,
         },
     },
     decision_view::{DecisionHolder, DecisionView, PendingPrograms},
@@ -26,7 +26,7 @@ use crate::{
 };
 use prompt::Prompt;
 
-/// Borrowed from a `DecisionView`, or from a live v11 observation.
+/// Borrowed from a `DecisionView` with the selected offer prefix.
 struct Board<'a> {
     turn: &'a TurnData,
     agent: &'a PlayerData,
@@ -185,7 +185,7 @@ impl Heuristic {
     }
 
     /// Return an original legal-offer index. The first-legal cap is opt-in.
-    pub fn select_action_from_view(
+    pub fn select_action(
         &mut self,
         view: &DecisionView,
         max_actions: Option<usize>,
@@ -207,40 +207,6 @@ impl Heuristic {
                 actions: &view.offers,
                 holder: &view.holder,
                 pending: &view.pending,
-            },
-            max_actions,
-        )
-    }
-
-    /// [`Self::select_action_from_view`] for a live v11 observation. One that
-    /// was serialized has lost its holder and is refused.
-    // compatibility: remove in 0.4.0 (retire-v11-flat)
-    pub fn select_action(
-        &mut self,
-        obs: &Observation,
-        max_actions: Option<usize>,
-    ) -> Result<usize, AgentError> {
-        let Some((holder, pending)) = obs.decision.as_deref() else {
-            return Err(AgentError(
-                "heuristic needs a live observation; this one lost its decision holder".into(),
-            ));
-        };
-        self.select(
-            Board {
-                turn: &obs.turn,
-                agent: &obs.agent,
-                agent_cards: &obs.agent_cards,
-                agent_sideboard: &obs.agent_sideboard,
-                agent_permanents: &obs.agent_permanents,
-                opponent: &obs.opponent,
-                opponent_cards: &obs.opponent_cards,
-                opponent_permanents: &obs.opponent_permanents,
-                stack_objects: &obs.stack_objects,
-                space: obs.action_space.action_space_type,
-                focus: &obs.action_space.focus,
-                actions: &obs.action_space.actions,
-                holder,
-                pending,
             },
             max_actions,
         )

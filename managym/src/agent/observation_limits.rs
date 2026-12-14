@@ -31,7 +31,6 @@ macro_rules! observation_limits {
 macro_rules! declare_limits {
     ($($field:ident: $default:literal, $role:ident, [$($axis:literal),+];)+) => {
         /// Immutable row capacities used by a resolved v11 observation layout.
-        #[cfg_attr(feature = "python", pyo3::pyclass(frozen, get_all, module = "managym"))]
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub struct ObservationLimits {
             $(pub $field: usize,)+
@@ -77,70 +76,4 @@ impl ObservationLimits {
             self.decision_members,
         ]
     }
-}
-
-/// Warn the Python caller of a v11 flat policy input entry point.
-// compatibility: remove in 0.4.0 (retire-v11-flat)
-#[cfg(feature = "python")]
-pub fn warn_retire_v11(py: pyo3::Python<'_>, name: &str) -> pyo3::PyResult<()> {
-    pyo3::PyErr::warn_bound(
-        py,
-        &py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
-        &format!("{name} is deprecated: the v11 flat policy input is removed in 0.4.0; the graph replacement is published in 0.4.0"),
-        1,
-    )
-}
-
-#[cfg(feature = "python")]
-mod python {
-    use super::{warn_retire_v11, ObservationLimits};
-    use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
-    use std::{
-        collections::{hash_map::DefaultHasher, BTreeMap},
-        hash::{Hash, Hasher},
-    };
-
-    macro_rules! bind_limits {
-        ($($field:ident: $default:literal, $role:ident, [$($axis:literal),+];)+) => {
-            #[pymethods]
-            impl ObservationLimits {
-                #[new]
-                #[pyo3(signature = (*, $($field=$default),+))]
-                #[allow(clippy::too_many_arguments)] // One keyword per native limit.
-                fn new(py: Python<'_>, $($field: usize),+) -> PyResult<Self> {
-                    // compatibility: remove in 0.4.0 (retire-v11-flat)
-                    warn_retire_v11(py, "ObservationLimits")?;
-                    let limits = Self { $($field,)+ };
-                    limits.validate().map_err(PyValueError::new_err)?;
-                    Ok(limits)
-                }
-
-                fn as_dict(&self) -> BTreeMap<&'static str, usize> {
-                    BTreeMap::from([ $((stringify!($field), self.$field),)+ ])
-                }
-
-                fn __eq__(&self, other: &Self) -> bool {
-                    self == other
-                }
-
-                fn __hash__(&self) -> u64 {
-                    let mut hasher = DefaultHasher::new();
-                    self.hash(&mut hasher);
-                    hasher.finish()
-                }
-
-                pub fn __repr__(&self) -> String {
-                    let fields = [ $(format!("{}={}", stringify!($field), self.$field),)+ ];
-                    format!("ObservationLimits({})", fields.join(", "))
-                }
-
-                fn __reduce__(slf: &Bound<'_, Self>) -> PyResult<PyObject> {
-                    let py = slf.py();
-                    let new = py.import_bound("copyreg")?.getattr("__newobj_ex__")?;
-                    Ok((new, (slf.get_type(), PyTuple::empty_bound(py), slf.borrow().as_dict())).into_py(py))
-                }
-            }
-        };
-    }
-    observation_limits!(bind_limits);
 }

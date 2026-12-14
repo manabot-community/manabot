@@ -902,7 +902,6 @@ impl PyRolloutPool {
 }
 
 pub fn register_vector_env_bindings(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    super::observation_batch::register(m)?;
     m.add_class::<PyVectorEnv>()?;
     m.add_class::<PySlotLoad>()?;
     m.add_class::<SlotLoadResult>()?;

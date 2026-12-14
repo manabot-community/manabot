@@ -1,8 +1,6 @@
 pub mod bindings;
 pub mod convert;
 pub mod heuristic_bindings;
-pub mod layout_bindings;
-mod observation_batch;
 mod policy_input_bindings;
 mod public_fact_bindings;
 mod snapshot_bindings;

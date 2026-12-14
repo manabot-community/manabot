@@ -5317,29 +5317,6 @@ fn catalog_token_renames() -> (
     )
 }
 
-/// `(namespace, name, value, token_kind, token_value)` of one record name.
-type RecordNameRow = (&'static str, String, i32, Option<u16>, Option<i32>);
-
-/// Every name the fact and shared-effect encoders hash; the token is the
-/// learning token card text uses for the same concept, or `None`.
-#[pyfunction]
-fn record_vocabulary(py: Python<'_>) -> PyResult<Vec<RecordNameRow>> {
-    // compatibility: remove in 0.4.0 (retire-v11-flat)
-    crate::agent::observation_limits::warn_retire_v11(py, "record_vocabulary")?;
-    Ok(crate::agent::record_vocabulary::record_names()
-        .into_iter()
-        .map(|name| {
-            (
-                name.namespace.as_str(),
-                name.name,
-                name.value,
-                name.token.map(|(kind, _)| kind),
-                name.token.map(|(_, value)| value),
-            )
-        })
-        .collect())
-}
-
 /// Runtime program tokens, as (kind, name, value).
 #[pyfunction]
 fn runtime_tokens() -> Vec<(u16, String, i32)> {
@@ -5347,14 +5324,6 @@ fn runtime_tokens() -> Vec<(u16, String, i32)> {
         .into_iter()
         .map(|token| (token.kind as u16, token.name, token.value))
         .collect()
-}
-
-/// Decision-memory names and their stable hashes in the token namespace.
-#[pyfunction]
-fn decision_memory_names(py: Python<'_>) -> PyResult<Vec<(String, i32)>> {
-    // compatibility: remove in 0.4.0 (retire-v11-flat)
-    crate::agent::observation_limits::warn_retire_v11(py, "decision_memory_names")?;
-    Ok(crate::agent::decision_memory::decision_memory_names())
 }
 
 /// The world pool by its public name (`"world"`, the only pool).
@@ -5633,10 +5602,12 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(reduce_card_capture_json, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_value, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_renames, m)?)?;
-    m.add_function(wrap_pyfunction!(record_vocabulary, m)?)?;
+    m.add(
+        "_MODIFICATION_NAMES",
+        crate::agent::observation::MODIFICATION_NAMES.to_vec(),
+    )?;
     m.add_function(wrap_pyfunction!(runtime_tokens, m)?)?;
-    m.add_function(wrap_pyfunction!(decision_memory_names, m)?)?;
-    crate::python::layout_bindings::register(m)?;
+
     m.add_function(wrap_pyfunction!(unsupported_cards, m)?)?;
     m.add_function(wrap_pyfunction!(validate_observation_json, m)?)?;
     m.add_function(wrap_pyfunction!(policy_action_count, m)?)?;
