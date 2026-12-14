@@ -27,7 +27,7 @@ from manabot.verify.llm_game import GameConfig, play
 from manabot.verify.llm_match import checkpoint_opponent
 from manabot.verify.llm_opponent import CheckpointOpponent
 import managym
-from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 
 def decision() -> DecisionInput:
@@ -345,7 +345,7 @@ def checkpoint(tmp_path: Path) -> Path:
     path = tmp_path / "policy.safetensors"
     with torch.random.fork_rng(devices=[]):
         torch.random.default_generator.manual_seed(91)
-        save_scene_checkpoint(
+        save_tiny_policy(
             path,
             DecisionSettings(mana_payment="auto", mana_floats="usable"),
             card_frames=True,
@@ -453,7 +453,7 @@ def test_checkpoint_binds_the_native_offer_even_if_text_actions_move(
 
 def test_checkpoint_rejects_partial_offers_before_sampling(tmp_path: Path) -> None:
     path = tmp_path / "limited.safetensors"
-    save_scene_checkpoint(
+    save_tiny_policy(
         path,
         DecisionSettings(max_actions=1, action_overflow="first-legal"),
         player_configs=[

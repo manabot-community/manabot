@@ -18,7 +18,7 @@ from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
 from manabot.sim.registration import EvalPrecision
 import managym
-from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 type Logits = Callable[[Prepared[np.ndarray]], np.ndarray]
 
@@ -64,7 +64,7 @@ def fixture_checkpoint(
 ) -> CheckpointRef:
     torch.manual_seed(seed)
     path = directory / f"{seed}.safetensors"
-    save_scene_checkpoint(path, settings, player_configs=setup, card_frames=card_frames)
+    save_tiny_policy(path, settings, player_configs=setup, card_frames=card_frames)
     return checkpoint_ref(path, seed)
 
 

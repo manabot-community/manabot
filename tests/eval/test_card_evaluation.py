@@ -17,11 +17,8 @@ from pydantic import JsonValue
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import BACKEND, save_checkpoint
-from manabot.backends.torch.policy import ActorCritic
-from manabot.env.decision_settings import DecisionSettings
+from manabot.backends.torch.checkpoint import BACKEND
 from manabot.env.match import Match as EnvMatch
-from manabot.env.observation import ObservationSpace
 from manabot.eval import card_evaluation as evaluation, card_metrics, cards as cards_cli
 from manabot.eval.admission import register_anchor, register_checkpoint
 from manabot.eval.agent_loader import load_with_precision
@@ -60,10 +57,9 @@ from manabot.eval.card_schedule import (
 )
 from manabot.eval.pairing import PARTICIPANTS, admit_pairing
 from manabot.eval.vector import admit_active_match
-from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
+from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.provenance import runtime_fingerprints
-from manabot.policy.rows import PolicySpace
 from manabot.sim.card_evidence import (
     EvidenceRef,
     GameEvidence,
@@ -76,7 +72,7 @@ from manabot.sim.matchup import selected_decks
 from manabot.sim.replay import ReplayReceipt
 from managym.card_capture import CapturedCards
 from tests.fixtures.evaluation_callbacks import bridge_callbacks
-from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 
 @pytest.fixture(autouse=True)
@@ -704,30 +700,22 @@ def test_loaded_evidence_rejects_capture_from_another_content(tmp_path: Path) ->
         read_evidence((tmp_path / ref.path).read_bytes(), ref)
 
 
-def _checkpoint_spec(tmp_path: Path, relations: int | None) -> CardEvaluationSpec:
+def _checkpoint_spec(
+    tmp_path: Path, *, card_frames: bool = False
+) -> CardEvaluationSpec:
     spec = verification_spec(8)
-    path = tmp_path / "tiny.pt"
+    path = tmp_path / "tiny.safetensors"
     players = EnvMatch(spec.authored_matchup.match()).to_rust()
-    if relations is None:
-        save_scene_checkpoint(path, DecisionSettings(), player_configs=players)
-    else:
-        torch.manual_seed(23)
-        space = ObservationSpace(ObservationConfig(max_relations=relations))
-        agent = ActorCritic(
-            space,
-            ModelConfig(
-                hidden_dim=8, num_attention_heads=2, world="elemental-world-v2"
-            ),
-        )
-        save_checkpoint(agent, space, path, player_configs=players)
+    torch.manual_seed(23)
+    save_tiny_policy(path, player_configs=players, card_frames=card_frames)
     return spec.model_copy(update={"players": (str(path), "random")})
 
 
-@pytest.mark.parametrize("relations", [64, 256, 2048, pytest.param(None, id="scene")])
+@pytest.mark.parametrize("card_frames", [False, True])
 def test_registered_card_game_matches_vector_layout(
-    tmp_path: Path, relations: int | None
+    tmp_path: Path, card_frames: bool
 ) -> None:
-    spec = _checkpoint_spec(tmp_path, relations)
+    spec = _checkpoint_spec(tmp_path, card_frames=card_frames)
     admitted = register_checkpoint(
         Path(spec.players[0]),
         backend=BACKEND,
@@ -736,11 +724,7 @@ def test_registered_card_game_matches_vector_layout(
         player_id=PARTICIPANTS[0],
         display_name="tiny",
     )
-    if relations is None:
-        assert isinstance(admitted.space, PolicySpace)
-    else:
-        assert isinstance(admitted.space, ObservationSpace)
-        assert admitted.space.layout.limits.relations == relations
+    assert admitted.space.card_frames is card_frames
 
     match = card_benchmark(spec).seatings[0].matches()[0]
     _, legs = admit_active_match(
@@ -767,7 +751,7 @@ def test_registered_card_game_matches_vector_layout(
 
 
 def test_tiny_checkpoint_match_captures_verified_native_facts(tmp_path: Path) -> None:
-    spec = _checkpoint_spec(tmp_path, 1024)
+    spec = _checkpoint_spec(tmp_path)
     path = Path(spec.players[0])
     evaluate_cards(spec, tmp_path / "evaluation")
     with card_db(spec.experiment, tmp_path / "evaluation") as db:

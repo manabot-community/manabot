@@ -3,11 +3,9 @@
 from pathlib import Path
 from typing import Literal
 
-from etude.checkpoints import CheckpointRef
 from etude.errors import RetryRequested
 from etude.eval.records import Code, Match, checkpoint_player
 from etude.eval.result import Result
-from etude.records import ArtifactRef
 import numpy as np
 import pytest
 import torch
@@ -15,19 +13,13 @@ import torch
 from experiments import elemental_play
 from experiments.elemental_grid import Group
 from experiments.elemental_play import Conditions, heuristic_code
-from manabot.backends.torch.checkpoint import save_checkpoint
-from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
-from manabot.env.observation import ObservationSpace
 from manabot.eval.agents import ForwardError, PolicyCache
 from manabot.eval.pairing import PairingSpec
-from manabot.infra.config import ModelConfig
-from manabot.infra.identity import file_sha256
 from manabot.policy.prepare import Prepared
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import AuthoredMatchup
-import managym
-from tests.eval.policy_fixture import stub_evaluator
+from tests.eval.policy_fixture import fixture_checkpoint, stub_evaluator
 
 
 @pytest.mark.parametrize(
@@ -87,24 +79,10 @@ def test_group_retries_after_a_failed_forward(
     error_type: type[BaseException],
 ) -> None:
     torch.set_num_threads(1)
-    space = ObservationSpace()
-    model = ActorCritic(
-        space,
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
-    )
-    path = tmp_path / "policy.safetensors"
     matchup = AuthoredMatchup(
         pack_key="elemental-world-v2", role_a="elemental_ur", role_b="elemental_bg"
     )
-    save_checkpoint(
-        model, space, path, player_configs=EnvMatch(matchup.match()).to_rust()
-    )
-    ref = CheckpointRef(
-        address="fixture/policy",
-        artifact=ArtifactRef(
-            uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
-        ),
-    )
+    ref = fixture_checkpoint(tmp_path, 7, setup=EnvMatch(matchup.match()).to_rust())
     match = Match[Conditions](
         players=(
             checkpoint_player(ref),

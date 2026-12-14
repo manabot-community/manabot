@@ -85,7 +85,7 @@ from tests.eval.policy_fixture import (
     fixture_checkpoint,
     stub_evaluator,
 )
-from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 
 @pytest.fixture
@@ -264,7 +264,7 @@ def test_local_update_pools_waiting_paired_legs(
         decklists="open",
     )
     path = tmp_path / "policy.safetensors"
-    save_scene_checkpoint(path, DecisionSettings(mana_payment="auto"))
+    save_tiny_policy(path, DecisionSettings(mana_payment="auto"))
     ref = checkpoint_ref(path, 83)
     pilot = checkpoint_player(ref)
     searcher = pilot.model_copy(
@@ -351,7 +351,7 @@ def test_pooled_search_requires_physical_deal(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "policy.safetensors"
-    save_scene_checkpoint(path, DecisionSettings())
+    save_tiny_policy(path, DecisionSettings())
     ref = checkpoint_ref(path, 83)
     panel = seatings(ref, deals=1)[0]
     player = panel.players[0]
@@ -375,7 +375,7 @@ def test_quick_search_matches_academy_on_cpu(
     total_rollouts: int | None,
 ) -> None:
     path = tmp_path / "policy.safetensors"
-    save_scene_checkpoint(path, DecisionSettings())
+    save_tiny_policy(path, DecisionSettings())
     ref = checkpoint_ref(path, 83)
     quick = LocalSearchConfig(
         worlds=16,

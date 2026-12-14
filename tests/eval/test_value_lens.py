@@ -34,7 +34,7 @@ from manabot.policy.inference import PolicyEvaluator
 from manabot.policy.rows import PolicySpace
 import managym
 from scripts.run_value_lens import main
-from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 
 def _root(**props: object) -> ValueLensRoot:
@@ -152,9 +152,7 @@ def checkpoint(tmp_path: Path) -> Iterator[Path]:
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(788)
             path = tmp_path / "policy.safetensors"
-            save_scene_checkpoint(
-                path, DecisionSettings(), player_configs=_game(0).setup
-            )
+            save_tiny_policy(path, DecisionSettings(), player_configs=_game(0).setup)
         yield path
     finally:
         torch.set_num_threads(threads)

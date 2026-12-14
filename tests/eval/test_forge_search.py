@@ -21,7 +21,7 @@ from manabot.verify.text_observation import priority_root, reset_to_first_main
 from managym import ActionEnum as A, Env, GameSetup, PlayerConfig, StackObjectKindEnum
 from managym._managym import _build_external_position
 from managym.search import SearchError
-from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 
 class UniformEvaluator:
@@ -223,7 +223,7 @@ def test_search_failure_samples_the_already_computed_prior(
 def test_checkpoint_seat_searches(tmp_path, monkeypatch):
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     path = tmp_path / "scene.safetensors"
-    save_scene_checkpoint(path, DecisionSettings())
+    save_tiny_policy(path, DecisionSettings())
     seat = checkpoint_seat(
         path,
         deterministic=False,

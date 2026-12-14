@@ -40,7 +40,7 @@ from managym.decision import Observation
 from managym.possible_worlds import PossibleWorldSpace, WorldQuery
 from managym.search import regularized_update
 from tests.fixtures.registered_game import play_registered
-from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 
 def test_zero_prior_floor_preserves_receipt_config_digest() -> None:
@@ -80,7 +80,7 @@ def make_teacher(
     torch.manual_seed(15)
     match = Match(small_match())
     path = tmp_path / "policy.safetensors"
-    save_scene_checkpoint(path, DecisionSettings(), player_configs=match.to_rust())
+    save_tiny_policy(path, DecisionSettings(), player_configs=match.to_rust())
     teacher = LocalUpdateTeacher(
         path,
         file_sha256(path),

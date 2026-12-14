@@ -25,7 +25,7 @@ from manabot.sim.search.puct import (
     puct_source_sha256,
 )
 from tests.fixtures.registered_game import play_registered
-from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 from tests.sim.test_local_update import small_match
 from tests.sim.test_mcts import _fresh_engine_and_observation
 
@@ -94,7 +94,7 @@ def test_leaf_evaluators_score_every_legal_offer(tmp_path: Path) -> None:
     torch.set_num_threads(1)
     env, obs = _fresh_engine_and_observation(51)
     path = tmp_path / "policy.safetensors"
-    save_scene_checkpoint(path, DecisionSettings())
+    save_tiny_policy(path, DecisionSettings())
     agent, space = TORCH_BACKEND.load_policy(str(path))
     count = env.action_count()
     assert count > 1
@@ -116,7 +116,7 @@ def test_leaf_evaluators_score_every_legal_offer(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="complete legal offers"):
         leaf.root_priors(env, obs, action_count=count + 1)
 
-    save_scene_checkpoint(
+    save_tiny_policy(
         path, DecisionSettings(max_actions=1, action_overflow="first-legal")
     )
     agent, space = TORCH_BACKEND.load_policy(str(path))
@@ -128,7 +128,7 @@ def test_registered_puct_completes_games_and_replays(tmp_path: Path) -> None:
     torch.set_num_threads(1)
     torch.manual_seed(15)
     path = tmp_path / "fixture.safetensors"
-    save_scene_checkpoint(
+    save_tiny_policy(
         path, DecisionSettings(), player_configs=Match(small_match()).to_rust()
     )
     agent, _ = TORCH_BACKEND.load_policy(str(path))

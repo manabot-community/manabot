@@ -40,7 +40,7 @@ from managym.recording import read_record
 from managym.replay import walk
 from managym.search import PhysicalSearchWorld, physical_search_worlds
 from tests.eval import search_benchmark_experiment
-from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 FLAT = search.SearchArm(algorithm="flat_mirror", budget=32)
 TREE = search.SearchArm(algorithm="mirror_tree", budget=128)
@@ -683,11 +683,9 @@ def test_search_deal_replays_both_anchor_seatings(checkpoint: Path) -> None:
     ],
     ids=lambda arm: arm.algorithm,
 )
-def test_scene_checkpoint_search_deal_replays(
-    tmp_path: Path, arm: search.SearchArm
-) -> None:
-    path = tmp_path / "scene.safetensors"
-    save_scene_checkpoint(path, DecisionSettings())
+def test_checkpoint_search_deal_replays(tmp_path: Path, arm: search.SearchArm) -> None:
+    path = tmp_path / "policy.safetensors"
+    save_tiny_policy(path, DecisionSettings())
     deployment = search.SearchDeployment(
         "fixture", checkpoint_ref(path, "fixture"), "float32", "cpu"
     )

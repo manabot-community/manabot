@@ -5,12 +5,10 @@ from pathlib import Path
 import pytest
 
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.sim.matchup import AuthoredMatchup
 from managym import Env, authored_deck_setup
-from tests.fixtures.observation_rows import observation_arrays
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -71,7 +69,6 @@ def test_closed_authored_matrix_hides_opponent_decklists_in_every_leg() -> None:
     assert closed.content_suite != opened.content_suite
     assert closed.model_dump()["decklists"] == "closed"
     assert AuthoredMatchup.model_validate_json(closed.model_dump_json()) == closed
-    space = ObservationSpace()
     env = Env(seed=122501)
     for leg in range(8):
         assert closed.match(leg).decklists == "closed"
@@ -79,8 +76,8 @@ def test_closed_authored_matrix_hides_opponent_decklists_in_every_leg() -> None:
         for viewer in (0, 1):
             observation = env.observation_for_player(viewer)
             assert observation.decklists_closed
-            rows = observation_arrays(space, observation)["decklists"]
-            assert rows[0].any()
-            assert not rows[1].any()
+            assert observation.agent.main_counts
+            assert observation.opponent.main_counts is None
+            assert observation.opponent.sideboard_counts is None
     with pytest.raises(ValueError):
         AuthoredMatchup.model_validate({**opened.model_dump(), "decklists": "mixed"})

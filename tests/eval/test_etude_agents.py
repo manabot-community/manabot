@@ -13,8 +13,8 @@ from manabot.backends.torch.checkpoint import save_policy
 from manabot.backends.torch.policy import Policy
 from manabot.eval import agent_loader
 from manabot.eval.agent_loader import EvalTarget, load_with_precision, select_device
-from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
+from manabot.policy.config import PolicyConfig
 from manabot.policy.rows import PolicyRows
 from manabot.sim.registration import (
     ETUDE_COMPUTE_CLASS,
@@ -156,60 +156,30 @@ def test_etude_device_is_overridden_only_by_manabot_or_explicit_device(
 
 
 @pytest.mark.parametrize(
-    ("device", "width", "heads", "attention", "expected"),
+    ("device", "width", "expected"),
     [
-        ("cuda", 152, 19, True, "float32"),
-        ("cuda", 160, 8, True, "float32"),
-        ("cuda", 160, 4, True, "bf16"),
-        ("cuda", 288, 8, True, "float32"),
-        ("cuda", 384, 8, True, "bf16"),
-        ("cuda", 384, 8, False, "float32"),
-        ("mlx", 152, 19, True, "float32"),
-        ("mlx", 160, 8, True, "bf16"),
-        ("mlx", 384, 8, True, "bf16"),
-        ("mps", 384, 8, True, "float32"),
-        ("cpu", 384, 8, True, "float32"),
+        ("mlx", 152, "float32"),
+        ("mlx", 160, "bf16"),
+        ("cuda", 384, "float32"),
+        ("mps", 384, "float32"),
+        ("cpu", 384, "float32"),
     ],
 )
 def test_recommended_evaluation_precision(
-    device: agent_loader.EvalTarget,
-    width: int,
-    heads: int,
-    attention: bool,
-    expected: EvalPrecision,
+    device: EvalTarget, width: int, expected: EvalPrecision
 ) -> None:
-    model = ModelConfig(
-        hidden_dim=width, num_attention_heads=heads, attention_on=attention
-    )
+    model = PolicyConfig(width, heads=4, depth=1)
     assert agent_loader.recommended_eval_precision(device, model) == expected
 
 
-@pytest.mark.parametrize(
-    ("device", "width", "expected"),
-    [("mlx", 152, "float32"), ("mlx", 160, "bf16"), ("cuda", 160, "float32")],
-)
-def test_recommended_scene_precision(
-    device: EvalTarget, width: int, expected: EvalPrecision
-) -> None:
-    from manabot.policy.config import PolicyConfig
-
-    assert (
-        agent_loader.recommended_eval_precision(
-            device, PolicyConfig(width, heads=4, depth=1)
-        )
-        == expected
-    )
-
-
-@pytest.mark.parametrize("device", ["cuda", "mlx"])
 def test_auto_evaluation_precision_requires_bf16_support(
-    monkeypatch: pytest.MonkeyPatch, device: agent_loader.EvalTarget
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    model = ModelConfig(hidden_dim=384, num_attention_heads=8)
+    model = PolicyConfig(384, heads=8, depth=1)
     monkeypatch.setattr(inference, "bf16_supported", lambda _: False)
-    assert agent_loader.resolve_eval_precision(device, model) == "float32"
+    assert agent_loader.resolve_eval_precision("mlx", model) == "float32"
     monkeypatch.setattr(inference, "bf16_supported", lambda _: True)
-    assert agent_loader.resolve_eval_precision(device, model) == "bf16"
+    assert agent_loader.resolve_eval_precision("mlx", model) == "bf16"
 
 
 def test_mlx_rejects_unknown_precision_before_loading(tmp_path: Path) -> None:

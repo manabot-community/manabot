@@ -48,7 +48,7 @@ def test_checkpoint_seat_uses_saved_native_settings_and_choices(tmp_path, monkey
     from manabot.env.decision_settings import DecisionSettings
     from manabot.infra.identity import file_sha256
     from managym import PlayerConfig
-    from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+    from tests.fixtures.tiny_policy import save_tiny_policy
 
     torch.set_num_threads(1)
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
@@ -56,7 +56,7 @@ def test_checkpoint_seat_uses_saved_native_settings_and_choices(tmp_path, monkey
     deck = smoke_fdn_deck()
     players = [PlayerConfig(str(i), {c.name: c.count for c in deck}) for i in (0, 1)]
     path = tmp_path / "policy.safetensors"
-    save_scene_checkpoint(path, settings, player_configs=GameSetup(players))
+    save_tiny_policy(path, settings, player_configs=GameSetup(players))
     seat = checkpoint_seat(path, deterministic=True, decklists="closed")
     request = GameRequest(seed=42, seat=0, decks=(deck, deck))
     swapped = request.model_copy(update={"seat": 1})

@@ -1,4 +1,4 @@
-"""A tiny saved Scene policy for the search evaluators."""
+"""Save a small policy bound to a roster or the entire world."""
 
 from collections.abc import Sequence
 from pathlib import Path
@@ -10,9 +10,9 @@ from manabot.policy.rows import PolicySpace
 import managym
 
 
-def save_scene_checkpoint(
+def save_tiny_policy(
     path: Path,
-    settings: DecisionSettings,
+    settings: DecisionSettings = DecisionSettings(),
     *,
     card_frames: bool = False,
     player_configs: Sequence[managym.PlayerConfig] | None = None,
