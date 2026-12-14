@@ -13,6 +13,7 @@ from manabot.eval.search_benchmark import (
     flat_mirror_choice,
     raw_choice,
 )
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.search.decision_bucket import SEARCH_GATES, classify_decision
 from manabot.sim.search.flat_mirror import RootEvidence, flat_mirror
 import managym
@@ -168,15 +169,17 @@ def test_gate_uses_common_raw_draw_without_sampling_worlds():
         )
 
 
+def uniform(batch: PolicyRows):
+    return np.zeros((len(batch), max(batch.action_counts))), np.full(len(batch), 0.25)
+
+
 def test_fixed_worlds_and_total_rollouts_share_the_native_world_prefix():
     from manabot.env.match import Match
-    from manabot.env.observation import ObservationSpace
 
     env = managym.Env(seed=123)
     env.reset(Match().to_rust())
     frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
     prior = np.full(len(frame.offers), 1 / len(frame.offers))
-    layout = ObservationSpace().layout
     requested = []
 
     def draw(count):
@@ -193,16 +196,12 @@ def test_fixed_worlds_and_total_rollouts_share_the_native_world_prefix():
         requested.append(tuple(world.branch_seeds for world in prefix))
         return prefix
 
-    def forward(batch):
-        logits = np.zeros((batch.batch_size, max(batch.action_counts)))
-        return logits, np.full(batch.batch_size, 0.25)
-
     def choose(**allocation):
         return flat_mirror(
             prior,
             draw,
-            forward,
-            layout,
+            uniform,
+            PolicySpace(),
             gate="none",
             root_floor=0.01,
             depth=1,
@@ -230,8 +229,6 @@ def test_fixed_worlds_and_total_rollouts_share_the_native_world_prefix():
 def test_turn_boundary_stops_each_branch_at_its_first_eligible_leaf(turns, cap):
     from itertools import islice
 
-    from manabot.env.observation import ObservationSpace
-
     engine = managym.Env(seed=42)
     obs, _ = engine.reset(setup("open"))
     frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
@@ -251,15 +248,10 @@ def test_turn_boundary_stops_each_branch_at_its_first_eligible_leaf(turns, cap):
         )
     )
 
-    def forward(batch):
-        return np.zeros((batch.batch_size, max(batch.action_counts))), np.full(
-            batch.batch_size, 0.25
-        )
-
-    evaluator = SimpleNamespace(prepare=lambda batch: batch, forward=forward)
+    evaluator = SimpleNamespace(prepare=lambda batch: batch, forward=uniform)
     ctx = DecisionContext(
         evaluator,
-        ObservationSpace().layout,
+        PolicySpace(),
         frame.actor,
         prior,
         frame.offers,
