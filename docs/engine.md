@@ -905,8 +905,7 @@ The [scalar/batch API audit](python-api-audit.md) records the capability
 comparison, source evidence and independent follow-ups.
 
 Install the native API as the [engine-only `managym` distribution](engine-python.md)
-and use `import managym`. Installing `manabot` adds training and keeps
-`from manabot import managym` as a compatibility alias to the same engine.
+and use `import managym`. Installing `manabot` adds training and evaluation.
 The capture wrapper is a separate Python class:
 
 | Need | API |

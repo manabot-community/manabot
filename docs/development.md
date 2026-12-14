@@ -355,8 +355,7 @@ installed entry point.
 
 Check changed Python modules and type stubs with
 `uv run --extra dev ruff check --fix <paths>` and
-`uv run --extra dev ruff format <paths>`. Include moved `.pyi` files: the
-compatibility stub is part of the public package surface.
+`uv run --extra dev ruff format <paths>`. Include moved `.pyi` files in both checks.
 
 **Published library API.** After changing any of the fifteen published `manabot`
 modules ([Library API](../manabot/README.md#library-api)) or

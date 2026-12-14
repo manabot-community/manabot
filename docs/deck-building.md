@@ -5,7 +5,7 @@ of those cards a deck may use. A build is one deck being made from one pool,
 one card at a time:
 
 ```python
-from manabot import managym
+import managym
 
 pool = managym.CardPool({"Llanowar Elves": 6})  # The cards available.
 limited = managym.format.Limited()               # The rules, for any pool.
@@ -83,7 +83,7 @@ embedding already uses.
 import json
 
 import numpy as np
-from manabot import managym
+import managym
 
 limited = managym.format.Limited()
 names = [d["name"] for d in json.loads(managym.card_definitions_json())]
@@ -414,7 +414,7 @@ Load its splits, check legality against the set's Limited format, and filter to
 pools the installed engine can play:
 
 ```python
-from manabot import managym
+import managym
 from manabot.recipes.limited_pools import (
     POPULATIONS,
     deck,

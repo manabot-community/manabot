@@ -1132,7 +1132,7 @@ Install `manabot` when you need training, evaluation or its optional clients:
 ```bash
 uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot
 uv run --no-project --python .venv/bin/python manabot --help
-uv run --no-project --python .venv/bin/python python -c 'import managym; from manabot import managym as compatibility; assert compatibility.Env is managym.Env'
+uv run --no-project --python .venv/bin/python python -c 'from importlib.metadata import version; import managym; assert version("manabot") == version("managym")'
 ```
 
 `manabot` requires exactly its own version of `managym`; resolution may update
