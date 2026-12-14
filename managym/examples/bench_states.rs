@@ -1379,7 +1379,11 @@ fn build(recipe: &Recipe) -> Env {
         .iter()
         .enumerate()
         .map(|(i, seat)| {
-            let mut deck = BTreeMap::from([("Plains".into(), 24)]);
+            let mut deck = if recipe.state == "companion-setup" {
+                BTreeMap::new()
+            } else {
+                BTreeMap::from([("Plains".into(), 24)])
+            };
             for name in seat
                 .battlefield
                 .iter()
@@ -1417,12 +1421,22 @@ fn build(recipe: &Recipe) -> Env {
     }
     let mut env = Env::new(7, true, false);
     env.reset(setup).unwrap();
+    if recipe.state == "companion-setup" {
+        return env;
+    }
     for _ in 0..2 {
         let keep = actions(&mut env)
             .iter()
             .position(|action| matches!(action, Action::ChooseMode { mode: 0, .. }))
             .expect("opening hand offers keep");
         env.step(keep as i64).unwrap();
+    }
+    if matches!(
+        recipe.state.as_str(),
+        "guildpact-lands" | "chancellor-swarm"
+    ) && env.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
+    {
+        msh::choose(&mut env, |a| matches!(a, Action::Decline { .. }));
     }
     for (i, seat) in recipe.seats.iter().enumerate() {
         env.scenario_clear_hand(i).unwrap();

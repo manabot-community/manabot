@@ -20,13 +20,16 @@ impl Projection<'_> {
         let game = self.game;
         for trigger in &game.state.delayed_triggers {
             let object = trigger.source_object();
-            let definition = if game.state.live(object).is_some() {
-                game.visible_reference(object, self.viewer)
-                    .definition
-                    .map(crate::state::card::CardDefId)
-            } else {
-                game.observed_source_definition(object)
-            };
+            let definition = game
+                .visible_reference(object, self.viewer)
+                .definition
+                .map(crate::state::card::CardDefId)
+                .or_else(|| {
+                    if game.observed_face_down(object) || game.is_face_down_in_exile(object) {
+                        return None;
+                    }
+                    game.observed_source_definition(object)
+                });
             let node = self.node(
                 NodeData::Effect(EffectNode {
                     viewer_controls: (trigger.controller == self.viewer).into(),

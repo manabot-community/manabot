@@ -23,6 +23,52 @@ fn waterbend(cost: &ManaCost, split: u8) -> Vec<Obligation> {
 }
 
 #[test]
+fn nongeneric_mana_payment_search_keeps_pip_restrictions() {
+    let mut model = forests(0);
+    let mana = Mana::restricted_to(ManaRestriction::CannotPayGeneric, [1, 1, 1, 1, 1, 0]);
+    Arc::make_mut(&mut model.sources).push(ManaSource {
+        permanent: PermanentId(0),
+        object: payment_object(0),
+        untapped: true,
+        fixed: None,
+        keyword: false,
+        convoke_colors: ManaTypeSet::EMPTY,
+        owed: false,
+        waterbend: true,
+        abilities: vec![tapping_ability(vec![mana.clone()])],
+    });
+    for (cost, expected) in [
+        ("WUBRG", true),
+        ("{R/G}", true),
+        ("1", false),
+        ("1W", false),
+    ] {
+        let unfunded = super::matcher::unfunded(&ManaCost::parse(cost), &mana);
+        assert_eq!(unfunded.mana_value == 0, expected, "{cost}");
+        let obligations = vec![pay(cost)];
+        assert_eq!(
+            model.payable(PaymentQuery::new(&Mana::default(), &obligations)),
+            expected,
+            "{cost}"
+        );
+    }
+
+    let ordinary = Mana::parse("W");
+    let obligations = vec![pay("1W")];
+    assert!(model.payable(PaymentQuery::new(&ordinary, &obligations)));
+    let mut pool = mana;
+    pool.add(&ordinary);
+    assert!(model.payable(PaymentQuery::new(&pool, &obligations)));
+    assert_eq!(super::remaining_pips(&pool, &ManaCost::parse("1W")), None);
+    assert_eq!(
+        super::remaining_pips(&ordinary, &ManaCost::parse("1W").pay_with_any_color()),
+        None,
+    );
+    assert!(model.payable(PaymentQuery::new(&pool, &[pay("W"), pay("1")])));
+    assert!(!model.payable(PaymentQuery::new(&pool, &[pay("W"), pay("2")])));
+}
+
+#[test]
 fn delve_borrows_the_cost_unless_arrivals_pay_generic_mana() {
     use crate::flow::payment::Help;
 
@@ -176,7 +222,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
                     &game.layer_view(canyon).activated_abilities[0],
                 )),
                 tap_remaining: 0,
-                sacrifice_remaining: 0,
+                departure_remaining: 0,
                 resume: Some(Box::new(announced)),
             },
         ] {
@@ -3171,4 +3217,51 @@ fn sacrifice_couples_only_when_a_mana_ability_reads_the_departing_permanent() {
             });
     };
     assert!(coupled(board("Reflecting Pool", &counting)));
+}
+
+#[test]
+fn channel_shares_life_with_phyrexian_mana() {
+    use crate::flow::game::Game;
+    use crate::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+        player::PlayerConfig,
+    };
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([("Forest".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        433,
+        true,
+    );
+    game.keep_opening_hands();
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Player(player)],
+        Modification::PayLifeToAddMana,
+        EffectDuration::EndOfTurn,
+    );
+    let cost = ManaCost::parse("{C}{B/P}");
+    for (life, payable) in [(2, false), (3, true)] {
+        game.state.players[player.0].life = life;
+        assert_eq!(
+            game.can_pay_with_mana_abilities(player, &cost, None),
+            payable
+        );
+    }
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("{B}"), None));
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Player(player)],
+        Modification::LifeTotalCantChange,
+        EffectDuration::EndOfTurn,
+    );
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("{C}"), None));
 }

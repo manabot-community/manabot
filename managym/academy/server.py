@@ -2380,7 +2380,12 @@ class GameSession:
                     else {}
                 ),
                 "actor": viewer,
-                "verb": offer_verb(str(action.get("type", ""))),
+                "verb": (
+                    "special"
+                    if offer_id < len(decision_offers)
+                    and decision_offers[offer_id].verb == "pay_life_to_add_mana"
+                    else offer_verb(str(action.get("type", "")))
+                ),
                 "source": next(
                     (
                         subject["object"]["subject"]

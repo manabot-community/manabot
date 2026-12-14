@@ -1115,6 +1115,7 @@ class ManaCost:
     phyrexian: list[int]
     # Pips payable with any mana or two life.
     phyrexian_any: int
+    any_mana: int
     cost: List[int]
     mana_value: int
     # Number of {X} symbols; mana_value counts none of them (CR 202.3e).
@@ -1157,6 +1158,7 @@ class Keywords:
     shroud: bool
 
 class Player:
+    companion: tuple[int, bool] | None
     player_index: int
     id: int
     is_active: bool
@@ -1202,6 +1204,7 @@ class Player:
     lesson_mana: tuple[int, int, int, int, int, int]
     restricted_mana: List[RestrictedMana]
     pooled_mana_classes: list[PooledManaClass]
+    pooled_mana_sources: list[PooledManaSource]
     spent_graveyard_types: list[tuple[int, str]]
     # Each source that dealt this player combat damage this turn, as it was
     # then: its shown definition's registry key and whether it was legendary.
@@ -1259,6 +1262,10 @@ class RestrictedMana:
     # Spendable on anything but casting nonartifact spells (Powerstone).
     except_nonartifact_spells: bool
     mana: tuple[int, int, int, int, int, int]
+
+class PooledManaSource:
+    source: VisibleReference
+    mana: list[int]
 
 class PooledManaClass:
     """One pooled class with a spend effect or non-step expiry."""
@@ -1675,6 +1682,7 @@ class UnfundedMana:
     hybrid: list[list[int]]
     phyrexian: list[int]
     phyrexian_any: int
+    any_mana: int
 
 class ContinuationFrame:
     effect_execution: list[tuple[int, int]]
@@ -1706,6 +1714,7 @@ class ContinuationFrame:
     hybrid: list[list[int]]
     phyrexian: list[int]
     phyrexian_any: int
+    any_mana: int
     mana_remaining: UnfundedMana | None
     lesson: bool
     waterbend: bool

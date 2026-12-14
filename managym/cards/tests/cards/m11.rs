@@ -824,3 +824,59 @@ fn five_color_unfunded_setup_for_ritual() -> Scenario {
     s.set_player_mana_pool(0, "1R");
     s
 }
+
+#[test]
+fn leyline_of_anticipation_allows_spells_on_the_opponents_turn() {
+    use crate::support::{inspect::can_cast, play::cast_card};
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Leyline of Anticipation", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Leyline of Anticipation");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    s.pass_priority();
+    assert!(can_cast(&s, ogre));
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Cranial Insertion, Quiz on Ice #8. Suspend borrows cast timing, while
+/// land plays and equip activations follow their own timing rules.
+#[test]
+fn leyline_of_anticipation_changes_suspend_but_not_land_or_equip_timing() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::inspect::can_play_land;
+    use managym::agent::action::Action;
+
+    for with_leyline in [false, true] {
+        let mut s = five_color_setup(&[
+            "Leyline of Anticipation",
+            "Gray Ogre",
+            "Fireshrieker",
+            "Dryad Arbor",
+            "Living End",
+        ]);
+        if with_leyline {
+            s.force_permanent_on_battlefield(0, "Leyline of Anticipation");
+        }
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let equipment = s.force_permanent_on_battlefield(0, "Fireshrieker");
+        s.advance_to_active_step(1, StepKind::Main);
+        let arbor = force_new_card_in_hand(&mut s, 0, "Dryad Arbor");
+        let suspend = force_new_card_in_hand(&mut s, 0, "Living End");
+        s.set_player_mana_pool(0, "2BB");
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert!(!can_play_land(&s, arbor));
+        assert!(!can_activate(&s, equipment));
+        assert_eq!(
+            s.action_space().actions.iter().any(
+                |action| matches!(action, Action::Suspend { object, .. } if *object == suspend)
+            ),
+            with_leyline
+        );
+    }
+}

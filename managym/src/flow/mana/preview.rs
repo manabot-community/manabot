@@ -389,7 +389,7 @@ impl Game {
                         "Choose a target to determine the activation cost.",
                     ));
                 }
-                if ability.mana_choices().is_some()
+                if ability.pays_inline()
                     || ability.mana_cost.mana_value == 0 && ability.mana_cost.x == 0
                 {
                     return Ok(PaymentPreview::message(
@@ -487,7 +487,7 @@ impl Game {
             let [only] = choices.as_slice() else {
                 break None;
             };
-            position.spend_mana_unit(player, &only.unit, &remaining);
+            position.spend_mana_unit(player, only, &remaining);
             remaining = only.remaining.clone();
         };
         Ok(PaymentPreview {

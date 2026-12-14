@@ -344,6 +344,7 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         x: 0,
         phyrexian: owed.phyrexian,
         phyrexian_any: owed.phyrexian_any,
+        any_mana: owed.any_mana,
     };
     let pool = Mana {
         mana: std::array::from_fn(|i| board.agent.mana[i].clamp(0, i32::from(u8::MAX)) as u8),

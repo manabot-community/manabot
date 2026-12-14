@@ -47,6 +47,7 @@ impl Game {
                 target,
                 amount,
                 combat,
+                ..
             } = event.event
             else {
                 continue;
@@ -147,6 +148,7 @@ impl Game {
             target: ProposedDamageTarget::Object(object),
             amount,
             combat,
+            cant_be_prevented,
         } = event
         else {
             return vec![event];
@@ -171,6 +173,7 @@ impl Game {
                 target: ProposedDamageTarget::Object(object),
                 amount: amount - excess,
                 combat,
+                cant_be_prevented,
             });
         }
         events.push(ProposedEvent::Damage {
@@ -178,6 +181,7 @@ impl Game {
             target: ProposedDamageTarget::Player(controller),
             amount: excess,
             combat,
+            cant_be_prevented,
         });
         events
     }

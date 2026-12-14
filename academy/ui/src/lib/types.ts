@@ -329,6 +329,7 @@ export interface PlayerTurnHistory {
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
 
 export interface PlayerState {
+  pooled_mana_sources?: { source: { definition?: number | null; object?: number | null; player?: number | null }; mana: number[] }[];
   pooled_mana_classes?: { mana: number[]; effect?: string | null; restriction?: string | null; combat: boolean; expiry?: ManaExpiry }[];
   mana?: number[];
   lesson_mana?: number[];
@@ -348,6 +349,7 @@ export interface PlayerState {
   combat_mana?: number;
   inspected?: CardState[];
   sideboard?: SideboardCard[];
+  companion?: { definition_id: number; available: boolean };
   known_hand?: Record<string, number>;
   /** Zero-based position from the top to definition, as this viewer knows it. */
   known_library?: Record<string, number>;

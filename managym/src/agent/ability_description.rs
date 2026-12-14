@@ -251,6 +251,7 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         allow_repeat,
         when_kicked,
         costs,
+        escalate,
     } = rule;
     let unchosen = *unchosen || *unchosen_this_turn;
     if let (Some(WhenKicked::Instead), [unkicked, kicked]) = (when_kicked, modes.as_slice()) {
@@ -274,8 +275,11 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
     } else {
         ""
     };
+    let escalate = escalate.as_deref().map_or_else(String::new, |cost| {
+        format!("Escalate — {}. ", printed_cost_description(cost))
+    });
     format!(
-        "Choose {}{repeat} — {}{kicked_rider}",
+        "{escalate}Choose {}{repeat} — {}{kicked_rider}",
         match (min, up_to, &unchosen) {
             (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
                 format!("{min}")
@@ -1723,6 +1727,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "all of {} share a card type",
             selector_description(triggering, of)
         ),
+        Condition::SpellManaFrom(predicate) => format!(
+            "mana from a {} was spent to cast this spell",
+            predicate_description(predicate, "permanent")
+        ),
         Condition::TriggeringSpellManaFrom(predicate) => format!(
             "mana from a {} was spent to cast it",
             predicate_description(predicate, "permanent")
@@ -2853,6 +2861,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of {} you attacked with this turn",
             predicate_description(predicate, "creatures"),
         ),
+        EffectValue::TimesKicked => "the number of times it was kicked".into(),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
             format!("the number of graveyards with {cards} or more cards in them")
@@ -3198,6 +3207,10 @@ fn player_value_description(
         _ => format!("{player}'s"),
     };
     match quantity {
+        PlayerQuantity::TotalCounters => format!(
+            "the number of counters on {}",
+            player_description(triggering, who)
+        ),
         PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
         PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
         PlayerQuantity::Speed => format!("{} speed", possessive()),
@@ -3310,14 +3323,21 @@ fn describe_mana_classes(mana: &Mana, text: &mut String) {
         if let Some(restriction) = &class.restriction {
             let spend = restriction.describe();
             // An exclusion already limits the mana: "(anything but spells from hand)".
-            if matches!(restriction, crate::state::mana::ManaRestriction::Only(_)) {
+            if matches!(
+                restriction,
+                crate::state::mana::ManaRestriction::Only(_)
+                    | crate::state::mana::ManaRestriction::CannotPayGeneric
+            ) {
                 text.push_str(&format!(" ({spend} only)"));
             } else {
                 text.push_str(&format!(" ({spend})"));
             }
         }
         if let Some(effect) = &class.effect {
-            text.push_str(&format!(" (puts {})", spend_effect_description(effect)));
+            text.push_str(&format!(
+                " (spend effect: {})",
+                spend_effect_description(effect)
+            ));
         }
     }
 }
@@ -3375,6 +3395,11 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             )
         }
         PaymentCost::Life(life) => format!("{life} life"),
+        PaymentCost::OpponentGainsLife(life) => format!("an opponent gains {life} life"),
+        PaymentCost::ObjectManaCost { of, reduce_generic } => format!(
+            "the mana cost of {}, reduced by {{{reduce_generic}}}",
+            object_selector_description(of)
+        ),
         PaymentCost::LifeValue(value) => format!("life equal to {}", describe_value(value)),
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
@@ -3494,9 +3519,11 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
         }
         PaymentCost::Life(life) => format!("Pay {life} life"),
+        PaymentCost::OpponentGainsLife(life) => format!("An opponent gains {life} life"),
         PaymentCost::GetCounters { kind, count } => {
             format!("Get {}", counters_description(*count, Some(*kind)))
         }
+        PaymentCost::ObjectManaCost { .. } => format!("Pay {}", payment_description(cost)),
         PaymentCost::LifeValue(value) => {
             format!("Pay life equal to {}", describe_value(value))
         }
@@ -3699,8 +3726,9 @@ pub(crate) fn paid_object_name(what: &ObjectSelector) -> &'static str {
 
 pub(crate) fn cost_description(cost: &ManaCost) -> String {
     let mut text = "{X}".repeat(usize::from(cost.x));
-    if cost.cost[6] > 0 {
-        text.push_str(&format!("{{{}}}", cost.cost[6]));
+    let generic = cost.generic_requirement();
+    if generic > 0 {
+        text.push_str(&format!("{{{generic}}}"));
     }
     for (i, symbol) in ["W", "U", "B", "R", "G", "C"].into_iter().enumerate() {
         for _ in 0..cost.cost[i] {
@@ -3713,6 +3741,7 @@ pub(crate) fn cost_description(cost: &ManaCost) -> String {
     for color in cost.monocolored_hybrid() {
         text.push_str(&format!("{{2/{}}}", color.symbol()));
     }
+    text.push_str(&"{Any}".repeat(usize::from(cost.any_mana)));
     append_phyrexian_symbols(&mut text, cost.phyrexian, cost.phyrexian_any);
     if text.is_empty() {
         text.push_str("{0}");
@@ -3731,8 +3760,7 @@ pub(crate) fn append_phyrexian_symbols(text: &mut String, counts: [u8; 5], any: 
     }
 }
 
-/// What spending a unit of mana adds, as the object of "puts": "a +1/+1
-/// counter on a non-Human creature spell it casts".
+/// The effect recorded for a unit of mana when it is spent (CR 106.6).
 pub(crate) fn spend_effect_description(effect: &SpendEffect) -> String {
     match effect {
         SpendEffect::CreatureEntersWithPlusOneCounter { without_subtype } => {
@@ -3743,6 +3771,7 @@ pub(crate) fn spend_effect_description(effect: &SpendEffect) -> String {
             keyword.printed(),
             predicate_description(spell, "spell").trim()
         ),
+        SpendEffect::SpellCantBeCountered => "the spell can't be countered".into(),
         SpendEffect::CopySpell { spell } => format!(
             "a copy of {} it casts on the stack",
             predicate_description(spell, "spell").trim()
@@ -4323,6 +4352,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 .collect::<Vec<_>>()
                 .join("; or ")
         ),
+        Fabricate { count, .. } => format!("Fabricate {}", value_description(triggering, count)),
         Endure { what, count, .. } => format!("{} endures {}", selector_description(triggering, what), value_description(triggering, count)),
         Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),
         Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", value_description(triggering.targeting_only(), count)),
@@ -4527,18 +4557,19 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         If { condition, then, otherwise } if otherwise.is_empty() => format!("If {}: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then)),
         If { condition, then, otherwise } => format!("If {}: {}. Otherwise: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then),effects_description_in(triggering, otherwise)),
         RepeatWhile { effects, condition, optional } => format!("{}. If {}, {} this process", effects_description_in(triggering, effects), condition_text_in(triggering, condition), if *optional { "you may repeat" } else { "repeat" }),
-        DealDamage { amount, what, by, excess_to_controller } => {
+        DealDamage { amount, what, by, excess_to_controller, cant_be_prevented } => {
             let verb = by.as_ref().map_or_else(
                 || "Deal".into(),
                 |by| format!("{} {}", selector_subject(triggering, by), if plural_objects(triggering, by) { "deal" } else { "deals" }),
             );
             let recipient = selector_description(triggering, what);
             let excess = if *excess_to_controller { "; excess damage is dealt to that permanent's controller instead" } else { "" };
+            let prevention = if *cant_be_prevented { ". This damage can’t be prevented" } else { "" };
             match amount {
-                EffectValue::TargetDivision => format!("{verb} divided damage to {recipient}{excess}"),
-                EffectValue::Fixed(amount) => format!("{verb} {amount} damage to {recipient}{excess}"),
-                EffectValue::X => format!("{verb} X damage to {recipient}{excess}"),
-                amount => format!("{verb} X damage to {recipient}, where X is {}{excess}", value_description(triggering, amount)),
+                EffectValue::TargetDivision => format!("{verb} divided damage to {recipient}{excess}{prevention}"),
+                EffectValue::Fixed(amount) => format!("{verb} {amount} damage to {recipient}{excess}{prevention}"),
+                EffectValue::X => format!("{verb} X damage to {recipient}{excess}{prevention}"),
+                amount => format!("{verb} X damage to {recipient}, where X is {}{excess}{prevention}", value_description(triggering, amount)),
             }
         }
         Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_deref())),
@@ -4606,7 +4637,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
         CounterUnlessPays { what, cost, x, exile_if, if_paid } => format!("Counter {} unless its controller pays {}{}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_deref()), if if_paid.is_empty() { String::new() } else { format!(". If they do, {}", effects_description(if_paid)) }),
         Earthbend { count, what } => { let count = value_description(triggering.targeting_only(), count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
-        AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction } => {
+        AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction, spend_effect } => {
             let color = if *chosen_color { "the chosen color" } else { "any one color" };
             let mut description = format!("Add X mana of {color}, where X is {}", value_description(triggering, amount));
             if !creature_purposes.is_empty() {
@@ -4620,6 +4651,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             if let Some(restriction) = restriction {
                 description.push_str(&format!("; spend only on {}", restriction.describe()));
+            }
+            if let Some(effect) = spend_effect {
+                description.push_str(&format!(". When spent, {}", spend_effect_description(effect)));
             }
             description
         },
@@ -5404,6 +5438,9 @@ fn modification_sentence(
         Modification::CantActivatePowerUp => {
             format!("{subject} can't activate power-up abilities{until}")
         }
+        Modification::PayLifeToAddMana => {
+            format!("{subject} may pay 1 life to add {{C}} at mana ability timing{until}")
+        }
         Modification::LifeTotalCantChange => {
             format!("{subject}: life total can't change{until}")
         }
@@ -5679,6 +5716,7 @@ pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
         ValueChoiceKind::CreatureType => "Choose a creature type".into(),
         ValueChoiceKind::LorwynCreatureType => "Choose a Lorwyn creature type".into(),
         ValueChoiceKind::CardName { filter } => card_name_choice(*filter),
+        ValueChoiceKind::CardType => "Choose a card type".into(),
         ValueChoiceKind::NoncreatureCardType => "Choose a noncreature card type".into(),
         ValueChoiceKind::BasicLandType => "Choose a basic land type".into(),
         ValueChoiceKind::Opponent => "Choose an opponent".into(),
@@ -5737,6 +5775,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Evoke => "evoke",
         PlayKeyword::Dash => "dash",
         PlayKeyword::Suspend => "suspend",
+        PlayKeyword::Surge => "surge",
         PlayKeyword::Aftermath => "aftermath",
         PlayKeyword::Plot => "plot",
         PlayKeyword::Harmonize => "harmonize",
@@ -6765,6 +6804,7 @@ mod tests {
                 what,
                 by: Some(ObjectSelector::Triggering),
                 excess_to_controller: false,
+                cant_be_prevented: false,
             }]),
             "It deals 2 damage to each opponent and each creature"
         );

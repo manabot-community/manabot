@@ -1776,7 +1776,8 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
         | Action::ScryCard { object, .. }
         | Action::LearnTakeLesson { object, .. }
         | Action::LearnDiscard { object, .. }
-        | Action::SelectCard { object, .. } => object_signature(game, object),
+        | Action::SelectCard { object, .. }
+        | Action::TakeCompanion { object, .. } => object_signature(game, object),
         Action::ActivateAbility { permanent, .. }
         | Action::DeclareAttacker { permanent, .. }
         | Action::WaterbendTap { permanent, .. }
@@ -1812,6 +1813,7 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
         | Action::PassPriority { .. }
         | Action::Decline { .. }
         | Action::PayCost { .. }
+        | Action::PayLifeToAddMana { .. }
         | Action::ChooseMode { .. } => String::new(),
     };
     format!("{label}|{subject}")

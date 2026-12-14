@@ -1,0 +1,38 @@
+[
+  {
+    "key": "jud.lava_dart",
+    "scryfall_id": "865bb1d3-5b7d-40e9-87cc-96be9524a105",
+    "name": "Lava Dart",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 1,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{0}"},
+          "additional_costs": [
+            {"cost": "Sacrifice", "predicate": {"card_type": "Land", "subtype": "Mountain"}}
+          ],
+          "leave_stack": "Exile"
+        }
+      }
+    ],
+    "text_box": "Lava Dart deals 1 damage to any target.\nFlashback—Sacrifice a Mountain. (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  }
+]

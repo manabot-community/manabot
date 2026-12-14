@@ -416,6 +416,53 @@ fn vizier_cannot_cast_or_play_a_land_creature_from_the_top() {
     }
 }
 
+#[test]
+fn vizier_keeps_jegantha_mana_eligible_after_the_generic_pip_is_funded() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, pin_top},
+        inspect::{can_cast, top_spell},
+        play::{cast_card, tap_for_mana},
+    };
+
+    let name = "Heartfire Immolator";
+    let mut s =
+        five_color_unfunded_setup(&["Vizier of the Menagerie", "Jegantha, the Wellspring", name]);
+    let player = PlayerId(0);
+    s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+    let jegantha = s.force_permanent_on_battlefield(0, "Jegantha, the Wellspring");
+    clear_summoning_sickness(&mut s, jegantha);
+    let card = pin_top(&mut s, &[name])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, card));
+    s.set_player_mana_pool(0, "C");
+    cast_card(&mut s, card);
+
+    s.assert_exact_restore(|s| {
+        let context = s.game().decision_context(player).unwrap();
+        assert_eq!(context.mana_cost.0.as_deref(), Some("{1}{Any}"));
+        assert_eq!(context.mana_progress.unwrap().remaining, "{Any}");
+        assert!(s.game().continuation_frames(player).iter().any(|frame| {
+            frame.any_mana == 1
+                && frame
+                    .mana_remaining
+                    .as_ref()
+                    .is_some_and(|cost| cost.any_mana == 1 && cost.cost[6] == 1)
+        }));
+
+        tap_for_mana(s, jegantha);
+        let spent = top_spell(s).spent.mana();
+        assert_eq!(spent.len(), 2);
+        let source = s.game().state.permanents[jegantha].as_ref().unwrap().object;
+        use managym::state::mana::Color;
+        assert!(spent
+            .iter()
+            .any(|unit| unit.color == Color::Colorless as u8));
+        assert!(spent
+            .iter()
+            .any(|unit| unit.source.is_some_and(|origin| origin.object == source)));
+    });
+}
+
 /// Anointed Procession doubles tokens created under its controller's control
 /// and leaves the opponent's token creation alone.
 #[test]

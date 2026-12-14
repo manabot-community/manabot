@@ -241,3 +241,139 @@ fn tangle_prevents_combat_damage_and_freezes_only_the_current_attackers() {
     s.advance_to_active_step(0, StepKind::Main);
     assert!(!tapped(&s, ogre));
 }
+
+#[test]
+fn urzas_rage_kicker_bypasses_shield_prevention_but_removes_the_counter() {
+    use crate::support::{
+        game::{five_color_setup, set_counters, until_end_of_turn},
+        inspect::{counters_of, permanent},
+        play::{cast, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{effect::Modification, permanent::CounterKind, player::ManaPayment},
+    };
+
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&["Urza's Rage", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "10RR");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::Shield, 1);
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::ModifyPt {
+                power: 0,
+                toughness: 10,
+            },
+        );
+        cast(&mut s, "Urza's Rage");
+        choose(&mut s, |action| {
+            if kicked {
+                matches!(action, Action::PayCost { .. })
+            } else {
+                matches!(action, Action::Decline { .. })
+            }
+        });
+        s.choose_target_named("Gray Ogre");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::Shield), 0);
+        assert_eq!(permanent(&s, ogre).damage, if kicked { 10 } else { 0 });
+    }
+}
+
+#[test]
+fn urzas_rage_can_be_targeted_by_a_counterspell_and_fizzles_without_its_target() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::{card_of, top_spell},
+        play::{cast, cast_card, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{Effect, PlayerSelector},
+            game_object::Target,
+            player::ManaPayment,
+        },
+    };
+
+    let mut s = five_color_setup(&["Urza's Rage", "Counterspell", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.game_mut().state[counter]
+        .spell_effects
+        .effects_mut()
+        .unwrap()
+        .push(Effect::GainLife {
+            who: PlayerSelector::You,
+            amount: 1.into(),
+        });
+    cast(&mut s, "Urza's Rage");
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    s.choose_target_named("Gray Ogre");
+    let rage = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(rage)));
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).object, rage);
+    assert_eq!(top_spell(&s).announced_costs.kicker_count(), 1);
+    move_card(&mut s, ogre_card, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, rage)),
+        Some(ZoneType::Graveyard)
+    );
+    s.assert_life(1, 21);
+}
+
+#[test]
+fn urzas_rage_leaves_a_prevention_effect_for_the_next_source() {
+    use crate::support::{
+        game::player_effect,
+        play::{cast, choose, target_opponent},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::DamageKind,
+            card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
+            effect::{EffectDuration, Modification},
+            player::ManaPayment,
+        },
+    };
+
+    let mut s = five_color_setup(&["Urza's Rage", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    player_effect(
+        &mut s,
+        1,
+        Modification::replacement(ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::any(),
+            kind: DamageKind::Any,
+            transform: DamageTransform::PreventNext { then: Vec::new() },
+        }),
+        EffectDuration::EndOfTurn,
+    );
+
+    cast(&mut s, "Urza's Rage");
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 10);
+
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 10);
+
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 7);
+}

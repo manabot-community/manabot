@@ -105,6 +105,7 @@ _VERBS = (
 _STAGES = frozenset(
     (
         "opening_hand",
+        "opening_companion",
         "opening_bottom",
         "opening_entry",
         "opening_exile",
@@ -113,6 +114,7 @@ _STAGES = frozenset(
         "divide",
         "announcement",
         "additional_cost",
+        "exile_payment",
         "payment",
         "mode",
         "declare_attackers",
@@ -516,6 +518,7 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             - cost.phyrexian_any
         )
     )
+    generic -= cost.any_mana
     if generic < 0:
         raise TextEncodingError("inconsistent mana value")
     if cost.x < 0:
@@ -553,6 +556,7 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             f"{{{symbol}/P}}" * count
             for symbol, count in zip("WUBRG", cost.phyrexian, strict=True)
         )
+        + "{Any}" * cost.any_mana
         + "{P}" * cost.phyrexian_any
     )
     return (symbols or "{0}") + (
@@ -644,6 +648,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "NextSpellCost": "the next matching spell it casts costs a different amount",
         "Skip": "skips part of a turn",
         "LifeTotalCantChange": "life total can't change",
+        "PayLifeToAddMana": "may pay 1 life to add {C} at mana ability timing",
         "CantPhaseIn": "can't phase in",
         "CantGainLife": "can't gain life",
         "DamageCantBePrevented": "damage can't be prevented",
@@ -840,14 +845,26 @@ class _Renderer:
             return self.definition(reference.definition) + " (no current object link)"
         return "unavailable or expired object"
 
-    def action_verb(self, action: managym.Action) -> str:
+    def action_verb(self, action: managym.Action, offered: str) -> str:
+        # The special action shares the policy's PayCost column.
+        if (
+            offered == "pay_life_to_add_mana"
+            and action.action_type == managym.ActionEnum.PAY_COST
+            and not action.focus
+        ):
+            return offered
         # One action type covers both taps; the native flag says which.
         if action.action_type == managym.ActionEnum.TAP_FOR_COST:
             return "waterbend_tap" if action.pays_directly else "tap_for_mana"
         return _enum(_VERBS, int(action.action_type))
 
-    def action(self, action: managym.Action) -> str:
-        kind = self.action_verb(action)
+    def action(self, action: managym.Action, kind: str) -> str:
+        if kind == "pay_life_to_add_mana":
+            if not action.description:
+                raise TextEncodingError(
+                    "life-to-mana action missing native description"
+                )
+            return action.description
         retarget = self.capture.continuation.retarget
         if kind == "decline" and retarget is not None and retarget.keep is not None:
             target = retarget.keep.target
@@ -974,6 +991,7 @@ class _Renderer:
                     "bottoming",
                     "taking opening actions",
                     "exiling a card for an opening action",
+                    "choosing a companion",
                 ),
                 relation.decision,
             )
@@ -1045,6 +1063,7 @@ class _Renderer:
                         hybrid=[list(pair) for pair in relation.hybrid],
                         phyrexian=list(relation.phyrexian),
                         phyrexian_any=relation.phyrexian_any,
+                        any_mana=relation.any_mana,
                         spend_on_lesson=relation.lesson,
                     )
                 )
@@ -1164,6 +1183,24 @@ class _Renderer:
                 + f". Until-end-of-combat mana total: {player.combat_mana}.",
                 f"Lessons in graveyard: {player.graveyard_lessons}.",
             ]
+            if player.companion is not None:
+                definition, available = player.companion
+                status = "outside the game" if available else "entered the game"
+                lines.append(f"Companion: {self.definition(definition)} ({status}).")
+            for pooled in player.pooled_mana_sources:
+                amounts = ", ".join(
+                    f"{symbol} {count}"
+                    for symbol, count in zip("WUBRGC", pooled.mana, strict=True)
+                    if count
+                )
+                source = self.fact_reference(pooled.source)
+                if (
+                    pooled.source.object is None
+                    and pooled.source.definition is not None
+                ):
+                    definition = self.capture.definitions[str(pooled.source.definition)]
+                    source = f"{definition.name} [{source}]"
+                lines.append(f"Floating mana from {source}: {amounts}.")
             for restricted in player.restricted_mana:
                 lines.append(
                     f"Restricted mana for {_spending(restricted)}: "
@@ -1193,7 +1230,7 @@ class _Renderer:
                         if pooled.restriction
                         else ""
                     )
-                    + (f"; puts {pooled.effect}" if pooled.effect else "")
+                    + (f"; spend effect: {pooled.effect}" if pooled.effect else "")
                     + expiry_text
                 )
             for source, kind in player.spent_graveyard_types:
@@ -2007,15 +2044,16 @@ class _Renderer:
         for index, (offer, descriptor) in enumerate(
             zip(frame.offers, state.action_space.actions, strict=True)
         ):
+            kind = self.action_verb(descriptor, offer["verb"])
             if (
                 offer["actor"] != frame.actor
                 or offer["choices"]
                 or offer["source"] is not None
                 or offer["help"] is not None
-                or offer["verb"] != self.action_verb(descriptor)
+                or offer["verb"] != kind
             ):
                 raise TextEncodingError("unsupported or inconsistent native offer")
-            description = self.action(descriptor)
+            description = self.action(descriptor, kind)
             reference = f"A{index}"
             command = Command(
                 f"text:{capture.digest}:{reference}", frame.revision, offer["id"]

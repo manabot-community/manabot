@@ -73,3 +73,366 @@ fn beast_within_gives_the_beast_to_the_targets_controller() {
         );
     }
 }
+
+fn select_opening_card(s: &mut crate::support::game::Scenario, name: &str) {
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| {
+            matches!(action, managym::agent::action::Action::SelectCard { object, .. }
+                if s.game().state[*object].name == name)
+        })
+        .expect("card offered from the opening hand");
+    s.step_action(index);
+}
+
+#[test]
+fn opening_hand_actions_follow_mulligans_and_starting_player_order() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::{choose, choose_mode},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut scenario = Scenario::opening(
+        deck(&[
+            ("Chancellor of the Dross", 2),
+            ("Leyline of Anticipation", 1),
+            ("Gray Ogre", 1),
+        ]),
+        deck(&[("Providence", 1), ("Mountain", 1)]),
+        7,
+    );
+    choose_mode(&mut scenario, 1);
+    choose_mode(&mut scenario, 0);
+    select_opening_card(&mut scenario, "Chancellor of the Dross"); // Bottom one.
+    choose_mode(&mut scenario, 0);
+    assert_eq!(scenario.action_space().player, Some(PlayerId(0)));
+    let before = scenario.game().try_decision_view(PlayerId(1)).unwrap();
+    assert!(before.board.opponent.known_hand.is_empty());
+    assert!(before.board.opponent_cards.is_empty());
+    assert!(before.offers.is_empty());
+    let choices = scenario
+        .game()
+        .try_decision_view(PlayerId(0))
+        .unwrap()
+        .offers;
+    assert!(choices.iter().any(|offer| offer.description.as_deref()
+        == Some("Reveal Chancellor of the Dross from your opening hand")));
+    assert!(choices.iter().any(|offer| offer.description.as_deref()
+        == Some("Begin with Leyline of Anticipation on the battlefield")));
+    select_opening_card(&mut scenario, "Chancellor of the Dross"); // Reveal the other.
+    assert_eq!(scenario.zone_size(0, ZoneType::Hand), 3);
+    let after = scenario.game().try_decision_view(PlayerId(1)).unwrap();
+    assert_eq!(
+        after
+            .board
+            .opponent
+            .known_hand
+            .values()
+            .copied()
+            .sum::<u32>(),
+        1
+    );
+    assert_eq!(after.pending.delayed.len(), 1);
+    assert_eq!(after.board.opponent_cards.len(), 1);
+    scenario.assert_exact_restore(|game| {
+        select_opening_card(game, "Leyline of Anticipation");
+        assert_eq!(
+            game.battlefield_permanents_named(0, "Leyline of Anticipation")
+                .len(),
+            1
+        );
+        assert_eq!(game.action_space().player, Some(PlayerId(1)));
+        choose(game, |action| matches!(action, Action::Decline { .. }));
+        assert_eq!(game.zone_size(1, ZoneType::Hand), 2);
+        assert!(game.game().state.players[1].known_hand.is_empty());
+        settle(game);
+        assert_eq!((game.life(0), game.life(1)), (23, 17));
+        let play = game.game().try_decision_view(PlayerId(1)).unwrap();
+        assert!(play.board.opponent_cards.is_empty());
+        assert_eq!(
+            play.board
+                .opponent
+                .known_hand
+                .values()
+                .copied()
+                .sum::<u32>(),
+            1
+        );
+    });
+}
+
+#[test]
+fn chancellor_of_the_annex_reveals_tax_only_the_first_opponent_spell() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::{cast_card, choose, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = Scenario::opening(
+        deck(&[("Chancellor of the Annex", 7), ("Plains", 1)]),
+        deck(&[("Mox Jasper", 10)]),
+        7,
+    );
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    select_opening_card(&mut s, "Chancellor of the Annex");
+    select_opening_card(&mut s, "Chancellor of the Annex");
+    assert_eq!(
+        s.game().state.players[0]
+            .known_hand
+            .values()
+            .copied()
+            .sum::<u32>(),
+        2
+    );
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "2");
+    let first = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, PlayerId(1))[0];
+    cast_card(&mut s, first);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        choose(&mut s, |action| !matches!(action, Action::Decline { .. }));
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+    for pay in [true, false] {
+        resolve_top(&mut s);
+        assert_eq!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::PayOrNot
+        );
+        let decision = if pay {
+            managym::agent::action::ActionType::PayCost
+        } else {
+            managym::agent::action::ActionType::DeclineChoice
+        };
+        assert!(s.take_action_by_type(decision));
+        if pay {
+            spend_colorless(&mut s);
+        }
+    }
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+
+    let second = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, PlayerId(1))[0];
+    cast_card(&mut s, second);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Mox Jasper").len(), 1);
+
+    s.force_permanent_on_battlefield(0, "Chancellor of the Annex");
+    let third = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, PlayerId(1))[0];
+    cast_card(&mut s, third);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
+}
+
+#[test]
+fn chancellor_of_the_forge_counts_creatures_at_resolution() {
+    use crate::support::{game::put_onto_battlefield, play::resolve_top};
+
+    let mut s = five_color_setup(&["Chancellor of the Forge", "Gray Ogre"]);
+    cast_owned(&mut s, "Chancellor of the Forge");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    settle(&mut s);
+    let goblins = s.battlefield_permanents_named(0, "Phyrexian Goblin Token");
+    assert_eq!(goblins.len(), 2);
+    assert!(goblins.into_iter().all(|id| s
+        .game()
+        .characteristics(id)
+        .keywords
+        .has(Keyword::Haste)));
+}
+
+#[test]
+fn chancellor_of_the_forge_reveals_for_one_hasty_goblin() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::choose_mode,
+    };
+
+    let mut s = Scenario::opening(
+        deck(&[("Chancellor of the Forge", 1)]),
+        deck(&[("Mountain", 8)]),
+        7,
+    );
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    select_opening_card(&mut s, "Chancellor of the Forge");
+    settle(&mut s);
+    let goblins = s.battlefield_permanents_named(0, "Phyrexian Goblin Token");
+    assert_eq!(goblins.len(), 1);
+    assert!(s
+        .game()
+        .characteristics(goblins[0])
+        .keywords
+        .has(Keyword::Haste));
+}
+
+#[test]
+fn chancellor_of_the_dross_gains_only_the_life_lost() {
+    use crate::support::{
+        game::{deck, player_effect, Scenario},
+        play::choose_mode,
+    };
+    use managym::state::effect::{EffectDuration, Modification};
+
+    let mut s = Scenario::opening(
+        deck(&[("Chancellor of the Dross", 1)]),
+        deck(&[("Mountain", 8)]),
+        7,
+    );
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    player_effect(
+        &mut s,
+        1,
+        Modification::LifeTotalCantChange,
+        EffectDuration::Indefinite,
+    );
+    select_opening_card(&mut s, "Chancellor of the Dross");
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (20, 20));
+}
+
+#[test]
+fn both_players_opening_reveals_trigger_in_apnap_order_on_the_first_upkeep() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::{choose_mode, resolve_top},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let mut s = Scenario::opening(
+        deck(&[("Chancellor of the Dross", 1), ("Plains", 6)]),
+        deck(&[("Providence", 1), ("Plains", 6)]),
+        7,
+    );
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    select_opening_card(&mut s, "Chancellor of the Dross");
+    select_opening_card(&mut s, "Providence");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.game().state.turn.turn_number, 1);
+    let controllers: Vec<_> = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .map(|object| object.controller())
+        .collect();
+    assert_eq!(controllers, [PlayerId(0), PlayerId(1)]);
+    resolve_top(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (20, 26));
+    resolve_top(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (23, 23));
+}
+
+#[test]
+fn chancellor_of_the_annex_taxes_after_gemstone_caverns_exiles_it() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::{cast_owned, choose_mode},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = Scenario::opening(
+        deck(&[("Mox Jasper", 7)]),
+        deck(&[
+            ("Chancellor of the Annex", 1),
+            ("Gemstone Caverns", 1),
+            ("Plains", 5),
+        ]),
+        7,
+    );
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    select_opening_card(&mut s, "Chancellor of the Annex");
+    select_opening_card(&mut s, "Gemstone Caverns");
+    select_opening_card(&mut s, "Chancellor of the Annex");
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_owned(&mut s, "Mox Jasper");
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+}
+
+#[test]
+fn chancellor_reveal_survives_exiling_a_different_copy_to_gemstone_caverns() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::choose_mode,
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let cards = deck(&[("Gemstone Caverns", 16), ("Chancellor of the Dross", 24)]);
+    let viewer = PlayerId(0);
+    for (exile, minimum) in [(0, 1), (1, 0)] {
+        let mut branch = Scenario::opening(cards.clone(), cards.clone(), 23);
+        choose_mode(&mut branch, 0);
+        choose_mode(&mut branch, 0);
+        branch.step_action(1); // Starting player finishes.
+        select_opening_card(&mut branch, "Chancellor of the Dross");
+        let before = branch.game().try_decision_view(viewer).unwrap();
+        let definition = *before.board.opponent.known_hand.keys().next().unwrap();
+        select_opening_card(&mut branch, "Gemstone Caverns");
+        branch.step_action(exile);
+        branch.step_action(branch.action_space().actions.len() - 1);
+        let after = branch.game().try_decision_view(viewer).unwrap();
+        assert_eq!(
+            after
+                .board
+                .opponent
+                .known_hand
+                .get(&definition)
+                .copied()
+                .unwrap_or(0),
+            minimum
+        );
+        assert!(after
+            .board
+            .opponent_cards
+            .iter()
+            .all(|card| card.zone != ZoneType::Hand));
+        for seed in 0..8 {
+            let mut sampled = branch.game().clone();
+            sampled.determinize(viewer, seed).unwrap();
+            let hand = sampled
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(1));
+            assert!(
+                hand.iter()
+                    .filter(|&&object| sampled.state[object].name == "Chancellor of the Dross")
+                    .count()
+                    >= minimum as usize
+            );
+        }
+    }
+}

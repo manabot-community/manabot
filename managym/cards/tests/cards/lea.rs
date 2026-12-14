@@ -1764,6 +1764,217 @@ fn lord_of_atlantis_islandwalk_is_observed_as_one_word() {
     assert!(observed(&s, ogre).landwalk.is_empty());
 }
 
+/// Oracle ruling (2017-11-17), CR 119.4: at zero life the player cannot pay
+/// another life, even if Herald of Eternal Dawn keeps them in the game.
+#[test]
+fn channel_life_payment_stops_at_zero() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::{
+        decision::Command,
+        state::mana::{Color, Mana},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Channel", "Herald of Eternal Dawn"]);
+    s.force_permanent_on_battlefield(0, "Herald of Eternal Dawn");
+    s.set_player_mana_pool(0, "GG");
+    let channel = cast(&mut s, "Channel");
+    let definition = s.game().state[channel].definition_id;
+    settle(&mut s);
+    s.game_mut().state.players[0].life = 1;
+    s.allow_priority_floats();
+    let offer_id = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::PayLifeToAddMana { .. }))
+        .unwrap() as u32;
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let command = Command {
+        command_id: "channel-float".into(),
+        expected_revision: frame.revision,
+        offer_id,
+        object_preconditions: vec![],
+    };
+    s.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+    });
+    s.assert_life(0, 0);
+    assert!(!s.game().is_game_over());
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.mana(), &Mana::parse("C"));
+    let origin = pool
+        .origins(None, Color::Colorless)
+        .next()
+        .flatten()
+        .unwrap();
+    assert_eq!(origin.definition, definition);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::PayLifeToAddMana { .. })));
+}
+
+#[test]
+fn channel_funds_announced_x_and_expires_at_cleanup() {
+    use crate::support::{game::five_color_unfunded_setup, play::choose_mode};
+
+    let mut s = five_color_unfunded_setup(&["Channel", "Marketback Walker"]);
+    s.set_player_mana_pool(0, "GG");
+    cast(&mut s, "Channel");
+    settle(&mut s);
+    cast(&mut s, "Marketback Walker");
+    let mut automatic = s.clone();
+    automatic.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let mut ordinary = automatic.clone();
+    ordinary.set_player_mana_pool(0, "4");
+    choose_mode(&mut ordinary, 2);
+    settle(&mut ordinary);
+    ordinary.assert_life(0, 20);
+    let walker = permanent_named(&ordinary, "Marketback Walker");
+    assert_eq!(
+        counters_of(&ordinary, walker, CounterKind::PlusOnePlusOne),
+        2
+    );
+
+    choose_mode(&mut automatic, 2);
+    settle(&mut automatic);
+    automatic.assert_life(0, 16);
+    let walker = permanent_named(&automatic, "Marketback Walker");
+    assert_eq!(
+        counters_of(&automatic, walker, CounterKind::PlusOnePlusOne),
+        2
+    );
+
+    choose_mode(&mut s, 2);
+    for _ in 0..4 {
+        choose(&mut s, |action| {
+            matches!(action, Action::PayLifeToAddMana { .. })
+        });
+    }
+    settle(&mut s);
+    let walker = permanent_named(&s, "Marketback Walker");
+    assert_eq!(counters_of(&s, walker, CounterKind::PlusOnePlusOne), 2);
+    s.assert_life(0, 16);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.allow_priority_floats();
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::PayLifeToAddMana { .. })));
+}
+
+#[test]
+fn channel_can_pay_for_flash_during_resolution() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::pay_rest,
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Channel", "Flash", "Juggernaut"]);
+    let creature = move_to_hand(&mut s, "Juggernaut");
+    s.set_player_mana_pool(0, "GG");
+    cast(&mut s, "Channel");
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Flash");
+    resolve_top(&mut s);
+    select_card(&mut s, creature);
+
+    // The first life payment is a choice because Flash can still be declined.
+    for _ in 0..2 {
+        choose(&mut s, |action| {
+            matches!(action, Action::PayLifeToAddMana { .. })
+        });
+    }
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+    s.assert_life(0, 18);
+}
+
+#[test]
+fn channel_can_float_mana_while_a_split_second_spell_is_on_the_stack() {
+    use crate::support::game::five_color_unfunded_setup;
+
+    let mut s = five_color_unfunded_setup(&["Channel", "Angel's Grace"]);
+    s.set_player_mana_pool(0, "GG");
+    cast(&mut s, "Channel");
+    settle(&mut s);
+    s.allow_priority_floats();
+
+    let grace = force_new_card_in_hand(&mut s, 1, "Angel's Grace");
+    s.set_player_mana_pool(1, "W");
+    s.pass_priority();
+    cast_card(&mut s, grace);
+    s.pass_priority();
+
+    choose(&mut s, |action| {
+        matches!(action, Action::PayLifeToAddMana { .. })
+    });
+    s.assert_life(0, 19);
+    assert_eq!(zone_of(&s, grace), Some(ZoneType::Stack));
+}
+
+#[test]
+fn mana_vault_checks_its_tap_state_in_the_draw_step_after_optional_upkeep_untap() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::tapped};
+    for (untap, retap) in [(false, false), (true, false), (true, true)] {
+        let mut s = five_color_unfunded_setup(&["Mana Vault"]);
+        let vault = s.force_permanent_on_battlefield(0, "Mana Vault");
+        s.allow_priority_floats();
+        crate::support::play::choose(
+            &mut s,
+            |action| matches!(action, managym::agent::action::Action::TapForMana { permanent, .. } if *permanent == vault),
+        );
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(tapped(&s, vault));
+        s.set_player_mana_pool(0, "4");
+        resolve_top(&mut s);
+        assert!(s.take_action_by_type(if untap {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        settle(&mut s);
+        if retap {
+            crate::support::play::tap_for_mana(&mut s, vault);
+        }
+        s.advance_to_active_step(0, StepKind::Draw);
+        settle(&mut s);
+        assert_eq!(s.life(0), if untap && !retap { 20 } else { 19 });
+    }
+}
+
+#[test]
+fn untapped_mana_vault_can_help_pay_for_its_own_upkeep_untap() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::tapped, play::tap_for_mana};
+    let mut s = five_color_unfunded_setup(&["Mana Vault"]);
+    let vault = s.force_permanent_on_battlefield(0, "Mana Vault");
+    let land = s.force_permanent_on_battlefield(0, "Island");
+    s.allow_priority_floats();
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!tapped(&s, vault));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    tap_for_mana(&mut s, vault);
+    tap_for_mana(&mut s, land);
+    assert!(tapped(&s, vault));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
+    assert!(!tapped(&s, vault));
+    s.advance_to_active_step(0, StepKind::Draw);
+    settle(&mut s);
+    s.assert_life(0, 20);
+}
+
 fn cast_animate_dead(s: &mut Scenario, target: ObjectId) -> ObjectId {
     let aura = cast(s, "Animate Dead");
     assert!(s.choose_target(Target::GraveyardCard(target)));

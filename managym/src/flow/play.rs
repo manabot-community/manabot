@@ -470,7 +470,7 @@ pub(super) enum XAnnouncements {
 fn cost_announces_x(cost: &PaymentCost) -> bool {
     match cost {
         PaymentCost::LifeValue(value) => matches!(**value, EffectValue::X),
-        PaymentCost::BlightX { .. } => true,
+        PaymentCost::BlightX { .. } | PaymentCost::SacrificeX(_) => true,
         PaymentCost::AnyOf(parts) | PaymentCost::All(parts) => parts.iter().any(cost_announces_x),
         _ => false,
     }
@@ -731,6 +731,47 @@ impl Game {
     /// Whether `player` is restricted to casting spells from their hand.
     pub(crate) fn casts_only_from_hand(&self, player: PlayerId) -> bool {
         self.player_has(player, &Modification::CastOnlyFromHand)
+    }
+
+    /// CR 116.2g, 702.139a: the revealed outside-game card may be put into hand
+    /// as a special action during the owner's main phase with an empty stack.
+    pub(super) fn take_companion_offer(&self, player: PlayerId) -> Option<ObjectId> {
+        let card = self.state.players[player.0].companion?.card;
+        let object = self.state.object_of(card);
+        (self.state.is_outside_game(object)
+            && self.state.priority.holder == player
+            && self.decision_controller(player) == player
+            && self.can_cast_sorceries(player)
+            && self.can_pay_with_mana_abilities(player, &ManaCost::parse("3"), None))
+        .then_some(object)
+    }
+
+    pub(super) fn take_companion(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+    ) -> Result<(), AgentError> {
+        if self.take_companion_offer(player) != Some(object) {
+            return Err(AgentError("companion cannot be taken now".into()));
+        }
+        let card = self.state.card_id(object).expect("offered companion");
+        let cost = ManaCost::parse("3");
+        self.begin_special_action_payment(
+            player,
+            object,
+            CostComponent::mana(cost),
+            Announcement::Companion,
+            FrameCompletion::TakeCompanion(card),
+        )
+    }
+
+    pub(super) fn complete_companion(&mut self, player: PlayerId, card: CardId) {
+        let object = self.state.object_of(card);
+        let appearance = self.latest_appearance(object).expect("revealed companion");
+        self.remember_outside_game_play(object);
+        let _ = self.reveal_object_to_hand(appearance, player, Default::default());
+        self.complete_announcement(Announcement::Companion);
+        self.state.priority_mut().on_non_pass_action();
     }
 
     /// Whether `player` can cast spells only at sorcery timing (CR 307.5).
@@ -1299,7 +1340,12 @@ impl Game {
         cast: &CastChoices,
     ) -> Vec<Vec<CostComponent>> {
         let spell = cast.spell(&self.state[object]);
-        if spell.additional_costs.is_empty()
+        let escalate = spell
+            .spell_modes()
+            .and_then(|modes| modes.escalate.as_deref());
+        let extra_modes = cast.priced_modes.count_ones().saturating_sub(1);
+        if (escalate.is_none() || extra_modes == 0)
+            && spell.additional_costs.is_empty()
             && cast.alternative.is_none()
             && cast.route.is_none()
             && cast.announced_costs.is_empty()
@@ -1318,6 +1364,11 @@ impl Game {
         let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
         spell.payment_costs().for_each(&mut owe);
         cast.printed_payments(spell).for_each(&mut owe);
+        if let Some(cost) = escalate {
+            for _ in 0..extra_modes {
+                owe(cost);
+            }
+        }
         if let Some(permission) = &permission {
             permission
                 .terms()
@@ -1824,8 +1875,8 @@ impl Game {
         }
         if cast.priced_modes == 0 {
             if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
-                if !rule.costs.is_empty() {
-                    // CR 702.172a, 702.183a: at least one priced bullet is
+                if rule.has_mode_costs() {
+                    // CR 702.120a, 702.172a, 702.183a: at least one priced bullet is
                     // chosen, so the cast is possible when some bullet has
                     // targets and a payable total.
                     return (0..rule.modes.len()).find_map(|mode| {
@@ -2347,6 +2398,15 @@ impl Game {
         let cost_limit = spell
             .payment_costs()
             .filter_map(|cost| match cost {
+                PaymentCost::SacrificeX(cost) => Some(
+                    self.cost_candidates(
+                        player,
+                        How::Sacrificed,
+                        &cost.predicate,
+                        Asker::Source(object),
+                    )
+                    .count(),
+                ),
                 PaymentCost::BlightX { max } => {
                     let frame = self.cost_frame(player, Some(object));
                     Some(self.effect_value(max, &frame).max(0) as usize)
@@ -2355,6 +2415,27 @@ impl Game {
             })
             .min()
             .unwrap_or(usize::MAX);
+        // CR 202.3e, 601.2b: permission to cast a spell of limited mana
+        // value uses its announced X once it is on the stack.
+        let permission_limit = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| {
+                let controller = match &permission {
+                    PlayPermission::Static(entry) => entry.controller,
+                    _ => player,
+                };
+                permission
+                    .terms()
+                    .max_mana_value
+                    .as_ref()
+                    .map(|limit| self.play_limit(limit, controller))
+            });
+        let permission_allows = move |x| {
+            permission_limit.is_none_or(|limit| {
+                let announced = self.announced(object, cast.clone(), x);
+                i32::from(announced.mana_value(&self.state[object], spell)) <= limit
+            })
+        };
         let limit = u8::try_from(target_limit.min(cost_limit)).unwrap_or(u8::MAX);
         let (candidates, checked) = match request {
             XAnnouncements::Menu if spell.payment_costs().any(cost_announces_x) => {
@@ -2387,7 +2468,7 @@ impl Game {
         candidates
             .take_while(move |&x| checked || x == 0 || x < reach || payable(x))
             // `take_while` already probed everything from `reach` up.
-            .filter(move |&x| checked || x >= reach || payable(x))
+            .filter(move |&x| permission_allows(x) && (checked || x >= reach || payable(x)))
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
@@ -2493,7 +2574,7 @@ impl Game {
                 && cast
                     .spell(&self.state[object])
                     .spell_modes()
-                    .is_some_and(|modes| !modes.costs.is_empty()))
+                    .is_some_and(Modes::has_mode_costs))
             || self.spell_cost_branches(object, &cast).len() > 1
             || self.hybrid_options(player, object, &cast).is_some()
         {
@@ -2762,7 +2843,19 @@ impl Game {
             && cost
                 .condition()
                 .is_none_or(|condition| self.check_static_condition(condition, player))
-            && (cost.keyword() != Some(PlayKeyword::Sneak) || self.can_sneak(player))
+            && match cost.keyword() {
+                Some(PlayKeyword::Sneak) => self.can_sneak(player),
+                // CR 702.117a. The two-seat game has no teammates. Cast history
+                // is recorded on completion, so the announced spell cannot count itself.
+                Some(PlayKeyword::Surge) => {
+                    self.state.turn.count(
+                        player,
+                        crate::state::ability::HistoryTurn::ThisTurn,
+                        crate::state::ability::TurnCount::SpellsCast,
+                    ) > 0
+                }
+                _ => true,
+            }
     }
 
     /// Who casts `object` under `cast`: the holder of the play grant it is
@@ -3186,7 +3279,25 @@ impl Game {
         let mode_legal = |mode| self.spell_mode_legal(player, object, cast, rule, mode);
         match spell.fixed_spell_modes(&cast.announced_costs) {
             Some(fixed) => {
-                if (chosen.is_empty() || chosen == fixed) && fixed.into_iter().all(mode_legal) {
+                let payable = rule.escalate.is_none()
+                    || self.can_pay_cast(
+                        player,
+                        object,
+                        &CastChoices {
+                            priced_modes: fixed.iter().fold(0, |mask, &mode| mask | mode_bit(mode)),
+                            ..cast.clone()
+                        },
+                    );
+                if payable
+                    && (chosen.is_empty() || chosen == fixed)
+                    && fixed.into_iter().all(|mode| {
+                        if rule.escalate.is_some() {
+                            self.mode_has_targets(player, object, cast, mode)
+                        } else {
+                            mode_legal(mode)
+                        }
+                    })
+                {
                     ModeSelection::Complete
                 } else {
                     ModeSelection::Impossible
@@ -3204,7 +3315,7 @@ impl Game {
         rule: &Modes,
         mode: usize,
     ) -> bool {
-        if rule.costs.is_empty() {
+        if !rule.has_mode_costs() {
             self.mode_has_targets(player, object, cast, mode)
         } else {
             self.payable_mode_cost(player, object, cast, mode, None)
@@ -3419,6 +3530,16 @@ impl Game {
                 .unwrap_or(chosen_modes)
         } else {
             chosen_modes
+        };
+        let cast = if rule.is_some_and(|rule| rule.escalate.is_some()) {
+            CastChoices {
+                priced_modes: chosen_modes
+                    .iter()
+                    .fold(0, |mask, &mode| mask | mode_bit(mode)),
+                ..cast
+            }
+        } else {
+            cast
         };
         let needs_choice =
             if let Some(rule) = rule.filter(|r| single_mode_pending(r, &chosen_modes)) {
@@ -3811,7 +3932,7 @@ impl Game {
             let priced = cast
                 .spell(&self.state[object])
                 .spell_modes()
-                .is_some_and(|rule| !rule.costs.is_empty());
+                .is_some_and(Modes::has_mode_costs);
             let cast = CastChoices {
                 priced_modes: cast.priced_modes | if priced { mode_bit(*mode) } else { 0 },
                 ..cast
@@ -4158,7 +4279,7 @@ impl Game {
                 "its activated abilities can't be activated".into(),
             ));
         }
-        if ability.mana_choices().is_some() {
+        if ability.pays_inline() {
             return self.activate_mana_ability(player, permanent_id, ability_index);
         }
         self.check_loyalty_timing(player, permanent_id, ability)?;

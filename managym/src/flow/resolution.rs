@@ -37,9 +37,9 @@ use crate::{
             CastFrom, CastManaValue, CastWindow, CompareOp, Condition, ContextRead, CopyTargets,
             DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop,
             ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
-            ObjectSelector, PlayerSelector, PropertyValue, TargetClauseRef, TargetRequirement,
-            TargetSpec, TargetsTogether, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
-            ValueNeeds,
+            ObjectSelector, PaymentCost, PlayerSelector, PropertyValue, TargetClauseRef,
+            TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
+            TriggerSubject, TurnStep, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -943,6 +943,7 @@ impl ValueEnv for GameValueEnv<'_> {
         let frame = self.frame?;
         Some(match value {
             EffectValue::X => frame.x,
+            EffectValue::TimesKicked => i32::from(frame.announced_costs.kicker_count()),
             EffectValue::ChosenNumber => match frame.chosen_value.as_deref() {
                 Some(crate::state::permanent::ValueChoice::Number(number)) => {
                     i32::try_from(*number).unwrap_or(i32::MAX)
@@ -1011,6 +1012,43 @@ fn selects_scoped_partition(what: &ObjectSelector) -> bool {
         ObjectSelector::Union(members) => members.iter().all(selects_scoped_partition),
         _ => false,
     }
+}
+
+/// Announce the generic sides of monocolored hybrids before discounting
+/// them (CR 118.13, 118.7a). The other hybrid symbols owe a colored pip
+/// either way and can use the ordinary mana payment matcher.
+fn object_mana_payment(cost: ManaCost, discount: u8) -> PaymentCost {
+    let cost = cost.with_x(0);
+    let hybrids = cost.monocolored_hybrid();
+    if hybrids.is_empty() {
+        return PaymentCost::Mana(cost.reduced_generic(discount));
+    }
+    let mut obligations = BTreeSet::from([[0u8; 7]]);
+    for &color in hybrids {
+        obligations = obligations
+            .into_iter()
+            .flat_map(|pips| {
+                let mut colored = pips;
+                colored[color as usize] = colored[color as usize].saturating_add(1);
+                let mut generic = pips;
+                generic[Color::Generic as usize] =
+                    generic[Color::Generic as usize].saturating_add(2);
+                [colored, generic]
+            })
+            .collect();
+    }
+    PaymentCost::AnyOf(
+        obligations
+            .into_iter()
+            .map(|pips| {
+                PaymentCost::Mana(
+                    cost.clone()
+                        .with_announced_hybrid(hybrids.len(), pips, false)
+                        .reduced_generic(discount),
+                )
+            })
+            .collect(),
+    )
 }
 
 fn select_union<T: PartialEq>(
@@ -1740,7 +1778,7 @@ impl Game {
         let Some(spell) = self.spell_on_stack(object) else {
             return false;
         };
-        if !self.counters_can_happen() {
+        if !self.counters_can_happen() || spell.spent.spell_cant_be_countered() {
             return false;
         }
         if self
@@ -1759,13 +1797,15 @@ impl Game {
         // granted static, so it covers spells cast afterwards too.
         let granted = self.player_effects(spell.controller).any(|effect| {
             matches!(&effect.modification, Modification::GrantStatic(ability)
-                if matches!(&**ability, StaticAbility::SpellsCantBeCountered(predicate)
-                    if self.object_matches_predicate(object, predicate, Asker::Rules)))
+                if matches!(&**ability, StaticAbility::SpellsCantBeCountered(protection)
+                    if protection.who.includes(spell.controller, spell.controller)
+                        && self.object_matches_predicate(object, &protection.predicate, Asker::Rules)))
         });
         !granted
-            && !self.has_functioning_static(Some(spell.controller), |source, ability| {
-                matches!(ability, StaticAbility::SpellsCantBeCountered(predicate)
-                    if self.object_matches_predicate(object, predicate, Asker::Source(source.object)))
+            && !self.has_functioning_static(None, |source, ability| {
+                matches!(ability, StaticAbility::SpellsCantBeCountered(protection)
+                    if protection.who.includes(source.controller, spell.controller)
+                        && self.object_matches_predicate(object, &protection.predicate, Asker::Source(source.object)))
             })
     }
 
@@ -4992,6 +5032,7 @@ impl Game {
                 what,
                 by,
                 excess_to_controller,
+                cant_be_prevented,
             } => {
                 // A skipped or fully prevented instruction damages nothing
                 // "this way"; the batch binding fills in what it committed.
@@ -5009,6 +5050,7 @@ impl Game {
                     },
                     amount,
                     combat: false,
+                    cant_be_prevented: *cant_be_prevented,
                 };
                 let binding = EventBinding::Damage { result: None };
                 let eval_amount = |slot, affected_object| {
@@ -5126,12 +5168,14 @@ impl Game {
                             target: ProposedDamageTarget::Object(second_ref),
                             amount: first_power,
                             combat: false,
+                            cant_be_prevented: false,
                         },
                         ProposedEvent::Damage {
                             source: Some(second_ref),
                             target: ProposedDamageTarget::Object(first_ref),
                             amount: second_power,
                             combat: false,
+                            cant_be_prevented: false,
                         },
                     ],
                 ));
@@ -5327,9 +5371,7 @@ impl Game {
             } => Some(
                 PaymentProgress::new(
                     frame.controller,
-                    CostComponent::resolving(
-                        &cost.with_life_read(&mut |value| self.effect_value(value, frame)),
-                    ),
+                    CostComponent::resolving(&self.bind_resolution_cost(cost, frame)),
                     if_paid.clone(),
                     if_declined.clone(),
                 )
@@ -5585,22 +5627,24 @@ impl Game {
                     .queue
                     .push_front(Effect::RestoreController(frame.controller));
                 frame.resolve_for(controller);
-                if permanent.is_some_and(|id| self.can_have_counters_put_on(id)) {
-                    frame.remember_exact(object);
-                    return Some(Decision::ChooseOption {
-                        player: controller,
-                        options: vec![
-                            vec![Effect::PutCounters {
-                                on: ObjectSelector::Remembered,
-                                kind: CounterKind::PlusOnePlusOne,
-                                amount: size,
-                            }],
-                            spirit,
-                        ],
-                    });
+                self.resolve_counters_or_tokens(frame, object, amount, spirit)
+            }
+            Effect::Fabricate { count, token } => {
+                let amount = self.effect_value(count, frame);
+                let object = frame.source_ref()?;
+                if amount <= 0 {
+                    return None;
                 }
-                frame.prepend_effects(spirit.into_iter());
-                None
+                let servos = vec![Effect::CreateToken {
+                    token: token.clone(),
+                    count: EffectValue::Fixed(amount),
+                    tapped_and_attacking: false,
+                    tapped: false,
+                    base_pt: None,
+                    attach_to: None,
+                }];
+                // CR 113.8: the triggered ability's controller makes the choice.
+                self.resolve_counters_or_tokens(frame, object, amount, servos)
             }
             Effect::Amass {
                 subtype,
@@ -6318,7 +6362,7 @@ impl Game {
                 let spell_controller = self.state.stack_objects[index].controller();
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
                 let x = u8::try_from(x.max(0)).unwrap_or(u8::MAX);
-                let cost = cost.with_life_read(&mut |value| self.effect_value(value, frame));
+                let cost = self.bind_resolution_cost(cost, frame);
                 let mut payment = PaymentProgress::new(
                     spell_controller,
                     CostComponent::resolving(&cost.with_x(x)),
@@ -7133,6 +7177,34 @@ impl Game {
             .collect()
     }
 
+    fn resolve_counters_or_tokens(
+        &self,
+        frame: &mut EffectFrame,
+        object: ObjectId,
+        amount: i32,
+        tokens: Vec<Effect>,
+    ) -> Option<Decision> {
+        if self
+            .lookup_current_permanent(object)
+            .is_ok_and(|id| !self.is_phased_out(id) && self.can_have_counters_put_on(id))
+        {
+            frame.remember_exact(object);
+            return Some(Decision::ChooseOption {
+                player: frame.controller,
+                options: vec![
+                    vec![Effect::PutCounters {
+                        on: ObjectSelector::Remembered,
+                        kind: CounterKind::PlusOnePlusOne,
+                        amount: EffectValue::Fixed(amount),
+                    }],
+                    tokens,
+                ],
+            });
+        }
+        frame.prepend_effects(tokens.into_iter());
+        None
+    }
+
     /// The counters on what a selector names, as it is or (for the source
     /// and the triggering permanent) as it last existed on the battlefield.
     fn selected_counters(&self, what: &ObjectSelector, frame: &EffectFrame) -> Counters {
@@ -7332,6 +7404,35 @@ impl Game {
             }
         }
         self.state.live(object)
+    }
+
+    /// Bind costs that read the resolving effect's context before offering payment.
+    fn bind_resolution_cost(&self, cost: &PaymentCost, frame: &EffectFrame) -> PaymentCost {
+        match cost {
+            PaymentCost::LifeValue(value) => {
+                PaymentCost::Life(self.effect_value(value, frame).max(0) as u32)
+            }
+            PaymentCost::ObjectManaCost { of, reduce_generic } => self
+                .select_one_or_lki(of, frame)
+                .and_then(|object| self.copiable_values_or_lki(object))
+                .and_then(|values| values.definition.printed.mana_cost.clone())
+                .map(|cost| object_mana_payment(cost, *reduce_generic))
+                // CR 118.6: an absent mana cost is unpayable.
+                .unwrap_or_else(|| PaymentCost::AnyOf(Vec::new())),
+            PaymentCost::All(parts) => PaymentCost::All(
+                parts
+                    .iter()
+                    .map(|part| self.bind_resolution_cost(part, frame))
+                    .collect(),
+            ),
+            PaymentCost::AnyOf(parts) => PaymentCost::AnyOf(
+                parts
+                    .iter()
+                    .map(|part| self.bind_resolution_cost(part, frame))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
     }
 
     /// Read the current form or the exact appearance's final values (CR 608.2h).
@@ -7683,7 +7784,7 @@ impl Game {
         })
     }
 
-    fn permanent_matches_clause_on_board(
+    pub(super) fn permanent_matches_clause_on_board(
         &self,
         id: PermanentId,
         clause: &ObjectClause,

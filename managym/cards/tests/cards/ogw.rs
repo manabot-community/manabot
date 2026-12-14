@@ -743,3 +743,135 @@ fn warping_wail_exiles_counters_or_makes_a_scion() {
     assert_eq!(scions.len(), 1);
     assert_ne!(scions[0], token);
 }
+
+/// Surge needs your own earlier cast. A normal cast of the creature leaves
+/// the other creatures alone, whereas the discounted cast pumps them.
+#[test]
+fn reckless_bushwhacker_surges_after_its_casters_previous_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{keywords, pt_modifications, top_spell},
+        play::{cast_card, castable, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::Keyword, game_object::Target, permission::PlayKeyword},
+    };
+
+    for prior_countered in [None, Some(false), Some(true)] {
+        let surged = prior_countered.is_some();
+        let mut s =
+            five_color_unfunded_setup(&["Reckless Bushwhacker", "Gray Ogre", "Counterspell"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let bushwhacker = force_new_card_in_hand(&mut s, 0, "Reckless Bushwhacker");
+        s.set_player_mana_pool(0, "1R");
+        assert!(!castable(&mut s, bushwhacker));
+        if let Some(countered) = prior_countered {
+            let prior = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            s.set_player_mana_pool(0, "2R");
+            cast_card(&mut s, prior);
+            if countered {
+                let prior = top_spell(&s).object;
+                let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+                s.game_mut().mana_payment[1] = ManaPayment::Auto;
+                s.set_player_mana_pool(1, "UU");
+                s.pass_priority();
+                cast_card(&mut s, counter);
+                if s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::ChooseTarget { .. }))
+                {
+                    assert!(s.choose_target(Target::StackSpell(prior)));
+                }
+            }
+            resolve_top(&mut s);
+        }
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, bushwhacker);
+        if surged {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.was_cast_with(PlayKeyword::Surge), surged);
+        assert_eq!(spell.spent.total(), if surged { 2 } else { 3 });
+        assert_eq!(
+            s.game().state[spell.object]
+                .mana_cost
+                .as_ref()
+                .unwrap()
+                .mana_value,
+            3
+        );
+        settle(&mut s);
+        let entered = s.battlefield_permanents_named(0, "Reckless Bushwhacker")[0];
+        assert_eq!(pt_modifications(&s, ally), (i32::from(surged), 0));
+        assert_eq!(pt_modifications(&s, enemy), (0, 0));
+        assert_eq!(pt_modifications(&s, entered), (0, 0));
+        assert_eq!(keywords(&s, ally).has(Keyword::Haste), surged);
+        assert!(keywords(&s, entered).has(Keyword::Haste));
+    }
+}
+
+/// A spell still on the stack satisfies surge. Copying a surged instant
+/// retains its payment receipt (CR 707.10).
+#[test]
+fn surge_counts_a_spell_on_the_stack_and_survives_copying() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, choose, pay_rest, resolve_top, target_opponent},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{CopyTargets, Effect, ObjectSelector, TargetSpec},
+            card::AlternativeCost,
+            game_object::Target,
+            mana::ManaCost,
+            permission::PlayKeyword,
+        },
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Lightning Bolt", "Counterspell", "Reckless Bushwhacker"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let first = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let surged = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().state[surged].alternative_costs =
+        vec![AlternativeCost::Surge(ManaCost::parse("{0}"))].into();
+    let copy = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.game_mut().state[copy].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::target(TargetSpec::spell()),
+        exceptions: vec![],
+        targets: CopyTargets::MayChooseNew,
+    }]
+    .into();
+
+    s.set_player_mana_pool(0, "UURR");
+    cast_card(&mut s, first);
+    target_opponent(&mut s);
+    cast_card(&mut s, surged);
+    s.assert_exact_restore(|s| {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+        target_opponent(s);
+        pay_rest(s);
+    });
+    assert!(top_spell(&s).spent.was_cast_with(PlayKeyword::Surge));
+    let surged = top_spell(&s).object;
+    cast_card(&mut s, copy);
+    assert!(s.choose_target(Target::StackSpell(surged)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. }))
+    {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    assert_ne!(top_spell(&s).object, surged);
+    assert!(top_spell(&s).spent.was_cast_with(PlayKeyword::Surge));
+}

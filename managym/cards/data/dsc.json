@@ -1,0 +1,49 @@
+[
+  {
+    "key": "dsc.ancient_cellarspawn",
+    "scryfall_id": "27e2477d-4f04-408d-8c39-8a886ac81f44",
+    "name": "Ancient Cellarspawn",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Horror"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "Triggering", "property": "ManaSpent"},
+            "op": "Lt",
+            "right": {"value": "Property", "of": "Triggering", "property": "ManaValue"}
+          },
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": {"Target": {"players": "Opponent"}},
+              "amount": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                "right": {"value": "Property", "of": "Triggering", "property": "ManaSpent"}
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"subtypes_any": ["Demon", "Horror", "Nightmare"]},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Each spell you cast that's a Demon, Horror, or Nightmare costs {1} less to cast.\nWhenever you cast a spell, if the amount of mana spent to cast it was less than its mana value, target opponent loses life equal to the difference."
+  }
+]

@@ -157,7 +157,9 @@ impl Game {
         let mut pt_objects = Vec::new();
         let keeps_player_source = matches!(
             modification,
-            Modification::Replacement(_) | Modification::GrantStatic(_)
+            Modification::Replacement(_)
+                | Modification::GrantStatic(_)
+                | Modification::PayLifeToAddMana
         );
         self.push_effects(affected.into_iter().map(|affected| {
             if let Affected::Object(object) = affected {

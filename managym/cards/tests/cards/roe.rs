@@ -1362,6 +1362,86 @@ fn training_grounds_does_not_reduce_cycling_or_unearth() {
 }
 
 #[test]
+fn nonmana_activation_discount_applies_across_zones() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{card_of, top_activation},
+        play::offers_ability,
+    };
+    use managym::state::{
+        ability::Effect,
+        card::ActivatedAbilityDefinition,
+        cost_modification::{CostModification, CostSubject},
+        mana::ManaCost,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Training Grounds",
+        "Gray Ogre",
+        "Giant Koi",
+        "Cityscape Leveler",
+    ]);
+    let reducer = s.force_permanent_on_battlefield(0, "Training Grounds");
+    let source = card_of(&s, reducer);
+    s.game_mut().state[source].statics = vec![CostModification::reduce_with_floor(
+        CostSubject::Activated {
+            source: Default::default(),
+            ability: None,
+            other: false,
+            non_mana: true,
+            any_zone: true,
+        },
+        2,
+        1,
+    )
+    .into()];
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let source = card_of(&s, ogre);
+    s.game_mut().state[source].activated_abilities = vec![
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("2"),
+            effects: vec![Effect::gain_life(1)].into(),
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("2"),
+            effects: vec![Effect::AddMana {
+                mana: Mana::parse("G"),
+                amount: 1.into(),
+                until_end_of_combat: false,
+            }]
+            .into(),
+            ..Default::default()
+        },
+    ];
+    s.set_player_mana_pool(0, "1");
+    assert!(!offers_ability(&mut s, ogre, 1));
+    activate(&mut s, ogre, 0);
+    spend_colorless(&mut s);
+    assert_eq!(top_activation(&s).paid.total(), 1);
+    settle(&mut s);
+
+    let koi = move_to_hand(&mut s, "Giant Koi");
+    let leveler = plant_in_graveyard(&mut s, 0, "Cityscape Leveler");
+    for (object, short, reduced) in [(koi, "0", "1"), (leveler, "5", "6")] {
+        s.set_player_mana_pool(0, short);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let activates = |action: &Action| matches!(action, Action::ActivateCardAbility { object: id, .. } if *id == object);
+        assert!(!s.action_space().actions.iter().any(activates));
+        s.set_player_mana_pool(0, reduced);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(&mut s, activates);
+        spend_colorless(&mut s);
+        assert_eq!(
+            top_activation(&s).paid.total(),
+            reduced.parse::<u16>().unwrap()
+        );
+        settle(&mut s);
+    }
+}
+
+#[test]
 fn training_grounds_reduces_waterbend_activations_but_not_spell_kicker() {
     use crate::support::{
         game::five_color_unfunded_setup,
@@ -1492,5 +1572,88 @@ fn eldrazi_temple_pays_for_colorless_eldrazi_spells_only() {
             payable,
             "{spell}, {forests} Forests"
         );
+    }
+}
+
+/// CR 107.3a: X names the land payment and the tokens' base P/T.
+#[test]
+fn devastating_summons_pays_announced_x_in_lands() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{offered_cards, top_spell},
+        play::select_card,
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Devastating Summons"]);
+    for land in ["Mountain", "Forest"] {
+        s.force_permanent_on_battlefield(0, land);
+    }
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Devastating Summons");
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [0, 1, 2]);
+    choose_mode(&mut s, 2);
+    while let Some(card) = offered_cards(&s).first().copied() {
+        select_card(&mut s, card);
+    }
+    for land in ["Mountain", "Forest"] {
+        assert!(s.battlefield_permanents_named(0, land).is_empty());
+    }
+    let spell = top_spell(&s);
+    assert_eq!(spell.x, 2);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 1);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Elemental Token");
+    assert_eq!(tokens.len(), 2);
+    for token in tokens {
+        let view = s.game().characteristics(token);
+        assert_eq!((view.power, view.toughness), (2, 2));
+    }
+}
+
+/// CR 704.5f: zero-toughness tokens enter, trigger, and die to state-based actions.
+#[test]
+fn devastating_summons_zero_lands_creates_two_tokens_that_die() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::player::ManaPayment;
+
+    for anthem in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Devastating Summons",
+            "Warleader's Call",
+            "Impact Tremors",
+            "Bastion of Remembrance",
+        ]);
+        s.force_permanent_on_battlefield(0, "Impact Tremors");
+        s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+        if anthem {
+            s.force_permanent_on_battlefield(0, "Warleader's Call");
+        }
+        let life = s.life(0);
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, "Devastating Summons");
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
+        {
+            choose_mode(&mut s, 0);
+        }
+        settle(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Elemental Token");
+        assert_eq!(tokens.len(), if anthem { 2 } else { 0 });
+        assert_eq!(s.life(0), life + if anthem { 0 } else { 2 });
+        assert_eq!(s.life(1), 16);
     }
 }

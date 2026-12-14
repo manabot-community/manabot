@@ -6,6 +6,11 @@ the transition and returns the next frame. Rust defines the shared types.
 The schema, fixture and cross-language checks are described in the
 [protocol README](README.md).
 
+A player board can include `pooled_mana_sources` with the remaining amounts
+by visible producer in white, blue, black, red, green, and colorless order.
+These amounts are already included in the floating totals. A producer can
+have a visible definition after departure, with no current object link.
+
 ## Submitting an offer
 
 A click on the rail and a drag on the board select the same offer. In the

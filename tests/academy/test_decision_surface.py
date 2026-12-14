@@ -627,3 +627,33 @@ def _take_action(
 def _resolve_top(env: managym.Env) -> None:
     for _ in range(2):
         _take_action(env, action_type=managym.ActionEnum.PRIORITY_PASS_PRIORITY)
+
+
+def test_channel_payment_remains_a_deliberate_academy_offer(tmp_path: Path) -> None:
+    env = priority_root(
+        ("Channel", "Sol Ring"), ("Forest", "Forest"), mana_floats="all"
+    )
+    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    channel = next(
+        offer
+        for offer in frame.offers
+        if offer.get("public_commitment") == {"kind": "cast", "card": "Channel"}
+    )
+    env.step(channel["id"])
+    for verb in ("pay_cost", "pass_priority", "pass_priority", "cast"):
+        frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+        env.step(frame.find_verb(verb)["id"])
+
+    obs = env.decision_observation()
+    session = GameSession(tmp_path)
+    session.env = env
+    session.human_seat = obs.agent.player_index
+    context = session._build_decision_context(obs, viewer=session.human_seat)
+    frame = ExperienceFrame.model_validate(context.frame)
+    life = next(offer for offer in frame.offers if offer.label == "Pay 1 life: Add {C}")
+    assert life.verb == "special"
+    assert not any(offer.verb == "pay" for offer in frame.offers)
+    assert any(
+        effect.modification == "PayLifeToAddMana"
+        for effect in frame.projection.agent.effects
+    )

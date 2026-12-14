@@ -304,6 +304,8 @@ pub enum Modification<N = i32> {
     SpendAnyManaToCast(Box<crate::predicate::CardPredicate>),
     /// The affected player can't draw cards (CR 101.2, 121.3).
     CantDraw,
+    /// CR 116.2c, 605.3a and 119.4: pay 1 life to add {C} at mana ability timing.
+    PayLifeToAddMana,
     /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
     SetEnchant(Box<EnchantCreature>),
 }
@@ -370,6 +372,7 @@ impl<N> Modification<N> {
             | Self::CreatureRule(_)
             | Self::BlockRestriction(_)
             | Self::SpellCost(_)
+            | Self::PayLifeToAddMana
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
@@ -505,6 +508,7 @@ impl<N> Modification<N> {
             Self::CreatureRule(rule) => Modification::CreatureRule(*rule),
             Self::BlockRestriction(r) => Modification::BlockRestriction(r.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
+            Self::PayLifeToAddMana => Modification::PayLifeToAddMana,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),

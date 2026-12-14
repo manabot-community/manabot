@@ -1663,6 +1663,18 @@ pub enum ValueChoiceKind {
     /// "As this enchantment enters, choose <A> or <B>": the anchor words in
     /// printed order (CR 207.2c, 614.12c).
     AnchorWord(Vec<String>),
+    /// CR 205.2a: choose any card type.
+    CardType,
+}
+
+impl ValueChoiceKind {
+    pub fn card_types(&self) -> &'static [CardType] {
+        match self {
+            Self::CardType => CardType::VARIANTS,
+            Self::NoncreatureCardType => &CardType::NONCREATURE,
+            _ => &[],
+        }
+    }
 }
 
 /// What a permanent's controller does as it transforms.
@@ -2191,10 +2203,11 @@ pub fn materialize_one_color_mana(
     chosen_color: bool,
     creature_purposes: &[crate::mana::CreatureManaPurpose],
     restriction: Option<&crate::mana::ManaRestriction>,
+    spend_effect: Option<&crate::mana::SpendEffect>,
     chosen: Option<&crate::permanent::ValueChoice>,
 ) -> Effect {
     use crate::{
-        mana::{ManaRestriction, SpendPredicate},
+        mana::{ManaClass, ManaRestriction, SpendPredicate},
         permanent::ValueChoice,
     };
     let amount = amount.max(0) as usize;
@@ -2231,13 +2244,20 @@ pub fn materialize_one_color_mana(
     let output = |color: Color| {
         let mut amounts = [0; 6];
         amounts[color as usize] = amount.min(u8::MAX as usize) as u8;
-        match &restriction {
-            Some(r) => Mana::restricted_to(r.clone(), amounts),
-            None => Mana {
+        if restriction.is_none() && spend_effect.is_none() {
+            return Mana {
                 mana: amounts,
-                ..Default::default()
-            },
+                ..Mana::default()
+            };
         }
+        Mana::of_class(
+            ManaClass {
+                restriction: restriction.clone(),
+                effect: spend_effect.cloned(),
+                ..ManaClass::default()
+            },
+            amounts,
+        )
     };
     if chosen_color {
         Effect::add_mana(match chosen {
@@ -2672,8 +2692,8 @@ impl ActivatedAbilityDefinition {
     /// no usable mana. A counter-only activation cannot replenish counters.
     /// The payment engine pays one unrestricted "exile N cards from your
     /// graveyard" cost by count, but not other graveyard-exile costs or a
-    /// chosen tap together with a chosen sacrifice, so those activations go
-    /// on the stack.
+    /// chosen tap together with a chosen departure, so those activations
+    /// go on the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = match &self.effects {
             Program::Effects(effects) => effects.split_first()?,
@@ -2683,7 +2703,9 @@ impl ActivatedAbilityDefinition {
             || !is_mana_output(output)
             || self.waterbend
             || self.loyalty_cost().is_some()
-            || self.tap_cost().is_some() && self.sacrifice().is_some()
+            || self.tap_cost().is_some()
+                && (self.sacrifice().is_some() || self.mana_exile().is_some())
+            || self.sacrifice().is_some() && self.mana_exile().is_some()
             || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
@@ -2699,9 +2721,24 @@ impl ActivatedAbilityDefinition {
             || self.is_use_limited()
             || self.tap_cost().is_some_and(|cost| cost.count > 0)
             || self.sacrifice().is_some_and(|cost| cost.count > 0)
+            || self.mana_exile().is_some()
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
         (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))
+    }
+
+    /// CR 118.1, 605.3b: the permanent chosen to exile as a mana ability cost.
+    pub fn mana_exile(&self) -> Option<&crate::ability::ObjectClause> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Exile {
+                what:
+                    ObjectSelector::Chosen {
+                        clause,
+                        except: None,
+                    },
+            } => Some(clause.as_ref()),
+            _ => None,
+        })
     }
 
     /// Whether the activation must exile selected graveyard cards.
@@ -2769,6 +2806,7 @@ impl ActivatedAbilityDefinition {
                 chosen_color,
                 creature_purposes,
                 restriction,
+                spend_effect,
             },
             _,
         )) = self.mana_parts()
@@ -2780,6 +2818,7 @@ impl ActivatedAbilityDefinition {
             *chosen_color,
             creature_purposes,
             restriction.as_ref(),
+            spend_effect.as_ref(),
             chosen,
         );
         if let Some(effects) = self.effects.effects_mut() {
@@ -2789,8 +2828,7 @@ impl ActivatedAbilityDefinition {
 
     /// The concrete outputs of a mana ability: a leading effect adding one of
     /// these mana. `None` for an ability that uses the stack and for a mana
-    /// ability whose output has not been finalized against the game
-    /// (`Game::characteristics` finalizes every dynamic output it returns).
+    /// ability whose output still needs a board read or a payment receipt.
     pub fn mana_choices(&self) -> Option<Vec<Mana>> {
         let (output, _) = self.mana_parts()?;
         mana_output_choices(output)
@@ -3016,6 +3054,7 @@ impl ActivatedAbilityDefinition {
             || self.add_counters().is_some()
             || self.source_leaves()
             || self.sacrifice().is_some()
+            || self.mana_exile().is_some()
             || self.discards_source()
             || self.discards_card()
             || self.chosen_tap().is_some()
@@ -3681,6 +3720,38 @@ pub enum InheritedAbilitySource {
     Graveyard(crate::ability::Actor),
 }
 
+/// CR 701.6: matching spells controlled by these players can't be countered.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    crate::walk::Walk,
+)]
+pub struct UncounterableSpells {
+    #[author(default = Actor::You)]
+    pub who: Actor,
+    #[author(flatten)]
+    pub predicate: CardPredicate,
+}
+
+impl serde::Serialize for UncounterableSpells {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+
+        // Controller-only protection recorded the predicate directly.
+        if self.who.is_you() {
+            return self.predicate.serialize(serializer);
+        }
+        let mut state = serializer.serialize_struct("UncounterableSpells", 2)?;
+        state.serialize_field("who", &self.who)?;
+        state.serialize_field("predicate", &self.predicate)?;
+        state.end()
+    }
+}
+
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(
     managym_state_derive::Authoring,
@@ -3703,6 +3774,11 @@ pub enum StaticAbility {
     /// "This land is the chosen type" (CR 305.7): the entry-chosen basic land type.
     HasChosenBasicLandType,
     BeginOnBattlefield,
+    /// CR 103.6b: revealing this opening-hand card creates a delayed trigger.
+    OpeningHandReveal {
+        when: Box<crate::ability::TriggerCondition>,
+        program: Program,
+    },
     /// `BeginOnBattlefield` with the card's own terms (CR 103.6a).
     BeginOnBattlefieldWith {
         /// "...and you're not the starting player".
@@ -3736,7 +3812,7 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
-    SpellsCantBeCountered(CardPredicate),
+    SpellsCantBeCountered(UncounterableSpells),
     /// One continuous effect whose parts may apply in different layers.
     Continuous(StaticContinuous),
     PlayPermission(Arc<StaticPlay>),
@@ -3902,6 +3978,79 @@ pub enum StaticAbility {
     FlashWithCleanupSacrifice,
     /// Plot this card from hand for this cost (CR 702.170a).
     Plot(ManaCost),
+    /// CR 702.139a: a restriction on the starting deck for pregame reveal.
+    Companion(CompanionCondition),
+}
+
+/// CR 702.139a–c: the condition checks only the starting deck.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum CompanionCondition {
+    NoRepeatedManaSymbols,
+    CreaturesMatchSubtypes(Vec<String>),
+    PermanentMaxManaValue(u8),
+    NonlandsHaveParity(crate::permanent::Parity),
+    NonlandsShareCardType,
+    PermanentsHaveActivatedAbility,
+}
+
+impl CompanionCondition {
+    pub fn accepts<'a>(&self, deck: impl IntoIterator<Item = &'a PrintedCharacteristics>) -> bool {
+        use crate::permanent::Parity;
+
+        let mut shared = CardTypes::new(CardType::VARIANTS.iter().copied()).types;
+        deck.into_iter().all(|card| {
+            let value = card.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
+            match self {
+                Self::NoRepeatedManaSymbols => card
+                    .mana_cost
+                    .as_ref()
+                    .is_none_or(|cost| !cost.has_repeated_symbols()),
+                Self::CreaturesMatchSubtypes(subtypes) => {
+                    !card.types.is_creature()
+                        || card.has_all_creature_types()
+                        || subtypes.iter().any(|subtype| card.has_subtype(subtype))
+                }
+                Self::PermanentMaxManaValue(max) => !card.types.is_permanent() || value <= *max,
+                Self::NonlandsHaveParity(parity) => {
+                    card.types.is_land() || Parity::of(u32::from(value)) == *parity
+                }
+                Self::NonlandsShareCardType => {
+                    if !card.types.is_land() {
+                        shared = shared.intersection(&card.types.types).copied().collect();
+                    }
+                    !shared.is_empty()
+                }
+                Self::PermanentsHaveActivatedAbility => {
+                    !card.types.is_permanent()
+                        || !card.activated_abilities.is_empty()
+                        || !card.mana_abilities.is_empty()
+                        || (card.types.is_land()
+                            && card
+                                .subtypes
+                                .iter()
+                                .any(|subtype| crate::subtype::is_basic_land_type(subtype)))
+                }
+            }
+        })
+    }
+}
+
+impl PrintedCharacteristics {
+    pub fn companion_condition(&self) -> Option<&CompanionCondition> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Companion(condition) => Some(condition),
+            _ => None,
+        })
+    }
 }
 
 /// A state-based action a static ability can exempt permanents from.
@@ -4273,6 +4422,8 @@ pub enum AlternativeCost {
     /// this spell's mana cost." An overloaded cast selects the card's
     /// [`InsetSpell::Overload`] text, with "target" changed to "each".
     Overload(ManaCost),
+    /// Surge (CR 702.117a): available after you or a teammate casts another spell this turn.
+    Surge(ManaCost),
 }
 
 /// A keyword whose alternative cost also changes the spell's text (CR 612.1).
@@ -4333,7 +4484,8 @@ impl AlternativeCost {
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
-            | Self::Overload(cost) => cost.clone(),
+            | Self::Overload(cost)
+            | Self::Surge(cost) => cost.clone(),
         }
     }
 
@@ -4431,6 +4583,7 @@ impl AlternativeCost {
             Self::Sneak(_) => Some(PlayKeyword::Sneak),
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
             Self::Dash(_) => Some(PlayKeyword::Dash),
+            Self::Surge(_) => Some(PlayKeyword::Surge),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4444,7 +4597,8 @@ impl AlternativeCost {
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
-            | Self::Overload(cost) => spends(cost),
+            | Self::Overload(cost)
+            | Self::Surge(cost) => spends(cost),
         }
     }
 }

@@ -144,6 +144,8 @@ pub enum CounterKind {
     Void,
     /// CR 122.1: no rules meaning of its own; Nine Lives counts it.
     Incarnation,
+    /// CR 122.1: no rules meaning of its own.
+    Coin,
 }
 
 impl CounterKind {
@@ -211,6 +213,7 @@ impl CounterKind {
             CounterKind::Point => "point",
             CounterKind::Void => "void",
             CounterKind::Incarnation => "incarnation",
+            CounterKind::Coin => "coin",
         }
     }
 
@@ -249,7 +252,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 61] = [
+    pub const ALL: [CounterKind; 62] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -311,6 +314,7 @@ impl CounterKind {
         CounterKind::Point,
         CounterKind::Void,
         CounterKind::Incarnation,
+        CounterKind::Coin,
     ];
 }
 
@@ -472,7 +476,17 @@ pub enum ValueChoice {
 
 /// Whether a number is odd or even (CR 107.1b).
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
 )]
 pub enum Parity {
     Odd,

@@ -155,6 +155,7 @@ fn walk_values(
                     (_, "statics" | "replacement_effects" | "triggered_mana_abilities") => {
                         Needs::default()
                     }
+                    ("OpeningHandReveal", "program") => Needs::RESOLUTION,
                     // A delayed trigger checks its condition with the frame
                     // that created it (`EffectFrame::for_delayed_check`).
                     ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
@@ -434,7 +435,10 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
     definition
         .statics
         .push(StaticAbility::SpellsCantBeCountered(
-            CardPredicate::namesake(),
+            managym::state::card::UncounterableSpells {
+                who: Actor::You,
+                predicate: CardPredicate::namesake(),
+            },
         ));
     assert!(misplaced_source_relations(&definition).is_empty());
 }
@@ -1199,6 +1203,7 @@ impl TargetAudit {
                 | Effect::DrawCards { .. }
                 | Effect::Connive { .. }
                 | Effect::Endure { .. }
+                | Effect::Fabricate { .. }
                 | Effect::LoseLife { .. }
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
@@ -1366,6 +1371,7 @@ fn damage_from_the_resolving_source_omits_the_source_selector() {
             what: ObjectSelector::you(),
             by: Some(ObjectSelector::This),
             excess_to_controller: false,
+            cant_be_prevented: false,
         }],
         "/damage",
     );
@@ -1384,6 +1390,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
         what: ObjectSelector::you(),
         by: Some(ObjectSelector::This),
         excess_to_controller: false,
+        cant_be_prevented: false,
     };
     let reads_target = || Effect::destroy(ObjectSelector::ClauseTarget(0));
     let clause = TargetRequirement::one(managym::state::ability::TargetSpec::creature());
@@ -2563,6 +2570,7 @@ impl SilentFields {
             ),
             ("when_kicked", rule.when_kicked.is_some(), spell),
             ("costs", !rule.costs.is_empty(), spell || activated),
+            ("escalate", rule.escalate.is_some(), spell),
         ];
         for (field, set, honored) in fields {
             if set && !honored {
@@ -2743,6 +2751,7 @@ fn rejects_modes_headers_their_position_ignores() {
         modes: vec![Vec::new()],
         unchosen: true,
         costs: vec![ManaCost::default()],
+        escalate: Some(Box::new(PaymentCost::Discard)),
         ..Modes::default()
     };
     let mut spell = PrintedCharacteristics::default();
@@ -2755,7 +2764,10 @@ fn rejects_modes_headers_their_position_ignores() {
         intervening_if: None,
         program: Program::from(rule()),
     }];
-    assert_eq!(silent_fields(&trigger), ["ignored Modes.costs"]);
+    assert_eq!(
+        silent_fields(&trigger),
+        ["ignored Modes.costs", "ignored Modes.escalate"]
+    );
     let mut activated = PrintedCharacteristics::default();
     activated
         .activated_abilities
@@ -2767,7 +2779,10 @@ fn rejects_modes_headers_their_position_ignores() {
             .into(),
             ..Default::default()
         });
-    assert_eq!(silent_fields(&activated), ["ignored Modes.when_kicked"]);
+    assert_eq!(
+        silent_fields(&activated),
+        ["ignored Modes.when_kicked", "ignored Modes.escalate"]
+    );
 }
 
 /// CR 107.3 / 608.2h — a life or counters trigger reads "that much" as

@@ -21,10 +21,10 @@ impl Help {
         cost: &ManaCost,
         arrivals: usize,
     ) -> Cow<'_, ManaCost> {
-        if arrivals == 0 || self.delve.is_none() || cost.generic() == 0 {
+        if arrivals == 0 || self.delve.is_none() || cost.generic_requirement() == 0 {
             return Cow::Borrowed(cost);
         }
-        let credit = arrivals.min(usize::from(cost.generic())) as u8;
+        let credit = arrivals.min(usize::from(cost.generic_requirement())) as u8;
         Cow::Owned(cost.reduced_generic(credit))
     }
 }
@@ -170,9 +170,9 @@ impl Game {
         life: LifeCost,
     ) -> Vec<Obligation> {
         let cost = self.cost_after_delve(player, cost, permissions.help);
-        let waterbend = permissions.waterbend.min(cost.generic());
+        let waterbend = permissions.waterbend.min(cost.generic_requirement());
         let keyword = if permissions.help.convoke || permissions.help.improvise {
-            cost.generic() - waterbend
+            cost.generic_requirement() - waterbend
         } else {
             0
         };
@@ -269,7 +269,11 @@ impl Game {
         selected: Option<ObjectId>,
     ) -> Vec<ObjectId> {
         let cost = payment.mana().0;
-        let Some(spell) = payment.help().delve.filter(|_| cost.generic() > 0) else {
+        let Some(spell) = payment
+            .help()
+            .delve
+            .filter(|_| cost.generic_requirement() > 0)
+        else {
             return Vec::new();
         };
         let mut candidates = self.graveyard_payers(player, spell);
@@ -400,7 +404,7 @@ impl Game {
     ) -> Vec<TapPayment> {
         let view = self.characteristics(tapped);
         let (creature, artifact) = (view.is_creature(), view.types.is_artifact());
-        let generic = cost.generic() > 0;
+        let generic = cost.generic_requirement() > 0;
         let mut payments = Vec::new();
         let fixed = |toward: Toward, color: Color| TapPayment::fixed(toward, color);
         if permissions.help.convoke && creature {

@@ -58,6 +58,7 @@ fn player_damage_uses_the_departed_sources_lifelink() {
                     what: ObjectSelector::Players(PlayerSelector::EachOpponent),
                     by,
                     excess_to_controller: false,
+                    cant_be_prevented: false,
                 }]
                 .into(),
             });
@@ -109,6 +110,7 @@ fn excess_damage_goes_to_the_creatures_controller_after_lethal_damage() {
                 what: ObjectSelector::each(ObjectClause::creature()),
                 by: None,
                 excess_to_controller: true,
+                cant_be_prevented: false,
             }],
         );
         assert_eq!(s.life(1), 20 - expected_to_player);

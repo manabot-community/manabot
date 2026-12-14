@@ -269,6 +269,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         index: _,
         deck: _,
         sideboard: _,
+        companion: _,
         known_hand: _,
         known_library: _,
         name: _,
@@ -283,6 +284,10 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
     vec![
         ("id", Seen::Identity),
         ("index", Seen::Identity),
+        (
+            "companion",
+            Seen::Via("revealed definition and availability in Scene and PlayerData"),
+        ),
         (
             "deck",
             Seen::Via("decklists tensor (main and unseen counts)"),
@@ -442,6 +447,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             }),
         ),
         (true, Modification::LifeTotalCantChange),
+        (true, Modification::PayLifeToAddMana),
         (true, Modification::CantGainLife),
         (true, Modification::CantDraw),
         (true, Modification::CastOnlyFromHand),
@@ -1075,6 +1081,7 @@ effect_variants! {
     CreateToken,
     Amass,
     Endure,
+    Fabricate,
     PutCounters,
     AddSpellEntryCounters,
     PutCountersFrom,
@@ -1250,6 +1257,10 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
             count: EffectValue::X,
             token: "token.spirit_x_w".into(),
+        },
+        Effect::Fabricate {
+            count: EffectValue::X,
+            token: "token.servo_1_1_c".into(),
         },
         Effect::RemoveAllCounters {
             from: ObjectSelector::Attached,
@@ -1702,6 +1713,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::target(TargetSpec::spell_or_ability_with_single_target()),
         },
         Effect::AddOneColorManaValue {
+            spend_effect: None,
             chosen_color: false,
             restriction: None,
             creature_purposes: vec![],
@@ -2172,6 +2184,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::ObjectsShareCardType { .. } => "Condition::ObjectsShareCardType",
         Condition::AttachedTo { .. } => "Condition::AttachedTo",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
+        Condition::SpellManaFrom(_) => "Condition::SpellManaFrom",
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
         Condition::WonFlip => "Condition::WonFlip",
@@ -2289,6 +2302,7 @@ fn condition_witnesses() -> Vec<Condition> {
             of: Box::new(ObjectSelector::CardsThisWay),
         },
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
+        Condition::SpellManaFrom(CardPredicate::subtype("Treasure")),
         Condition::TriggeringSpellManaFrom(CardPredicate::subtype("Treasure")),
         Condition::AttachedTo {
             attachment: Box::new(ObjectSelector::This),
@@ -2335,8 +2349,22 @@ const fn witnessed(
 /// No wildcard: a new `StaticAbility` must be named here.
 fn static_seen(ability: &StaticAbility) -> Witnessed {
     match ability {
+        StaticAbility::Companion(_) => witnessed(
+            "StaticAbility::Companion",
+            Seen::Actions("a starting deck that meets the condition can reveal its companion before the opening hand"),
+            "Jegantha, the Wellspring",
+            "iko",
+            "jegantha_requires_distinct_printed_symbols",
+        ),
         StaticAbility::HasChosenCreatureType => witnessed("StaticAbility::HasChosenCreatureType", Seen::Via("effective subtype and entry choice fact"), "Adaptive Automaton", "m12", "entry_choice_adaptive_automaton"),
         StaticAbility::HasChosenBasicLandType => witnessed("StaticAbility::HasChosenBasicLandType", Seen::Via("effective subtype and entry choice fact"), "Multiversal Passage", "spm", "multiversal_passage_is_the_chosen_type_and_asks_before_the_life_payment"),
+        StaticAbility::OpeningHandReveal { .. } => witnessed(
+            "StaticAbility::OpeningHandReveal",
+            Seen::Actions("revealing a retained opening card creates a public delayed trigger"),
+            "Chancellor of the Dross",
+            "nph",
+            "opening_hand_actions_follow_mulligans_and_starting_player_order",
+        ),
         StaticAbility::BeginOnBattlefield => witnessed("StaticAbility::BeginOnBattlefield", Seen::Actions("retained opening card can enter"), "Leyline Axe", "fdn", "leyline_axe_moves_its_grants_when_equipped_again"),
         StaticAbility::BeginOnBattlefieldWith { .. } => witnessed("StaticAbility::BeginOnBattlefieldWith", Seen::Actions("retained opening card can enter, then the exile it owes"), "Gemstone Caverns", "tsp", "beginning_with_caverns_puts_a_luck_counter_on_it_and_exiles_a_card"),
         StaticAbility::AnyNumberInDeck => witnessed(
@@ -2739,6 +2767,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "mh1",
             "force_of_negation_offers_its_alternative_only_outside_your_turn",
         ),
+        AlternativeCost::Pay { cost: PaymentCost::OpponentGainsLife(_), .. } => witnessed(
+            "AlternativeCost::Pay",
+            Seen::Actions("the opponent's ability to gain life gates the alternative and the cost changes their public life total"),
+            "Invigorate",
+            "mmq",
+            "invigorate_requires_a_forest_and_distinguishes_prohibition_from_replacement",
+        ),
         AlternativeCost::Pay { .. } => witnessed(
             "AlternativeCost::Pay",
             Seen::Actions("the alternative is a cast choice only while its condition holds; the receipt holds the mana paid"),
@@ -2767,6 +2802,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "mh2",
             "dashed_ragavan_returns_to_hand_at_the_end_step",
         ),
+        AlternativeCost::Surge(_) => witnessed(
+            "AlternativeCost::Surge",
+            Seen::Actions("an earlier cast enables the surge choice; the selected keyword reaches the spell's receipt"),
+            "Reckless Bushwhacker",
+            "ogw",
+            "reckless_bushwhacker_surges_after_its_casters_previous_spell",
+        ),
         AlternativeCost::Overload(_) => witnessed(
             "AlternativeCost::Overload",
             Seen::Actions("an overloaded cast is its own offer with the changed spell profile"),
@@ -2781,9 +2823,17 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
 fn static_witnesses() -> Vec<StaticAbility> {
     let creature = CardPredicate::creature;
     vec![
+        StaticAbility::Companion(managym::state::card::CompanionCondition::NoRepeatedManaSymbols),
         StaticAbility::HasChosenCreatureType,
         StaticAbility::HasChosenBasicLandType,
         StaticAbility::BeginOnBattlefield,
+        StaticAbility::OpeningHandReveal {
+            when: Box::new(TriggerCondition::beginning_of(
+                TurnStep::Upkeep,
+                Actor::AnyPlayer,
+            )),
+            program: vec![Effect::gain_life(1)].into(),
+        },
         StaticAbility::AnyNumberInDeck,
         StaticAbility::Continuous(managym::state::card::StaticContinuous {
             scope: StaticScope::This,
@@ -2823,7 +2873,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Landwalk(CardPredicate::subtype("Island")),
         StaticAbility::GraveyardCardsHaveScavenge,
         StaticAbility::controller_has(Modification::Hexproof),
-        StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
+        StaticAbility::SpellsCantBeCountered(managym::state::card::UncounterableSpells {
+            who: Actor::You,
+            predicate: CardPredicate::instant_or_sorcery(),
+        }),
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
         StaticAbility::FlashIf(Condition::YourTurn),
@@ -2978,6 +3031,11 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
         AlternativeCost::WebSlinging(ManaCost::parse("{W}")),
         AlternativeCost::Cleave(ManaCost::parse("{X}{R}{W}")),
         AlternativeCost::Overload(ManaCost::parse("{6}{U}")),
+        AlternativeCost::Surge(ManaCost::parse("{1}{R}")),
+        AlternativeCost::Pay {
+            cost: PaymentCost::OpponentGainsLife(3),
+            condition: None,
+        },
     ]
 }
 
@@ -4658,6 +4716,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         last_turn_player_id => [column(PlayerTurnState, turn_state::WAS_ACTIVE_LAST_TURN)],
     }));
     fields.extend(encoding!(PlayerData {
+        companion => [Excluded("v11 columns are frozen; Scene carries the revealed companion")],
         player_index => [column(Player, player::SEAT)],
         id => [Identity],
         is_agent => [Side],
@@ -4671,6 +4730,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         lesson_mana => [Columns(Player, player::LESSON_MANA_WHITE, 6)],
         restricted_mana => [Rows("restricted mana below")],
         pooled_mana_classes => [Rows("pooled mana classes below")],
+        pooled_mana_sources => [Excluded("v11 rows are frozen; Scene carries pooled mana sources")],
         spent_graveyard_types => [FactOccurrence(FactKind::EffectProgram)],
         combat_damage_sources => [Fact(FactKind::CombatDamageSource)],
         hand_only_until => [column(Player, player::HAND_ONLY)],
@@ -5077,6 +5137,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         hybrid => [Columns(Relation, relation::HYBRID_FIRST, 2)],
         phyrexian => [Rows("kind 5 payment pip with its color and a zero second option")],
         phyrexian_any => [Rows("kind 5 payment pip with both options encoded as zero")],
+        any_mana => [Excluded("Scene and typed continuation carry the relaxed pip subset")],
         mana_remaining => [column(Relation, relation::MANA_REMAINING)],
         lesson => [column(Relation, relation::RESTRICTED)],
         waterbend => [column(Relation, relation::WATERBEND)],
@@ -7193,13 +7254,32 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
             "CopySpell",
             "copies",
         ),
+        (
+            "Cavern of Souls",
+            "Gray Ogre",
+            "SpellCantBeCountered",
+            "cant_be_countered",
+        ),
     ] {
         let mut s = five_color_setup(&[source, spell]);
-        let permanent = s.force_permanent_on_battlefield(0, source);
-        // Five ordinary red beside the rider unit: enough for the Dragon.
-        s.set_player_mana_pool(0, "RRRRR");
-        s.allow_priority_floats();
-        tap_for_mana(&mut s, permanent);
+        if source == "Cavern of Souls" {
+            let land = move_to_hand(&mut s, source);
+            choose(
+                &mut s,
+                |action| matches!(action, Action::PlayLand { object, .. } if *object == land),
+            );
+            crate::support::play::choose_entry_value(&mut s, "Ogre");
+            let cavern = s.battlefield_permanents_named(0, source)[0];
+            s.set_player_mana_pool(0, "RRRRRR");
+            s.allow_priority_floats();
+            activate(&mut s, cavern, 0);
+            choose_mode(&mut s, 3);
+        } else {
+            let permanent = s.force_permanent_on_battlefield(0, source);
+            s.set_player_mana_pool(0, "RRRRRR");
+            s.allow_priority_floats();
+            tap_for_mana(&mut s, permanent);
+        }
         let definition = managym_cards::catalog()
             .iter()
             .find(|definition| definition.name == source)
@@ -7210,6 +7290,7 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
             name_value(&format!("SpendEffect::{rider}")),
         );
         assert!(tokens.contains(&variant), "{source} spells {rider}");
+        let mut spend_effect = None;
         for viewer in [0, 1] {
             let observation = Observation::for_player(s.game(), PlayerId(viewer));
             let owner = if viewer == 0 {
@@ -7220,6 +7301,7 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
             let [class] = &owner.pooled_mana_classes[..] else {
                 panic!("{source}'s unit is its own class")
             };
+            spend_effect = class.effect.clone();
             assert!(class.program.contains(&(variant.0 as u16, variant.1)));
             assert_eq!(
                 managym::agent::observation_encoder::unrepresentable_state(&observation),
@@ -7227,7 +7309,7 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
             );
         }
 
-        tap_for_mana_spent(&mut s, spell);
+        cast_spending_rider(&mut s, spell, &spend_effect.unwrap());
         let field = (TokenKind::Field as u16, name_value(outcome));
         for viewer in [0, 1] {
             let observation = Observation::for_player(s.game(), PlayerId(viewer));
@@ -7246,11 +7328,14 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
 }
 
 /// Cast `spell`, spending the rider unit first whenever a unit is offered.
-fn tap_for_mana_spent(s: &mut Scenario, spell: &str) {
+fn cast_spending_rider(s: &mut Scenario, spell: &str, effect: &str) {
     cast(s, spell);
+    let rider_label = format!("(spend effect: {effect})");
+    let mut used_rider = false;
     for _ in 0..16 {
         // On the stack since its announcement (CR 601.2a); cast at 601.2i.
         if !s.game().state.turn.casts.this_turn[0].is_empty() {
+            assert!(used_rider, "{spell} paid with the offered rider unit");
             return;
         }
         if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
@@ -7263,12 +7348,22 @@ fn tap_for_mana_spent(s: &mut Scenario, spell: &str) {
             assert_execution_tokens_registered(frame);
         }
         let frame = s.game().semantic_decision_frame().unwrap();
-        let rider = frame
-            .offers
-            .iter()
-            .position(|offer| offer.label.contains("(puts"))
-            .unwrap_or(0);
-        s.step_action(rider);
+        let index = if used_rider {
+            0
+        } else {
+            let index = frame
+                .offers
+                .iter()
+                .position(|offer| offer.label.contains(&rider_label))
+                .unwrap_or_else(|| panic!("missing {rider_label}: {:?}", frame.offers));
+            assert!(matches!(
+                s.action_space().actions[index],
+                Action::ChooseMode { .. }
+            ));
+            used_rider = true;
+            index
+        };
+        s.step_action(index);
     }
     panic!("{spell} was not cast: {:?}", s.action_space());
 }

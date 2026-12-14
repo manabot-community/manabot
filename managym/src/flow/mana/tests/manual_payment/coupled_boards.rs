@@ -854,6 +854,52 @@ fn wolfrider_alternate_mana_output_still_spends_the_activation_fee() {
 }
 
 #[test]
+fn food_chain_finds_red_early_but_keeps_the_first_legal_witness() {
+    use crate::flow::mana::{PaymentStep, SourcePolicy};
+
+    let mut game = payment_game(
+        546,
+        [
+            ("Food Chain", 1),
+            ("Gray Ogre", 4),
+            ("Shivan Dragon", 1),
+            ("Forest", 34),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Manual;
+    put(&mut game, "Food Chain");
+    for _ in 0..4 {
+        put(&mut game, "Gray Ogre");
+    }
+    let spell = only_card_in_main(&mut game, PAYER, "Shivan Dragon");
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    let model = game.payment_model(PAYER, None);
+    let coupled = model.coupled.as_ref().unwrap();
+    let owed = game.payment_obligations_for(PAYER, &model);
+    let pool = game.pooled_mana(PAYER);
+    let states = || game.payment_cache.borrow().coupled.states;
+    let before = states();
+    assert!(coupled.payable(pool.clone(), owed.clone(), SourcePolicy::All));
+    let feasible = states() - before;
+    let before = states();
+    let path = coupled.plan(pool, owed, SourcePolicy::All, None).unwrap();
+    // Two Ogres suffice if either makes red. Printed order tries white
+    // until the final Ogre, which must supply both red pips.
+    let outputs: Vec<_> = path
+        .into_iter()
+        .filter_map(|step| match step {
+            PaymentStep::Output(mode) => Some(mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(outputs, [0, 0, 0, 3]);
+    assert!(feasible < states() - before);
+}
+
+#[test]
 fn wolfrider_witness_keeps_the_first_output_until_the_last_sacrifice_needs_red() {
     use crate::flow::mana::{PaymentStep, SourcePolicy};
 
@@ -952,10 +998,10 @@ fn graveyard_shortfall_offers_only_sources_whose_sacrifice_can_finish_payment() 
 
 #[test]
 fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
-    for needs_hexproof in [false, true] {
+    for (needs_hexproof, fixed) in [(false, false), (true, false), (true, true)] {
         let mut game = payment_game(
             545,
-            [("Paradise Druid", 1), ("Gray Ogre", 3), ("Forest", 36)],
+            [("Paradise Druid", 1), ("Gray Ogre", 4), ("Forest", 35)],
         );
         game.keep_opening_hands();
         let druid = put(&mut game, "Paradise Druid");
@@ -963,6 +1009,20 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         let reader = put(&mut game, "Gray Ogre");
         let other_object = game.live_permanent(other).object;
         let druid_object = game.live_permanent(druid).object;
+        let extra = fixed.then(|| {
+            let extra = put(&mut game, "Gray Ogre");
+            for object in [
+                druid_object,
+                other_object,
+                game.live_permanent(extra).object,
+            ] {
+                game.state[object].activated_abilities.clear();
+                game.state[object].mana_abilities = vec![ManaAbility {
+                    mana: Mana::parse("B"),
+                }];
+            }
+            extra
+        });
         game.state[other_object].activated_abilities =
             game.state[druid_object].activated_abilities.clone();
         let object = game.live_permanent(reader).object;
@@ -986,7 +1046,7 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
             ..Default::default()
         }];
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-        game.state[spell].mana_cost = Some(ManaCost::parse("2BB"));
+        game.state[spell].mana_cost = Some(ManaCost::parse(if fixed { "2BBB" } else { "2BB" }));
         game.scenario_refresh_priority().unwrap();
         game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
@@ -997,6 +1057,20 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         }
         // Tapping the Druid first switches off the two mana needed from the
         // third creature.
+        if let Some(extra) = extra {
+            // Check before publication folds interchangeable permanents.
+            let (_, payment, _) = game.paying().unwrap();
+            let taps: Vec<_> = game
+                .compute_announced_mana_actions(PAYER, payment, None)
+                .into_iter()
+                .filter(|a| matches!(a, Action::TapForMana { .. }))
+                .collect();
+            assert_eq!(taps, [tap(other), tap(extra)]);
+            step_action(&mut game, tap(other)).unwrap();
+            assert!(!offer(&game, &tap(druid)));
+            assert!(offer(&game, &tap(extra)));
+            continue;
+        }
         assert!(!offer(&game, &activate(druid, 0)));
         step_action(&mut game, activate(other, 0)).unwrap();
         choose_mana(&mut game, "B");
@@ -2788,4 +2862,310 @@ fn coupled_waterbend_fixed_tap_previews_as_needs_choice() {
         preview.state,
         crate::flow::mana::preview::PaymentPreviewState::NeedsChoice
     );
+}
+
+#[test]
+fn channel_x_and_pinned_payments_match_exact_witnesses() {
+    use crate::flow::mana::{ManaActivationKind, Obligation, PaymentCandidate, SourcePolicy};
+    use crate::state::effect::Affected;
+
+    let mut game = payment_game(365, [("Forest", 40)]);
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    game.scenario_set_life(PAYER, 7);
+    for modification in [
+        Modification::PayLifeToAddMana,
+        Modification::LifeTotalCantChange,
+    ] {
+        let locked = modification == Modification::LifeTotalCantChange;
+        game.apply_continuous(
+            None,
+            PAYER,
+            [Affected::Player(PAYER)],
+            modification,
+            EffectDuration::EndOfTurn,
+        );
+        let model = game.payment_model(PAYER, None);
+        let coupled = model.coupled.as_ref().unwrap();
+        let pool = game.pooled_mana(PAYER);
+        for x in 0..=5 {
+            let owed = vec![Obligation::mana(ManaCost::parse("{X}{X}").with_x(x))];
+            let exact = |step| {
+                coupled
+                    .plan(pool.clone(), owed.clone(), SourcePolicy::All, step)
+                    .is_some()
+            };
+            assert_eq!(exact(None), x == 0 || !locked && x <= 4);
+            assert_eq!(
+                coupled.payable(pool.clone(), owed.clone(), SourcePolicy::All),
+                exact(None)
+            );
+            for step in [
+                PaymentCandidate::PayLifeToAddMana,
+                PaymentCandidate::Produce((forest, ManaActivationKind::FixedTap)),
+            ] {
+                assert_eq!(
+                    coupled.payable_after(pool.clone(), owed.clone(), step.clone()),
+                    exact(Some(step))
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn channel_funds_a_mana_fee_before_the_saved_caller() {
+    use crate::state::effect::Affected;
+
+    let mut game = payment_game(364, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("1"),
+        costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(1)],
+        effects: vec![Effect::add_mana(Mana::parse("B")), Effect::gain_life(2)].into(),
+        ..Default::default()
+    }];
+    game.scenario_set_life(PAYER, 2);
+    game.apply_continuous(
+        None,
+        PAYER,
+        [Affected::Player(PAYER)],
+        Modification::PayLifeToAddMana,
+        EffectDuration::EndOfTurn,
+    );
+    // The caller itself has no pip colorless mana can pay. Search still
+    // needs to enter the activation and fund its generic fee with Channel.
+    assert!(game.can_pay_with_mana_abilities(PAYER, &ManaCost::parse("B"), None));
+    pay_during_resolution(&mut game, "BC", 0);
+    step_action(&mut game, activate(source, 0)).unwrap();
+    let channel = Action::PayLifeToAddMana { player: PAYER };
+    step_action(&mut game, channel.clone()).unwrap();
+    if matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(Decision::ManaChoice { .. })
+    ) {
+        choose_mana(&mut game, "B");
+    }
+    assert_eq!(game.state.players[PAYER.0].life, 2);
+    step_action(&mut game, channel).unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.state.players[PAYER.0].life, 1);
+    assert_eq!(game.pooled_mana(PAYER).total(), 0);
+}
+
+#[test]
+fn channel_and_phyrexian_payment_can_be_chosen_in_either_order() {
+    use crate::state::effect::Affected;
+
+    let mut root = payment_game(364, [("Forest", 40)]);
+    root.keep_opening_hands();
+    root.scenario_set_life(PAYER, 3);
+    for modification in [
+        Modification::PayLifeToAddMana,
+        Modification::CantLoseAndOpponentsCantWin,
+    ] {
+        root.apply_continuous(
+            None,
+            PAYER,
+            [Affected::Player(PAYER)],
+            modification,
+            EffectDuration::EndOfTurn,
+        );
+    }
+    pay_during_resolution(&mut root, "{C}{B/P}", 0);
+    let channel = Action::PayLifeToAddMana { player: PAYER };
+    let phyrexian = root
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::ChooseMode { .. }))
+        .unwrap()
+        .clone();
+    for order in [[channel.clone(), phyrexian.clone()], [phyrexian, channel]] {
+        let mut game = root.clone();
+        for action in order {
+            step_action(&mut game, action).unwrap();
+        }
+        finish_payment(&mut game);
+        assert_eq!(game.state.players[PAYER.0].life, 0);
+        assert_eq!(game.pooled_mana(PAYER).total(), 0);
+    }
+}
+
+#[test]
+fn leyline_of_the_guildpact_with_crystal_vein_publishes_full_walking_ballista_x_without_coupling() {
+    let mut game = payment_game(
+        366,
+        [
+            ("Leyline of the Guildpact", 4),
+            ("Crystal Vein", 4),
+            ("Walking Ballista", 4),
+            ("Plains", 6),
+            ("Island", 6),
+            ("Mountain", 6),
+            ("Forest", 10),
+        ],
+    );
+    game.keep_opening_hands();
+    for _ in 0..3 {
+        put(&mut game, "Leyline of the Guildpact");
+    }
+    for _ in 0..2 {
+        put(&mut game, "Crystal Vein");
+    }
+    for name in [
+        "Plains", "Plains", "Island", "Island", "Mountain", "Mountain", "Forest", "Forest",
+        "Forest",
+    ] {
+        put(&mut game, name);
+    }
+    let ballista = only_card_in_main(&mut game, PAYER, "Walking Ballista");
+    let profile = game.with_layer_board(|board| board.arithmetic);
+    assert!(profile.writes_non_pt);
+    assert!(!profile.dynamic_writes_non_pt);
+    assert!(game.payment_model(PAYER, None).coupled.is_none());
+
+    game.payment_cache.borrow_mut().coupled.searches = 0;
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, ballista).unwrap()).unwrap();
+    let x_modes: Vec<usize> = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    // 9 basic lands (1 mana each) + 2 Crystal Veins (2 mana each) = 13 mana -> X in 0..=6.
+    assert_eq!(x_modes, (0..=6).collect::<Vec<_>>());
+    assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
+}
+
+#[test]
+fn food_chain_with_leyline_publishes_exact_ballista_x_and_skips_noncreature_exiles() {
+    let mut game = payment_game(
+        367,
+        [
+            ("Leyline of the Guildpact", 2),
+            ("Food Chain", 2),
+            ("Walking Ballista", 2),
+            ("Lightning Bolt", 2),
+            ("Llanowar Elves", 4),
+            ("Gray Ogre", 4),
+            ("Plains", 8),
+            ("Forest", 16),
+        ],
+    );
+    game.keep_opening_hands();
+    put(&mut game, "Leyline of the Guildpact");
+    put(&mut game, "Food Chain");
+    for _ in 0..6 {
+        put(&mut game, "Forest");
+    }
+    put(&mut game, "Llanowar Elves"); // MV 1 -> +2 (plus tap for +1 = 3 total)
+    put(&mut game, "Gray Ogre"); // MV 3 -> +4
+    let ballista = only_card_in_main(&mut game, PAYER, "Walking Ballista");
+    game.scenario_force_card_in_hand(PAYER, "Lightning Bolt")
+        .unwrap();
+    let bolt = *game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, PAYER)
+        .iter()
+        .find(|&&id| game.state[id].name == "Lightning Bolt")
+        .unwrap();
+
+    // 6 lands + tap Llanowar Elves (1) + exile Llanowar Elves (2) + exile Gray Ogre (4) = 13 -> X in 0..=6.
+    game.scenario_refresh_priority().unwrap();
+    let mut ballista_game = game.clone();
+    ballista_game
+        .step(cast_offer(&ballista_game, ballista).unwrap())
+        .unwrap();
+    let x_modes: Vec<usize> = ballista_game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(x_modes, (0..=6).collect::<Vec<_>>());
+
+    // Tap all lands and remove Walking Ballista: Lightning Bolt (non-creature)
+    // cannot use Food Chain mana and must prove unpayability without exploring
+    // creature exiles.
+    game.move_object(ballista, ZoneType::Graveyard);
+    for perm in game.iter_battlefield_permanents(PAYER).collect::<Vec<_>>() {
+        if game.layer_view(perm).is_land() {
+            game.tap_permanent(perm, false);
+        }
+    }
+    game.payment_cache.borrow_mut().coupled.states = 0;
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, bolt).is_none());
+    assert!(
+        game.payment_cache.borrow().coupled.states <= 2,
+        "non-creature spell should not branch over Food Chain exiles (states={})",
+        game.payment_cache.borrow().coupled.states
+    );
+}
+
+#[test]
+fn food_chain_exiling_rule_source_still_restores_suppressed_mana_ability() {
+    let mut game = payment_game(
+        368,
+        [
+            ("Food Chain", 2),
+            ("Magus of the Moon", 2),
+            ("Crystal Vein", 4),
+            ("Warping Wail", 4),
+            ("Forest", 28),
+        ],
+    );
+    game.keep_opening_hands();
+    put(&mut game, "Food Chain");
+    put(&mut game, "Magus of the Moon");
+    put(&mut game, "Crystal Vein");
+    let wail = only_card_in_main(&mut game, PAYER, "Warping Wail");
+
+    // Under Magus of the Moon, Crystal Vein is only a Mountain ({R}) and cannot
+    // pay Warping Wail's {1}{C}. Exiling Magus of the Moon to Food Chain restores
+    // Crystal Vein's {T}, Sacrifice: Add {C}{C}, making Warping Wail castable.
+    game.scenario_refresh_priority().unwrap();
+    assert!(
+        cast_offer(&game, wail).is_some(),
+        "exiling Magus of the Moon to Food Chain must restore Crystal Vein's {{C}}{{C}}"
+    );
+}
+
+#[test]
+fn source_bound_control_effect_marks_source_as_payment_rule_source() {
+    use crate::state::effect::Affected;
+
+    let mut game = payment_game(369, [("Forest", 38), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let controller_source = put(&mut game, "Gray Ogre");
+    let stolen = put(&mut game, "Gray Ogre");
+    let source_object = game.permanent_object(controller_source).unwrap();
+    let stolen_object = game.permanent_object(stolen).unwrap();
+    let view = game.layer_view(controller_source);
+    assert!(!game.supplies_payment_rules(source_object, &view));
+
+    game.record_continuous(
+        Some(source_object),
+        Some(source_object),
+        PAYER,
+        [Affected::Object(stolen_object)],
+        Modification::Control,
+        EffectDuration::WhileYouControlSource,
+    );
+    let view = game.layer_view(controller_source);
+    assert!(game.supplies_payment_rules(source_object, &view));
 }

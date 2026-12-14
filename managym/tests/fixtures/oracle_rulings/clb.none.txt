@@ -1,1 +1,2 @@
 clb.ancient_copper_dragon
+clb.nobles_purse

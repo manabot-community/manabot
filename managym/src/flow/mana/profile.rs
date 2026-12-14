@@ -15,6 +15,10 @@ pub(in crate::flow) struct BoardArithmeticProfile {
     pub(super) stateful_triggers: bool,
     pub(super) mana_multipliers: bool,
     pub(super) writes_non_pt: bool,
+    /// A non-P/T write whose effect on other permanents can change during
+    /// payment without its own source leaving (conditional static, non-type
+    /// scope, ability inheritance, or mana-ability cost modifier).
+    pub(super) dynamic_writes_non_pt: bool,
     stateful_abilities: bool,
     /// A mana ability reads more of the board than [`OutputRead`] names.
     untracked_abilities: bool,
@@ -78,7 +82,9 @@ impl BoardArithmeticProfile {
             if let Some(reads) = mana_ability_read_set(ability) {
                 let reads_board = ability_reads_board(ability);
                 profile.stateful_abilities |= reads_board;
-                profile.untracked_abilities |= reads_board && output_read(ability).is_none();
+                profile.untracked_abilities |= reads_board
+                    && output_read(ability).is_none()
+                    && !output_reads_only_paid_cost(ability);
                 profile.reads_keywords |= reads.reads_keywords();
                 profile.reads.merge(reads.state);
             }
@@ -117,16 +123,37 @@ impl BoardArithmeticProfile {
                             if keywords_payment_inert(*keywords)
                     );
                 }
+                if profile.writes_non_pt
+                    && (effect.condition.is_some() || !static_scope_reads_only_types(&effect.scope))
+                {
+                    profile.dynamic_writes_non_pt = true;
+                }
             }
-            PlayerHas { modification, .. } => profile.add_static_modification(modification),
+            PlayerHas {
+                modification,
+                condition,
+                ..
+            } => {
+                if let Some(condition) = condition {
+                    reads.condition(condition);
+                }
+                profile.add_static_modification(modification);
+                if profile.writes_non_pt && condition.is_some() {
+                    profile.dynamic_writes_non_pt = true;
+                }
+            }
             KeywordGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
                 profile.writes_non_pt = grant.keywords.has(Keyword::Haste);
+                profile.dynamic_writes_non_pt = profile.writes_non_pt
+                    && (grant.condition.is_some() || !static_scope_reads_only_types(&grant.scope));
                 inert_keywords = keywords_payment_inert(grant.keywords);
             }
             TypeGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
                 profile.writes_non_pt = true;
+                profile.dynamic_writes_non_pt =
+                    grant.condition.is_some() || !static_scope_reads_only_types(&grant.scope);
             }
             SetsLandType(set) => {
                 reads.predicate(&set.predicate);
@@ -134,10 +161,13 @@ impl BoardArithmeticProfile {
                     reads.condition(condition);
                 }
                 profile.writes_non_pt = true;
+                profile.dynamic_writes_non_pt =
+                    set.condition.is_some() || !reads_only_types(&set.predicate);
             }
             GrantsAnyColorManaAbility(predicate) => {
                 reads.predicate(predicate);
                 profile.writes_non_pt = true;
+                profile.dynamic_writes_non_pt = !reads_only_types(predicate);
             }
             CostModification(modifier) => {
                 let never_mana = |kind: &Option<ActivatedKind>| {
@@ -145,8 +175,11 @@ impl BoardArithmeticProfile {
                 };
                 let (source, keyword) = match &modifier.subject {
                     CostSubject::Activated {
-                        source, ability, ..
-                    } => (Some(source), never_mana(ability)),
+                        source,
+                        ability,
+                        non_mana,
+                        ..
+                    } => (Some(source), *non_mana || never_mana(ability)),
                     CostSubject::ThisActivated { ability } => (None, never_mana(ability)),
                     CostSubject::This | CostSubject::Spells { .. } => return None,
                 };
@@ -161,26 +194,30 @@ impl BoardArithmeticProfile {
                     }
                     reads.cost_modification(modifier);
                 }
-                profile.writes_non_pt = true;
+                profile.writes_non_pt = !keyword;
+                profile.dynamic_writes_non_pt = !keyword;
             }
             HasActivatedAbilitiesOf { predicate, .. } => {
                 reads.inherited_abilities(predicate);
                 profile.writes_non_pt = true;
+                profile.dynamic_writes_non_pt = true;
             }
             AttachedHas(ability) => {
                 reads = mana_ability_read_set(ability).unwrap_or_default();
                 profile.writes_non_pt = true;
             }
-            ActivateAbilitiesAsThoughHaste(_)
-            | HasChosenCreatureType
-            | HasChosenBasicLandType
-            | AttachedSetsCharacteristics(_) => {
+            ActivateAbilitiesAsThoughHaste(predicate) => {
+                profile.writes_non_pt = true;
+                profile.dynamic_writes_non_pt = !reads_only_types(predicate);
+            }
+            HasChosenCreatureType | HasChosenBasicLandType | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
             }
             // Cast prices and permissions are settled before the first mana
             // payment. Combat, untap and ordinary triggers wait for priority.
             BeginOnBattlefield
             | BeginOnBattlefieldWith { .. }
+            | OpeningHandReveal { .. }
             | AnyNumberInDeck
             | HexproofFrom(_)
             | AbilitiesCantTarget(_)
@@ -196,6 +233,7 @@ impl BoardArithmeticProfile {
             | FlashWithCleanupSacrifice
             | CastOnlyIf(_)
             | Foretell(_)
+            | Companion(_)
             | Plot(_)
             | Morph(_)
             | Suspend { .. }
@@ -296,8 +334,17 @@ impl BoardArithmeticProfile {
                 self.writes_non_pt |=
                     matches!(kind, CantActivateAbilities | CantActivateNonmanaAbilities);
             }
-            Copy(_)
-            | StateBasedActionDoesntApply(_)
+            Copy(_) | HasAbilitiesOfSource => {
+                self.writes_non_pt = true;
+                self.dynamic_writes_non_pt = true;
+            }
+            GrantStatic(ability) => {
+                self.writes_non_pt = true;
+                if Self::for_static(ability).is_some_and(|inner| inner.dynamic_writes_non_pt) {
+                    self.dynamic_writes_non_pt = true;
+                }
+            }
+            StateBasedActionDoesntApply(_)
             | SetName(_)
             | SetCreatureTypes(_)
             | AddTypes(_)
@@ -312,7 +359,6 @@ impl BoardArithmeticProfile {
             | TriggersAdditionalTime
             | NoManaCost
             | GrantActivated(_)
-            | GrantStatic(_)
             | AddSubtypes(_)
             | LoseLandTypes
             | BecomeCreature
@@ -321,7 +367,6 @@ impl BoardArithmeticProfile {
             | LoseAllAbilities
             | LoseNonManaAbilities
             | Control
-            | HasAbilitiesOfSource
             | AllCreatureTypes => self.writes_non_pt = true,
             GrantTriggered(_)
             | SwitchPt
@@ -354,6 +399,7 @@ impl BoardArithmeticProfile {
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
             | DamageLifeFloor
+            | PayLifeToAddMana
             | SetEnchant(_)
             | Hexproof => {}
         }
@@ -455,6 +501,7 @@ impl BoardArithmeticProfile {
         self.stateful_triggers |= other.stateful_triggers;
         self.mana_multipliers |= other.mana_multipliers;
         self.writes_non_pt |= other.writes_non_pt;
+        self.dynamic_writes_non_pt |= other.dynamic_writes_non_pt;
         self.stateful_abilities |= other.stateful_abilities;
         self.untracked_abilities |= other.untracked_abilities;
         self.damage_replacements |= other.damage_replacements;
@@ -472,7 +519,16 @@ impl BoardArithmeticProfile {
     }
 
     pub(super) fn sensitive_tap(self) -> bool {
-        self.stateful_triggers || self.writes_non_pt
+        self.stateful_triggers || self.dynamic_writes_non_pt
+    }
+
+    pub(super) fn inert_for_unused_mana(self) -> bool {
+        !self.dynamic_writes_non_pt
+            && !self.reads().mana
+            && !self.reads().graveyard.any
+            && !self.untracked_abilities
+            && !self.stateful_triggers
+            && !self.counter_or_zone_replacements
     }
 
     pub(in crate::flow) fn stateful_delve(self) -> bool {
@@ -488,7 +544,8 @@ impl BoardArithmeticProfile {
 
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         let reads = self.reads();
-        facts.exhaust_closes_reuse
+        facts.chosen_exile
+            || facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
             || facts.unverified_suffix
@@ -518,6 +575,7 @@ pub(super) struct ActivationFacts {
     pub(super) counters: bool,
     pub(super) life: bool,
     pub(super) sacrifices: bool,
+    pub(super) chosen_exile: bool,
     pub(super) rule_source: bool,
     /// Another mana ability's output may read the departing source.
     pub(super) read_source: bool,
@@ -535,6 +593,7 @@ impl ActivationFacts {
             counters: self.counters || other.counters,
             life: self.life || other.life,
             sacrifices: self.sacrifices || other.sacrifices,
+            chosen_exile: self.chosen_exile || other.chosen_exile,
             rule_source: self.sacrifices && self.rule_source
                 || other.sacrifices && other.rule_source,
             read_source: self.sacrifices && self.read_source
@@ -584,13 +643,60 @@ fn output_read(ability: &ActivatedAbilityDefinition) -> Option<OutputRead<'_>> {
     (output_alone && reads_only_types(predicate)).then_some(OutputRead { predicate, colors })
 }
 
+fn value_reads_only_paid_mana_value(value: &EffectValue) -> bool {
+    match value {
+        EffectValue::Fixed(_) => true,
+        EffectValue::Property {
+            of,
+            property: crate::state::ability::ObjectProperty::ManaValue,
+            ..
+        } => matches!(of.as_ref(), crate::state::ability::ObjectSelector::Paid(_)),
+        EffectValue::Arithmetic { left, right, .. } => {
+            value_reads_only_paid_mana_value(left) && value_reads_only_paid_mana_value(right)
+        }
+        _ => false,
+    }
+}
+
+/// A mana output that reads only the mana value of its own paid cost (such as
+/// Food Chain) does not depend on unrelated permanents leaving the battlefield.
+fn output_reads_only_paid_cost(ability: &ActivatedAbilityDefinition) -> bool {
+    let Some((Effect::AddOneColorManaValue { amount, .. }, [])) = ability.mana_parts() else {
+        return false;
+    };
+    ability.restrictions.condition.is_none()
+        && ability.tap_cost().is_none()
+        && ability.sacrifice().is_none()
+        && ability.cost_modifications.is_empty()
+        && value_reads_only_paid_mana_value(amount)
+}
+
 /// No tap or sacrifice during payment changes which permanents these match.
 fn reads_only_types(predicate: &CardPredicate) -> bool {
-    CardPredicate {
-        supertype: None,
-        ..predicate.clone()
+    fn strip_supertype(predicate: &mut CardPredicate) {
+        predicate.supertype = None;
+        for child in predicate.any_of.iter_mut().chain(&mut predicate.none_of) {
+            strip_supertype(child);
+        }
     }
-    .only_types_subtypes_and_colors()
+    let mut stripped = predicate.clone();
+    strip_supertype(&mut stripped);
+    stripped.only_types_subtypes_and_colors()
+}
+
+fn static_scope_reads_only_types(scope: &crate::state::card::StaticScope) -> bool {
+    use crate::state::card::StaticScope;
+    match scope {
+        StaticScope::This
+        | StaticScope::Attached
+        | StaticScope::AllObjects
+        | StaticScope::SpellsYouControl(_) => true,
+        StaticScope::Matching { predicate, .. } => reads_only_types(predicate),
+        StaticScope::AttachedToThis(_)
+        | StaticScope::AttackingYou(_)
+        | StaticScope::AttackingOpponent(_)
+        | StaticScope::AttackingEnchantedPlayer => false,
+    }
 }
 
 impl Game {
@@ -630,6 +736,12 @@ impl Game {
                 .exile_links
                 .iter()
                 .any(|link| link.source == object)
+            || self
+                .state
+                .effects
+                .as_slice()
+                .iter()
+                .any(|effect| effect.source_object == Some(object))
     }
 }
 
@@ -669,6 +781,8 @@ fn exhaust_cost_modification_is_a_payment_read_but_equip_is_not() {
                 },
                 ability: Some(ability),
                 other: true,
+                non_mana: false,
+                any_zone: false,
             },
             2,
         ))
@@ -697,6 +811,11 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
                 if key == "restriction" {
                     return false;
                 }
+                // Exile as a payment operation names the destination.
+                // Recurse through its selector like any other cost field.
+                if key == "Exile" && value.get("what").is_some() {
+                    return mentions_zone(value);
+                }
                 if let ("Move", Value::Object(movement)) = (key.as_str(), value) {
                     // A destination is a write. Selectors may still read zones.
                     return movement
@@ -724,6 +843,13 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
         }
     }
 
+    assert!(!mentions_zone(&serde_json::json!({
+        "Exile": {"what": {"Chosen": {"clause": {"zones": ["Battlefield"]}}}}
+    })));
+    assert!(mentions_zone(&serde_json::json!({
+        "Exile": {"what": {"Each": {"clause": {"zones": ["Exile"]}}}}
+    })));
+
     let mut missed = Vec::new();
     for row in crate::cards::content_pack::default_content_pack().definitions() {
         for printing in std::iter::once(row.printed.as_ref()).chain(
@@ -750,6 +876,63 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
         "untracked payment reads:\n{}",
         missed.join("\n")
     );
+}
+
+#[cfg(test)]
+#[test]
+fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
+    use crate::state::ability::Condition;
+    use crate::state::card::{StaticContinuous, StaticScope};
+    use crate::state::cost_modification::CostModification;
+    use crate::state::predicate::CardPredicate;
+
+    let unconditional_land_types = StaticAbility::Continuous(StaticContinuous {
+        scope: StaticScope::you_control(CardPredicate {
+            card_type: Some(crate::state::card::CardType::Land),
+            ..Default::default()
+        }),
+        condition: None,
+        characteristic_defining: false,
+        modifications: vec![Modification::AddSubtypes(vec!["Plains".into()])],
+    });
+    let unconditional = BoardArithmeticProfile::for_static(&unconditional_land_types).unwrap();
+    assert!(unconditional.writes_non_pt);
+    assert!(!unconditional.dynamic_writes_non_pt);
+    assert!(!unconditional.sensitive_tap());
+
+    let conditional_land_types = StaticAbility::Continuous(StaticContinuous {
+        scope: StaticScope::you_control(CardPredicate {
+            card_type: Some(crate::state::card::CardType::Land),
+            ..Default::default()
+        }),
+        condition: Some(Condition::ControlsDistinctNamesAtLeast {
+            count: 3,
+            predicate: CardPredicate {
+                card_type: Some(crate::state::card::CardType::Land),
+                ..Default::default()
+            },
+        }),
+        characteristic_defining: false,
+        modifications: vec![Modification::AddSubtypes(vec!["Plains".into()])],
+    });
+    let conditional = BoardArithmeticProfile::for_static(&conditional_land_types).unwrap();
+    assert!(conditional.writes_non_pt);
+    assert!(conditional.dynamic_writes_non_pt);
+    assert!(conditional.sensitive_tap());
+
+    let zirda = StaticAbility::from(CostModification::reduce(
+        CostSubject::Activated {
+            source: CardPredicate::default(),
+            ability: None,
+            other: false,
+            non_mana: true,
+            any_zone: true,
+        },
+        2,
+    ));
+    let zirda_profile = BoardArithmeticProfile::for_static(&zirda).unwrap();
+    assert!(!zirda_profile.writes_non_pt);
+    assert!(!zirda_profile.dynamic_writes_non_pt);
 }
 
 /// Reflecting Pool runs every mana output it finds, but its own read set

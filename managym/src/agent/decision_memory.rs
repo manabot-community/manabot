@@ -977,7 +977,7 @@ pub(crate) fn capture(
             choice.ability = Some(*ability_index as u32);
             true
         }
-        Action::WaterbendTap { .. } | Action::TapForMana { .. } => true,
+        Action::PayLifeToAddMana { .. } | Action::WaterbendTap { .. } | Action::TapForMana { .. } => true,
         Action::ChooseMode { mode, .. } => {
             use crate::{
                 flow::{decision::Decision, payment::BeholdTypeOption},
@@ -1062,6 +1062,10 @@ pub(crate) fn capture(
                 .push(reference(game, *object, viewer, false));
             true
         }
+        Action::TakeCompanion { object, .. } => {
+            choice.references.push(reference(game, *object, viewer, false));
+            true
+        }
         Action::Foretell { .. } => {
             choice
                 .references
@@ -1077,6 +1081,7 @@ pub(crate) fn capture(
         choice.kind = Some(match action {
             Action::PassPriority { .. } => "PassPriority".into(),
             Action::TurnFaceUp { .. } => "TurnFaceUp".into(),
+            Action::TakeCompanion { .. } => "TakeCompanion".into(),
             Action::Foretell { .. } => "Foretell".into(),
             _ => format!("{:?}", action.action_type()),
         });

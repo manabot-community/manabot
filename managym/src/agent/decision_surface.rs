@@ -69,6 +69,7 @@ pub enum DecisionVerb {
     LearnDiscard,
     WaterbendTap,
     TapForMana,
+    PayLifeToAddMana,
 }
 
 /// Viewer-observable identity of an admitted public commitment. This is
@@ -704,6 +705,7 @@ fn search_offer_verb(action: &Action) -> DecisionVerb {
         Action::ActivateAbility { .. }
         | Action::ActivateCardAbility { .. }
         | Action::TurnFaceUp { .. }
+        | Action::TakeCompanion { .. }
         | Action::Foretell { .. }
         | Action::Plot { .. }
         | Action::Suspend { .. } => DecisionVerb::ActivateAbility,
@@ -725,6 +727,7 @@ fn search_offer_verb(action: &Action) -> DecisionVerb {
         Action::ChooseMode { .. } => DecisionVerb::ChooseMode,
         Action::ChooseTrigger { .. } => DecisionVerb::ChooseTrigger,
         Action::WaterbendTap { .. } => DecisionVerb::WaterbendTap,
+        Action::PayLifeToAddMana { .. } => DecisionVerb::PayLifeToAddMana,
         Action::TapForMana { .. } => DecisionVerb::TapForMana,
     }
 }

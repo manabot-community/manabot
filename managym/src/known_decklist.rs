@@ -232,7 +232,12 @@ impl VisibleDeck {
         for &card in player.deck.iter().chain(player.sideboard.iter()) {
             let object = game.state.object_of(card);
             if game.state.zones.zone_of(object).is_none() {
-                outside.push(object);
+                if !player
+                    .companion
+                    .is_some_and(|companion| companion.card == card)
+                {
+                    outside.push(object);
+                }
             } else if !evidence.exact_objects.contains(&object) {
                 hidden.push(object);
             }
@@ -253,9 +258,12 @@ impl VisibleDeck {
         deck: &Deck,
         seed: u64,
     ) -> Result<(), HypothesisError> {
-        let sideboard_taken = definition_counts(&known.known_sideboard);
+        let sideboard_taken = game.arrived_sideboard(known.viewer).clone();
         let mut outside = definition_counts(&deck.sideboard);
         let mut pool = definition_counts(&deck.main);
+        if let Some(definition) = game.outside_companion_definition(known.opponent) {
+            subtract(&mut outside, definition, 1)?;
+        }
         for (&id, &count) in &sideboard_taken {
             subtract(&mut outside, id, count)?;
             *pool.entry(id).or_default() += count;
@@ -377,7 +385,10 @@ impl KnownDecklist {
             .semantic_viewer_state_hash(viewer)
             .map_err(|error| AgentError(error.to_string()))?;
         let source_observation = game.observation_identity(viewer, viewer_hash);
-        let (main, sideboard) = known_counts(game, viewer, evidence);
+        let (main, mut sideboard) = known_counts(game, viewer, evidence);
+        if let Some(definition) = game.outside_companion_definition(opponent) {
+            *sideboard.entry(definition).or_default() += 1;
+        }
         Ok(Self {
             viewer,
             opponent,
@@ -418,6 +429,38 @@ impl KnownDecklist {
                 )));
             }
         }
+        let content = default_content_pack();
+        let card = |name: &str| {
+            content
+                .definition(content.definition_id(name).expect("admitted name"))
+                .expect("admitted definition")
+        };
+        let accepts = |condition: &crate::state::card::CompanionCondition| {
+            condition.accepts(deck.main.keys().map(|name| card(name).printed.as_ref()))
+        };
+        if let Some(companion) = source.state.players[self.opponent.0].companion {
+            if !content
+                .definition(companion.definition)
+                .and_then(|row| row.printed.companion_condition())
+                .is_some_and(accepts)
+            {
+                return Err(HypothesisError::InvalidDeck(
+                    "main deck violates the revealed companion's condition".into(),
+                ));
+            }
+        }
+        if source.state.opening().is_some_and(|opening| {
+            opening.step(self.opponent.0) == Some(crate::decision_view::OpeningStep::Companion)
+        }) && !deck.sideboard.keys().any(|name| {
+            card(name)
+                .printed
+                .companion_condition()
+                .is_some_and(accepts)
+        }) {
+            return Err(HypothesisError::InvalidDeck(
+                "sideboard must offer a companion to the player choosing one".into(),
+            ));
+        }
         if self.complete && *deck != source.roster_deck(self.opponent) {
             return Err(HypothesisError::InvalidDeck(
                 "deck differs from the disclosed list".into(),
@@ -428,6 +471,20 @@ impl KnownDecklist {
 }
 
 impl Game {
+    fn outside_companion_definition(&self, owner: PlayerId) -> Option<CardDefId> {
+        let companion = self.state.players[owner.0].companion?;
+        self.state
+            .is_outside_game(self.state.object_of(companion.card))
+            .then_some(companion.definition)
+    }
+
+    fn arrived_sideboard(&self, viewer: PlayerId) -> &Counts {
+        static EMPTY: Counts = BTreeMap::new();
+        self.seen
+            .as_ref()
+            .map_or(&EMPTY, |seen| &seen[viewer.0].sideboard)
+    }
+
     /// Save the lower bounds at a visibility boundary. Explicit reveals
     /// join the current evidence before their objects move or are shuffled.
     pub(crate) fn remember_decklist(&mut self, owner: PlayerId, revealed: &[ObjectId]) {
@@ -657,6 +714,16 @@ impl Game {
             .collect();
         cards.sort_unstable();
         let (mut deck, mut sideboard) = (Vec::new(), Vec::new());
+        // Preserve the physical companion among the arrived sideboard copies
+        // when that slot still has its revealed printing in the sampled world.
+        if let Some(companion) = player
+            .companion
+            .filter(|companion| self.state.cards[companion.card].definition == companion.definition)
+        {
+            if let Ok(index) = cards.binary_search(&companion.card) {
+                cards[..=index].rotate_right(1);
+            }
+        }
         for card in cards {
             let remaining = taken.entry(self.state.cards[card].definition).or_default();
             if self

@@ -28,6 +28,7 @@ Read when the change touches Academy play, Watch, Replay, or the browser's rules
 
 ## Browser and Playwright checks
 
+- Companion import and reconnect: run `npx playwright test e2e/decklist-import.spec.ts` from `academy/ui/`.
 - Finish `svelte-kit sync`, `npm run check`, and `npm run build` *before* launching Playwright or Vite dev servers (rebuilds mid-run trigger reloads and invalidate revision probes).
 - Choose unused `ACADEMY_API_PORT` and `ACADEMY_FRONTEND_PORT` to avoid Playwright reusing a server from another checkout. Point `VIRTUAL_ENV` at this checkout's environment.
 - Run from `academy/ui/`:

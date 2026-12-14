@@ -686,6 +686,176 @@ fn harbinger_of_the_seas_keeps_making_islands_after_losing_its_abilities() {
     );
 }
 
+#[test]
+fn marionette_apprentice_fabricate_resolves_after_entry_and_uses_its_controller() {
+    use crate::support::{
+        game::{five_color_setup, move_card, until_end_of_turn},
+        inspect::{card_of, counters, permanent_named},
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    use managym::state::{
+        card::Restriction, effect::Modification, player::ManaPayment, zone::ZoneType,
+    };
+
+    for (mode, depart, prohibit) in [
+        (0, false, false),
+        (1, false, false),
+        (0, true, false),
+        (0, false, true),
+    ] {
+        let mut s = five_color_setup(&["Marionette Apprentice"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, "Marionette Apprentice");
+        resolve_top(&mut s);
+        let apprentice = permanent_named(&s, "Marionette Apprentice");
+        assert_eq!(counters(&s, apprentice), 0);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        if depart {
+            let object = card_of(&s, apprentice);
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        if prohibit {
+            until_end_of_turn(
+                &mut s,
+                apprentice,
+                Modification::Restriction(Restriction::CantHaveCountersPutOnIt),
+            );
+        }
+        resolve_top(&mut s);
+        if !depart && !prohibit {
+            choose_mode(&mut s, mode);
+        }
+        settle(&mut s);
+        let servo = mode == 1 || depart || prohibit;
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Servo Token").len(),
+            usize::from(servo)
+        );
+        if !depart {
+            assert_eq!(counters(&s, apprentice), i32::from(!servo));
+        }
+        s.assert_life(1, 20);
+    }
+}
+
+#[test]
+fn marionette_apprentice_counts_artifact_creatures_once_and_other_artifacts_too() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::card_of,
+        play::{settle, stack_departures},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Marionette Apprentice", "Burnished Hart", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Marionette Apprentice");
+    for (seat, name, expected_life) in [
+        (0, "Burnished Hart", 19),
+        (0, "Sol Ring", 18),
+        (1, "Sol Ring", 18),
+    ] {
+        let permanent = s.force_permanent_on_battlefield(seat, name);
+        let object = card_of(&s, permanent);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        stack_departures(&mut s);
+        settle(&mut s);
+        s.assert_life(1, expected_life);
+    }
+}
+
+#[test]
+fn marionette_apprentice_sees_other_permanents_in_its_own_destruction_batch() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        card::CardType,
+        player::ManaPayment,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&[
+        "Marionette Apprentice",
+        "Gray Ogre",
+        "Burnished Hart",
+        "Sylvan Library",
+        "Day of Judgment",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Marionette Apprentice");
+    for player in [0, 1] {
+        for name in ["Gray Ogre", "Burnished Hart", "Sylvan Library"] {
+            for _ in 0..2 {
+                s.force_permanent_on_battlefield(player, name);
+            }
+        }
+    }
+    // XMage's Akroma's Vengeance scenario uses one destruction batch.
+    let wrath = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+        ObjectClause::permanent(CardPredicate {
+            card_types_any: vec![
+                CardType::Artifact,
+                CardType::Creature,
+                CardType::Enchantment,
+            ],
+            ..Default::default()
+        }),
+    ))]
+    .into();
+    cast_card(&mut s, wrath);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Marionette Apprentice")
+        .is_empty());
+    s.assert_life(1, 16);
+}
+
+#[test]
+fn furnace_hellkite_counts_artifact_lands_and_keeps_its_red_pips() {
+    use crate::support::{
+        game::five_color_unfunded_setup, inspect::observed, play::castable_with_pool,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Furnace Hellkite", "Treasure Vault", "Colossus Hammer"]);
+    s.force_permanent_on_battlefield(0, "Treasure Vault");
+    s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let hellkite = force_new_card_in_hand(&mut s, 0, "Furnace Hellkite");
+    assert!(!castable_with_pool(&mut s, "4R", hellkite));
+    assert!(castable_with_pool(&mut s, "3RR", hellkite));
+    cast_card(&mut s, hellkite);
+    settle(&mut s);
+    let dragon = permanent_named(&s, "Furnace Hellkite");
+    let starting_power = observed(&s, dragon).power;
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, dragon, 0);
+    settle(&mut s);
+    assert_eq!(observed(&s, dragon).power, starting_power + 1);
+}
+
+#[test]
+fn warren_soultrader_pays_life_and_sacrifices_another_creature() {
+    use crate::support::play::select_card;
+    let mut s = five_color_setup(&["Warren Soultrader", "Gray Ogre"]);
+    let trader = s.force_permanent_on_battlefield(0, "Warren Soultrader");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    activate(&mut s, trader, 0);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        select_card(&mut s, card);
+    }
+    assert_eq!(s.life(0), 19);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
 fn flip_ajani(
     s: &mut Scenario,
     ajani: managym::state::game_object::PermanentId,

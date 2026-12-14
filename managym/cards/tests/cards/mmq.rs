@@ -144,6 +144,334 @@ fn high_market_gains_one_life_for_a_creature() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
 
+/// CR 605.3b: pay the exile cost, then choose an output without using the stack.
+#[test]
+fn food_chain_exiles_the_selected_creature_and_reads_its_mana_value() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode, selection_command},
+    };
+    use managym::state::mana::Color;
+
+    let mut s = five_color_unfunded_setup(&["Food Chain", "Gray Ogre", "Marketback Walker"]);
+    let chain = s.force_permanent_on_battlefield(0, "Food Chain");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(0, "Marketback Walker");
+    crate::support::game::set_counters(
+        &mut s,
+        walker,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        1,
+    );
+    let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    let walker = card_of(&s, walker);
+    s.game_mut().skip_trivial = true;
+    s.allow_priority_floats();
+    activate(&mut s, chain, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().actions.len(), 2);
+    let command = selection_command(&s, ogre);
+    let mut zero = s.clone();
+    s.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+        assert_eq!(zone_of(s, ogre), Some(ZoneType::Exile));
+        assert!(s.game().state.stack_objects.is_empty());
+        choose_mode(s, Color::Red as usize);
+    });
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 4);
+    assert_eq!(zone_of(&s, walker), Some(ZoneType::Battlefield));
+    assert!(s.game().state.permanents[opponent].is_some());
+
+    select_card(&mut zero, walker);
+    choose_mode(&mut zero, Color::Green as usize);
+    assert_eq!(zero.game().state.players[0].mana_pool.total(), 1);
+}
+
+/// Oracle 2004-10-04: restricted mana can pay the additional kicker cost.
+#[test]
+fn food_chain_mana_pays_creature_kicker() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, cast_card, choose, choose_mode, pay_rest},
+    };
+    use managym::{agent::action::Action, state::mana::Color};
+
+    let mut s = five_color_unfunded_setup(&["Food Chain", "Hill Giant", "Gnarlid Colony"]);
+    let chain = s.force_permanent_on_battlefield(0, "Food Chain");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant = card_of(&s, giant);
+    let colony = crate::support::game::move_to_hand(&mut s, "Gnarlid Colony");
+    cast_card(&mut s, colony);
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    activate(&mut s, chain, 0);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        select_card(&mut s, giant);
+    }
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, Color::Green as usize);
+    }
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    let colony = permanent_of(&s, colony).unwrap();
+    assert_eq!(crate::support::inspect::counters(&s, colony), 2);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+}
+
+/// Oracle 2004-10-04: later resolution payments have no creature casting purpose.
+#[test]
+fn food_chain_mana_cannot_pay_after_the_creature_is_cast() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand},
+        inspect::stack_spell_card,
+        play::{activate, cast_card, choose_mode},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            card::CardType,
+            game_object::Target,
+            mana::{Color, ManaCost, SpendingContext},
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Food Chain",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Rishadan Port",
+        "Syncopate",
+    ]);
+    let chain = s.force_permanent_on_battlefield(0, "Food Chain");
+    let payer = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let payer = card_of(&s, payer);
+    let port = s.force_permanent_on_battlefield(0, "Rishadan Port");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.allow_priority_floats();
+    activate(&mut s, chain, 0);
+    select_card(&mut s, payer);
+    choose_mode(&mut s, Color::Red as usize);
+
+    let pool = s.game().state.players[0].mana_pool.mana();
+    let mut cost = ManaCost::parse("{1}");
+    assert!(!pool.can_pay(&cost));
+    cost.purpose = SpendingContext::ability([]);
+    assert!(!pool.can_pay(&cost));
+    cost.purpose = SpendingContext::cast([], [CardType::Creature]);
+    assert!(pool.can_pay(&cost));
+
+    assert!(!s.action_space().actions.iter().any(|action| match action {
+        Action::CastSpell { object, .. } => *object == bolt,
+        Action::ActivateAbility {
+            permanent,
+            ability_index: 0,
+            ..
+        } => *permanent == port,
+        _ => false,
+    }));
+
+    let port = card_of(&s, port);
+    move_card(&mut s, port, ZoneType::Graveyard);
+    let ogre = cast(&mut s, "Gray Ogre");
+    crate::support::play::pay_rest(&mut s);
+    let spell = stack_spell_card(&s, "Gray Ogre");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "1U");
+    let syncopate = force_new_card_in_hand(&mut s, 1, "Syncopate");
+    cast_card(&mut s, syncopate);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    s.pass_priority();
+    s.pass_priority();
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::PayCost { .. })));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}
+
+/// The same appearance may produce mana first and then leave as a cost.
+#[test]
+fn food_chain_can_exile_a_creature_after_it_produces_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, ready},
+        play::{activate, cast_card, castable, choose_mode, pay_rest, tap_for_mana},
+    };
+    use managym::{agent::action::Action, state::mana::Color};
+
+    let mut s = five_color_unfunded_setup(&["Food Chain", "Llanowar Elves", "Gray Ogre"]);
+    let chain = s.force_permanent_on_battlefield(0, "Food Chain");
+    let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elf_card = card_of(&s, elf);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    assert!(!castable(&mut s, ogre));
+    ready(&mut s, "Llanowar Elves");
+    cast_card(&mut s, ogre);
+    assert!(!s.action_space().actions.iter().any(|action| {
+        matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == chain)
+    }));
+    tap_for_mana(&mut s, elf);
+    activate(&mut s, chain, 0);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        select_card(&mut s, elf_card);
+    }
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, Color::Red as usize);
+    }
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, elf_card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn food_chain_reads_copies_and_creature_tokens_as_they_left() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::permanent_named,
+        play::{activate, cast_clone_as, choose_mode, pay_rest},
+    };
+    use managym::state::mana::Color;
+
+    let mut s = five_color_unfunded_setup(&["Food Chain", "Clone", "Gray Ogre", "Dragon Fodder"]);
+    let chain = s.force_permanent_on_battlefield(0, "Food Chain");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast_clone_as(&mut s, ogre);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Dragon Fodder");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let goblin = card_of(&s, permanent_named(&s, "Goblin Token"));
+
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+    s.allow_priority_floats();
+    activate(&mut s, chain, 0);
+    select_card(&mut s, clone);
+    choose_mode(&mut s, Color::Black as usize);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 4);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Exile));
+
+    activate(&mut s, chain, 0);
+    select_card(&mut s, goblin);
+    choose_mode(&mut s, Color::Black as usize);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 5);
+}
+
+/// CR 119.7 and the 2020-08-07 ruling. A prohibition removes the alternative;
+/// replacing the gain with zero still pays it.
+#[test]
+fn invigorate_requires_a_forest_and_distinguishes_prohibition_from_replacement() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{pt_modifications, top_spell},
+        play::{cast_card, castable, choose},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::Actor, card::ReplacementEffect, game_object::Target, player::ManaPayment,
+        },
+    };
+
+    for (forest, prevention, replacement, gain) in [
+        (false, false, false, None),
+        (true, true, false, None),
+        (true, false, false, Some(3)),
+        (true, false, true, Some(0)),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Invigorate", "Gray Ogre", "Giant Cindermaw"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let target = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Forest");
+        if forest {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        if prevention {
+            s.force_permanent_on_battlefield(1, "Giant Cindermaw");
+        }
+        if replacement {
+            let watcher = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+            s.game_mut().state[watcher].replacement_effects =
+                vec![ReplacementEffect::ModifyLifeGain {
+                    who: Actor::You,
+                    multiplier: 0,
+                    additional: 0,
+                }]
+                .into();
+            move_card(&mut s, watcher, ZoneType::Battlefield);
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Invigorate");
+        assert_eq!(castable(&mut s, card), gain.is_some());
+        if let Some(gain) = gain {
+            let life = s.life(1);
+            cast_card(&mut s, card);
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::PayCost { .. }))
+            {
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            }
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::ChooseTarget { .. }))
+            {
+                assert!(s.choose_target(Target::Permanent(target)));
+            }
+            s.assert_life(1, life + gain);
+            assert_eq!(top_spell(&s).spent.total(), 0);
+            resolve_top(&mut s);
+            assert_eq!(pt_modifications(&s, target), (4, 4));
+        }
+    }
+}
+
+/// CR 601.2f and the 2020-08-07 ruling: Thalia increases the committed
+/// alternative price. A nonbasic Forest still enables it.
+#[test]
+fn invigorate_pays_tax_on_the_alternative_and_keeps_its_mana_value() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, castable, pay_rest},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s =
+        five_color_unfunded_setup(&["Invigorate", "Dryad Arbor", "Thalia, Guardian of Thraben"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let target = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+    assert!(
+        s.game().state.permanents[target]
+            .as_ref()
+            .unwrap()
+            .without_continuous_control
+    );
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let card = force_new_card_in_hand(&mut s, 0, "Invigorate");
+    assert!(!castable(&mut s, card));
+    s.set_player_mana_pool(0, "1");
+    let life = s.life(1);
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    s.assert_life(1, life + 3);
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(0)).stack_objects[0].effective_mana_value(),
+        Some(3)
+    );
+    assert_eq!(top_spell(&s).spent.total(), 1);
+}
+
 #[test]
 fn crucible_misdirection_redirects_a_single_target_spell_to_itself() {
     use crate::support::{
