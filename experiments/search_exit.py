@@ -199,7 +199,7 @@ def settings(config: Config) -> SelfPlay:
             checkpoint_weights="raw",
         )
     else:
-        base = tla_trophy.settings(config)
+        base = tla_trophy.settings(config, scene=tla_trophy.W384L12_P6)
         learning = base.learning
         assert isinstance(learning, DampedPolicyLearning)
     assert learning.minibatch_rows is not None

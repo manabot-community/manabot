@@ -59,9 +59,8 @@ Model changes start in Torch. Implement the corresponding MLX forward for
 Metal support. Package boundary tests keep the backends independent. The
 MLX tests compare both backends on the same decisions and saved weights.
 
-The `v3-parity-rerun` job in `experiments/tla_compile.py` compares compiled and
-eager CUDA forwards on the same captured Torch update. `torch/capture.py`
-records and reloads the minibatches and their loss settings.
+The historical `v3-parity-rerun` job compared compiled and eager CUDA forwards
+on the same captured Torch update. Reproduce it at its writing revision.
 [Recorded comparison](../../experiments/reports/tla_compile.md#same-row-v3-numerical-check-tla_compilev3-parity-rerun40901)
 
 ## Who chooses a backend
