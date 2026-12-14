@@ -536,8 +536,8 @@ Priority-stop and **Open hands** changes made during play are saved into the
 game's setup and carry forward into **Rematch**, **Swap play/draw** and **Resume**.
 
 Academy names every opponent with how it decides: **Search 64 · search**,
-**Heuristic · scripted**, **Passive · scripted**, a checkpoint by its name and
-the world it was trained in (**<name> · checkpoint w17**). The setup picker,
+**Heuristic · scripted**, **Passive · scripted**, a Manabot checkpoint by its
+registered name (**<name> · checkpoint**). The setup picker,
 the top bar and the result card use that full name. The opponent's plate is
 titled with the short name ("Heuristic", "Search 64") and puts how it decides
 in the caption beside the deck ("Scripted · GW Allies"), which wraps to a
@@ -2092,7 +2092,7 @@ the full name and identity. Search **History** by either, or filter with the
 Register a baseline checkpoint using a saved specification, `challenger.json`:
 
 ```json
-{"provider": "manabot", "artifact": "/models/self-play-raw.pt", "config": {}}
+{"provider": "manabot", "artifact": "/models/self-play-raw.safetensors", "config": {}}
 ```
 
 ```bash
@@ -2126,11 +2126,11 @@ remain available as provenance. They preserve an
 unavailable selection rather than substituting a newer model. Keyboard navigation
 uses the browser's select controls.
 
-With manabot installed, its provider discovers `.pt` and portable `.safetensors`
-checkpoints under `MANABOT_RUNS_DIR` (default `./.runs`), explicit
-`ACADEMY_PLAY_CHECKPOINTS` sources and the runs `etude train` keeps on this
-computer (`~/.etude/track`, moved by `ETUDE_HOME`). Python can supply provider-owned discovery
-without changing the environment:
+For local discovery, set `MANABOT_RUNS_DIR` to a runs directory or
+`ACADEMY_PLAY_CHECKPOINTS` to a list of files or directories separated by
+the platform path separator. To include an Etude run, point one of these
+at its output directory. Setting `ETUDE_HOME` alone leaves those runs out
+of the catalog. The Python example below supplies a directory directly.
 
 ```python
 from managym.academy.launch import serve
@@ -2138,7 +2138,7 @@ from managym.policy import PolicySource, PolicySpec
 
 with serve(
     port=0,
-    policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.pt")},
+    policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.safetensors")},
     sources=[PolicySource("manabot", {"runs_dir": "runs/elemental-a"})],
 ) as academy:
     print(academy.watch(players=("challenger", "random")).url)

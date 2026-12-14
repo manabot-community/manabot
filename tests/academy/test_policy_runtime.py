@@ -131,32 +131,25 @@ def test_independent_policies_watch_both_seats_and_cleanup(
 
 
 @pytest.mark.parametrize("card_frames", [False, True])
-def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
+def test_checkpoint_watch_scores_the_complete_native_offer_set(
     registry: PolicyRegistry,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     card_frames: bool,
 ) -> None:
     from manabot.backends import inference
-    from manabot.backends.torch.checkpoint import BACKEND
-    from manabot.backends.torch.policy import Policy
     from manabot.env.decision_settings import DecisionSettings
-    from manabot.policy.rows import PolicySpace
     from manabot.sim.policy_provider import BaselineFactory
+    from tests.fixtures.tiny_policy import save_tiny_policy
 
     device = "mlx" if inference.mlx_available() else "cpu"
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", device)
-    path = tmp_path / "scene.safetensors"
-    space = PolicySpace(
-        DecisionSettings(max_actions=1, action_overflow="first-legal"), card_frames
-    )
-    BACKEND.save_policy(
-        Policy(
-            160 if card_frames else 16, 2, depth=1, space=space, card_frames=card_frames
-        ),
-        space,
+    path = tmp_path / "policy.safetensors"
+    save_tiny_policy(
         path,
-        player_configs=None,
+        DecisionSettings(max_actions=1, action_overflow="first-legal"),
+        width=160 if card_frames else 16,
+        card_frames=card_frames,
     )
     factory = BaselineFactory(
         PolicySpec("manabot", artifact=str(path), config={"deterministic": True})
@@ -181,35 +174,30 @@ def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
             assert not row["observation"]["opponent"]["hand"]
             break
     else:
-        pytest.fail("Scene never scored a decision with multiple native offers")
+        pytest.fail("Policy never scored a decision with multiple native offers")
 
 
 @pytest.mark.parametrize("card_frames", [False, True])
-def test_scene_checkpoint_searches_and_analyses_past_its_training_offer_limit(
+def test_checkpoint_searches_and_analyses_past_its_training_offer_limit(
     registry: PolicyRegistry,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     card_frames: bool,
 ) -> None:
     from manabot.backends import inference
-    from manabot.backends.torch.checkpoint import BACKEND
-    from manabot.backends.torch.policy import Policy
     from manabot.env.decision_settings import DecisionSettings
-    from manabot.policy.rows import PolicySpace
     from manabot.sim.policy_provider import BaselineFactory
+    from tests.fixtures.tiny_policy import save_tiny_policy
 
     device = "mlx" if inference.mlx_available() else "cpu"
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", device)
-    path = tmp_path / "scene.safetensors"
+    path = tmp_path / "policy.safetensors"
     # One trained slot and strict overflow: any capped read would raise.
-    space = PolicySpace(DecisionSettings(max_actions=1), card_frames)
-    BACKEND.save_policy(
-        Policy(
-            160 if card_frames else 16, 2, depth=1, space=space, card_frames=card_frames
-        ),
-        space,
+    save_tiny_policy(
         path,
-        player_configs=None,
+        DecisionSettings(max_actions=1),
+        width=160 if card_frames else 16,
+        card_frames=card_frames,
     )
     factory = BaselineFactory(PolicySpec("manabot", artifact=str(path)))
     key = registry.register(factory)

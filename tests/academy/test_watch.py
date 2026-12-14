@@ -269,21 +269,11 @@ def test_arena_import_keeps_source_and_rejects_tampering(
         import_game(source)
 
 
-@pytest.mark.parametrize("compound", [False, True])
-def test_checkpoint_outputs_are_from_the_chosen_inference(
-    tmp_path: Path,
-    compound: bool,
-) -> None:
-    """Flat checkpoints play; removed compound checkpoints fail before play."""
-    import torch
-
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ModelConfig
-    from manabot.model.interface import world_fields
+def test_checkpoint_outputs_are_from_the_chosen_inference(tmp_path: Path) -> None:
     from manabot.sim.policy_provider import provider
     from managym.bots import choose_bot
     from managym.policy import PolicyRegistry, PolicySpec
+    from tests.fixtures.tiny_policy import save_tiny_policy
 
     config = server._parse_game_config(
         {
@@ -293,33 +283,12 @@ def test_checkpoint_outputs_are_from_the_chosen_inference(
             "seed": 42,
         }
     )
-    space = ObservationSpace()
-    spec = ModelConfig(hidden_dim=16)
-    agent = ActorCritic(space, spec)
-    agent_hypers = spec.model_dump()
-    if compound:
-        agent_hypers["compound_decisions"] = True
-    checkpoint = tmp_path / "agent.pt"
-    torch.save(
-        {
-            "hypers": {
-                "observation_hypers": space.config.model_dump(),
-                "agent_hypers": agent_hypers,
-            },
-            "model_state_dict": agent.state_dict(),
-            **world_fields(space, agent.readings, config.to_rust()),
-            "bc": {"value_semantic": "signed_outcome"},
-        },
-        checkpoint,
-    )
+    checkpoint = tmp_path / "agent.safetensors"
+    save_tiny_policy(checkpoint, player_configs=config.to_rust())
     registry = PolicyRegistry(providers={"manabot": provider})
     key = registry.register(
         PolicySpec("manabot", str(checkpoint), {"deterministic": True})
     )
-    if compound:
-        with pytest.raises(ValueError, match="no longer executable"):
-            registry.admit(key, config.to_rust())
-        return
     with closing(registry.load(key, config.to_rust(), seat=0, seed=42)) as policy:
         engine = server.managym.Env(seed=42)
         observation, _ = engine.reset(config.to_rust())
@@ -367,10 +336,10 @@ def test_checkpoint_watch_records_exact_seats_and_policy_outputs(
 ) -> None:
     from managym.academy.opponent import policy_registry
     from managym.policy import PolicySpec
-    from tests.academy.test_play_modes import _write_tiny_checkpoint
+    from tests.fixtures.search_checkpoint import write_search_checkpoint
 
-    checkpoint = tmp_path / "model.pt"
-    _write_tiny_checkpoint(checkpoint)
+    checkpoint = tmp_path / "model.safetensors"
+    write_search_checkpoint(checkpoint)
     digest = policy_registry().register(PolicySpec("manabot", str(checkpoint)))
     monkeypatch.setenv("ACADEMY_PLAY_CHECKPOINTS", str(checkpoint))
     monkeypatch.setenv("MANABOT_RUNS_DIR", str(tmp_path / "absent"))
@@ -402,11 +371,10 @@ def test_checkpoint_watch_refuses_incompatible_and_wrong_decks(
 
     from managym.academy.opponent import policy_registry
     from managym.policy import PolicySpec
-    from tests.academy.test_play_modes import _write_tiny_checkpoint
-    from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
+    from tests.fixtures.search_checkpoint import write_search_checkpoint
 
-    checkpoint = tmp_path / "model.pt"
-    _write_tiny_checkpoint(checkpoint)
+    checkpoint = tmp_path / "model.safetensors"
+    write_search_checkpoint(checkpoint)
     monkeypatch.setenv("ACADEMY_PLAY_CHECKPOINTS", str(checkpoint))
     monkeypatch.setenv("MANABOT_RUNS_DIR", str(tmp_path / "absent"))
     digest = policy_registry().register(PolicySpec("manabot", str(checkpoint)))
@@ -418,11 +386,9 @@ def test_checkpoint_watch_refuses_incompatible_and_wrong_decks(
                 villain_deck="interactive",
             )
         )
-    data = read_checkpoint(checkpoint, weights_only=True)
-    data["world_binding"]["policy_input_version"] = 1
-    write_checkpoint(data, checkpoint)
-    digest = policy_registry().register(PolicySpec("manabot", str(checkpoint)))
-    with pytest.raises(HTTPException, match="policy_input_version"):
+    legacy = Path("tests/fixtures/pinned_pilot/v11/pilot.safetensors")
+    digest = policy_registry().register(PolicySpec("manabot", str(legacy)))
+    with pytest.raises(HTTPException, match=r"v0\.3\.4"):
         create_watch(WatchRequest(players=[f"policy:{digest}", "random"]))
 
 
