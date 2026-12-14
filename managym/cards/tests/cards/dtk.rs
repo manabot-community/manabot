@@ -547,3 +547,30 @@ fn kolaghans_command_resolves_both_chosen_bullets() {
     );
     s.assert_life(1, 18);
 }
+
+/// CR 608.2b: when one bullet's target is illegal on resolution, the other
+/// bullet still resolves with its own legal target.
+#[test]
+fn kolaghans_command_resolves_the_legal_bullet_when_the_other_target_is_gone() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Kolaghan's Command", "Gray Ogre"]);
+    let ogre = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Kolaghan's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    move_card(&mut s, ogre, ZoneType::Exile);
+    resolve_everything(&mut s);
+    assert_ne!(
+        crate::support::inspect::zone_of(&s, ogre),
+        Some(ZoneType::Hand)
+    );
+    s.assert_life(1, 18);
+}
