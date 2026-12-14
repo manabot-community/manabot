@@ -2359,14 +2359,12 @@ def test_deferred_collector_cuts_beside_terminal_failed_and_parked_slots() -> No
     step = vector.step_isolated_into_buffers
     calls = 0
 
-    def fail_once(
-        actions: list[int], active: list[bool], recover_capacity: bool
-    ) -> None:
+    def fail_once(actions: list[int], active: list[bool]) -> None:
         nonlocal calls
         calls += 1
         if calls == 2:
             actions[2] = 999
-        step(actions, active, recover_capacity)
+        step(actions, active)
 
     with (
         patch.object(vector, "install_slots", wraps=vector.install_slots) as installs,

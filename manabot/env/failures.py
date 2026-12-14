@@ -256,12 +256,19 @@ class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
     """Engine recording with run scope and policy accounting."""
 
     def set_step_outcomes(
-        self, buffers: dict[str, np.ndarray], settings: DecisionSettings
+        self,
+        buffers: dict[str, np.ndarray],
+        settings: DecisionSettings = DecisionSettings(),
     ) -> None:
-        """Register vector outcomes without a fused policy encoder."""
+        super().set_step_outcomes(buffers)
         self.identities["policy_input"] = "scene"
-        self.native.set_step_outcomes(buffers)
-        self._register_outcomes(buffers, settings.action_overflow, settings.max_actions)
+        self._action_cutoff = (
+            settings.max_actions if settings.action_overflow == "first-legal" else None
+        )
+        if self._action_cutoff is None:
+            self.identities.pop("action_overflow", None)
+        else:
+            self.identities["action_overflow"] = settings.action_overflow
 
     def read_policy_rows(
         self, space: PolicySpace, slots: np.ndarray

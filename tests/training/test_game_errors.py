@@ -100,7 +100,7 @@ class ScriptedFailures:
         return [row + self.generation[row] * 2 for row in (0, 1)]
 
     def step_isolated_into_buffers(
-        self, actions: list[int], active: list[bool], recover_capacity: bool = False
+        self, actions: list[int], active: list[bool]
     ) -> None:
         self.buffers["terminated"].fill(0)
         self.buffers["truncated"].fill(0)
@@ -118,7 +118,6 @@ class ScriptedFailures:
                     "game_error_class": "AgentError",
                 }
                 if self.resource_limit:
-                    assert recover_capacity
                     self.infos[row].update(
                         game_error="observation capacity exceeded: agent_permanents 41 > 40",
                         game_error_class="ObservationCapacity",
@@ -751,7 +750,7 @@ def test_action_limit_is_a_failed_attempt_and_bounded(tmp_path: Path) -> None:
 def test_truncation_is_not_a_completed_game_or_a_second_reset(tmp_path: Path) -> None:
     class TruncatedGames(ScriptedFailures):
         def step_isolated_into_buffers(
-            self, actions: list[int], active: list[bool], recover_capacity: bool = False
+            self, actions: list[int], active: list[bool]
         ) -> None:
             super().step_isolated_into_buffers(actions, active)
             if "game_error" in self.infos[1]:

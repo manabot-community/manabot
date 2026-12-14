@@ -62,13 +62,12 @@ def test_hypothesis_retains_game_settings_after_snapshot_slot_load() -> None:
         env.known_decklist(0), managym.Deck({"Island": 40}, {}), seed=5
     )
     vector = managym.VectorEnv(1, seed=9)
-    vector.set_observation_layout(
+    vector.set_step_outcomes(
         {
             "rewards": np.zeros(1, dtype=np.float64),
             "terminated": np.zeros(1, dtype=np.uint8),
             "truncated": np.zeros(1, dtype=np.uint8),
         },
-        managym.ObservationLayout(),
     )
     vector.reset_all(players)
     vector.load_slots_into_buffers(

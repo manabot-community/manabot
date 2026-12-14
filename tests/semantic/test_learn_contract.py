@@ -26,7 +26,7 @@ from managym.possible_worlds import (
     PossibleWorldSpace,
     WorldQuery,
 )
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
+from tests.fixtures.observation_rows import observation_arrays
 
 
 @pytest.fixture(scope="module")
@@ -342,27 +342,24 @@ def test_learn_bounded_encoders_preserve_kinds_outside_focus_and_overflow(learn_
 
 
 def test_learn_vector_rows_match_scalar_at_every_prefix_step():
-    import numpy as np
+    from manabot.policy.rows import PolicySpace
 
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ObservationConfig
-
-    space = ObservationSpace(ObservationConfig())
+    space = PolicySpace()
     configs = [
         managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
         for key in ("ur_lessons", "gw_allies")
     ]
     vector = managym.VectorEnv(1, seed=0, skip_trivial=False)
-    vector.set_observation_layout(step_buffers(1), layout=space.layout)
+    vector.set_step_outcomes(step_buffers(1))
     vector.reset_all_into_buffers(configs)
     scalar = managym.Env(seed=0, skip_trivial=False)
     obs, _ = scalar.reset(configs)
     rng = random.Random(0)
     for _ in range(2000):
-        encoded = observation_arrays(space, obs)
-        published = vector_arrays(space, vector.observation_rows())
-        for key, value in encoded.items():
-            np.testing.assert_array_equal(published[key][0], value, err_msg=key)
+        assert (
+            space.read(vector, [True], "error").tables()
+            == space.encode(scalar).tables()
+        )
         retrievals = [
             i
             for i, action in enumerate(obs.action_space.actions)
@@ -370,11 +367,12 @@ def test_learn_vector_rows_match_scalar_at_every_prefix_step():
         ]
         if retrievals:
             selected = retrievals[-1]
-            after, *_ = scalar.step(selected)
+            scalar.step(selected)
             vector.step_into_buffers([selected])
-            published = vector_arrays(space, vector.observation_rows())
-            for key, value in observation_arrays(space, after).items():
-                np.testing.assert_array_equal(published[key][0], value, err_msg=key)
+            assert (
+                space.read(vector, [True], "error").tables()
+                == space.encode(scalar).tables()
+            )
             return
         assert not obs.game_over
         selected = rng.randrange(len(obs.action_space.actions))

@@ -43,16 +43,14 @@ fn main() {
             let choice = rng.gen_range(0..offers);
             let action = [choice as i64];
             let infos = if mode == "isolated" {
-                vector.step_isolated_with_writer(&action, &[true], false, write)
+                vector.step_isolated_into(&action, &[true], write)
             } else {
                 if mode == "strict-frame" {
                     std::hint::black_box(
                         vector.semantic_decision_frames_json(Some(&[true])).unwrap(),
                     );
                 }
-                vector
-                    .step_with_writer(&action, Some(&[true]), write)
-                    .map(|(infos, _)| infos)
+                vector.step_into(&action, Some(&[true]), write)
             }
             .unwrap();
             assert!(!infos[0].contains_key("game_error"), "{:?}", infos[0]);

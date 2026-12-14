@@ -132,15 +132,11 @@ def play_policy_games(
 
         commands = np.zeros(n, np.intp)
         commands[slots] = actions
-        vector.step_isolated_into_buffers(
-            commands.tolist(), live.tolist(), recover_capacity=True
-        )
+        vector.step_isolated_into_buffers(commands.tolist(), live.tolist())
         infos = vector.get_last_info()
         for slot in slots:
             info = infos[slot]
-            if info.get("game_error_class") == "ObservationCapacity":
-                outcomes[slot] = GameOutcome(failure="capacity")
-            elif info.get("game_error"):
+            if info.get("game_error"):
                 if censor_game_errors:
                     outcomes[slot] = GameOutcome(failure="game_error")
                 else:

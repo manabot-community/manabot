@@ -324,7 +324,7 @@ def play_probe_legs(
                 commands[slot] = _sample(logs, current.rngs[actors[slot]])
 
         active = [current is not None for current in seated]
-        vector.step_isolated_into_buffers(commands, active, recover_capacity=True)
+        vector.step_isolated_into_buffers(commands, active)
         infos = vector.get_last_info()
         for slot, current in enumerate(seated):
             if current is None:

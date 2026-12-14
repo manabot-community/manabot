@@ -884,7 +884,7 @@ def stream_roots(env: RecordedVectorEnv) -> list[StreamRootState]:
         env.games,
         env.state_digests(),
         env.current_agent_indices(),
-        env.decision_memory_cursors(),
+        env.native._decision_memory_cursors(),
         strict=True,
     ):
         if digest is None or chooser not in (0, 1):
@@ -947,7 +947,7 @@ def reconstruct_roots(
         env.games,
         env.state_digests(),
         env.current_agent_indices(),
-        env.decision_memory_cursors(),
+        env.native._decision_memory_cursors(),
         env.recording_mask(),
         strict=True,
     ):
@@ -1903,7 +1903,6 @@ def _advance_step(
             env.step_isolated_into_buffers(
                 actions.tolist(),
                 active.tolist(),
-                collector.game_errors.recover_capacity,
                 **annotations,
             )
         else:
@@ -2637,11 +2636,10 @@ def _native_step_split(collector: Collector) -> Iterator[None]:
     if not isinstance(collector._env, RecordedVectorEnv):
         yield
         return
-    stepped, encoded = collector._env.buffered_call_timings()
+    stepped, _ = collector._env.buffered_call_timings()
     yield
-    stepped_after, encoded_after = collector._env.buffered_call_timings()
+    stepped_after, _ = collector._env.buffered_call_timings()
     collector.profiler.record("Native stepping", stepped_after - stepped)
-    collector.profiler.record("Observation encoding", encoded_after - encoded)
 
 
 def _game_slots(collector: Collector, row: int) -> range:

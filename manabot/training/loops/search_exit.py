@@ -578,9 +578,7 @@ def step_search_games(
     if base.game_errors is None:
         vector.step_into_buffers(actions, active)
         return [{}] * len(active)
-    vector.step_isolated_into_buffers(
-        actions, active, base.game_errors.recover_capacity
-    )
+    vector.step_isolated_into_buffers(actions, active)
     return vector.get_last_info()
 
 

@@ -260,7 +260,9 @@ def test_native_exposure_replays_external_calls_with_recorded_choosers() -> None
     assert len(list(replay)) == 1
     assert replay.stop is not None and replay.stop.status == "interrupted"
     assert replay.env.state_digest() == vector.state_digests()[0]
-    assert replay.env.decision_memory_counts() == vector.decision_memory_counts()[0]
+    [snapshot] = vector.snapshot_slots([True])
+    assert snapshot is not None
+    assert logs(replay.env) == logs(snapshot.restore())
 
 
 def logs(env: managym.Env) -> list[str]:

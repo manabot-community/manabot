@@ -4,19 +4,15 @@ import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-import numpy as np
 import pytest
 
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ObservationConfig
-from manabot.policy.rows import step_buffers
+from manabot.policy.rows import PolicySpace, step_buffers
 from manabot.semantic.decision_contract import SemanticDecisionContract
 from manabot.semantic.text_observation import capture_text_decision
 import managym
 from managym.academy import server, trace as trace_store
 from managym.experience import ExperienceFrame, InteractionOffer
 from tests.academy.socket_messages import settled_message
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
 
 
 def _command(
@@ -121,9 +117,9 @@ def test_merchant_payment_reconnect_vector_and_fork(
             frame = ExperienceFrame.model_validate(result["update"]["frame"])
 
         assert game.env is not None and game.trace is not None
-        space = ObservationSpace(ObservationConfig())
+        space = PolicySpace()
         vector = managym.VectorEnv(num_envs=1, seed=seed)
-        vector.set_observation_layout(step_buffers(1), layout=space.layout)
+        vector.set_step_outcomes(step_buffers(1))
         vector.reset_all_into_buffers(game.trace.config.to_rust())
         for event in game.trace.events:
             vector.step_into_buffers([event.action])
@@ -149,11 +145,10 @@ def test_merchant_payment_reconnect_vector_and_fork(
                 assert json.loads(
                     vector.semantic_decision_frames_json()[0]
                 ) == json.loads(game.env.semantic_decision_frame_json())
-                current = vector_arrays(space, vector.observation_rows())
-                for key, expected in observation_arrays(space, game.obs).items():
-                    np.testing.assert_array_equal(
-                        current[key][0], expected, err_msg=key
-                    )
+                assert (
+                    space.read(vector, [True], "error").tables()
+                    == space.encode(game.env).tables()
+                )
                 if remaining:
                     assert game.obs.continuation[-1].mode == remaining
                     assert (
@@ -221,6 +216,7 @@ def test_merchant_payment_reconnect_vector_and_fork(
         assert json.loads(vector.semantic_decision_frames_json()[0]) == json.loads(
             game.env.semantic_decision_frame_json()
         )
-        current = vector_arrays(space, vector.observation_rows())
-        for key, expected in observation_arrays(space, game.obs).items():
-            np.testing.assert_array_equal(current[key][0], expected, err_msg=key)
+        assert (
+            space.read(vector, [True], "error").tables()
+            == space.encode(game.env).tables()
+        )

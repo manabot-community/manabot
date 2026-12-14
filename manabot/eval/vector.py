@@ -626,9 +626,7 @@ def step_round[M: Match](
                 lambda: vector.game_inputs(slot),
             )
 
-    vector.step_isolated_into_buffers(
-        actions, active, recover_capacity=True, annotations=annotations
-    )
+    vector.step_isolated_into_buffers(actions, active, annotations=annotations)
     return PlayedRound(
         players, (monotonic() - started) / len(players), match_errors, decision_errors
     )

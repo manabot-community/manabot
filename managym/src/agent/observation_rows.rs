@@ -278,11 +278,8 @@ pub struct ProjectedRows {
 }
 
 impl ProjectedRows {
-    #[cfg(any(test, feature = "python", feature = "benchmark"))]
-    pub(super) fn acting(
-        game: &Game,
-        events: &[GameEvent],
-    ) -> Result<Self, super::action::AgentError> {
+    #[cfg(test)]
+    fn acting(game: &Game, events: &[GameEvent]) -> Result<Self, super::action::AgentError> {
         Self::project(game, game.agent_player(), events, true)
     }
 

@@ -14,18 +14,14 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.infra.config import ModelConfig
-from manabot.policy.rows import step_buffers
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.policy.rows import PolicySpace, step_buffers
 import managym
 from managym.academy import server, trace as trace_store
 from managym.experience import ExperienceFrame, InteractionOffer
 from managym.experience_projection import decision_surface_view
 from tests.academy.socket_messages import settled_message
 from tests.fixtures.naming import root_span
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
-from tests.model.prepared_routes import device_input
 
 
 def _command(
@@ -132,16 +128,14 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
                     monkeypatch.setattr(managym, "naming_catalog", lambda: catalog)
                     torch.set_num_threads(1)
                     torch.manual_seed(243)
-                    space = ObservationSpace()
+                    space = PolicySpace()
                     vector = managym.VectorEnv(num_envs=1, seed=165)
                     vector.reset_all(game.trace.config.to_rust())
                     for event in game.trace.events:
                         vector.step([event.action])
-                    vector.set_observation_layout(step_buffers(1), layout=space.layout)
+                    vector.set_step_outcomes(step_buffers(1))
                     vector.scenario_naming_vocabulary_into_buffers()
-                    model = ActorCritic(
-                        space, ModelConfig(hidden_dim=16, attention_on=False)
-                    ).eval()
+                    model = ScenePolicy(16, 2, depth=1).eval()
                     replay = game.env.clone_env()
                     trace_length = len(game.trace.events)
                     target = catalog[512].name
@@ -153,17 +147,13 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
             an untrained policy's ranking. Model tests cover learning.
             """
             assert game.env is not None and game.obs is not None
-            values = observation_arrays(space, game.obs)
-            current = vector_arrays(space, vector.observation_rows())
-            for key, expected in values.items():
-                np.testing.assert_array_equal(current[key][0], expected, err_msg=key)
+            rows = space.read(vector, [True], "error")
+            assert rows.tables() == space.encode(game.env).tables()
             assert json.loads(vector.semantic_decision_frames_json()[0]) == json.loads(
                 game.env.semantic_decision_frame_json()
             )
-            obs = encode_policy_batch(space, [game.obs])
-            with torch.no_grad():
-                logits, _ = model(device_input(model, obs))
-            support = logits.softmax(-1)[0].gt(0).nonzero().flatten().tolist()
+            logits, _ = model.evaluate(model.prepare(rows, inference=True))
+            support = np.flatnonzero(np.exp(logits[0] - logits[0].max())).tolist()
             assert support == list(range(len(frame.offers)))
             return _toward(frame, target)
 
@@ -241,11 +231,10 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
                 assert json.loads(
                     vector.semantic_decision_frames_json()[0]
                 ) == json.loads(game.env.semantic_decision_frame_json())
-                current = vector_arrays(space, vector.observation_rows())
-                for key, expected in observation_arrays(space, game.obs).items():
-                    np.testing.assert_array_equal(
-                        current[key][0], expected, err_msg=key
-                    )
+                assert (
+                    space.read(vector, [True], "error").tables()
+                    == space.encode(game.env).tables()
+                )
                 recorded = game.trace.events[trace_length:][: len(selections)]
                 assert [event.action for event in recorded] == selections
                 assert recorded[-1].action_description == f"Name {target}"

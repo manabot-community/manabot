@@ -483,37 +483,6 @@ def test_native_batch_freezes_live_rows_and_retains_first_legal(
         managym.ObservationBatch()
 
 
-def test_vector_step_batch_keeps_outcomes_and_emitted_events(
-    player_configs: list[managym.PlayerConfig],
-) -> None:
-    space = ObservationSpace()
-    dense, packed = (managym.VectorEnv(2, seed=19) for _ in range(2))
-    for env in (dense, packed):
-        env.reset_all(player_configs)
-    for actions in ([0, 1], [0, 0]):
-        expected = dense.step(actions)
-        batch, rewards, terminated, truncated = packed.step_observation_batch(
-            actions, space.layout
-        )
-        for i, (obs, reward, terminal, limit, _) in enumerate(expected):
-            assert (rewards[i], terminated[i], truncated[i]) == (
-                reward,
-                terminal,
-                limit,
-            )
-            encoded = observation_arrays(space, obs)
-            table = batch.tables()["events"]
-            offsets = np.frombuffer(table[1], np.int32)
-            values = np.frombuffer(table[2], np.int32).reshape(
-                -1, space.shapes["events"][-1]
-            )
-            np.testing.assert_array_equal(
-                values[offsets[i] : offsets[i + 1]],
-                encoded["events"][encoded["events_valid"] == 1],
-            )
-            assert batch.action_counts[i] == int(encoded["actions_valid"].sum())
-
-
 def test_csr_fields_cover_every_logical_column_and_optional_table() -> None:
     for history in (False, True):
         layout = managym.ObservationLayout(

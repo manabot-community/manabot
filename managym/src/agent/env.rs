@@ -97,7 +97,7 @@ fn scalar_view(game: &Game, events: &[GameEvent]) -> Result<Observation, AgentEr
 }
 
 // Built-in policies consume the full scalar view even when the eventual
-// external chooser receives a packed observation.
+// external chooser only needs the step outcome.
 fn chooser_view<T>(
     external: Option<usize>,
     project: impl Fn(&Game, &[GameEvent]) -> Result<T, AgentError>,
@@ -830,12 +830,9 @@ impl Env {
         self.step_projected(action, scalar_view)
     }
 
-    #[cfg(any(test, feature = "python", feature = "benchmark"))]
-    pub(super) fn step_rows(
-        &mut self,
-        action: i64,
-    ) -> Result<Step<super::observation_rows::ProjectedRows>, AgentError> {
-        self.step_projected(action, super::observation_rows::ProjectedRows::acting)
+    /// Advance a buffered game. Events still drain and opt-in viewers retain them.
+    pub(super) fn step_outcome(&mut self, action: i64) -> Result<Step<()>, AgentError> {
+        self.step_projected(action, |_, _| Ok(()))
     }
 
     fn step_projected<T>(
@@ -1666,8 +1663,7 @@ impl Env {
             .ok_or_else(|| AgentError("env.decision_memory_include_own called before reset".into()))
     }
 
-    /// Transport-only counts for both viewer logs. Pair with capture_generation;
-    /// neither seeds nor policy observations authorize append-only reuse.
+    /// Per-viewer log positions verified when restoring a saved training stream.
     pub fn decision_memory_cursors(&self) -> Result<[[u64; 5]; 2], AgentError> {
         let game = self
             .game
@@ -2025,19 +2021,6 @@ impl Env {
     /// an opponent decision cannot turn into an opponent-private observation.
     pub fn observation_for_player(&self, player_index: usize) -> Result<Observation, AgentError> {
         self.project_player_observation(player_index, &[])
-    }
-
-    #[cfg(any(feature = "python", feature = "benchmark"))]
-    pub fn append_observation_for_player(
-        &self,
-        player: usize,
-        rows: &mut super::observation_rows::PackedRows,
-        config: &super::observation_encoder::ObservationEncoderConfig,
-    ) -> Result<(), super::vector_env::ObservationWriteError> {
-        let game = self.game.as_ref().ok_or_else(|| {
-            AgentError("env.observation_for_player called before reset".to_string())
-        })?;
-        rows.append_game(game, PlayerId(player), config)
     }
 
     /// Fixed-player policy view of the most recent live transition.

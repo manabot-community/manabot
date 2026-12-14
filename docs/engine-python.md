@@ -251,7 +251,7 @@ marks an absent one "not retained"; it never recomputes them.
 For native batches, `managym.recording.RecordedVectorEnv` owns its `VectorEnv`
 and takes the same options. Construct it with `num_envs`, `seed` and
 optionally `threads`. Use `reset_all(players)` and `step(actions)` or the
-buffered methods, and pass `annotations=` with one entry (or `None`) per
+buffered methods after `set_step_outcomes(state)`, and pass `annotations=` with one entry (or `None`) per
 stream. One vector writes to the supplied `games_path` and uses one journal
 cursor at any thread count. Use `stream_offset` when several independent
 vectors need distinct stream identities. A game recorded from a batch opens
@@ -563,10 +563,13 @@ stay on the server.
 
 ### Batched slot loading and snapshots
 
-A terminal step on `VectorEnv` or `RecordedVectorEnv` reports the finished
-game's observation, reward, flags and winner. The slot then parks with chooser
-`-1`. Reset the whole vector (`reset_all_into_buffers` for buffered callers),
-or load individual slots as in this example.
+A terminal step parks the finished game with chooser `-1`. On `VectorEnv` and
+`RecordedVectorEnv`, register outcome arrays once with `set_step_outcomes(state)`.
+Buffered steps write rewards and terminal flags to those arrays. Inactive slots
+receive zeros and keep their game state. Read winners from `get_last_info()`
+and chooser views with `decision_observations(mask)`. Set
+`decision_events=True` at construction to retain the last step's events.
+Reset the whole vector with `reset_all_into_buffers` or load individual slots.
 
 ```python
 import numpy as np
@@ -619,8 +622,8 @@ its RNG. `snapshot_slots(mask)` returns detached handles. Both return `None`
 for skipped slots and reject requests to read an unset or poisoned slot.
 
 `load_slots_into_buffers(requests, *, isolated=False)` accepts live, finished,
-poisoned and uninitialized slots: a fresh `VectorEnv` with a registered
-observation layout can load pure `SlotLoad.snapshot(...)` requests directly
+poisoned and uninitialized slots. A fresh `VectorEnv` with registered outcome
+buffers can load pure `SlotLoad.snapshot(...)` requests directly
 without a prior `reset_all` or `reset_all_into_buffers`, and steps those slots
 without requiring default `player_configs`.
 
@@ -642,9 +645,10 @@ without requiring default `player_configs`.
 - `SlotLoad.slot`, `SlotLoad.with_slot(slot)` and `SlotLoadResult.with_slot(slot)`
   remap requests and results when callers organize several independent vectors.
 
-The loader checks distinct slot indices, setups, restore options and encoding
-capacity across the request before writing any row or spending a seed. You can correct a rejected request and retry it. Results follow request
-order and carry the slot, generation, seed, acting player, terminal flag and
+The loader checks distinct slot indices, setups, restore options and outcome
+buffers before replacing any game or spending a seed. You can correct a rejected
+request and retry it. Results follow request order and carry the slot,
+generation, seed, acting player, terminal flag and
 source digest. `next_fresh_seeds()` gives each slot's next unspent seed, and
 `winner_indices()` returns a `list[int]` of winning native seats (`0` or `1`, or
 `-1` for unset, non-terminal or drawn slots), mirroring `current_agent_indices()`
@@ -663,10 +667,11 @@ load normally. Setup and deck validation still reject invalid requests.
 snapshot and writes it immediately when the game is selected for file recording.
 Isolated step receipts from
 `step_isolated_into_buffers` report `game_error_seat` the same way, naming the
-acting seat when a mid-game built-in turn fails. For a gameplay failure or a
-recoverable observation overflow, `game_error_frame` contains the scalar
-decision frame JSON immediately before the attempted action, even when that
-action finished the game. Successful isolated steps skip this diagnostic read.
+acting seat when a mid-game built-in turn fails. For a gameplay failure,
+`game_error_frame` contains the scalar decision frame JSON immediately before
+the attempted action.
+Successful isolated steps skip this diagnostic read. Check policy offer
+capacity separately when reading the next decision.
 
 Mask parked slots out of steps until you reset or reload them. A forced action
 can finish a restored game during the load itself. Its result then has

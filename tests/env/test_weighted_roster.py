@@ -17,14 +17,13 @@ def _decks() -> list[managym.PlayerConfig]:
     ]
 
 
-def _layout(env: managym.VectorEnv | RecordedVectorEnv, slots: int) -> None:
-    env.set_observation_layout(
+def _outcomes(env: managym.VectorEnv | RecordedVectorEnv, slots: int) -> None:
+    env.set_step_outcomes(
         {
             "rewards": np.zeros(slots, dtype=np.float64),
             "terminated": np.zeros(slots, dtype=np.uint8),
             "truncated": np.zeros(slots, dtype=np.uint8),
         },
-        layout=managym.ObservationLayout(),
     )
 
 
@@ -38,7 +37,7 @@ def test_live_update_changes_only_the_next_native_root_and_its_receipt(
     decks = _decks()
     path = tmp_path / "games.jsonl"
     with closing(RecordedVectorEnv(num_envs=2, seed=42, games_path=path)) as env:
-        _layout(env, 2)
+        _outcomes(env, 2)
         env.set_training_decks(
             decks,
             "population",
@@ -108,7 +107,7 @@ def test_invalid_live_weights_do_not_replace_previous_distribution(
 ) -> None:
     decks = _decks()
     env = managym.VectorEnv(1, seed=42)
-    _layout(env, 1)
+    _outcomes(env, 1)
     with pytest.raises(managym.AgentError):
         env.set_group_weights([1.0])
     env.set_training_decks(decks, False, group_sizes=[2, 1], group_weights=[0, 1])
@@ -136,7 +135,7 @@ def test_bad_weighted_roster_is_rejected_before_replacement(
 ) -> None:
     decks = _decks()
     env = managym.VectorEnv(1)
-    _layout(env, 1)
+    _outcomes(env, 1)
     env.set_training_decks(decks, False, group_sizes=[2, 1], group_weights=[0, 1])
     with pytest.raises(managym.AgentError):
         env.set_training_decks(

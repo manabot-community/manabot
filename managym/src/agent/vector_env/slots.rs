@@ -195,7 +195,6 @@ impl VectorEnv {
     }
 
     /// Prepare and admit every selected position before publishing the first row.
-    /// The registered encoder validates against the same layout used for writing.
     /// Install the replacements only after all writes succeed in request order.
     /// The writer owns any external side effects it made before returning an error.
     pub fn load_slots_into(
@@ -234,29 +233,24 @@ impl VectorEnv {
         Ok(())
     }
 
-    /// Admit outputs in request order, then finalize the batch before any game
-    /// is installed. The caller publishes the finalized output on success.
+    /// Stage outcomes in request order. A rejected destination leaves every game intact.
     #[cfg(any(feature = "python", test))]
-    pub fn load_slots_staged<Pending, Output, Error>(
+    pub fn load_slots_staged<Output, Error>(
         &mut self,
         requests: &[SlotLoad],
         isolated: bool,
-        mut pending: Pending,
-        mut admit: impl FnMut(
-            &mut Pending,
-            &SlotLoadResult,
-            Option<&Observation>,
-        ) -> Result<(), ObservationWriteError>,
-        finish: impl FnOnce(Pending) -> Result<Output, Error>,
+        mut stage: impl FnMut(usize, &SlotLoadResult) -> Result<Output, Error>,
         map_error: impl FnOnce(SlotLoadError) -> Error,
-    ) -> Result<(Vec<(SlotLoadResult, InfoDict)>, Output), Error> {
+    ) -> Result<(Vec<(SlotLoadResult, InfoDict)>, Vec<Output>), Error> {
         let replacements = self
-            .prepare_slots(requests, isolated, true, |result, obs| {
-                admit(&mut pending, result, obs)
-            })
+            .prepare_slots(requests, isolated, false, |_, _| Ok(()))
             .map_err(map_error)?;
-        let output = finish(pending)?;
-        Ok((self.install_slots(replacements), output))
+        let outputs = replacements
+            .iter()
+            .enumerate()
+            .map(|(index, next)| stage(index, &next.result))
+            .collect::<Result<_, _>>()?;
+        Ok((self.install_slots(replacements), outputs))
     }
 
     fn install_slots(
@@ -336,7 +330,7 @@ impl VectorEnv {
         }
 
         // Prepare disjoint games concurrently, then validate in caller order.
-        // Any rejection still leaves every slot and its registered row untouched.
+        // Any rejection still leaves every slot and its outcome untouched.
         let ranges = self.slot_ranges();
         let mut by_slot: Vec<_> = requests.iter().enumerate().collect();
         by_slot.sort_unstable_by_key(|(_, request)| request.slot());

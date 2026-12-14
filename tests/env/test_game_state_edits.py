@@ -251,13 +251,12 @@ def check_vector_restore(
     with closing(
         RecordedVectorEnv(num_envs=1, decision_memory_include_own=True)
     ) as vector:
-        vector.set_observation_layout(
+        vector.set_step_outcomes(
             {
                 "rewards": np.zeros(1),
                 "terminated": np.zeros(1, dtype=np.uint8),
                 "truncated": np.zeros(1, dtype=np.uint8),
             },
-            layout=managym.ObservationLayout(),
         )
         vector.reset_all_into_buffers(players)
         [loaded] = vector.load_slots_into_buffers(

@@ -9,7 +9,12 @@ import numpy as np
 
 from manabot.env.decision_settings import DecisionSettings
 import managym
-from managym._managym import _PackedInputs, _policy_input, _PolicyInput
+from managym._managym import (
+    _ObservationRead,
+    _PackedInputs,
+    _policy_input,
+    _PolicyInput,
+)
 
 if TYPE_CHECKING:
     from manabot.env.failures import CapturedSearch, RecordedVectorEnv
@@ -128,7 +133,7 @@ class PolicySpace:
 
     def read_vector_for_players(
         self, env: "RecordedVectorEnv", players: Sequence[int | None]
-    ) -> tuple[list[managym.ObservationRead], "PolicyRows", dict[int, ReadFailure]]:
+    ) -> tuple[list[_ObservationRead], "PolicyRows", dict[int, ReadFailure]]:
         """Project requested seats without advancing games; return reads, rows, and failures."""
         reads, packed, errors = env.native._policy_inputs_for_players(
             list(players),

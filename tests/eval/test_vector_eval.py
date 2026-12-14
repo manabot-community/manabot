@@ -836,7 +836,6 @@ def test_vector_runner_plays_against_heuristic_and_backfills(
             self: RecordedVectorEnv,
             actions: list[int],
             active: list[bool] | None = None,
-            recover_capacity: bool = False,
             *,
             annotations: list[dict[str, object] | None] | None = None,
         ) -> None:
@@ -850,7 +849,6 @@ def test_vector_runner_plays_against_heuristic_and_backfills(
                 self,
                 actions,
                 active,
-                recover_capacity,
                 annotations=annotations,
             )
 
@@ -1133,7 +1131,6 @@ def test_vector_runner_isolates_native_crash_and_keeps_other_legs_valid(
         self: RecordedVectorEnv,
         actions: list[int],
         active: list[bool] | None = None,
-        recover_capacity: bool = False,
         *,
         annotations: list[dict[str, object] | None] | None = None,
     ) -> None:
@@ -1146,7 +1143,6 @@ def test_vector_runner_isolates_native_crash_and_keeps_other_legs_valid(
             self,
             patched,
             active,
-            recover_capacity,
             annotations=annotations,
         )
 

@@ -612,22 +612,6 @@ class HandSnapshot:
     @property
     def cards(self) -> dict[str, int]: ...
 
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-class ObservationRead:
-    """Identity of a viewer-safe encoded row at one native seat's read boundary."""
-
-    @property
-    def slot(self) -> int: ...
-    @property
-    def player(self) -> int: ...
-    @property
-    def game_id(self) -> int: ...
-    @property
-    def seed(self) -> int: ...
-    @property
-    def revision(self) -> int: ...
-
 class RolloutPool:
     @property
     def num_slots(self) -> int: ...
@@ -723,33 +707,6 @@ class VectorEnv:
         self, actions: List[int]
     ) -> List[Tuple[Observation, float, bool, bool, Dict[str, Any]]]: ...
     def set_step_outcomes(self, state: dict[str, np.ndarray]) -> None: ...
-    # compatibility: remove in 0.4.0 (retire-v11-flat)
-    # Deprecated: v11 flat policy input, removed in 0.4.0.
-    def step_observation_batch(
-        self,
-        actions: Sequence[int],
-        layout: ObservationLayout,
-        action_overflow: str = "error",
-    ) -> tuple[ObservationBatch, list[float], list[bool], list[bool]]: ...
-    # compatibility: remove in 0.4.0 (retire-v11-flat)
-    # Deprecated: v11 flat policy input, removed in 0.4.0.
-    def set_observation_layout(
-        self,
-        state: dict[str, np.ndarray],
-        layout: ObservationLayout,
-        action_overflow: str = "error",
-    ) -> None: ...
-    # compatibility: remove in 0.4.0 (retire-v11-flat)
-    # Deprecated: v11 flat policy input, removed in 0.4.0.
-    def observation_rows(self) -> list[tuple[ObservationBatch, int]]: ...
-    def _active_observation_rows(
-        self, active: Sequence[bool]
-    ) -> list[tuple[ObservationBatch, int] | None]: ...
-    # compatibility: remove in 0.4.0 (retire-v11-flat)
-    # Deprecated: v11 flat policy input, removed in 0.4.0.
-    def observations_for_players(
-        self, players: Sequence[int | None]
-    ) -> tuple[list[ObservationRead], ObservationBatch]: ...
     def scenario_naming_vocabulary_into_buffers(self) -> None: ...
     def reset_all_into_buffers(
         self, player_configs: GameSetup | list[PlayerConfig]
@@ -768,10 +725,10 @@ class VectorEnv:
         self, actions: list[int], active: list[bool] | None = None
     ) -> None: ...
     def step_isolated_into_buffers(
-        self, actions: list[int], active: list[bool], recover_capacity: bool = False
+        self, actions: list[int], active: list[bool]
     ) -> None: ...
     def buffered_call_timings(self) -> tuple[float, float]:
-        """Cumulative (stepping_seconds, encoding_seconds) of buffered calls."""
+        """Cumulative seconds in buffered gameplay and explicit policy input reads."""
     def semantic_decision_frames_json(
         self, active: list[bool] | None = None
     ) -> list[str | None]: ...
@@ -791,17 +748,7 @@ class VectorEnv:
     def _load_slots_unencoded(self, requests: Sequence[SlotLoad]) -> None: ...
     def current_player_policies(self) -> list[tuple[str, str]]: ...
     def current_game_seeds(self) -> list[int]: ...
-    # compatibility: remove in 0.4.0 (retire-v11-flat)
-    # Deprecated: v11 flat policy input, removed in 0.4.0.
-    def decision_memory_cursors(self) -> list[list[list[int]]]:
-        """Per-viewer record/detail/reference/member counts and tail revision."""
-        ...
-
-    # compatibility: remove in 0.4.0 (retire-v11-flat)
-    # Deprecated: v11 flat policy input, removed in 0.4.0.
-    def decision_memory_counts(self) -> list[list[list[int]]]:
-        """Per-stream, per-viewer counts; generations authorize prefix reuse."""
-        ...
+    def _decision_memory_cursors(self) -> list[list[list[int]]]: ...
     def current_game_generations(self) -> list[int]:
         """Opaque process-local game identities; every reset or replacement changes them."""
     def hand_snapshots(self, players: list[int]) -> list[HandSnapshot]:

@@ -388,14 +388,13 @@ class RolloutSlots:
     outcomes: dict[str, np.ndarray]
     active: list[bool]
     actions: list[int]
-    native_seconds: tuple[float, float]
+    native_seconds: float
 
     def record_native_time(self, profiler: PhaseTimer) -> None:
         # Native clocks accumulate from snapshot load through the final ply.
-        step, encode = self.vector.buffered_call_timings()
-        profiler.record("step", step - self.native_seconds[0])
-        profiler.record("encode", encode - self.native_seconds[1])
-        self.native_seconds = step, encode
+        step, _ = self.vector.buffered_call_timings()
+        profiler.record("step", step - self.native_seconds)
+        self.native_seconds = step
 
 
 class _RolloutVectorCache:
@@ -559,7 +558,7 @@ def rollout_values(
                 outcomes,
                 active,
                 actions,
-                vector.buffered_call_timings(),
+                vector.buffered_call_timings()[0],
             )
             vector._load_slots_unencoded(loads)
             pools.append(pool)

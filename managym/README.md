@@ -42,9 +42,8 @@ that seat could see. See the
 for options, costs, interrupted games and replay.
 
 Decision memory is also opt-in: construct `Env` or `VectorEnv` with
-`decision_memory=True` to retain past decisions. The training
-wrappers derive this choice from positive observation record capacity; disabling
-it leaves empty logs and skips capture. `decision_memory_include_own=True` enables
+`decision_memory=True` to retain past decisions. Disabling capture
+leaves empty logs. `decision_memory_include_own=True` enables
 both capture and own-seat records. Search clones retain the existing log without
 recording hypothetical choices. Saved diagnostic inputs retain the setting;
 older inputs with no setting keep their original enabled behavior on replay.
@@ -1741,15 +1740,16 @@ and finish before the call returns. The default is one thread, and the maximum
 is the number of streams. The same seed gives the same game and roster draw
 in each slot regardless of thread count.
 
-For buffered vector stepping and slot loading, call
-`VectorEnv.set_step_outcomes(state)` with separate writable arrays for
+For buffered stepping and slot loading on `VectorEnv` or `RecordedVectorEnv`,
+call `set_step_outcomes(state)` with separate writable arrays for
 `rewards` (float64), `terminated`, and `truncated` (uint8), each with one entry
 per stream, then use `reset_all_into_buffers`, `reset_each_into_buffers`,
 `step_into_buffers`, `step_isolated_into_buffers`, or
-`load_slots_into_buffers`. Masked steps preserve parked slots and publish the
-successful active rows together. Isolated stepping reports the failed slot and
-keeps every successful sibling. A rejected slot load preserves the prior games,
-step outcomes, and fresh seed schedules. Rust callers using `load_slots_into`
+`load_slots_into_buffers`. Masked steps leave inactive games untouched and
+clear their outcomes. Read chooser views with `decision_observations(mask)`.
+Isolated stepping reports the failed slot and keeps every successful sibling.
+A rejected slot load preserves the prior games, step outcomes, and fresh seed
+schedules. Rust callers using `load_slots_into`
 own any side effects their write callback made before it returned an error.
 Action-capacity bounds raise `managym.ObservationCapacity` when an offer exceeds
 the caller's `max_actions` under `action_overflow="error"` (`policy_action_count`).
