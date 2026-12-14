@@ -394,12 +394,13 @@ search (v4 receipts) use `managym.search.rollout_values` and
 worlds per offer or a total rollout target per decision. Its
 `SearchPolicySession` supplies a `managym.search.DecisionFormat` (`PolicySpace`)
 and evaluates the matching `PolicyRows` batch of acting-seat decisions on Torch
-and Apple Silicon MLX. The manabot baseline records the selected device and
-precision in its runner identity. Policies narrower than width 160 use MLX
-float32 on Apple Silicon; wider policies use bf16 on MLX or supported
-CUDA hardware. Automatic selection falls back to CPU float32, and
-`MANABOT_EVAL_DEVICE` selects a device explicitly. Qwen v1 remains
-search-disabled.
+and Apple Silicon MLX. Qwen v1 supports raw play only.
+
+Manabot uses CUDA or Apple Silicon MLX when available and falls back to CPU.
+Set `MANABOT_EVAL_DEVICE` to choose a device. Interactive evaluation defaults
+to float32 on CPU and CUDA. On MLX, policies use bf16 at width 160 and above
+when supported, including the width-256 hosted default, and float32 otherwise.
+The runner identity records the backend, device and precision.
 
 Search evaluates the base policy once and rolls out each searched action
 across the sampled worlds for up to `depth` policy choices including the root

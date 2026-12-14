@@ -2236,11 +2236,7 @@ action-only policies still play and Watch, with search unavailable and a reason.
 Qwen v1 does not support search.
 No missing capability is replaced by a synthetic distribution, terminal rollout,
 or raw-policy fallback. The locked `./scripts/play` environment includes MLX
-on Apple Silicon. Manabot's baseline uses MLX there when available and CUDA
-when available on other hosts, with CPU float32 as the automatic fallback.
-MLX uses bf16 for widths of 160 and above where supported.
-`MANABOT_EVAL_DEVICE` can select a device explicitly. The runner identity
-records the backend, device and precision.
+on Apple Silicon. See [Manabot's backend defaults](../manabot/README.md#local-update-search).
 
 Watch shows **Raw policy**, **Search values** and **Updated policy**, alongside
 belief, budget, elapsed/ceiling seconds, rollouts, regularization, the exact
@@ -2646,21 +2642,37 @@ track across the game. See
 
 ### Top-level CLI and hosted policies
 
+With `manabot` installed, `managym play` uses closed decklists and the hosted
+TLA trophy policy, `w256l12-p6.2026-12-10@u1500-ema` (19.0M parameters).
+To search this policy, pass `--decklists open`.
+
 ```sh
-managym play                                             # Play vs recommended policy (TLA trophies)
-managym play --order draw --deck ur_lessons --opponent search-64
-managym play --opponent ./my_bot.py:choose               # Play against any Python callable
-managym watch --bot1 heuristic --bot2 manabot            # Watch bot vs bot
-managym opponents                                        # List available built-ins & policies
+managym play --opponent manabot --decklists open --search '{"rollouts":64,"depth":12}'
 ```
 
-When `manabot` is installed, its `managym.bots` provider discovers the hosted
-default policy from `https://policies.manabot.gg/index.json`, verifies its
-SHA-256 into `~/.cache/manabot/sha256/`, and loads it alongside any local
-checkpoints. Set `ACADEMY_HOSTED_POLICIES=0` to disable hosted catalog fetches
-offline, or pass `--no-discover` to hide discovered policies when testing a
-single custom policy. In a repo checkout, `./scripts/play` runs the same
-packaged launcher with the `play-runtime` dependency group.
+For native 64-simulation search, use `search-64`. It opens the decklists and
+needs no checkpoint.
+
+```sh
+managym play --order draw --deck ur_lessons --opponent search-64
+managym play --opponent ./my_bot.py:choose
+managym watch --bot1 heuristic --bot2 manabot
+```
+
+Manabot's `managym.bots` provider caches `https://policies.manabot.gg/index.json`
+for five minutes. The catalog's `default_policy` gets the alias `manabot`.
+Other hosted policies appear by ID alongside local checkpoints. On first play,
+the provider verifies the download (73 MiB for the default policy) against its
+SHA-256 before saving it under `~/.cache/manabot/sha256/`. After this download,
+`managym opponents --json` reports compatibility and search support from the
+cached checkpoint.
+
+Set `MANABOT_CACHE_DIR` to move the cache or `ACADEMY_POLICIES_URL` to use a
+different catalog. With `ACADEMY_HOSTED_POLICIES=0`, Academy skips the hosted
+catalog. In the absence of a compatible recommended opponent, it selects
+Heuristic, then Random if Heuristic is unavailable. Use `--no-discover` to hide
+discovered policies. In a checkout, `./scripts/play` runs the packaged launcher
+with the `play-runtime` dependencies.
 
 From Python, pass any `Policy` or plain callable `(obs) -> int | Sequence[float] | PolicyDecision`:
 
@@ -2673,7 +2685,7 @@ watch(bot1="./my_bot.py:choose", bot2="heuristic")
 
 ### Other checkpoints
 
-Any trained checkpoint is selectable in Play and in either Watch seat
+A compatible trained checkpoint is selectable in Play and in either Watch seat
 ([Play and watch a trained checkpoint](#play-and-watch-a-trained-checkpoint)).
 manabot supplies the catalog (`GET /api/opponents`) and reads checkpoints with
 its provider-owned loader. The browser sends only an opaque runtime identity: `policy:<id>`
@@ -2681,6 +2693,9 @@ as Play's opponent or in `POST /api/watch/setups/{handle}` `players`. The server
 bytes before play, refuses an incompatible or replaced file with the sentence
 the menu shows, and records the identity as the trace's `opponent_checkpoint`
 in Play and in each seat's recorded player in Watch.
+
+Use `0.3.4` to run v11 checkpoints such as the previous hosted policy,
+`tla-trophies-tau-x2-1000`.
 
 Scored candidate evaluation on the selected matchup (`uv run --extra evaluation python -m manabot.eval.head_to_head`) is described in
 [evaluation.md](evaluation.md#quick-local-evaluation).
