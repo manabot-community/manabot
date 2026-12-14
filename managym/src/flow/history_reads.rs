@@ -13,7 +13,7 @@ use crate::{
         card::{CardDefId, Keyword},
         game_object::ObjectId,
         permanent::{CounterKind, PermanentHistoryFlag},
-        predicate::GraveyardArrival,
+        predicate::{CardPredicate, GraveyardArrival},
         walk::{Visitor, Walk},
     },
 };
@@ -242,6 +242,7 @@ object_history_bits! {
     MANA_SPENT = 14,
     SOURCE_DAMAGE = 15,
     DRAWN = 16,
+    MANA_SOURCES = 17,
 }
 
 impl HistoryReads {
@@ -351,6 +352,34 @@ impl HistoryReads {
         READS.get(id.0 as usize).copied().unwrap_or(Self::ALL)
     }
 
+    /// Every producer predicate a catalog rule can ask of the mana that paid
+    /// for a spell (CR 601.2h). Producers that agree on all of them leave the
+    /// same future, so a payment has no reason to tell them apart.
+    pub(super) fn mana_source_predicates() -> &'static [CardPredicate] {
+        struct Collector(Vec<CardPredicate>);
+        impl Visitor for Collector {
+            fn node(&mut self, node: &dyn Any) {
+                if let Some(
+                    Condition::SpellManaFrom(predicate)
+                    | Condition::TriggeringSpellManaFrom(predicate),
+                ) = node.downcast_ref::<Condition>()
+                {
+                    if !self.0.contains(predicate) {
+                        self.0.push(predicate.clone());
+                    }
+                }
+            }
+        }
+        static PREDICATES: LazyLock<Vec<CardPredicate>> = LazyLock::new(|| {
+            let mut collector = Collector(Vec::new());
+            for definition in default_content_pack().definitions() {
+                definition.walk(&mut collector);
+            }
+            collector.0
+        });
+        &PREDICATES
+    }
+
     pub(super) fn program(program: &impl Walk) -> Self {
         Self::scan(program, |_, _| {})
     }
@@ -401,12 +430,13 @@ impl HistoryReads {
     }
 }
 
-/// How a definition's rules read the mana spent to cast: by color or amount.
+/// Which facts a definition reads from the mana spent to cast it.
 pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
     #[derive(Default)]
     struct Spent {
         colors: bool,
         amount: bool,
+        sources: bool,
     }
     impl Visitor for Spent {
         fn field(&mut self, owner: &'static str, field: &'static str, value: &dyn Any) {
@@ -420,19 +450,17 @@ pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
             match name {
                 "ColorsSpentToCast" | "ColorsSpent" => self.colors = true,
                 "ManaSpentToCast" => self.amount = true,
+                "SpellManaFrom" => self.sources = true,
                 _ => {}
             }
         }
     }
     let mut spent = Spent::default();
     program.walk(&mut spent);
-    if spent.colors {
-        Some(SpentManaRead::Colors)
-    } else if spent.amount {
-        Some(SpentManaRead::Amount)
-    } else {
-        None
-    }
+    (spent.colors || spent.amount || spent.sources).then_some(SpentManaRead {
+        colors: spent.colors,
+        sources: spent.sources,
+    })
 }
 
 /// Reads the facts a program's nodes ask about. Each handler downcasts one
@@ -554,7 +582,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         self.reads.include(reads);
     }
 
-    fn variant(&mut self, _ty: &'static str, name: &'static str) {
+    fn variant(&mut self, ty: &'static str, name: &'static str) {
         use HistoryTurn::{LastTurn, ThisTurn};
         use PlayerHistoryFact as Player;
 
@@ -563,9 +591,12 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         let reads = match name {
             "Expend" => Player::ManaSpentCasting.bit(ThisTurn),
             "ManaSpentToCast" => HistoryReads::MANA_SPENT,
+            "SpellManaFrom" => HistoryReads::MANA_SPENT.union(HistoryReads::MANA_SOURCES),
+            "TriggeringSpellManaFrom" => HistoryReads::MANA_SOURCES,
             "CastThisTurn" | "CastAnotherThisTurn" | "FirstSpellOfGame" => {
                 Player::SpellsCast.bit(ThisTurn)
             }
+            "Surge" if ty == "AlternativeCost" => Player::SpellsCast.bit(ThisTurn),
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),
             "AttackedThisCombat" => HistoryReads::ATTACKS,
@@ -664,6 +695,8 @@ mod tests {
             (HistoryReads::MANA_SPENT, "tle.uncle_s_musings"),
             (HistoryReads::MANA_SPENT, "fin.the_emperor_of_palamecia"),
             (HistoryReads::MANA_SPENT, "sos.magmablood_archaic"),
+            (HistoryReads::MANA_SOURCES, "afr.devour_intellect"),
+            (HistoryReads::MANA_SOURCES, "hob.smaug_wicked_worm"),
         ];
         let pack = default_content_pack();
         for (fact, key) in cases {
@@ -674,10 +707,10 @@ mod tests {
             let reads = HistoryReads::definition(id);
             assert_ne!(reads, HistoryReads::ALL, "{key} fell back to all reads");
             assert!(reads.reads(fact), "{key} is missing history bit {fact:?}");
-            if fact == HistoryReads::MANA_SPENT {
+            if matches!(fact, HistoryReads::MANA_SPENT | HistoryReads::MANA_SOURCES) {
                 assert!(
                     HistoryReads::program(definition).reads(fact),
-                    "{key}'s own rules should read mana spent"
+                    "{key}'s own rules should read {fact:?}"
                 );
             }
         }

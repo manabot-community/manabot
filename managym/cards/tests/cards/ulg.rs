@@ -318,3 +318,23 @@ fn defense_of_the_heart_trigger_resolves_after_the_enchantment_leaves() {
         + s.battlefield_permanents_named(0, "Hill Giant").len();
     assert_eq!(fetched, 2, "the trigger still fetches two creatures");
 }
+
+#[test]
+fn grim_monolith_stays_tapped_through_untap_but_can_be_untapped_by_its_ability() {
+    use crate::support::game::five_color_unfunded_setup;
+    let mut s = five_color_unfunded_setup(&["Grim Monolith"]);
+    let monolith = s.force_permanent_on_battlefield(0, "Grim Monolith");
+    s.allow_priority_floats();
+    crate::support::play::choose(
+        &mut s,
+        |action| matches!(action, managym::agent::action::Action::TapForMana { permanent, .. } if *permanent == monolith),
+    );
+    assert!(tapped(&s, monolith));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(tapped(&s, monolith));
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, monolith, 1);
+    settle(&mut s);
+    assert!(!tapped(&s, monolith));
+}

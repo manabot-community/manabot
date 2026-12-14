@@ -40,4 +40,5 @@ cohorts! {
     mar => "mar.rs",
     spm_mar => "spm_mar.rs",
     crucible => "crucible.rs",
+    crucible_setup => "crucible_setup.rs",
 }

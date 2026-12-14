@@ -53,6 +53,7 @@ describe('promptLine', () => {
     };
     expect(line('private_inspection')).toMatch(/^Choose from the cards you looked at/);
     expect(line('additional_cost')).toMatch(/^Choose what to pay/);
+    expect(line('exile_payment')).toMatch(/^Choose what to exile/);
     expect(line('select_cards')).toMatch(/^Choose from the offered cards/);
     base.projection.decision_context!.instruction = 'Exile a card from your hand.';
     expect(line('opening_exile')).toBe('Exile a card from your hand');
@@ -94,6 +95,16 @@ describe('promptLine', () => {
     delete context.mana_progress;
     expect(promptLine(pay, view)).toMatch(/^Pay \{1\}\{R\}/);
     expect(primaryLabel(pay, view)?.text).toBe('Auto pay {1}{R}');
+  });
+
+  it('shows a relaxed pip after floating mana covers the generic cost', () => {
+    const pay = structuredClone(frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!);
+    const context = pay.projection.decision_context!;
+    context.mana_cost = '{1}{Any}';
+    context.mana_progress = { remaining: '{Any}', floating: '{C}' };
+    const view = boardView(pay, PLAYERS);
+    expect(promptLine(pay, view)).toContain('{Any} left · {C} floating');
+    expect(primaryLabel(pay, view)?.text).toBe('Auto pay {Any}');
   });
 
   it('names a tap-pays choice, a mana color, combat damage and replacement order by what they ask, other modal choices as modes', () => {

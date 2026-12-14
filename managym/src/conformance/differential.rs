@@ -722,6 +722,7 @@ mod tests {
                 target,
                 amount: 1,
                 combat: true,
+                cant_be_prevented: false,
             }));
         }
         check_history_views(&game, &baseline).unwrap();

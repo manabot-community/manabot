@@ -85,6 +85,15 @@
     "text_box": "Flying\nWhen this creature enters, you may search your library for an artifact card, exile it, then shuffle.\nWhen this creature dies, you may put the exiled card into its owner's hand."
   },
   {
+    "key": "m11.leyline_of_anticipation",
+    "scryfall_id": "d7dbb092-3bb0-445e-ab26-d939cac92a73",
+    "name": "Leyline of Anticipation",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "statics": ["BeginOnBattlefield", {"static": "CastSpellsAsThoughFlash"}],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nYou may cast spells as though they had flash."
+  },
+  {
     "key": "m11.mystifying_maze",
     "scryfall_id": "16e92409-d301-49f5-a8a9-acd531a928d4",
     "name": "Mystifying Maze",

@@ -105,6 +105,13 @@ fn is_default_starting_life(life: &i32) -> bool {
     *life == DEFAULT_STARTING_LIFE
 }
 
+/// CR 103.2b: the public printing and the physical card revealed before play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Companion {
+    pub card: CardId,
+    pub definition: CardDefId,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Player {
     pub id: PublicId,
@@ -112,6 +119,9 @@ pub struct Player {
     pub deck: Arc<[CardId]>,
     /// Immutable owned outside-game roster; availability is derived from zones.
     pub sideboard: Arc<[CardId]>,
+    /// CR 103.2b: physical card revealed as this player's companion.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub companion: Option<Companion>,
     /// Public minimum counts in hand, without physical-copy or slot identity.
     pub known_hand: BTreeMap<CardDefId, u32>,
     #[serde(skip_serializing_if = "super::knowledge::LibraryKnowledge::is_empty")]
@@ -145,6 +155,7 @@ impl Player {
             index,
             deck: Arc::from([]),
             sideboard: Arc::from([]),
+            companion: None,
             known_hand: BTreeMap::new(),
             known_library: Default::default(),
             name: name.into(),

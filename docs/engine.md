@@ -2994,6 +2994,12 @@ it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
+Set `DealDamage.cant_be_prevented` when the instruction itself makes damage
+unpreventable (CR 615.12). The flag follows the proposed damage through
+redirection and excess splitting. Doubling and redirection still apply,
+and a shield counter still comes off. Targeting restrictions from protection
+apply independently. [Urza’s Rage](../managym/cards/data/inv.json)
+
 `PreventAndAddCounters` specifies the counter recipient and quantity. Anti-Venom
 puts counters equal to the damage prevented on the damaged permanent. Nine Lives
 puts one counter on the prevention source even when damage can't be prevented
@@ -3187,6 +3193,18 @@ earlier `"You: "` prefix remain readable). The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
+### Companion
+
+Companion (CR 103.2b, 702.139) checks the starting deck before cards are
+shuffled or drawn. Eligible players may each reveal one outside-game card in
+turn order. The reveal discloses that copy while the player's other sideboard
+cards follow the match's ordinary visibility rules.
+
+The active player can pay `{3}` at sorcery timing to put their revealed
+companion into their hand (CR 116.2g). The action uses the mana spender and
+leaves priority with that player. Its cost is separate from any subsequent
+cast of the card.
+
 ### Play permissions
 
 A static ability selects cards by scope. A resolving effect grants permission
@@ -3195,7 +3213,9 @@ faces qualify and how they can be played. [Permission types](../managym/state/sr
 
 Cemetery Illuminator lets its controller cast one spell each turn from the
 top of their library if it shares a card type with a card exiled with the
-Illuminator (CR 607.2a).
+Illuminator (CR 607.2a). For a permission to cast a spell of limited mana
+value, `PlayTerms.max_mana_value` also caps the announcement of X (CR 202.3e,
+601.2b).
 
 ```json
 {
@@ -3348,6 +3368,20 @@ return.
 separate fields, all sharing `PaymentCost` for non-mana payment elements.
 [Cost types](../managym/state/src/card.rs) · [Payment costs](../managym/state/src/ability.rs)
 
+Modal spells with Escalate put the payment on `Modes.escalate` (CR 702.120a).
+The cast owes it once for each mode beyond the first, including when a play
+permission waives the mana cost. The mode menu offers only affordable
+extensions to the chosen modes. A mana Escalate cost is part of the total
+before cost modifiers, and the spell's mana value stays tied to its printed
+mana cost. Additional costs such as `SacrificeX` can announce X even when the
+printed mana cost has no X (CR 107.3a).
+
+Lumbering Megasloth uses a generic cost reduction that adds
+`ObjectProperty::TotalCounters` over battlefield permanents to
+`PlayerQuantity::TotalCounters` over all players (CR 122.1, 601.2f).
+The reduction leaves the printed mana value and colored requirements intact.
+[Lumbering Megasloth](../managym/cards/data/pip.json)
+
 Force of Negation defines a conditional alternative cost (CR 118.9) that
 replaces `{1}{U}{U}` with exiling another blue card from hand on an opponent's
 turn; casting it with that alternative never marks the spell kicked, still
@@ -3367,6 +3401,17 @@ Negation itself from the exile candidates during pre-announcement payability.
   ]
 }
 ```
+
+Reckless Bushwhacker uses `AlternativeCost::Surge` (CR 702.117a).
+The caster's earlier spell counts from the moment it is cast, even if it is
+still on the stack or gets countered. The receipt records `PlayKeyword::Surge`
+for the enters trigger and for spell copies (CR 707.10).
+
+Invigorate uses a conditional `Pay` alternative with
+`PaymentCost::OpponentGainsLife` (CR 119.7). A life-gain prohibition makes the
+price unavailable. A replacement can change the gain after the price is
+chosen and still counts as payment. The alternative remains subject to the
+usual mana cost increases and reductions.
 
 Leonardo, Leader in Blue uses `AlternativeCost::Sneak` and checks
 `Condition::CastWithKeyword(PlayKeyword::Sneak)` on its enters trigger instead
@@ -3434,7 +3479,10 @@ its trigger active — including on stack copies.
   alone never promises a Gift. Replicate counts are independent of X
   (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
   Kicker, Entwine, Optional, Bargain and Gift together. Paying Entwine
-  selects every mode in printed order (CR 702.42a).
+  selects every mode in printed order (CR 702.42a). Separate printed kicker
+  costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
+  those payments from the spell's announcement, including when a copy of that
+  spell becomes a permanent (CR 707.10).
   `StaticAbility::SpellsHaveCasualty { predicate, power }` grants Casualty
   to matching spells (Silverquill, the Disputant). Like Conspire, each paid
   instance triggers only if the same granting object and static ability
@@ -3497,6 +3545,11 @@ nothing and X from 1 through 3 costs one mana.
   "change": {"Reduce": {"amount": {"Generic": 2}, "minimum_mana": 1}}
 }
 ```
+
+An `Activated` subject can set `non_mana: true` to exclude mana abilities
+(CR 605.1a) and `any_zone: true` to apply reductions to abilities activated
+outside the battlefield, including cycling from hand and unearth from the
+graveyard (CR 113.6, 602.2b).
 
 Warrior's Blades has `Equip {3}` and costs `{1}` less to equip for each
 `+1/+1` counter on the targeted creature. It costs `{1}` with two counters
@@ -3662,6 +3715,34 @@ inside `Only`. The policy's player columns represent four classes exactly
 (Lesson spells, Lesson or Shrine spells, Ally spells or abilities, and
 Powerstone mana). Other restrictions appear in `pooled_mana_classes` facts.
 
+Use `"CannotPayGeneric"` for mana that can pay specific mana symbols only
+(CR 106.6 and 107.4b). The restriction applies to announced X and the generic
+half of a monocolored hybrid symbol. A spending permission can relax the
+colors accepted by a symbol while preserving its nongeneric requirement.
+
+`AddOneColorManaValue` can bind a spending restriction to the source's
+chosen creature type and attach a `spend_effect` to the mana it produces
+(CR 106.6). Cavern of Souls uses `creature_purposes: ["Cast"]` with
+`spend_effect: "SpellCantBeCountered"`. The spell's payment receipt
+carries the protection, including when the mana pays an additional cost.
+
+### Mana producers in payment receipts
+
+When a spell or a live cast trigger checks where the spell's mana came from,
+manual payment distinguishes pooled units from different producers, even for
+the same color and spending class (CR 601.2h, 603.4). Devour Intellect and
+Smaug, Wicked Worm check the cast receipt for a Treasure producer. The receipt
+retains the original object so a sacrificed Treasure still qualifies through
+its last known information (CR 608.2h).
+
+### Paying life to add mana
+
+Channel's `PayLifeToAddMana` player effect permits the special action
+**Pay 1 life: Add {C}** until cleanup (CR 116.2c, 605.3a, 514.2). The action
+uses the same life total as Phyrexian mana and other life costs. Channel's
+mana can fund generic and colorless pips, including an announced X. Automatic
+payment tries ordinary mana before spending life.
+
 ### Phyrexian mana and life-for-mana substitution
 
 `ManaCost` strings accept monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,
@@ -3716,6 +3797,9 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   `PlayTerms.spending`), Phyrexian pips and colors covered by `PayLifeForMana`
   keep their 2-life option alongside any-mana payment. Pricing locks in that
   option for the converted pips, even if K'rrik leaves during mana production.
+  Payment prompts show `{Any}` for each converted pip payable with any type of
+  mana. Mana restricted to specific symbols, such as Jegantha's, can pay
+  these pips. Generic requirements keep their numbered notation.
   Two-color hybrid Phyrexian symbols (`{G/W/P}`, etc.) and colored cost
   reductions over Phyrexian pips are not modeled.
 
@@ -5130,6 +5214,14 @@ count, since earlier passes were over a smaller stack (CR 117.4, 117.5). The
 active player receives priority first in steps that grant priority and after a
 spell or non-mana ability resolves (CR 117.3a–b).
 
+Fabricate uses an entry trigger with `Effect::Fabricate` (CR 702.123a).
+When the ability resolves, its controller chooses between placing +1/+1
+counters on the source and creating that many Servo tokens. A departed
+source or a counter prohibition leaves only token creation. Endure uses the
+same choice procedure with the enduring permanent's controller and one
+Spirit whose size equals the count.
+[Marionette Apprentice](../managym/cards/data/mh3.json)
+
 Time Stop and Sundial of the Infinite end the turn during resolution. The
 engine drops earlier waiting triggers, exiles the stack, and checks state-based
 actions while still in the interrupted step. A required legend choice pauses
@@ -5430,7 +5522,7 @@ equivalent routes for Revenge of the Rats appear as one offer. A payment that
 exiles a card from hand points to each eligible payment card for the chooser.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
-with a nonzero `PaymentCost` (mana, waterbend taps against a generic
+with a `PaymentCost` (mana, waterbend taps against a generic
 obligation, or life) and `if_paid` / `if_declined` effect lists. Free "you
 may" instructions are not optional payments (`--test catalog` rejects a `{0}`
 mana cost): use `Effect::May` for a single optional branch or a two-branch
@@ -5448,6 +5540,13 @@ least the amount (CR 119.4) and loses the life at once, under manual and
 automatic payment alike; no mana ability is offered for it. People and policies see the same
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
+
+`PaymentCost::ObjectManaCost` reads the named object's mana cost during
+resolution (CR 608.2g). Flash names the creature that reached the battlefield,
+sets X to zero (CR 107.3g), and reduces only generic mana. The resulting
+`{0}` can still be accepted or declined. An object with no mana cost has an
+unpayable cost (CR 118.6). Flash sacrifices the creature during the same
+resolution if the cost goes unpaid.
 
 Scene prices each offer using the same `CastCostPrompt::answer` transition
 as casting. With five Mountains and no modifiers, Burst Lightning shows

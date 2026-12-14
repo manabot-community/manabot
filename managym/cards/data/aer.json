@@ -1,5 +1,18 @@
 [
   {
+    "key": "aer.bastion_inventor",
+    "scryfall_id": "856f804d-0213-4b86-bc6a-6a0a1147c4f9",
+    "name": "Bastion Inventor",
+    "mana_cost": "{5}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Vedalken", "Artificer"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["hexproof"],
+    "mana_assists": ["Improvise"],
+    "text_box": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nHexproof (This creature can't be the target of spells or abilities your opponents control.)"
+  },
+  {
     "key": "aer.druid_of_the_cowl",
     "scryfall_id": "a683f79b-0330-4fac-8279-6c0d888414b8",
     "name": "Druid of the Cowl",
@@ -53,6 +66,41 @@
       }
     ],
     "text_box": "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under your control this turn."
+  },
+  {
+    "key": "aer.herald_of_anguish",
+    "scryfall_id": "31a69ebe-4229-4067-8414-381b123fe63c",
+    "name": "Herald of Anguish",
+    "mana_cost": "{5}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "mana_assists": ["Improvise"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [{"effect": "Discard", "who": "EachOpponent"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}],
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nFlying\nAt the beginning of your end step, each opponent discards a card.\n{1}{B}, Sacrifice an artifact: Target creature gets -2/-2 until end of turn."
   },
   {
     "key": "aer.heroic_intervention",
@@ -219,6 +267,46 @@
       }
     ],
     "text_box": "Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card."
+  },
+  {
+    "key": "aer.walking_ballista",
+    "scryfall_id": "329a8738-3e17-403a-857a-0ba529ce8cd1",
+    "name": "Walking Ballista",
+    "mana_cost": "{X}{X}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 0,
+    "toughness": 0,
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "RemoveCounters", "from": "This", "kind": "plus_one_plus_one", "count": 1}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target."
   },
   {
     "key": "aer.whir_of_invention",

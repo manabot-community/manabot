@@ -64,9 +64,31 @@ pub struct TurnData {
     pub last_turn_player_id: Option<i32>,
 }
 
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+pub struct CompanionView {
+    pub definition_id: u32,
+    pub available: bool,
+}
+
+/// CR 106.4 and 106.13: floating mana by visible producer.
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
+#[serde(deny_unknown_fields)]
+pub struct PooledManaSource {
+    pub source: crate::decision_view::VisibleReference,
+    pub mana: [i32; 6],
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlayerData {
+    /// CR 103.2b: the revealed definition and whether it is still outside the game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<CompanionView>,
     pub player_index: i32,
     pub id: i32,
     pub is_agent: bool,
@@ -96,6 +118,9 @@ pub struct PlayerData {
     /// restriction has columns and in `lesson_mana` when restricted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pooled_mana_classes: Vec<PooledManaClassData>,
+    /// CR 106.4 and 106.13: source amounts already included in the pool totals.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pooled_mana_sources: Vec<PooledManaSource>,
     /// While set, this player can cast spells only from their hand until the
     /// named player's next turn begins (Avatar's Wrath). It overrides every
     /// card's `cast_permission`.
@@ -808,7 +833,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 104] = [
+pub const MODIFICATION_NAMES: [&str; 105] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -913,6 +938,7 @@ pub const MODIFICATION_NAMES: [&str; 104] = [
     "SetEnchant",
     "ControlledWhileSearchingLibrary",
     "SearchedCardsExiled",
+    "PayLifeToAddMana",
 ];
 
 impl ContinuousEffectData {
@@ -1138,6 +1164,7 @@ impl ContinuousEffectData {
             | Modification::NextSpellHasStorm(_)
             | Modification::CreatureRule(_)
             | Modification::BlockRestriction(_)
+            | Modification::PayLifeToAddMana
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw
@@ -1854,6 +1881,12 @@ impl Observation {
             }
         }
         PlayerData {
+            companion: p.companion.map(|companion| CompanionView {
+                definition_id: companion.definition.0,
+                available: game
+                    .state
+                    .is_outside_game(game.state.object_of(companion.card)),
+            }),
             main_counts: public_counts(&p.deck),
             unseen_counts: None,
             sideboard_counts: public_counts(&p.sideboard),
@@ -1914,6 +1947,12 @@ impl Observation {
                         .expect("registered rules payload"),
                     })
                 })
+                .collect(),
+            pooled_mana_sources: visible
+                .filter(|_| D::SCALAR)
+                .into_iter()
+                .flat_map(|visible| game.pooled_mana_sources(player, visible))
+                .map(|(_, pooled)| pooled)
                 .collect(),
             spent_graveyard_types: game
                 .state
@@ -3246,6 +3285,7 @@ impl Observation {
     ) -> SmallVec<[PublicId; 2]> {
         let game = visible.game;
         match action {
+            Action::PayLifeToAddMana { .. } => SmallVec::new(),
             Action::ChooseTrigger { trigger_id, .. } => game
                 .state
                 .trigger_placement
@@ -3274,6 +3314,7 @@ impl Observation {
             Action::PlayLand { object, .. }
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
+            | Action::TakeCompanion { object, .. }
             | Action::Foretell { object, .. }
             | Action::Plot { object, .. }
             | Action::Suspend { object, .. }

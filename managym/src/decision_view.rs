@@ -47,7 +47,9 @@ pub struct ManaOutput {
     pub lesson: [u8; 6],
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
 #[serde(deny_unknown_fields)]
 pub struct VisibleReference {
@@ -171,6 +173,7 @@ pub enum HolderStep {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpeningStep {
+    Companion,
     KeepOrMulligan { mulligans: usize },
     Bottom { remaining: usize },
     Entry,
@@ -360,6 +363,7 @@ pub struct OpeningSeat {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpeningStatus {
+    ChoosingCompanion,
     Deciding,
     Bottoming,
     Entering,
@@ -682,7 +686,7 @@ impl Game {
                 ability_index,
                 activation,
                 tap_remaining,
-                sacrifice_remaining,
+                departure_remaining,
                 ..
             } => {
                 suspended.source = self.target_reference(Target::Permanent(*permanent), viewer);
@@ -691,7 +695,7 @@ impl Game {
                 let remaining = if *tap_remaining > 0 {
                     *tap_remaining
                 } else {
-                    *sacrifice_remaining
+                    *departure_remaining
                 };
                 suspended.count = (remaining > 0).then_some(remaining);
                 suspended.cost = Some(activation.mana_cost.clone());

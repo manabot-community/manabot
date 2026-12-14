@@ -34,6 +34,15 @@ describe('restricted mana wording', () => {
       .toBe('for anything but spells from hand, normally expires at step end');
   });
 
+  it('describes counter protection on restricted mana', () => {
+    expect(pooledManaTerms({
+      mana: [0, 0, 0, 1, 0, 0],
+      restriction: 'Ogre creature spells',
+      effect: "the spell can't be countered",
+      combat: false,
+    })).toBe("only for Ogre creature spells, spend effect: the spell can't be countered, normally expires at step end");
+  });
+
   it('distinguishes step, end-of-combat, and end-of-turn mana expiry', () => {
     expect(pooledManaTerms({ mana: [0, 0, 0, 3, 3, 0], combat: false, expiry: 'end_of_turn' }))
       .toBe('normally expires at end of turn');

@@ -777,6 +777,8 @@ pub struct PooledManaView {
 pub struct LegacyPlayerView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pooled_mana_classes: Vec<PooledManaView>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pooled_mana_sources: Vec<crate::agent::observation::PooledManaSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana: Option<[i32; 6]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -833,6 +835,8 @@ pub struct LegacyPlayerView {
     pub remaining_sideboard_counts: Option<BTreeMap<String, u32>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sideboard: Vec<SideboardCardView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<crate::agent::observation::CompanionView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_hidden_count: Option<u32>,
     /// Unspent red mana stays until end of turn.

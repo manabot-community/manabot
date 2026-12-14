@@ -46,6 +46,7 @@ fn damage(
         target,
         amount,
         combat,
+        cant_be_prevented: false,
     }
 }
 

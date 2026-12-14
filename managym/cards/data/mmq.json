@@ -53,6 +53,44 @@
     "text_box": "{T}: Add {C}.\n{3}, {T}, Sacrifice a land: Destroy target nonbasic land."
   },
   {
+    "key": "mmq.food_chain",
+    "scryfall_id": "18a1bb9e-006c-495e-8f99-d451183d2669",
+    "name": "Food Chain",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Chosen",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": {
+              "value": "Arithmetic",
+              "op": "Add",
+              "left": {"value": "Property", "of": {"Paid": "Exiled"}, "property": "ManaValue"},
+              "right": 1
+            },
+            "restriction": {"Only": [{"Spell": {"card_type": "Creature"}}]}
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile a creature you control: Add X mana of any one color, where X is 1 plus the exiled creature's mana value. Spend this mana only to cast creature spells."
+  },
+  {
     "key": "mmq.high_market",
     "scryfall_id": "f4c58683-65a6-4df9-8952-458e397b1374",
     "name": "High Market",
@@ -69,6 +107,46 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice a creature: You gain 1 life."
+  },
+  {
+    "key": "mmq.invigorate",
+    "scryfall_id": "406b343c-90b5-4a4d-91c3-2fddcc9a0e05",
+    "name": "Invigorate",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"OpponentGainsLife": 3},
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land",
+                  "subtype": "Forest"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 4, "toughness": 4}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "If you control a Forest, rather than pay this spell's mana cost, you may have an opponent gain 3 life.\nTarget creature gets +4/+4 until end of turn."
   },
   {
     "key": "mmq.misdirection",

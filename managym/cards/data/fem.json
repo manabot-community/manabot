@@ -1,0 +1,23 @@
+[
+  {
+    "key": "fem.goblin_grenade",
+    "scryfall_id": "8837eaba-9602-4f63-9897-85583fcdcf51",
+    "name": "Goblin Grenade",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"subtype": "Goblin"}}}],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a Goblin.\nGoblin Grenade deals 5 damage to any target."
+  }
+]

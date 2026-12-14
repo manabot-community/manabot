@@ -4,6 +4,7 @@
   const PLAYER_EFFECT_STATUSES: Record<string, string> = {
     CantActivatePowerUp: "Can't power up",
     NextCreatureCastFlash: 'Next creature has flash',
+    PayLifeToAddMana: 'May pay 1 life to add {C} this turn',
     EachCreatureAttacksAndAvoidsController: 'Creatures must attack other players',
     NothingCanBeCountered: "Spells and abilities can't be countered",
     CantGainLife: "Can't gain life",
@@ -110,8 +111,11 @@
     ...(player.command?.length ? [{ key: 'Emblems' as const, count: player.command.length, cards: zoneCards(player, 'Emblems') }] : []),
     { key: 'Exile', count: player.zone_counts.EXILE, cards: zoneCards(player, 'Exile') },
   ]);
-  const knownHand = $derived(Object.entries(player.known_hand ?? {}).flatMap(([id, count]) =>
+  const knownHand = $derived(Object.entries(side === 'opponent' ? player.known_hand ?? {} : {}).flatMap(([id, count]) =>
     definitionNames?.[id] && count > 0 ? [`${count} × ${definitionNames[id]}`] : []));
+  const companion = $derived(player.companion?.available
+    ? definitionNames?.[player.companion.definition_id]
+    : undefined);
   const total = $derived(floatingTotal(player));
   const pool = $derived(total.some(Boolean) ? manaText(total) : null);
   // Mana that is not plain (restricted, with an effect when spent, or lasting
@@ -125,7 +129,7 @@
   const hasPlain = $derived(plain.some(Boolean));
   const counters = $derived(Object.entries(player.counters ?? {}).map(([kind, count]) => `${count} ${kind}`).join(', '));
   const statuses = $derived(playerEffectStatuses(player));
-  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses]
+  const label = $derived([name, `${player.life} life`, companion ? `Companion: ${companion}` : '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -144,6 +148,7 @@
   >
     <span class="type-title text-display block truncate">{name}</span>
     {#if caption}<span class="type-caption caption text-ink-2">{caption}</span>{/if}
+    {#if companion}<span class="type-caption">Companion · {companion}</span>{/if}
     {#if choosing}<span class="type-label choosing" data-testid="plate-choosing">Choosing…</span>{/if}
     <span class="life"><span class="numeral">{player.life}</span><span class="type-caption text-ink-2">life</span>
       {#if damage}{#key damage}<span class="dealt" data-testid="player-damage">−{damage}<span class="sr-only"> since your last move</span></span>{/key}{:else if stopLifeDelta !== 0}{#key stopLifeDelta}<span class="dealt" class:gain={stopLifeDelta > 0} data-testid="stop-delta" data-delta-kind={stopLifeDelta > 0 ? 'gain' : 'damage'}>{stopLifeDelta > 0 ? `+${stopLifeDelta}` : `−${Math.abs(stopLifeDelta)}`}</span>{/key}{/if}</span>
@@ -189,6 +194,11 @@
       <!-- Each class of mana is its pips and what sets it apart; with no plain mana the first joins the Floating line. -->
       {#each special as part, index (index)}
         <span class="pool-class" class:own-line={index > 0 || hasPlain} data-testid="mana-pool-class">{' '}<span aria-hidden="true"><Pips cost={poolSymbols(part.mana)} size={14} /></span><span class="sr-only">{manaText(part.mana)}{' '}</span>{part.terms}</span>
+      {/each}
+      {#each player.pooled_mana_sources ?? [] as part, index (index)}
+        {@const definition = part.source.definition}
+        {@const source = (definition != null && definitionNames?.[definition]) || 'unnamed source'}
+        <span class="pool-class own-line" data-testid="mana-pool-source"><span aria-hidden="true"><Pips cost={poolSymbols(part.mana)} size={14} /></span><span class="sr-only">{manaText(part.mana)}{' '}</span> from {source}</span>
       {/each}
     {:else}No floating mana{/if}
   </p>

@@ -30,6 +30,8 @@ mod otj;
 mod p02;
 #[path = "cards/pcy.rs"]
 mod pcy;
+#[path = "cards/pip.rs"]
+mod pip;
 #[path = "cards/pjou.rs"]
 mod pjou;
 #[path = "cards/plc.rs"]

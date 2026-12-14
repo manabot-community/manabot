@@ -450,6 +450,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Parity,
         Riot,
         AnchorWord(vec!["Abzan".into()]),
+        CardType,
     );
     witnesses!(out, CardType;
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,
@@ -628,6 +629,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExceptSpellsFromHand,
         OnlySpellsFrom(ZoneType::Exile),
         OnlySpellsOutsideHand,
+        CannotPayGeneric,
     );
     witnesses!(out, SpendEffect;
         CreatureEntersWithPlusOneCounter {
@@ -637,6 +639,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             spell: creature().into(), keyword: Keyword::Haste,
         },
         CopySpell { spell: creature().into() },
+        SpellCantBeCountered,
     );
     witnesses!(out, DamageRecipientFilter;
         Player(Actor::You),
@@ -773,6 +776,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             choosing_from: None,
         },
         Life(1),
+        OpponentGainsLife(3),
         AddCounters(counter, 1),
         Source(How::Tapped),
         // Announced payment renders its own projection and joins.
@@ -783,8 +787,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Mana(ManaCost::parse("{1}{B/P}")),
         Waterbend { generic: 1, x: 1 },
         Life(1),
+        OpponentGainsLife(3),
         GetCounters { kind: counter, count: 1 },
         LifeValue(Box::new(EffectValue::Fixed(1))),
+        ObjectManaCost { of: ObjectSelector::Moved, reduce_generic: 2 },
         Discard,
         DiscardMatching(predicate()),
         Reveal(creature()),
@@ -825,7 +831,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(
         out,
-        &ManaCost::parse("{B/P}").spent_as(ManaSpending::AnyColor),
+        &ManaCost::parse("{B/P}{U}").spent_as(ManaSpending::AnyColor),
     );
     witnesses!(out, CopyException;
         AddSubtypes(vec!["Wizard".into()]),
@@ -883,7 +889,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
             AdditionalLandPlay,
             NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,
-            LifeTotalCantChange,
+            LifeTotalCantChange, PayLifeToAddMana,
             CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
             SeesOpponentsHands, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
@@ -1045,6 +1051,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             entry_counters: 1,
             gains: vec![Keyword::Haste],
             copies: 1,
+            cant_be_countered: true,
         },
     );
     register_rules(

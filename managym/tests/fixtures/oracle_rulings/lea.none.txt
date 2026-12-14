@@ -11,6 +11,8 @@ lea.hill_giant
 lea.island
 lea.lightning_bolt
 lea.llanowar_elves
+lea.lord_of_atlantis
+lea.mana_vault
 lea.mind_twist
 lea.mountain
 lea.plains
@@ -22,4 +24,3 @@ lea.swamp
 lea.unsummon
 lea.wall_of_stone
 lea.war_mammoth
-lea.lord_of_atlantis

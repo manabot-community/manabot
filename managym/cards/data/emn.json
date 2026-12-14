@@ -35,6 +35,64 @@
     "text_box": "Return target creature card from your graveyard to your hand. If it's a Zombie card, draw a card."
   },
   {
+    "key": "emn.collective_brutality",
+    "scryfall_id": "cb94a02f-4660-45b6-8a39-941b710cf8f3",
+    "name": "Collective Brutality",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "RevealHandDiscardChosen",
+                  "player": "Target",
+                  "predicate": {"any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]}
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "LoseLife", "player": "Target", "amount": 2},
+                {"effect": "GainLife", "amount": 2}
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 3,
+        "escalate": "Discard"
+      }
+    },
+    "text_box": "Escalate—Discard a card. (Pay this cost for each mode chosen beyond the first.)\nChoose one or more —\n• Target opponent reveals their hand. You choose an instant or sorcery card from it. That player discards that card.\n• Target creature gets -2/-2 until end of turn.\n• Target opponent loses 2 life and you gain 2 life."
+  },
+  {
     "key": "emn.graf_rats",
     "scryfall_id": "3dedaff6-bd69-4fe3-a301-f7ea7c2f2861",
     "name": "Graf Rats",
@@ -215,6 +273,22 @@
       }
     ],
     "text_box": "Flying\nWhenever a player casts an instant or sorcery spell that targets only this creature, that player copies that spell for each other creature they control that the spell could target. Each copy targets a different one of those creatures."
+  },
+  {
+    "key": "emn.providence",
+    "scryfall_id": "2e5edd8d-8e10-4414-a326-95a672dfcff7",
+    "name": "Providence",
+    "mana_cost": "{5}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "SetLifeTotal", "amount": 26}],
+    "statics": [
+      {
+        "static": "OpeningHandReveal",
+        "when": {"when": "BeginningOf", "step": "Upkeep"},
+        "program": [{"effect": "SetLifeTotal", "amount": 26}]
+      }
+    ],
+    "text_box": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, your life total becomes 26.\nYour life total becomes 26."
   },
   {
     "key": "emn.splendid_reclamation",

@@ -345,11 +345,12 @@ impl<'a> ReferenceCensus<'a> {
             }
         }
 
-        // Procedure holds no object ids (OpeningHands is counts/stage, Finished is outcome).
-        match procedure {
-            GameProcedure::OpeningHands(_)
-            | GameProcedure::Playing
-            | GameProcedure::Finished(_) => {}
+        if let GameProcedure::OpeningHands(opening) = procedure {
+            if let Some(revealed) = &opening.revealed {
+                for &object in revealed.iter() {
+                    self.mark_object(object);
+                }
+            }
         }
 
         // PriorityState holds no object ids.
@@ -412,7 +413,8 @@ impl<'a> ReferenceCensus<'a> {
             let Player {
                 id: _,
                 index: _,
-                deck: _,          // immutable roster
+                deck: _, // immutable roster
+                companion: _,
                 sideboard: _,     // immutable roster
                 known_hand: _,    // definition counts only
                 known_library: _, // definition counts by rank only
@@ -1416,6 +1418,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
             | CostComponent::LifeForMana(_)
+            | CostComponent::OpponentGainsLife(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
@@ -1635,6 +1638,9 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::PlayLand { .. }
             | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
+            FrameCompletion::TakeCompanion(card) => {
+                self.mark_object(self.game.state.object_of(*card))
+            }
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
             FrameCompletion::CostStep { payment, delve } => {
                 self.walk_payment(payment);
@@ -1706,6 +1712,7 @@ impl<'a> ReferenceCensus<'a> {
                     target,
                     amount: _,
                     combat: _,
+                    ..
                 } => {
                     self.mark_opt_object(*source);
                     match target {
@@ -2952,6 +2959,37 @@ impl Game {
             }
         }
         true
+    }
+
+    /// CR 106.3 and 601.2h: compare the live or last-known characteristics of
+    /// producers without the reference census, which names pooled origins.
+    pub(super) fn equivalent_mana_producers(&self, left: ObjectId, right: ObjectId) -> bool {
+        if left == right {
+            return true;
+        }
+        match (
+            self.state.permanent_of(left),
+            self.state.permanent_of(right),
+        ) {
+            (Some(left_id), Some(right_id)) => {
+                self.same_object_pair_cheap(true, left, right)
+                    && self.foldable_permanent_view(left_id).is_some_and(|view| {
+                        self.post_census_permanents_equivalent(left_id, &view, right_id)
+                    })
+            }
+            (None, None) if self.state.live(left).is_none() && self.state.live(right).is_none() => {
+                let (Some(left), Some(right)) = (self.object_lki(left), self.object_lki(right))
+                else {
+                    return false;
+                };
+                let mut comparable = left.clone();
+                comparable.object = right.object;
+                comparable.permanent = right.permanent;
+                comparable.presentation_id = right.presentation_id;
+                comparable == *right
+            }
+            _ => false,
+        }
     }
 
     /// Whether two battlefield permanents are currently game-indistinguishable.
