@@ -4,11 +4,14 @@
 //! DECKS and ACTIONS literals on a scalar `Env` and reports the heaviest
 //! steps; `boards` builds priority positions with many mana sources and one
 //! spell whose cost passes the optimistic bounds, and reports the work of
-//! computing that position's legal actions. A digest folds every action count
+//! refreshing priority and building the observation. Each board counts allocations
+//! on a separate, identical refresh. `coupled` runs only the Citadel pair.
+//! In replay mode a digest folds every action count
 //! so a behavior change shows beside the counts. Run in release:
 //! `cargo run --release --features benchmark --example bench_payment --manifest-path managym/Cargo.toml -- boards`.
-use managym::agent::action::ActionSpaceKind;
+use managym::agent::action::{ActionSpaceKind, ActionType};
 use managym::agent::env::Env;
+use managym::allocator;
 use managym::benchmark_payments::{reset, snapshot, Metrics};
 use managym::state::player::ManaFloats;
 use managym::state::player::{DecklistMode, GameSetup, PlayerConfig};
@@ -90,8 +93,8 @@ fn deck(cards: &[(&str, usize)]) -> BTreeMap<String, usize> {
 }
 
 /// One priority position for seat 0: `battlefield` forced ready, `hand` the
-/// only cards in hand. The measured region is the legal-action computation.
-fn board(label: &str, battlefield: &[(&str, usize)], hand: &[&str]) {
+/// only cards in hand. Leave priority stale until the measured refresh.
+fn position(battlefield: &[(&str, usize)], hand: &[&str]) -> Env {
     let mut cards: BTreeMap<String, usize> = BTreeMap::new();
     for (name, n) in battlefield {
         *cards.entry(name.to_string()).or_default() += n;
@@ -112,51 +115,108 @@ fn board(label: &str, battlefield: &[(&str, usize)], hand: &[&str]) {
         env.step(0).unwrap();
     }
     env.scenario_clear_hand(0).unwrap();
-    let mut permanents = 0;
     for (name, n) in battlefield {
         for _ in 0..*n {
             env.scenario_force_battlefield(0, name, true).unwrap();
-            permanents += 1;
         }
     }
     for name in hand {
         env.scenario_force_card_in_hand(0, name).unwrap();
     }
+    env
+}
+
+fn board(
+    label: &str,
+    battlefield: &[(&str, usize)],
+    hand: &[&str],
+    life: Option<i32>,
+) -> (Metrics, bool) {
+    let prepare = || {
+        let mut env = position(battlefield, hand);
+        if let Some(life) = life {
+            env.scenario_set_life(0, life).unwrap();
+        }
+        env
+    };
+    let mut env = prepare();
     reset();
     let start = Instant::now();
-    env.scenario_refresh().unwrap();
+    let observation = env.scenario_refresh().unwrap();
     let seconds = start.elapsed().as_secs_f64();
+    let payment = snapshot();
+
+    let mut counted = prepare();
+    reset();
+    allocator::start();
+    let repeated = counted.scenario_refresh().unwrap();
+    let (allocations, allocated_bytes) = allocator::stop();
+    assert_eq!(observation.action_space, repeated.action_space, "{label}");
+    assert_eq!(
+        serde_json::to_value(&payment).unwrap(),
+        serde_json::to_value(snapshot()).unwrap(),
+        "{label}"
+    );
+
+    let actions = &observation.action_space.actions;
+    let cast = actions
+        .iter()
+        .any(|action| action.action_type == ActionType::PriorityCastSpell);
+    let permanents: usize = battlefield.iter().map(|(_, n)| n).sum();
     println!(
         "{}",
         serde_json::json!({"workload":label,"permanents":permanents,"hand":hand,
-            "actions":env.action_count().unwrap(),"seconds":seconds,"payment":snapshot()})
+            "actions":actions.len(),"cast":cast,"seconds":seconds,"payment":payment,
+            "allocations":allocations,"allocated_bytes":allocated_bytes})
     );
+    (payment, cast)
+}
+
+fn coupled() {
+    // At 28 life the Angel powers up the Audience. Even its two green
+    // mana plus both Citadels leave Gilded Lotus one mana short.
+    for (label, forests) in [("citadel-unpayable", 0), ("citadel-payable", 1)] {
+        let battlefield = [
+            ("Tarnished Citadel", 2),
+            ("Angel of Vitality", 1),
+            ("Raucous Audience", 1),
+            ("Forest", forests),
+        ];
+        let (payment, cast) = board(label, &battlefield, &["Gilded Lotus"], Some(28));
+        assert!(payment.coupled_forks > 0, "{label} skipped coupled search");
+        assert_eq!(cast, forests == 1, "{label}");
+    }
 }
 
 fn boards(max_lands: usize) {
+    coupled();
     for lands in (6..=max_lands).step_by(2) {
         // A two-color land's optimistic output is both colors at once.
         board(
             &format!("dual-unpayable-{lands}"),
             &[("Forest", lands), ("Airship Engine Room", 1)],
             &["Sokka, Bold Boomeranger"],
+            None,
         );
         // Herbalist's any-color ability is optimistically one of each color.
         board(
             &format!("herbalist-unpayable-{lands}"),
             &[("Forest", lands), ("Hermitic Herbalist", 1)],
             &["Sokka, Bold Boomeranger"],
+            None,
         );
         board(
             &format!("herbalist-payable-{lands}"),
             &[("Forest", lands), ("Hermitic Herbalist", 2)],
             &["Dragonfly Swarm"],
+            None,
         );
         // A paid filter nests a payment inside the unpayable one.
         board(
             &format!("filter-unpayable-{lands}"),
             &[("Forest", lands), ("Prophetic Prism", 1)],
             &["Sokka, Bold Boomeranger"],
+            None,
         );
         // Three creatures fund only one activation. Sokka needs two colors.
         board(
@@ -167,12 +227,14 @@ fn boards(max_lands: usize) {
                 ("Compassionate Healer", 2),
             ],
             &["Sokka, Bold Boomeranger"],
+            None,
         );
         // Lesson-only mana beside a non-Lesson and a Lesson spell.
         board(
             &format!("herbalist-lesson-{lands}"),
             &[("Mountain", lands), ("Hermitic Herbalist", 1)],
             &["Crashing Wave", "Waterbending Lesson"],
+            None,
         );
         // Waterbend X: one payment question per X over lands and helpers.
         board(
@@ -184,6 +246,7 @@ fn boards(max_lands: usize) {
                 ("Hermitic Herbalist", 1),
             ],
             &["Sokka, Bold Boomeranger"],
+            None,
         );
     }
 }
@@ -192,7 +255,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("replay") => replay(&args[2]),
+        Some("coupled") => coupled(),
         Some("boards") => boards(args.get(2).map_or(12, |n| n.parse().unwrap())),
-        _ => panic!("usage: bench_payment replay <script.py> | boards [max_lands]"),
+        _ => panic!("usage: bench_payment replay <script.py> | boards [max_lands] | coupled"),
     }
 }
