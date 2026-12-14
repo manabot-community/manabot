@@ -3,6 +3,7 @@
 import pytest
 
 from manabot.semantic.learning import TOKEN_KINDS
+from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.modal_spells import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
@@ -75,5 +76,10 @@ def test_blackmail_keeps_unrevealed_hand_cards_out_of_the_caster_input(
     seen = _hand_names(env, caster, card_frames)
     assert all(card in seen for card in held[:3])
     assert held[3] not in seen
+    text = capture_text_decision(env, history_capacity=0).text
+    # The open decklist names every printing; only revealed cards get a visible alias.
+    visible = text.split("Visible cards outside")[1]
+    assert all(f"({card}) [" in visible for card in held[:3])
+    assert f"({held[3]}) [" not in visible
     # The opponent's own view still knows the card it kept back.
     assert held[3] in _hand_names(env, opponent, card_frames)
