@@ -1401,7 +1401,7 @@ fn nonmana_activation_discount_applies_across_zones() {
     s.game_mut().state[source].activated_abilities = vec![
         ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("2"),
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         },
         ActivatedAbilityDefinition {
@@ -1410,7 +1410,8 @@ fn nonmana_activation_discount_applies_across_zones() {
                 mana: Mana::parse("G"),
                 amount: 1.into(),
                 until_end_of_combat: false,
-            }],
+            }]
+            .into(),
             ..Default::default()
         },
     ];
