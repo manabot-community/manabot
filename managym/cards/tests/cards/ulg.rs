@@ -397,3 +397,29 @@ fn goblin_welder_rejects_an_artifact_card_in_another_players_graveyard() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!crate::support::inspect::can_activate(&s, welder));
 }
+
+/// Two Welders target the same artifact. The first swap removes it, so the
+/// second ability's artifact target is illegal on resolution (CR 608.2b) and
+/// nothing is returned for it: its graveyard card stays put.
+#[test]
+fn goblin_welder_does_nothing_when_its_artifact_target_is_gone() {
+    let mut s = five_color_setup(&["Goblin Welder", "Sol Ring", "Grim Monolith"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let first = s.force_permanent_on_battlefield(0, "Goblin Welder");
+    let second = s.force_permanent_on_battlefield(0, "Goblin Welder");
+    crate::support::game::clear_summoning_sickness(&mut s, first);
+    crate::support::game::clear_summoning_sickness(&mut s, second);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let monolith_a = crate::support::game::plant_in_graveyard(&mut s, 0, "Grim Monolith");
+    let monolith_b = crate::support::game::plant_in_graveyard(&mut s, 0, "Grim Monolith");
+    activate(&mut s, first, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    assert!(s.choose_target(Target::GraveyardCard(monolith_a)));
+    // Respond with the second Welder against the same artifact (it resolves first).
+    activate(&mut s, second, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    assert!(s.choose_target(Target::GraveyardCard(monolith_b)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, monolith_b), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, monolith_a), Some(ZoneType::Graveyard));
+}
