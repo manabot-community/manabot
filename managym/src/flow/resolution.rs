@@ -1129,7 +1129,7 @@ impl Game {
             .map(PropertyValue::count)
     }
 
-    fn object_property_or_lki(
+    pub(super) fn object_property_or_lki(
         &self,
         object: ObjectId,
         property: ObjectProperty,
@@ -4335,6 +4335,7 @@ impl Game {
                             min: count.into(),
                             max: Some(count.into()),
                             max_total_power: None,
+                            extremum: None,
                             card_types: Vec::new(),
                             card_type: None,
                             next_type: 0,
@@ -6029,6 +6030,7 @@ impl Game {
                 min,
                 max,
                 max_total_power,
+                extremum,
                 card_types,
                 effects,
             } => {
@@ -6055,7 +6057,8 @@ impl Game {
                         by_you: *by_you,
                         min: bound(min),
                         max: max.as_ref().map(bound),
-                        max_total_power: *max_total_power,
+                        max_total_power: max_total_power.map(i32::from),
+                        extremum: extremum.clone(),
                         card_types: card_types.clone(),
                         card_type: None,
                         next_type: 0,

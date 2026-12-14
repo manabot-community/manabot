@@ -79,6 +79,27 @@
     "text_box": "You may have this creature enter as a copy of any nonland permanent on the battlefield."
   },
   {
+    "key": "ktk.crackling_doom",
+    "scryfall_id": "f83c7d53-2599-42a9-ae96-a2699c5164cb",
+    "name": "Crackling Doom",
+    "mana_cost": "{W}{B}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}},
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "EachOpponent",
+        "min": 1,
+        "max": 1,
+        "extremum": {"property": "Power", "kind": "Max"},
+        "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Crackling Doom deals 2 damage to each opponent. Each opponent sacrifices a creature with the greatest power among creatures that player controls."
+  },
+  {
     "key": "ktk.deflecting_palm",
     "scryfall_id": "32374918-1bcb-4516-96af-f27da752517e",
     "name": "Deflecting Palm",
