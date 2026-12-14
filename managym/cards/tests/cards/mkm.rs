@@ -446,6 +446,46 @@ fn crucible_long_goodbye_ignores_ward_but_cannot_target_a_large_creature() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
 
+/// Ward—Sacrifice a creature (CR 702.21a): an opponent targeting Vein Ripper
+/// has its spell countered unless they sacrifice a creature as the ward
+/// trigger resolves.
+#[test]
+fn vein_ripper_ward_counters_unless_the_caster_sacrifices_a_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Vein Ripper", "Gray Ogre", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let ripper = s.force_permanent_on_battlefield(1, "Vein Ripper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let (ripper_card, ogre_card) = (card_of(&s, ripper), card_of(&s, ogre));
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ripper)));
+    crate::support::play::pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, ripper_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&declined, ogre_card), Some(ZoneType::Battlefield));
+    let damage = |s: &crate::support::game::Scenario| {
+        s.game().state.permanents[ripper].as_ref().unwrap().damage
+    };
+    assert_eq!(damage(&declined), 0, "the Bolt was countered");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ripper_card), Some(ZoneType::Battlefield));
+    assert_eq!(damage(&s), 3, "the Bolt resolved after the ward was paid");
+}
+
 /// "Whenever a creature dies" counts creatures of either player (CR 700.4):
 /// each death drains target opponent for 2.
 #[test]
