@@ -11,15 +11,11 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 from pydantic import ConfigDict, Field, model_validator
-import torch
 
-from manabot.backends.torch.checkpoint import load_policy
-from manabot.backends.torch.policy import Inference
-from manabot.backends.torch.runtime import preserve_rng
 from manabot.env.failures import ScalarCapture
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
@@ -33,6 +29,9 @@ from manabot.policy.rows import PolicyRows
 from manabot.sim.player import encode_decisions
 import managym
 from managym.decision import Command, Observation
+
+if TYPE_CHECKING:
+    from manabot.backends.torch.policy import Inference
 
 
 class SelectionGameSpec(Strict):
@@ -128,7 +127,7 @@ class SelectionDataset(FrozenRecord):
 
 
 def collect_selection_game(
-    inference: Inference,
+    inference: "Inference",
     match: Match,
     spec: SelectionGameSpec,
     path: Path,
@@ -142,6 +141,8 @@ def collect_selection_game(
     Both seats use the same frozen model and a game-local action RNG. Forced
     native auto-resolution is not a policy row; distance counts surfaced rows.
     """
+    import torch
+
     setup = match.to_rust()
     validate_agent_setup(inference.policy, setup)
     space = inference.policy.observation_space
@@ -319,6 +320,9 @@ def collect_selection(
         if saved.collection_sha256 != collection_digest:
             raise ValueError("selection output belongs to other collection inputs")
         return out
+    from manabot.backends.torch.checkpoint import load_policy
+    from manabot.backends.torch.runtime import preserve_rng
+
     payload = read_metadata(policy)
     with preserve_rng("cpu"):
         agent, _ = load_policy(read_policy_checkpoint(policy, payload))
