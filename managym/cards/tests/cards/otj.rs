@@ -1148,6 +1148,57 @@ fn magda_makes_one_tapped_treasure_per_turn_for_crimes() {
     assert!(tapped(&s, treasures[0]));
 }
 
+/// Magda, the Hoardmaster [2024-04-12]: a player commits only one crime per
+/// spell, so Arc Trail aimed at an opponent and their creature makes one
+/// Treasure.
+#[test]
+fn magda_makes_one_treasure_for_a_spell_with_two_opposing_targets() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Arc Trail", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Arc Trail");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Magda, the Hoardmaster [2024-04-12]: changing a spell's target afterwards
+/// does not change whether its controller committed a crime, in either
+/// direction.
+#[test]
+fn magda_crime_is_fixed_when_the_spell_is_cast_not_by_later_retargeting() {
+    for (first_owner, treasures) in [(1, 1), (0, 0)] {
+        let mut s = five_color_setup(&[
+            "Magda, the Hoardmaster",
+            "Disenchant",
+            "Sol Ring",
+            "Redirect",
+        ]);
+        s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+        let first = s.force_permanent_on_battlefield(first_owner, "Sol Ring");
+        let second = s.force_permanent_on_battlefield(1 - first_owner, "Sol Ring");
+        let redirect = force_new_card_in_hand(&mut s, 1, "Redirect");
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(first)]);
+        spend_colorless(&mut s);
+        let disenchant = top_spell(&s).object;
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Priority);
+        s.pass_priority();
+        cast_card(&mut s, redirect);
+        assert!(s.choose_target(Target::StackSpell(disenchant)));
+        crate::support::play::resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(second)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures,
+            "first target owned by player {first_owner}"
+        );
+    }
+}
+
 /// CR 700.13: targeting your own permanent is no crime.
 #[test]
 fn magda_ignores_targeting_your_own_permanent() {
