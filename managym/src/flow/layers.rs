@@ -1244,7 +1244,7 @@ impl ReadSet {
                 }
                 PlayerQuantity::Speed => self.state.speed = true,
                 PlayerQuantity::PartySize => {
-                    self.zone(ZoneType::Battlefield);
+                    self.fields |= CONTROL | CARD_TYPES | SUBTYPES;
                 }
                 PlayerQuantity::TurnsTaken | PlayerQuantity::ExtraTurnsBegun => {
                     self.state.history.include(HistoryReads::TURN)

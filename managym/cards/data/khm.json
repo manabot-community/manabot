@@ -310,14 +310,25 @@
               "effects": [
                 {"effect": "RemoveAllCounters", "from": "This", "kind": "plus_one_plus_one"},
                 {
-                  "effect": "Move",
-                  "what": {
-                    "select": "Each",
-                    "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
-                    "except": "This",
-                    "max_mana_value": "CountersRemovedThisWay"
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": "CountersRemovedThisWay",
+                    "op": "Ge",
+                    "right": 1
                   },
-                  "to": "Exile"
+                  "then": [
+                    {
+                      "effect": "Move",
+                      "what": {
+                        "select": "Each",
+                        "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                        "except": "This",
+                        "max_mana_value": "CountersRemovedThisWay"
+                      },
+                      "to": "Exile"
+                    }
+                  ]
                 }
               ]
             }

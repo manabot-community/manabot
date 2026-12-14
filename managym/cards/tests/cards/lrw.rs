@@ -1100,5 +1100,9 @@ fn spellstutter_sprite_cannot_target_a_larger_spell() {
     pay_rest(&mut s);
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Spellstutter Sprite").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Spellstutter Sprite")
+            .len(),
+        1
+    );
 }

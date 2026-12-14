@@ -2398,8 +2398,14 @@ impl Game {
     /// The opponent `source`'s as-enters choice named (CR 607.2d), while it is
     /// on the battlefield.
     pub(crate) fn source_chosen_player(&self, source: ObjectId) -> Option<PlayerId> {
-        let id = self.state.permanent_of(source)?;
-        self.live_permanent(id).chosen_opponent()
+        let chosen = match self.state.permanent_of(source) {
+            Some(id) => self.live_permanent(id).chosen.clone(),
+            None => self.object_lki(source)?.battlefield.chosen.clone(),
+        };
+        match chosen.as_deref() {
+            Some(ValueChoice::Opponent(player)) => Some(*player),
+            _ => None,
+        }
     }
 
     /// The player the Aura `aura` enchants, or enchanted as it left the

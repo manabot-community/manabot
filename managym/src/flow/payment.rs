@@ -4268,6 +4268,9 @@ impl Game {
         let candidates: Vec<_> = self
             .iter_battlefield_permanents(player)
             .filter_map(|id| {
+                if !self.can_be_sacrificed(id) {
+                    return None;
+                }
                 let view = self.characteristics(id);
                 let object = self.live_permanent(id).object;
                 (view.is_creature() && !receipt.paid_as(How::Sacrificed).any(|o| o == object))
