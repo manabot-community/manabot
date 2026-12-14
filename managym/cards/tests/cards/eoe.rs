@@ -2537,7 +2537,8 @@ fn history_terrasymbiosis_decline_then_accepts_actual_batch() {
                 ObjectSelector::each(ObjectClause::creature_you_control()),
                 CounterKind::PlusOnePlusOne,
                 1,
-            )],
+            )]
+            .into(),
             ..Default::default()
         });
     let decline = |a: &Action| matches!(a, Action::Decline { .. });
@@ -2634,7 +2635,8 @@ fn history_tapped_creatures_end_step(name: &str, expected_life: i32, expected_co
                 Effect::untap(ObjectSelector::This)
             } else {
                 Effect::tap(ObjectSelector::This)
-            }],
+            }]
+            .into(),
             ..Default::default()
         }];
 
@@ -2728,7 +2730,7 @@ fn distinct_land_names_price_is_locked() {
             PaymentCost::source(How::Tapped),
             PaymentCost::source(How::Sacrificed),
         ],
-        effects: vec![Effect::add_mana(Mana::parse("C"))],
+        effects: vec![Effect::add_mana(Mana::parse("C"))].into(),
         ..Default::default()
     }];
     let colossus = force_new_card_in_hand(&mut s, 0, "Fungal Colossus");
@@ -2997,7 +2999,7 @@ fn composition_radiant_strike_illegal_target_stops_lifegain() {
     let artifact = s.force_permanent_on_battlefield(0, "All-Fates Scroll");
     s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
     s.game_mut().state[ogre_card].activated_abilities = vec![ActivatedAbilityDefinition {
-        effects: vec![Effect::untap(ObjectSelector::This)],
+        effects: vec![Effect::untap(ObjectSelector::This)].into(),
         ..Default::default()
     }];
     until_end_of_turn(
@@ -5985,7 +5987,7 @@ fn rulings_survey_mechan_price_is_locked_before_mana_abilities() {
             PaymentCost::source(How::Tapped),
             PaymentCost::source(How::Sacrificed),
         ],
-        effects: vec![managym::state::ability::Effect::add_mana(Mana::parse("C"))],
+        effects: vec![managym::state::ability::Effect::add_mana(Mana::parse("C"))].into(),
         ..Default::default()
     }];
     s.allow_priority_floats();

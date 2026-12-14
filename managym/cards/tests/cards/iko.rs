@@ -6,8 +6,8 @@ use crate::support::{
         plant_in_graveyard, player_effect, until_end_of_turn, Scenario,
     },
     inspect::{
-        card_of, keywords, library, library_card, library_top, now, offer_labels, offered_cards,
-        offered_targets, permanent_named, permanent_of, tapped, zone_of,
+        card_of, keywords, library, library_card, library_top, now, offered_cards, offered_targets,
+        permanent_named, permanent_of, tapped, zone_of,
     },
     play::{
         activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
@@ -991,9 +991,10 @@ fn genesis_ultimatum_is_exiled_before_enters_triggers_are_stacked() {
     let genesis = cast(&mut s, "Genesis Ultimatum");
     resolve_top(&mut s);
     select_card(&mut s, wall);
-    if offer_labels(&s)
+    if s.action_space()
+        .actions
         .iter()
-        .any(|label| label.starts_with("Decline"))
+        .any(|action| matches!(action, Action::Decline { .. }))
     {
         choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     }

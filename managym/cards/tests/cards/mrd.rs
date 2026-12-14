@@ -97,7 +97,7 @@ fn foundations_5d_solemn_simulacrum() {
     let top = library_top(&s, 0);
     assert_eq!(
         crate::support::inspect::mode_labels(&s),
-        ["Draw 1 cards", "Decline"]
+        ["Draw a card", "Decline"]
     );
     let mut keep = s.clone();
     choose_mode(&mut keep, 1);

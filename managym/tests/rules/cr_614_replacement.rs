@@ -888,7 +888,8 @@ fn prevention_source(
                 transform: DamageTransform::PreventAll,
             }),
             duration: EffectDuration::EndOfTurn,
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     ogre

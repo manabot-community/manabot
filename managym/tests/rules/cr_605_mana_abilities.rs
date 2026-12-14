@@ -30,7 +30,8 @@ fn cr_605_2_zero_output_or_a_tapped_source_does_not_change_ability_kind() {
             mana: Mana::parse("G"),
             amount: ObjectSelector::each_you_control(CardPredicate::creature()).count(),
             until_end_of_combat: false,
-        }],
+        }]
+        .into(),
         ..Default::default()
     }];
     s.allow_priority_floats();
@@ -55,7 +56,7 @@ fn discard_for_green() -> (Scenario, PermanentId) {
     object.mana_abilities.clear();
     object.activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Discard],
-        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
         ..Default::default()
     }];
     s.force_card_in_hand(0, "Gray Ogre");

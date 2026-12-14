@@ -242,12 +242,17 @@ impl TargetAnswers {
     fn serialize_stacked<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut map = serializer.serialize_map(None)?;
+        self.write_stacked(&mut map)?;
+        map.end()
+    }
+
+    fn write_stacked<M: serde::ser::SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
         map.serialize_entry("targets", &self.chosen)?;
         map.serialize_entry("target_req_indices", &self.clauses)?;
         if !self.divisions.is_empty() {
             map.serialize_entry("target_divisions", &self.divisions)?;
         }
-        map.end()
+        Ok(())
     }
 
     /// An activated ability omits its clause indices when they are empty.
@@ -402,6 +407,8 @@ pub struct SpellLki {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ActivatedAbilityOnStack {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chosen_modes: Vec<usize>,
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
     /// The exact activated ability when its effect makes it a copiable value.
@@ -464,71 +471,138 @@ fn serialize_activation_source<S: serde::Serializer>(
     map.end()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
-pub struct TriggeredAbilityOnStack {
-    /// Captured characteristics if the catalog row alone cannot identify the
-    /// triggering face. Forks and copied abilities share this immutable value.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub source_face: Option<std::sync::Arc<super::card::PrintedCharacteristics>>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+/// Event-time facts and choices carried intact from collection to resolution.
+#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
+pub struct TriggerOccurrence {
     pub program: bool,
     /// Whether this occurrence can find its source's departure arrival (CR 400.7e, f).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follows_departure: bool,
-    #[serde(skip_serializing_if = "crate::is_zero")]
     pub triggering_amount: i32,
     /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
-    #[serde(skip_serializing_if = "crate::is_zero")]
     pub triggering_modes: u8,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remembered: Vec<ObjectBinding>,
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub source_transforms: u32,
-    pub id: PublicId,
     pub controller: PlayerId,
-    #[serde(flatten)]
     pub source_identity: Option<AbilitySource>,
     pub source_lki: Option<std::sync::Arc<PermanentLki>>,
-    #[serde(
-        rename = "source_card_registry_key",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub source_definition_id: Option<CardDefId>,
     pub ability_index: usize,
-    #[serde(flatten, serialize_with = "TargetAnswers::serialize_stacked")]
-    pub answers: TargetAnswers,
     /// Object from the triggering event that the ability's effects
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
     /// Final copy choices when the triggering spell has already left.
-    #[serde(rename = "departed_spell", skip_serializing_if = "Option::is_none")]
     pub departed: Option<std::sync::Arc<Departed>>,
     /// The trigger's player ("they": the caster of the triggering spell).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub player: Option<PlayerId>,
-    #[serde(skip_serializing_if = "AnnouncedCosts::is_empty")]
     pub announced_costs: AnnouncedCosts,
     /// The ability's X (`PendingTrigger::x`).
-    #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: i32,
     /// The mana spent to cast the permanent whose entering triggered this,
     /// for its own "mana spent to cast" (`PendingTrigger::spent`).
-    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
     /// The modes chosen for a modal trigger (CR 700.2b); empty for
     /// any other trigger, or when "up to" chose none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub chosen_modes: Vec<usize>,
     /// The complete rule when this is not a slot on the source's face.
-    #[serde(rename = "inline_effects")]
     pub inline: Option<Box<super::ability::InlineTrigger>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub inherited_from: Option<CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// triggered ability, or `None` for printed / Layer-1 copied abilities.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub acquired: Option<super::ability::GrantKey>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
+pub struct TriggeredAbilityOnStack {
+    pub occurrence: TriggerOccurrence,
+    /// Captured characteristics if the catalog row alone cannot identify the
+    /// triggering face. Forks and copied abilities share this immutable value.
+    pub source_face: Option<std::sync::Arc<super::card::PrintedCharacteristics>>,
+    pub source_transforms: u32,
+    pub id: PublicId,
+    pub source_definition_id: Option<CardDefId>,
+    pub answers: TargetAnswers,
+}
+
+impl std::ops::Deref for TriggeredAbilityOnStack {
+    type Target = TriggerOccurrence;
+    fn deref(&self) -> &Self::Target {
+        &self.occurrence
+    }
+}
+impl std::ops::DerefMut for TriggeredAbilityOnStack {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.occurrence
+    }
+}
+
+// The canonical stack encoding interleaves occurrence and placement fields.
+impl serde::Serialize for TriggeredAbilityOnStack {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        if self.source_face.is_some() {
+            map.serialize_entry("source_face", &self.source_face)?;
+        }
+        if self.program {
+            map.serialize_entry("program", &self.program)?;
+        }
+        if self.follows_departure {
+            map.serialize_entry("follows_departure", &self.follows_departure)?;
+        }
+        if self.triggering_amount != 0 {
+            map.serialize_entry("triggering_amount", &self.triggering_amount)?;
+        }
+        if self.triggering_modes != 0 {
+            map.serialize_entry("triggering_modes", &self.triggering_modes)?;
+        }
+        if !self.remembered.is_empty() {
+            map.serialize_entry("remembered", &self.remembered)?;
+        }
+        if self.source_transforms != 0 {
+            map.serialize_entry("source_transforms", &self.source_transforms)?;
+        }
+        map.serialize_entry("id", &self.id)?;
+        map.serialize_entry("controller", &self.controller)?;
+        if let Some(source) = self.source_identity {
+            map.serialize_entry("source_card", &source.object())?;
+            map.serialize_entry(
+                "source_ref",
+                &crate::game_object::Exact(&source.reference()),
+            )?;
+        }
+        map.serialize_entry("source_lki", &self.source_lki)?;
+        if self.source_definition_id.is_some() {
+            map.serialize_entry("source_card_registry_key", &self.source_definition_id)?;
+        }
+        map.serialize_entry("ability_index", &self.ability_index)?;
+        self.answers.write_stacked(&mut map)?;
+        map.serialize_entry("context", &self.context)?;
+        if self.departed.is_some() {
+            map.serialize_entry("departed_spell", &self.departed)?;
+        }
+        if self.player.is_some() {
+            map.serialize_entry("player", &self.player)?;
+        }
+        if !self.announced_costs.is_empty() {
+            map.serialize_entry("announced_costs", &self.announced_costs)?;
+        }
+        if self.x != 0 {
+            map.serialize_entry("x", &self.x)?;
+        }
+        if !self.spent.is_empty() {
+            map.serialize_entry("spent", &self.spent)?;
+        }
+        if !self.chosen_modes.is_empty() {
+            map.serialize_entry("chosen_modes", &self.chosen_modes)?;
+        }
+        map.serialize_entry("inline_effects", &self.inline)?;
+        if self.inherited_from.is_some() {
+            map.serialize_entry("inherited_from", &self.inherited_from)?;
+        }
+        if self.acquired.is_some() {
+            map.serialize_entry("acquired", &self.acquired)?;
+        }
+        map.end()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
@@ -699,9 +773,42 @@ impl StackObject {
 
 impl TriggeredAbilityOnStack {
     pub fn ability_key(&self) -> Option<crate::ability::AbilityKey> {
+        self.occurrence.ability_key(self.source_definition_id)
+    }
+}
+impl TriggerOccurrence {
+    pub fn new(
+        controller: PlayerId,
+        source_identity: impl Into<Option<AbilitySource>>,
+        ability_index: usize,
+    ) -> Self {
+        Self {
+            controller,
+            source_identity: source_identity.into(),
+            ability_index,
+            source_lki: None,
+            inline: None,
+            inherited_from: None,
+            acquired: None,
+            program: false,
+            follows_departure: false,
+            remembered: Vec::new(),
+            chosen_modes: Vec::new(),
+            context: None,
+            departed: None,
+            player: None,
+            triggering_amount: 0,
+            triggering_modes: 0,
+            announced_costs: Default::default(),
+            x: 0,
+            spent: Default::default(),
+        }
+    }
+
+    pub fn ability_key(&self, face: Option<CardDefId>) -> Option<crate::ability::AbilityKey> {
         use crate::ability::{AbilityKey, AbilitySet, AbilitySlot, TriggerCarrier};
         let set = match self.inline.as_deref().map(|inline| &inline.event) {
-            None => AbilitySet::Printed(self.source_definition_id?),
+            None => AbilitySet::Printed(face?),
             Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
             Some(TriggerCarrier::Delayed | TriggerCarrier::Reflexive) => return None,
         };

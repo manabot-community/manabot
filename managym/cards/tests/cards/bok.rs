@@ -33,7 +33,7 @@ fn umezawas_jitte_charges_on_combat_damage_and_spends_one_per_mode() {
     let jitte = s.force_permanent_on_battlefield(0, "Umezawa's Jitte");
     let bears = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.set_player_mana_pool(0, "2");
-    activate(&mut s, jitte, 3);
+    activate(&mut s, jitte, 1);
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
 
@@ -44,12 +44,14 @@ fn umezawas_jitte_charges_on_combat_damage_and_spends_one_per_mode() {
     assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 2);
 
     let life = s.life(0);
-    activate(&mut s, jitte, 2);
+    activate(&mut s, jitte, 0);
+    choose_mode(&mut s, 2);
     settle(&mut s);
     assert_eq!(s.life(0), life + 2);
     assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 1);
 
-    activate(&mut s, jitte, 1);
+    activate(&mut s, jitte, 0);
+    choose_mode(&mut s, 1);
     assert!(s.choose_target(Target::Permanent(bears)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(bears).pt(), (1, 1));
@@ -132,6 +134,7 @@ fn jitte_setup() -> (Scenario, PermanentId, [PermanentId; 2]) {
 fn jitte_plus_two_resolves_unequipped_without_effect() {
     let (mut s, jitte, [first, second]) = jitte_setup();
     activate(&mut s, jitte, 0);
+    choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 0);
     assert_eq!(s.game().characteristics(first).pt(), (2, 2));
@@ -143,6 +146,7 @@ fn jitte_plus_two_follows_the_jitte_to_a_new_creature() {
     let (mut s, jitte, [first, second]) = jitte_setup();
     jitte_attach(&mut s, jitte, first);
     activate(&mut s, jitte, 0);
+    choose_mode(&mut s, 0);
     jitte_attach(&mut s, jitte, second);
     settle(&mut s);
     assert_eq!(s.game().characteristics(first).pt(), (2, 2));
@@ -154,9 +158,70 @@ fn jitte_plus_two_uses_last_known_equipped_creature_when_the_jitte_left() {
     let (mut s, jitte, [first, second]) = jitte_setup();
     jitte_attach(&mut s, jitte, first);
     activate(&mut s, jitte, 0);
+    choose_mode(&mut s, 0);
     let card = card_of(&s, jitte);
     crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
     settle(&mut s);
     assert_eq!(s.game().characteristics(first).pt(), (4, 4));
     assert_eq!(s.game().characteristics(second).pt(), (2, 2));
+}
+
+#[test]
+fn modal_activated_limits_and_history_follow_the_slot() {
+    use crate::support::{inspect::top_activation, play::offers_ability};
+    use managym::{
+        agent::action::Action,
+        state::ability::{Effect, Modes},
+    };
+    for (once_only, once_each_turn, this_turn) in [
+        (true, false, false),
+        (false, true, false),
+        (false, false, false),
+        (false, false, true),
+    ] {
+        let (mut s, _, [source, _]) = jitte_setup();
+        let card = card_of(&s, source);
+        s.game_mut().state[card].activated_abilities =
+            vec![managym::state::card::ActivatedAbilityDefinition {
+                restrictions: managym::state::card::ActivationRestrictions {
+                    once_only,
+                    once_each_turn,
+                    ..Default::default()
+                },
+                effects: Modes {
+                    modes: vec![
+                        vec![Effect::gain_life(1)],
+                        vec![Effect::gain_life(2)],
+                        vec![Effect::gain_life(3)],
+                    ],
+                    unchosen: !this_turn,
+                    unchosen_this_turn: this_turn,
+                    ..Default::default()
+                }
+                .into(),
+                ..Default::default()
+            }];
+        activate(&mut s, source, 0);
+        choose_mode(&mut s, 1);
+        assert_eq!(top_activation(&s).chosen_modes, [1]);
+        settle(&mut s);
+        assert!(!offers_ability(&mut s, source, 1));
+        if once_only || once_each_turn {
+            assert!(!offers_ability(&mut s, source, 0));
+        } else {
+            activate(&mut s, source, 0);
+            let modes: Vec<_> = s
+                .action_space()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    Action::ChooseMode { mode, .. } => Some(*mode),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(modes, [0, 2]);
+            choose_mode(&mut s, 2);
+            settle(&mut s);
+        }
+    }
 }

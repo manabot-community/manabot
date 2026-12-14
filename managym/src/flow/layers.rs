@@ -1547,7 +1547,7 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
     for modifier in &ability.cost_modifications {
         reads.cost_modification(modifier);
     }
-    for effect in &ability.effects {
+    for effect in ability.effects.all_effects() {
         effect_reads(&mut reads, effect);
     }
     Some(reads)
@@ -2867,7 +2867,7 @@ fn finish_object(
         let resolve_entry_mana = dirty & DIRTY_ACTIVATIONS != 0
             && view.activated_abilities.iter().any(|ability| {
                 matches!(
-                    ability.effects.first(),
+                    ability.effects.in_modes(&[]).next(),
                     Some(Effect::AddOneColorManaValue {
                         amount: EffectValue::Fixed(_),
                         ..
@@ -5240,7 +5240,7 @@ fn tap_for_mana(effect: Effect) -> ActivatedAbilityDefinition {
         costs: vec![crate::state::ability::PaymentCost::source(
             crate::state::payment::How::Tapped,
         )],
-        effects: vec![effect],
+        effects: vec![effect].into(),
         ..Default::default()
     }
 }

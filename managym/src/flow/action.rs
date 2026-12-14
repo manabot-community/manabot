@@ -5,9 +5,10 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // Player action computation and action space construction.
 
 use crate::agent::ability_description::{
-    capitalized, cost_description, counter_description, effects_description,
-    effects_description_for, flash_surcharge_description, mana_choices_description,
-    mana_description, payment_description, pending_trigger_description, token_creation_description,
+    activated_ability_description, capitalized, cost_description, counter_description,
+    effects_description, effects_description_for, flash_surcharge_description,
+    mana_choices_description, mana_description, payment_description, pending_trigger_description,
+    program_description, token_creation_description, zone_phrase, zone_word,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -70,14 +71,25 @@ impl Game {
             } => {
                 let card = self.state.card_of(*object)?;
                 let ability = self.card_ability_in_zone(*player, card, *ability_index)?;
-                ability.scavenge.then(|| {
-                    format!(
+                if ability.scavenge {
+                    return Some(format!(
                         "Scavenge {} ({}, Exile: Put {} +1/+1 counters on target creature)",
                         self.observed_object_name(*object),
                         cost_description(&self.card_activation_cost(*player, card, &ability)),
                         self.scavenge_amount(*object),
-                    )
-                })
+                    ));
+                }
+                let zone = ability.zone;
+                if ability.effects.modes().is_none() {
+                    self.card_abilities(*object, 0)
+                        .filter(|other| other.zone == zone && !other.scavenge)
+                        .nth(1)?;
+                }
+                Some(format!(
+                    "Activate {}: {}",
+                    self.observed_object_name(*object),
+                    activated_ability_description(&crate::cards::tokens::public_activation(&ability)),
+                ))
             }
             Action::ChooseTarget { target, .. } => {
                 let decision = &self.state.suspended_decision.as_ref()?.decision;
@@ -285,7 +297,7 @@ impl Game {
                             }
                             _ => match self.state.zones.zone_of(*object) {
                                 Some(zone) => {
-                                    format!("from {}", format!("{zone:?}").to_lowercase())
+                                    format!("from {}", zone_word(zone))
                                 }
                                 None => "from outside the game".into(),
                             },
@@ -357,7 +369,7 @@ impl Game {
                     return Some(format!(
                         "{} {cost}: {}",
                         view.name,
-                        effects_description(&ability.effects)
+                        program_description(&ability.effects)
                     ));
                 }
                 if ability.is_simple_mana_tap() {
@@ -371,7 +383,20 @@ impl Game {
                     ));
                 }
                 if !ability.has_grantor_cost() {
-                    return None;
+                    if ability.effects.modes().is_none() {
+                        view.activated_abilities
+                            .iter()
+                            .filter(|other| {
+                                other.loyalty_cost().is_none()
+                                    && !other.is_simple_mana_tap()
+                                    && !other.has_grantor_cost()
+                            })
+                            .nth(1)?;
+                    }
+                    let name = self.observed_object_name(self.permanent_object(*permanent)?);
+                    return Some(format!("Activate {name}: {}", activated_ability_description(
+                        &crate::cards::tokens::public_activation(&ability.ability)
+                    )));
                 }
                 let grantor = self
                     .state
@@ -389,7 +414,7 @@ impl Game {
                     cost_description(&ability.mana_cost),
                     self.characteristics(grantor).name,
                     self.state.permanents[grantor].as_ref()?.id.0,
-                    effects_description(&ability.effects)
+                    program_description(&ability.effects)
                 ))
             }
             Action::ChooseTrigger { trigger_id, player } => {
@@ -741,7 +766,7 @@ impl Game {
                             self.state
                                 .zones
                                 .zone_of(*object_id)
-                                .map_or("unknown zone".to_string(), |zone| format!("{zone:?}"))
+                                .map_or("an unknown zone", zone_phrase)
                         )),
                         Decision::DistributeCounters { kind, .. } => Some(format!(
                             "Assign a {} counter to {}",
@@ -793,6 +818,10 @@ impl Game {
                 Decision::Surveil { .. } => Some("Keep on top".into()),
                 Decision::Proliferate { .. } => Some("Finish proliferating".into()),
                 Decision::OrderReplacement { .. } => Some("Don't replace".into()),
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::Library,
+                    selected, ..
+                } => Some(if selected.is_empty() { "Find nothing" } else { "Finish searching" }.into()),
                 // Ending an entry's selection keeps what was picked.
                 Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::AsEnters(how),
@@ -1271,7 +1300,9 @@ impl Game {
                         .get(mode)
                         .map(|parts| CostComponent::branch_label(parts));
                 }
-                let modes = if let Some(PendingChoice::SpellMode { object, cast, .. }) =
+                let modes = if let Some(PendingChoice::ActivationMode(t)) = &self.pending_choice {
+                    &t.ability.effects.modes()?.modes
+                } else if let Some(PendingChoice::SpellMode { object, cast, .. }) =
                     &self.pending_choice
                 {
                     &cast.spell(&self.state[*object]).spell_modes()?.modes
@@ -1852,6 +1883,13 @@ impl Game {
             .map(|cost| cost.mana_value)
     }
 
+    fn activation_focus(&self, source: ActivationSource) -> Option<PublicId> {
+        match source {
+            ActivationSource::Permanent(id) => self.state.permanents[id].as_ref().map(|p| p.id),
+            ActivationSource::Card(card) => Some(self.state[self.state.object_of(card)].id),
+        }
+    }
+
     pub(crate) fn pending_choice_action_space(&self) -> Option<ActionSpace> {
         let choice = self.pending_choice.as_ref()?;
         match choice {
@@ -1860,6 +1898,24 @@ impl Game {
             }
             PendingChoice::ActivatedTarget(targeting) => {
                 self.activation_target_action_space(targeting)
+            }
+            PendingChoice::ActivationMode(t) => {
+                let super::modes::ModeSelection::Choose(actions) = self.activation_mode_selection(
+                    t.player,
+                    t.source,
+                    t.ability_index,
+                    &t.ability,
+                    t.x,
+                    &t.chosen_modes,
+                ) else {
+                    return None;
+                };
+                Some(ActionSpace {
+                    player: Some(t.player),
+                    kind: ActionSpaceKind::Modal,
+                    actions,
+                    focus: vec![self.activation_focus(t.source)?],
+                })
             }
             PendingChoice::SpellMode {
                 player,
@@ -1898,13 +1954,7 @@ impl Game {
             } => Some(x_action_space(
                 *player,
                 self.legal_activation_x_values(*player, *source, *ability_index, ability),
-                match *source {
-                    ActivationSource::Permanent(permanent) => self.state.permanents[permanent]
-                        .as_ref()
-                        .map(|perm| vec![perm.id])
-                        .unwrap_or_default(),
-                    ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
-                },
+                self.activation_focus(*source).into_iter().collect(),
             )),
             PendingChoice::AnnounceHybrid {
                 player,
@@ -1955,13 +2005,7 @@ impl Game {
                         })
                     })
                     .collect(),
-                focus: match *source {
-                    ActivationSource::Permanent(permanent) => self.state.permanents[permanent]
-                        .as_ref()
-                        .map(|perm| vec![perm.id])
-                        .unwrap_or_default(),
-                    ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
-                },
+                focus: self.activation_focus(*source).into_iter().collect(),
             }),
             PendingChoice::ActivationUnattach {
                 player,
@@ -1978,13 +2022,7 @@ impl Game {
                         object,
                     })
                     .collect(),
-                focus: match *source {
-                    ActivationSource::Permanent(permanent) => self.state.permanents[permanent]
-                        .as_ref()
-                        .map(|perm| vec![perm.id])
-                        .unwrap_or_default(),
-                    ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
-                },
+                focus: self.activation_focus(*source).into_iter().collect(),
             }),
             PendingChoice::AdditionalCost {
                 player,
@@ -2089,17 +2127,10 @@ impl Game {
         };
         let source_focus = || -> Vec<PublicId> {
             match &payment.operation {
-                Operation::Activation {
-                    source: ActivationSource::Permanent(permanent),
-                    ..
-                } => self.state.permanents[*permanent]
-                    .as_ref()
-                    .map(|perm| vec![perm.id])
-                    .unwrap_or_default(),
-                operation => self
-                    .payment_source_object(operation)
-                    .map(|object| vec![self.state[object].id])
-                    .unwrap_or_default(),
+                Operation::Activation { source, .. } => {
+                    self.activation_focus(*source).into_iter().collect()
+                }
+                Operation::Spell { object, .. } => vec![self.state[*object].id],
             }
         };
         let (kind, actions, focus) = match &payment.owed[0] {
@@ -2470,6 +2501,11 @@ impl Game {
                 ) =>
             {
                 self.choose_spell_cost(*player, *mode)
+            }
+            Action::ChooseMode { .. } | Action::Decline { .. }
+                if matches!(self.pending_choice, Some(PendingChoice::ActivationMode(_))) =>
+            {
+                self.activation_mode_action(action)
             }
             Action::ChooseMode { .. } | Action::Decline { .. }
                 if matches!(self.pending_choice, Some(PendingChoice::SpellMode { .. })) =>

@@ -595,7 +595,7 @@ fn theorist_loyalty_with_zero_cost_and_mana_output_uses_the_stack() {
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(0))],
-            effects: vec![Effect::add_mana(Mana::parse("RR"))],
+            effects: vec![Effect::add_mana(Mana::parse("RR"))].into(),
             ..Default::default()
         });
     activate(&mut s, jace, 3);
@@ -651,7 +651,8 @@ fn minus_x_loyalty_survives_target_selection_payment_and_resolution() {
                         ))],
                     },
                     Effect::gain_life(EffectValue::X),
-                ],
+                ]
+                .into(),
                 ..Default::default()
             });
         let loyalty = 256 + i32::from(reserved);

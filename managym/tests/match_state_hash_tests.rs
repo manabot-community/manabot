@@ -1,3 +1,4 @@
+use managym::state::stack_object::TriggerOccurrence;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -550,6 +551,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     let key = GrantKey::new(Some(PermanentId(2)), Timestamp(9), Some(1));
 
     let mut activated = ActivatedAbilityOnStack {
+        chosen_modes: Vec::new(),
         effects: Vec::new(),
         copiable_ability: None,
         program: false,
@@ -593,30 +595,12 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     );
 
     let mut triggered = TriggeredAbilityOnStack {
-        follows_departure: false,
-        inherited_from: None,
         source_face: None,
-        program: false,
-        triggering_amount: 0,
-        triggering_modes: 0,
-        remembered: Vec::new(),
         source_transforms: 0,
         id: PublicId(11),
-        controller: PlayerId(0),
-        source_identity: Some(AbilitySource::new(object, Some(object))),
-        source_lki: None,
         source_definition_id: Some(CardDefId(7)),
-        ability_index: 0,
         answers: Default::default(),
-        context: None,
-        departed: None,
-        player: None,
-        announced_costs: Default::default(),
-        x: 0,
-        spent: Default::default(),
-        chosen_modes: Vec::new(),
-        inline: None,
-        acquired: None,
+        occurrence: TriggerOccurrence::new(PlayerId(0), AbilitySource::exact(object), 0),
     };
     let printed_trig = serde_json::to_value(&triggered).unwrap();
     assert!(printed_trig.get("acquired").is_none());
@@ -670,4 +654,32 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     let eff_json = serde_json::to_value(&acquired_eff).unwrap();
     assert!(eff_json.get("acquired").is_none());
     assert!(eff_json.get("slot").is_none());
+}
+
+#[test]
+fn trigger_occurrence_preserves_pending_and_stacked_key_order() {
+    use managym::flow::trigger::{PendingTrigger, TriggerId};
+    use managym::state::stack_object::TriggeredAbilityOnStack;
+
+    let mut pending = PendingTrigger::new(TriggerId(4), PlayerId(1), None, 2);
+    pending.triggering_amount = 3;
+    pending.triggering_modes = 2;
+    pending.chosen_modes.push(9);
+    pending.modes_chosen = true;
+    assert_eq!(
+        serde_json::to_string(&pending).unwrap(),
+        r#"{"targets":[],"target_req_indices":[],"requirement_index":0,"source_lki":null,"ability_index":2,"controller":1,"id":4,"ordering_class":"Ordinary","context":null,"triggering_amount":3,"triggering_modes":2,"chosen_modes":[9],"modes_chosen":true,"inline_effects":null}"#
+    );
+    let stacked = TriggeredAbilityOnStack {
+        occurrence: pending.occurrence,
+        answers: pending.targets.answers,
+        source_face: None,
+        source_definition_id: None,
+        source_transforms: 0,
+        id: PublicId(5),
+    };
+    assert_eq!(
+        serde_json::to_string(&stacked).unwrap(),
+        r#"{"triggering_amount":3,"triggering_modes":2,"id":5,"controller":1,"source_lki":null,"ability_index":2,"targets":[],"target_req_indices":[],"context":null,"chosen_modes":[9],"inline_effects":null}"#
+    );
 }

@@ -3280,7 +3280,10 @@ fn patchwork_crawler_gains_only_linked_front_face_activations_until_it_leaves() 
     assert_eq!(first_view.activated_abilities.len(), own + 1);
     let inherited = &first_view.activated_abilities[own];
     assert_eq!(inherited.costs, front.activated_abilities[0].costs);
-    assert_eq!(inherited.effects, [Effect::transform_this()]);
+    assert_eq!(
+        inherited.effects.selected(&[]).as_ref(),
+        [Effect::transform_this()]
+    );
     assert_eq!(first_view.triggered_abilities, base.triggered_abilities);
     assert_eq!(first_view.static_abilities, base.static_abilities);
     let assert_dragon_pump_only = |s: &Scenario| {
@@ -3530,7 +3533,7 @@ fn falkenrath_forebear_never_sacrifices_the_blood_that_pays_its_mana() {
                 PaymentCost::source(How::Tapped),
                 PaymentCost::source(How::Sacrificed),
             ],
-            effects: vec![Effect::add_mana(Mana::parse("B"))],
+            effects: vec![Effect::add_mana(Mana::parse("B"))].into(),
             ..Default::default()
         })),
     );
@@ -3850,7 +3853,7 @@ fn olivias_exile_names_its_state_and_stays_with_the_returned_appearance() {
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
     let text = observation.stack_objects[0].description.as_deref().unwrap();
     assert!(
-        text.contains("When not (you control a Legendary Vampire"),
+        text.contains("When you don't control a Legendary Vampire"),
         "{text}"
     );
     assert!(!text.contains("delayed"), "{text}");

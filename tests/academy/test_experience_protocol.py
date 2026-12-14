@@ -564,3 +564,23 @@ def test_permanent_history_round_trips_only_when_set():
         decoded = LegacyPermanentView.model_validate(row).model_dump(mode="json")
         for view in (row, decoded):
             assert {k: view[k] for k in history if k in view} == expected
+
+
+def test_granted_mana_details_preserve_the_grantor_only_on_the_land():
+    env = priority_root((), ("Chromatic Lantern", "Mountain"))
+    surface = decision_surface_view(env, env.current_agent_index())
+    rows = {row["name"]: row for row in surface["agent"]["battlefield"]}
+    assert "granted_mana_abilities" not in rows["Chromatic Lantern"]
+    mountain = rows["Mountain"]
+    assert "remaining_activated_abilities" not in mountain
+    RUST_VALIDATOR.evolve(schema={"$ref": "#/$defs/LegacyPermanentView"}).validate(
+        mountain
+    )
+    decoded = LegacyPermanentView.model_validate(mountain).model_dump(mode="json")
+    assert decoded["granted_mana_abilities"] == [
+        {
+            "label": "{T}: Add one mana of any color",
+            "granted": True,
+            "source": "Chromatic Lantern",
+        }
+    ]

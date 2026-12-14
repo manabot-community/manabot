@@ -17,7 +17,7 @@ pub(super) fn crossroads_of_destiny() -> CardDefinition {
             name: "Crossroads of Destiny".to_string(),
             mana_cost: Some(ManaCost::parse("1")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: Program::Modes(Modes {
+            spell_effects: Program::from(Modes {
                 modes: vec![
                     vec![Effect::gain_life(3)],
                     vec![Effect::draw_cards(EffectValue::Fixed(1))],

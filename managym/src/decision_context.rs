@@ -657,14 +657,20 @@ impl Game {
             view.reserved_sacrifice = RequiredNullable(program.sacrifice.and_then(object));
             if program.holder == ProgramHolder::Announcement {
                 // Several chosen modes have no single index to show.
-                if program.ability.is_none() && program.chosen_modes.len() > 1 {
-                    if let Some((spell, _)) = live(program.source) {
-                        let effects =
-                            self.state[spell].spell_effects_for_modes(&program.chosen_modes);
-                        if !effects.is_empty() {
-                            view.pending
-                                .push(format!("Chosen modes: {}", effects_description(&effects)));
-                        }
+                if program.chosen_modes.len() > 1 {
+                    let effects = if program.ability.is_some() {
+                        self.pending_choice
+                            .as_ref()
+                            .and_then(PendingChoice::activation_program)
+                            .map(|body| body.selected(&program.chosen_modes).into_owned())
+                    } else {
+                        live(program.source).map(|(spell, _)| {
+                            self.state[spell].spell_effects_for_modes(&program.chosen_modes)
+                        })
+                    };
+                    if let Some(effects) = effects.filter(|e| !e.is_empty()) {
+                        view.pending
+                            .push(format!("Chosen modes: {}", effects_description(&effects)));
                     }
                 }
                 if view.source.0.is_some() {
@@ -956,6 +962,7 @@ impl Game {
             Some(
                 PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. },
             ) => ("mode", "Choose how to pay the hybrid mana symbol."),
+            Some(PendingChoice::ActivationMode(_)) => ("mode", "Choose an ability mode."),
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
             Some(PendingChoice::ActivationUnattach { .. }) => (
                 "announcement",
@@ -1244,10 +1251,14 @@ impl Game {
                 ),
                 Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::Library,
-                    ..
+                    selected, ..
                 } => (
                     "private_search",
-                    "Inspect the permitted library candidates. Choose a card, then finish searching when offered.",
+                    if selected.is_empty() {
+                        "Choose an eligible card from the library or find nothing when offered."
+                    } else {
+                        "Choose another eligible card or finish searching when offered."
+                    },
                 ),
                 Decision::SelectObjects {
                     origin:

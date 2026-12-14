@@ -113,7 +113,8 @@ fn modal_triggers_and_activations_are_dilemmas() {
     assert_eq!(dilemmas(&s), 1);
 
     let tea = s.force_permanent_on_battlefield(0, "Tea, Earl Grey, Hot");
-    activate(&mut s, tea, 1);
+    activate(&mut s, tea, 0);
+    choose_mode(&mut s, 1);
     settle(&mut s);
     assert_eq!(dilemmas(&s), 2);
     s.assert_life(0, 20 + 2 + 3);
@@ -128,7 +129,19 @@ fn tea_draws_on_entry_and_can_burn_an_opponent() {
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
     assert_eq!(dilemmas(&s), 0);
     let tea = s.battlefield_permanents_named(0, "Tea, Earl Grey, Hot")[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let frame = s.game().semantic_decision_frame().unwrap();
+    for effect in ["2 damage", "gain 3 life"] {
+        assert!(
+            frame.offers.iter().any(|offer| offer
+                .label
+                .starts_with("Activate Tea, Earl Grey, Hot: ")
+                && offer.label.contains(effect)),
+            "{effect}"
+        );
+    }
     activate(&mut s, tea, 0);
+    choose_mode(&mut s, 0);
     if s.action_space().kind != ActionSpaceKind::Priority {
         target_opponent(&mut s);
     }
@@ -1555,7 +1568,8 @@ fn subcommander_t_pol_counters_activated_and_triggered_abilities() {
         let hand = s.zone_size(0, ZoneType::Hand);
         if activated {
             let tea = s.force_permanent_on_battlefield(0, "Tea, Earl Grey, Hot");
-            activate(&mut s, tea, 1);
+            activate(&mut s, tea, 0);
+            choose_mode(&mut s, 1);
             spend_colorless(&mut s);
         } else {
             let tea = move_to_hand(&mut s, "Tea, Earl Grey, Hot");
@@ -8841,7 +8855,7 @@ fn tell_me_what_you_see(accepts: bool) -> Scenario {
         }
     }
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
-    crate::support::play::choose_mode(&mut s, usize::from(!accepts));
+    choose_mode(&mut s, usize::from(!accepts));
     settle(&mut s);
     s
 }

@@ -384,7 +384,7 @@ fn cr_702_177b_refueler_cannot_reuse_loots_mana_during_exhaust_payment() {
             s.game().state.permanents[refueler]
                 .as_ref()
                 .unwrap()
-                .spent_abilities
+                .spent_abilities()
                 .iter()
                 .map(|(_, slot)| slot.index())
                 .collect::<Vec<_>>(),
@@ -1684,7 +1684,7 @@ fn boom_scholar_reduces_granted_exhaust_mana_abilities_not_plain_ones() {
             managym::state::payment::How::Tapped,
         )],
         mana_cost: managym::state::mana::ManaCost::parse("{2}"),
-        effects: vec![Effect::add_mana(managym::state::mana::Mana::parse("G"))],
+        effects: vec![Effect::add_mana(managym::state::mana::Mana::parse("G"))].into(),
         ..Default::default()
     };
     for exhaust in [true, false] {
@@ -6506,7 +6506,7 @@ mod skyseers_chariot {
         s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Tapped)],
             mana_cost: ManaCost::parse("1"),
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(1)].into(),
             ..Default::default()
         }];
         clear_summoning_sickness(&mut s, ogre);
@@ -9530,7 +9530,7 @@ fn kickoff_celebrations_discard_is_a_discard() {
     cast(&mut s, "Kickoff Celebrations");
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    assert!(stack_text(&s).contains("Discard the chosen cards"));
+    assert!(stack_text(&s).contains("Discard the chosen card."));
     resolve_top(&mut s);
     select_card(&mut s, fodder);
     settle(&mut s);

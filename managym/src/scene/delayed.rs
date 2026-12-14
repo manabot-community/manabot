@@ -4,30 +4,15 @@ use super::{
     answer, nodes::EffectNode, program, AnswerLabel, EventWord, NodeData, Program, Projection,
     SceneReadError,
 };
-use crate::{flow::trigger::DelayedTriggerEvent, state::ability::DelayedEvent};
+use crate::flow::trigger::DelayedTriggerEvent;
 
 /// Use the printed rule's vocabulary. The exception is earthbend, whose
 /// dies-or-is-exiled watcher is created by the rules rather than printed.
 fn predicate(event: &DelayedTriggerEvent) -> Result<Program, SceneReadError> {
-    let printed = match event {
-        DelayedTriggerEvent::Leaves {
-            or_exiled: true, ..
-        } => {
-            return Ok(vec![EventWord::DiesOrIsExiled.word()]);
-        }
-        DelayedTriggerEvent::Leaves { controller, .. } => {
-            if controller.is_any() {
-                DelayedEvent::Dies
-            } else {
-                DelayedEvent::DiesUnderControl(*controller)
-            }
-        }
-        DelayedTriggerEvent::Whenever(condition) => DelayedEvent::Whenever(condition.clone()),
-        DelayedTriggerEvent::OnTurn { condition, .. } => {
-            DelayedEvent::OnYourNextTurn(condition.clone())
-        }
-    };
-    program(&printed)
+    match event.as_delayed_event() {
+        Some(printed) => program(&printed),
+        None => Ok(vec![EventWord::DiesOrIsExiled.word()]),
+    }
 }
 
 impl Projection<'_> {
@@ -63,4 +48,51 @@ impl Projection<'_> {
         }
         Ok(())
     }
+}
+
+#[test]
+fn borrowed_delayed_predicates_preserve_printed_programs() {
+    use crate::state::ability::{Actor, DelayedEvent, TriggerCondition, TurnStep};
+
+    let condition = || Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You));
+    let game = super::tests::priority_fixture(&[]);
+    let watched = game.state.latest_objects().next().unwrap().0;
+    let leaves = |controller, or_exiled| DelayedTriggerEvent::Leaves {
+        watched,
+        controller,
+        or_exiled,
+    };
+    for (event, waiting, code) in [
+        (DelayedEvent::Dies, leaves(Actor::AnyPlayer, false), 1),
+        (
+            DelayedEvent::DiesUnderControl(Actor::Opponent),
+            leaves(Actor::Opponent, false),
+            1,
+        ),
+        (
+            DelayedEvent::Whenever(condition()),
+            DelayedTriggerEvent::Whenever(condition()),
+            7,
+        ),
+        (
+            DelayedEvent::OnYourNextTurn(condition()),
+            DelayedTriggerEvent::OnTurn {
+                turn: 3,
+                condition: condition(),
+            },
+            10,
+        ),
+    ] {
+        assert_eq!(
+            crate::agent::continuation::delayed_event_code(&waiting),
+            code
+        );
+        let printed = program(&event).unwrap();
+        assert_eq!(printed, program(&event.as_ref()).unwrap());
+        assert_eq!(printed, predicate(&waiting).unwrap());
+    }
+    assert_eq!(
+        predicate(&leaves(Actor::AnyPlayer, true)).unwrap(),
+        vec![EventWord::DiesOrIsExiled.word()]
+    );
 }

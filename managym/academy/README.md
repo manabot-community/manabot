@@ -268,7 +268,8 @@ that appearance has left.
 
 `permanent_details_json` attaches effective
 battlefield details (Layer 6 keyword abilities, surviving activated abilities
-after ability loss, overridden Defender and active
+after ability loss, granted mana abilities while base abilities are intact,
+overridden Defender and active
 combat/untap restrictions) by public permanent ID. Each keyword ability
 instance has a label and an optional `granted` flag, so a creature can carry
 two different Ward costs. A granted trigger carries the granting permanent’s
@@ -278,6 +279,12 @@ surviving effective activated ability in the same `KeywordAbilityView` shape
 (omitted when empty or when base abilities are intact): for example, **Dark
 Depths** under **Magus of the Moon** carries
 `{"label": "{T}: Add {R}", "granted": true, "source": "Magus of the Moon"}`.
+When base abilities are intact (`abilities_lost` is unset),
+`granted_mana_abilities` lists granted mana abilities (including copy-granted
+mana abilities) in the same `KeywordAbilityView` shape (omitted when empty or
+when `abilities_lost` is set): for example, a **Mountain** under **Chromatic
+Lantern** carries
+`{"label": "{T}: Add one mana of any color", "granted": true, "source": "Chromatic Lantern"}`.
 For evergreen keywords, `keyword_grants` maps each external grant to its
 `source`, `effect_timestamp` or `counter: true`. An empty map means the
 effective keywords come from the permanent itself, including its conditional
@@ -288,7 +295,8 @@ source. Inspect combines these sources with recorded effects.
 Firebending X keeps its printed X because its trigger
 determines the amount on resolution. These provenance and detail fields travel
 with `decision_surface_view` without adding them to `Observation` (where
-`Permanent.remaining_activated_abilities` carries plain label strings only).
+`Permanent.remaining_activated_abilities` and `Permanent.granted_mana_abilities`
+carry plain label strings only).
 These read-only projections
 introduce no legal actions or editable payment transaction. Other viewers
 receive only public ownership/kind and committed facts. Earlier recordings

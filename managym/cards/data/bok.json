@@ -11,9 +11,6 @@
   {
     "key": "bok.umezawas_jitte",
     "scryfall_id": "3b6e5956-f795-451b-bb24-56462d1ced27",
-    "notes": [
-      "\"Remove a charge counter from this: Choose one\" is three abilities sharing the counter cost; the mode is the ability the player activates (CR 700.2)."
-    ],
     "name": "Umezawa's Jitte",
     "mana_cost": "{2}",
     "supertypes": ["Legendary"],
@@ -30,45 +27,40 @@
     "activated_abilities": [
       {
         "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
-        "modal": true,
         "mana_cost": "{0}",
-        "effects": [
-          {
-            "effect": "ApplyContinuous",
-            "affected": "Attached",
-            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
-            "duration": "EndOfTurn"
-          }
-        ]
-      },
-      {
-        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
-        "modal": true,
-        "mana_cost": "{0}",
-        "effects": [
-          {
-            "effect": "TargetClause",
-            "requirement": {
-              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-              "min": 1,
-              "max": 1
-            },
-            "effects": [
-              {
-                "effect": "ApplyContinuous",
-                "affected": "Target",
-                "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
-                "duration": "EndOfTurn"
-              }
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Attached",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                  "duration": "EndOfTurn"
+                }
+              ],
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ],
+              [{"effect": "GainLife", "amount": 2}]
             ]
           }
-        ]
-      },
-      {
-        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
-        "modal": true,
-        "mana_cost": "{0}",
-        "effects": [{"effect": "GainLife", "amount": 2}]
+        }
       },
       {
         "equip": true,

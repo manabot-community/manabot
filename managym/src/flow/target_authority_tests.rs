@@ -54,7 +54,7 @@ fn grant_keyword(game: &mut Game, id: PermanentId, keyword: Keyword) {
     );
 }
 
-fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
+pub(super) fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
     let deck = BTreeMap::from([
         ("Gray Ogre".to_string(), 8),
         ("Lightning Bolt".to_string(), 8),
@@ -100,18 +100,17 @@ fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
 }
 
 fn trigger(source: ObjectId, effects: impl Into<Program>, order: u64) -> PendingTrigger {
-    PendingTrigger {
-        inline: Some(Box::new(InlineTrigger::new(
-            TriggerCarrier::Delayed,
-            effects,
-        ))),
-        ..PendingTrigger::new(
-            TriggerId(order),
-            PlayerId(0),
-            AbilitySource::new(source, None),
-            0,
-        )
-    }
+    let mut pending = PendingTrigger::new(
+        TriggerId(order),
+        PlayerId(0),
+        AbilitySource::new(source, None),
+        0,
+    );
+    pending.inline = Some(Box::new(InlineTrigger::new(
+        TriggerCarrier::Delayed,
+        effects,
+    )));
+    pending
 }
 
 /// The snapshot's single exact identity still projects the v16 `card` slot,
@@ -690,7 +689,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
     let opponent = PlayerId(1 - active.0);
     let mut modal = trigger(
         source,
-        Program::Modes(Modes {
+        Program::from(Modes {
             modes: vec![
                 vec![Effect::destroy(ObjectSelector::target(
                     TargetSpec::permanent(CardPredicate::subtype("Dragon")),
@@ -1938,7 +1937,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let object = game.state.permanents[ogre].as_ref().unwrap().object;
-    let program = Program::Modes(Modes {
+    let program = Program::from(Modes {
         modes: vec![vec![Effect::deal_damage(
             2,
             ObjectSelector::target(TargetSpec::spell_or_permanent(CardPredicate {
@@ -2801,6 +2800,7 @@ fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
         unreachable!()
     };
     let mut activation = ActivatedTargeting {
+        chosen_modes: vec![],
         player: PlayerId(0),
         source: ActivationSource::Permanent(source),
         ability_index: 0,
@@ -3368,7 +3368,8 @@ fn activation_requires_two_creatures_and_offers_every_legal_first_target() {
                 ..TargetRequirement::one(TargetSpec::creature())
             }),
             effects: vec![Effect::tap(ObjectSelector::Targets)],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
     let (mut game, chandra) = chandra_with_granted_ability(430_003, 5, ability);
@@ -3462,7 +3463,8 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
                 EffectValue::TargetDivision,
                 ObjectSelector::Targets,
             )],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
     let (mut game, chandra) = chandra_with_granted_ability(430_001, 5, ability);
@@ -3616,7 +3618,8 @@ fn fixed_deal_damage_in_divided_clause_does_not_redeal_divided_shares() {
                 Effect::deal_damage(EffectValue::TargetDivision, ObjectSelector::Targets),
                 Effect::deal_damage(1, ObjectSelector::Targets),
             ],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
     let (mut game, chandra) = chandra_with_granted_ability(430_002, 6, ability);
@@ -3768,7 +3771,8 @@ fn tap_target_creature(another: bool) -> crate::state::card::ActivatedAbilityDef
                 ..TargetRequirement::one(TargetSpec::creature())
             }),
             effects: vec![Effect::tap(ObjectSelector::Targets)],
-        }],
+        }]
+        .into(),
         ..Default::default()
     }
 }
@@ -3883,7 +3887,8 @@ fn activated_ability_source_targeting_honors_another_flag_in_graveyard() {
                 ObjectSelector::target(spec.clone()),
                 false,
             )],
-        }],
+        }]
+        .into(),
         ..Default::default()
     };
     let bury = |game: &mut Game, name: &str| {
@@ -4099,4 +4104,73 @@ fn casualty_replays_ninth_grant_and_requires_the_announced_static() {
     assert!(game
         .paid_casualty_grants(object, PlayerId(caster))
         .is_empty());
+}
+
+#[test]
+fn scoped_mode_history_follows_the_grant_and_slot_until_its_expiry() {
+    use crate::state::{
+        ability::{AbilitySet, AbilitySlot, GrantKey},
+        game_object::Timestamp,
+    };
+
+    let (mut game, _, _, Target::Permanent(ogre), _) = fixture() else {
+        unreachable!()
+    };
+    let source = game.permanent_object(ogre).unwrap();
+    let player = PlayerId(0);
+    let first = GrantKey::new(None, Timestamp(9), Some(0));
+    let second = GrantKey::new(None, Timestamp(9), Some(1));
+    let reacquired = GrantKey::new(None, Timestamp(10), Some(0));
+    let choose = |game: &mut Game, grant, slot, this_turn: bool, excluded: &[usize], mode| {
+        let mut pending =
+            PendingTrigger::new(TriggerId(1), player, AbilitySource::exact(source), slot);
+        pending.acquired = Some(grant);
+        pending.inline = Some(Box::new(InlineTrigger::new(
+            TriggerCarrier::Condition(TriggerCondition::YouCastThis),
+            Program::from(Modes {
+                modes: vec![vec![Effect::scry(1)]; 10],
+                min: 1,
+                up_to: None,
+                unchosen: !this_turn,
+                unchosen_this_turn: this_turn,
+                allow_repeat: false,
+                when_kicked: None,
+                costs: Vec::new(),
+            }),
+        )));
+        game.state.pending_triggers.push(pending);
+        let offered = game.flush_triggers().unwrap();
+        for index in 0..10 {
+            assert_eq!(
+                offered.actions.contains(&Action::ChooseMode {
+                    player,
+                    mode: index
+                }),
+                !excluded.contains(&index)
+            );
+        }
+        game.choose_trigger_mode(player, mode).unwrap();
+        assert!(game.flush_triggers().is_none());
+    };
+    let fresh = game.state.permanents[ogre].clone();
+    choose(&mut game, second, 0, true, &[], 9);
+    game.state.clear_permanent_turn_history(ogre);
+    assert_eq!(game.state.permanents[ogre], fresh);
+
+    choose(&mut game, first, 0, false, &[], 9);
+    choose(&mut game, second, 0, true, &[], 9);
+    choose(&mut game, first, 1, false, &[], 9);
+    choose(&mut game, first, 0, false, &[9], 0);
+    choose(&mut game, reacquired, 0, false, &[], 0);
+
+    let permanent = game.state.permanents[ogre].as_ref().unwrap();
+    assert_eq!(permanent.chosen_mode_indices().collect::<Vec<_>>(), [0, 9]);
+    let json = serde_json::to_value(permanent).unwrap();
+    assert_eq!(
+        json["chosen_modes_this_turn"],
+        serde_json::json!([[AbilitySet::Acquired(second), AbilitySlot::Triggered(0), 9]])
+    );
+    game.state.clear_permanent_turn_history(ogre);
+    choose(&mut game, second, 0, true, &[], 0);
+    choose(&mut game, first, 0, false, &[0, 9], 1);
 }

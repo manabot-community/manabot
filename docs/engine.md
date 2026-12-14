@@ -263,7 +263,7 @@ assert ogre.chosen_modes == []
 | `phased_out` | Phased-out status (CR 110.5, 702.26); card definitions phase permanents out with `Effect::PhaseOut { what }` | `false` | Phases in or leaves the battlefield |
 | `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect) |
 | `class_level` | Class enchantment level (`>= 2`; `0` means level 1 or not a Class, CR 717.2b, 717.2d) | `0` | Leaves the battlefield |
-| `chosen_modes` | Zero-based mode indices already chosen for `unchosen` / `unchosen_this_turn` triggers (CR 700.2) | `[]` | Leaves the battlefield (next turn for `unchosen_this_turn`, CR 514.3a) |
+| `chosen_modes` | Sorted distinct zero-based mode indices already chosen on this permanent for `unchosen` / `unchosen_this_turn` triggered or activated abilities (CR 700.2; tracked per ability internally with no 8-mode cap) | `[]` | Leaves the battlefield (next turn for `unchosen_this_turn`, CR 514.3a) |
 
 None of these values are copiable (a Clone copying a suspected or prepared
 permanent starts at defaults), and all reset on zone change (CR 400.7).
@@ -1572,8 +1572,10 @@ a strict JSON serialization of `managym-state`'s types:
   - `Program::Modes` header fields (`min`, `up_to`, `unchosen`,
     `unchosen_this_turn`, `when_kicked`, `costs`) are accepted only where the
     engine honors them: spell `Program::Modes` rejects `unchosen` and
-    `unchosen_this_turn`, and triggered `Program::Modes` rejects `when_kicked`
-    and `costs`. Single-branch optional "you may" instructions use
+    `unchosen_this_turn`, triggered `Program::Modes` rejects `when_kicked` and
+    `costs`, and activated `Program::Modes` rejects `when_kicked` (honoring
+    `min`, `up_to`, `unchosen`, `unchosen_this_turn`, and per-mode `costs`).
+    Single-branch optional "you may" instructions use
     `Effect::May { effects }`, and multi-branch resolution-time choices use
     `Effect::ChooseOne { options }` (neither carries `Modes` header fields; a
     two-option `Effect::ChooseOne` with an empty branch and an
@@ -1786,22 +1788,29 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     }
     ```
 
-- Every spell (`spell_effects`), triggered ability, delayed trigger
-  (`Effect::CreateDelayedTrigger`), and reflexive trigger (`Effect::WhenYouDo`)
-  holds a `Program` — either `Program::Effects(Vec<Effect>)` (written as a bare
-  effect array) or `Program::Modes(Modes)` — rather than placing CR 700.2 modes
-  inside `Effect`. Modes are announced in printed order before targets
-  (CR 601.2b, 603.3c, 700.2), so a resolving `EffectFrame` never holds an
-  unchosen modal spell or trigger. When `Modes::allow_repeat` permits the same
-  bullet more than once (CR 700.2d), each occurrence stays in the ordered list
-  of chosen modes; use an explicit `Effect::TargetClause` in each targeted
-  bullet so repeated occurrences get independent targets, even if the caster
-  chooses the same object twice. Copies keep the chosen modes and retarget the
-  existing clauses. For example, Seeker's Folly
-  ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) authors a
-  modal spell under `spell_effects`, and Wardens of the Cycle
-  ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) pairs an
-  intervening "if" with a modal trigger `Program`:
+- Every spell (`spell_effects`), activated ability (`activated_abilities`),
+  triggered ability, delayed trigger (`Effect::CreateDelayedTrigger`), and
+  reflexive trigger (`Effect::WhenYouDo`) holds a `Program`. Write
+  `Program::Effects` as a bare effect array and `Program::Modes` as a
+  `Modes` object. Announce modes in printed order before targets and payment
+  (CR 601.2b, 602.2b, 603.3c, 700.2).
+
+  [Umezawa's Jitte](../managym/cards/data/bok.json) puts all three bullets
+  under `activated_abilities[0].effects.Modes.modes`. Removing a charge
+  counter pays for any one of them. Only the second bullet needs a target.
+  The bullets share one `AbilityKey`, so use limits and restricted mode
+  history apply to the whole ability. Equip has its own slot. Choosing one
+  or more modes for an activation emits one `FacedDilemma` event (CR 700.17).
+
+  When `allow_repeat` permits repeated picks (CR 700.2d), each pick stays
+  in the ordered list. Give each targeted bullet an explicit
+  `Effect::TargetClause` so repeated picks get independent targets, even
+  when they name the same object. Copies keep the chosen modes (CR 700.2g)
+  and retarget the existing clauses.
+
+  In [Foundations](../managym/cards/data/fdn.json), Seeker's Folly puts
+  modes under `spell_effects` and Wardens of the Cycle pairs a modal trigger
+  with an intervening "if".
 
   ```json
   {
@@ -1900,10 +1909,11 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   presentation history (CR 701.17b). If only empty branches remain or all
   branches were dropped, resolution continues without asking.
 
-  In learning tokens, every `Program` field (spell `spell_effects` as well as
-  triggered, delayed, and reflexive `program`) serializes under the `effects`
-  key: `Program::Effects` emits the bare effect sequence so non-modal catalog
-  definitions keep their existing tokens byte-for-byte, while `Program::Modes`
+  In learning tokens, every `Program` field (spell `spell_effects`, activated
+  ability `effects`, and triggered, delayed, and reflexive `program`)
+  serializes under the `effects` key: `Program::Effects` emits the bare effect
+  sequence so non-modal catalog definitions keep their existing tokens
+  byte-for-byte, while `Program::Modes`
   emits `Program::Modes` (mapped from retired `TriggerProgram::Modes` and
   `Effect::TriggerModes` in
   [`token_renames.rs`](../managym/src/cards/token_renames.rs)),
@@ -3147,7 +3157,7 @@ has no duration of its own (CR 611.3a), the projected entry carries
 `duration: "Indefinite"` and the source permanent's or emblem's timestamp
 (CR 613.7a). While you control Absolute Virtue (`P1`, definition `D1`),
 `player.effects` holds `"GrantStatic"` with
-`"You: protection from each opponent"`, Academy shows
+`"Protection from each opponent"`, Academy shows
 `Protection from each opponent` on your player plate (and its accessible label),
 and both seats' text observations list it under `SHARED CONTINUOUS EFFECTS` with
 no duration prefix:
@@ -3169,9 +3179,11 @@ Observations and Experience v1 use the inner rule's name as the entry's
 entries (both resolved records and static player protection) keep `"GrantStatic"`
 as their `modification` key and carry the granted static's tokens in
 `effect.program`, so player and permanent protection share one token sequence
-while `description` supplies the plain-text label for LLM observations and
-Academy (for example, `"You: protection from everything"` or
-`"You: protection from each opponent"`). The enum contract guards name
+while `description` supplies the granted static's plain-text description for LLM
+observations and Academy (for example, `"Protection from everything"`,
+`"Protection from each opponent"`, or `"You may look at the top card of your
+library any time"` from Gwenom, Remorseless; historical recordings carrying the
+earlier `"You: "` prefix remain readable). The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
@@ -3788,6 +3800,13 @@ shows the legendary filter and offers only matching cards. The discard
 commits before any remaining mana payment. While the card stays visible,
 Scene links it to the announced and stacked spell or ability that it paid
 for. Zei and the Cell draw when their abilities resolve.
+
+For a modal activated ability such as Umezawa's Jitte, priority presents one
+activation offer pointing to the permanent and carrying its full modal program.
+Activating it advances into mode selection (after any X or hybrid selection and
+before targets and payment), offering each legal bullet in printed order via
+`ChooseMode`. Targeting, payment, and the stacked ability link the chosen
+bullets and targets, and stack copies retain those chosen modes.
 
 When Kaito, Cunning Infiltrator activates his +1, Scene shows which Kaito
 is activating and offers each eligible creature plus the choice to finish
@@ -5034,7 +5053,7 @@ turns and combats appear in play order per player, with consecutive identical
 entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
 phased-out status, designations (`harnessed`, `suspected`, `prepared`), Class
-level, chosen trigger modes, and `[CastWith, <keyword>]` on non-face-down
+level, chosen ability modes, and `[CastWith, <keyword>]` on non-face-down
 permanents cast via a keyword alternative or permission (such as `Sneak`,
 `Evoke`, or `Warp`). `EntryController` identifies the original controller after
 control changes.

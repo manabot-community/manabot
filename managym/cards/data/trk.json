@@ -9504,24 +9504,21 @@
           {"cost": "Object", "what": "This", "how": "Tapped"},
           {"cost": "Object", "what": "This", "how": "Sacrificed"}
         ],
-        "modal": true,
         "mana_cost": "{2}",
-        "effects": [
-          {
-            "effect": "DealDamage",
-            "amount": 2,
-            "what": {"select": "Target", "players": "Opponent"}
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {
+                  "effect": "DealDamage",
+                  "amount": 2,
+                  "what": {"select": "Target", "players": "Opponent"}
+                }
+              ],
+              [{"effect": "GainLife", "amount": 3}]
+            ]
           }
-        ]
-      },
-      {
-        "costs": [
-          {"cost": "Object", "what": "This", "how": "Tapped"},
-          {"cost": "Object", "what": "This", "how": "Sacrificed"}
-        ],
-        "modal": true,
-        "mana_cost": "{2}",
-        "effects": [{"effect": "GainLife", "amount": 3}]
+        }
       }
     ],
     "text_box": "When this artifact enters, draw a card.\n{2}, {T}, Sacrifice this artifact: Choose one —\n• This artifact deals 2 damage to target opponent.\n• You gain 3 life."

@@ -780,7 +780,7 @@ impl CopyData {
                         )
                         .expect("registered rules payload"),
                         description: Some(super::ability_description::granted_trigger_description(
-                            "This", ability, "",
+                            "This", "gains", ability, "",
                         )),
                         ..record("GrantTriggered")
                     }
@@ -933,15 +933,12 @@ impl ContinuousEffectData {
                 &crate::state::ability::ObjectSelector::This,
             );
         }
-        // A player's granted static is described by its holder, not as a
-        // permanent's ("This").
-        if matches!(effect.affected, Affected::Player(_))
-            && matches!(effect.modification, Modification::GrantStatic(_))
+        if let (Affected::Player(_), Modification::GrantStatic(ability)) =
+            (&effect.affected, &effect.modification)
         {
-            data.describe_program(
-                &effect.modification,
-                &crate::state::ability::ObjectSelector::you(),
-            );
+            data.description = Some(super::ability_description::static_ability_description(
+                ability,
+            ));
         }
         if let Some(selector) = effect.affected.next_spell_selector() {
             let mut program = crate::cards::tokens::rules_tokens(&selector, default_content_pack())
@@ -1407,7 +1404,9 @@ impl crate::flow::game::PendingChoice {
                 | Target::ExiledCard(object) => Some(*object),
                 Target::Player(_) | Target::StackAbility(_) => None,
             },
-            Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
+            Self::ActivationMode(targeting) | Self::ActivatedTarget(targeting) => {
+                game.activation_object(targeting.source)
+            }
             Self::ActivationX { source, .. }
             | Self::ActivationHybrid { source, .. }
             | Self::ActivationUnattach { source, .. } => game.activation_object(*source),
@@ -2709,7 +2708,9 @@ impl Observation {
                 StackObject::TriggeredAbility(trigger) => {
                     crate::state::ability::single_mode(&trigger.chosen_modes)
                 }
-                StackObject::ActivatedAbility(_) => None,
+                StackObject::ActivatedAbility(a) => {
+                    crate::state::ability::single_mode(&a.chosen_modes)
+                }
             },
             ability_index: shown_source
                 .then(|| stack_object.ability_index())

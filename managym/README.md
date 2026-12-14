@@ -369,10 +369,14 @@ across suspended decisions (CR 608.2b). All target selectors (`Target`,
 `Targets`, `ClauseTarget`, `AllTargets`) read those retained legal slots without
 falling back to the source, triggering context, or another clause; live
 presence checks separately prevent following departed objects (CR 400.7).
-Spells and triggered abilities both hold a `Program` (`Program::Effects` or
-`Program::Modes`), so a spell or trigger's controller chooses CR 700.2 modes
-from `Program::Modes` before choosing targets during casting or placement
-(CR 601.2b, 700.2b). The stack shows the chosen modes. An intervening "if"
+Spells, activated abilities, and triggered abilities all hold a `Program`
+(`Program::Effects` or `Program::Modes`), so a spell or ability's controller
+chooses CR 700.2 modes from `Program::Modes` before choosing targets during
+casting, activation, or trigger placement (CR 601.2b, 602.2b, 603.3c, 700.2b).
+A modal activated ability keeps one `AbilityKey` across all bullets, so
+`once_each_turn`, `once_only`, and per-ability `unchosen` /
+`unchosen_this_turn` history apply to the whole ability. The stack shows the
+chosen modes and stack copies retain them (CR 700.2g). An intervening "if"
 must hold when the ability fires and again when it starts resolving (CR 603.4).
 Observations project the condition and program together as a `TriggerRuleBody`.
 A suspended resolution shows its selected effects, and the trigger stays on the
@@ -2098,9 +2102,9 @@ Two objects in the same zone (or outside-game sideboard entries for
   decklist, every gated history fact counts as read so folded action spaces
   never depend on hidden rosters; a `hypothesize_decklist` branch uses the same
   closed-decklist gate throughout its continuation. Always-active legality
-  fields (such as `loyalty_activated_this_turn`, `spent_abilities`,
-  `control_differs_from_entry`, `casts`, and per-turn ability use or
-  resolution counts) remain unconditionally compared.
+  fields (such as `loyalty_activated_this_turn`, `ability_history` for spent
+  abilities and scoped chosen modes, `control_differs_from_entry`, `casts`, and
+  per-turn ability use or resolution counts) remain unconditionally compared.
 - **No live rules reference.** Neither object is named anywhere in live rules
   state outside its own zone slot, its own record, or the current decision's
   candidate list (already-chosen targets or selections still distinguish them).
