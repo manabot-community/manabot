@@ -107,3 +107,79 @@ fn magus_of_the_library_draws_only_with_exactly_seven_cards_in_hand() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(draw_offered(&s));
 }
+
+fn dawn_charm_mode(s: &mut Scenario, wanted: usize) {
+    use managym::agent::action::Action;
+    crate::support::play::choose(
+        s,
+        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted),
+    );
+}
+
+/// Dawn Charm's third mode counters a spell that targets you (CR 115.1) and
+/// is not offered against a spell aimed only at the opponent.
+#[test]
+fn dawn_charm_counters_only_a_spell_that_targets_you() {
+    for (victim, countered) in [(0, true), (1, false)] {
+        let mut s = five_color_setup(&["Dawn Charm", "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "RWW");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(victim))));
+        let bolt = crate::support::inspect::top_spell(&s).object;
+        cast(&mut s, "Dawn Charm");
+        let modes: Vec<usize> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                managym::agent::action::Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(modes.contains(&2), countered, "victim {victim}: {modes:?}");
+        if !countered {
+            continue;
+        }
+        dawn_charm_mode(&mut s, 2);
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(0), 20, "the countered Bolt dealt no damage");
+    }
+}
+
+/// Dawn Charm's counter mode accepts a spell with several targets when at
+/// least one of them is you; one aimed at a creature and the opponent is not.
+#[test]
+fn dawn_charm_counters_a_spell_with_you_among_several_targets() {
+    use managym::state::game_object::PlayerId;
+    for (second, countered) in [(PlayerId(0), true), (PlayerId(1), false)] {
+        let mut s = five_color_setup(&["Dawn Charm", "Arc Trail", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Arc Trail");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Player(second)));
+        let trail = crate::support::inspect::top_spell(&s).object;
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "Dawn Charm");
+        let modes: Vec<usize> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                managym::agent::action::Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(modes.contains(&2), countered, "{second:?}: {modes:?}");
+        if !countered {
+            continue;
+        }
+        dawn_charm_mode(&mut s, 2);
+        assert!(s.choose_target(Target::StackSpell(trail)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, trail), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+}

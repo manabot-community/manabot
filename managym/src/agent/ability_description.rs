@@ -2325,6 +2325,12 @@ fn target_description(spec: &TargetSpec) -> String {
                         whose_description(clause.whose, false)
                     )
                 });
+            let aimed = match spec.targets_player {
+                Some(Actor::You) => format!("{aimed} that targets you"),
+                Some(Actor::Opponent) => format!("{aimed} that targets an opponent"),
+                Some(Actor::AnyPlayer) => format!("{aimed} that targets a player"),
+                None => aimed,
+            };
             choices.push(format!("{spell}{whose}{aimed}{count}{origin}"));
         }
         if permanents {

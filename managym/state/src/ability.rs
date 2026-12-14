@@ -6168,6 +6168,11 @@ pub struct TargetSpec {
     /// not whether the target is still legal for the spell itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub targets_permanent: Option<Box<ObjectClause>>,
+    /// Admit a stack spell only if at least one of its current targets is a
+    /// player this actor includes ("spell that targets you", CR 115.1); other
+    /// targets of a multi-target spell don't matter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub targets_player: Option<Actor>,
 }
 
 impl From<ObjectClause> for TargetSpec {

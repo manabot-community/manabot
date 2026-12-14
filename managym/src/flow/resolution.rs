@@ -7604,6 +7604,10 @@ impl Game {
                             _ => false,
                         })
                     })
+                }) && spec.targets_player.is_none_or(|actor| {
+                    spell.answers.chosen.iter().any(|target| {
+                        matches!(*target, Target::Player(p) if actor.includes(controller, p))
+                    })
                 }) && spec
                     .spell_predicates(
                         controller,
