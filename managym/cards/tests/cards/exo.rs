@@ -25,7 +25,10 @@ fn city_of_traitors_survives_its_own_play() {
     let mut s = five_color_setup(&["City of Traitors"]);
     play_land(&mut s, "City of Traitors");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "City of Traitors").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "City of Traitors").len(),
+        1
+    );
 }
 
 /// 2008-style ruling: playing another land sacrifices it; the land stays played.
@@ -36,6 +39,8 @@ fn city_of_traitors_is_sacrificed_when_you_play_another_land() {
     enter_and_settle(&mut s, "City of Traitors");
     crate::support::play::play_land(&mut s, "Forest");
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "City of Traitors").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "City of Traitors")
+        .is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
 }

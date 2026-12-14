@@ -1483,11 +1483,8 @@ fn unsettled_mariner_counters_an_opponents_spell_aimed_at_you_or_your_permanents
     use managym::agent::action::ActionType;
     for aim_at_player in [false, true] {
         for pay in [false, true] {
-            let mut s = five_color_unfunded_setup(&[
-                "Unsettled Mariner",
-                "Gray Ogre",
-                "Lightning Strike",
-            ]);
+            let mut s =
+                five_color_unfunded_setup(&["Unsettled Mariner", "Gray Ogre", "Lightning Strike"]);
             let mariner = s.force_permanent_on_battlefield(0, "Unsettled Mariner");
             let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
             force_lands(&mut s, 1, "Mountain", 4);

@@ -642,9 +642,7 @@ fn anoint_exiles(creature: &str, poison: i32, other: i32) -> bool {
         inspect::{card_of, zone_of},
         play::{cast_owned, settle},
     };
-    use managym::state::{
-        game_object::Target, permanent::CounterKind, zone::ZoneType,
-    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
     let mut s = five_color_setup(&["Anoint with Affliction", creature]);
     let victim = s.force_permanent_on_battlefield(1, creature);
     let card = card_of(&s, victim);

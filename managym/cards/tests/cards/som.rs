@@ -1393,7 +1393,11 @@ fn wurmcoil_engine_leaves_a_deathtouch_wurm_and_a_lifelink_wurm() {
     let engine = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
     bolt(&mut s, engine);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Phyrexian Wurm Token").len(), 0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
+            .len(),
+        0
+    );
     s.set_player_mana_pool(0, "R");
     bolt(&mut s, engine);
     settle(&mut s);
@@ -1401,7 +1405,21 @@ fn wurmcoil_engine_leaves_a_deathtouch_wurm_and_a_lifelink_wurm() {
     assert_eq!(wurms.len(), 2);
     let views: Vec<_> = wurms.iter().map(|&w| s.game().characteristics(w)).collect();
     assert!(views.iter().all(|v| v.pt() == (3, 3)));
-    assert_eq!(views.iter().filter(|v| v.keywords.has(Keyword::Deathtouch)).count(), 1);
-    assert_eq!(views.iter().filter(|v| v.keywords.has(Keyword::Lifelink)).count(), 1);
-    assert!(views.iter().all(|v| !(v.keywords.has(Keyword::Deathtouch) && v.keywords.has(Keyword::Lifelink))));
+    assert_eq!(
+        views
+            .iter()
+            .filter(|v| v.keywords.has(Keyword::Deathtouch))
+            .count(),
+        1
+    );
+    assert_eq!(
+        views
+            .iter()
+            .filter(|v| v.keywords.has(Keyword::Lifelink))
+            .count(),
+        1
+    );
+    assert!(views
+        .iter()
+        .all(|v| !(v.keywords.has(Keyword::Deathtouch) && v.keywords.has(Keyword::Lifelink))));
 }

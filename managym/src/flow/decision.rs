@@ -2168,8 +2168,12 @@ impl Game {
                         })
                         .collect();
                     let best = match kind {
-                        crate::state::ability::Extremum::Max => values.iter().map(|&(_, v)| v).max(),
-                        crate::state::ability::Extremum::Min => values.iter().map(|&(_, v)| v).min(),
+                        crate::state::ability::Extremum::Max => {
+                            values.iter().map(|&(_, v)| v).max()
+                        }
+                        crate::state::ability::Extremum::Min => {
+                            values.iter().map(|&(_, v)| v).min()
+                        }
                     };
                     values
                         .into_iter()

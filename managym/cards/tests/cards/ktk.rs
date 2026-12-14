@@ -1101,12 +1101,18 @@ fn crackling_doom_compares_negative_powers() {
     until_end_of_turn(
         &mut s,
         board[0],
-        Modification::ModifyPt { power: -3, toughness: 5 },
+        Modification::ModifyPt {
+            power: -3,
+            toughness: 5,
+        },
     );
     until_end_of_turn(
         &mut s,
         board[1],
-        Modification::ModifyPt { power: -5, toughness: 5 },
+        Modification::ModifyPt {
+            power: -5,
+            toughness: 5,
+        },
     );
     let (ogre, giant) = (card_of(&s, board[0]), card_of(&s, board[1]));
     cast_crackling_doom(&mut s);

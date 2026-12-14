@@ -541,6 +541,9 @@ fn kolaghans_command_resolves_both_chosen_bullets() {
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     spend_colorless(&mut s);
     resolve_everything(&mut s);
-    assert_eq!(crate::support::inspect::zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, ogre),
+        Some(ZoneType::Hand)
+    );
     s.assert_life(1, 18);
 }

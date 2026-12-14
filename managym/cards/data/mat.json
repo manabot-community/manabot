@@ -1,5 +1,52 @@
 [
   {
+    "key": "mat.cosmic_rebirth",
+    "scryfall_id": "7fcb225c-d18f-4b84-b2fc-91ed84ec30aa",
+    "name": "Cosmic Rebirth",
+    "mana_cost": "{1}{W}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": [
+              "Artifact",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker",
+              "Battle"
+            ]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+              "op": "Le",
+              "right": 3
+            },
+            "then": [{"effect": "Move", "what": "Target", "to": "Battlefield", "optional": true}]
+          },
+          {
+            "effect": "If",
+            "condition": "Moved",
+            "otherwise": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      },
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "Choose target permanent card in your graveyard. If it has mana value 3 or less, you may put it onto the battlefield. If you don't put it onto the battlefield, put it into your hand.\nYou gain 3 life."
+  },
+  {
     "key": "mat.nashi_moons_legacy",
     "scryfall_id": "16d56cd5-f038-4653-987e-d1a5485ac86e",
     "name": "Nashi, Moon's Legacy",

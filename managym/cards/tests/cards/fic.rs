@@ -5,10 +5,10 @@ use crate::support::{
     play::{cast_card, choose_mode, resolve_everything, spend_colorless},
 };
 use managym::state::{
+    card::CardType,
     effect::Modification,
     game_object::{PlayerId, Target},
     permanent::CounterKind,
-    card::CardType,
 };
 
 /// Give the White Mage's controller 3 life through Verdant Command and report
@@ -51,7 +51,10 @@ fn counters_with_party(roles: &[&[&str]]) -> i32 {
 /// party, and three counters go on the target.
 #[test]
 fn the_destined_white_mage_puts_three_counters_with_a_full_party() {
-    assert_eq!(counters_with_party(&[&["Rogue"], &["Warrior"], &["Wizard"]]), 3);
+    assert_eq!(
+        counters_with_party(&[&["Rogue"], &["Warrior"], &["Wizard"]]),
+        3
+    );
 }
 
 /// Short of four roles it is one counter; a second Cleric adds nothing.
@@ -59,7 +62,10 @@ fn the_destined_white_mage_puts_three_counters_with_a_full_party() {
 fn the_destined_white_mage_puts_one_counter_without_a_full_party() {
     assert_eq!(counters_with_party(&[]), 1);
     assert_eq!(counters_with_party(&[&["Rogue"], &["Warrior"]]), 1);
-    assert_eq!(counters_with_party(&[&["Cleric"], &["Rogue"], &["Warrior"]]), 1);
+    assert_eq!(
+        counters_with_party(&[&["Cleric"], &["Rogue"], &["Warrior"]]),
+        1
+    );
 }
 
 /// CR 700.8b: creatures with several party types are assigned to maximize the
@@ -67,11 +73,19 @@ fn the_destined_white_mage_puts_one_counter_without_a_full_party() {
 #[test]
 fn party_size_assigns_multi_type_creatures_to_fill_every_role() {
     assert_eq!(
-        counters_with_party(&[&["Cleric", "Wizard"], &["Wizard", "Rogue"], &["Rogue", "Warrior"]]),
+        counters_with_party(&[
+            &["Cleric", "Wizard"],
+            &["Wizard", "Rogue"],
+            &["Rogue", "Warrior"]
+        ]),
         3
     );
     assert_eq!(
-        counters_with_party(&[&["Rogue", "Warrior"], &["Wizard", "Rogue"], &["Cleric", "Wizard"]]),
+        counters_with_party(&[
+            &["Rogue", "Warrior"],
+            &["Wizard", "Rogue"],
+            &["Cleric", "Wizard"]
+        ]),
         3
     );
 }
@@ -80,7 +94,11 @@ fn party_size_assigns_multi_type_creatures_to_fill_every_role() {
 #[test]
 fn party_size_counts_each_creature_once() {
     assert_eq!(
-        counters_with_party(&[&["Cleric", "Wizard"], &["Cleric", "Wizard"], &["Rogue", "Warrior"]]),
+        counters_with_party(&[
+            &["Cleric", "Wizard"],
+            &["Cleric", "Wizard"],
+            &["Rogue", "Warrior"]
+        ]),
         1
     );
 }

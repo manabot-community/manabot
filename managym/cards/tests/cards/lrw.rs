@@ -1052,3 +1052,34 @@ fn cryptic_command_draw_depends_on_its_final_counter_target() {
         assert_eq!(zone_of(&s, command), Some(ZoneType::Graveyard));
     }
 }
+
+/// X is read at resolution of the enters trigger: with Sprite itself the
+/// only Faerie, a mana value 1 spell is countered.
+#[test]
+fn spellstutter_sprite_counts_itself_and_counters_a_cheap_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, resolve_everything},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Spellstutter Sprite", "Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    pay_rest(&mut s);
+    let sprite = force_new_card_in_hand(&mut s, 0, "Spellstutter Sprite");
+    cast_card(&mut s, sprite);
+    pay_rest(&mut s);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert_eq!(
+        s.action_space().actions.len(),
+        1,
+        "only the cheap spell is a legal target"
+    );
+    s.step_action(0);
+    resolve_everything(&mut s);
+    s.assert_life(1, 20);
+}

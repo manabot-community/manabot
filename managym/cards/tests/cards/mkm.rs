@@ -445,3 +445,20 @@ fn crucible_long_goodbye_ignores_ward_but_cannot_target_a_large_creature() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// "Whenever a creature dies" counts creatures of either player (CR 700.4):
+/// each death drains target opponent for 2.
+#[test]
+fn vein_ripper_drains_when_any_creature_dies() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, settle_targeting_opponent},
+    };
+    let mut s = five_color_setup(&["Vein Ripper", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Vein Ripper");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, ogre);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(0, 22);
+    s.assert_life(1, 18);
+}

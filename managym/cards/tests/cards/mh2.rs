@@ -1512,3 +1512,26 @@ fn verdant_command_cannot_aim_its_loyalty_bullet_at_other_activated_abilities() 
         "no loyalty ability to counter: {ability:?}"
     );
 }
+
+/// Solitude exiles another creature; its controller gains life equal to its power.
+#[test]
+fn solitude_exiles_a_creature_and_its_controller_gains_life() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, resolve_everything},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Solitude", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Solitude");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    s.assert_life(1, 22);
+}

@@ -1235,3 +1235,23 @@ fn magda_treats_an_activated_ability_targeting_an_opponents_graveyard_card_as_a_
         );
     }
 }
+
+/// The Treasure is created first, so it counts toward "+2/+2 for each
+/// Treasure you control" (ruling 2024-04-12).
+#[test]
+fn gold_rush_counts_the_treasure_it_creates() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Gold Rush", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Gold Rush");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+}
