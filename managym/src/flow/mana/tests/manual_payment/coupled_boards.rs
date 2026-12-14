@@ -2924,7 +2924,7 @@ fn channel_funds_a_mana_fee_before_the_saved_caller() {
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("1"),
         costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(1)],
-        effects: vec![Effect::add_mana(Mana::parse("B")), Effect::gain_life(2)],
+        effects: vec![Effect::add_mana(Mana::parse("B")), Effect::gain_life(2)].into(),
         ..Default::default()
     }];
     game.scenario_set_life(PAYER, 2);

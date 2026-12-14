@@ -4138,6 +4138,7 @@ fn scoped_mode_history_follows_the_grant_and_slot_until_its_expiry() {
                 allow_repeat: false,
                 when_kicked: None,
                 costs: Vec::new(),
+                escalate: None,
             }),
         )));
         game.state.pending_triggers.push(pending);
