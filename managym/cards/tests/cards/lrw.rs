@@ -1084,6 +1084,66 @@ fn spellstutter_sprite_counts_itself_and_counters_a_cheap_spell() {
     s.assert_life(1, 20);
 }
 
+/// X is read when the trigger is put on the stack (to choose a target) and
+/// again on resolution (2007-10-01 ruling): with two Faeries a mana value 2
+/// spell is targetable, but if the other Faerie leaves in response, X is 1,
+/// the target is illegal, and the spell resolves uncountered.
+#[test]
+fn spellstutter_sprite_rechecks_its_target_when_a_faerie_leaves_in_response() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::permanent_of,
+        play::{cast_card, pay_rest, resolve_everything},
+    };
+    let mut s = five_color_setup(&["Spellstutter Sprite", "Runeclaw Bear"]);
+    let other = s.force_permanent_on_battlefield(0, "Spellstutter Sprite");
+    let other_card = card_of(&s, other);
+    let bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
+    cast_card(&mut s, bear);
+    pay_rest(&mut s);
+    let sprite = force_new_card_in_hand(&mut s, 0, "Spellstutter Sprite");
+    cast_card(&mut s, sprite);
+    pay_rest(&mut s);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert_eq!(
+        s.action_space().actions.len(),
+        1,
+        "with two Faeries the mana value 2 spell is a legal target"
+    );
+    s.step_action(0);
+    move_card(&mut s, other_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert!(
+        permanent_of(&s, bear).is_some(),
+        "X dropped to 1 on resolution, so the Bear was not countered"
+    );
+}
+
+/// Changelings are Faeries (CR 702.73a), so Unsettled Mariner raises X.
+#[test]
+fn spellstutter_sprite_counts_a_changeling_as_a_faerie() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest},
+    };
+    let mut s = five_color_setup(&["Spellstutter Sprite", "Unsettled Mariner", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Unsettled Mariner");
+    let bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
+    cast_card(&mut s, bear);
+    pay_rest(&mut s);
+    let sprite = force_new_card_in_hand(&mut s, 0, "Spellstutter Sprite");
+    cast_card(&mut s, sprite);
+    pay_rest(&mut s);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert_eq!(s.action_space().actions.len(), 1);
+}
+
 /// With only Sprite as a Faerie, a mana value 3 spell is not a legal target.
 #[test]
 fn spellstutter_sprite_cannot_target_a_larger_spell() {
