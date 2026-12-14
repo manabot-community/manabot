@@ -1822,16 +1822,16 @@ are read-only in Replay and cannot be forked with **Play on from here**.
 run is saved beside the game, and **Shown** switches between them. Analyses
 are never part of the game's recording or its exports.
 
-Legacy checkpoints can read up to 96 permanents per player. Scene policies
-have no permanent cap. On an unread decision, Replay shows **Board beyond
+Manabot policies have no permanent cap. Other providers can impose limits.
+On an unread decision, Replay shows **Board beyond
 Reader's capacity here** and omits the **same** or **differs** mark.
 
 | You see | Why | What to do |
 |---|---|---|
 | **No analysis yet · Analyse with… in Settings** | Your opponent was Random, Passive, Heuristic or Search, and the recommended policy cannot read these decks, or the game is unfinished. | Choose a policy under **Analyse with…** (or click **Analyse**). |
 | **No analysis: no registered policy can read this game** | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
-| **Read 74 of 81 decisions (7 beyond this policy's board capacity)** | Those boards exceeded a stateless policy's fixed observation limit (for example, a legacy checkpoint on a wide token board). They are kept as unread; later in-capacity decisions still read. | Read the rest of the game as usual, or run **Analyse with…** with a Scene policy. |
-| **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, a recurrent policy hit its board capacity, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again** (or choose a stateless or Scene policy if capacity was reached). |
+| **Read 74 of 81 decisions (7 beyond this policy's board capacity)** | Those boards exceeded a stateless policy's fixed observation limit. They are kept as unread; later in-capacity decisions still read. | Read the rest of the game as usual, or run **Analyse with…** with a Manabot policy. |
+| **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, a recurrent policy hit its board capacity, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again** (or choose a stateless policy with more capacity if capacity was reached). |
 | A line naming another build | A deck card is missing, a referenced card or rules behavior changed, or a digest-less game came from another card set and cannot be replayed here. | Open it with that build. |
 
 A policy with Search is not offered: Search plays out from the real hidden
@@ -1873,8 +1873,8 @@ their marks. A game you play without it saves exactly as before.
 | You see | Why | What to do |
 |---|---|---|
 | **No registered policy can read this game** under the switch | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
-| **Board beyond Reader's capacity here**, with no probabilities | This board exceeded a stateless policy's fixed observation limit. Your game goes on, and this choice is not marked **analysis shown**. | Keep playing (readings resume once the board fits again), or pick a Scene policy in **Read by**. |
-| A reason under the switch, and no probabilities | The policy failed, a recurrent policy hit its board capacity, or the game could not be replayed here. Your game goes on. | Turn the switch off and on to start again, or switch to a Scene policy if capacity was reached. |
+| **Board beyond Reader's capacity here**, with no probabilities | This board exceeded a stateless policy's fixed observation limit. Your game goes on, and this choice is not marked **analysis shown**. | Keep playing (readings resume once the board fits again), or pick a Manabot policy in **Read by**. |
+| A reason under the switch, and no probabilities | The policy failed, a recurrent policy hit its board capacity, or the game could not be replayed here. Your game goes on. | Turn the switch off and on to start again, or switch to a Manabot policy if capacity was reached. |
 
 #### Open hands while you play
 
@@ -2101,18 +2101,16 @@ uv run --no-project managym academy --policy challenger.json watch \
     --player challenger --player random
 ```
 
-The Manabot provider also opens private Scene `.safetensors` checkpoints
-(both `card_frames` layouts and `transformer`, `gru`, and `separate-gru`
-program encoders)
-in Play, Watch, Search, and Analysis on Torch and, on Apple Silicon, MLX. A
-Scene policy scores every offered action without truncation across live
-decisions and search rollouts. Loadable Scene checkpoints advertise
-`supports_search=True`; one that declares belief inputs or a `value_semantic`
-other than `signed_outcome` does not load.
+The Manabot provider opens `.safetensors` checkpoints in Play, Watch, Search
+and Analysis on Torch and, on Apple Silicon, MLX. It supports both
+`card_frames` settings and the `transformer`, `gru` and `separate-gru` program
+encoders. The policy scores every offered action in live play and search
+rollouts. Checkpoints must predict `signed_outcome` and work without belief
+inputs. Use v0.3.4 for v11 checkpoints.
 
 ```bash
-uv run --no-project managym academy --policy scene.json play \
-    --opponent scene --search '{"rollouts":64,"depth":12}'
+uv run --no-project managym academy --policy challenger.json play \
+    --opponent challenger --search '{"rollouts":64,"depth":12}'
 ```
 
 `opponents` lists the status of built-in, discovered, and explicitly registered
@@ -2232,21 +2230,17 @@ failures report their reason without substituting another policy.
 
 Search requires open decklists, complete legal-action probabilities, a compatible
 signed-outcome or W/D/L value evaluator, and a batched current-view evaluator
-(`observation_layout()` returning a `managym.ObservationLayout` or
-`managym.search.DecisionFormat`, and `evaluate(batch)` accepting the matching
-`managym.ObservationBatch` or `DecisionRows`). Evaluation must depend
-on the current view alone. Scene checkpoints read complete legal offers at every
-ply. Recurrent, belief-input, non-`signed_outcome`, and
+that depends only on the current view. Manabot reads every legal offer at
+each ply. Recurrent, belief-input, non-`signed_outcome`, and
 action-only policies still play and Watch, with search unavailable and a reason.
 Qwen v1 does not support search.
 No missing capability is replaced by a synthetic distribution, terminal rollout,
 or raw-policy fallback. The locked `./scripts/play` environment includes MLX
 on Apple Silicon. Manabot's baseline uses MLX there when available and CUDA
-when available on other hosts, with CPU float32 as the automatic fallback. The
-hosted width-64 checkpoint uses MLX float32. Wider models use bf16 where the
-backend and model shape support it. `MANABOT_EVAL_DEVICE` can select a device
-explicitly. The runner identity records the backend, device, precision and
-inference layout.
+when available on other hosts, with CPU float32 as the automatic fallback.
+MLX uses bf16 for widths of 160 and above where supported.
+`MANABOT_EVAL_DEVICE` can select a device explicitly. The runner identity
+records the backend, device and precision.
 
 Watch shows **Raw policy**, **Search values** and **Updated policy**, alongside
 belief, budget, elapsed/ceiling seconds, rollouts, regularization, the exact
@@ -2339,9 +2333,10 @@ Sessions close on replacement, completion, failed setup and server shutdown.
 
 To enable Search, a non-recurrent policy sets `supports_search=True` on its
 `PolicyDescriptor` and implements `SearchPolicySession`: `observation_layout()`
-returns either a `managym.ObservationLayout` or a `managym.search.DecisionFormat`
-(`register`, `read`, `encode`, and `concatenate` over `DecisionRows`), and
-`evaluate(batch: managym.ObservationBatch | DecisionRows)` returns
+returns a `managym.search.DecisionFormat`. Its `encode(env)` reads the current
+chooser, `read(vector, live, action_overflow)` reads live slots in order, and
+`concatenate(selections)` combines these rows. The session's
+`evaluate(batch: DecisionRows)` returns
 `(logits, values)`—a 2D float array of masked legal-action logits (`-inf` for
 illegal or padding slots) and a 1D float array of acting-seat `signed_outcome`
 values in `[-1, 1]`. Search never calls `fork()` or evaluates branches one by

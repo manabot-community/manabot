@@ -1114,292 +1114,42 @@ retrying. After a failed step, recover or reset the games first.
 
 ## Encoded observations
 
-One native encoder turns observations into immutable typed CSR batches
-(`managym.ObservationBatch`), using policy input v11. Every caller's policy
-inputs come from it: a single observation, a batch of search branches, the
-vector environment's step rows, and validated offline bytes. manabot reads the
-same batch as its policy input (`ObservationConfig.policy_input_version == 11`);
-how its network reads it is in
-[observations and the policy network](observation-and-model.md#policy-inputs).
+The viewer's `managym.Observation` is for inspecting the game. A policy reads
+the live decision while the game is still at that position. This keeps its
+scores in the same order as the choices the engine will accept.
 
 ### Encoding observations
 
+With Manabot installed, use the policy's `observation_space` to read the
+chooser. This example uses the default card program settings.
+
 ```python
-import numpy as np
 import managym
-from manabot.env.observation import ObservationSpace
+from manabot.policy.rows import PolicySpace
 
 game = managym.Env(seed=42)
-observation, info = game.reset([
+observation, _ = game.reset([
     managym.PlayerConfig("Alice", {"Mountain": 40, "Lightning Bolt": 20}),
     managym.PlayerConfig("Bob", {"Forest": 40, "Llanowar Elves": 20}),
 ])
-
-space = ObservationSpace()
-batch = managym.encode_observation_batch([observation], space.layout)
-_, offsets, _ = batch.tables()["agent_cards"]
-starts = np.frombuffer(offsets, dtype=np.int32)
-print(int(starts[1] - starts[0]))
-# 7
-
-restored = managym.Observation.from_json(observation.toJSON())
-del game
-restored_batch = managym.encode_observation_batch([restored], space.layout)
-_, restored_offsets, _ = restored_batch.tables()["agent_cards"]
-restored_starts = np.frombuffer(restored_offsets, dtype=np.int32)
-print(int(restored_starts[1] - restored_starts[0]))
-# 7
+space = PolicySpace(complete_offers=True)
+rows = space.encode(game)
+assert rows.action_counts[0] == len(observation.action_space.actions)
 ```
 
-`managym.encode_observation_batch(items, layout, action_overflow="error")`
-accepts a sequence of `managym.Env` or `managym.Observation` items and returns
-an immutable `managym.ObservationBatch`. Each `ObservationBatch` certifies its
-v11 layout, CSR row offsets, capacities and native joins. `ObservationSpace`
-builds `space.layout` (`managym.ObservationLayout`) from its
-`ObservationConfig`, resolving optional history/memory blocks and capacities.
-`encode_observation_batch` accepts any `managym.Observation`, including the one
-a step returned, a fixed seat's view from `observation_for_player`, or one
-restored with `Observation.from_json`. No game needs to be open. A restored
-observation retains the public history written by `toJSON()`. Older JSON
-without that field loads with empty public history. Semantic `viewer_state`,
-decision captures and search witnesses keep the canonical bytes without it; a
-capture carries its own bounded `history`.
-
-For direct native encoding without manabot, configure row capacities with
-`managym.ObservationLimits` and pass them to `managym.ObservationLayout`:
-
-```python
-limits = managym.ObservationLimits(permanents_per_player=96, actions=256)
-layout = managym.ObservationLayout(limits=limits, policy_history=True)
-batch = managym.encode_observation_batch([observation], layout)
-
-# Persist and reload a validated native batch for offline parity or probes.
-raw = batch.to_bytes()
-reloaded = managym.ObservationBatch.from_bytes(raw)
-assert reloaded.batch_size == batch.batch_size
-assert reloaded.action_counts == batch.action_counts
-assert reloaded.layout == layout
-```
-
-`ObservationLayout(*, policy_input_version=11, policy_history=False, focus_objects=2, limits=None)`
-accepts only v11 (any other `policy_input_version` raises `ValueError`).
-`limits` defaults to `managym.ObservationLimits()` and is exposed as
-`layout.limits`. Layout equality and hashing use the limits, `focus_objects`,
-and `policy_history`. `focus_objects` (positive, default `2`) fixes the column
-width of `action_focus`. The legacy flat `max_*` keywords on `ObservationLayout`
-emit `DeprecationWarning` for removal in `0.4.0`.
-`max_focus_objects` forwards to `focus_objects`. Combining a flat
-limit keyword with `limits=`, or `max_focus_objects` with `focus_objects`,
-raises `ValueError`.
-
-`ObservationBatch.from_bytes(data)` validates the layout, CSR offsets,
-capacities and native joins once in Rust on load and raises `ValueError` on
-corrupt, truncated, out-of-bounds or non-v11 bytes. The reader requires the same
-packed schema and byte order as the writer, with an upcast for the v11 layout
-that predates the rules example fields. Format-1 archives keep their flat
-`max_*` wire keys and record the batch's action overflow mode. Gathering rows
-encoded under either mode records `first-legal` when any selected row came from
-a batch encoded with that mode. Archives written before the relation and
-shared-effect limits were configurable decode with their historical
-64/128/4096/2048 values.
-
-For vector environments, register the layout and per-stream outcome arrays
-(`rewards` float64, `terminated` uint8, `truncated` uint8) with
-`games.set_observation_layout(state, space.layout, space.config.action_overflow)`
-and read `games.observation_rows()` after each reset or step, or call
-`games.step_observation_batch(actions, layout, action_overflow="error")`
-directly. For `RolloutPool`, pair
-`pool.set_observation_layout(layout, action_overflow="error")` with
-`pool.encode_active_batch()` and `pool.step_active_batch(actions)`.
-
-An observation that exceeds a configured limit raises
-`managym.ObservationCapacity`, a `ValueError` naming the field, the count and
-the capacity:
-
-```python
-small = managym.ObservationLayout(
-    limits=managym.ObservationLimits(cards_per_player=4)
-)
-try:
-    managym.encode_observation_batch([observation], small)
-except managym.ObservationCapacity as error:
-    print(error)
-# observation capacity exceeded: agent_cards plus sideboard 7 > 4
-```
-
-With `action_overflow="first-legal"`, the encoder keeps the first legal offers up
-to the configured action limit. Live policy serving
-(`managym.policy.encode_policy_observations`) encodes the complete offer —
-every legal action and the continuation relations those actions join — widening
-`actions` and `relations` on demand while keeping every other limit strict. The
-`events` limit sets the size of the
-recent-event window, which retains the newest available events. A vector
-environment's step raises `managym.AgentError` with the same message for an
-unrecovered failure (its retained evidence names that class) and records
-`ObservationCapacity` as the failure class when it recovers the game. Any other
-`ValueError` means the request or serialized batch is invalid, or the position
-contains `managym.unrepresentable_state(obs)`.
+In a vector game, register the per-stream outcomes with
+`games.set_step_outcomes(state)`. Read decisions separately with
+`space.read(games, live, action_overflow)`. The result contains one row
+per active slot, in slot order. A step leaves the prior rows intact.
 
 ### Observation limits
 
-`managym.ObservationLimits` is the single definition of all fourteen row
-capacities in the v11 policy input. It is a frozen value with equality, hashing,
-`repr`, pickling and `as_dict()`:
-
-```python
-limits = managym.ObservationLimits(permanents_per_player=96, relations=512)
-print(limits.permanents_per_player, limits.relations, limits.facts, limits.stack_objects)
-# 96 512 2048 32
-print(limits.as_dict()["effects"])
-# 128
-```
-
-| Field | Default | Tables bounded | Role |
-| --- | --- | --- | --- |
-| `cards_per_player` | 60 | `agent_cards`, `opponent_cards`, `card_turn_state`, `decklists`, `known_hand`, `semantic_cards` | object stride |
-| `permanents_per_player` | 256 | `agent_permanents`, `opponent_permanents` | object stride |
-| `stack_objects` | 32 | `stack` | object stride |
-| `actions` | 512 | `actions`, `action_focus`, `name_candidates` | row limit |
-| `events` | 32 | `events` | row limit |
-| `facts` | 2048 | `facts` | row limit |
-| `relations` | 1024 | `relations` | row limit |
-| `effects` | 128 | `effects` | row limit |
-| `effect_details` | 4096 | `effect_details` | row limit |
-| `effect_members` | 2048 | `effect_members` | row limit |
-| `decision_records` | 0 | `decision_records` | row limit |
-| `decision_references` | 0 | `decision_references` | row limit |
-| `decision_reference_details` | 0 | `decision_reference_details` | row limit |
-| `decision_members` | 0 | `decision_members` | row limit |
-
-Every non-memory limit must be positive. The four `decision_*` limits are either
-all `0` (decision-memory tables omitted) or all positive (all four tables
-present). `policy_history=True` also caps `events` at `32`. Negative capacities
-raise `OverflowError`. A forbidden zero, incomplete memory capacities, or a
-history window above 32 raises `ValueError`.
-
-`known_library` has a fixed layout of 20 rows per seat, enough for the ten
-public and ten private facts the engine can retain for one library.
-
-Object strides determine the coordinates stored in object joins. The model
-requires those strides to match. The other limits bound the rows a run can
-encode. [Checkpoint compatibility and padding costs](observation-and-model.md#observation-limits-and-compatibility)
-
-### Reading batch tables by name
-
-To read a permanent's card definition without hard-coding column positions, ask
-the native API for the schema and packed record fields:
-
-```python
-import numpy as np
-import managym
-
-schema = managym.observation_layout()
-definition = schema["agent_permanents"]["columns"]["definition"]
-print(definition["index"], definition["kind"])
-# 24 id
-print(definition["encoding"])
-# CardDefId + 1; 0 means absent
-```
-
-A count or number also says whether the encoder already divided it:
-
-```python
-columns = schema["agent_permanents"]["columns"]
-print(columns["power"]["kind"], columns["power"]["scale"])
-# number 10
-print(columns["exhausted_abilities"]["kind"], columns["exhausted_abilities"]["scale"])
-# count 1
-```
-
-A category says how many values it has: `size` is its largest code. A code
-above it is not an error, so a category can grow. In the rows the policy reads
-column by column, 0 means absent, except a player's `seat`, where 0 is the
-seat on the play:
-
-```python
-frame_kind = schema["relations"]["columns"]["frame_kind"]
-print(frame_kind["kind"], frame_kind["size"])
-# category 14
-```
-
-With `batch` from [the example above](#encoding-observations), read only live
-permanent rows for item 0 using `batch.layout.csr_fields` and `batch.tables()`
-(the first decision can have none):
-
-```python
-fields = batch.layout.csr_fields["agent_permanents"]
-row_dtype = np.dtype([(name, dtype) for name, dtype, _ in fields])
-_, offsets, values = batch.tables()["agent_permanents"]
-starts = np.frombuffer(offsets, dtype=np.int32)
-permanents = np.frombuffer(values, dtype=row_dtype)[starts[0]:starts[1]]
-definition_ids = [int(ref) - 1 for ref in permanents["definition"] if ref != 0]
-```
-
-These are definition IDs for catalog joins, not object identities or numeric
-features. Do not log-scale them or infer similarity from their magnitude.
-Retain the installed world's content identity with saved batches and catalog
-references.
-
-`observation_layout(*, policy_history=False, decision_memory=False)` returns a
-mapping keyed by the encoder's table names. Each entry describes its logical
-`axes`, `shape` and logical `dtype`; a `None` extent in `shape` is a
-caller-selected capacity from `ObservationLimits` (including `relations`,
-`effects`, `effect_details` and `effect_members`) or `focus_objects`, not a
-default. The seat axis is viewer-relative
-(agent first, opponent second). Feature tables have a `columns` mapping keyed
-by column name. Each column gives its zero-based `index`, `kind`, `encoding`
-and `range`. The kind is one of a closed set:
-
-| Kind | The column holds |
-| --- | --- |
-| `flag` | 0 or 1 |
-| `count` | A nonnegative amount, stored divided by `scale` |
-| `mana` | Floating mana in a player pool, stored divided by `scale` |
-| `number` | A signed amount, stored divided by `scale` |
-| `rank` | A one-based order rank; 0 absent |
-| `position` | A one-based position in a zone; 0 absent |
-| `category` | A code from a small fixed set |
-| `selector` | A one-based choice index (a mode, an ability, a frame index a relation row repeats); 0 absent |
-| `reference` | A join to a row of another table: the padded object table, a continuation frame an action continues, the naming catalog; the encoding gives the base |
-| `id` | An identity, such as a card definition or token value; never a magnitude |
-| `tagged` | A value whose meaning depends on its row's kind |
-
-`count`, `mana` and `number` columns also give `scale`, the divisor the encoder
-applied: 1 for an unscaled value, otherwise 10, 20 or 60. No other kind has
-one. The encoding explains join targets, index bases and absence
-sentinels in prose; the range describes stored values, including when no fixed bound
-exists. A `tagged` kind needs its row-kind description before preprocessing.
-Tagged fact, relation and effect rows describe meanings conditional on their
-row kind in `row_kinds` (integer codes mapped to descriptions); `facts` and
-`effect_details` also name each kind in `row_kind_names` (`"counter"` → 1), and
-`effect_details` maps its program kinds to catalog `TokenKind` codes in
-`program_token_kinds`, so a reader looks kinds up by name rather than copying
-numbers. Masks and
-scalar-valued tables have empty `columns` and describe their `element` meaning
-without inventing a feature axis. Shared headers own the detail/member slices.
-`policy_history=True` describes the 12-column public history rows of `events`
-instead of the 7-column raw events; public history is bounded to 32 rows, even
-though its event capacity is selected separately. Turn-state tables
-(`player_turn_state` and `card_turn_state`) are always part of the layout.
-
-Read the kind and `scale` before adding preprocessing: permanent damage, power
-and toughness are already divided by 10, flags are 0 or 1, and IDs stay exact.
-In packed CSR records, fact payloads hold raw integer units — divide by
-`layout.csr_fact_divisors[kind]` for their logical numeric values.
-Timestamp ranks are stored as ranks. The layout describes the logical values,
-not a blanket normalization to apply to every column; the built-in model
-chooses its treatment from the kind
-([how the network reads a column](observation-and-model.md#how-the-network-reads-a-column)).
-
-The layout comes from the column table the native encoder writes through, so
-it cannot drift from the packed batch. Reading it starts no game and imports no
-Torch. Row capacities are configured through `ObservationLimits` via
-`ObservationLayout` or `ObservationConfig`. Object strides are part of the
-model contract, and other row limits can vary between compatible runs.
-
-A later engine release can append columns to the layout. Save the package
-version and world identity with collected batches, and look columns up by name
-rather than by position.
+A bounded policy uses `DecisionSettings.max_actions`. With
+`action_overflow="error"`, a scalar read raises `managym.ObservationCapacity`
+when the chooser has more offers. With `"first-legal"`, the read keeps the
+first legal actions up to that limit. Academy uses `complete_offers=True` for
+play, analysis and every search ply. It combines rows with
+`space.concatenate(selections)`, preserving the widest set of offers.
 
 ### Card definition IDs
 

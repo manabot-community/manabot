@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 import numpy as np
 import pytest
 
+from manabot.policy.rows import PolicyRows, PolicySpace
 import managym
 from managym.academy import analysis as analysis_module, server, trace
 from managym.academy.analysis import (
@@ -33,7 +34,6 @@ from managym.policy import (
     PolicyRunner,
     PolicyView,
     ValueEstimate,
-    encode_policy_observations,
 )
 from managym.replay import walk
 from managym.search import SearchConfig, search_descriptor
@@ -53,17 +53,17 @@ class ReadingSession:
     def observe(self, view: PolicyView) -> None:
         pass
 
-    def observation_layout(self) -> managym.ObservationLayout:
-        return managym.ObservationLayout()
+    def observation_layout(self) -> PolicySpace:
+        return PolicySpace(complete_offers=True)
 
-    def evaluate(
-        self, batch: managym.ObservationBatch
-    ) -> tuple[np.ndarray, np.ndarray]:
-        self.batch_sizes.append(batch.batch_size)
+    def evaluate(self, batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
+        self.batch_sizes.append(len(batch))
         logits = np.log(np.arange(1, max(batch.action_counts) + 1))
-        return np.tile(logits, (batch.batch_size, 1)), np.full(batch.batch_size, 0.25)
+        return np.tile(logits, (len(batch), 1)), np.full(len(batch), 0.25)
 
     def choose(self, view: PolicyView) -> PolicyDecision:
+        assert view._decision is not None
+        assert list(view._decision.action_counts) == [len(view.choices)]
         self.calls += 1
         if self.fail_after is not None and self.calls > self.fail_after:
             raise ValueError("fixture failure")
@@ -120,14 +120,19 @@ class SearchedFactory(ReadingFactory):
 CAPACITY_DECK = {"Mountain": 10, "Lightning Bolt": 5, "Raging Goblin": 5}
 
 
+class CapacitySpace(PolicySpace):
+    def encode(self, env: managym.Env) -> PolicyRows:
+        obs = env.decision_observation()
+        if max(len(obs.agent_permanents), len(obs.opponent_permanents)) > 3:
+            raise managym.ObservationCapacity("More than three permanents on one side")
+        return super().encode(env)
+
+
 class CapacitySession(ReadingSession):
-    def observation_layout(self) -> managym.ObservationLayout:
-        return managym.ObservationLayout(
-            limits=managym.ObservationLimits(permanents_per_player=3)
-        )
+    def observation_layout(self) -> PolicySpace:
+        return CapacitySpace(complete_offers=True)
 
     def choose(self, view: PolicyView) -> PolicyDecision:
-        encode_policy_observations([view.observation], self.observation_layout())
         return replace(
             super().choose(view),
             probabilities=(1.0,) + (0.0,) * (len(view.choices) - 1),

@@ -61,7 +61,6 @@ from managym.policy import (
     PolicyRegistry,
     PolicyRunner,
     SearchPolicySession,
-    encode_policy_observations,
 )
 from managym.recording import DecisionAnnotation
 from managym.replay import RecordWalker, walk
@@ -266,53 +265,26 @@ def offer_estimates(
         # only where it reveals nothing (the seat chooses next, or the game ends).
         dealt = False
     estimates: list[float | None] = [None] * count
-    branches: list[tuple[managym.Env, managym.Observation]] = []
+    layout = session.observation_layout()
+    rows = []
     offers: list[tuple[int, int]] = []
     for offer in range(count):
         world = base.clone_env()
-        observation = world.step(offer)[0]
+        world.step(offer)
         if world.is_game_over():
             winner = world.winner_index()
             estimates[offer] = 0.5 if winner is None else float(winner == seat)
             continue
         chooser = world.current_agent_index()
-        if chooser is not None and (chooser == seat or dealt):
-            branches.append((world, observation))
-            offers.append((offer, chooser))
-    if branches:
-        layout = session.observation_layout()
-        if isinstance(layout, managym.ObservationLayout):
-            observations = [observation for _, observation in branches]
-            try:
-                batch = encode_policy_observations(observations, layout)
-            except managym.ObservationCapacity:
-                readable = []
-                readable_offers = []
-                for observation, offer in zip(observations, offers, strict=True):
-                    try:
-                        encode_policy_observations([observation], layout)
-                    except managym.ObservationCapacity:
-                        continue
-                    readable.append(observation)
-                    readable_offers.append(offer)
-                if not readable:
-                    return estimates
-                batch = encode_policy_observations(readable, layout)
-                offers = readable_offers
-        else:
-            encoded = []
-            readable_offers = []
-            for (world, _), offer in zip(branches, offers, strict=True):
-                try:
-                    encoded.append(layout.encode(world))
-                except managym.ObservationCapacity:
-                    continue
-                readable_offers.append(offer)
-            if not encoded:
-                return estimates
-            batch = layout.concatenate(encoded)
-            offers = readable_offers
-        _, values = session.evaluate(batch)
+        if chooser is None or (chooser != seat and not dealt):
+            continue
+        try:
+            rows.append(layout.encode(world))
+        except managym.ObservationCapacity:
+            continue
+        offers.append((offer, chooser))
+    if rows:
+        _, values = session.evaluate(layout.concatenate(rows))
         for (offer, chooser), value in zip(offers, values, strict=True):
             if (
                 math.isfinite(value)

@@ -912,15 +912,9 @@ coordinates and the padded object pool read by `historical_mean` value heads and
 belief models. A saved checkpoint may read a prefix of the columns. A live
 batch supplies the full runtime widths. [Checkpoint binding rules](#what-a-checkpoint-is-bound-to)
 
-Preparation, bucketing and decision-memory capture use the producing batch's
-row limits. Empty selections retain their producer layout and overflow mode
-through capture. Live serving (`managym.policy.encode_policy_observations`, used by
-`evaluate_observation`, Academy, and search) encodes the complete offer — every
-legal action and the continuation relations those actions join — widening
-`actions` and `relations` when a decision exceeds the checkpoint's layout while
-keeping object strides and all other row limits strict. Search rollouts reach
-decisions the root has not, in one fixed layout, so they read at least the
-default `actions` and `relations`.
+Academy reads the [live decision](engine.md#encoding-observations) with
+`complete_offers=True`. Each rollout ply reads every legal action even
+when the next chooser has more offers than the root.
 
 For self-play warm starts, kickstart teachers, shared vector evaluation,
 scalar evaluation games and `manabot sim`, checkpoints must also agree on policy history, decision-memory table presence,
@@ -1071,7 +1065,7 @@ prefix. `agent/continuation.rs` projects the relation frames and
 `agent/observation_encoder.rs` the fact rows once per observation;
 `manabot/env/observation.py` describes their layout and writes nothing. Column names and
 value encodings for every table come from `managym.observation_layout()`
-([reading batch tables by name](engine.md#reading-batch-tables-by-name)).
+([encoded observations](engine.md#encoded-observations)).
 
 ### How the network reads a column
 

@@ -51,7 +51,7 @@ import managym
 from managym.decision import DecisionFrame
 from managym.recording import ScalarCapture
 from managym.replay import RecordWalker
-from managym.search import FloatArray, regularized_update
+from managym.search import DecisionRows, FloatArray, regularized_update
 
 if TYPE_CHECKING:
     from manabot.sim.policy_provider import BaselineSession
@@ -166,11 +166,11 @@ def pass_worlds(
     check: Callable[[], None],
 ) -> tuple[list[managym.GameSnapshot], list[float]]:
     """One-step importance sampling. Only hypothetical acting views reach inference."""
-    from managym.policy import encode_policy_observations
     from managym.search import policy_probabilities
 
     current_hash = env.semantic_viewer_state_hash(frame.actor)
-    survivors, observations, actions, scored = [], [], [], []
+    layout = session.observation_layout()
+    survivors, rows, actions, scored = [], [], [], []
     for _ in range(count):
         check()
         branch = previous.restore()
@@ -180,7 +180,7 @@ def pass_worlds(
         )
         if offer is None:
             continue
-        before = branch.decision_observation()
+        before = layout.encode(branch) if branch.action_count() > 1 else None
         _, _, terminal, truncated, _ = branch.step(offer)
         if terminal or truncated or branch.current_agent_index() != frame.actor:
             continue
@@ -191,16 +191,16 @@ def pass_worlds(
             != frame.offers
         ):
             continue
-        if len(before.action_space.actions) > 1:
+        if before is not None:
             scored.append(len(survivors))
-            observations.append(before)
+            rows.append(before)
             actions.append(offer)
         survivors.append(branch.snapshot())
     if not survivors:
         return [], []
     probabilities = np.ones(len(survivors))
-    if observations:
-        batch = encode_policy_observations(observations, session.observation_layout())
+    if rows:
+        batch = layout.concatenate(rows)
         logits, _ = session.evaluate(batch)
         priors = policy_probabilities(logits, batch.action_counts)
         probabilities[scored] = [p[a] for p, a in zip(priors, actions, strict=True)]
@@ -215,12 +215,12 @@ def refreshed_tree(
     check: Callable[[], None],
 ) -> FloatArray:
     """Batch second-ply chance samples by interior information set before backup."""
-    from managym.policy import encode_policy_observations
     from managym.search import Root, policy_probabilities, rollout_values
 
     viewer = worlds[0].acting_player
     values = np.empty((len(worlds), len(prior)))
-    parents, observations, roots = [], [], []
+    layout = session.observation_layout()
+    parents, rows, roots = [], [], []
     for i, world in enumerate(worlds):
         for action in range(len(prior)):
             check()
@@ -249,11 +249,10 @@ def refreshed_tree(
                     [[0] * len(offers)] * 2,
                 )
             )
-            observations.append(observation)
+            rows.append(layout.encode(child))
             parents.append((i, action, 1 if actor == viewer else -1))
     if roots:
-        layout = session.observation_layout()
-        batch = encode_policy_observations(observations, layout)
+        batch = layout.concatenate(rows)
         logits, _ = session.evaluate(batch)
         priors = policy_probabilities(logits, batch.action_counts)
         leaves = rollout_values(roots, session.evaluate, layout, depth=1, check=check)
@@ -282,14 +281,12 @@ class Decision:
 
 def search(
     env: managym.Env,
-    obs: managym.Observation,
     session: BaselineSession,
     arm: Arm,
     count: int,
     seed: int,
     previous: managym.GameSnapshot | None,
 ) -> Decision:
-    from managym.policy import encode_policy_observations
     from managym.search import (
         Root,
         physical_search_worlds,
@@ -306,7 +303,7 @@ def search(
             raise TimeoutError("search exceeded 120 seconds")
 
     layout = session.observation_layout()
-    batch = encode_policy_observations([obs], layout)
+    batch = layout.encode(env)
     logits, _ = session.evaluate(batch)
     (prior,) = policy_probabilities(logits, batch.action_counts)
     tree = arm in ("tree", "refresh")
@@ -358,7 +355,7 @@ def search(
     if arm == "tree":
 
         def evaluate(
-            batch: managym.ObservationBatch,
+            batch: DecisionRows,
         ) -> tuple[list[FloatArray], np.ndarray]:
             logits, estimates = session.evaluate(batch)
             return policy_probabilities(logits, batch.action_counts), estimates
@@ -424,7 +421,7 @@ def search(
 def play(match: Match[Panel]) -> Result:
     """One complete crossed block, with a native record for every leg."""
     from manabot.sim.policy_provider import BaselineFactory, BaselineSession
-    from managym.policy import PolicySpec, encode_policy_observations
+    from managym.policy import PolicySpec
     from managym.search import policy_probabilities, sample_search_target
 
     panel = Panel.model_validate(match.config)
@@ -471,7 +468,7 @@ def play(match: Match[Panel]) -> Result:
                     turn = obs.turn.turn_number
                     if calibration:
                         arms = tuple(panel.budgets)
-                        batch = encode_policy_observations([obs], layout)
+                        batch = layout.encode(env)
                         logits, _ = session.evaluate(batch)
                         action = sample_search_target(
                             policy_probabilities(logits, batch.action_counts)[0],
@@ -490,7 +487,6 @@ def play(match: Match[Panel]) -> Result:
                         for repeat in range(repeats):
                             decision = search(
                                 env,
-                                obs,
                                 session,
                                 arm,
                                 count,

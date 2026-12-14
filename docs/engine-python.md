@@ -94,8 +94,8 @@ terminal reset and Command stepping.
 Forced single-action decisions are skipped by default. See the
 [engine guide](engine.md#choosing-a-python-api) for complete games, batches,
 reset behavior, Commands and hidden-information boundaries, and
-[encoded observations](engine.md#encoded-observations) for reading the native
-arrays by column name and joining card definition IDs.
+[encoded observations](engine.md#encoded-observations) for reading live decisions
+and joining card definition IDs.
 
 In a viewer observation, `card.cast_permissions` lists the grants on that
 visible card, including grants the player cannot currently afford.

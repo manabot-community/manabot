@@ -22,7 +22,6 @@ from typing import (
     Protocol,
     Self,
     cast,
-    runtime_checkable,
 )
 
 import numpy as np
@@ -305,7 +304,6 @@ class DecisionRows(Protocol):
         ...
 
 
-@runtime_checkable
 class DecisionFormat(Protocol):
     """Read the chooser’s policy inputs from live games."""
 

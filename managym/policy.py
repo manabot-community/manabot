@@ -1,9 +1,9 @@
 """Framework-free policy admission and per-seat execution.
 
 Factories own model loading and create independent sessions. The registry pins
-runner, config and artifact identity before a game; sessions receive only native
-viewer observations, never a live environment. Academy and other runners use
-PolicyRunner to validate proposals before committing their own bound Commands.
+runner, config and artifact identity before a game. Sessions choose from viewer
+observations and projected decisions. Academy and other runners use PolicyRunner
+to validate proposals before committing their own bound Commands.
 """
 
 from __future__ import annotations
@@ -138,7 +138,7 @@ class PolicyView:
     # Ordered references cover every native choice. A proposal must echo binding.
     choices: tuple[str, ...]
     capture_json: str | None = None
-    # The live decision, for a session whose layout is a `DecisionFormat`.
+    # Present for search-capable sessions when choosing an action.
     _decision: DecisionRows | None = None
 
 
@@ -723,9 +723,9 @@ class PolicyRunner:
             self.view(obs), capture_json=env.capture_decision(self.seat, 0).to_json()
         )
         if isinstance(self.session, SearchPolicySession):
-            layout = self.session.observation_layout()
-            if isinstance(layout, DecisionFormat):
-                view = replace(view, _decision=layout.encode(env))
+            view = replace(
+                view, _decision=self.session.observation_layout().encode(env)
+            )
         decision = self.session.choose(view)
         if decision.binding != view.binding:
             raise ValueError("Policy returned a stale decision binding.")

@@ -80,7 +80,7 @@ def _finished_play(key: str) -> str:
 def main() -> None:
     output = Path(os.environ["ACADEMY_SEARCH_PROOF"])
     output.parent.mkdir(parents=True, exist_ok=True)
-    checkpoint = output.parent / "untrained-smoke.pt"
+    checkpoint = output.parent / "untrained-smoke.safetensors"
     write_search_checkpoint(checkpoint)
     shutdown = threading.Event()
 
