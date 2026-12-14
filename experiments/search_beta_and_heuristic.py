@@ -58,14 +58,14 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.artifacts import verify_file
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import game_input
 from manabot.policy.inference import PolicyEvaluator
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.heuristic import HEURISTIC_VERSION, require_heuristic_version
+from manabot.sim.player import encode_decisions
 from manabot.sim.search.mirror_tree import mirror_tree
 import managym
 from managym.decision import DecisionFrame
-from managym.policy import encode_policy_observations
 from managym.recording import ScalarCapture, read_record
 from managym.replay import walk
 from managym.search import (
@@ -100,7 +100,7 @@ HEURISTIC_DEALS = range(340, 380)  # 40 fresh deals (160 games per arm)
 type Method = Literal["raw", "flat", "tree", "heuristic"]
 type Phase = Literal["calibration", "screen", "tree-screen", "confirm", "heuristic"]
 type Backend = Literal["cuda", "mlx", "cpu"]
-type Forward = Callable[[managym.ObservationBatch], tuple[np.ndarray, np.ndarray]]
+type Forward = Callable[[PolicyRows], tuple[np.ndarray, np.ndarray]]
 
 FLAT_RE = re.compile(
     r"^flat(?P<worlds>\d+)(?:d(?P<depth>\d+))?-b(?P<beta>\d+(?:\.\d+)?)$"
@@ -176,7 +176,7 @@ def search(
     env: managym.Env,
     hero: int,
     prior: FloatArray,
-    layout: managym.ObservationLayout,
+    space: PolicySpace,
     forward: Forward,
     seed: int,
     started: float,
@@ -213,7 +213,7 @@ def search(
             raise ValueError("physical sampler returned an incomplete world batch")
         root = Root.from_physical_worlds(hero, worlds, actions)
         (result,) = rollout_values(
-            [root], forward, layout, depth=arm.depth, threads=1, check=check
+            [root], forward, space, depth=arm.depth, threads=1, check=check
         )
         q = np.full_like(prior, np.nan)
         q[actions] = result.pooled
@@ -238,7 +238,7 @@ def search(
             return Choice(top, retained_offers=1)
 
         def evaluate(
-            batch: managym.ObservationBatch,
+            batch: PolicyRows,
         ) -> tuple[list[FloatArray], np.ndarray]:
             logits, values = forward(batch)
             return policy_probabilities(logits, batch.action_counts), values
@@ -249,7 +249,7 @@ def search(
         tree = mirror_tree(
             snaps,
             prior,
-            layout,
+            space,
             evaluate,
             lambda p: p,
             budget=arm.commands,
@@ -291,21 +291,21 @@ def timed_policy_choice(
     """Run one root policy read plus optional search and return timing diagnostics."""
     calls = rows = 0
     started = perf_counter()
-    layout = model.policy.observation_space.layout
+    space = model.policy.observation_space
 
-    def forward(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+    def forward(batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
         nonlocal calls, rows
         calls += 1
-        rows += batch.batch_size
+        rows += len(batch)
         return model.forward(model.prepare(batch))
 
-    batch = encode_policy_observations([obs], layout)
+    batch = encode_decisions(space, [env])
     logits, _ = forward(batch)
     (prior,) = policy_probabilities(logits, batch.action_counts)
     if len(prior) != len(obs.action_space.actions):
         raise ValueError("checkpoint did not cover the native offers")
     choice = search(
-        arm, env, obs.agent.player_index, prior, layout, forward, seed, started
+        arm, env, obs.agent.player_index, prior, space, forward, seed, started
     )
     elapsed = perf_counter() - started
     max_prior = float(prior.max())
@@ -420,7 +420,7 @@ def play(match: Match[Panel]) -> Result:
     )
     if not model.supports_search:
         raise ValueError("checkpoint does not admit signed-outcome search")
-    game = game_input(model.policy.observation_space, seat_mana=True)
+    settings = model.policy.observation_space.settings
     pairing = held_out_pairing(deal, corpus_path(), corpus_input().sha256, arena=ARENA)
     seat_arms = (parse_arm(arm_names[0]), parse_arm(arm_names[1]))
     timing_specs = tuple((name, parse_arm(name)) for name in deal.timing_arms)
@@ -436,23 +436,17 @@ def play(match: Match[Panel]) -> Result:
         spec = pairing.matchup.match(leg).model_copy(
             update={
                 "decklists": "open",
-                "mana_payment": (game.settings.mana_payment,) * 2,
-                "mana_floats": (game.settings.mana_floats,) * 2,
+                "mana_payment": (settings.mana_payment,) * 2,
+                "mana_floats": (settings.mana_floats,) * 2,
             }
         )
         setup = EngineMatch(spec).to_rust()
         validate_agent_setup(model.policy, setup, allow_deck_repetition=True)
-        options = dict(
-            decision_memory=game.decision_memory,
-            decision_memory_include_own=game.decision_memory_include_own,
-        )
-        env = managym.Env(seed=deal.seed, skip_trivial=True, **options)
+        env = managym.Env(seed=deal.seed, skip_trivial=True, decision_memory=False)
         record = out / f"leg-{leg}.jsonl"
         counts = [0, 0]
         with closing(
-            ScalarCapture(
-                deal.seed, games_path=record, failure_directory=out, **options
-            )
+            ScalarCapture(deal.seed, games_path=record, failure_directory=out)
         ) as capture:
             obs, _ = capture.reset(env, setup)
             # Warmup policy forward outside the leg clock.

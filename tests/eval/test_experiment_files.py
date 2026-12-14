@@ -2461,3 +2461,37 @@ def test_small_exit_v2_declares_fixed_exit_only_and_reuses_saved_controls(
     assert all(
         ref.policy.experiment == "small_exit" and ref.at == {} for ref in pure_rl_refs
     )
+
+
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_search_frontiers_preserve_sparse_branch_order_after_fork(
+    card_frames: bool,
+) -> None:
+    import numpy as np
+
+    from experiments.jace_vs_manabot_search import SerialFrontier, VectorFrontier
+    from manabot.env.match import Match as GameMatch
+    from manabot.policy.rows import PolicySpace
+    import managym
+
+    engine = managym.Env(seed=13, skip_trivial=True, decision_memory=False)
+    engine.reset(GameMatch().to_rust())
+    loads = [(engine.snapshot(), managym.RestoreOptions.exact())] * 3
+    space = PolicySpace(card_frames=card_frames)
+    serial = SerialFrontier(loads, space)
+    vector = VectorFrontier(loads, space)
+    # Fork into a separate vector, then alternate active slots across both.
+    for frontier in (serial, vector):
+        frontier.fork([2, 0])
+    for actions in ({4: 1, 0: 0, 2: 1}, {0: 0, 3: 0, 1: 0}):
+        expected = serial.step(actions, hero=0)
+        actual = vector.step(actions, hero=0)
+        assert actual.live == expected.live == sorted(actions)
+        assert actual.actors == expected.actors
+        (reference,) = expected.batches
+        (batch,) = actual.batches
+        assert batch.seats == reference.seats == tuple(actual.actors)
+        for row, other in zip(batch.inputs, reference.inputs, strict=True):
+            assert row.card_frames == other.card_frames == card_frames
+            assert row.node_count == other.node_count
+            np.testing.assert_array_equal(row.action_metadata, other.action_metadata)
