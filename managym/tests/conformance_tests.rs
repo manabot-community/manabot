@@ -319,7 +319,12 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
         let faces = printing.faces();
         let face = if row.kind == DefinitionKind::Token {
             let mut matches = faces.iter().filter(|face| {
-                face.name == name || name.strip_suffix(" Token") == Some(face.name.as_str())
+                // CR 111.4 names an unnamed token for all its subtypes ("Phyrexian Wurm");
+                // Scryfall prints only the creature type ("Wurm").
+                face.name == name
+                    || name.strip_suffix(" Token").is_some_and(|base| {
+                        base == face.name || base.ends_with(&format!(" {}", face.name))
+                    })
             });
             let face = matches.next();
             if matches.next().is_some() {
