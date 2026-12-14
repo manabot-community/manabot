@@ -36,6 +36,13 @@ impl Game {
             .map_or(0, |counters| counters.get(CounterKind::Time))
     }
 
+    /// CR 702.62b: suspend, exile, and at least one time counter.
+    pub(super) fn is_suspended(&self, object: ObjectId) -> bool {
+        self.state.zones.zone_of(object) == Some(ZoneType::Exile)
+            && self.time_counters(object) > 0
+            && self.has_suspend(object)
+    }
+
     /// "At the beginning of your upkeep, if this card is suspended, remove a
     /// time counter from it" (CR 702.62a), once for each suspended card the
     /// active player owns.
@@ -49,12 +56,7 @@ impl Game {
             .object_counters
             .keys()
             .copied()
-            .filter(|&object| {
-                self.state.zones.zone_of(object) == Some(ZoneType::Exile)
-                    && self.state[object].owner == active
-                    && self.time_counters(object) > 0
-                    && self.has_suspend(object)
-            })
+            .filter(|&object| self.is_suspended(object) && self.state[object].owner == active)
             .collect();
         for object in suspended {
             self.enqueue_suspend_trigger(

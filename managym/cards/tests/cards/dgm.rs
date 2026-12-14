@@ -924,3 +924,231 @@ fn unflinching_courage_does_not_duplicate_lifelink() {
     crate::support::play::settle(&mut s);
     crate::support::cards::assert_one_lifelink_gain(&mut s, attacker, 3);
 }
+
+const VAROLZ: &str = "Varolz, the Scar-Striped";
+
+fn scavenge_offer(action: &Action, source: managym::state::game_object::ObjectId) -> bool {
+    matches!(action, Action::ActivateCardAbility { object, .. } if *object == source)
+}
+
+#[test]
+fn varolz_scavenge_pays_and_uses_graveyard_power() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{counters, offer_labels},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Varolz, the Scar-Striped",
+        "Tarmogoyf",
+        "Savannah Lions",
+        "Lightning Bolt",
+    ]);
+    let varolz = s.force_permanent_on_battlefield(0, VAROLZ);
+    let varolz_card = card_of(&s, varolz);
+    let lion = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let goyf = plant_in_graveyard(&mut s, 0, "Tarmogoyf");
+    let second = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    // Tarmogoyf and the Lions supply one card type in the graveyard.
+    assert_eq!(s.game().object_pt(goyf).0, 1);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| scavenge_offer(a, goyf)));
+    s.set_player_mana_pool(0, "1GW");
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let labels = offer_labels(&s);
+    for label in ["Scavenge Tarmogoyf ({1}{G}", "Scavenge Savannah Lions ({W}"] {
+        assert!(
+            labels.iter().any(|offer| offer.contains(label)),
+            "{labels:?}"
+        );
+    }
+    let snapshot = s.snapshot();
+    let (mut fork, recorded) = command(&mut s, |action| scavenge_offer(action, goyf));
+    fork.restore(&snapshot);
+    fork.game_mut().execute_semantic_command(&recorded).unwrap();
+    assert_eq!(
+        managym::search_state::witness(s.game()),
+        managym::search_state::witness(fork.game())
+    );
+    assert!(s.choose_target(Target::Permanent(lion)));
+    assert_eq!(zone_of(&s, goyf), Some(ZoneType::Exile));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| scavenge_offer(action, second)));
+
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(varolz)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, varolz_card), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert_eq!(
+        counters(&s, lion),
+        1,
+        "the Bolt added a card type after the exile"
+    );
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| scavenge_offer(action, second)));
+}
+
+#[test]
+fn varolz_sets_x_to_zero_and_excludes_cards_without_mana_costs() {
+    use crate::support::{game::plant_in_graveyard, inspect::counters};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[VAROLZ, "Wildwood Scourge", "Dryad Arbor"]);
+    let varolz = s.force_permanent_on_battlefield(0, VAROLZ);
+    let hydra = plant_in_graveyard(&mut s, 0, "Wildwood Scourge");
+    s.game_mut().state[hydra].power = Some(-2);
+    let arbor = plant_in_graveyard(&mut s, 0, "Dryad Arbor");
+    let opponent = plant_in_graveyard(&mut s, 1, "Wildwood Scourge");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for excluded in [arbor, opponent] {
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|action| scavenge_offer(action, excluded)));
+    }
+    command(&mut s, |action| scavenge_offer(action, hydra));
+    if zone_of(&s, hydra) == Some(ZoneType::Graveyard) {
+        assert!(s.choose_target(Target::Permanent(varolz)));
+    }
+    assert_eq!(zone_of(&s, hydra), Some(ZoneType::Exile));
+    resolve_top(&mut s);
+    assert_eq!(counters(&s, varolz), 0);
+}
+
+#[test]
+fn varolz_regenerates_by_sacrificing_another_creature() {
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[VAROLZ, "Savannah Lions", "Lightning Bolt"]);
+    let varolz = s.force_permanent_on_battlefield(0, VAROLZ);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == varolz)));
+    let lion = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let sacrificed = card_of(&s, lion);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, varolz, 0);
+    crate::support::play::select_card(&mut s, sacrificed);
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(varolz)));
+    resolve_top(&mut s);
+    assert_eq!(
+        zone_of(&s, card_of(&s, varolz)),
+        Some(ZoneType::Battlefield)
+    );
+    assert!(tapped(&s, varolz));
+}
+
+#[test]
+fn varolz_scavenge_respects_activation_reductions_and_keeps_both_costs() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{counters, offer_labels},
+    };
+    use managym::state::{
+        card::{ActivatedAbilityDefinition, StaticAbility},
+        cost_modification::{CostModification, CostSubject},
+        mana::ManaCost,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_unfunded_setup(&[VAROLZ, "Tarmogoyf", "Training Grounds"]);
+    let varolz = s.force_permanent_on_battlefield(0, VAROLZ);
+    let modifier = s.force_permanent_on_battlefield(0, "Training Grounds");
+    let modifier_object = card_of(&s, modifier);
+    let goyf = plant_in_graveyard(&mut s, 0, "Tarmogoyf");
+    s.game_mut().state[goyf].activated_abilities = vec![ActivatedAbilityDefinition::scavenge(
+        ManaCost::parse("{2}{G}"),
+    )];
+
+    let mut spell_discount =
+        CostModification::reduce(CostSubject::spells(CardPredicate::creature()), 1);
+    s.game_mut().state[modifier_object]
+        .statics
+        .push(spell_discount.clone().into());
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // Neither the creature spell discount nor Training Grounds reaches the graveyard.
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| scavenge_offer(action, goyf)));
+
+    spell_discount = CostModification::reduce(CostSubject::activated(CardPredicate::default()), 1);
+    spell_discount.activation_zone = Some(ZoneType::Graveyard);
+    s.game_mut().state[modifier_object]
+        .statics
+        .push(StaticAbility::from(spell_discount));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let offered = |s: &crate::support::game::Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::ActivateCardAbility {
+                    object,
+                    ability_index,
+                    ..
+                } if *object == goyf => Some(*ability_index),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offered(&s), [1]);
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(offered(&s), [0, 1]);
+    let labels = offer_labels(&s);
+    assert!(labels
+        .iter()
+        .any(|label| label.contains("Scavenge Tarmogoyf ({1}{G}")));
+    assert!(labels
+        .iter()
+        .any(|label| label.contains("Scavenge Tarmogoyf ({G}")));
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    command(
+        &mut s,
+        |action| matches!(action, Action::ActivateCardAbility { object, ability_index: 0, .. } if *object == goyf),
+    );
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(varolz)));
+    assert_eq!(zone_of(&s, goyf), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    resolve_top(&mut s);
+    assert_eq!(
+        counters(&s, varolz),
+        1,
+        "the printed ability kept graveyard power"
+    );
+    assert!(offered(&s).is_empty());
+}

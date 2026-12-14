@@ -941,6 +941,7 @@ pub(crate) fn capture(
         | Action::CastSpell { object, .. }
         | Action::ActivateCardAbility { object, .. }
         // The suspended card is exiled face up (CR 702.62a).
+        | Action::Plot { object, .. }
         | Action::Suspend { object, .. } => {
             choice
                 .references

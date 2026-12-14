@@ -108,6 +108,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "revealed cards",
     "chosen revealed cards",
     "revealed choices remaining",
+    "card type to choose",
+    "chosen so far",
     "chosen by earlier players",
     "players still to choose",
     "after selection",
@@ -229,6 +231,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known spell profile",
     "last known spell X",
     "last known kicker",
+    "sacrifice at next cleanup",
     "legend group",
     "legends kept",
     "library end",
@@ -631,6 +634,9 @@ impl<'a> Projection<'a> {
             "last known kicker",
             &spell.announced_costs.has_optional_additional_cost(),
         );
+        if spell.flash_cleanup_sacrifice {
+            self.field("sacrifice at next cleanup", &true);
+        }
         self.spell_modes(&spell.chosen_modes);
         self.division(&spell.answers.chosen, &spell.answers.divisions);
         self.field("target clauses", &spell.answers.clauses);
@@ -642,7 +648,7 @@ impl<'a> Projection<'a> {
     /// An attachment names its object, or the enchanted player's seat.
     fn attachment(&mut self, name: &'static str, attachment: AttachmentTarget) {
         self.attachment_reference(name, attachment);
-        if let AttachmentTarget::Permanent(object) = attachment {
+        if let Some(object) = attachment.object() {
             self.retained_object(object);
         }
     }
@@ -650,7 +656,9 @@ impl<'a> Projection<'a> {
     /// An attachment's reference without retaining its object.
     fn attachment_reference(&mut self, name: &'static str, attachment: AttachmentTarget) {
         let reference = match attachment {
-            AttachmentTarget::Permanent(object) => self.visible.reference(object),
+            AttachmentTarget::Permanent(object) | AttachmentTarget::Card(object) => {
+                self.visible.reference(object)
+            }
             AttachmentTarget::Player(seat) => VisibleReference::player(seat as usize),
         };
         self.reference(name, reference);
@@ -981,6 +989,9 @@ impl<'a> Projection<'a> {
                 {
                     self.object("grantor", source);
                     self.field("quota type", &kind);
+                }
+                if spell.flash_cleanup_sacrifice {
+                    self.field("sacrifice at next cleanup", &true);
                 }
                 self.spell_modes(&spell.chosen_modes);
                 self.field("target clauses", &spell.answers.clauses);
@@ -2426,7 +2437,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.once_each_turn(payment.spends);
                 }
 
-                SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
+                SpendCompletion::Foretell(card)
+                | SpendCompletion::Suspend(card)
+                | SpendCompletion::Plot(card) => {
                     out.object_id("cast from hand", game.state.object_of(*card))
                 }
                 SpendCompletion::Upfront(_) => {}
@@ -2456,7 +2469,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 out.object_ids("inspected", pool);
             }
             if let Some(walk) = walk {
-                out.objects("chosen by earlier players", &walk.chosen);
+                if let Some(card_type) = walk.card_type {
+                    out.field("card type to choose", &card_type);
+                    out.objects("chosen so far", &walk.chosen);
+                } else {
+                    out.objects("chosen by earlier players", &walk.chosen);
+                }
                 out.field("players still to choose", &walk.waiting);
                 if walk.discard_in_place {
                     out.field("bind result", &EventBinding::ThisWay);

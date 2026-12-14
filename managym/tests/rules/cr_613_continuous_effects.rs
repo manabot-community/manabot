@@ -1778,7 +1778,8 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
             cost_modifications: vec![CostModification::reduce(
                 CostSubject::This,
                 ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
-            )],
+            )]
+            .into_boxed_slice(),
             effects: vec![Effect::discard_draw(1, 1)],
             ..Default::default()
         })),

@@ -468,3 +468,84 @@ fn regal_force_draws_for_each_green_creature_you_control() {
     enter_and_settle(&mut s, "Regal Force");
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2);
 }
+
+#[test]
+fn crucible_flickerwisp_returns_the_card_after_the_source_leaves() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, offered_targets, permanent_of, zone_of},
+        play::{cast, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    for leave_exile in [false, true] {
+        let mut s = five_color_setup(&["Flickerwisp", "Gray Ogre", "Hill Giant"]);
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        let victim_card = card_of(&s, victim);
+        let flickerwisp = cast(&mut s, "Flickerwisp");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(!offered_targets(&s)
+            .contains(&Target::Permanent(permanent_of(&s, flickerwisp).unwrap())));
+        assert!(s.choose_target(Target::Permanent(victim)));
+        move_card(&mut s, flickerwisp, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.delayed_triggers.len(), 1);
+        if leave_exile {
+            move_card(&mut s, victim_card, ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            usize::from(!leave_exile)
+        );
+        assert_eq!(
+            zone_of(&s, victim_card),
+            Some(if leave_exile {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+        assert!(s.game().state.delayed_triggers.is_empty());
+    }
+}
+
+#[test]
+fn crucible_flickerwisp_returns_an_end_step_trigger_after_its_event() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{attack_with, cast, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Flickerwisp", "Midnight Snack", "Gray Ogre"]);
+    let snack = s.force_permanent_on_battlefield(0, "Midnight Snack");
+    let snack_card = card_of(&s, snack);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "1WW");
+    cast(&mut s, "Flickerwisp");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(snack)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, snack_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, snack_card), Some(ZoneType::Battlefield));
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+}

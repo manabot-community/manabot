@@ -361,6 +361,55 @@
     "text_box": "Create two 1/1 white Human creature tokens.\nFlashback {3}{G}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
+    "key": "mid.malevolent_hermit",
+    "scryfall_id": "e79269af-63eb-43d2-afee-c38fa14a0c5b",
+    "name": "Malevolent Hermit",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{U}",
+        "effects": [
+          {
+            "effect": "CounterUnlessPays",
+            "what": {
+              "select": "Target",
+              "zones": ["Stack"],
+              "none_of": [{"card_type": "Creature"}]
+            },
+            "cost": {"Mana": "{3}"}
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Disturb",
+        "terms": {"face": "TransformedBack", "cost": {"Mana": "{2}{U}"}}
+      }
+    ],
+    "text_box": "{U}, Sacrifice this creature: Counter target noncreature spell unless its controller pays {3}.\nDisturb {2}{U} (You may cast this card from your graveyard transformed for its disturb cost.)",
+    "back_face": {
+      "name": "Benevolent Geist",
+      "color_override": ["Blue"],
+      "types": ["Creature"],
+      "subtypes": ["Spirit", "Wizard"],
+      "power": 2,
+      "toughness": 2,
+      "keywords": ["flying"],
+      "statics": [{"static": "SpellsCantBeCountered", "none_of": [{"card_type": "Creature"}]}],
+      "replacement_effects": [{"replace": "GraveyardInstead", "what": "This", "to": "Exile"}],
+      "text_box": "Flying\nNoncreature spells you control can't be countered.\nIf Benevolent Geist would be put into a graveyard from anywhere, exile it instead."
+    }
+  },
+  {
     "key": "mid.overgrown_farmland",
     "scryfall_id": "84a76e0f-49fc-4087-8859-98f4a4deacdf",
     "name": "Overgrown Farmland",

@@ -1387,6 +1387,33 @@ fn codie_found_card_left_uncast_stays_in_exile() {
 }
 
 #[test]
+fn codie_search_uses_split_total_and_double_faced_front_mana_values() {
+    use crate::support::{
+        game::pin_top,
+        inspect::zone_of,
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let (mut s, codie) = codie_table(&[
+        "Fact or Fiction",
+        "Consign // Oblivion",
+        "Sink into Stupor",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let pinned = pin_top(&mut s, &["Consign // Oblivion", "Sink into Stupor"]);
+    activate_codie(&mut s, codie);
+    cast(&mut s, "Fact or Fiction");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // Consign costs two on the stack, but its card has mana value seven.
+    // Sink's front has mana value three, and its back is a land.
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, pinned[1]), Some(ZoneType::Exile));
+}
+
+#[test]
 fn archmage_emeritus_draws_for_a_cast_and_for_each_storm_copy() {
     use crate::support::game::five_color_setup;
     use crate::support::play::{cast, settle, spend_colorless};

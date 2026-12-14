@@ -51,6 +51,19 @@
     "text_box": "Haste\nWhenever Captain Lannery Storm attacks, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever you sacrifice a Treasure, Captain Lannery Storm gets +1/+0 until end of turn."
   },
   {
+    "key": "xln.carnage_tyrant",
+    "scryfall_id": "3bd78731-949c-464a-826a-92f86d784911",
+    "name": "Carnage Tyrant",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 7,
+    "toughness": 6,
+    "keywords": ["trample", "hexproof"],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nTrample, hexproof"
+  },
+  {
     "key": "xln.crushing_canopy",
     "scryfall_id": "a66b0e45-e585-44f3-8d2b-e887330ba138",
     "name": "Crushing Canopy",

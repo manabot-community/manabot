@@ -180,3 +180,206 @@ fn endless_sands_returns_only_its_own_creature_cards() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Exile));
 }
+
+#[test]
+fn consign_is_one_combined_card_and_only_the_chosen_half_on_stack() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::inspect::{now, top_spell, zone_of};
+    use crate::support::play::{cast_profile, cast_profiles, resolve_top, spend_colorless};
+    use managym::state::card::{CardType, SpellProfile};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::mana::Color;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Consign // Oblivion", "Sol Ring", "Counterspell"]);
+    let card = move_to_hand(&mut s, "Consign // Oblivion");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let combined = &s.game().state[card];
+    assert_eq!(combined.mana_value_with_x(0), 7);
+    assert_eq!(combined.colors(), [Color::Blue, Color::Black].into());
+    assert!(combined.types.types.contains(&CardType::Instant));
+    assert!(combined.types.types.contains(&CardType::Sorcery));
+    let names = managym::cards::content_pack::default_content_pack().name_candidates();
+    let has_name = |name| names.iter().any(|candidate| candidate.name == name);
+    assert!(has_name("Consign"));
+    assert!(has_name("Oblivion"));
+    assert!(!has_name("Consign // Oblivion"));
+
+    assert_eq!(cast_profiles(&mut s, card), [SpellProfile::SplitLeft]);
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Stack));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let spell = &s.game().state[top_spell(&s).object];
+    assert_eq!(spell.name, "Consign");
+    assert_eq!(spell.mana_value_with_x(0), 2);
+    assert_eq!(spell.colors(), [Color::Blue].into());
+    assert!(!spell.types.types.contains(&CardType::Sorcery));
+
+    let mut countered = s.clone();
+    crate::counter_pending_spell(&mut countered, top_spell(&s).object, 1);
+    assert_eq!(zone_of(&countered, card), Some(ZoneType::Graveyard));
+    assert!(countered.game().state.permanents[ring].is_some());
+
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Graveyard, PlayerId(0)),
+        1
+    );
+    assert_eq!(s.game().state[now(&s, card)].name, "Consign // Oblivion");
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.set_player_mana_pool(0, "4B");
+    assert_eq!(cast_profiles(&mut s, card), [SpellProfile::SplitRight]);
+    use managym::decision::Command;
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let offer_id = frame
+        .offers
+        .iter()
+        .find(|offer| offer.label.contains("Cast Oblivion with aftermath"))
+        .expect("the viewer-facing cast label")
+        .id
+        .0;
+    let command = Command {
+        command_id: "oblivion-from-graveyard".into(),
+        expected_revision: frame.revision,
+        offer_id,
+        object_preconditions: frame
+            .object_candidates
+            .into_iter()
+            .filter(|address| address.offer_id == offer_id)
+            .collect(),
+    };
+    s.assert_exact_restore(|branch| {
+        branch
+            .game_mut()
+            .execute_semantic_command(&command)
+            .unwrap();
+        assert!(branch.choose_target(Target::Player(PlayerId(1))));
+        spend_colorless(branch);
+        crate::support::play::settle(branch);
+        assert_eq!(zone_of(branch, card), Some(ZoneType::Exile));
+    });
+}
+
+#[test]
+fn oblivion_discards_two_and_exiles_on_resolution_or_counter() {
+    use crate::support::game::{
+        force_new_card_in_hand, plant_in_graveyard, response_priority_setup,
+    };
+    use crate::support::inspect::{hand, top_spell, zone_of};
+    use crate::support::play::{cast_card, cast_profile, resolve_top};
+    use managym::state::card::SpellProfile;
+    use managym::state::zone::ZoneType;
+
+    let mut s = response_priority_setup(&["Consign // Oblivion", "Counterspell"]);
+    let card = plant_in_graveyard(&mut s, 0, "Consign // Oblivion");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_profile(&mut s, card, SpellProfile::SplitRight);
+    let stack = top_spell(&s).object;
+    assert_eq!(s.game().state[stack].name, "Oblivion");
+    assert_eq!(s.game().state[stack].mana_value_with_x(0), 5);
+
+    let mut countered = s.clone();
+    countered.pass_priority();
+    cast_card(&mut countered, counter);
+    assert_eq!(
+        top_spell(&countered).answers.chosen,
+        [managym::state::game_object::Target::StackSpell(stack)]
+    );
+    resolve_top(&mut countered);
+    assert_eq!(zone_of(&countered, card), Some(ZoneType::Exile));
+
+    let before = hand(&s, 1).len();
+    resolve_top(&mut s);
+    crate::support::play::settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before - 2);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn consign_miracle_window_excludes_oblivion_in_hand() {
+    use crate::support::game::{five_color_unfunded_setup, pin_top};
+    use crate::support::inspect::top_spell;
+    use crate::support::play::{cast_owned, choose, resolve_top};
+    use managym::agent::action::{Action, ActionType};
+    use managym::state::card::SpellProfile;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Consign // Oblivion",
+        "Lorehold, the Historian",
+        "Divination",
+        "Sol Ring",
+    ]);
+    s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "UCCCC");
+    pin_top(&mut s, &["Consign // Oblivion"]);
+    cast_owned(&mut s, "Divination");
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    resolve_top(&mut s);
+    assert!(!s.action_space().actions.iter().any(|action| matches!(
+        action,
+        Action::CastSpell {
+            profile: SpellProfile::SplitRight,
+            ..
+        }
+    )));
+    choose(&mut s, |action| {
+        matches!(
+            action,
+            Action::CastSpell {
+                profile: SpellProfile::SplitLeft,
+                ..
+            }
+        )
+    });
+    assert!(s.choose_target(Target::Permanent(ring)));
+    assert_eq!(s.game().state[top_spell(&s).object].name, "Consign");
+}
+
+#[test]
+fn consign_copy_in_exile_keeps_both_halves_and_cannot_cast_oblivion() {
+    use crate::support::game::{five_color_setup, move_to_hand, plant_in_graveyard};
+    use crate::support::inspect::{top_spell, zone_of};
+    use crate::support::play::{cast_card, choose, resolve_top, spend_colorless};
+    use managym::agent::action::Action;
+    use managym::state::card::SpellProfile;
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Consign // Oblivion", "Mizzix's Mastery", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let split = plant_in_graveyard(&mut s, 0, "Consign // Oblivion");
+    let mastery = move_to_hand(&mut s, "Mizzix's Mastery");
+    cast_card(&mut s, mastery);
+    assert!(s.choose_target(Target::GraveyardCard(split)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+
+    assert_eq!(zone_of(&s, split), Some(ZoneType::Exile));
+    let profiles: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object, profile, ..
+            } => {
+                let copy = &s.game().state[*object];
+                assert!(!copy.is_card());
+                assert_eq!(copy.mana_value_with_x(0), 7);
+                assert!(copy.split_halves().is_some());
+                Some(*profile)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(profiles, [SpellProfile::SplitLeft]);
+    choose(&mut s, |action| matches!(action, Action::CastSpell { .. }));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    assert_eq!(s.game().state[top_spell(&s).object].name, "Consign");
+}

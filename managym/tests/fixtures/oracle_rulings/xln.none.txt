@@ -1,3 +1,4 @@
 xln.bishops_soldier
 xln.crushing_canopy
 xln.dive_down
+xln.carnage_tyrant

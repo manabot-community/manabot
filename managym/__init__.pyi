@@ -259,7 +259,6 @@ def card_definitions_json() -> str:
     """Every catalog definition as the JSON its catalog tokens serialize."""
 
 def definitions_digest(names: Iterable[str]) -> str: ...
-
 def catalog_token_value(name: str) -> int:
     """The catalog's stable token value for a Rust or printed name."""
 
@@ -1284,6 +1283,7 @@ class CastPermission:
     any_color: bool
     waterbend: bool
     foretold: bool
+    plotted: bool
     flashback: bool
     follows_source_controller: bool
     harmonize: bool
@@ -1412,6 +1412,8 @@ class CopyEffect:
     exceptions: list[ContinuousEffect]
 
 class Permanent:
+    @property
+    def prototype_mana_cost(self) -> ManaCost | None: ...
     @property
     def mana_value(self) -> int: ...
     characteristics: ObservationCharacteristics
@@ -1550,6 +1552,8 @@ class StackTarget:
     card_id: int | None
 
 class StackObject:
+    @property
+    def prototype_mana_cost(self) -> ManaCost | None: ...
     combat_damage_to_players: list[int]
     mana_spent: int
     source_power: int | None
@@ -1585,6 +1589,9 @@ class StackObject:
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...
+    # The spell used its own flash permission with a cleanup sacrifice.
+    @property
+    def flash_cleanup_sacrifice(self) -> bool: ...
     # A spell cast with flashback (exiled as it leaves the stack).
     @property
     def flashback(self) -> bool: ...
@@ -1746,6 +1753,7 @@ def encode_observation_batch(
     layout: ObservationLayout,
     action_overflow: str = "error",
 ) -> ObservationBatch: ...
+
 # compatibility: remove in 0.4.0 (retire-v11-flat)
 # Deprecated: v11 flat policy input, removed in 0.4.0.
 def unrepresentable_state(obs: Observation) -> str | None:

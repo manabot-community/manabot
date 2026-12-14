@@ -1662,12 +1662,14 @@ fn substitute_alias(game: &Game, action: &Action, alias_object: ObjectId) -> Act
             profile,
             player,
             route,
+            flash_cleanup_sacrifice,
             ..
         } => Action::CastSpell {
             profile,
             player,
             object: alias_object,
             route,
+            flash_cleanup_sacrifice,
         },
         Action::ActivateCardAbility {
             player,
@@ -1677,6 +1679,10 @@ fn substitute_alias(game: &Game, action: &Action, alias_object: ObjectId) -> Act
             player,
             object: alias_object,
             ability_index,
+        },
+        Action::Plot { player, .. } => Action::Plot {
+            player,
+            object: alias_object,
         },
         Action::Foretell { player, .. } => Action::Foretell {
             player,
@@ -1763,6 +1769,7 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
         Action::PlayLand { object, .. }
         | Action::CastSpell { object, .. }
         | Action::ActivateCardAbility { object, .. }
+        | Action::Plot { object, .. }
         | Action::Foretell { object, .. }
         | Action::Suspend { object, .. }
         | Action::TurnFaceUp { object, .. }

@@ -267,3 +267,30 @@ fn pick_your_poison_flying_mode_only_takes_a_flyer() {
     assert!(s.battlefield_permanents_named(1, "Wind Drake").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+#[test]
+fn crucible_long_goodbye_ignores_ward_but_cannot_target_a_large_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, offered_targets, zone_of},
+        play::{cast, choose, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Long Goodbye", "Nashi, Moon's Legacy", "Hill Giant"]);
+    let ward = s.force_permanent_on_battlefield(1, "Nashi, Moon's Legacy");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = card_of(&s, ward);
+    cast(&mut s, "Long Goodbye");
+    assert!(!offered_targets(&s).contains(&Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ward)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

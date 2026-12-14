@@ -143,6 +143,9 @@ pub struct CharacteristicDetails {
     pub creature_types: CreatureTypes,
     /// Its printed ward cost (layer 6), unless it has lost its abilities.
     pub ward: Option<PaymentCost>,
+    /// The replacement enchant ability (CR 702.5a). Its host is absent when
+    /// the return instruction could not put a creature onto the battlefield.
+    pub enchant_creature: Option<Option<ObjectId>>,
     /// Effective activations in layer/timestamp order, with current costs.
     /// Its index binds offers and payments; stacking captures the chosen effects.
     pub activated_abilities: Vec<EffectiveActivation>,
@@ -290,7 +293,8 @@ impl Characteristics {
 
     /// The enchant ability it still has (CR 702.5a).
     pub(super) fn enchant<'a>(&self, face: &'a PrintedCharacteristics) -> Option<&'a TargetSpec> {
-        face.enchant().filter(|_| !self.abilities_lost)
+        face.enchant()
+            .filter(|_| !self.abilities_lost && self.enchant_creature.is_none())
     }
 
     /// Layer 6 appends grants after the surviving printed abilities.
@@ -348,6 +352,7 @@ impl Characteristics {
             added_subtypes: _,
             creature_types: _,
             ward,
+            enchant_creature,
             activated_abilities,
         } = details.as_ref();
         *keywords != Keywords::default()
@@ -358,6 +363,7 @@ impl Characteristics {
             || !triggered_mana_abilities.is_empty()
             || !activated_abilities.is_empty()
             || ward.is_some()
+            || enchant_creature.is_some()
             || *firebending > 0
     }
 
@@ -480,6 +486,7 @@ pub(super) struct PlayerPlayRules {
     activation_haste: Vec<(CardPredicate, ObjectId)>,
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub play_permissions: Vec<StaticPlaySource>,
+    pub scavenge_grants: usize,
     pub spell_cost_modifiers: Vec<CostModifierSource>,
     pub activation_cost_modifiers: Vec<CostModifierSource>,
     /// "Cast [predicate] spells as though they had flash" from each source,
@@ -668,6 +675,8 @@ pub(super) struct LayerBoard {
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
+    /// Only boards that read the stack depend on this revision.
+    stack_revision: Option<u32>,
     /// Finalization can inspect state beyond the raw layer view. Ordinary
     /// fixed activations retain their finalized entry across state writes
     /// that leave the board unchanged.
@@ -720,6 +729,7 @@ impl LayerBoard {
             || self.reads.mana
             || self.reads.tapped
             || self.reads.step
+            || self.reads.stack
             || !self.reads.history.is_empty()
             || self
                 .player_modifications
@@ -847,8 +857,13 @@ impl DerivedCache {
     #[inline]
     pub(super) fn at(&mut self, state: &TrackedState) -> &mut Self {
         let revisions = state.revisions();
-        if self.revisions != revisions {
-            self.invalidate(state);
+        let stack_changed = self
+            .board
+            .as_ref()
+            .and_then(|board| board.stack_revision)
+            .is_some_and(|revision| revision != state.stack_revision);
+        if self.revisions != revisions || stack_changed {
+            self.invalidate(state, stack_changed);
         }
         self
     }
@@ -857,7 +872,7 @@ impl DerivedCache {
         Arc::make_mut(self.totals.get_or_insert_default())
     }
 
-    fn invalidate(&mut self, state: &TrackedState) {
+    fn invalidate(&mut self, state: &TrackedState, stack_changed: bool) {
         let revisions = state.revisions();
         let history = if self.revisions.history == revisions.history {
             HistoryReads::EMPTY
@@ -875,6 +890,7 @@ impl DerivedCache {
             speed: self.revisions.speed_and_step != revisions.speed_and_step,
             counters: self.revisions.counters != revisions.counters,
             step: self.revisions.speed_and_step != revisions.speed_and_step,
+            stack: stack_changed,
             history,
             graveyard: GraveyardReads::changed(
                 self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
@@ -1042,6 +1058,9 @@ impl Game {
                                 }),
                             }
                         }
+                    }
+                    StaticAbility::GraveyardCardsHaveScavenge => {
+                        play_rules[controller.0].scavenge_grants += 1;
                     }
                     StaticAbility::PlayPermission(play) => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
@@ -1254,6 +1273,7 @@ impl Game {
                 has_hand_reveal_effect,
                 control_changes,
                 reads,
+                stack_revision: reads.stack.then_some(self.state.stack_revision),
                 dynamic_activations,
                 arithmetic,
                 mana_trigger_sources,
@@ -2801,6 +2821,17 @@ impl Game {
         cast: &crate::flow::game::CastChoices,
         granted_flash: bool,
     ) -> bool {
+        cast.flash_cleanup_sacrifice
+            || self.has_instant_timing_without_cleanup(player, object, cast, granted_flash)
+    }
+
+    fn has_instant_timing_without_cleanup(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &crate::flow::game::CastChoices,
+        granted_flash: bool,
+    ) -> bool {
         let spell = cast.spell(&self.state[object]);
         let instant = cast.announced_costs.has_flash_surcharge()
             || granted_flash
@@ -2824,7 +2855,8 @@ impl Game {
                                 self.check_source_condition(condition, player, flash.source)
                             })
                     }))
-            || (spell.types.is_creature() && self.has_next_creature_cast_flash(player))
+            || (spell.types.is_creature()
+                && self.has_next_creature_cast_flash(player, spell.types.is_land()))
             || spell.flash_if().is_some_and(|condition| {
                 self.object_ability_functions(
                     object,
@@ -3209,6 +3241,7 @@ impl Game {
                 source_permanent().is_some_and(|permanent| permanent.attacking)
             }
             Condition::SourceOnBattlefield => source_permanent().is_some(),
+            Condition::SourceSuspended => source.is_some_and(|object| self.is_suspended(object)),
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)
                 .or_else(|| {

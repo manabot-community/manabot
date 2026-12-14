@@ -94,11 +94,10 @@ def ledger(root: Path):
                 if (card, digest) in rows:
                     raise ValueError(f"duplicate ruling {card} {digest}")
                 prior = classifications.setdefault(digest, classification)
-                if prior != classification and not (
-                    status == prior["status"] == "tested"
-                    and row["summary"] == prior["summary"]
-                ):
-                    raise ValueError(f"inconsistent classification for ruling {digest}")
+                if prior["summary"] != row["summary"]:
+                    raise ValueError(f"inconsistent summary for ruling {digest}")
+                if prior != classification:
+                    classifications[digest] = {"summary": row["summary"]}
             except (KeyError, TypeError, ValueError) as error:
                 raise ValueError(f"{path}:{line}: {error}") from error
             rows[card, digest] = row

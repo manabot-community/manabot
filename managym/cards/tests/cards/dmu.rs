@@ -736,6 +736,30 @@ fn jodah_trigger_uses_printed_mana_value_of_a_dashed_spell() {
     assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
 }
 
+#[test]
+fn jodah_finds_a_modal_double_faced_card_by_its_front_mana_value() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_top},
+        inspect::{now, offered_cards, zone_of},
+        play::{cast_card, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Jodah, the Unifier", "Tymna the Weaver", "Bruce Banner"]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let tymna = force_new_card_in_hand(&mut s, 0, "Tymna the Weaver");
+    let banner = pin_top(&mut s, &["Bruce Banner"])[0];
+    cast_card(&mut s, tymna);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    // The front qualifies at one; the six-mana back face does not.
+    assert_eq!(offered_cards(&s), vec![now(&s, banner)]);
+    select_card(&mut s, banner);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, banner), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(0, "Bruce Banner").len(), 1);
+}
+
 /// CR 608.2h, WotC ruling 2022-09-09: Ertai can counter an activated ability,
 /// and its controller still draws the card after the ability has left the stack.
 #[test]
@@ -978,4 +1002,23 @@ fn leyline_binding_exile_clears_counters_and_attachments_and_cannot_return_a_tok
     assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
     move_card(&mut s, binding, ZoneType::Hand);
     assert!(s.battlefield_permanents_named(1, "Knight Token").is_empty());
+}
+
+#[test]
+fn crucible_twinferno_copies_only_the_next_instant_or_sorcery() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, pay_rest, settle, target_opponent},
+    };
+    let mut s = five_color_setup(&["Twinferno", "Lightning Bolt"]);
+    cast(&mut s, "Twinferno");
+    choose_mode(&mut s, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    for life in [14, 11] {
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, life);
+    }
 }

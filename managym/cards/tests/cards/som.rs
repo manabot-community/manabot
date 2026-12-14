@@ -1172,3 +1172,212 @@ fn skithiryx_damage_still_uses_lifelink_and_can_be_prevented() {
         4
     );
 }
+
+#[test]
+fn precursor_golem_caster_orders_copies_and_original_resolves_last() {
+    use crate::support::{
+        inspect::{card_of, permanent_named},
+        play::{enter_and_settle, resolve_top, selection_command},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        stack_object::StackObject,
+    };
+
+    let mut s = five_color_setup(&["Precursor Golem", "Lightning Bolt"]);
+    enter_and_settle(&mut s, "Precursor Golem");
+    let precursor = permanent_named(&s, "Precursor Golem");
+    let tokens: Vec<_> = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| s.game().state[p.object].name == "Golem Token")
+        .map(|p| s.game().state.permanent_of(p.object).unwrap())
+        .collect();
+    assert_eq!(tokens.len(), 2);
+    for token in &tokens {
+        let golem = s.game().characteristics(*token);
+        assert!(golem.types.is_artifact() && golem.is_creature());
+        assert_eq!((golem.power, golem.toughness), (3, 3));
+    }
+    let enemy = s
+        .game_mut()
+        .create_token("token.golem_3_3", PlayerId(1))
+        .unwrap();
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "R");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(tokens[0])));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    let mut cold = s.clone();
+    cold.restore(&s.snapshot());
+    for recipient in [enemy, precursor, tokens[1]] {
+        let command = selection_command(&s, card_of(&s, recipient));
+        s.game_mut().execute_semantic_command(&command).unwrap();
+        cold.game_mut().execute_semantic_command(&command).unwrap();
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            break;
+        }
+    }
+    for branch in [&mut s, &mut cold] {
+        let targets: Vec<_> = branch
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .map(|entry| {
+                let StackObject::Spell(spell) = entry else {
+                    panic!("copies do not trigger Precursor Golem");
+                };
+                assert_eq!(spell.controller, PlayerId(1));
+                spell.answers.chosen[0]
+            })
+            .collect();
+        assert_eq!(
+            targets,
+            [tokens[0], tokens[1], precursor, enemy].map(Target::Permanent)
+        );
+        for killed in [enemy, precursor, tokens[1], tokens[0]] {
+            resolve_top(branch);
+            assert!(branch.game().state.permanents[killed].is_none());
+        }
+    }
+}
+
+#[test]
+fn precursor_golem_ignores_spells_targeting_two_distinct_recipients() {
+    use crate::support::{inspect::permanent_named, play::enter_and_settle};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        stack_object::StackObject,
+    };
+
+    let mut s = five_color_setup(&["Precursor Golem", "Arc Trail"]);
+    enter_and_settle(&mut s, "Precursor Golem");
+    let precursor = permanent_named(&s, "Precursor Golem");
+    let second = permanent_named(&s, "Golem Token");
+    for target in [Target::Permanent(second), Target::Player(PlayerId(1))] {
+        let mut branch = s.clone();
+        let spell = force_new_card_in_hand(&mut branch, 0, "Arc Trail");
+        cast_card(&mut branch, spell);
+        assert!(branch.choose_target(Target::Permanent(precursor)));
+        assert!(branch.choose_target(target));
+        assert!(matches!(
+            &branch.game().state.stack_objects[..],
+            [StackObject::Spell(_)]
+        ));
+        settle(&mut branch);
+    }
+}
+
+#[test]
+fn precursor_golem_replaces_both_slots_and_skips_illegal_golems() {
+    use crate::support::{
+        inspect::{card_of, permanent_named, top_spell},
+        play::{enter_and_settle, resolve_top},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec},
+        card::Keyword,
+        game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Precursor Golem", "Lightning Bolt"]);
+    enter_and_settle(&mut s, "Precursor Golem");
+    let golem = permanent_named(&s, "Precursor Golem");
+    let tokens = s.battlefield_permanents_named(0, "Golem Token");
+    let shrouded = card_of(&s, tokens[1]);
+    s.game_mut().state[shrouded]
+        .keywords
+        .insert(Keyword::Shroud);
+
+    // Two independent target clauses, as on Agony Warp.
+    let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().state[spell].spell_effects = (0..2)
+        .map(|_| Effect::TargetClause {
+            requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
+            effects: vec![Effect::deal_damage(1, ObjectSelector::Target(None))],
+        })
+        .collect::<Vec<_>>()
+        .into();
+    cast_card(&mut s, spell);
+    for _ in 0..2 {
+        assert!(s.choose_target(Target::Permanent(golem)));
+    }
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    assert_eq!(
+        top_spell(&s).answers.chosen,
+        vec![Target::Permanent(tokens[0]); 2]
+    );
+    settle(&mut s);
+    for (id, damage) in [(golem, 2), (tokens[0], 2), (tokens[1], 0)] {
+        assert_eq!(
+            s.game().state.permanents[id].as_ref().unwrap().damage,
+            damage
+        );
+    }
+}
+
+#[test]
+fn precursor_golem_copies_the_paid_x_kicker_and_chosen_mode() {
+    use crate::support::{
+        inspect::{permanent_named, top_spell},
+        play::{choose, enter_and_settle, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, stack_object::StackObject},
+    };
+
+    for (name, pool) in [
+        ("Goblin Negotiation", "5RR"),
+        ("Burst Lightning", "4R"),
+        ("Collision Course", "1W"),
+    ] {
+        let mut s = five_color_setup(&["Precursor Golem", name]);
+        enter_and_settle(&mut s, "Precursor Golem");
+        let golem = permanent_named(&s, "Precursor Golem");
+        s.set_player_mana_pool(0, pool);
+        let spell = force_new_card_in_hand(&mut s, 0, name);
+        cast_card(&mut s, spell);
+        match name {
+            "Goblin Negotiation" => choose_mode(&mut s, 5),
+            "Burst Lightning" => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+            _ => choose_mode(&mut s, 1),
+        }
+        assert!(s.choose_target(Target::Permanent(golem)));
+        spend_colorless(&mut s);
+        let original = top_spell(&s).clone();
+        assert_eq!(original.x, if name == "Goblin Negotiation" { 5 } else { 0 });
+        assert_eq!(
+            original.announced_costs.was_kicked(),
+            name == "Burst Lightning"
+        );
+        resolve_top(&mut s);
+        while s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 3);
+        for entry in s.game().state.stack_objects.iter().skip(1) {
+            let StackObject::Spell(copy) = entry else {
+                panic!("expected spell copy");
+            };
+            assert_eq!(copy.x, original.x);
+            assert_eq!(copy.announced_costs, original.announced_costs);
+            assert_eq!(copy.chosen_modes, original.chosen_modes);
+        }
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
+    }
+}

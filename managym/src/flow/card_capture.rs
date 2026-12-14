@@ -911,6 +911,7 @@ mod tests {
                         player: PlayerId(0),
                         object: object_id,
                         route: None,
+                        flash_cleanup_sacrifice: false,
                     },
                     Action::PassPriority {
                         player: PlayerId(0),

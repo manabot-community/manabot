@@ -306,7 +306,7 @@ def test_double_faced_token_selects_a_matching_face_not_the_combined_name() -> N
     ]
 
 
-@pytest.mark.parametrize("layout", ["split", "flip", "reversible_card", "other"])
+@pytest.mark.parametrize("layout", ["flip", "reversible_card", "other"])
 def test_unsupported_multi_face_layouts_are_not_compared_as_single_faces(
     layout: str,
 ) -> None:
@@ -314,6 +314,25 @@ def test_unsupported_multi_face_layouts_are_not_compared_as_single_faces(
     assert check.problems(
         entry, printing(layout, card_faces=[face(), face("Other")])
     ) == [f"layout {layout!r} has no engine face structure"]
+
+
+@pytest.mark.parametrize("layout", ["split", "aftermath"])
+def test_split_layout_checks_each_half(layout: str) -> None:
+    entry = check.CatalogEntry(
+        row(),
+        definition(
+            "Left // Right",
+            split_left=definition("Left", "Instant"),
+            split_right=definition("Right", "Sorcery"),
+        ),
+    )
+    first, second = face("Left", "Instant"), face("Right", "Sorcery")
+    sf = printing(layout, name="Left // Right", card_faces=[first, second])
+    assert check.problems(entry, sf) == []
+    second["type_line"] = "Instant"
+    assert check.problems(entry, sf) == [
+        "split_right: type_line is 'Sorcery', Scryfall has 'Instant'"
+    ]
 
 
 def test_bulk_cli_filters_a_union_by_key_and_set_and_reports_missing_printings(
@@ -621,3 +640,36 @@ def test_spacecraft_printing_stats_come_from_the_striation() -> None:
     printed = check.engine_face(spacecraft)
     assert (printed["power"], printed["toughness"]) == ("3", "5")
     assert "Creature" not in printed["type_line"]
+
+
+def test_prototype_checks_alternative_cost_color_and_size() -> None:
+    normal = definition(
+        mana_cost={"cost": [0, 0, 0, 0, 0, 0, 7], "mana_value": 7},
+        power=7,
+        toughness=5,
+    )
+    prototype = definition(
+        mana_cost={"cost": [0, 0, 2, 0, 0, 0, 1], "mana_value": 3},
+        power=3,
+        toughness=3,
+    )
+    scryfall = printing(
+        "prototype",
+        **face(
+            mana_cost="{7}",
+            power="7",
+            toughness="5",
+            oracle_text="Prototype {1}{B}{B} — 3/3",
+        ),
+    )
+    assert check.problems(check.CatalogEntry(row(), normal), scryfall) == [
+        "missing prototype characteristics"
+    ]
+    entry = check.CatalogEntry(row(), normal | {"prototype": prototype})
+    assert check.problems(entry, scryfall) == []
+    prototype["color_override"] = []
+    prototype["toughness"] = 4
+    assert check.problems(entry, scryfall) == [
+        "prototype: colors is [], Scryfall has ['B']",
+        "prototype: toughness is '4', Scryfall has '3'",
+    ]

@@ -63,6 +63,9 @@ pub struct PlayTerms {
     /// is a warped card (CR 702.185b).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub warped: bool,
+    /// This permission opens only during the caster’s main phase with an empty stack (CR 702.170d).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sorcery_only: bool,
 }
 
 impl PlayTerms {
@@ -85,6 +88,7 @@ impl PlayTerms {
             cost_increase: _,
             lands_enter_tapped: _,
             warped: _,
+            sorcery_only: _,
         } = self;
         max_mana_value
             .as_ref()
@@ -292,10 +296,14 @@ pub enum PlayKeyword {
     /// Suspend (CR 702.62a): the spell was cast as its last time counter was
     /// removed, so a creature has haste while its caster controls it.
     Suspend,
+    /// The permission to cast a half from a graveyard (CR 702.127a).
+    Aftermath,
+    /// Cast a plotted card from exile (CR 702.170d).
+    Plot,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -310,6 +318,8 @@ impl PlayKeyword {
         Self::Harmonize,
         Self::BeamMeUp,
         Self::Suspend,
+        Self::Aftermath,
+        Self::Plot,
     ];
 }
 

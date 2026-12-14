@@ -1289,6 +1289,13 @@
           ],
           "format": "int32"
         },
+        "prototype_cost": {
+          "description": "The mana cost of an active prototype face (CR 719.3b).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "put_into_graveyard_this_turn": {
           "description": "This card entered the graveyard this turn.",
           "type": "boolean"
@@ -1418,6 +1425,10 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "plotted": {
+          "description": "Exiled face up and plotted (CR 702.170).",
+          "type": "boolean"
         },
         "prepared": {
           "type": "boolean"
@@ -1931,6 +1942,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "prototype_cost": {
+          "description": "The mana cost of an active prototype face (CR 719.3b).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "remaining_activated_abilities": {
           "description": "Activated abilities still had after losing abilities (CR 613.1f);\nabsent while the printed ones apply or nothing survives.",
@@ -4316,6 +4334,10 @@
           "format": "uint8",
           "maximum": 255,
           "minimum": 0
+        },
+        "flash_cleanup_sacrifice": {
+          "description": "The spell used its own flash permission with a cleanup sacrifice.",
+          "type": "boolean"
         },
         "flashback": {
           "description": "A spell cast with flashback, exiled as it leaves the stack.",
