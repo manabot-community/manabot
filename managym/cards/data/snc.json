@@ -73,6 +73,71 @@
     "text_box": "Until end of turn, target creature gets +2/+0 and gains \"When this creature dies, return it to the battlefield tapped under its owner's control and you create a Treasure token.\" (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "snc.gala_greeters",
+    "scryfall_id": "3c1baaa2-bd0b-4627-b93a-0753e0acd0f2",
+    "name": "Gala Greeters",
+    "mana_cost": "{1}{G}",
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Elf",
+      "Druid"
+    ],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "predicate": {
+                  "card_type": "Creature"
+                },
+                "another": true
+              }
+            }
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": "This",
+                    "kind": "plus_one_plus_one",
+                    "amount": 1
+                  }
+                ],
+                [
+                  {
+                    "effect": "CreateToken",
+                    "token": "token.treasure",
+                    "count": 1,
+                    "tapped": true
+                  }
+                ],
+                [
+                  {
+                    "effect": "GainLife",
+                  "amount": 2
+                  }
+                ]
+              ],
+              "unchosen_this_turn": true
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Alliance \u2014 Whenever another creature you control enters, choose one that hasn't been chosen this turn \u2014\n\u2022 Put a +1/+1 counter on this creature.\n\u2022 Create a tapped Treasure token.\n\u2022 You gain 2 life."
+  },
+  {
     "key": "snc.inspiring_overseer",
     "scryfall_id": "35d9da1d-8678-4252-b0f8-9960795642f0",
     "name": "Inspiring Overseer",

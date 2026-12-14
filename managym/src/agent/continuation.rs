@@ -386,7 +386,7 @@ pub(crate) fn trigger_damage(event: TriggerCarrier<&TriggerCondition>, amount: i
                     to: DamageRecipientFilter::Any,
                     per: Per::Batch,
                     min_amount: None,
- max_amount: None,
+                    max_amount: None,
                     ..
                 }
             ) =>

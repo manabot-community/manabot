@@ -3896,7 +3896,7 @@ mod tests {
                             to: DamageRecipientFilter::Any,
                             per: Per::Batch,
                             min_amount: None,
- max_amount: None,
+                            max_amount: None,
                         },
                         intervening_if: None,
                         program: vec![Effect::draw_cards(

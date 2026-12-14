@@ -47,3 +47,14 @@ fn return_to_the_ranks_returns_x_cheap_creatures() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
 }
+
+/// Hushwing Gryff stops creature entry triggers, its own included.
+#[test]
+fn hushwing_gryff_suppresses_creature_entry_triggers() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Hushwing Gryff", "Weftstalker Ardent", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Hushwing Gryff");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 20);
+}

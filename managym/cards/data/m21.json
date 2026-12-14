@@ -16,6 +16,76 @@
     "text_box": "If a source you control would deal damage to a permanent or player, it deals triple that damage to that permanent or player instead."
   },
   {
+    "key": "m21.gadrak_the_crown_scourge",
+    "scryfall_id": "44b83bb7-00c8-4078-b27f-42a830a544b5",
+    "name": "Gadrak, the Crown-Scourge",
+    "mana_cost": "{2}{R}",
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Dragon"
+    ],
+    "power": 5,
+    "toughness": 4,
+    "keywords": [
+      "flying"
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttack",
+        "unless": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": [
+                  "Battlefield"
+                ],
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "card_type": "Artifact"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 4
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BeginningOf",
+            "step": "End",
+            "whose": "You"
+          },
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.treasure",
+              "count": {
+                "value": "TurnHistory",
+                "who": "EachPlayer",
+                "count": "NontokenCreaturesDied"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nGadrak can't attack unless you control four or more artifacts.\nAt the beginning of your end step, create a Treasure token for each nontoken creature that died this turn. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "m21.garruks_uprising",
     "scryfall_id": "71a4860a-8bb6-45c0-b00a-b4a42da33ab9",
     "name": "Garruk's Uprising",

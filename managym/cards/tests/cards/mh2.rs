@@ -1441,3 +1441,28 @@ fn crucible_sudden_edict_leaves_the_sacrifice_to_the_targeted_player() {
     assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
     assert!(s.game().state.permanents[ogre].is_some());
 }
+
+/// Harmonic Prodigy doubles another Wizard's triggers but not its own
+/// (CR 603.2d): a lone Prodigy's prowess gives +1/+1, two give +2/+2 each.
+#[test]
+fn harmonic_prodigy_doubles_only_other_wizards() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_top, settle, spend_colorless},
+    };
+    for (prodigies, bonus) in [(1, 1), (2, 2)] {
+        let mut s = five_color_setup(&["Harmonic Prodigy", "Opt"]);
+        let first = s.force_permanent_on_battlefield(0, "Harmonic Prodigy");
+        if prodigies == 2 {
+            s.force_permanent_on_battlefield(0, "Harmonic Prodigy");
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Opt");
+        s.set_player_mana_pool(0, "U");
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(first).pt(), (1 + bonus, 3 + bonus));
+    }
+}

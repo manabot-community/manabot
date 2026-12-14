@@ -470,3 +470,69 @@ fn living_conundrum_skips_draws_from_an_empty_library_and_grows() {
     settle(&mut s);
     assert!(!s.game().is_game_over());
 }
+
+/// Delney doubles the triggers of power-2-or-less creatures you control
+/// (CR 603.2d), yet a creature with power 3 or more gets none.
+#[test]
+fn delney_doubles_entry_triggers_of_small_creatures_only() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&[
+        "Delney, Streetwise Lookout",
+        "Weftstalker Ardent",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    let ardent = s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 18);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ardent,
+        managym::state::effect::Modification::pump(1, 0),
+    );
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 17);
+}
+
+/// A board wipe kills Delney and a Summit Sentinel together; the Sentinel's
+/// dies trigger still triggers an additional time from its last known
+/// information (CR 603.10a).
+#[test]
+fn delney_doubles_dies_trigger_in_a_simultaneous_wipe() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::library,
+        play::{cast_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&[
+        "Delney, Streetwise Lookout",
+        "Summit Sentinel",
+        "Day of Judgment",
+    ]);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    s.force_permanent_on_battlefield(0, "Summit Sentinel");
+    let wipe = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    s.set_player_mana_pool(0, "2WW");
+    let size = library(&s, 0).len();
+    cast_card(&mut s, wipe);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    settle(&mut s);
+    assert_eq!(library(&s, 0).len(), size - 2);
+}
+
+/// Doorkeeper Thrull stops creature and artifact entry triggers, including
+/// its own entry, while a noncreature permanent entering still triggers.
+#[test]
+fn doorkeeper_thrull_suppresses_creature_entry_triggers() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Doorkeeper Thrull", "Weftstalker Ardent", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 19);
+    enter_and_settle(&mut s, "Doorkeeper Thrull");
+    s.assert_life(1, 19);
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 19);
+}

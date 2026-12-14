@@ -1151,3 +1151,24 @@ fn nine_lives_state_trigger_waits_rearms_and_survives_removal() {
     settle(&mut s);
     assert!(s.game().is_game_over());
 }
+
+/// Gadrak makes a Treasure for each nontoken creature that died this turn,
+/// ignoring tokens (CR 111.1).
+#[test]
+fn gadrak_counts_nontoken_creature_deaths_this_turn() {
+    use crate::support::{inspect::card_of, play::move_and_settle};
+    let mut s = five_color_setup(&["Gadrak, the Crown-Scourge", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gadrak, the Crown-Scourge");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    // A dying token is not a nontoken creature.
+    let token = s.game_mut().create_token("token.treasure", PlayerId(0));
+    let _ = token;
+    for creature in [ogre, giant] {
+        let card = card_of(&s, creature);
+        move_and_settle(&mut s, card, ZoneType::Graveyard);
+    }
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+}

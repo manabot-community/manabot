@@ -179,6 +179,75 @@
     "text_box": "Double strike\nWhen this creature enters, it deals 4 damage divided as you choose among any number of target creatures and/or planeswalkers.\nEvoke—Exile a red card from your hand."
   },
   {
+    "key": "mh2.harmonic_prodigy",
+    "scryfall_id": "22579ac0-ad3f-4000-a65a-46a17a7f1aa5",
+    "name": "Harmonic Prodigy",
+    "mana_cost": "{1}{R}",
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Wizard"
+    ],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {
+              "none_of": [
+                {
+                  "card_type": "Creature"
+                }
+              ]
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "ModifyPt": {
+                  "power": 1,
+                  "toughness": 1
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {
+          "Matching": {
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "any_of": [
+                {
+                  "subtype": "Shaman"
+                },
+                {
+                  "subtype": "Wizard",
+                  "source_relation": "Other"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nIf a triggered ability of a Shaman or another Wizard you control triggers, that ability triggers an additional time."
+  },
+  {
     "key": "mh2.power_depot",
     "scryfall_id": "032eba04-0a63-4823-85e1-64861330a8d7",
     "name": "Power Depot",

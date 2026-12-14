@@ -6712,9 +6712,7 @@ impl ObjectSelector {
                     && spec.as_ref().is_some_and(|spec| spec.exiled_with_source)
             }
             Self::This => read == ContextRead::SourceObject,
-            Self::Remembered | Self::TriggeringDamageRecipient => {
-                read == ContextRead::Remembered
-            }
+            Self::Remembered | Self::TriggeringDamageRecipient => read == ContextRead::Remembered,
             Self::Selected => read == ContextRead::Selected,
             Self::Paid(_) => read == ContextRead::PaidCost,
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),

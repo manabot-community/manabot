@@ -444,3 +444,47 @@ fn crucible_void_rend_destroys_an_owned_nonland() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// Gala Greeters picks a bullet not yet chosen this turn for each creature
+/// that enters (CR 700.2): the counter, then a tapped Treasure.
+#[test]
+fn gala_greeters_chooses_distinct_modes_each_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::permanent::CounterKind,
+    };
+    let enter_to_modal = |s: &mut crate::support::game::Scenario| {
+        let id = crate::support::inspect::library_card(s, 0, "Gray Ogre");
+        crate::support::game::move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+    };
+    let mut s = five_color_setup(&["Gala Greeters", "Gray Ogre"]);
+    let greeters = s.force_permanent_on_battlefield(0, "Gala Greeters");
+    enter_to_modal(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[greeters]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
+    enter_to_modal(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. })),
+        "the counter bullet was already chosen this turn"
+    );
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

@@ -1,5 +1,32 @@
 [
   {
+    "key": "m15.hushwing_gryff",
+    "scryfall_id": "7b44eb0d-5a3a-4624-aee4-11d6978fb4b0",
+    "name": "Hushwing Gryff",
+    "mana_cost": "{2}{W}",
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Hippogriff"
+    ],
+    "power": 2,
+    "toughness": 1,
+    "keywords": [
+      "flash",
+      "flying"
+    ],
+    "statics": [
+      {
+        "static": "SuppressEntersTriggers",
+        "card_types_any": [
+          "Creature"
+        ]
+      }
+    ],
+    "text_box": "Flash\nFlying\nCreatures entering don't cause abilities to trigger."
+  },
+  {
     "key": "m15.meteorite",
     "scryfall_id": "d7a39c1a-7615-4ac8-8984-b8459d201cb2",
     "name": "Meteorite",

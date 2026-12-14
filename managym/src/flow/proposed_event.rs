@@ -3461,15 +3461,17 @@ impl Game {
     /// The chosen permanent gets its counter in the same batch as the entry.
     pub(crate) fn choose_entry_counter(&mut self, batch: &mut EventBatch, chosen: Vec<ObjectId>) {
         let member = batch.cursor;
-        let kind = ProspectiveEntry::of(self, &batch.events[member].event)
-            .and_then(|entering| self.entry_counter_replacement(&entering).map(|(_, kind)| kind));
+        let kind = ProspectiveEntry::of(self, &batch.events[member].event).and_then(|entering| {
+            self.entry_counter_replacement(&entering)
+                .map(|(_, kind)| kind)
+        });
         let pending = &mut batch.events[member];
         pending.entry_counter_placed = true;
         let ordinal = pending.ordinal;
         let by = match &pending.event {
-            ProposedEvent::ZoneMove { object_id, entry, .. } => {
-                Some(self.entry_controller(*object_id, entry))
-            }
+            ProposedEvent::ZoneMove {
+                object_id, entry, ..
+            } => Some(self.entry_controller(*object_id, entry)),
             _ => None,
         };
         if let (Some(kind), Some(&target)) = (kind, chosen.first()) {
@@ -6628,7 +6630,7 @@ mod tests {
                             to: DamageRecipientFilter::Player(Actor::Opponent),
                             per: Per::Object,
                             min_amount: None,
- max_amount: None,
+                            max_amount: None,
                         },
                         intervening_if: None,
                         program: vec![Effect::gain_life(1)].into(),
