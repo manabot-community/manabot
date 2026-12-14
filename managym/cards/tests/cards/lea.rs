@@ -2291,3 +2291,47 @@ fn animate_dead_returns_modal_double_faced_creature_front_face() {
         Some(AttachmentTarget::Permanent(now(&s, mimic)))
     );
 }
+
+/// Balance (XMage BalanceTest): lands, hand and creatures each equalize to the
+/// smallest player's count, in that order; hands are discarded as chosen.
+#[test]
+fn balance_equalizes_lands_then_hand_then_creatures() {
+    use crate::support::inspect::{hand, offered_cards_with_aliases};
+
+    let mut s = five_color_setup(&["Balance", "Gray Ogre", "Savannah Lions"]);
+    let lands: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Plains"))
+        .collect();
+    let their_land = s.force_permanent_on_battlefield(1, "Forest");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    let lion = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let mine: Vec<_> = (0..3)
+        .map(|_| force_new_card_in_hand(&mut s, 0, "Savannah Lions"))
+        .collect();
+    let theirs: Vec<_> = (0..2)
+        .map(|_| force_new_card_in_hand(&mut s, 1, "Gray Ogre"))
+        .collect();
+    let card = |s: &Scenario, p| card_of(s, p);
+    let land_cards: Vec<_> = lands.iter().map(|&l| card(&s, l)).collect();
+    let ogre_cards: Vec<_> = ogres.iter().map(|&o| card(&s, o)).collect();
+    let (their_land, lion) = (card(&s, their_land), card(&s, lion));
+    cast(&mut s, "Balance");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // Lands: the opponent controls one, so each player keeps one.
+    assert_eq!(offered_cards_with_aliases(&s).len(), 3);
+    select_card(&mut s, land_cards[1]);
+    settle(&mut s);
+    let kept = |s: &Scenario, o| zone_of(s, o) == Some(ZoneType::Battlefield);
+    assert_eq!(land_cards.iter().filter(|&&l| kept(&s, l)).count(), 1);
+    assert!(kept(&s, their_land));
+    // Hand: 3 vs 2 cards, so each player keeps two.
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(hand(&s, 1).len(), 2);
+    // Creatures: 3 vs 1.
+    assert_eq!(ogre_cards.iter().filter(|&&o| kept(&s, o)).count(), 1);
+    assert!(kept(&s, lion));
+    let _ = (mine, theirs);
+}
