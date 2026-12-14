@@ -50,7 +50,7 @@ use crate::{
             CardDefId, DamageSource, PrintedCharacteristics, ReplacementEffect, Restriction,
             SpellProfile, StaticAbility,
         },
-        effect::{Affected, Modification},
+        effect::{Affected, EffectDuration, Modification},
         game_object::{
             AttachmentTarget, Object, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId,
             Target,
@@ -806,6 +806,13 @@ impl Projection<'_> {
             );
             self.edge(node, affected, (EdgeKind::Affects, None));
             if let Some(source) = effect.source_object {
+                let source = match effect.duration {
+                    EffectDuration::UntilSourceCastFromExile => {
+                        crate::agent::shared_effects::pending_exile_cast(game, source)
+                            .unwrap_or(source)
+                    }
+                    _ => source,
+                };
                 self.object_edge(node, source, (EdgeKind::Source, None));
             }
             if let Modification::SetEnchant(enchant) = &effect.modification {

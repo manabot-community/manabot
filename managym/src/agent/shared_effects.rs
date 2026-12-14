@@ -72,14 +72,7 @@ impl EffectObject {
             return Some(source);
         }
 
-        // CR 601.2a, i: the exiled appearance is gone during payment, but
-        // its grant ends only once this exact announcement becomes a cast.
-        // An unrelated departure leaves the grant active without a source row.
-        let (spell, cast) = game.pending_spell_cast()?;
-        let origin = cast.origin?;
-        if origin.object != object || origin.zone != Some(ZoneType::Exile) {
-            return None;
-        }
+        let spell = pending_exile_cast(game, object)?;
         let reference = game.object_event_ref(spell)?;
         Some(Self {
             object_id: Some(reference.entity.0 as i32),
@@ -112,6 +105,14 @@ pub struct SharedEffectData {
     pub controller_id: i32,
     pub source: Option<EffectObject>,
     pub members: Vec<EffectMembership>,
+}
+
+/// CR 601.2a, i: the exiled appearance is gone during payment, but its
+/// grant lasts until this exact announcement becomes a cast.
+pub(crate) fn pending_exile_cast(game: &Game, source: ObjectId) -> Option<ObjectId> {
+    let (spell, cast) = game.pending_spell_cast()?;
+    let origin = cast.origin?;
+    (origin.object == source && origin.zone == Some(ZoneType::Exile)).then_some(spell)
 }
 
 /// Both viewers may see every effect on a public permanent/player.
