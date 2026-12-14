@@ -1,0 +1,33 @@
+{
+  "window_start": "2025-06-14",
+  "window_end": "2026-12-14",
+  "bulk": {
+    "sha256": "a85e365c39476a0a662bb7bcad2e15bdbebbc991432dc9a4143dca7e1f83d90f",
+    "captured": "2026-12-14"
+  },
+  "sources": {
+    "samp": {
+      "name": "Samp's Arena Cube",
+      "id": "c87a14f1-d924-4777-9d12-5c50ee9b1ac6",
+      "gaps": []
+    },
+    "gaelaria": {
+      "name": "Gaelaria",
+      "id": "ed9ab7f6-c41d-4bfd-8c63-de98e9f0e276",
+      "gaps": [
+        "2026-04-08T01:10:21.322+00:00 f9c029d0-9cf2-4da1-a17b-4f0cf200e6a8: unmatched addition 5a077de0-1893-40d0-a499-ee2e6e2258f1 excluded from replay",
+        "Between v3064 (2026-04-08T01:08:30.174+00:00) and v3071, log count implies v3063 instead of v3064"
+      ]
+    },
+    "lsv": {
+      "name": "LSVCube",
+      "id": "a525ebe1-c9c0-471c-aca3-772f91bf4145",
+      "gaps": []
+    }
+  },
+  "excluded_lsv_variants": [
+    "PowerLSV",
+    "LSVCubeInit",
+    "LSVRetro"
+  ]
+}
