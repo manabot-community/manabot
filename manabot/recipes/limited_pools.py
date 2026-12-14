@@ -9,66 +9,37 @@ pool across worlds. Deal seeds belong to the experiment that schedules deals.
 from functools import cache
 import os
 from pathlib import Path
-from typing import Literal, get_args
 
 from etude.spec import Input
 
-from manabot.data import load_manifest
-from manabot.pools import Pool, PoolSplit
-from manabot.recipes.tla_trophy_pools import (
-    POOLS as TLA_POOLS,
-    ROOT,
-    deck as deck,  # re-exported for registry consumers
-    read_playable_pools,
-    read_pools,
-    unsupported_pool_cards as unsupported_pool_cards,  # re-exported
+from manabot.data import ROOT as ROOT, DataManifest, load_manifest
+from manabot.pools import (
+    LEGACY_POOL_PATHS as LEGACY_POOL_PATHS,
+    POPULATIONS as POPULATIONS,
+    Pool,
+    PoolSplit,
+    Population as Population,
+    corpus_relpath as corpus_relpath,
+    read_pools as read_pools,
 )
 import managym
 
-Population = Literal[
-    "FDN",
-    "VOW",
-    "FRA",
-    "TLA",
-    "FIN",
-    "DFT",
-    "TMT",
-    "MSH",
-    "HOB",
-    "SPM",
-    "EOE",
-    "TDM",
-    "SOS",
-    "ECL",
-]
-POPULATIONS: tuple[Population, ...] = get_args(Population)
 
-
-# Corpora outside experiments/data/<set>/pools-v1.
-_OTHER_PATHS: dict[Population, str] = {
-    "FDN": "experiments/data/mtg540/pools-v1/corpus.json",
-    "TLA": TLA_POOLS,
-}
-
-
-def _pools(population: Population) -> str:
+def pool_input_name(population: Population) -> str:
     if population not in POPULATIONS:
         raise KeyError(population)
-    return _OTHER_PATHS.get(
-        population, f"experiments/data/{population.lower()}/pools-v1/corpus.json"
-    )
-
-
-def _input_name(population: Population) -> str:
     return "pools.json" if population == "TLA" else f"{population.lower()}_pools.json"
 
 
-@cache
-def corpus_input(population: Population) -> Input:
-    path = _pools(population)
-    entry = load_manifest().files[path]
+def corpus_input(
+    population: Population, *, manifest: DataManifest | None = None
+) -> Input:
+    path = corpus_relpath(population)
+    if manifest is None:
+        manifest = load_manifest()
+    entry = manifest.files[path]
     return Input(
-        name=_input_name(population),
+        name=pool_input_name(population),
         key=f"sha256/{entry.sha256}",
         sha256=entry.sha256,
         size_bytes=entry.bytes,
@@ -77,11 +48,10 @@ def corpus_input(population: Population) -> Input:
 
 
 def corpus_path(population: Population) -> Path:
-    path = _pools(population)
     directory = os.environ.get("ETUDE_INPUTS_DIR")
     if directory:
-        return Path(directory) / _input_name(population)
-    return ROOT / path
+        return Path(directory) / pool_input_name(population)
+    return ROOT / corpus_relpath(population)
 
 
 def limited_format(population: Population) -> managym.format.Limited:
@@ -100,3 +70,27 @@ def playable_population_pools(
     return read_playable_pools(
         corpus_path(population), corpus_input(population).sha256, split
     )
+
+
+def unsupported_pool_cards(pool: Pool) -> list[str]:
+    return managym.unsupported_cards([*pool.cards, *pool.human_build])
+
+
+@cache
+def read_playable_pools(
+    path: Path, expected_sha256: str, split: PoolSplit
+) -> tuple[Pool, ...]:
+    return tuple(
+        pool
+        for pool in read_pools(path, expected_sha256, split)
+        if not unsupported_pool_cards(pool)
+    )
+
+
+def deck(pool: Pool) -> managym.Deck:
+    side = {
+        name: n - pool.human_build.get(name, 0)
+        for name, n in pool.cards.items()
+        if n > pool.human_build.get(name, 0)
+    }
+    return managym.Deck(pool.human_build, side)

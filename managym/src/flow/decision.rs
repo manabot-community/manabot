@@ -699,6 +699,15 @@ impl EffectFrame {
     }
 
     fn child_scope(&self, effects: Vec<Effect>) -> Self {
+        self.child_scope_with_targets(effects, self.targets.clone(), self.active_requirement)
+    }
+
+    fn child_scope_with_targets(
+        &self,
+        effects: Vec<Effect>,
+        targets: Vec<ResolutionTarget>,
+        active_requirement: usize,
+    ) -> Self {
         Self {
             resolving_controller: self.resolving_controller,
             program: self.program.clone(),
@@ -721,8 +730,8 @@ impl EffectFrame {
             announced_costs: self.announced_costs.clone(),
             x: self.x,
             spent: self.spent.clone(),
-            targets: self.targets.clone(),
-            active_requirement: self.active_requirement,
+            targets,
+            active_requirement,
             context: self.context,
             attached: self.attached,
             entered_attached_to: self.entered_attached_to,
@@ -796,12 +805,14 @@ impl EffectFrame {
             return self;
         };
         let effects = iteration.effects.clone();
-        let mut child = self.child_scope(effects);
-        child.targets = vec![ResolutionTarget {
-            requirement: 0,
-            ..target
-        }];
-        child.active_requirement = 0;
+        let mut child = self.child_scope_with_targets(
+            effects,
+            vec![ResolutionTarget {
+                requirement: 0,
+                ..target
+            }],
+            0,
+        );
         child.completion = FrameCompletion::Frame(Box::new(self));
         child
     }
@@ -7986,6 +7997,82 @@ mod payment_tests {
         assert_eq!(witness(&branch), root);
         assert_eq!(witness(&game), root);
         assert_eq!(witness(&sibling), sibling_witness);
+    }
+}
+
+#[cfg(test)]
+mod iteration_tests {
+    use super::{
+        EffectFrame, FrameCompletion, PlayerId, ResolutionTarget, Target, TargetIteration,
+    };
+
+    fn iteration(count: i32) -> EffectFrame {
+        let mut frame = EffectFrame::new(PlayerId(0), vec![]);
+        frame.active_requirement = 2;
+        frame.targets = (1..=count)
+            .map(|division| ResolutionTarget {
+                target: Target::Player(PlayerId((division % 2) as usize)),
+                requirement: 2,
+                legal: true,
+                division,
+            })
+            .collect();
+        frame.iteration = Some(TargetIteration {
+            remaining: frame.active_targets().collect(),
+            effects: vec![],
+        });
+        frame
+    }
+
+    #[test]
+    fn iteration_rebinds_each_slot_and_preserves_parent_results() {
+        let mut frame = iteration(2);
+        frame.cards_drawn = 3;
+        let targets = frame.targets.clone();
+        for &slot in &targets {
+            let mut child = frame.next_iteration();
+            assert_eq!(child.active_requirement, 0);
+            assert_eq!(
+                child.targets,
+                [ResolutionTarget {
+                    requirement: 0,
+                    ..slot
+                }]
+            );
+            assert_eq!(child.cards_drawn, 0);
+            child.cards_drawn = 1;
+            let FrameCompletion::Frame(parent) = child.completion else {
+                panic!("missing iteration parent");
+            };
+            frame = *parent;
+            assert_eq!(frame.targets, targets);
+            assert_eq!(frame.active_requirement, 2);
+            assert_eq!(frame.cards_drawn, 3);
+        }
+        assert!(frame.next_iteration().iteration.is_none());
+    }
+
+    #[cfg(feature = "benchmark")]
+    #[test]
+    #[ignore = "process-wide allocation counter, run alone with --test-threads 1"]
+    fn iteration_allocated_bytes_scale_linearly() {
+        fn bytes(count: i32) -> u64 {
+            let mut frame = iteration(count);
+            crate::allocator::start();
+            for _ in 0..count {
+                let child = std::hint::black_box(frame.next_iteration());
+                let FrameCompletion::Frame(parent) = child.completion else {
+                    panic!("missing iteration parent");
+                };
+                frame = *parent;
+            }
+            crate::allocator::stop().1
+        }
+
+        let single = bytes(128);
+        let double = bytes(256);
+        eprintln!("128 targets {single} bytes, 256 targets {double} bytes");
+        assert!(single > 0 && double <= 2 * single);
     }
 }
 

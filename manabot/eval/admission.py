@@ -20,7 +20,7 @@ from manabot.infra.provenance import (
     source_bundle_sha256,
 )
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import PolicySpace
+from manabot.policy.game_input import PolicySpace, game_input
 from manabot.policy.protocol import Backend
 from manabot.scene.checkpoint import scene_family
 from manabot.sim import anchors
@@ -78,7 +78,7 @@ def validate_registration_source(registration: PlayerRegistration) -> None:
 class CheckpointAdmission:
     registration: PlayerRegistration
     identities: dict[str, JsonValue]
-    # The checkpoint's own space, which both registered ABI hashes describe.
+    # Recorded space. Registration and identities describe the evaluation layout.
     space: PolicySpace
 
 
@@ -100,7 +100,7 @@ def register_checkpoint(
 ) -> CheckpointAdmission:
     """Admit local bytes; a missing producer seed remains unknown, never invented.
 
-    Both ABI hashes describe the checkpoint's own observation space.
+    Both ABI hashes describe the game layout resolved for evaluation.
     Blanking registers the same bytes as a distinct memory-ablation player.
     """
     digest, size = file_sha256(path), path.stat().st_size
@@ -125,7 +125,7 @@ def register_checkpoint(
     )
     runtime = runtime_fingerprints(
         match_config=match,
-        observation_space=space,
+        game=game_input(space, seat_mana=True),
     )
     registration = PlayerRegistration(
         information_boundary="acting-viewer",
