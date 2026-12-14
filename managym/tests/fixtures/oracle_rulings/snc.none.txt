@@ -2,3 +2,4 @@ snc.big_score
 snc.inspiring_overseer
 snc.involuntary_employment
 snc.venom_connoisseur
+snc.jewel_thief

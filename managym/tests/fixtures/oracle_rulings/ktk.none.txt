@@ -11,3 +11,5 @@ ktk.swiftwater_cliffs
 ktk.thornwood_falls
 ktk.tranquil_cove
 ktk.wind_scarred_crag
+ktk.mantis_rider
+ktk.siege_rhino

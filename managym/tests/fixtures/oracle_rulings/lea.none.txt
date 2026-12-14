@@ -24,3 +24,4 @@ lea.swamp
 lea.unsummon
 lea.wall_of_stone
 lea.war_mammoth
+lea.red_elemental_blast
