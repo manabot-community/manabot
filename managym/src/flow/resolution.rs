@@ -7014,7 +7014,7 @@ impl Game {
                 .referred_as(*how)
                 .filter_map(|object| self.paid_appearance(object, *how))
                 .collect(),
-            ObjectSelector::Remembered => frame
+            ObjectSelector::Remembered | ObjectSelector::TriggeringDamageRecipient => frame
                 .remembered
                 .iter()
                 .map(|binding| binding.object)

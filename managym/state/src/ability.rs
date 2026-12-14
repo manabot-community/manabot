@@ -969,6 +969,10 @@ pub enum TriggerCondition {
         /// "deals 4 or more damage": the trigger's amount must reach this.
         #[serde(skip_serializing_if = "Option::is_none")]
         min_amount: Option<u32>,
+        /// "deals exactly 1 damage" (with `min_amount`): the amount may not
+        /// exceed this.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_amount: Option<u32>,
     },
     /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
     /// matching permanent dealt damage in one simultaneous damage event,
@@ -3763,6 +3767,9 @@ pub enum ObjectSelector {
     /// The permanent whose event fired the trigger ("that creature", "that
     /// token"), which the trigger keeps as its context.
     Triggering,
+    /// The permanent a `DealsDamage` event damaged ("that permanent"; CR 120.3).
+    /// A damaged player is `Players(TriggeringPlayer)`.
+    TriggeringDamageRecipient,
     /// The permanents the triggering spell targeted ("those creatures"),
     /// from its last known targets once it has left the stack (CR 608.2h).
     TriggeringSpellTargets,
@@ -4168,6 +4175,7 @@ impl ObjectSelector {
             | Self::AllTargets
             | Self::Triggering
             | Self::TriggeringSpellTargets
+            | Self::TriggeringDamageRecipient
             | Self::Stack { .. }
             | Self::Attached
             | Self::CreatedThisWay
@@ -6621,6 +6629,7 @@ impl ObjectSelector {
             Self::This | Self::Attached => Needs::SOURCE,
             Self::Affected => Needs::AFFECTED,
             Self::Triggering | Self::TriggeringSpellTargets => Needs::TRIGGERING,
+            Self::TriggeringDamageRecipient => Needs::FRAME,
             Self::CountersPutThisWay => Needs::FRAME,
             Self::Players(who) => Needs::FRAME.union(who.needs()),
             Self::Zone(_) => Needs::default(),
@@ -6703,7 +6712,9 @@ impl ObjectSelector {
                     && spec.as_ref().is_some_and(|spec| spec.exiled_with_source)
             }
             Self::This => read == ContextRead::SourceObject,
-            Self::Remembered => read == ContextRead::Remembered,
+            Self::Remembered | Self::TriggeringDamageRecipient => {
+                read == ContextRead::Remembered
+            }
             Self::Selected => read == ContextRead::Selected,
             Self::Paid(_) => read == ContextRead::PaidCost,
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),

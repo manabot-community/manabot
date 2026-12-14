@@ -879,7 +879,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::DealsDamage { kind, source, to, per, min_amount } => {
+        TriggerCondition::DealsDamage { kind, source, to, per, min_amount, max_amount } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
@@ -899,9 +899,10 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                     subject_description(recipient, attached)
                 }
             };
-            let kind = match min_amount {
-                Some(n) => format!("{n} or more {kind}"),
-                None => kind.to_string(),
+            let kind = match (min_amount, max_amount) {
+                (Some(n), Some(m)) if n == m => format!("exactly {n} {kind}"),
+                (Some(n), _) => format!("{n} or more {kind}"),
+                _ => kind.to_string(),
             };
             match per {
                 Per::Batch if matches!(source, TriggerSubject::This) => format!(
@@ -2493,6 +2494,7 @@ fn describe_selector(
         }
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::TriggeringSpellTargets => "the creatures it targeted".into(),
+        ObjectSelector::TriggeringDamageRecipient => "that permanent".into(),
         ObjectSelector::Stack { controller } => match controller {
             Actor::You => "all spells and abilities you control".into(),
             Actor::Opponent => "all spells and abilities your opponents control".into(),

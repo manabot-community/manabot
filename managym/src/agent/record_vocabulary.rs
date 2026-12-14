@@ -1139,6 +1139,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &ObjectSelector::CounteredAbilitySources);
     register_rules(out, &Condition::SourceSuspended);
     register_rules(out, &ObjectSelector::TriggeringSpellTargets);
+    register_rules(out, &ObjectSelector::TriggeringDamageRecipient);
     register_rules(
         out,
         &ObjectSelector::Stack {
