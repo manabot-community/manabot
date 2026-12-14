@@ -1,7 +1,10 @@
 """Learning decisions need paired outcome evidence, not policy drift."""
 
+from collections import defaultdict
+from contextlib import closing
 from pathlib import Path
 import time
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -25,7 +28,9 @@ from manabot.verify.learning_regression import (
     inspect_policy,
     learning_evidence,
     report_recipe,
+    score_choices,
 )
+import managym
 
 
 def cohort(gain: float) -> list[PairedDeal]:
@@ -125,8 +130,11 @@ def test_complete_cohort_keeps_no_update_inconclusive(tmp_path: Path) -> None:
     )
 
 
-def test_saved_policy_scores_the_combined_mass_of_equal_copies(tmp_path: Path) -> None:
-    space = PolicySpace(card_frames=True)
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_saved_policy_scores_the_combined_mass_of_equal_copies(
+    tmp_path: Path, card_frames: bool
+) -> None:
+    space = PolicySpace(card_frames=card_frames)
     cases, _, findings = collect_choices(
         tmp_path, 4002, time.perf_counter() + 60, closest=True, space=space
     )
@@ -141,21 +149,59 @@ def test_saved_policy_scores_the_combined_mass_of_equal_copies(tmp_path: Path) -
     backend = resolve("torch")
     with scoped(1, "float32", "cpu"), torch.random.fork_rng(devices=[]):
         torch.manual_seed(15)
-        agent = Policy(16, 2, depth=1, card_frames=True).eval()
+        agent = Policy(16, 2, depth=1, card_frames=card_frames).eval()
         save_policy(agent, space, path, player_configs=choice_setup(space))
-        snapshot = inspect_policy(
-            path, [other, grouped], 0, space=space, backend=backend
-        )
+        # Repeat a case across the 32-row chunk boundary without another game.
+        corpus = (cases * 2)[:33]
+        assert len(corpus) == 33
+        distinct: set[int] = set()
+        for case in cases:
+            prepared = agent.prepare(case.rows, inference=True)
+            distinct.update(prepared.programs.card_definitions)
+        assert len(distinct) < managym.CARD_DEFINITION_COUNT
+        with patch.object(
+            Policy,
+            "encode_card_rules",
+            autospec=True,
+            side_effect=Policy.encode_card_rules,
+        ) as encode:
+            snapshot = inspect_policy(path, corpus, 0, space=space, backend=backend)
+        encoded: dict[Policy, list[int]] = defaultdict(list)
+        for call in encode.call_args_list:
+            policy, definitions = call.args
+            encoded[policy].extend(definitions)
+        assert len(encoded) == 2
+        for definitions in encoded.values():
+            assert len(definitions) == len(set(definitions))
+            assert set(definitions) == distinct
+
         logits, values = agent.evaluate(agent.prepare(grouped.rows))
+        changed, _ = backend.load_policy(path)
+        assert isinstance(changed, Policy)
+        with torch.no_grad():
+            changed.value[-1].bias.add_(1)
+        with (
+            closing(agent.open_inference()) as first,
+            closing(changed.open_inference()) as second,
+            pytest.raises(ValueError, match="invariance error"),
+        ):
+            score_choices(first, second, [other, grouped])
         with pytest.raises(ValueError, match="card frames"):
-            inspect_policy(path, [grouped], 0, space=PolicySpace(), backend=backend)
+            inspect_policy(
+                path,
+                [grouped],
+                0,
+                space=PolicySpace(card_frames=not card_frames),
+                backend=backend,
+            )
     left, right = grouped.groups
     expected = np.logaddexp.reduce(logits[0, left]) - np.logaddexp.reduce(
         logits[0, right]
     )
-    assert snapshot.choices[1].case == grouped.name
-    assert snapshot.choices[1].log_odds == pytest.approx(expected, abs=1e-6)
-    assert snapshot.choices[1].value == pytest.approx(values[0], abs=1e-6)
+    assert [score.case for score in snapshot.choices] == [case.name for case in corpus]
+    score = next(score for score in snapshot.choices if score.case == grouped.name)
+    assert score.log_odds == pytest.approx(expected, abs=1e-6)
+    assert score.value == pytest.approx(values[0], abs=1e-6)
     assert snapshot.maximum_invariance_error < 1e-4
 
 
@@ -172,6 +218,7 @@ def test_recipe_report_preserves_paired_deals_and_policy_inspection(
     monkeypatch.setenv("ETUDE_SEED", "197")
     monkeypatch.setenv("ETUDE_TRACK_DIR", str(tmp_path / "track"))
     train(config)
+    threads = torch.get_num_threads()
     report = report_recipe(
         out,
         settings(config),
@@ -180,6 +227,7 @@ def test_recipe_report_preserves_paired_deals_and_policy_inspection(
         deals=(1_915_100_000, 1_915_100_001),
         backend=resolve("torch"),
     )
+    assert torch.get_num_threads() == threads
     assert report.software == "passed", report.error
     assert report.learning.verdict == "inconclusive"
     assert len(report.paired) == 2
