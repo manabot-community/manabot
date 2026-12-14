@@ -2355,3 +2355,64 @@ fn balance_with_a_zero_minimum_sacrifices_everything_without_choices() {
         assert_eq!(zone_of(&s, *c), Some(ZoneType::Graveyard));
     }
 }
+
+#[test]
+fn taiga_pays_red_or_green() {
+    crate::support::cards::untapped_dual_land_pays_either_color("Taiga", "RG");
+}
+
+#[test]
+fn tropical_island_pays_green_or_blue() {
+    crate::support::cards::untapped_dual_land_pays_either_color("Tropical Island", "GU");
+}
+
+#[test]
+fn tundra_pays_white_or_blue() {
+    crate::support::cards::untapped_dual_land_pays_either_color("Tundra", "WU");
+}
+
+/// Red Elemental Blast's first mode counters a blue spell; a non-blue spell is
+/// not a legal target.
+#[test]
+fn red_elemental_blast_counters_only_a_blue_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Red Elemental Blast", "Wind Drake", "Gray Ogre"]);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let blast = crate::support::game::move_to_hand(&mut s, "Red Elemental Blast");
+    assert!(!crate::support::play::castable(&mut s, blast));
+    let mut s = five_color_setup(&["Red Elemental Blast", "Wind Drake"]);
+    let drake = cast(&mut s, "Wind Drake");
+    spend_colorless(&mut s);
+    cast(&mut s, "Red Elemental Blast");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::StackSpell(now(&s, drake))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, drake), Some(ZoneType::Graveyard));
+}
+
+/// The second mode destroys a blue permanent and nothing else.
+#[test]
+fn red_elemental_blast_destroys_only_a_blue_permanent() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Red Elemental Blast", "Wind Drake", "Gray Ogre"]);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let drake_card = card_of(&s, drake);
+    cast(&mut s, "Red Elemental Blast");
+    choose_mode(&mut s, 1);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(drake)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, drake_card), Some(ZoneType::Graveyard));
+}
