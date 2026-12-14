@@ -44,3 +44,19 @@ fn city_of_traitors_is_sacrificed_when_you_play_another_land() {
         .is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
 }
+
+/// Ruling: lands put onto the battlefield without being played do not trigger
+/// City of Traitors.
+#[test]
+fn city_of_traitors_ignores_a_land_put_onto_the_battlefield_without_playing_it() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["City of Traitors", "Forest"]);
+    enter_and_settle(&mut s, "City of Traitors");
+    enter_and_settle(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "City of Traitors").len(),
+        1
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+}
