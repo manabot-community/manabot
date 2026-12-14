@@ -82,6 +82,7 @@ def record_settings(
     )
 
 
+# compatibility: remove in 0.5.0 (0.3.4 inactive resume clocks)
 def test_resume_explicit_034_decision_schedules(tmp_path: Path) -> None:
     schedule = LearnerDecisionSchedule(transitions=32)
     learning = DampedPolicyLearning(

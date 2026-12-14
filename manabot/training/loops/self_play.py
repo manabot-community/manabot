@@ -642,6 +642,7 @@ def create(
 def resume_learning(saved: dict[str, object], current: dict[str, object]) -> None:
     if saved == current:
         return
+    # compatibility: remove in 0.5.0 (0.3.4 inactive resume clocks)
     if saved.get("gradient") == "damped_policy":
         # The counts digest includes 0.3.4's inactive update clocks.
         saved = deepcopy(saved)
