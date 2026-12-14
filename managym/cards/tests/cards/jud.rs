@@ -188,4 +188,27 @@ mod wishes {
             assert!(Observation::for_player(s.game(), player).validate());
         }
     }
+
+    #[test]
+    fn a_wish_with_no_matching_sideboard_card_still_exiles_itself() {
+        let mut s = Scenario::with_sideboards(
+            deck(&[("Island", 35), ("Cunning Wish", 4)]),
+            deck(&[("Island", 40)]),
+            deck(&[("Gray Ogre", 1)]),
+            deck(&[]),
+            71,
+        );
+        s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2U");
+        let spell = force_new_card_in_hand(&mut s, 0, "Cunning Wish");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(exiled(&s, "Cunning Wish"));
+        assert!(hand(&s, 0)
+            .iter()
+            .all(|&card| s.game().state[card].name != "Gray Ogre"));
+    }
 }
