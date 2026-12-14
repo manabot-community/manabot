@@ -177,22 +177,6 @@ ML: tuple[MetricPanel, ...] = (
         keys=("combat/attack/saturated", "combat/block/saturated"),
         unit="fraction",
     ),
-    *(
-        Series(
-            title=f"{kind.title()} gap shift under board edits",
-            keys=tuple(
-                f"combat/{kind}/shift/{edit}"
-                for edit in (
-                    "my_creatures_0_1",
-                    "my_creatures_9_9",
-                    "their_creatures_0_1_tapped",
-                    "their_creatures_9_9_untapped",
-                )
-            ),
-            unit="log-odds",
-        )
-        for kind in ("attack", "block")
-    ),
     # Absent without a deck schedule.
     *(
         Series(

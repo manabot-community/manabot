@@ -231,7 +231,6 @@ def test_vector_benchmark_records_resident_forward_phases(
             "device": "cpu",
             "precision": "float32",
             "compiled": False,
-            "layout": None,
         }
     }
     [timing] = report.inference

@@ -35,7 +35,7 @@ from manabot.policy.game_input import game_input
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
 from manabot.policy.rows import PolicySpace
 from manabot.sim.anchors import RandomMatchupPlayer
-from manabot.sim.player import ModelPlayer, SceneDecisionPolicy
+from manabot.sim.player import DecisionPolicy, ModelPlayer
 from manabot.sim.search.runtime import DEFAULT_MAX_PLAYOUT_STEPS, SearchStats
 from manabot.verify.games import INTERACTIVE_DECK
 import managym
@@ -129,7 +129,7 @@ class AgentMatchupPlayer(ModelPlayer):
 
     def __init__(
         self,
-        agent: BackendPolicy | SceneDecisionPolicy,
+        agent: BackendPolicy | DecisionPolicy,
         deterministic: bool = False,
         *,
         allow_deck_repetition: bool = False,
@@ -138,7 +138,7 @@ class AgentMatchupPlayer(ModelPlayer):
         super().__init__("checkpoint", agent, deterministic)
         self.allow_deck_repetition = allow_deck_repetition
         self.blank_decision_memory = blank_decision_memory
-        if not isinstance(agent, SceneDecisionPolicy):
+        if not isinstance(agent, DecisionPolicy):
             agent.eval()
             agent.cache_programs()
 
@@ -377,7 +377,7 @@ def make_player(
         from manabot.belief.runtime import ManabotPlayer
 
         agent, obs_space = backend.load_policy(spec["path"])
-        scene = isinstance(agent, SceneDecisionPolicy)
+        scene = isinstance(agent, DecisionPolicy)
         if scene and spec.get("blank_decision_memory"):
             raise ValueError("Scene does not support decision-memory ablation")
         if not scene and agent.belief_count_buckets > 0:

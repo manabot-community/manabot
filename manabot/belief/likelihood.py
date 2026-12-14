@@ -15,7 +15,7 @@ from manabot.belief.range import BeliefState
 from manabot.infra.identity import file_sha256
 from manabot.policy.protocol import PolicyLoader
 from manabot.policy.rows import PolicyRows
-from manabot.sim.player import SceneDecisionPolicy, encode_decisions
+from manabot.sim.player import DecisionPolicy, encode_decisions
 from managym.decision import DecisionFrame, PublicCommitment, SemanticContractError
 
 
@@ -111,7 +111,7 @@ class FrozenPolicyLikelihood:
         self.counterfactual_seed = counterfactual_seed
         self.batch_observer = batch_observer
         self.agent, self.obs_space = backend.load_policy(str(path))
-        if not isinstance(self.agent, SceneDecisionPolicy):
+        if not isinstance(self.agent, DecisionPolicy):
             raise ValueError("frozen likelihood requires a policy with row inference")
         self.agent.to(self.device)
         self.agent.eval()

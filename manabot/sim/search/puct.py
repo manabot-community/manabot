@@ -30,7 +30,7 @@ from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.model.world import validate_agent_setup
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.rows import PolicySpace
-from manabot.sim.player import SceneDecisionPolicy, encode_decisions
+from manabot.sim.player import DecisionPolicy, encode_decisions
 from manabot.sim.search.branch import (
     SELECTED_BRANCH_DRIVER_ID,
     BranchSession,
@@ -181,7 +181,7 @@ class AgentLeafEvaluator:
 
     def __init__(
         self,
-        agent: BackendPolicy | SceneDecisionPolicy,
+        agent: BackendPolicy | DecisionPolicy,
         observation_space: PolicySpace,
         *,
         value_mode: str = "learned",
@@ -193,7 +193,7 @@ class AgentLeafEvaluator:
                 "agent leaf evaluator value_mode must be learned or neutral"
             )
         if isinstance(observation_space, PolicySpace):
-            if not isinstance(agent, SceneDecisionPolicy):
+            if not isinstance(agent, DecisionPolicy):
                 raise ValueError("PUCT requires a Torch Scene policy")
             self._inference = agent.scene_inference()
         elif agent.belief_count_buckets:

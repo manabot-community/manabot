@@ -3198,18 +3198,23 @@ impl PyDecisionCapture {
 }
 
 #[pyfunction]
-#[pyo3(signature = (env, offer_limit=None, *, card_frames=false))]
+#[pyo3(signature = (env, offer_limit=None, *, card_frames=false, viewer=None))]
 fn _policy_input(
     env: &PyEnv,
     offer_limit: Option<usize>,
     card_frames: bool,
+    viewer: Option<usize>,
 ) -> PyResult<crate::PolicyInput> {
     let env = env
         .inner
         .lock()
         .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-    env.policy_input(offer_limit.unwrap_or(usize::MAX), card_frames)
-        .map_err(|error| map_agent_err(AgentError(error.to_string())))
+    let limit = offer_limit.unwrap_or(usize::MAX);
+    match viewer {
+        Some(player) => env.policy_input_for_player(player, limit, card_frames),
+        None => env.policy_input(limit, card_frames),
+    }
+    .map_err(|error| map_agent_err(AgentError(error.to_string())))
 }
 
 #[pyclass(name = "Env")]

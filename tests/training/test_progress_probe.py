@@ -135,9 +135,7 @@ def test_a_policy_splits_its_own_deals_at_any_slot_count(
     learner, _ = loop.create(settings, seed=3)
     agent = learner.agent
     legs = probe_legs(DECKS, None, ProbeCohort("all", ((0, 1),)), stage=0, deals=3)
-    numerics = CollectionSession(
-        device="cpu", seed=0, layout=loop.collection_layout(settings)
-    )
+    numerics = CollectionSession(device="cpu", seed=0)
     with ExitStack() as scopes:
         scope = scopes.enter_context(numerics.scope(agent))
 

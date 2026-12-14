@@ -209,7 +209,6 @@ def load_evaluator(
             "mlx" if device == "mlx" else "torch",
             device,
             precision,
-            None,
             compiled=device == "mlx",
         ),
         project,

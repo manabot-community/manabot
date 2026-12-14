@@ -35,7 +35,6 @@ from manabot.backends.torch.scene_policy import (
     fixed_inference,
 )
 from manabot.infra.profiler import Profiler
-from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
 from manabot.policy.spans import PolicyObservation
@@ -61,12 +60,9 @@ class CollectionSession:
         device: str,
         seed: int,
         precision: Precision = "float32",
-        layout: InferenceLayout | None = None,
     ) -> None:
         self.device = torch.device(device)
         self.precision = precision
-        # Rows this session collects are prepared, and later learned, under it.
-        self.layout = layout
         self.rng = torch.Generator(device=self.device).manual_seed(seed + 1)
 
     @property
@@ -241,7 +237,6 @@ class CollectionScope:
             values_host,
             logs_host,
             wdl[0] if wdl else None,
-            None,
         )
 
 

@@ -34,9 +34,14 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
+from manabot.policy.config import PolicyConfig
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.readings import Reading, fresh_readings, legacy_readings
-from manabot.recipes.builders import SelfPlayRecipe, gray_ogre_self_play
+from manabot.recipes.builders import (
+    SelfPlayRecipe,
+    gray_ogre_match,
+    gray_ogre_self_play,
+)
 from manabot.reports.time_sources import load_time_sources
 from manabot.training.learning import (
     DampedPolicyLearning,
@@ -881,7 +886,13 @@ def test_stabilization_switches_record_one_self_play_update(
 def test_combat_probe_cadence_and_training_state(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    settings = _settings(Learning(horizon=4, epochs=1, minibatches=1, ema=0.9))
+    settings = SelfPlay(
+        match=gray_ogre_match(),
+        scene=PolicyConfig(16, 2, depth=1),
+        learning=Learning(horizon=4, epochs=1, minibatches=1, ema=0.9),
+        streams=2,
+        transitions=16,
+    )
     states = []
     for every in (0, 1, 2):
         name = f"probe-{every}"
@@ -902,7 +913,7 @@ def test_combat_probe_cadence_and_training_state(
         expected = list(range(every, 5, every)) if every else []
         for key in (
             "combat/attack/gap",
-            "combat/attack/shift/my_creatures_9_9",
+            "combat/attack/saturated",
             "time/combat_probe",
         ):
             assert list(recorded.points(key, "updates").x) == expected

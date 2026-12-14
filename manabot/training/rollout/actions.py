@@ -4,7 +4,7 @@ PackedActions stores behavior log probabilities in their original action slots;
 the native observation selection owns the legal offers themselves.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -12,7 +12,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 from manabot.policy.rows import PolicyRows
-from manabot.policy.spans import ObservationSelection
 
 __all__ = [
     "PackedActions",
@@ -39,8 +38,7 @@ class ActionValidator(Protocol):
 
 @dataclass
 class ActionRows:
-    # A legal-support mask alone (`{"actions_valid": ...}`) for behavior checks.
-    observation: ObservationSelection | PolicyRows | Mapping[str, NDArray[np.generic]]
+    observation: PolicyRows
     log_probabilities: NDArray[np.generic]
 
 
@@ -54,7 +52,7 @@ class PackedActions:
     @classmethod
     def pack(
         cls,
-        observation: ObservationSelection | PolicyRows,
+        observation: PolicyRows,
         log_probabilities: NDArray[np.generic],
         *,
         validator: ActionValidator,
@@ -150,9 +148,9 @@ class PackedActions:
             logs[dest, self.slots[start:stop]] = self.log_probabilities[start:stop]
         return logs
 
-    def _behavior(
+    def _legal_mask(
         self, indexes: NDArray[np.int64], action_counts: NDArray[np.int32] | None = None
-    ) -> ActionRows:
+    ) -> NDArray[np.bool_]:
         if action_counts is not None:
             mask = np.arange(self.capacity) < action_counts[indexes, None]
         else:
@@ -160,7 +158,7 @@ class PackedActions:
             for dest, row in enumerate(indexes):
                 start, stop = self.offsets[row : row + 2]
                 mask[dest, self.slots[start:stop]] = True
-        return ActionRows({"actions_valid": mask}, self.unpack_logs(indexes))
+        return mask
 
     def _selected_positions(self, actions: NDArray[np.generic]) -> np.ndarray:
         rows = np.repeat(np.arange(actions.size), self.legal_counts)

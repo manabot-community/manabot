@@ -129,39 +129,15 @@ class PolicySpace:
             tuple(item for rows in selections for item in rows.inputs), capacity
         )
 
-    def configure(
-        self, env: "RecordedVectorEnv", buffers: dict[str, np.ndarray]
-    ) -> None:
-        env.set_step_outcomes(buffers, self.settings)
-        env.identities["policy_input"] = "scene"
-
     def vector_rows(self, env: "RecordedVectorEnv", slots: np.ndarray) -> "PolicyRows":
         """Read chosen slots, with strict failure evidence for policy evaluation."""
-        rows, failures = self.read_vector(env, slots)
+        rows, failures = env.read_policy_rows(self, slots)
         if failures:
             failed = np.fromiter(failures, dtype=np.intp)
             mask = [slot in failures for slot in range(len(env.games))]
             with env.guard_decision_rows(failed, mask):
                 raise managym.AgentError(next(iter(failures.values())).message)
         return rows
-
-    def read_vector(
-        self, env: "RecordedVectorEnv", slots: np.ndarray
-    ) -> tuple["PolicyRows", dict[int, ReadFailure]]:
-        """Return readable decisions in request order and failures by native slot."""
-        active = np.zeros(len(env.games), dtype=bool)
-        active[slots] = True
-        mask = active.tolist()
-
-        with env.guard_decision_rows(slots, mask):
-            rows, failures = self.read_slots(
-                env.native, mask, self.settings.action_overflow
-            )
-        if failures:
-            active[list(failures)] = False
-            slots = slots[active[slots]]
-        order = np.searchsorted(np.flatnonzero(active), slots)
-        return rows.select(order), failures
 
     def read_vector_for_players(
         self, env: "RecordedVectorEnv", players: Sequence[int | None]
@@ -200,6 +176,10 @@ class PackedInputs:
     """Immutable native tables, shared by the decisions that reference them."""
 
     handle: _PackedInputs
+
+    def __reduce__(self):
+        # Serialize the native owner once, without the cached NumPy views.
+        return PackedInputs.from_tables, (self.handle.tables(),)
 
     @classmethod
     def from_inputs(cls, inputs: Sequence[_PolicyInput]) -> "PackedInputs":
@@ -321,6 +301,9 @@ class PolicyRows:
     inputs: tuple[PolicyRow, ...]
     action_capacity: int
 
+    def __reduce__(self):
+        return PolicyRows, (self.inputs, self.action_capacity)
+
     def __len__(self) -> int:
         return len(self.inputs)
 
@@ -379,6 +362,8 @@ class PolicyRows:
 
     @classmethod
     def concatenate(cls, selections: Sequence["PolicyRows"]) -> "PolicyRows":
+        if not selections:
+            raise ValueError("cannot concatenate empty policy rows")
         capacity = selections[0].action_capacity
         if any(rows.action_capacity != capacity for rows in selections):
             raise ValueError("incompatible policy action capacities")
@@ -406,34 +391,3 @@ class PolicyRows:
         return np.where(
             columns == ACTION_TYPE_DIM, declared[:, None], kinds[:, None] == columns
         ).astype(np.float32)
-
-
-class RecordedScenes:
-    """Own the Scene rows retained from the current collection."""
-
-    def __init__(self, space: PolicySpace) -> None:
-        self.action_capacity = space.settings.max_actions
-        self.inputs: list[PolicyRow] = []
-
-    def append(self, rows: PolicyRows, needs: np.ndarray | None = None) -> int:
-        start = len(self.inputs)
-        self.inputs.extend(rows.inputs)
-        return start
-
-    @property
-    def rows(self) -> int:
-        return len(self.inputs)
-
-    def arrays(self, indexes: np.ndarray | None = None) -> PolicyRows:
-        if indexes is None:
-            return PolicyRows(tuple(self.inputs), self.action_capacity)
-        return PolicyRows(
-            tuple(self.inputs[int(index)] for index in indexes), self.action_capacity
-        )
-
-    @property
-    def memory_capacities(self) -> None:
-        return None
-
-    def selected_needs(self, indexes: np.ndarray) -> None:
-        return None

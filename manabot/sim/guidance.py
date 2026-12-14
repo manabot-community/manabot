@@ -15,7 +15,7 @@ from manabot.env.observation import encode_policy_batch
 from manabot.infra.identity import file_sha256
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
 from manabot.policy.rows import PolicySpace
-from manabot.sim.player import SceneDecisionPolicy, encode_decisions
+from manabot.sim.player import DecisionPolicy, encode_decisions
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
 from manabot.sim.registration import ETUDE_COMPUTE_CLASSES, PlayerRegistration
 from manabot.sim.search import local_update
@@ -35,13 +35,13 @@ class PolicyPriorRandomLeafEvaluator:
 
     def __init__(
         self,
-        agent: BackendPolicy | SceneDecisionPolicy,
+        agent: BackendPolicy | DecisionPolicy,
         observation_space: PolicySpace,
     ) -> None:
         if agent.device_type != "cpu":
             raise ValueError("policy-prior evaluator requires a CPU model")
         if isinstance(observation_space, PolicySpace):
-            if not isinstance(agent, SceneDecisionPolicy):
+            if not isinstance(agent, DecisionPolicy):
                 raise ValueError("policy-prior evaluator requires a Torch Scene policy")
             self._inference = agent.scene_inference()
         self.agent = agent.eval()

@@ -26,7 +26,7 @@ class Player(Protocol):
         ...
 
 
-class SceneDecisionInference(Protocol):
+class DecisionInference(Protocol):
     def evaluate_rows(self, rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
         """Offer logits (-inf past each row's offers) and signed values, float32."""
         ...
@@ -43,7 +43,7 @@ class SceneDecisionInference(Protocol):
 
 
 @runtime_checkable
-class SceneDecisionPolicy(Protocol):
+class DecisionPolicy(Protocol):
     observation_space: PolicySpace
     value_semantic: str | None
     world_binding: dict | None
@@ -62,7 +62,7 @@ class SceneDecisionPolicy(Protocol):
 
     def to(self, device: str) -> object: ...
 
-    def scene_inference(self) -> SceneDecisionInference: ...
+    def scene_inference(self) -> DecisionInference: ...
 
 
 def encode_decisions(space: PolicySpace, engines: Sequence[managym.Env]) -> PolicyRows:
@@ -81,15 +81,15 @@ class ModelPlayer:
     def __init__(
         self,
         name: str,
-        agent: BackendPolicy | SceneDecisionPolicy,
+        agent: BackendPolicy | DecisionPolicy,
         deterministic: bool = False,
     ) -> None:
         self.name = name
         self.agent = agent
         self.deterministic = deterministic
-        self.catalog_owner: BackendPolicy | SceneDecisionInference
+        self.catalog_owner: BackendPolicy | DecisionInference
         self._catalog_scope: Callable[[], AbstractContextManager[object]]
-        if isinstance(agent, SceneDecisionPolicy):
+        if isinstance(agent, DecisionPolicy):
             inference = agent.scene_inference()
             self.catalog_owner = inference
             self._choose = self._scene_choice(agent.observation_space, inference)
@@ -120,7 +120,7 @@ class ModelPlayer:
             yield
 
     def _scene_choice(
-        self, scene_space: PolicySpace, inference: SceneDecisionInference
+        self, scene_space: PolicySpace, inference: DecisionInference
     ) -> Callable[
         [managym.Observation, ObservationSpace | None, managym.Env | None, bool], int
     ]:

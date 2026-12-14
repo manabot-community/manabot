@@ -51,9 +51,7 @@ def stub_evaluator(
             rows, vocabulary, encoder=model.encoder, prepare_cards=False
         )
 
-    return StubEvaluator(
-        project, logits, InferenceExecution("torch", "cpu", precision, None)
-    )
+    return StubEvaluator(project, logits, InferenceExecution("torch", "cpu", precision))
 
 
 def fixture_checkpoint(

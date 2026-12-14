@@ -134,13 +134,12 @@ def check_packed(
         )
     for start in range(0, len(packed.offsets) - 1, 32):
         indexes = np.arange(start, min(start + 32, len(packed.offsets) - 1))
-        rows = packed._behavior(indexes, action_counts)
         try:
             check_behavior(
-                torch.as_tensor(rows.log_probabilities),
+                torch.as_tensor(packed.unpack_logs(indexes)),
                 torch.as_tensor(actions.reshape(-1)[indexes]),
                 torch.as_tensor(selected_logs.reshape(-1)[indexes]),
-                torch.as_tensor(rows.observation["actions_valid"]).bool(),
+                torch.as_tensor(packed._legal_mask(indexes, action_counts)),
             )
         except NumericalError as error:
             # Preserve original rollout coordinates in incident evidence.

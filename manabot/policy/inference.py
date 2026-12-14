@@ -65,7 +65,6 @@ class InferenceExecution:
     backend: BackendName
     device: EvalTarget
     precision: EvalPrecision
-    layout: InferenceLayout | None
     compiled: bool = False
 
 

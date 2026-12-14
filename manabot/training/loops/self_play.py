@@ -84,7 +84,6 @@ from manabot.model.world import (
 )
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.config import PolicyConfig
-from manabot.policy.inference import InferenceLayout
 from manabot.policy.rows import PolicySpace
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
@@ -524,20 +523,6 @@ def is_checkpoint(settings: SelfPlay, update: int) -> bool:
     )
 
 
-def collection_layout(settings: SelfPlay) -> InferenceLayout | None:
-    """The table's batched layout; the run collects and learns its rows under it.
-
-    Scene rows have their own layout.
-    """
-    if settings.scene is not None:
-        return None
-    return InferenceLayout.fastest(
-        settings.device,
-        settings.v11_model.attention_on,
-        rows=settings.streams,
-    )
-
-
 def self_play_collector(
     settings: SelfPlay,
     *,
@@ -619,7 +604,6 @@ def self_play_collector(
             device=settings.device,
             seed=seed + COLLECTION_SEED + start,
             precision=settings.precision,
-            layout=collection_layout(settings),
         ),
         learning_seats=settings.learning_seats,
         batch_closure=settings.batch_closure,
@@ -1078,7 +1062,6 @@ def probe_progress(
                 device=settings.device,
                 seed=run.seed,
                 precision=settings.precision,
-                layout=collection_layout(settings),
             ),
             cohorts=baseline.cohorts,
             source=settings.deck_source,
@@ -1896,7 +1879,6 @@ def run_training(
                     device=settings.device,
                     seed=run.seed + COLLECTION_SEED + counts.updates,
                     precision=settings.precision,
-                    layout=collection_layout(settings),
                 )
             if restored is not None:
                 restore_host_rng(restored.host, rng)
@@ -1912,7 +1894,6 @@ def run_training(
                 settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=int(target),
-                layout=numerics.layout,
                 address=address,
                 kind=kind,
                 recipe=recipe,
@@ -2157,7 +2138,6 @@ def fresh_iteration(settings: SelfPlay, *, seed: int, out: Path) -> FreshIterati
                 settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=1,
-                layout=collector.numerics.layout,
                 learning_fork=learning_fork,
             )
             row = step(

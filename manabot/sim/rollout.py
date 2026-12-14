@@ -30,7 +30,7 @@ from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
 from manabot.model.world import validate_agent_setup
 from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
-from manabot.sim.player import SceneDecisionPolicy
+from manabot.sim.player import DecisionPolicy
 from manabot.sim.search.flat_mc import (
     DEFAULT_MAX_PLAYOUT_STEPS,
     GameRecord,
@@ -54,7 +54,7 @@ class BatchedSampler:
 
     def __init__(
         self,
-        agent: SceneDecisionPolicy,
+        agent: DecisionPolicy,
         *,
         deterministic: bool = False,
         temperature: float = 1.0,
@@ -188,7 +188,7 @@ def run_vector_games(
         player_policies=("agent", "agent"),
     )
     outcomes = step_buffers(num_streams)
-    obs_space.configure(env, outcomes)
+    env.set_step_outcomes(outcomes, obs_space.settings)
     env.reset_all_into_buffers(match.to_rust())
 
     hero_seat = np.arange(num_streams, dtype=np.int64) % 2

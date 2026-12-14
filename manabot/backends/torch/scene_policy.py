@@ -24,7 +24,6 @@ from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.policy import ActorCritic, ProjectionLayer, layer_init
 from manabot.policy.config import Backbone, Encoder, PolicyConfig
-from manabot.policy.inference import InferenceLayout
 from manabot.policy.input import (
     CardBatch,
     InputBatch,
@@ -388,17 +387,14 @@ class ScenePolicy(nn.Module):
         scene: PolicyRows,
         *,
         inference: bool = False,
-        layout: InferenceLayout | None = None,
         allow_empty_actions: bool = False,
     ) -> Prepared[np.ndarray]: ...
 
-    # Scene rows have one layout; a v11 `layout` does not apply to them.
     def prepare(
         self,
         scene: _PolicyInput | PolicyRows,
         *,
         inference: bool = False,
-        layout: InferenceLayout | None = None,
         allow_empty_actions: bool = False,
     ) -> PolicyInput[Tensor] | Prepared[np.ndarray]:
         if isinstance(scene, PolicyRows):
@@ -419,9 +415,7 @@ class ScenePolicy(nn.Module):
         logits = logits.masked_fill(~inputs.legal, -1e8)
         return to_numpy(logits), to_numpy(values[:, 0])
 
-    def check_observation(
-        self, rows: PolicyRows, *, layout: InferenceLayout | None = None
-    ) -> None:
+    def check_observation(self, rows: PolicyRows) -> None:
         if not isinstance(rows, PolicyRows):
             raise TypeError("ScenePolicy requires native Scene rows")
         rows.check_action_support()
@@ -429,9 +423,6 @@ class ScenePolicy(nn.Module):
     def prepare_admitted(
         self,
         rows: PolicyRows,
-        *,
-        layout: InferenceLayout | None = None,
-        needs: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
         return prepare_rows(
             rows,

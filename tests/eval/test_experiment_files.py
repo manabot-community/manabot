@@ -680,16 +680,10 @@ def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
             "combat/attack/gap",
             "combat/block/gap",
         )
-        for kind in ("attack", "block"):
-            assert set(ml[f"{kind.title()} gap shift under board edits"]) == {
-                f"combat/{kind}/shift/{edit}"
-                for edit in (
-                    "my_creatures_0_1",
-                    "my_creatures_9_9",
-                    "their_creatures_0_1_tapped",
-                    "their_creatures_9_9_untapped",
-                )
-            }
+        assert ml["Saturated combat decisions"] == (
+            "combat/attack/saturated",
+            "combat/block/saturated",
+        )
         (update_time,) = (
             p for p in report.perf if isinstance(p, Series) and p.title == "Update time"
         )

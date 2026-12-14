@@ -11,10 +11,12 @@ from typing import Any
 
 import numpy as np
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import RewardConfig
+from manabot.policy.game_input import GamePolicyInput
+from manabot.policy.rows import PolicyRows, PolicySpace, ReadFailure
 import managym
 
 CAST = int(managym.ActionEnum.PRIORITY_CAST_SPELL)
@@ -42,7 +44,7 @@ def pass_index(raw: Any) -> int:
     return len(actions) - 1
 
 
-def target_root(match: Match, space: ObservationSpace, seed: int, seat: int) -> Env:
+def target_root(match: Match, space: PolicySpace, seed: int, seat: int) -> Env:
     """Prepare a real Igneous Inspiration target prompt, with both players lethal.
 
     The UR setup must contain four Mountains and Igneous Inspiration. Seat and
@@ -51,7 +53,7 @@ def target_root(match: Match, space: ObservationSpace, seed: int, seat: int) -> 
     """
     env = Env(
         match if seat == 0 else match.swapped(),
-        space,
+        GamePolicyInput(space.settings, None),
         Reward(RewardConfig()),
         seed=seed,
     )
@@ -115,48 +117,30 @@ class TargetPracticeVector:
     # Every root is an `Env`, which always skips forced decisions.
     skip_trivial = True
 
-    def __init__(
-        self, space: ObservationSpace, match: Match, count: int, seed: int
-    ) -> None:
+    def __init__(self, space: PolicySpace, match: Match, count: int, seed: int) -> None:
         self.space, self.match, self.count = space, match, count
-        self.layout = space.layout
         self.seeds = [seed + row for row in range(count)]
         self.envs: list[Env | None] = [None] * count
         self.buffers: dict[str, np.ndarray] = {}
-        self.rows: list[tuple[managym.ObservationBatch, int] | None] = [None] * count
         self.infos: list[dict[str, Any]] = [{} for _ in range(count)]
 
-    def set_observation_layout(
-        self,
-        buffers: dict[str, np.ndarray],
-        action_overflow: str = "error",
-        *,
-        layout: managym.ObservationLayout,
+    def set_step_outcomes(
+        self, buffers: dict[str, np.ndarray], settings: DecisionSettings
     ) -> None:
-        if action_overflow != self.space.config.action_overflow:
-            raise ValueError("target practice action policy differs from its encoder")
-        if not self.space.layout.accepts_layout(layout):
-            raise ValueError("target practice layout differs from its encoder")
-        self.layout = layout
+        if settings != self.space.settings:
+            raise ValueError("target practice decision settings differ")
         self.buffers = buffers
 
-    def observation_rows(self) -> list[tuple[managym.ObservationBatch, int]]:
-        rows = [entry for entry in self.rows if entry is not None]
-        if len(rows) != self.count:
-            raise RuntimeError(
-                "target practice slots have no observations before reset"
-            )
-        return rows
-
-    def _encode(self, slots: list[int], games: list[Env]) -> None:
-        """Publish these projections together, retaining every unselected slot."""
-        batch = managym.encode_observation_batch(
-            [game.last_raw_obs for game in games],
-            self.layout,
-            self.space.config.action_overflow,
-        )
-        for index, slot in enumerate(slots):
-            self.rows[slot] = (batch, index)
+    def read_policy_rows(
+        self, space: PolicySpace, slots: np.ndarray
+    ) -> tuple[PolicyRows, dict[int, ReadFailure]]:
+        rows = []
+        for slot in slots:
+            game = self.envs[slot]
+            if game is None:
+                raise RuntimeError(f"cannot read parked target practice slot {slot}")
+            rows.append(space.encode(game._engine))
+        return space.concatenate(rows), {}
 
     def reset_all_into_buffers(self, configs: object) -> None:
         self.load_slots_into_buffers(
@@ -177,7 +161,6 @@ class TargetPracticeVector:
             target_root(self.match, self.space, self.seeds[row], row % 2)
             for row in rows
         ]
-        self._encode(rows, roots)
         for row, env in zip(rows, roots, strict=True):
             self.envs[row] = env
             self.seeds[row] += self.count
@@ -216,7 +199,6 @@ class TargetPracticeVector:
             self.buffers[key].fill(0)
         for row, env in playing:
             winner = resolve_target(env, actions[row])
-            self._encode([row], [env])
             self.buffers["rewards"][row] = 1.0 if winner == row % 2 else -1.0
             self.infos[row] = {"winner_index": winner}
             self.envs[row] = None

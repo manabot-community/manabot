@@ -19,7 +19,7 @@ from manabot.env.env import Env
 from manabot.model.world import validate_agent_setup
 from manabot.policy.protocol import PolicyLoader
 from manabot.policy.rows import PolicyRows
-from manabot.sim.player import SceneDecisionPolicy
+from manabot.sim.player import DecisionPolicy
 from manabot.sim.search.flat_mc import DEFAULT_MAX_PLAYOUT_STEPS, SearchStats
 import managym
 
@@ -31,7 +31,7 @@ import managym
 class ValueScorer:
     """Map a signed critic prediction to the pool's win/draw/loss scale."""
 
-    def __init__(self, agent: SceneDecisionPolicy, *, device: str = "cpu") -> None:
+    def __init__(self, agent: DecisionPolicy, *, device: str = "cpu") -> None:
         self.agent = agent
         agent.to(device)
         agent.eval()

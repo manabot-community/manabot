@@ -357,11 +357,10 @@ from manabot.reports.update_metrics import updates_from_run
 updates = updates_from_run(read(runs_dir, experiment, run_id))
 for update, row in updates.items():
     if "combat/attack/gap" in row:
-        print(update, row["combat/attack/gap"], row.get("combat/attack/shift/my_creatures_9_9"))
+        print(update, row["combat/attack/gap"], row["combat/attack/saturated"])
 ```
 
-The `ML` panels (`manabot.training.panels`) draw combat charts that
-separate two independent failure modes:
+The `ML` panels (`manabot.training.panels`) show two measures of combat preferences.
 
 - **Attack and block log-odds** (`combat/attack/gap`, `combat/block/gap`):
   **is the policy locking?** Each gap is the mean declare logit minus decline
@@ -372,45 +371,15 @@ separate two independent failure modes:
   gives the fraction of those decisions with an absolute gap above 9.2. At that
   threshold the rarer offer has about a 1 in 10,000 chance under policy sampling.
   Opposite preferences can cancel in the signed mean while both count here.
-- **Attack gap shift under board edits** and **Block gap shift under board
-  edits**: **is the policy board-blind?** Each chart draws four shifts — the
-  mean change in that gap when the same decisions are re-scored after one edit
-  to the raw permanent buffers before `prepare`:
-  - `combat/<attack|block>/shift/my_creatures_0_1` — my creatures set to 0/1
-  - `combat/<attack|block>/shift/my_creatures_9_9` — my creatures set to 9/9
-  - `combat/<attack|block>/shift/their_creatures_0_1_tapped` — their creatures
-    set to 0/1 and tapped
-  - `combat/<attack|block>/shift/their_creatures_9_9_untapped` — their
-    creatures set to 9/9 and untapped
-
-A policy can remain unlocked (`gap` well below 9) and still be board-blind
-(every shift flat near `0`).
 
 Each probed update scores `learner.agent` after the update on up to
 `combat_probe_rows` (default 256) evenly spaced two-offer decisions per kind
 from that update's collected batch, so update `u` reflects update `u`'s weights
-with no extra games and no RNG draw. Shifts average only the sampled decisions
-where the edited side has at least one creature (`is_creature`), avoiding
-dilution from empty boards. Decision counts stay in the update rows without
-their own chart: `combat/<attack|block>/decisions` for the gap sample and
-`combat/<attack|block>/shift_decisions/<mine|theirs>` for each edited side
-(shared by both edits on that side).
+with no extra games and no RNG draw. The update row records the number
+of decisions in `combat/<attack|block>/decisions`.
 
-Edits to my side (`my_creatures_0_1` and `my_creatures_9_9`) change power and
-toughness only and leave tap state untouched, so a creature offered as an
-attacker or blocker is never shown tapped. The earlier attack-lock study's probe
-script also toggled tap state on my side, so my-side shift magnitudes are close
-to, not identical with, that study's numbers.
-
-Missing values stay absent (never zero or `NaN`): unprobed updates log no
-`combat/*` or `time/combat_probe` keys; a probed batch with no qualifying
-decisions of a kind omits that kind's keys (leaving a gap on the chart); and a
-sample with no creature on an edited side omits that side's shifts and
-`shift_decisions` while keeping the gap.
-
-One Elemental CPU probe took 4.4 seconds for 256 attack and 237 block
-decisions. In the three-seed L4 run, 80 probes per seed took 0.28–0.31%
-of active wall time. [TLA trophies report](../experiments/reports/tla_trophies.md#three-seed-training-run)
+Unprobed updates omit `combat/*` and `time/combat_probe`. A probed batch
+with no qualifying decisions of a kind omits that kind's metrics.
 
 ## Progress probe
 

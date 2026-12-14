@@ -38,7 +38,6 @@ from manabot.env.match import Match, Reward
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
-from manabot.policy import rows as scene_rows
 from manabot.policy.checkpoint import (
     LEARNER_KIND,
     read_safetensors,
@@ -780,7 +779,6 @@ def test_bf16_regrouping_and_kernel_changes_only_relax_critic_roundoff() -> None
         np.zeros(2, dtype=np.float32),
         values.flatten().numpy(),
         logs.numpy(),
-        None,
         None,
     )
     regroup = (1, 0)
@@ -1602,13 +1600,15 @@ def test_scene_replays_unreadable_decision_with_captured_layout(
 
     projected_layouts: list[bool] = []
 
-    def reject_word(env: managym.Env, count: int, *, card_frames: bool) -> _PolicyInput:
+    def reject_word(
+        env: managym.Env, count: int, *, viewer: int, card_frames: bool
+    ) -> _PolicyInput:
         projected_layouts.append(card_frames)
         if card_frames:
             raise managym.AgentError(ERROR)
-        return _policy_input(env, count, card_frames=card_frames)
+        return _policy_input(env, count, viewer=viewer, card_frames=card_frames)
 
-    monkeypatch.setattr(scene_rows, "_policy_input", reject_word)
+    monkeypatch.setattr(game_errors, "_policy_input", reject_word)
     _, captured = record.call_args.args
     assert game_errors.replay_attempt(captured)["matches_error"]
     monkeypatch.setattr(

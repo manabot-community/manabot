@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.log import getLogger
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.rows import PolicyRows, PolicySpace, ReadFailure
 import managym
 from managym import recording
 from managym.diagnostics import Diagnostics, Operation
@@ -258,8 +259,27 @@ class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
         self, buffers: dict[str, np.ndarray], settings: DecisionSettings
     ) -> None:
         """Register vector outcomes without a fused policy encoder."""
+        self.identities["policy_input"] = "scene"
         self.native.set_step_outcomes(buffers)
         self._register_outcomes(buffers, settings.action_overflow, settings.max_actions)
+
+    def read_policy_rows(
+        self, space: PolicySpace, slots: np.ndarray
+    ) -> tuple[PolicyRows, dict[int, ReadFailure]]:
+        """Return readable decisions in request order and failures by native slot."""
+        active = np.zeros(len(self.games), dtype=bool)
+        active[slots] = True
+        mask = active.tolist()
+
+        with self.guard_decision_rows(slots, mask):
+            rows, failures = space.read_slots(
+                self.native, mask, space.settings.action_overflow
+            )
+        if failures:
+            active[list(failures)] = False
+            slots = slots[active[slots]]
+        order = np.searchsorted(np.flatnonzero(active), slots)
+        return rows.select(order), failures
 
     @contextmanager
     def guard_decision_rows(

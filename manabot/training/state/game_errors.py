@@ -27,10 +27,9 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validat
 
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.infra.config import MatchConfig, ObservationConfig
-from manabot.policy.rows import PolicySpace
+from manabot.infra.config import MatchConfig
 import managym
+from managym._managym import _policy_input
 from managym.recording import Intervention, read_record, runtime_identities
 from managym.replay import (
     ReplayAgreement,
@@ -108,16 +107,10 @@ class GameAttempt(BaseModel):
     error: str | None = None
     frame_json: str | None = None
     native_trace: str | None = None
-    observation: ObservationConfig | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
     scene_settings: DecisionSettings | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     unreadable_site: str | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    decision_memory: bool | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     discarded_samples: int = 0
@@ -129,13 +122,11 @@ class GameAttempt(BaseModel):
 
     @model_validator(mode="after")
     def failure_has_input_contract(self) -> "GameAttempt":
-        if self.outcome == "resource_limit" and self.observation is None:
-            raise ValueError("resource-limit replay requires observation configuration")
         if self.outcome == "unreadable" and (
             self.scene_settings is None or self.unreadable_site is None
         ):
             raise ValueError(
-                "unreadable replay requires Scene settings and a failure site"
+                "unreadable replay requires decision settings and a failure site"
             )
         return self
 
@@ -344,29 +335,10 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
     Process interrupts escape. Divergence before the retained failing action is
     distinct from reproducing the original failure.
     """
-    env = managym.Env(
-        seed=attempt.seed,
-        skip_trivial=True,
-        decision_memory=(
-            attempt.decision_memory
-            if attempt.decision_memory is not None
-            else bool(
-                attempt.observation and attempt.observation.max_decision_records > 0
-            )
-        ),
-        decision_memory_include_own=bool(
-            attempt.observation and attempt.observation.decision_memory_include_own
-        ),
-    )
+    env = managym.Env(seed=attempt.seed, skip_trivial=True)
     env.reset(Match(attempt.matchup).to_rust())
     frame: str | None = None
     agreement = ReplayAgreement(attempt.outcome)
-    space = (
-        ObservationSpace(attempt.observation)
-        if attempt.outcome == "resource_limit" and attempt.observation is not None
-        else None
-    )
-    # Replay the same fixed allocation at every step, as the collector does.
     boundaries = interventions_by_offset(attempt)
     if any(offset > len(attempt.actions) for offset in boundaries):
         raise ValueError("intervention outside retained action prefix")
@@ -388,10 +360,9 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
         try:
             if isinstance(action, str):
                 env.execute_semantic_command_json(action)
-                observation = env.observation_for_player(env.current_agent_index() or 0)
                 terminated, truncated = env.is_game_over(), False
             else:
-                observation, _, terminated, truncated, _ = env.step(action)
+                _, _, terminated, truncated, _ = env.step(action)
         except BaseException as error:
             if (
                 not isinstance(error, managym.AgentError)
@@ -409,27 +380,6 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
                 "error_class": type(error).__name__,
                 "error": str(error),
             }
-        if space is not None:
-            # Native gameplay alone cannot reproduce an allocation failure.
-            try:
-                encode_policy_batch(space, [observation])
-            except managym.ObservationCapacity as error:
-                retained = matches_retained_error(
-                    error, attempt.error_class, attempt.error
-                )
-                agreement.matches_error = (
-                    None
-                    if retained is None
-                    else agreement.at_retained_failure and retained
-                )
-                return {
-                    **asdict(agreement),
-                    "status": "failed",
-                    "action_index": index,
-                    "frame": frame,
-                    "error_class": type(error).__name__,
-                    "error": str(error),
-                }
         if terminated or truncated:
             return {
                 **asdict(agreement),
@@ -450,9 +400,13 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
             return {**asdict(agreement), "status": "binding_mismatch", "frame": frame}
         try:
             card_frames = isinstance(attempt, UnreadableAttempt) and attempt.card_frames
-            PolicySpace(settings, card_frames=card_frames).decision_rows(
-                env, env.observation_for_player(attempt.seat)
-            )
+            # A value bootstrap can fail for the nonacting viewer, who has no offers.
+            count = 0
+            if env.current_agent_index() == attempt.seat:
+                count = managym.policy_action_count(
+                    env.action_count(), settings.max_actions, settings.action_overflow
+                )
+            _policy_input(env, count, viewer=attempt.seat, card_frames=card_frames)
         except managym.AgentError as error:
             agreement.matches_error = matches_retained_error(
                 error, attempt.error_class, attempt.error

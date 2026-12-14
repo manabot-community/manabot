@@ -160,11 +160,8 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions(
     )
     policy = ScenePolicy(32, 4, depth=1, card_frames=card_frames).eval()
     with closing(RecordedVectorEnv(num_envs=2, seed=609, threads=2)) as env:
-        space.configure(env, buffers)
+        env.set_step_outcomes(buffers, space.settings)
         env.reset_all_into_buffers(setup)
-        with pytest.raises(ValueError, match="no registered observation layout"):
-            env.observation_rows()
-
         scalars = [managym.Env(seed=seed) for seed in env.current_game_seeds()]
         for scalar in scalars:
             scalar.reset(setup)
@@ -224,7 +221,7 @@ def test_scene_vector_capacity_retains_the_exact_opening(tmp_path: Path) -> None
     scope = CaptureScope(tmp_path)
     strict = PolicySpace(DecisionSettings(max_actions=1))
     with capture_scope(scope), closing(RecordedVectorEnv(num_envs=2, seed=609)) as env:
-        strict.configure(env, step_buffers(2))
+        env.set_step_outcomes(step_buffers(2), strict.settings)
         env.reset_all_into_buffers(setup)
         slots = np.array([1])
         with pytest.raises(managym.ObservationCapacity):
