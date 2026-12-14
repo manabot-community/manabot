@@ -36,6 +36,7 @@ impl CastPermissionData {
             any_color: grant.terms.spending == Some(ManaSpending::AnyColor),
             waterbend: grant.terms.cost == PlayCost::WaterbendManaValue,
             foretold: grant.is_keyword(PlayKeyword::Foretold),
+            plotted: grant.is_keyword(PlayKeyword::Plot),
             follows_source_controller: grant.follows_source_controller(),
             flashback: grant.terms.leave_stack == LeaveStack::Exile
                 && !grant.is_keyword(PlayKeyword::Harmonize),
@@ -126,6 +127,8 @@ pub(crate) struct PlayGrantExtension<'a> {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) warped: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) plotted: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) harmonize: bool,
 }
 
@@ -146,6 +149,7 @@ impl<'a> PlayGrantTerms<'a> {
             any_color,
             waterbend,
             foretold,
+            plotted,
             on_adventure,
             prepared,
             face_down,
@@ -174,6 +178,7 @@ impl<'a> PlayGrantTerms<'a> {
             cost_increase: cost_increase.as_ref(),
             lands_enter_tapped: *lands_enter_tapped,
             warped: *warped,
+            plotted: scene && *plotted,
             harmonize: *harmonize,
         };
         Self {

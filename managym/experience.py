@@ -380,6 +380,7 @@ class LegacyCastPermissionView(ProtocolModel):
     any_mana: bool = Field(default=False, exclude_if=lambda value: not value)
     waterbend: bool = Field(default=False, exclude_if=lambda value: not value)
     foretold: bool = Field(default=False, exclude_if=lambda value: not value)
+    plotted: bool = Field(default=False, exclude_if=lambda value: not value)
     flashback: bool = Field(default=False, exclude_if=lambda value: not value)
     follows_source_controller: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -495,8 +496,12 @@ class LegacyCardView(ProtocolModel):
     types: LegacyCardTypesView
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
     drawn_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
-    put_into_graveyard_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
-    from_battlefield_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
+    put_into_graveyard_this_turn: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
+    from_battlefield_this_turn: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
     discarded_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     cast_permissions: list[LegacyCastPermissionView] = Field(
         default_factory=list, exclude_if=lambda value: not value
@@ -513,6 +518,9 @@ class LegacyCardView(ProtocolModel):
     )
     # Effective colors when a global effect adds one (CR 613.1e).
     colors: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    prototype_cost: str | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     color_sources: list[str] = Field(
@@ -597,6 +605,9 @@ class RestrictionView(ProtocolModel):
 class LegacyPermanentView(ProtocolModel):
     # Effective colors when a layer changes the copiable colors. An empty list means colorless.
     colors: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    prototype_cost: str | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     color_sources: list[str] = Field(
@@ -861,7 +872,9 @@ class LegacyPlayerView(ProtocolModel):
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns_begun: UInt32 = Field(default=0, exclude_if=lambda value: not value)
-    cast_in_earlier_turn: bool = Field(default=False, exclude_if=lambda value: not value)
+    cast_in_earlier_turn: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_upkeep_steps: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -941,6 +954,9 @@ class StackEntryView(ProtocolModel):
     )
     # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
+    flash_cleanup_sacrifice: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
     # A spell cast with flashback, exiled as it leaves the stack.
     flashback: bool = Field(default=False, exclude_if=lambda value: not value)
     # The keyword whose alternative cost paid for the spell, such as `Harmonize`.
@@ -1349,10 +1365,16 @@ PresentationRule: TypeAlias = Literal[
 class PresentationLabels(ProtocolModel):
     objects: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     stacks: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
-    object_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    object_keys: dict[str, str] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
     stack_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
-    object_face_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
-    stack_face_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    object_face_keys: dict[str, str] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
+    stack_face_keys: dict[str, str] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
 
 
 class PresentationEvent(ProtocolModel):

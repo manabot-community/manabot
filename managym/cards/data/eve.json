@@ -18,6 +18,49 @@
     "text_box": "Vivid — {T}: For each color among permanents you control, add one mana of that color."
   },
   {
+    "key": "eve.flickerwisp",
+    "scryfall_id": "5bb3cb5c-8d66-4f5e-a9a9-917e6045f024",
+    "name": "Flickerwisp",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"]},
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [
+                    {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step."
+  },
+  {
     "key": "eve.helix_pinnacle",
     "scryfall_id": "9c1121df-b03e-4ad9-8c45-c3b4066e4a39",
     "name": "Helix Pinnacle",

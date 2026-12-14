@@ -1,0 +1,40 @@
+[
+  {
+    "key": "mat.nashi_moons_legacy",
+    "scryfall_id": "16d56cd5-f038-4653-987e-d1a5485ac86e",
+    "name": "Nashi, Moon's Legacy",
+    "mana_cost": "{U}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Shaman"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "any_of": [{"supertype": "legendary"}, {"subtype": "Rat"}]
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {"effect": "MayCast", "from": {"CopiesOf": "Moved"}}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{1}"}}],
+    "text_box": "Menace, ward {1}\nWhenever Nashi attacks, exile up to one target legendary or Rat card from your graveyard and copy it. You may cast the copy. (You still pay its costs. A copy of a permanent spell becomes a token.)"
+  }
+]

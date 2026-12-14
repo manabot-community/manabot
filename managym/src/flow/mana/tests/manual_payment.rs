@@ -851,7 +851,8 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
         cost_modifications: vec![CostModification::reduce(
             CostSubject::This,
             ObjectSelector::each_you_control(powerful.clone()).count(),
-        )],
+        )]
+        .into_boxed_slice(),
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
             condition: Box::new(Condition::at_least(

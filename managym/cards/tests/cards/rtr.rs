@@ -537,3 +537,169 @@ fn rest_in_peace_preserves_discard_triggers_and_card_characteristics() {
     s.assert_zone_size(0, ZoneType::Graveyard, 0);
     s.assert_zone_size(0, ZoneType::Exile, 2);
 }
+
+/// CR 702.96b: overload reaches each opposing spell on the stack.
+#[test]
+fn counterflux_overload_counters_each_opposing_spell() {
+    use crate::support::{
+        inspect::{now, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Counterflux",
+        "Lightning Bolt",
+        "Guttersnipe",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+    s.force_permanent_on_battlefield(1, "Guttersnipe");
+    let own = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let first = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let second = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let flux = force_new_card_in_hand(&mut s, 0, "Counterflux");
+    let opposing_flux = force_new_card_in_hand(&mut s, 1, "Counterflux");
+    for (seat, bolt) in [(0, own), (1, first), (1, second)] {
+        if bolt == first {
+            s.pass_priority();
+        }
+        s.set_player_mana_pool(seat, "1R");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+    }
+    s.set_player_mana_pool(1, "1UUR");
+    cast_card(&mut s, opposing_flux);
+    assert!(s.choose_target(Target::StackSpell(now(&s, own))));
+    s.pass_priority();
+    s.set_player_mana_pool(0, "2UUR");
+
+    for profile in [
+        SpellProfile::Front,
+        SpellProfile::Swapped(TextSwap::Overload),
+    ] {
+        let mut branch = s.clone();
+        cast_profile(&mut branch, flux, profile);
+        if profile.is_front() {
+            let targets = offered_targets(&branch);
+            assert_eq!(targets.len(), 3);
+            assert!(targets.contains(&Target::StackSpell(now(&branch, opposing_flux))));
+            assert!(targets.contains(&Target::StackSpell(now(&branch, first))));
+            assert!(targets.contains(&Target::StackSpell(now(&branch, second))));
+            assert!(branch.choose_target(Target::StackSpell(now(&branch, second))));
+        } else {
+            let spell = top_spell(&branch);
+            assert!(spell.answers.chosen.is_empty());
+        }
+        let spell = top_spell(&branch);
+        assert_eq!(branch.game().state[spell.object].mana_value_with_x(0), 3);
+        assert_eq!(
+            spell.spent.mana().len(),
+            if profile.is_front() { 4 } else { 5 }
+        );
+        resolve_top(&mut branch);
+        assert_eq!(zone_of(&branch, own), Some(ZoneType::Stack));
+        assert_eq!(zone_of(&branch, opposing_flux), Some(ZoneType::Stack));
+        assert_eq!(zone_of(&branch, second), Some(ZoneType::Graveyard));
+        assert_eq!(
+            zone_of(&branch, first),
+            Some(if profile.is_front() {
+                ZoneType::Stack
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+        assert_eq!(
+            branch
+                .game()
+                .state
+                .stack_objects
+                .iter()
+                .filter(|item| item.ability_kind().is_some())
+                .count(),
+            3
+        );
+    }
+}
+
+/// CR 118.9a: a cast without paying the mana cost cannot also use overload.
+#[test]
+fn counterflux_free_cast_excludes_overload() {
+    use crate::support::play::cast_card;
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Counterflux", "Omniscience", "Lightning Bolt"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let flux = force_new_card_in_hand(&mut s, 0, "Counterflux");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+    assert_eq!(cast_profiles(&mut s, flux), [SpellProfile::Front]);
+}
+
+#[test]
+fn crucible_abrupt_decay_excludes_lands_and_expensive_permanents() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Abrupt Decay", "Sol Ring", "Hill Giant"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    cast(&mut s, "Abrupt Decay");
+    assert!(!offered_targets(&s).contains(&Target::Permanent(giant)));
+    assert!(!offered_targets(&s).contains(&Target::Permanent(land)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+}
+
+#[test]
+fn crucible_uncounterable_removal_survives_ertais_counter_and_declined_ward() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast, cast_card, choose, choose_mode, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    for removal in ["Abrupt Decay", "Void Rend"] {
+        let mut s = five_color_setup(&[
+            removal,
+            "Ertai Resurrected",
+            "Nashi, Moon's Legacy",
+            "Gray Ogre",
+        ]);
+        let ward = s.force_permanent_on_battlefield(1, "Nashi, Moon's Legacy");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ward_card = card_of(&s, ward);
+        let ertai = force_new_card_in_hand(&mut s, 1, "Ertai Resurrected");
+        let spell = cast(&mut s, removal);
+        assert!(s.choose_target(Target::Permanent(ward)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        s.pass_priority();
+        cast_card(&mut s, ertai);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        let hand = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(zone_of(&s, ward_card), Some(ZoneType::Graveyard));
+    }
+}

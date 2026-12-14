@@ -164,6 +164,34 @@
     "text_box": "When this creature enters, gain control of target artifact for as long as you control this creature."
   },
   {
+    "key": "m12.phantasmal_image",
+    "scryfall_id": "98e7bf8f-dba7-4005-8cee-634c9153931d",
+    "name": "Phantasmal Image",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Illusion"],
+    "power": 0,
+    "toughness": 0,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "exceptions": [
+          {"AddSubtypes": ["Illusion"]},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BecomesTargeted", "subject": "This"},
+                "program": [{"effect": "Sacrifice", "what": "This"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "You may have this creature enter as a copy of any creature on the battlefield, except it's an Illusion in addition to its other types and it has \"When this creature becomes the target of a spell or ability, sacrifice it.\""
+  },
+  {
     "key": "m12.rune_scarred_demon",
     "scryfall_id": "509e0f81-0591-4b28-978e-a2f1c46b7427",
     "name": "Rune-Scarred Demon",

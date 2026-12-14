@@ -96,6 +96,26 @@ fn copied_faces_match_their_cards() {
     assert_eq!(&token.printed, card("fut.tarmogoyf"));
 }
 
+/// CR 719.3b: the alternative profile changes only cost, color and size.
+#[test]
+fn prototype_profiles_share_the_printed_rules() {
+    for row in catalog() {
+        let Some(prototype) = row
+            .printed
+            .inset_definition(managym_state::card::SpellProfile::Prototype)
+        else {
+            continue;
+        };
+        let mut expected = row.printed.clone();
+        expected.inset = None;
+        expected.mana_cost.clone_from(&prototype.mana_cost);
+        expected.color_override = None;
+        expected.power = prototype.power;
+        expected.toughness = prototype.toughness;
+        assert_eq!(&expected, prototype.as_ref(), "{}", row.key);
+    }
+}
+
 fn read<T: Authoring>(value: &Json) -> Result<(), String> {
     T::from_json(value.clone(), &mut JsonPath::default())
         .map(drop)

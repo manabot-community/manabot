@@ -578,7 +578,9 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
                 return self.serialize_none();
             }
             Some(StringField::Named("emblem_key")) => Some(self.pack.emblem_id(value)),
-            Some(StringField::Named("token_name")) => Some(self.pack.token_id(value)),
+            Some(StringField::Named("token_name" | "per_created_token")) => {
+                Some(self.pack.token_id(value))
+            }
             Some(StringField::Named(field)) if CARD_NAME_FIELDS.contains(&field) => {
                 Some(self.pack.definition_id(value))
             }

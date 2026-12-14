@@ -1,0 +1,51 @@
+[
+  {
+    "key": "ltc.legolass_quick_reflexes",
+    "scryfall_id": "851c0167-04ba-4d15-b0fa-c211bd8826f1",
+    "name": "Legolas's Quick Reflexes",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "keywords": ["split_second"],
+    "spell_effects": [
+      {
+        "effect": "Untap",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["reach", "hexproof"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "GrantTriggered": {
+            "Triggered": {
+              "condition": {"when": "BecomesTapped", "subject": "This"},
+              "program": [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "max": 1
+                  },
+                  "effects": [
+                    {
+                      "effect": "DealDamage",
+                      "amount": {"value": "Property", "of": "This", "property": "Power"},
+                      "what": "Target"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Split second (As long as this spell is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)\nUntap target creature. Until end of turn, it gains reach, hexproof, and \"Whenever this creature becomes tapped, it deals damage equal to its power to up to one target creature.\""
+  }
+]

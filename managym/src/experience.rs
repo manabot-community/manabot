@@ -356,6 +356,9 @@ pub struct LegacyCardView {
     /// The creature type an emblem was created with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_creature_type: Option<String>,
+    /// The mana cost of an active prototype face (CR 719.3b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prototype_cost: Option<String>,
     /// Effective colors when a global effect adds one (CR 613.1e).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
@@ -398,6 +401,9 @@ pub struct LegacyCastPermissionView {
     pub waterbend: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub foretold: bool,
+    /// Exiled face up and plotted (CR 702.170).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plotted: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub follows_source_controller: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -570,6 +576,9 @@ pub struct LegacyPermanentView {
     pub is_token: Option<bool>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exile_if_dies_this_turn: bool,
+    /// The mana cost of an active prototype face (CR 719.3b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prototype_cost: Option<String>,
     /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
@@ -992,6 +1001,9 @@ pub struct StackEntryView {
     /// A prepare spell, including copies of a prepare spell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
+    /// The spell used its own flash permission with a cleanup sacrifice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flash_cleanup_sacrifice: bool,
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,

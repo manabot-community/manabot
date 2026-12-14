@@ -45,12 +45,13 @@ fn main() {
             continue;
         }
         let prefix = format!("{}.", file.trim_end_matches(".json"));
-        for card in rows::<CardDefinition>(file, &text(file)) {
+        for mut card in rows::<CardDefinition>(file, &text(file)) {
             let key = card.key;
             assert!(
                 key.starts_with(&prefix),
                 "{file}: {key}: key must start with \"{prefix}\""
             );
+            card.printed.combine_split_halves();
             names.claim(file, key, &card.printed);
             assert!(
                 cards.insert(key, card).is_none(),

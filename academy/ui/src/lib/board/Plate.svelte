@@ -51,7 +51,7 @@
       status ??= PLAYER_EFFECT_STATUSES[modification];
       if (!status) continue;
       const stacks = modification === 'NextSpellCost' || modification === 'ModifyDamage'
-        || modification === 'AdditionalLandPlay';
+        || modification === 'AdditionalLandPlay' || modification === 'EntersWithCounters';
       counts.set(status, stacks ? (counts.get(status) ?? 0) + 1 : 1);
     }
     return [...counts].map(([status, count]) => count > 1 ? `${status} ×${count}` : status);

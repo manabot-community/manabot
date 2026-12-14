@@ -929,7 +929,7 @@ impl CardPredicate {
                 && (!p.toughness_greater_than_power || toughness > power)
                 && p.max_power_plus_toughness
                     .is_none_or(|max| power + toughness <= i32::from(max))
-                && p.accepts_name(&object.name)
+                && object.matches_name(|name| p.accepts_name(name))
                 && (!p.token || kind == ObjectKind::Token)
                 && p.matches_subtypes(|s| object.has_subtype(s))
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))

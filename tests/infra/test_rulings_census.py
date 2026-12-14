@@ -126,6 +126,22 @@ def test_checks_needs_against_full_catalog(inventory, capsys):
     assert "needs new-mechanic, now a catalog card" in capsys.readouterr().out
 
 
+def test_shared_ruling_can_have_card_specific_evidence(inventory, tmp_path):
+    _, write_ledger, check, bolt, other = inventory
+    other.pop("test")
+    other.update(status="needs", needs=["missing-card"])
+    write_ledger(bolt, other, dict(bolt, card="abc.third"))
+
+    rows, classifications = census.ledger(tmp_path)
+    digest = bolt["ruling_hash"]
+    assert rows[bolt["card"], digest]["status"] == "tested"
+    assert rows[other["card"], digest]["needs"] == ["missing-card"]
+    assert classifications[digest] == {"summary": bolt["summary"]}
+
+    write_ledger(bolt, other)
+    assert check()
+
+
 def test_rejects_broken_ledger_at_the_line(inventory):
     write, write_ledger, check, bolt, other = inventory
     write_ledger(bolt, dict(bolt, published_at="2022-01-02"))
@@ -133,7 +149,7 @@ def test_rejects_broken_ledger_at_the_line(inventory):
         check()
 
     write_ledger(bolt, dict(other, summary="A different claim."))
-    with pytest.raises(ValueError, match=r"xyz\.jsonl:1: inconsistent classification"):
+    with pytest.raises(ValueError, match=r"xyz\.jsonl:1: inconsistent summary"):
         check()
 
     write(census.LEDGER / "abc.jsonl", "{broken}\n")

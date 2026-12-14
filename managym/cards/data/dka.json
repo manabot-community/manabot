@@ -122,6 +122,44 @@
     "text_box": "Flying\nDouble strike (This creature deals both first-strike and regular combat damage.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nWhenever you gain life, draw a card."
   },
   {
+    "key": "dka.gravecrawler",
+    "scryfall_id": "48d73cb5-22ac-43df-9c4b-0c860bb80b3e",
+    "name": "Gravecrawler",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 2,
+    "toughness": 1,
+    "statics": [
+      {"static": "Restriction", "scope": "This", "kind": "CantBlock"},
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "terms": {
+          "face": "FrontOnly",
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Zombie"
+                }
+              }
+            },
+            "op": "Gt",
+            "right": 0
+          }
+        }
+      }
+    ],
+    "text_box": "This creature can't block.\nYou may cast this card from your graveyard as long as you control a Zombie."
+  },
+  {
     "key": "dka.huntmaster_of_the_fells",
     "scryfall_id": "aae6fb12-b252-453b-bca7-1ea2a0d6c8dc",
     "name": "Huntmaster of the Fells",
@@ -226,6 +264,24 @@
       ],
       "text_box": "Trample\nWhenever this creature transforms into Ravager of the Fells, it deals 2 damage to target opponent or planeswalker and 2 damage to up to one target creature that player or that planeswalker's controller controls.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature."
     }
+  },
+  {
+    "key": "dka.lingering_souls",
+    "scryfall_id": "891a92d7-9ccf-4de1-8286-aa5254f27ba9",
+    "name": "Lingering Souls",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.flying_spirit", "count": 2}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{1}{B}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create two 1/1 white Spirit creature tokens with flying.\nFlashback {1}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
     "key": "dka.predator_ooze",

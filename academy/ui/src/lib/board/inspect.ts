@@ -11,7 +11,7 @@ export interface PtPart {
   label: string;
   power: number;
   toughness: number;
-  /** True for the starting value (printed or set); false for a change to it. */
+  /** True for the starting value; false for a change to it. */
   base: boolean;
 }
 
@@ -53,9 +53,13 @@ export function ptProvenance(permanent: PermanentState, face: CardFace | null): 
   const effects = [...(permanent.effects ?? [])].sort((a, b) => a.timestamp - b.timestamp);
   const parts: PtPart[] = [];
   const set = effects.filter(effect => effect.modification === 'SetBasePt').at(-1);
+  const prototype = permanent.prototype_cost != null;
+  const printed = prototype ? face?.prototype : face;
   if (set) parts.push({ label: `Set by ${effectLabel(set)}`, power: set.power ?? 0, toughness: set.toughness ?? 0, base: true });
-  else if (face?.power != null && face.toughness != null) {
-    parts.push({ label: permanent.copy_of ? `Printed (copy of ${permanent.copy_of.name})` : 'Printed', power: face.power, toughness: face.toughness, base: true });
+  else if (printed?.power != null && printed.toughness != null) {
+    const origin = prototype ? 'Prototype' : 'Printed';
+    const label = permanent.copy_of ? `${origin} (copy of ${permanent.copy_of.name})` : origin;
+    parts.push({ label, power: printed.power, toughness: printed.toughness, base: true });
   }
   const counters = permanent.plus1_counters;
   if (counters) parts.push({ label: counterTerm('+1/+1', counters), power: counters, toughness: counters, base: false });
@@ -152,6 +156,7 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     if (grant.pay_life) rest.push('paying life equal to its mana value instead of its mana cost');
     if (grant.put_lore_counter_on_source) rest.push('a lore counter was put on its source this turn');
     if (grant.foretold) rest.push('foretold, face down');
+    if (grant.plotted) rest.push('plotted, during their main phase with an empty stack');
     if (grant.face_down) rest.push('face down, seen only while it may be played');
     if (grant.prepared) rest.push('as a prepared copy kept while linked to its source');
     if (grant.condition) rest.push(`only if ${grant.condition}`);

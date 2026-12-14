@@ -17,6 +17,8 @@ export interface CardPreview {
 }
 
 export interface CardState {
+  /** Mana cost of the active prototype characteristics. */
+  prototype_cost?: string | null;
   printed_loyalty?: number | null;
   text_box?: string;
   id: number;
@@ -69,6 +71,7 @@ export interface CastPermission {
   any_color?: boolean;
   waterbend?: boolean;
   foretold?: boolean;
+  plotted?: boolean;
   flashback?: boolean;
   harmonize?: boolean;
   follows_source_controller?: boolean;
@@ -159,6 +162,8 @@ export interface RestrictionView {
 }
 
 export interface PermanentState {
+  /** Mana cost of the active prototype characteristics. */
+  prototype_cost?: string | null;
   /** Effective colors when a layer changes the copiable colors. An empty list means colorless. */
   colors?: string[] | null;
   color_sources?: string[];
@@ -477,6 +482,7 @@ export interface StackEntryView {
   sneak_defender?: SubjectRef;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
+  flash_cleanup_sacrifice?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
   /** The keyword whose alternative cost paid for the spell, such as `Harmonize`. */

@@ -855,7 +855,7 @@ Use `--opponent heuristic` to evaluate a compatible checkpoint.
 battlefield, stack and turn state.
 Closed decklists and control effects follow the chooser's native visibility.
 Opponent hand counts and open mana inform combat risk. Public card definitions
-supply profiles for the front, Adventure, Omen and back-face casts. Face-down
+supply profiles for front, Adventure, Omen, back-face and split-half casts. Face-down
 permanents have no profile. When a permanent loses its abilities (CR 613.1f),
 the heuristic counts only its surviving mana abilities for cast planning,
 payment and valuation. For example, Dark Depths supplies red under Magus of
@@ -2260,6 +2260,10 @@ Only `Target` checks hexproof, shroud, and protection from targeting. Choosing
 a creature, affecting each creature, or choosing a copy model can include an
 opponent's hexproof creature. Only targeting can trigger ward.
 
+`Each` can enumerate battlefield permanents, graveyard or exile cards, and
+spells on the stack, including spell copies (CR 112.1, 707.10). Stack
+abilities have their own target clause.
+
 Programs omit `whose` when any owner and controller match. `Whose` reads
 “you” as the source's controller for targets and replacement effects, the
 acting frame's controller for choices and batches, and the entering
@@ -2405,7 +2409,11 @@ Single-player verbs (`RevealHandDiscardChosen`, `ExileLinked`,
 one player; an empty or multi-player selection does nothing. Multi-player verbs
 act in APNAP order: `EachPlayerChooses` takes `PlayerSelector::EachPlayer` for
 every player (omitted in serialized tokens) and rotates the controller first
-when `starting_with_you` is set. Omit `"player"` on `Effect::MillCards` for
+when `starting_with_you` is set. With `card_types`, each player chooses
+separately from the same domain for every listed type. Skip types without
+candidates. A permanent can fill multiple choices and appears once in
+`Selected`. `Unselected` contains the rest of the domain, including objects
+that matched none of the types. Omit `"player"` on `Effect::MillCards` for
 self-mill (`"You"` is the default). For
 Overture, the same opponent selector identifies both who mills and whose
 library determines the count.
@@ -2506,6 +2514,12 @@ trigger can exile that same card if Desecrator dies in response. Its reflexive
 trigger does not inherit the death trigger's binding. A second zone change ends
 the link to the first arrival.
 
+Use `WhenYouDo.per_created_token` after a token creation to trigger once per
+matching token in the committed result. A replacement can increase the number
+of matching tokens or substitute a different token. Each occurrence declares
+its own targets. An `intervening_if` condition must hold after creation and
+again when each trigger resolves (CR 603.4, 603.12).
+
 Use `Paid` for an exile cost and `Moved` or `Remembered` for an earlier
 instruction (CR 400.7j). Reading a property of `This`, such as power, can
 still use last known information after departure (CR 608.2h).
@@ -2547,6 +2561,21 @@ rechecking targets on resolution (CR 608.2b). Ward triggers when an opponent's
 spell or ability targets the permanent (CR 702.21). An Aura entering without being cast can attach
 to a hexproof or shrouded permanent. Protection still restricts what can
 enchant it (CR 303.4, 702.16c).
+
+An Aura can also enchant a graveyard card (CR 702.5a). Its attachment names
+the exact graveyard appearance. When that card leaves, an Aura still
+attached to the old appearance goes to the graveyard at the next state-based
+check (CR 400.7, 704.5m). Animate Dead's enters ability uses `SetEnchant` to
+replace its printed enchant ability with one specific to the creature it
+returns. The delayed sacrifice remembers that same creature and uses its
+controller when the trigger resolves.
+
+`FlashWithCleanupSacrifice` allows a cast at instant timing (CR 117.1a).
+Outside sorcery timing, the priority offer records whether the caster uses
+this permission. If another effect supplies flash, both offers are legal.
+Only the spell's own permission creates a delayed trigger to sacrifice the
+resulting permanent at the next cleanup (CR 603.7a, 603.7g). The cleanup
+trigger opens priority and causes a repeat cleanup (CR 514.3a).
 
 `TargetRequirement` sets the count, dynamic bounds, division, and relations to
 earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
@@ -2678,6 +2707,12 @@ back from empty targets, so its triggering-object read is visible to
 `Effect::reads()` and a declined optional spell target never falls back to
 trigger context.
 [Spell Pierce definition](../managym/cards/data/zen.json) · [It'll Quench Ya! definition](../managym/cards/data/tla.json)
+
+A cast trigger using `Except::Remembered` can exclude the exact objects the
+cast targeted. `CopyTargets::Each` checks the selected recipients against
+every target slot and lets the copy controller order the legal copies
+(CR 707.10d). Changes to the original spell's targets leave the cast
+occurrence's remembered objects intact.
 
 The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
 
@@ -2867,8 +2902,8 @@ the battlefield, exile it instead of putting it anywhere else” replacement
 }
 ```
 
-The engine uses the same replacement for finality counters and stack-exit exile
-(flashback, escape).
+The engine uses the same replacement for finality counters and for flashback
+spells leaving the stack.
 
 [Necrodominance](../managym/cards/data/mh3.json) · [Dryad Militant](../managym/cards/data/prtr.json) · [The Darkness Crystal](../managym/cards/data/fin.json) · [Head of the Hunt](../managym/cards/data/hob.json) · [Cityscape Leveler](../managym/cards/data/bro.json)
 
@@ -3176,6 +3211,12 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 }
 ```
 
+- **Plot.** A player with priority in their main phase and an empty stack can
+  pay a card's printed plot cost to exile it face up without using the stack
+  (CR 116.2k, 702.170). `BecomePlotted` gives an exiled card the same
+  permission as the special action. Its owner may cast it at sorcery timing
+  on a later turn without paying its mana cost. Additional costs and cost
+  increases still apply. [Aven Interrupter](../managym/cards/data/otj.json)
 - **Owner grants.** `"to_owner": true` on `GrantPlay` permits each card's
   owner instead of the resolving player, and turn-based durations count that
   owner's turns. [Suspend Aggression](../managym/cards/data/sos.json)
@@ -3224,10 +3265,20 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   source leaves (CR 702.75a, 406.3).
   [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
-  cleaved or overloaded casts. `TransformedBack` admits the back face of a transforming
+  cleaved or overloaded casts. It admits either split half, subject to that
+  half's casting restrictions. `TransformedBack` admits the back face of a transforming
   card. Only `PlayCost::Normal` allows another alternative cost, including
   cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
   A hand-only casting restriction still permits non-hand land plays.
+- **Split cards and aftermath.** Author two spell faces as
+  `inset: {"Split": {"left": ..., "right": ...}}`. The catalog compiles the
+  card's combined characteristics for zones outside the stack. Cast offers
+  select one half and the spell shows only that half on the stack (CR 709).
+  A named search can find the card by either half's name (CR 201.2, 709.4a).
+  An aftermath half has the `aftermath` keyword and a graveyard play permission
+  for its profile. The keyword restricts casting to a graveyard and exiles
+  the spell whenever it leaves the stack, regardless of the permission used
+  to cast it (CR 702.127a).
 - **Flash and land timing.** After Scout's Warning resolves, you can play
   Dryad Arbor whenever you have priority on your turn and a land play left,
   including in the end step or with a spell on the stack. At any timing, this
@@ -3275,6 +3326,13 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   [Boiling Rock Rioter](../managym/cards/data/tla.json) · [Clive's Hideaway](../managym/cards/data/fin.json)
 
 ### Spell costs
+
+A prototype card has two announcement profiles (CR 719). The prototype
+profile supplies its mana cost, color, power, and toughness. It can take a
+separate alternative cost if the cast permits one. Its characteristics carry
+onto the battlefield and into copiable values. When the card leaves the
+battlefield or leaves the stack without resolving, its normal characteristics
+return.
 
 `PrintedCharacteristics` keeps the three Comprehensive Rules cost categories in
 separate fields, all sharing `PaymentCost` for non-mana payment elements.
@@ -3706,6 +3764,13 @@ Canyon Crawler’s Swampcycling offer points to the card in hand and carries
 the mana cost, discard cost and search instructions. Paying puts the Crawler
 in the graveyard. Its ability then offers each eligible Swamp in the library,
 or the choice to finish without finding one.
+
+Varolz, the Scar-Striped grants Scavenge to creature cards in its controller's
+graveyard. During that player's main phase with an empty stack, a legal offer
+points to the graveyard card and shows its effective activation cost and the
+number of counters its current power would give. Exiling the card pays the
+cost. The stacked ability uses the card's last power in the graveyard and can
+resolve after Varolz leaves the battlefield (CR 702.97a).
 
 When Katara, Water Tribe's Hope asks for X, Scene links the prompt to the
 announced ability and its source. Spells and abilities use the same X
@@ -5340,11 +5405,12 @@ cards stay in exile and her permission ends.
 
 Scene keeps priority cast offers in native order and points each to the
 physical card. A route with different terms shows its mana price, additional
-costs and what happens when the spell leaves the stack. The announced spell
-and the spell on the stack retain that last term. Iroh can give Inspiration
-from Beyond a second flashback price, while equivalent routes for Revenge of
-the Rats appear as one offer. A payment that exiles a card from hand points to
-each eligible payment card for the chooser.
+costs and what happens when the spell leaves the stack. An Escape offer
+stays distinct from other permissions even when their prices match. The
+announced spell retains its casting keyword and stack-exit instruction.
+Iroh can give Inspiration from Beyond a second flashback price, while
+equivalent routes for Revenge of the Rats appear as one offer. A payment that
+exiles a card from hand points to each eligible payment card for the chooser.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a nonzero `PaymentCost` (mana, waterbend taps against a generic

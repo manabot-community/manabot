@@ -117,7 +117,7 @@ NATIVELY_DESCRIBED = frozenset(
     Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
     ModifyCounters ModifyDamage MultiplyTokens Regenerate RemoveTypes
-    SetChosenColor SetColors SetName SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
+    SetChosenColor SetColors SetEnchant SetName SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
 )
 
 
@@ -1674,6 +1674,35 @@ def test_foretell_is_an_ability_offer_naming_the_card() -> None:
     assert [a.description for a in decision.actions] == ["Pass priority"]
 
 
+@pytest.mark.parametrize(
+    ("card_name", "action", "plotted"),
+    [("Sozin's Comet", "Foretell", False), ("Slickshot Show-Off", "Plot", True)],
+)
+def test_cast_permission_round_trips_sparse_plotted_flag(
+    card_name: str, action: str, plotted: bool
+) -> None:
+    env = priority_root((card_name,), ("Mountain",) * 2)
+    _choose(env, action)
+    capture = json.loads(capture_text_decision(env).capture_json)
+    state = capture["observation"]["viewer_state"]
+    [permission] = [
+        card["cast_permission"]
+        for card in state["agent_cards"]
+        if "cast_permission" in card
+    ]
+    if plotted:
+        assert permission["plotted"] is True
+    else:
+        assert "plotted" not in permission
+    restored = managym.Observation.from_json(json.dumps(state))
+    [saved] = [
+        card["cast_permission"]
+        for card in json.loads(restored.toJSON())["agent_cards"]
+        if "cast_permission" in card
+    ]
+    assert saved == permission
+
+
 @pytest.mark.parametrize("with_muldrotha", [False, True])
 def test_zul_ashur_graveyard_cast_in_text_and_policy_input(
     with_muldrotha: bool,
@@ -1922,6 +1951,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "counters": "<kind> counters",
         "effects": "effect",
         "copy": "copy of D<n>, except ...",
+        "prototype_mana_cost": "prototyped for <mana>",
         "timestamp": "effects are listed in timestamp order; a permanent's "
         "static abilities apply in its battlefield order",
         "attached_to": "attached to",
@@ -1976,6 +2006,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "any_color": "spending mana as though it were mana of any color",
         "waterbend": "generic may be paid by waterbending",
         "foretold": "foretold, face down",
+        "plotted": "plotted, cast only as a sorcery on a later turn",
         "follows_source_controller": "permission follows the controller of <source>",
         "flashback": "with flashback, exiling the spell when it leaves the stack",
         "harmonize": "with harmonize, optionally tapping a creature to reduce it, "
@@ -2039,8 +2070,10 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "x": "X =",
         "granted_keywords": "granted keywords",
         "kicked": "kicked",
+        "prototype_mana_cost": "prototyped for <mana>",
         "sneak_defender": "enters attacking",
         "from_prepared": "prepare spell",
+        "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
         "flashback": "cast with flashback",
         "chosen_creature_type": "chosen <creature type>",
     },
@@ -2559,18 +2592,14 @@ def test_protection_and_hexproof_reach_both_viewer_presentations() -> None:
 def test_granted_mana_keeps_the_printed_land_ability() -> None:
     decision = capture_text_decision(priority_root((), ("Chromatic Lantern", "Forest")))
     obs = _viewer_observation(decision)
-    forest = next(
-        p for p in obs.agent_permanents if p.characteristics.name == "Forest"
-    )
+    forest = next(p for p in obs.agent_permanents if p.characteristics.name == "Forest")
     assert forest.granted_mana_abilities == ["{T}: Add one mana of any color"]
     assert not forest.abilities_lost
     assert forest.remaining_activated_abilities == []
     wire_state = DecisionInput.model_validate_json(
         decision.capture_json
     ).observation.viewer_state
-    wire = next(
-        row for row in wire_state["agent_permanents"] if row["id"] == forest.id
-    )
+    wire = next(row for row in wire_state["agent_permanents"] if row["id"] == forest.id)
     assert wire["granted_mana_abilities"] == ["{T}: Add one mana of any color"]
     assert "remaining_activated_abilities" not in wire
     assert "granted mana ability {T}: Add one mana of any color" in decision.text
@@ -4177,6 +4206,47 @@ def test_drake_hatcher_text_and_decision_context_show_pending_damage() -> None:
         )
         submit_response(env, decision, action.reference)
     pytest.fail("Drake Hatcher did not deal combat damage")
+
+
+def test_necromancy_flash_labels_reach_text_scene_and_academy() -> None:
+    from managym.academy.trace import academy_actions
+    from tests.fixtures.scene_nodes import offer_edges, word
+
+    env = priority_root(("Necromancy",), ("High Fae Trickster",) + ("Swamp",) * 3)
+    caster = env.current_agent_index()
+    for _ in range(32):
+        obs = env.decision_observation()
+        if obs.turn.step == managym.StepEnum.ENDING_END:
+            break
+        env.step(
+            next(
+                i
+                for i, action in enumerate(obs.action_space.actions)
+                if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+                or action.declared is False
+            )
+        )
+    else:
+        pytest.fail("end step did not occur")
+
+    assert env.current_agent_index() == caster
+    casts = [
+        action
+        for action in academy_actions(obs, caster)
+        if action["type"] == "PRIORITY_CAST_SPELL"
+    ]
+    regular, cleanup = casts
+    assert regular["focus"] == cleanup["focus"]
+    assert regular["description"] == "Cast Necromancy from hand"
+    assert "sacrifice at cleanup" in cleanup["description"]
+    decision = capture_text_decision(env)
+    for cast in casts:
+        assert cast["description"] in decision.actions[cast["index"]].description
+    sacrifice = word("variant", "StaticAbility::FlashWithCleanupSacrifice")
+    for card_frames in (False, True):
+        offers = offer_edges(_scene(env, card_frames=card_frames))
+        assert sacrifice not in offers[regular["index"]].literal
+        assert sacrifice in offers[cleanup["index"]].literal
 
 
 def test_live_warp_route_and_exile_gate_reach_text_and_academy() -> None:

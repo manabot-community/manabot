@@ -105,5 +105,32 @@
       }
     ],
     "text_box": "Enchant creature\nEnchanted creature gets +2/+2 and has trample and lifelink. (Damage dealt by the creature also causes its controller to gain that much life.)"
+  },
+  {
+    "key": "dgm.varolz_the_scar_striped",
+    "scryfall_id": "4c3ae3db-c14a-4ffc-805c-a3a51da9370d",
+    "name": "Varolz, the Scar-Striped",
+    "mana_cost": "{1}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Troll", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"Replacement": "Regenerate"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": ["GraveyardCardsHaveScavenge"],
+    "text_box": "Each creature card in your graveyard has scavenge. The scavenge cost is equal to its mana cost. (Exile a creature card from your graveyard and pay its mana cost: Put a number of +1/+1 counters equal to that card's power on target creature. Scavenge only as a sorcery.)\nSacrifice another creature: Regenerate Varolz."
   }
 ]

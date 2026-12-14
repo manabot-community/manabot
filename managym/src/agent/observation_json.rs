@@ -359,6 +359,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.foretold {
             map.serialize_entry("foretold", &true)?;
         }
+        if value.plotted {
+            map.serialize_entry("plotted", &true)?;
+        }
         if value.own_turn_only {
             map.serialize_entry("own_turn_only", &true)?;
         }
@@ -451,6 +454,9 @@ impl Serialize for StackObjectJson<'_> {
         }
         if value.flashback {
             map.serialize_entry("flashback", &true)?;
+        }
+        if value.flash_cleanup_sacrifice {
+            map.serialize_entry("flash_cleanup_sacrifice", &true)?;
         }
         if value.from_prepared {
             map.serialize_entry("from_prepared", &true)?;
@@ -1261,6 +1267,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub from_prepared: bool,
     #[serde(default)]
+    pub flash_cleanup_sacrifice: bool,
+    #[serde(default)]
     pub flashback: bool,
     #[serde(default)]
     pub chosen_creature_type: Option<String>,
@@ -1539,6 +1547,7 @@ impl From<WireStackObjectData> for StackObjectData {
             cast_with: w.cast_with,
             sneak_defender: w.sneak_defender,
             from_prepared: w.from_prepared,
+            flash_cleanup_sacrifice: w.flash_cleanup_sacrifice,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,
             colors: w.colors,

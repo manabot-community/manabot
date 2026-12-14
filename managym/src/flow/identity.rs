@@ -434,6 +434,9 @@ impl Game {
                 crate::state::game_object::AttachmentTarget::Permanent(host) => {
                     self.lookup_current_permanent(*host).is_ok()
                 }
+                crate::state::game_object::AttachmentTarget::Card(card) => {
+                    self.state.zones.zone_of(*card) == Some(ZoneType::Graveyard)
+                }
                 crate::state::game_object::AttachmentTarget::Player(_) => true,
             }),
             attachments: (!attachments.is_empty()).then(|| Box::new(attachments)),

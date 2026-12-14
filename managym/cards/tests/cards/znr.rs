@@ -657,3 +657,68 @@ fn glasspool_mimics_added_types_are_copiable() {
         assert!(view.has_subtype("Shapeshifter"));
     }
 }
+
+#[test]
+fn crucible_stormcaller_keeps_its_delayed_copy_after_it_leaves() {
+    use crate::support::{
+        game::move_card,
+        play::{choose, pay_rest, target_opponent},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&["Sea Gate Stormcaller", "Lightning Bolt", "Divination"]);
+        let source = cast(&mut s, "Sea Gate Stormcaller");
+        choose(&mut s, |action| {
+            if kicked {
+                matches!(action, Action::PayCost { .. })
+            } else {
+                matches!(action, Action::Decline { .. })
+            }
+        });
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        move_card(&mut s, source, ZoneType::Graveyard);
+        settle(&mut s);
+
+        // A three-mana, targetless spell leaves the one-shot trigger waiting.
+        cast(&mut s, "Divination");
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert_eq!(s.game().state.delayed_triggers.len(), 1);
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, if kicked { 11 } else { 14 });
+        assert!(s.game().state.delayed_triggers.is_empty());
+    }
+}
+
+#[test]
+fn crucible_stormcaller_copies_a_targetless_spell_when_the_original_is_countered() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::zone_of,
+        play::{cast_card, choose, pay_rest},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Sea Gate Stormcaller", "Opt", "Counterspell"]);
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast(&mut s, "Sea Gate Stormcaller");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    pay_rest(&mut s);
+    settle(&mut s);
+    let opt = cast(&mut s, "Opt");
+    pay_rest(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(opt)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, opt), Some(ZoneType::Graveyard));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}

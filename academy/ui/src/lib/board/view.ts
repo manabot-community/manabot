@@ -284,6 +284,11 @@ function piles(items: PermanentItem[]): Pile[] {
 function attachedItems(players: readonly PlayerState[], names: PlayerNames, agent: PlayerState, offersAt: (anchor: Anchor) => PlacedOffer[], paid: ReadonlyMap<number, string>): Map<number, PermanentItem> {
   const enchanted = new Map(players.map(player => [player.id, player.player_index === agent.player_index
     ? (names.you === 'You' ? 'you' : names.you) : names.opponent] as const));
+  for (const player of players) {
+    for (const card of player.graveyard) {
+      enchanted.set(card.id, `${card.name} in the graveyard`);
+    }
+  }
   const items = new Map<number, PermanentItem>(players.flatMap(player => player.battlefield).map(permanent => [permanent.id,
     { permanent, offers: offersAt({ kind: 'object', id: permanent.id }), attached: [], paid: paid.get(permanent.id) ?? null,
       enchanting: permanent.attached_to === undefined ? null : enchanted.get(permanent.attached_to) ?? null }]));
@@ -300,11 +305,12 @@ function attachedItems(players: readonly PlayerState[], names: PlayerNames, agen
  */
 function side(
   player: PlayerState, hand: CardState[], onStack: ReadonlySet<number | undefined>,
-  items: ReadonlyMap<number, PermanentItem>, offersAt: (anchor: Anchor) => PlacedOffer[],
+  items: ReadonlyMap<number, PermanentItem>, playerIds: ReadonlySet<number>, offersAt: (anchor: Anchor) => PlacedOffer[],
 ): SideView {
   const hosts = player.battlefield.map(permanent => items.get(permanent.id)!).filter(item => {
-    const host = item.permanent.attached_to === undefined ? undefined : items.get(item.permanent.attached_to);
-    return (!host || host === item) && item.enchanting === null;
+    const hostId = item.permanent.attached_to;
+    const host = hostId === undefined ? undefined : items.get(hostId);
+    return (!host || host === item) && (hostId === undefined || !playerIds.has(hostId));
   });
   const enchanting = [...items.values()].filter(item => item.enchanting !== null && item.permanent.attached_to === player.id);
   const creatures = hosts.filter(item => isCreature(item.permanent));
@@ -468,6 +474,7 @@ export function stackProvenance(entry: StackEntryView, sneakDefender?: string): 
   return [
     (entry.sneak_defender || cast === 'Sneak') && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'),
     (entry.from_prepared || cast === 'Prepared') && 'prepare spell',
+    entry.flash_cleanup_sacrifice && 'sacrifice at next cleanup',
     (entry.flashback || cast === 'Flashback') && 'flashback',
     cast && !['Sneak', 'Prepared', 'Flashback'].includes(cast) && cast.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(),
     entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`,
@@ -599,8 +606,9 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   const items = attachedItems(seats, players, agent, offersAt, paid);
   const stack = stackItems(frame, players, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));
-  const you = side(agent, yourHand, onStack, items, offersAt);
-  const them = side(opponent, theirHand, onStack, items, offersAt);
+  const playerIds = new Set([agent.id, opponent.id]);
+  const you = side(agent, yourHand, onStack, items, playerIds, offersAt);
+  const them = side(opponent, theirHand, onStack, items, playerIds, offersAt);
   alignCombatRows(you, them);
 
   const buttons = offersAt({ kind: 'button' });

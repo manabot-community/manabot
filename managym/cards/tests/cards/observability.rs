@@ -155,6 +155,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Suspend
         | Keyword::Rebound
         | Keyword::Storm
+        | Keyword::Aftermath
         | Keyword::Shadow
         | Keyword::Fear
         | Keyword::Shroud => return None,
@@ -358,6 +359,9 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::AddChosenColor),
         permanent(Modification::AddChosenCreatureType),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
+        permanent(Modification::SetEnchant(Box::new(
+            managym::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
+        ))),
         permanent(Modification::GrantActivated(Box::default())),
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
@@ -568,6 +572,8 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::ZoneOf { .. } => "ObjectSelector::ZoneOf",
         ObjectSelector::Union(_) => "ObjectSelector::Union",
         ObjectSelector::Players(_) => "ObjectSelector::Players",
+        ObjectSelector::NextSpellOfType(_) => "ObjectSelector::NextSpellOfType",
+        ObjectSelector::CounteredAbilitySources => "ObjectSelector::CounteredAbilitySources",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
         ObjectSelector::Chosen { .. } => "ObjectSelector::Chosen",
         ObjectSelector::Each { .. } => "ObjectSelector::Each",
@@ -630,6 +636,8 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::Union(vec![ObjectSelector::This, ObjectSelector::Selected]),
         ObjectSelector::Players(PlayerSelector::You),
         ObjectSelector::NextSpellYouCast,
+        ObjectSelector::NextSpellOfType(CardType::Creature),
+        ObjectSelector::CounteredAbilitySources,
         ObjectSelector::another_chosen(CardPredicate::creature()),
         ObjectSelector::Each {
             clause: Box::new(ObjectClause::creature_you_control()),
@@ -1107,6 +1115,7 @@ effect_variants! {
     Simultaneously,
     Airbend,
     GrantPlay,
+    BecomePlotted,
     ExileLinked,
     CumulativeUpkeep,
     ShuffleLibrary,
@@ -1467,6 +1476,9 @@ fn effect_witnesses() -> Vec<Effect> {
                 max_toughness: None,
             },
         },
+        Effect::BecomePlotted {
+            what: ObjectSelector::Moved,
+        },
         Effect::GrantPlay {
             what: ObjectSelector::Moved,
             until: PlayDuration::WhileInZone,
@@ -1541,6 +1553,8 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::MayOnceEachTurn { effects: draw() },
         Effect::WhenYouDo {
+            per_created_token: Some("token.soldier".into()),
+            intervening_if: Some(Box::new(Condition::Always)),
             x: None,
             program: draw().into(),
         },
@@ -1593,6 +1607,7 @@ fn effect_witnesses() -> Vec<Effect> {
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),
+            card_types: Vec::new(),
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachPlayer,
                 what: ObjectSelector::Unselected,
@@ -2164,6 +2179,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceClassLevel(_) => "Condition::SourceClassLevel",
         Condition::SourceClassLevelAtLeast(_) => "Condition::SourceClassLevelAtLeast",
         Condition::SourceChosenAnchorWord(_) => "Condition::SourceChosenAnchorWord",
+        Condition::SourceSuspended => "Condition::SourceSuspended",
         Condition::SourceOnBattlefield => "Condition::SourceOnBattlefield",
         Condition::RememberedAttackersAtYou(_) => "Condition::RememberedAttackersAtYou",
     }
@@ -2283,6 +2299,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::CountersPut,
         Condition::SourceChosenAnchorWord("Abzan".into()),
         Condition::SourceOnBattlefield,
+        Condition::SourceSuspended,
         Condition::RememberedAttackersAtYou(2),
     ]
 }
@@ -2398,7 +2415,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
         StaticAbility::AbilitiesCantTarget(_) => witnessed("StaticAbility::AbilitiesCantTarget", Seen::Via("its learning tokens and the legal actions"), "Species 8472", "trk", "species_8472_cannot_be_targeted_by_opponents_artifact_abilities"),
-        StaticAbility::Landwalk(_) => witnessed("StaticAbility::Landwalk", Seen::Via("its learning tokens and the legal blocks"), "Lord of Atlantis", "lea", "lord_of_atlantis_gives_other_merfolk_islandwalk_against_an_island_controller"),
+        StaticAbility::GraveyardCardsHaveScavenge => witnessed(
+            "StaticAbility::GraveyardCardsHaveScavenge",
+            Seen::Actions("creature cards in the graveyard get affordable scavenge offers"),
+            "Varolz, the Scar-Striped",
+            "dgm",
+            "varolz_scavenge_pays_and_uses_graveyard_power",
+        ),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
         StaticAbility::PlayerHas { .. } => witnessed("StaticAbility::PlayerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
         StaticAbility::SpellsCantBeCountered(_) => witnessed("StaticAbility::SpellsCantBeCountered", Seen::Via("its learning tokens and the legal actions"), "Sphinx of the Final Word", "ogw", "sphinx_keeps_its_controllers_instant_on_the_stack"),
@@ -2416,6 +2439,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "sos",
             "spell_copy_sparks_cannot_be_copied",
         ),
+        StaticAbility::FlashWithCleanupSacrifice => witnessed(
+            "StaticAbility::FlashWithCleanupSacrifice",
+            Seen::Actions("the cast is offered at instant timing and the spell records the cleanup sacrifice"),
+            "Necromancy",
+            "vis",
+            "necromancy_own_flash_sacrifices_at_cleanup_and_grants_priority",
+        ),
         StaticAbility::FlashIf(_) => witnessed(
             "StaticAbility::FlashIf",
             Seen::Actions("the cast is offered at instant timing"),
@@ -2429,6 +2459,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Lorehold, the Historian",
             "sos",
             "lorehold_miracle_reveals_before_the_second_draw_and_casts_for_two",
+        ),
+        StaticAbility::Plot(_) => witnessed(
+            "StaticAbility::Plot",
+            Seen::Actions("plotting is offered from hand and is public in exile"),
+            "Slickshot Show-Off",
+            "otj",
+            "slickshot_show_off_plot_is_public_and_uses_no_stack",
         ),
         StaticAbility::Foretell(_) => witnessed(
             "StaticAbility::Foretell",
@@ -2783,12 +2820,15 @@ fn static_witnesses() -> Vec<StaticAbility> {
         )),
         StaticAbility::Protection(managym::state::card::SourceQuality::Everything),
         StaticAbility::Landwalk(CardPredicate::subtype("Island")),
+        StaticAbility::GraveyardCardsHaveScavenge,
         StaticAbility::controller_has(Modification::Hexproof),
         StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
         StaticAbility::FlashIf(Condition::YourTurn),
+        StaticAbility::FlashWithCleanupSacrifice,
         StaticAbility::Foretell(ManaCost::parse("{2}")),
+        StaticAbility::Plot(ManaCost::parse("{1}{R}")),
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
         StaticAbility::Suspend {
@@ -2930,7 +2970,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
 
 fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
     vec![
-        AlternativeCost::Evoke(ManaCost::parse("{2}{W}")),
+        AlternativeCost::Evoke(PaymentCost::Mana(ManaCost::parse("{2}{W}"))),
         AlternativeCost::Sneak(ManaCost::parse("{1}{B}{B}")),
         AlternativeCost::exile_from_hand_off_turn(CardPredicate::default()),
         AlternativeCost::pay_mana(ManaCost::parse("{B}"), Condition::Always),
@@ -4774,6 +4814,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         one_of => [FactOccurrence(FactKind::EffectProgram)],
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
+        plotted => [Excluded("v11 policy inputs are frozen")],
         through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],
         cost_increase => [FactOccurrence(FactKind::EffectProgram)],
         lands_enter_tapped => [FactOccurrence(FactKind::EffectProgram)],
@@ -4982,6 +5023,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         cast_with => [Excluded("v11 policy inputs are frozen")],
         sneak_defender => [Join(Stack, stack::SNEAK_DEFENDER)],
         from_prepared => [column(Stack, stack::FROM_PREPARED)],
+        flash_cleanup_sacrifice => [Excluded("the Scene spell program carries the cleanup consequence")],
         flashback => [column(Stack, stack::FLASHBACK)],
         chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
         colors => [FactOccurrence(FactKind::EffectiveColor)],
@@ -8108,6 +8150,7 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
         ("Dwarven Mauler", &["CostTarget::This"]),
         ("Warrior's Blades", &["CostTarget::Matching"]),
         ("Thalia, the Survivor", &["CostChange::Increase"]),
+        ("Aven Interrupter", &["CastOrigin::GraveyardOrExile"]),
         (
             "Kíli the Resourceful",
             &["CostChange::Alternative", "TurnCount::EquipActivations"],

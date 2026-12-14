@@ -1,0 +1,38 @@
+[
+  {
+    "key": "lcc.singer_of_swift_rivers",
+    "scryfall_id": "6af83b0a-89c0-45d9-ab13-d702e7b3ad40",
+    "name": "Singer of Swift Rivers",
+    "mana_cost": "{1}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Shaman"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [{"effect": "PutCounters", "on": "Target", "kind": "shield", "amount": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "CastSpellsAsThoughFlash", "predicate": {"subtype": "Merfolk"}}],
+    "text_box": "Flash\nWhen this creature enters, put a shield counter on another target creature you control. (If it would be dealt damage or destroyed, remove a shield counter from it instead.)\nYou may cast Merfolk spells as though they had flash."
+  }
+]

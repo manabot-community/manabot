@@ -548,8 +548,7 @@ impl Game {
         Ok(())
     }
 
-    /// An edited Aura's host: a permanent id, or a player id for an Aura
-    /// that enchants a player (the observation's `attached_to` reference).
+    /// An edited Aura's host in the observation's object reference space.
     fn edit_attachment(&self, id: i32) -> Result<AttachmentTarget, AgentError> {
         if let Some(seat) = self
             .state
@@ -559,10 +558,19 @@ impl Game {
         {
             return Ok(AttachmentTarget::of_player(PlayerId(seat)));
         }
+        for seat in [self.active_player(), self.non_active_player()] {
+            let graveyard = self.state.zones.zone_objects(ZoneType::Graveyard, seat);
+            if let Some(card) = graveyard.iter().copied().find(|&card| {
+                self.object_event_ref(card)
+                    .is_some_and(|reference| reference.entity.0 as i32 == id)
+            }) {
+                return Ok(AttachmentTarget::Card(card));
+            }
+        }
         let permanent = self.edit_permanent(id)?;
-        Ok(AttachmentTarget::Permanent(
-            self.permanent_object(permanent).expect("validated host"),
-        ))
+        self.permanent_object(permanent)
+            .map(AttachmentTarget::Permanent)
+            .ok_or_else(|| AgentError("game state edits: stale attachment host".into()))
     }
 
     fn edit_permanent(&self, permanent: i32) -> Result<PermanentId, AgentError> {

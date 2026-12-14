@@ -33,6 +33,7 @@ pub(crate) enum Announcement {
     Foretell,
     Suspend,
     TurnFaceUp,
+    Plot,
 }
 
 #[derive(Clone, Debug)]

@@ -48,6 +48,23 @@ pub enum MaxHandSize {
     Unlimited,
 }
 
+/// An enchant ability limited to a specific creature incarnation (CR 702.5a).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum EnchantCreature {
+    Selected(super::ability::ObjectSelector),
+    #[author(runtime)]
+    Exact(#[serde(serialize_with = "super::game_object::exact")] Option<ObjectId>),
+}
+
 /// What a continuous effect changes. `N` is the type of its P/T amounts:
 /// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
@@ -287,6 +304,8 @@ pub enum Modification<N = i32> {
     SpendAnyManaToCast(Box<crate::predicate::CardPredicate>),
     /// The affected player can't draw cards (CR 101.2, 121.3).
     CantDraw,
+    /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
+    SetEnchant(Box<EnchantCreature>),
 }
 
 impl<N> Modification<N> {
@@ -320,6 +339,7 @@ impl<N> Modification<N> {
             | Self::TriggersAdditionalTime
             | Self::NoManaCost
             | Self::GrantActivated(_)
+            | Self::SetEnchant(_)
             | Self::GrantTriggered(_)
             | Self::GrantStatic(_)
             | Self::SwitchPt
@@ -444,6 +464,7 @@ impl<N> Modification<N> {
             Self::TriggersAdditionalTime => Modification::TriggersAdditionalTime,
             Self::NoManaCost => Modification::NoManaCost,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
+            Self::SetEnchant(enchant) => Modification::SetEnchant(enchant.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
             Self::SwitchPt => Modification::SwitchPt,
@@ -1039,6 +1060,19 @@ pub enum Affected {
     /// (CR 400.7). An effect affecting a set fixed at resolution (CR 611.2c)
     /// is one record per object, sharing a timestamp.
     Object(#[serde(serialize_with = "crate::game_object::exact")] ObjectId),
+    /// CR 601.3b, 611.2c: waiting for a spell of the specified type.
+    NextSpellOfType(PlayerId, crate::card::CardType),
+}
+
+impl Affected {
+    pub fn next_spell_selector(self) -> Option<crate::ability::ObjectSelector> {
+        use crate::ability::ObjectSelector;
+        match self {
+            Self::NextSpell(_) => Some(ObjectSelector::NextSpellYouCast),
+            Self::NextSpellOfType(_, kind) => Some(ObjectSelector::NextSpellOfType(kind)),
+            _ => None,
+        }
+    }
 }
 
 /// One continuous effect from a resolved spell or ability.
@@ -1156,7 +1190,9 @@ impl EffectRecordsInner {
                 self.spell_cost_bits |=
                     SpellCostRecord::bits(&record.modification) << (4 * player.0);
             }
-            Affected::NextSpell(player) => self.next_spell[player.0].push(index),
+            Affected::NextSpell(player) | Affected::NextSpellOfType(player, _) => {
+                self.next_spell[player.0].push(index);
+            }
         }
         match record.modification {
             Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
@@ -1208,18 +1244,36 @@ impl EffectRecords {
 
     /// Bind the player's waiting effects to the stack appearance just cast.
     /// Keep the original timestamps and record order when changing their subject.
-    pub fn bind_next_spell(&mut self, player: PlayerId, spell: ObjectId) {
+    pub fn bind_next_spell(
+        &mut self,
+        player: PlayerId,
+        spell: ObjectId,
+        types: crate::card::CardTypes,
+    ) {
         if !self.awaits_spell(player) {
             return;
         }
         let inner = self.write();
-        let waiting = std::mem::take(&mut inner.next_spell[player.0]);
-        for &index in &waiting {
+        inner.next_spell[player.0].retain(|&index| {
             let effect = &mut inner.records[index];
+            if let Affected::NextSpellOfType(_, kind) = effect.affected {
+                if !types.types.contains(&kind) {
+                    return true;
+                }
+            }
             effect.affected = Affected::Object(spell);
             effect.duration = EffectDuration::Indefinite;
-        }
-        inner.by_object.entry(spell).or_default().extend(waiting);
+            inner.by_object.entry(spell).or_default().push(index);
+            false
+        });
+    }
+
+    pub fn on_next_spell(&self, player: PlayerId) -> impl Iterator<Item = &ContinuousEffect> {
+        self.inner.as_deref().into_iter().flat_map(move |inner| {
+            inner.next_spell[player.0]
+                .iter()
+                .map(|&index| &inner.records[index])
+        })
     }
 
     pub fn awaits_spell(&self, player: PlayerId) -> bool {

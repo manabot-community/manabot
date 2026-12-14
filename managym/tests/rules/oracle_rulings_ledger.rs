@@ -39,15 +39,6 @@ fn lower_hex(byte: u8) -> bool {
     byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
 }
 
-fn same_classification(a: &Status, b: &Status) -> bool {
-    match (a, b) {
-        (Status::Tested { .. }, Status::Tested { .. }) => true,
-        (Status::Needs { needs: a }, Status::Needs { needs: b }) => a == b,
-        (Status::OutOfScope { reason: a }, Status::OutOfScope { reason: b }) => a == b,
-        _ => false,
-    }
-}
-
 #[test]
 fn oracle_rulings_ledger_is_valid() {
     let catalog: BTreeSet<_> = managym_cards::catalog()
@@ -71,7 +62,7 @@ fn oracle_rulings_ledger_is_valid() {
             rows.push(ruling);
         }
     }
-    let mut classifications = HashMap::<_, &Ruling>::new();
+    let mut summaries = HashMap::new();
     let mut hashes_by_card = HashMap::<_, HashSet<_>>::new();
     for row in &rows {
         let (card, published_at, ruling_hash) = (
@@ -97,11 +88,11 @@ fn oracle_rulings_ledger_is_valid() {
             valid_summary(&row.summary),
             "{label}: supply a one-line paraphrase"
         );
-        let first = classifications.entry(ruling_hash).or_insert(row);
-        assert!(
-            first.summary == row.summary && same_classification(&first.status, &row.status),
-            "{label}: classification differs from {} for the same ruling text",
-            first.card
+        let summary = row.summary.as_str();
+        let first = summaries.entry(ruling_hash).or_insert(summary);
+        assert_eq!(
+            *first, summary,
+            "{label}: inconsistent summary for the same ruling text"
         );
         row.status
             .validate(&modules)

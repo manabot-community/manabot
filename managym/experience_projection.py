@@ -87,6 +87,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "any_color",
         "waterbend",
         "foretold",
+        "plotted",
         "flashback",
         "follows_source_controller",
         "harmonize",
@@ -148,6 +149,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
         definition = card.source_card_registry_key
         zone = "STACK"
         announced_x = card.announced_x
+        if (cost := card.prototype_mana_cost) is not None:
+            details["prototype_cost"] = _mana_symbols(cost)
     else:
         identity, owner = card.id, card.owner_id
         definition = card.registry_key
@@ -207,6 +210,8 @@ def _serialize_permanent(
         details = {"types": types, "is_token": bool(permanent.is_token)}
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
+    if (cost := permanent.prototype_mana_cost) is not None:
+        details["prototype_cost"] = _mana_symbols(cost)
     if permanent.loyalty_activated_this_turn:
         details["loyalty_activated_this_turn"] = True
     return {
@@ -558,11 +563,7 @@ def _serialize_player(
             if player.extra_turns_begun
             else {}
         ),
-        **(
-            {"cast_in_earlier_turn": True}
-            if player.cast_in_earlier_turn
-            else {}
-        ),
+        **({"cast_in_earlier_turn": True} if player.cast_in_earlier_turn else {}),
         **(
             {"additional_combats": player.additional_combats}
             if player.additional_combats
@@ -799,6 +800,7 @@ def stack_entries(
             if entry.sneak_defender is not None
             else None,
             "from_prepared": entry.from_prepared,
+            "flash_cleanup_sacrifice": entry.flash_cleanup_sacrifice,
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",
             "cast_with": entry.cast_with,
             "chosen_creature_type": entry.chosen_creature_type,

@@ -786,8 +786,9 @@ the shard. The hash is the first 12 lowercase
 hex digits of SHA-256 over the text after straightening curly quotation marks,
 collapsing whitespace to single spaces, and trimming. Keep the earliest
 publication date in `YYYY-MM-DD` form. Identical text across cards shares
-its summary and disposition, including the reason or missing slugs.
-Tested rows may name different witnesses. When a ruling restates a release-note
+its summary. Each card's row records the witness, missing dependencies, or
+scope that applies to its setup. When these differ, the census prefills only
+the summary. When a ruling restates a release-note
 ruling, give both ledgers the same disposition and reuse its witness when it
 covers the full ruling. Write Oracle rulings to `oracle_rulings/<set>.jsonl`,
 using the set in the card's definition key. For a card with zero rulings, add
@@ -821,7 +822,7 @@ stale rows: 0
 
 The offline guard checks row schema, unique identities (accepting any line order
 after a `merge=union` merge while rejecting duplicate keys), shared
-classifications, and test references. It requires every
+summaries, and test references. It requires every
 catalog card to appear in exactly one ruling fixture and verifies the pinned
 counts for closed sets. The printing-record guard checks that every card
 has a record and a unique Oracle ID.
