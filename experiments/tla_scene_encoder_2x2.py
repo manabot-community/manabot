@@ -102,7 +102,7 @@ COMPARISONS = {
 
 CUDA_GATE = """\
 uv run --no-sync python -c 'import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); assert torch.cuda.get_device_capability() == (12, 0), torch.cuda.get_device_name()'
-uv run --no-sync --with pytest==9.0.2 python -m pytest -qs tests/training/test_scene_self_play.py -k blackwell_scene_study_parity
+uv run --no-sync --with pytest==9.0.2 python -m pytest -qs tests/training/test_policy_self_play.py -k blackwell_policy_study_parity
 """
 
 

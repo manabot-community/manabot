@@ -18,7 +18,7 @@ from manabot.backends.torch import compile_cache
 from manabot.backends.torch.policy import Inference, Policy
 from manabot.policy.input import JaggedPrograms
 from manabot.policy.prepare import Prepared
-from tests.fixtures.scene_nodes import reordered_opt_rows
+from tests.fixtures.input_nodes import reordered_opt_rows
 
 
 @dataclass
@@ -290,12 +290,12 @@ def test_load_reports_installed_artifacts_not_header_count(
     compile_cache.reset_cache_state()
 
 
-def _scene_replay() -> None:
+def _policy_replay() -> None:
     """Child process uses real Inductor and exits normally to publish MegaCache."""
     from torch._dynamo.utils import counters
 
     from manabot.backends.torch.arrays import on_device
-    from tests.model.test_scene_compile import _cpu_packed_attention
+    from tests.model.test_policy_compile import _cpu_packed_attention
 
     torch.manual_seed(609)
     torch.set_num_threads(1)
@@ -327,7 +327,7 @@ def _scene_replay() -> None:
     print(json.dumps(readings))
 
 
-def _scene_cuda_replay() -> None:
+def _policy_cuda_replay() -> None:
     """Exercise real collection and learner dispatch on the same fixed rows."""
     from torch._dynamo import config
     from torch._dynamo.utils import counters
@@ -427,11 +427,11 @@ def _scene_cuda_replay() -> None:
         ),
     ],
 )
-def test_scene_megacache_replays_all_bodies_in_a_fresh_process(
+def test_policy_megacache_replays_all_bodies_in_a_fresh_process(
     tmp_path: Path, device: Literal["cpu", "cuda"]
 ) -> None:
     def run(phase: str):
-        entry = "_scene_cuda_replay" if device == "cuda" else "_scene_replay"
+        entry = "_policy_cuda_replay" if device == "cuda" else "_policy_replay"
         child = subprocess.run(
             [
                 sys.executable,

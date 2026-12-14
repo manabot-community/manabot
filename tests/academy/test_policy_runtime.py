@@ -218,7 +218,7 @@ def test_checkpoint_searches_and_analyses_past_its_training_offer_limit(
             assert row["outputs"]["mirror"]["rollouts"] >= 64
             break
     else:
-        pytest.fail("Scene never searched a decision with multiple native offers")
+        pytest.fail("The policy never searched a decision with multiple native offers")
 
     decks = [
         managym.authored_deck_setup("ur-lessons-vs-gw-allies", name)

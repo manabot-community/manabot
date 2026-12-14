@@ -126,7 +126,7 @@ def training_jobs(
             + "uv run --no-sync python -c 'import torch; assert torch.cuda.is_available() "
             "and torch.cuda.is_bf16_supported()'\n"
             "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
-            "tests/training/test_scene_self_play.py "
+            "tests/training/test_policy_self_play.py "
             "-k 'train_mode_collection_and_learner_agree and cuda'\n",
         }
     )

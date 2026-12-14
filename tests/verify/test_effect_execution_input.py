@@ -9,7 +9,7 @@ from manabot.semantic.text_observation import render_decision
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _policy_input
-from tests.fixtures.scene_nodes import (
+from tests.fixtures.input_nodes import (
     answer,
     ask_text,
     columns,

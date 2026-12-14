@@ -1267,7 +1267,7 @@ def test_anchors_match_chunk_accumulation_and_subsample_in_step(
         )
         targets = collection.targets
         assert targets
-        # Build explicit Scene AnchorTargets so chunk accumulation tests mixed batches.
+        # Build explicit AnchorTargets so chunk accumulation tests mixed batches.
         anchors = [
             AnchorTarget(
                 prior=target.prior,

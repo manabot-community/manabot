@@ -32,10 +32,13 @@ def train(config: ParityConfig) -> None:
         receipt.write_text(f"{hardware}, Torch {torch.__version__}\n")
         for check, env in (
             (
-                "scene_block_attribution",
+                "policy_block_attribution",
                 os.environ | {"CUBLAS_WORKSPACE_CONFIG": ":4096:8"},
             ),
-            ("scene_collection_and_learner_agree_at_training_sizes", os.environ.copy()),
+            (
+                "policy_collection_and_learner_agree_at_training_sizes",
+                os.environ.copy(),
+            ),
         ):
             result = subprocess.run(
                 [
@@ -46,7 +49,7 @@ def train(config: ParityConfig) -> None:
                     "-m",
                     "pytest",
                     "-qs",
-                    "tests/training/test_scene_self_play.py",
+                    "tests/training/test_policy_self_play.py",
                     "-k",
                     f"{device} and {check}",
                 ],

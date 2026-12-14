@@ -14,7 +14,7 @@ from managym.bots import BotPolicy, passive_policy
 from managym.experience import ExperienceFrame
 from managym.experience_projection import definition_names
 from tests.academy.socket_messages import make_command
-from tests.fixtures.scene_nodes import (
+from tests.fixtures.input_nodes import (
     ask_text,
     focused_target,
     offer_edges,

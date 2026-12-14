@@ -18,7 +18,7 @@ from manabot.verify.text_observation import native_fixtures, target_payment_bran
 import managym
 from managym._managym import _policy_input
 from managym.decision_capture import DecisionInput
-from tests.fixtures.scene_nodes import (
+from tests.fixtures.input_nodes import (
     answer,
     columns,
     enable_messages,

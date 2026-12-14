@@ -5,7 +5,7 @@ from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _policy_input
-from tests.fixtures.scene_nodes import object_in
+from tests.fixtures.input_nodes import object_in
 
 
 def test_sire_of_seven_deaths_ward_is_life_in_policy_json_and_text() -> None:

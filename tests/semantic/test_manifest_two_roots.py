@@ -1,9 +1,9 @@
 """Two roots that differ only in a manifest's hidden printing look alike to the opponent.
 
 Search builds such roots: it forks the live game and determinizes it from the
-opponent's perspective, which redraws the controller's hidden cards, the
-Python observations, packed policy inputs, LLM text and capture, the semantic frame
-Python observations, v11 buffers, Scene, LLM text and capture, the semantic frame
+opponent's perspective, which redraws the controller's hidden cards, including the
+face-down manifest. The opponent's views (Python observations, packed policy
+inputs, LLM text and capture, the semantic frame
 and Academy's decision surface) must agree across the two, while the
 controller's own view names the printing that differs. Each root replays from
 its seed, actions and determinization. Python has no library control, so these

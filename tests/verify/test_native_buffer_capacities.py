@@ -20,7 +20,7 @@ from managym._managym import _policy_input
 from managym.experience_projection import definition_names
 from managym.recording import GameInputs
 from tests.current_capacity import capacity_position
-from tests.fixtures.scene_nodes import (
+from tests.fixtures.input_nodes import (
     amount_on,
     columns,
     focused_target,

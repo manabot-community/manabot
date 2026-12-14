@@ -8,7 +8,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _policy_input
 from managym.experience_projection import decision_surface_view
-from tests.fixtures.scene_nodes import columns, word
+from tests.fixtures.input_nodes import columns, word
 
 
 def choose(env: managym.Env, description: str) -> None:

@@ -795,7 +795,7 @@ def _finished_run(
     )
 
 
-def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
+def test_policy_stabilized_declares_matched_probe_and_screen() -> None:
     file = EXPERIMENTS / "tla_scene_stabilized.py"
     (parity,) = read_training_jobs(file, ("--stage", "parity"))
     assert parity.job.name == "cuda-collection-parity"
@@ -863,7 +863,7 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
 
 
 @pytest.mark.parametrize("endpoint", [500, 475])
-def test_scene_stabilized_seats_matched_updates_and_active_time(
+def test_policy_stabilized_seats_matched_updates_and_active_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, endpoint: int
 ) -> None:
     finalists = tuple(stabilized.SCREEN_ARMS)[:3]
@@ -960,7 +960,9 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
     assert sum(job.max_usd for job in jobs[3:]) == Decimal("2.50")
 
 
-def test_scene_stabilized_probe_uses_only_endpoint_on_both_sets(tmp_path: Path) -> None:
+def test_policy_stabilized_probe_uses_only_endpoint_on_both_sets(
+    tmp_path: Path,
+) -> None:
     runs = tuple(
         _finished_run(
             tmp_path,
@@ -1746,7 +1748,7 @@ def test_frontier_medium_rerun_scores_available_checkpoints_against_fixed_anchor
     }
 
 
-def test_scene_parity_scores_each_endpoint_on_crossed_frontier_deals(
+def test_policy_parity_scores_each_endpoint_on_crossed_frontier_deals(
     tmp_path: Path,
 ) -> None:
     experiment = tla_scene_parity.EXPERIMENT

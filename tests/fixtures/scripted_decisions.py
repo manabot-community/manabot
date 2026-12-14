@@ -8,7 +8,7 @@ from manabot.training.rollout.collection import Collector
 import managym
 from managym import SlotLoad
 from managym._managym import _policy_input
-from tests.fixtures.scene_nodes import replace_packed
+from tests.fixtures.input_nodes import replace_packed
 
 
 class ScriptedGames:

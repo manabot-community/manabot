@@ -10,10 +10,10 @@ from manabot.backends.torch.runtime import scoped
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.verify.choice_corpus import action_inputs, reverse_offers
-from manabot.verify.scene_modes import choices, choose
+from manabot.verify.modal_spells import choices, choose
 from manabot.verify.text_observation import priority_root
 from managym.enums import ActionEnum
-from tests.fixtures.scene_nodes import replace_packed
+from tests.fixtures.input_nodes import replace_packed
 
 
 @pytest.fixture

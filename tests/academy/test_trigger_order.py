@@ -13,7 +13,7 @@ from managym._managym import _policy_input
 from managym.academy import server, trace as trace_store
 from managym.academy.server import GameSession
 from tests.academy.socket_messages import settled_message
-from tests.fixtures.scene_nodes import ask_text, focused_target, offer_edges, word
+from tests.fixtures.input_nodes import ask_text, focused_target, offer_edges, word
 from tests.fixtures.trigger_order import DECK, SEED, configure_root, prefix_index, root
 
 

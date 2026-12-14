@@ -27,7 +27,7 @@ from tests.fixtures.training_records import recording
 
 
 @pytest.mark.parametrize("field", ("engine_extension_sha256", "engine_source_sha256"))
-def test_scene_recovery_rejects_wrong_runtime_before_opening_store(
+def test_policy_recovery_rejects_wrong_runtime_before_opening_store(
     field: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

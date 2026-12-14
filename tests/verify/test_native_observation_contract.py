@@ -13,7 +13,7 @@ import managym
 from managym._managym import _policy_input
 from managym.enums import ActionEnum
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import (
+from tests.fixtures.input_nodes import (
     answer,
     columns,
     focused_target,

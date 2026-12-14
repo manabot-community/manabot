@@ -18,7 +18,7 @@ from manabot.training.rollout.actions import ActionRows, PackedActions
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates import ppo
 from manabot.training.updates.ppo import update_iteration
-from tests.fixtures.scene_nodes import replace_packed
+from tests.fixtures.input_nodes import replace_packed
 from tests.training.offer_positions import three_offers
 
 

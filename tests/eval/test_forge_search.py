@@ -222,7 +222,7 @@ def test_search_failure_samples_the_already_computed_prior(
 
 def test_checkpoint_seat_searches(tmp_path, monkeypatch):
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
-    path = tmp_path / "scene.safetensors"
+    path = tmp_path / "policy.safetensors"
     save_tiny_policy(path, DecisionSettings())
     seat = checkpoint_seat(
         path,

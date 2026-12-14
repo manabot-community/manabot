@@ -38,7 +38,7 @@ from managym.experience_projection import (
     describe_actions,
     serialize_observation,
 )
-from tests.fixtures.scene_nodes import object_in, word
+from tests.fixtures.input_nodes import object_in, word
 from tests.fixtures.tiny_policy import save_tiny_policy
 
 PACK = "elemental-world-v2"

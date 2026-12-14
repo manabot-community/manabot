@@ -150,6 +150,6 @@ decision with Torch in float32. It skips when the network is unavailable.
 
 ```sh
 uv run --extra dev --extra mlx python -m pytest \
-  tests/model/test_mlx_backend.py tests/model/test_scene_vector.py \
+  tests/model/test_mlx_backend.py tests/model/test_policy_vector.py \
   tests/eval/test_etude_agents.py -q
 ```

@@ -21,8 +21,8 @@ from manabot.policy.config import PolicyConfig
 from manabot.policy.rows import PolicyRows
 from manabot.verify.text_observation import priority_root
 from managym._managym import _policy_input
-from tests.fixtures.scene_nodes import enable_messages, reordered_opt_rows
-from tests.model.scene_reference import ProgramRanges
+from tests.fixtures.input_nodes import enable_messages, reordered_opt_rows
+from tests.model.input_reference import ProgramRanges
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +45,7 @@ def metal() -> None:
         PolicyConfig(64, 2, 2, program_depth=4, mlp_mult=4, backbone="rmsnorm_swiglu"),
     ],
 )
-def test_metal_scene_matches_torch_on_native_rows(
+def test_metal_policy_matches_torch_on_native_rows(
     tmp_path: Path,
     config: PolicyConfig,
 ) -> None:
@@ -64,7 +64,7 @@ def test_metal_scene_matches_torch_on_native_rows(
     expected_logits, expected_values = reference.open_inference().forward_distribution(
         on_device(prepared, "cpu")
     )
-    path = tmp_path / "scene.safetensors"
+    path = tmp_path / "policy.safetensors"
     save_policy(
         reference, reference.observation_space, path, player_configs=None, extra=None
     )
@@ -98,14 +98,14 @@ def test_metal_scene_matches_torch_on_native_rows(
             )
 
 
-def test_metal_scene_caches_card_rules_across_games_and_skips_critic(
+def test_metal_policy_caches_card_rules_across_games_and_skips_critic(
     tmp_path: Path,
 ) -> None:
     from manabot.backends.mlx import policy as mlx_policy
     from manabot.backends.mlx.checkpoint import MLXBackend
 
     reference = Policy(16, 2, depth=1)
-    path = tmp_path / "scene.safetensors"
+    path = tmp_path / "policy.safetensors"
     save_policy(
         reference, reference.observation_space, path, player_configs=None, extra=None
     )
@@ -149,7 +149,7 @@ def test_metal_scene_caches_card_rules_across_games_and_skips_critic(
     ]
 
 
-def test_metal_scene_reuses_board_traces_across_graph_shapes(tmp_path: Path) -> None:
+def test_metal_policy_reuses_board_traces_across_graph_shapes(tmp_path: Path) -> None:
     import mlx.core as mx
 
     from manabot.backends.inference import load_evaluator
@@ -158,7 +158,7 @@ def test_metal_scene_reuses_board_traces_across_graph_shapes(tmp_path: Path) -> 
     torch.manual_seed(609)
     reference = Policy(30, 5, depth=2)
     enable_messages(reference)
-    path = tmp_path / "scene.safetensors"
+    path = tmp_path / "policy.safetensors"
     save_policy(
         reference, reference.observation_space, path, player_configs=None, extra=None
     )
@@ -215,12 +215,12 @@ def test_metal_scene_reuses_board_traces_across_graph_shapes(tmp_path: Path) -> 
     ]
 
 
-def test_metal_scene_rebinds_words_and_rejects_invalid_weights(tmp_path: Path) -> None:
+def test_metal_policy_rebinds_words_and_rejects_invalid_weights(tmp_path: Path) -> None:
     from manabot.backends.mlx.arrays import to_numpy
     from manabot.backends.mlx.checkpoint import assemble
 
     reference = Policy(16, 2, depth=1, encoder="gru")
-    path = tmp_path / "scene.safetensors"
+    path = tmp_path / "policy.safetensors"
     save_policy(
         reference, reference.observation_space, path, player_configs=None, extra=None
     )
@@ -251,7 +251,7 @@ def test_metal_scene_rebinds_words_and_rejects_invalid_weights(tmp_path: Path) -
         assemble(replace(saved, parameters=parameters))
 
 
-def test_metal_scene_scores_without_runtime_text_or_printed_rules() -> None:
+def test_metal_policy_scores_without_runtime_text_or_printed_rules() -> None:
     from manabot.backends.mlx.policy import MLXPolicy
 
     reference = Policy(16, 2, depth=1)

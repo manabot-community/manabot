@@ -68,13 +68,13 @@ def test_evaluation_environment_hashes_playing_code(
         "manabot/eval/tla_control.py",
         "manabot/eval/card_schedule.py",
         "manabot/backends/README.md",
-        "manabot/scene/collection.py",
+        "manabot/training/rollout/collection.py",
     ):
         changed_source = root / source
         assert scorer_identity() == (environment, match_key), source
     for source in (
-        "manabot/backends/torch/facts.py",
-        "manabot/backends/torch/shared_effects.py",
+        "manabot/backends/torch/policy.py",
+        "manabot/policy/rows.py",
         "manabot/recipes/limited_pools.py",
         "manabot/policy/input.py",
         "manabot/eval/tla_trophy_deals.py",

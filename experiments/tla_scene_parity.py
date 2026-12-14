@@ -87,7 +87,7 @@ def training_jobs(revision: str = "HEAD") -> list[TrainingJob[frontier.FrontierC
             "max_attempts": 2,
             "setup": setup
             + "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
-            "tests/training/test_scene_self_play.py -k 'train_mode_collection_and_learner_agree and w64l2-gru and cpu'\n",
+            "tests/training/test_policy_self_play.py -k 'policy_collection_and_learner_agree_at_training_sizes and w64l2-gru and cpu'\n",
         }
     )
     return [smoke, medium]

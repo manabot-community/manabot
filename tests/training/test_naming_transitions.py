@@ -31,7 +31,7 @@ from manabot.training.rollout.collection import (
 from manabot.training.updates.ppo import update_iteration
 import managym
 from managym.enums import ActionEnum
-from tests.fixtures.scene_nodes import word
+from tests.fixtures.input_nodes import word
 
 SOZIN = {"Swamp": 17, "The Rise of Sozin": 23}
 

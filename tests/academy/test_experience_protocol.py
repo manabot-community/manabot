@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 import pytest
 
-from manabot.verify.scene_modes import choices, choose, pay
+from manabot.verify.modal_spells import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 from managym.academy.presentation import PresentationProjector
 from managym.decision_group import DecisionCard

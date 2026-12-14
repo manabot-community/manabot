@@ -53,8 +53,7 @@ from managym.experience_projection import (
     describe_actions,
     serialize_observation,
 )
-from tests.fixtures.representation import advance_to_next_turn, sylvan_library_draw_root
-from tests.fixtures.scene_nodes import (
+from tests.fixtures.input_nodes import (
     about,
     answer,
     ask_terms,
@@ -69,6 +68,7 @@ from tests.fixtures.scene_nodes import (
     resolve,
     word,
 )
+from tests.fixtures.representation import advance_to_next_turn, sylvan_library_draw_root
 
 
 def test_every_native_decision_code_has_a_label() -> None:
@@ -6002,7 +6002,7 @@ def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
 
 
 def test_opposition_agent_search_and_exile_permission_reach_policy_and_text() -> None:
-    from manabot.verify.scene_modes import choose
+    from manabot.verify.modal_spells import choose
 
     env = priority_root(
         ("Idyllic Tutor",),

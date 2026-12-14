@@ -11,7 +11,7 @@ from managym._managym import _policy_input
 from managym.decision import SemanticContractError
 from managym.experience import LegacyHeroObservation
 from managym.experience_projection import decision_surface_view
-from tests.fixtures.scene_nodes import offer_edges
+from tests.fixtures.input_nodes import offer_edges
 
 
 def _choose(env: managym.Env, kind: managym.ActionEnum) -> None:

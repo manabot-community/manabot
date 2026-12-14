@@ -1,4 +1,4 @@
-"""Fit the scalar Scene actor on two legal responses to a modal spell.
+"""Fit the scalar actor on two legal responses to a modal spell.
 
 Run with `uv run python -m experiments.scene_mode_binding`. A training example
 and its opposite binding share everything except the two edge endpoints and
@@ -26,7 +26,7 @@ from torch.nn import functional as F
 from manabot.backends.torch.policy import Policy
 from manabot.policy.config import Encoder
 from manabot.policy.input import PolicyInput
-from manabot.verify.scene_modes import (
+from manabot.verify.modal_spells import (
     AZULA,
     EPIPHANY,
     ModalSpell,
@@ -62,36 +62,36 @@ type Decision = Literal["priority", "target"]
 class Example:
     spell: str
     decision: Decision
-    scene: PolicyInput[Tensor]
+    graph: PolicyInput[Tensor]
     action: int
 
 
-def shuffle_scene(scene: PolicyInput[Tensor], seed: int) -> PolicyInput[Tensor]:
+def shuffle_graph(graph: PolicyInput[Tensor], seed: int) -> PolicyInput[Tensor]:
     """Reorder nodes and offered edges while preserving their joins."""
     rng = torch.Generator().manual_seed(seed)
-    nodes = torch.randperm(len(scene.node_kind), generator=rng)
-    offers = torch.randperm(len(scene.actions), generator=rng)
-    node_index = nodes.argsort().to(scene.node_kind.device)
-    edges = torch.arange(len(scene.edge_kind), device=node_index.device)
-    edges[scene.offer_edges] = scene.offer_edges[offers]
+    nodes = torch.randperm(len(graph.node_kind), generator=rng)
+    offers = torch.randperm(len(graph.actions), generator=rng)
+    node_index = nodes.argsort().to(graph.node_kind.device)
+    edges = torch.arange(len(graph.edge_kind), device=node_index.device)
+    edges[graph.offer_edges] = graph.offer_edges[offers]
     return replace(
-        scene,
-        text_node=node_index[scene.text_node],
-        node_kind=scene.node_kind[nodes],
-        node_count=scene.node_count[nodes],
-        value_nodes=tuple(node_index[group] for group in scene.value_nodes),
-        node_card=scene.node_card[nodes],
-        edge_source=node_index[scene.edge_source[edges]],
-        edge_target=node_index[scene.edge_target[edges]],
-        edge_kind=scene.edge_kind[edges],
-        edge_slot=scene.edge_slot[edges],
-        edge_offered=scene.edge_offered[edges],
-        edge_span=scene.edge_span[edges],
-        edge_label=scene.edge_label[edges],
-        edge_literal=scene.edge_literal[edges],
-        viewer_player=int(node_index[scene.viewer_player]),
-        turn=int(node_index[scene.turn]),
-        actions=tuple(scene.actions[i] for i in offers.tolist()),
+        graph,
+        text_node=node_index[graph.text_node],
+        node_kind=graph.node_kind[nodes],
+        node_count=graph.node_count[nodes],
+        value_nodes=tuple(node_index[group] for group in graph.value_nodes),
+        node_card=graph.node_card[nodes],
+        edge_source=node_index[graph.edge_source[edges]],
+        edge_target=node_index[graph.edge_target[edges]],
+        edge_kind=graph.edge_kind[edges],
+        edge_slot=graph.edge_slot[edges],
+        edge_offered=graph.edge_offered[edges],
+        edge_span=graph.edge_span[edges],
+        edge_label=graph.edge_label[edges],
+        edge_literal=graph.edge_literal[edges],
+        viewer_player=int(node_index[graph.viewer_player]),
+        turn=int(node_index[graph.turn]),
+        actions=tuple(graph.actions[i] for i in offers.tolist()),
     )
 
 
@@ -129,13 +129,13 @@ def examples(
             raw.append(("priority", observe(game), priority_order, action))
 
             choose(game, "(Unsummon)")
-            scene = observe(game)
+            graph = observe(game)
             action = choose(game, f"({first})")
-            raw.append(("target", scene, target_order, action))
-        scenes = policy.prepare_many([native for _, native, _, _ in raw])
+            raw.append(("target", graph, target_order, action))
+        graphs = policy.prepare_many([native for _, native, _, _ in raw])
         yield [
-            Example(spell.name, decision, shuffle_scene(scene, order), action)
-            for scene, (decision, _, order, action) in zip(scenes, raw, strict=True)
+            Example(spell.name, decision, shuffle_graph(graph, order), action)
+            for graph, (decision, _, order, action) in zip(graphs, raw, strict=True)
         ]
 
 
@@ -169,9 +169,9 @@ SEEDS = (609, 612, 614)
 def score(policy: Policy, pairs: list[list[Example]]) -> dict[str, dict[str, int]]:
     results: dict[str, Counter[str]] = {}
     for pair in pairs:
-        scenes = [e.scene for e in pair]
-        blanks = [replace(s, edge_span=torch.zeros_like(s.edge_span)) for s in scenes]
-        decisions = policy.forward_many(scenes + blanks)
+        graphs = [e.graph for e in pair]
+        blanks = [replace(s, edge_span=torch.zeros_like(s.edge_span)) for s in graphs]
+        decisions = policy.forward_many(graphs + blanks)
         for i, example in enumerate(pair):
             counts = results.setdefault(
                 f"{example.spell} {example.decision}", Counter()
@@ -182,7 +182,7 @@ def score(policy: Policy, pairs: list[list[Example]]) -> dict[str, dict[str, int
                 ("blank", decisions[i + len(pair)]),
             ):
                 counts[key] += int(
-                    example.scene.actions[int(logits.argmax())] == example.action
+                    example.graph.actions[int(logits.argmax())] == example.action
                 )
     return dict(results)
 
@@ -211,11 +211,11 @@ def run_seed(name: str, seed: int, device: str, fixture: bool) -> None:
             rng.shuffle(train)
         pair = train[step % len(train)]
         optimizer.zero_grad()
-        decisions = policy.forward_many([e.scene for e in pair])
+        decisions = policy.forward_many([e.graph for e in pair])
         losses = [
             F.cross_entropy(
                 logits,
-                logits.new_tensor(e.scene.actions.index(e.action), dtype=torch.long),
+                logits.new_tensor(e.graph.actions.index(e.action), dtype=torch.long),
             )
             for (logits, _), e in zip(decisions, pair, strict=True)
         ]

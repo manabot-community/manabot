@@ -14,20 +14,20 @@ from managym._managym import _policy_input
 from managym.experience_projection import definition_names, serialize_observation
 from managym.recording import GameInputs
 from tests.current_capacity import capacity_position
-from tests.fixtures.representation import (
-    _resolve_stack,
-    _submit_offer,
-    advance_to_next_turn,
-    aged_grant_root,
-    source_effect_root,
-)
-from tests.fixtures.scene_nodes import (
+from tests.fixtures.input_nodes import (
     columns,
     object_in,
     offer_edges,
     printing,
     relation,
     word,
+)
+from tests.fixtures.representation import (
+    _resolve_stack,
+    _submit_offer,
+    advance_to_next_turn,
+    aged_grant_root,
+    source_effect_root,
 )
 
 

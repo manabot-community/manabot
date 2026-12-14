@@ -1,4 +1,4 @@
-"""The TLA scorer admits the writer's Scene layout and isolates invalid deals."""
+"""The TLA scorer admits the writer's card layout and isolates invalid deals."""
 
 from collections import Counter
 from dataclasses import replace
@@ -30,12 +30,12 @@ from manabot.policy.checkpoint import (
 from manabot.policy.rows import PolicySpace
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import DeckMatchup
-from manabot.verify.scene_modes import choose
+from manabot.verify.modal_spells import choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _policy_input
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import columns, resolve
+from tests.fixtures.input_nodes import columns, resolve
 
 
 def test_tla_schedule_preserves_deal_seeds_and_uses_earlier_checkpoint() -> None:
@@ -189,7 +189,7 @@ def test_tla_scorer_isolates_unsupported_v1_match(
     assert len(vector.blobs) == 4
 
 
-def test_tla_scoring_keeps_frozen_scene_registration_abi() -> None:
+def test_tla_scoring_keeps_frozen_registration_abi() -> None:
     # The opponent registration enters the arena key used for policy seeds.
     frozen = "55a0852ec9fb1d2c50a27bbd1b89b25a31ae2cf4ad72e254cd1e61be2582b928"
     assert runtime_fingerprints()["observation_abi_sha256"] == frozen
@@ -203,17 +203,17 @@ def test_remembered_library_rank_preserves_unrelated_stacking() -> None:
     choose(env, "Mazemind Tome")
     resolve(env)
     choose(env, "on top")
-    scene = _policy_input(env)
+    graph = _policy_input(env)
     names = definition_names(env)
     hand = int(managym.ZoneEnum.HAND) + 1
     hand_counts = [
         node.count
-        for index, node in enumerate(scene.nodes)
+        for index, node in enumerate(graph.nodes)
         if names.get(node.definition) == "Gray Ogre"
-        and columns(scene, index)["zone"] == hand
-        and columns(scene, index)["viewer_owns"]
+        and columns(graph, index)["zone"] == hand
+        and columns(graph, index)["viewer_owns"]
     ]
     assert hand_counts == [3.0]
     library = int(managym.ZoneEnum.LIBRARY) + 1
-    rows = (columns(scene, index) for index in range(len(scene.nodes)))
+    rows = (columns(graph, index) for index in range(len(graph.nodes)))
     assert any(row.get("zone") == library and row["rank"] == 1 for row in rows)

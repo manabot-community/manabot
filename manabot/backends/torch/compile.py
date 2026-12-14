@@ -1,8 +1,8 @@
 """CUDA forward compilation for Torch training and evaluation.
 
-Inductor compiles the v11 forward, the Scene board scorer and Scene program
-encoding with dynamic shapes. A weak-key cache holds one callable per policy and execution
-mode, outside the module tree used by optimizers, checkpoints and EMA copies.
+Inductor compiles board scoring and program encoding with dynamic shapes.
+A weak-key cache holds one callable per policy and execution mode outside
+the module tree used by optimizers, checkpoints and EMA copies.
 
 Before the first compiled call for a handle, `compile_cache` checks the
 machine-wide local disk cache and then R2 (persisting R2 hits locally so later
@@ -11,7 +11,7 @@ exports one snapshot of the accumulated artifacts.
 
 Only CUDA forwards opt in; CPU, MPS, debug forwards, and explicit eager scopes
 run eagerly. CUDA Graphs (`mode="reduce-overhead"`) are intentionally omitted
-because variable bucketed/live-token shapes trigger excessive captures.
+because variable graph and program shapes trigger excessive captures.
 """
 
 from __future__ import annotations

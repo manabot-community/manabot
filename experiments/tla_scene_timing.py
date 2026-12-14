@@ -51,8 +51,8 @@ HISTORICAL_FILES = {
 }
 PARITY_CHECK = (
     "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
-    "tests/training/test_scene_self_play.py "
-    "-k scene_collection_and_learner_agree_at_training_sizes\n"
+    "tests/training/test_policy_self_play.py "
+    "-k policy_collection_and_learner_agree_at_training_sizes\n"
 )
 FORWARD_PHASE = "Learning/Minibatches/Forward and loss"
 

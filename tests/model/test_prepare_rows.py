@@ -1,21 +1,21 @@
-"""Compare the Rust Scene boundaries with the NumPy preparer."""
+"""Compare the Rust policy input reader with the NumPy preparer."""
 
 from dataclasses import fields, is_dataclass, replace
 
 import numpy as np
 import pytest
 
-from manabot.policy import input as scene_input
+from manabot.policy import input as policy_input
 from manabot.policy.config import Encoder
 from manabot.policy.readings import Reading
 from manabot.policy.rows import PackedInputs, PolicyRows
 from manabot.semantic.learning import TOKEN_KINDS
-from manabot.verify.scene_modes import choose
+from manabot.verify.modal_spells import choose
 from manabot.verify.text_observation import keep_opening_hands, priority_root
 import managym
 from managym._managym import _policy_input
-from tests.fixtures.scene_nodes import reordered_opt_rows, replace_packed, resolve, word
-from tests.model import scene_reference
+from tests.fixtures.input_nodes import reordered_opt_rows, replace_packed, resolve, word
+from tests.model import input_reference
 
 ENCODERS: tuple[Encoder, ...] = ("gru", "separate-gru", "transformer")
 MIDGAME_DECKS = {
@@ -95,15 +95,15 @@ def midgame_rows(set_name: str, card_frames: bool) -> PolicyRows:
         )
     )
     observation = keep_opening_hands(env, observation)
-    scenes = []
+    graphs = []
     stack_kinds = set()
     activated_turn = -1
     for _ in range(256):
         turn = observation.turn.turn_number
         if turn >= 5:
-            scenes.append(_policy_input(env, card_frames=card_frames))
+            graphs.append(_policy_input(env, card_frames=card_frames))
             stack_kinds.update(int(item.kind) for item in observation.stack_objects)
-            if len(scenes) == 128:
+            if len(graphs) == 128:
                 break
 
         actions = observation.action_space.actions
@@ -137,19 +137,19 @@ def midgame_rows(set_name: str, card_frames: bool) -> PolicyRows:
             activated_turn = turn
         observation, _, terminated, truncated, _ = env.step(slot)
         assert not (terminated or truncated)
-    assert len(scenes) == 128
+    assert len(graphs) == 128
     assert {
         int(managym.StackObjectKindEnum.SPELL),
         int(managym.StackObjectKindEnum.ACTIVATED_ABILITY),
     } <= stack_kinds
-    packed = PackedInputs.from_inputs(scenes)
+    packed = PackedInputs.from_inputs(graphs)
     attached = word("variant", "Edge::Attached")
     assert np.any(
         (packed.edges["kind"] == attached[0]) & (packed.edges["value"] == attached[1])
     )
     if set_name == "fdn":
         assert np.any(packed.tokens[:, 0] == TOKEN_KINDS["definition_ref"])
-    return PolicyRows(tuple(packed.row(i) for i in range(len(scenes))), 64)
+    return PolicyRows(tuple(packed.row(i) for i in range(len(graphs))), 64)
 
 
 @pytest.fixture(scope="module", params=[False, True], ids=["objects", "card-frames"])
@@ -178,7 +178,7 @@ def test_midgame_batch_matches_reference(
     prepare_cards: bool,
 ) -> None:
     tla, fdn, wide = midgames
-    vocabulary = scene_input.program_vocabulary(tla.inputs[0].card_frames)
+    vocabulary = policy_input.program_vocabulary(tla.inputs[0].card_frames)
     retained = PolicyRows.concatenate(midgames)
     rng = np.random.default_rng(23)
     mixed = retained.select(
@@ -190,18 +190,18 @@ def test_midgame_batch_matches_reference(
         else (44 if prepare_cards else 35)
     )
     for rows in (tla.select(slice(1, -1)), fdn.select(slice(1, -1)), mixed):
-        actual = scene_input.prepare_rows(
+        actual = policy_input.prepare_rows(
             rows, vocabulary, encoder=encoder, prepare_cards=prepare_cards
         )
-        expected = scene_reference.prepare_rows(
+        expected = input_reference.prepare_rows(
             rows, vocabulary, encoder=encoder, prepare_cards=prepare_cards
         )
         assert assert_prepared_equal(actual, expected) == expected_arrays
 
 
 def test_packed_table_view_outlives_its_handle() -> None:
-    scene = _policy_input(priority_root(("Opt",), ("Island",)))
-    packed = PackedInputs.from_inputs([scene])
+    graph = _policy_input(priority_root(("Opt",), ("Island",)))
+    packed = PackedInputs.from_inputs([graph])
     tables = packed.handle.tables()
     restored = PackedInputs.from_tables(tables)
     view = restored.nodes
@@ -214,8 +214,8 @@ def test_packed_table_view_outlives_its_handle() -> None:
 
 def test_prepared_arrays_share_aligned_slabs() -> None:
     rows = reordered_opt_rows().select(slice(0, 3))
-    vocabulary = scene_input.program_vocabulary()
-    prepared = scene_input.prepare_rows(rows, vocabulary, encoder="transformer")
+    vocabulary = policy_input.program_vocabulary()
+    prepared = policy_input.prepare_rows(rows, vocabulary, encoder="transformer")
     assert prepared.graph.node_count.base is prepared.programs.numbers.base
     assert prepared.graph.node_kind.base is prepared.offer_slots.base
     assert prepared.graph.edge_offered.base is prepared.legal.base
@@ -228,27 +228,27 @@ def test_scalar_and_card_entry_points_match_reference(
     card_frames: bool, encoder: Encoder
 ) -> None:
     rows = reordered_opt_rows(card_frames=card_frames)
-    vocabulary = scene_input.program_vocabulary(card_frames)
-    scene = _policy_input(priority_root(("Opt",), ("Island",)), card_frames=card_frames)
-    mixed = [rows.inputs[0], scene, rows.inputs[1], rows.inputs[0]]
-    scalar = scene_input.prepare(mixed, vocabulary, np.asarray, encoder=encoder)
+    vocabulary = policy_input.program_vocabulary(card_frames)
+    graph = _policy_input(priority_root(("Opt",), ("Island",)), card_frames=card_frames)
+    mixed = [rows.inputs[0], graph, rows.inputs[1], rows.inputs[0]]
+    scalar = policy_input.prepare(mixed, vocabulary, np.asarray, encoder=encoder)
     assert_prepared_equal(
-        scalar, scene_reference.prepare(mixed, vocabulary, np.asarray, encoder=encoder)
+        scalar, input_reference.prepare(mixed, vocabulary, np.asarray, encoder=encoder)
     )
     definitions = scalar[0].programs.card_definitions
     requested = (*reversed(definitions), definitions[0])
     assert_prepared_equal(
-        scene_input.prepare_card_batch(
+        policy_input.prepare_card_batch(
             requested, vocabulary.catalog, np.asarray, encoder
         ),
-        scene_reference.prepare_card_batch(
+        input_reference.prepare_card_batch(
             requested, vocabulary.catalog, np.asarray, encoder
         ),
     )
 
 
 def test_recursive_spans_and_large_signed_readings_match_reference() -> None:
-    base = scene_input.program_vocabulary()
+    base = policy_input.program_vocabulary()
     rules = base.catalog.card_rules
     left, right = len(rules), len(rules) + 1
     definition, integer = (TOKEN_KINDS[name] for name in ("definition_ref", "integer"))
@@ -259,8 +259,8 @@ def test_recursive_spans_and_large_signed_readings_match_reference() -> None:
     catalog = replace(base.catalog, card_rules=(*rules, *children))
     vocabulary = replace(base, catalog=catalog)
 
-    scene = _policy_input(priority_root(("Opt",), ("Island",)))
-    packed = PackedInputs.from_inputs([scene])
+    graph = _policy_input(priority_root(("Opt",), ("Island",)))
+    packed = PackedInputs.from_inputs([graph])
     edges = packed.edges.copy()
     span = edges[np.flatnonzero(edges["program"] >= 0)[0]]
     program = np.flatnonzero(np.diff(packed.program_offsets) >= 3)[0]
@@ -280,12 +280,12 @@ def test_recursive_spans_and_large_signed_readings_match_reference() -> None:
     )
     rows = PolicyRows((packed.row(0),), 64)
 
-    actual = scene_input.prepare_rows(rows, vocabulary, encoder="transformer")
-    expected = scene_reference.prepare_rows(rows, vocabulary, encoder="transformer")
+    actual = policy_input.prepare_rows(rows, vocabulary, encoder="transformer")
+    expected = input_reference.prepare_rows(rows, vocabulary, encoder="transformer")
     assert assert_prepared_equal(actual, expected) == 48
     assert (
         catalog.card_bank[left:]
-        == scene_reference.reference_catalog(catalog).card_bank[left:]
+        == input_reference.reference_catalog(catalog).card_bank[left:]
     )
     assert catalog.words[(definition, 0)] in actual.programs.words
 
@@ -319,28 +319,28 @@ def test_recursive_spans_and_large_signed_readings_match_reference() -> None:
 def test_selected_row_rejection_matches_reference(
     field: str, edits: dict[str, int], message: str
 ) -> None:
-    scene = _policy_input(priority_root(("Opt",), ("Island",)))
-    packed = PackedInputs.from_inputs([scene])
+    graph = _policy_input(priority_root(("Opt",), ("Island",)))
+    packed = PackedInputs.from_inputs([graph])
     table = (packed.inputs if field == "scenes" else getattr(packed, field)).copy()
     index = np.flatnonzero(table["program"] >= 0)[0] if field == "edges" else 0
     for column, value in edits.items():
         table[column][index] = value
     edited = replace_packed(packed, **{field: table})
     rows = PolicyRows((packed.row(0), edited.row(0)), 64)
-    vocabulary = scene_input.program_vocabulary()
-    for prepare in (scene_input.prepare_rows, scene_reference.prepare_rows):
+    vocabulary = policy_input.program_vocabulary()
+    for prepare in (policy_input.prepare_rows, input_reference.prepare_rows):
         with pytest.raises(ValueError) as rejected:
             prepare(rows, vocabulary, encoder="transformer")
         assert str(rejected.value) == message
 
 
 def test_empty_selection_and_action_support_match_reference() -> None:
-    scene = _policy_input(priority_root(("Opt",), ("Island",)))
-    vocabulary = scene_input.program_vocabulary()
-    for prepare in (scene_input.prepare_rows, scene_reference.prepare_rows):
+    graph = _policy_input(priority_root(("Opt",), ("Island",)))
+    vocabulary = policy_input.program_vocabulary()
+    for prepare in (policy_input.prepare_rows, input_reference.prepare_rows):
         with pytest.raises(IndexError, match="tuple index out of range"):
             prepare(PolicyRows((), 64), vocabulary, encoder="transformer")
         with pytest.raises(
             ValueError, match="Policy offers exceed the admitted action support"
         ):
-            prepare(PolicyRows.from_input(scene, 0), vocabulary, encoder="transformer")
+            prepare(PolicyRows.from_input(graph, 0), vocabulary, encoder="transformer")

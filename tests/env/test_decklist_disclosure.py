@@ -21,7 +21,7 @@ import managym
 from managym._managym import _policy_input
 from managym.disclosure import DecklistDisclosure, DecklistSampling
 from managym.experience_projection import definition_names, serialize_observation
-from tests.fixtures.scene_nodes import columns, hand_counts, object_in
+from tests.fixtures.input_nodes import columns, hand_counts, object_in
 
 
 def _match(decklists: DecklistDisclosure) -> MatchConfig:

@@ -83,9 +83,8 @@ def test_managed_reports_fold_waves_by_worker(tmp_path: Path) -> None:
         managed_reports(tmp_path, deals=6)
 
 
-@pytest.mark.parametrize("scene", [False, True])
 def test_managed_sweep_uses_the_same_pairings_as_local_runners(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, scene: bool
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     digest = "a" * 64
     pools = tuple(
@@ -98,14 +97,6 @@ def test_managed_sweep_uses_the_same_pairings_as_local_runners(
     )
     monkeypatch.setattr(eval_throughput, "corpus_input", lambda: source)
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
-    monkeypatch.setattr(
-        inference,
-        "read_metadata",
-        lambda _: {
-            **({"policy_input": "scene"} if scene else {}),
-            "hypers": {"observation_hypers": {}, "agent_hypers": {}},
-        },
-    )
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
     monkeypatch.setattr(inference, "device_available", lambda _: True)
@@ -140,7 +131,7 @@ def test_vector_cli_loads_policy(
     from manabot.backends.torch.policy import Policy
 
     policy = Policy(16, 2, depth=1)
-    path = tmp_path / "scene.safetensors"
+    path = tmp_path / "policy.safetensors"
     BACKEND.save_policy(policy, policy.observation_space, path, player_configs=None)
     out = tmp_path / "arm"
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))

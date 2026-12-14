@@ -61,8 +61,8 @@ from managym import MAX_DECKLIST_BYTES, Deck, DeckImportError, Decklist
 from managym.disclosure import DecklistSampling
 from managym.recording import GameRecord, read_records
 from managym.replay import walk
+from tests.fixtures.input_nodes import POOL_ZONE, word
 from tests.fixtures.rollout_inputs import assert_same_inputs
-from tests.fixtures.scene_nodes import POOL_ZONE, word
 
 WORLD = managym.WORLD_SETUP
 ROSTER_PACK = "elemental-world-v2"

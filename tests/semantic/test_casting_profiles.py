@@ -7,7 +7,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _policy_input
 from managym.experience_projection import decision_surface_view, describe_actions
-from tests.fixtures.scene_nodes import (
+from tests.fixtures.input_nodes import (
     ask_text,
     columns,
     literal_parts,

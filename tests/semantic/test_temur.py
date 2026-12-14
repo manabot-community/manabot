@@ -11,7 +11,7 @@ from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym._managym import _policy_input
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import columns, object_in
+from tests.fixtures.input_nodes import columns, object_in
 
 
 def test_temur_learning_catalog_closes_the_registered_cards() -> None:

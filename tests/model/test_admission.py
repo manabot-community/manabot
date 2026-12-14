@@ -6,7 +6,7 @@ import pytest
 from manabot.env.decision_settings import DecisionSettings
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import ACTION_TYPE_DIM, PolicySpace, step_buffers
-from manabot.verify.scene_modes import choices, choose
+from manabot.verify.modal_spells import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym.enums import ActionEnum

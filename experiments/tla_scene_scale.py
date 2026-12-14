@@ -258,7 +258,7 @@ def train_paired(config: Config) -> None:
             # All four slots stay occupied while one worker times both layouts.
             if (config.scene.encoder, run.seed) == ("gru", ENDPOINT.seeds[0]):
                 subprocess.run(
-                    scene_test_command("scene_printing_layout_cost and cuda"),
+                    scene_test_command("policy_printing_layout_cost and cuda"),
                     check=True,
                 )
             wait_for_encoders(
@@ -302,7 +302,7 @@ def parity_gated_job(
 def parity_test_command(scene: PolicyConfig) -> list[str]:
     case = f"w{scene.width}l{scene.depth}-{scene.encoder}"
     return scene_test_command(
-        f"scene_collection_and_learner_agree_at_training_sizes and cuda and {case}"
+        f"policy_collection_and_learner_agree_at_training_sizes and cuda and {case}"
     )
 
 
@@ -317,7 +317,7 @@ def scene_test_command(selection: str) -> list[str]:
         "-m",
         "pytest",
         "-qs",
-        "tests/training/test_scene_self_play.py",
+        "tests/training/test_policy_self_play.py",
         "-k",
         selection,
     ]

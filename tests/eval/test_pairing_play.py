@@ -37,7 +37,7 @@ from managym._managym import _policy_input
 from managym.recording import GameRecord
 from managym.statistics import Reduction
 from tests.eval.policy_fixture import fixture_checkpoint
-from tests.fixtures.scene_nodes import columns, object_in
+from tests.fixtures.input_nodes import columns, object_in
 
 
 @pytest.fixture

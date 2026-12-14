@@ -28,7 +28,7 @@ from managym.possible_worlds import (
     PossibleWorldSpace,
     WorldQuery,
 )
-from tests.fixtures.scene_nodes import columns, focused_target, offer_edges
+from tests.fixtures.input_nodes import columns, focused_target, offer_edges
 
 
 @pytest.fixture(scope="module")

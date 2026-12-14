@@ -59,7 +59,7 @@ impl<'a> Instructions<'a> {
     }
 
     /// Whether the selected instructions read `read`, from the face the
-    /// scene already resolved (a pending copy's original may have left).
+    /// policy input already resolved (a pending copy's original may have left).
     pub fn reads(&self, read: ContextRead) -> bool {
         self.spans.iter().any(|span| read.in_effects(*span))
     }

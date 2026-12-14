@@ -9,7 +9,7 @@ from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym._managym import _policy_input
 from managym.possible_worlds import PossibleWorldSpace
-from tests.fixtures.scene_nodes import (
+from tests.fixtures.input_nodes import (
     columns,
     known_library,
     object_in,
