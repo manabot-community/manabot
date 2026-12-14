@@ -15,7 +15,6 @@ use Cell::{Integer, Scalar, Word};
 use std::{
     collections::{BTreeMap, HashMap},
     fmt,
-    sync::LazyLock,
 };
 
 use crate::{
@@ -33,7 +32,7 @@ use crate::{
         ability::DayNight,
         card::{Keyword, QualityLeaf, SourceQuality},
         game_object::ObjectId,
-        mana::{Color, ManaRestriction},
+        mana::Color,
         predicate::GraveyardArrival,
         subtype::subtypes,
         zone::ZoneType,
@@ -759,22 +758,6 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
 /// admitting several subtypes counts under each column.
 const RESTRICTED_SUBTYPE_COLUMNS: [&str; 3] = ["Lesson", "Shrine", "Ally"];
 
-/// The restrictions the player columns state exactly. With the total, the
-/// overlapping Lesson and Shrine columns solve uniquely for these classes and
-/// no others: a Lesson-or-Ally class beside a Shrine class sums like a Lesson
-/// class beside a Shrine-or-Ally one. Powerstone mana has its own v10 columns.
-pub(crate) fn representable(restriction: &ManaRestriction) -> bool {
-    static REPRESENTABLE: LazyLock<[ManaRestriction; 4]> = LazyLock::new(|| {
-        [
-            ManaRestriction::spell(["Lesson"]),
-            ManaRestriction::spell(["Lesson", "Shrine"]),
-            ManaRestriction::only(["Ally"], ["Ally"]),
-            ManaRestriction::ExceptNonartifactSpells,
-        ]
-    });
-    REPRESENTABLE.contains(restriction)
-}
-
 /// Restricted mana in `obs` that the player columns cannot state exactly, if
 /// any. Encoders refuse it before writing a buffer; its subtypes stay
 /// complete in `RestrictedManaData` and the text observation.
@@ -784,7 +767,7 @@ pub fn unrepresentable_state(obs: &Observation) -> Option<String> {
         .iter()
         .chain(&obs.opponent.restricted_mana)
         .map(RestrictedManaData::restriction)
-        .find(|restriction| !representable(restriction))
+        .find(|restriction| !RestrictedManaData::supports(restriction))
         .map(|restriction| format!("mana restricted to {}", restriction.describe()))
 }
 

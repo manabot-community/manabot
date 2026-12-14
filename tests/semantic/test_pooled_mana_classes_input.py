@@ -2,32 +2,19 @@
 
 import json
 
-import numpy as np
-
-from manabot.env.observation import (
-    FACT_DIM,
-    FACT_EFFECT_PROGRAM,
-    FACT_ID_INDEX,
-    FACT_KIND_INDEX,
-    FACT_OBJECT_INDEX,
-    FACT_VALUE_INDEX,
-    POOLED_MANA,
-    ObservationSpace,
-)
-from manabot.infra.config import ObservationConfig
-from manabot.managym.enums import ActionEnum
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.verify.text_observation import priority_root
 import managym
+from managym._managym import _policy_input
+from managym.enums import ActionEnum
 from managym.experience import LegacyPlayerView
 from managym.experience_projection import serialize_observation
-from tests.fixtures.observation_rows import observation_arrays
 
 # Integer tokens: a program of literals needs no vocabulary.
 _PROGRAM = [[4, 0], [4, 1], [4, 2]]
 
 
-def _observation(seat: str) -> tuple[managym.Env, managym.Observation]:
+def test_combat_mana_without_qualifiers_round_trips_and_projects_absence() -> None:
     env = managym.Env(seed=163, skip_trivial=False)
     env.reset(
         [
@@ -36,46 +23,31 @@ def _observation(seat: str) -> tuple[managym.Env, managym.Observation]:
         ]
     )
     payload = json.loads(env.observation_for_player(0).toJSON())
-    payload[seat]["pooled_mana_classes"] = [
+    payload["agent"]["pooled_mana_classes"] = [
         {
-            "combat": False,
-            "effect": "a +1/+1 counter on a non-Human creature spell it casts",
+            "combat": True,
             "mana": [0, 0, 0, 0, 1, 0],
             "program": _PROGRAM,
         }
     ]
-    return env, managym.Observation.from_json(json.dumps(payload))
+    obs = managym.Observation.from_json(json.dumps(payload))
+    native_class = obs.agent.pooled_mana_classes[0]
+    assert isinstance(native_class, managym.PooledManaClass)
+    assert native_class.effect is None
+    assert native_class.restriction is None
+    serialized = json.loads(obs.toJSON())["agent"]["pooled_mana_classes"][0]
+    assert "effect" not in serialized and "restriction" not in serialized
+    view = serialize_observation(obs, include_details=True)["agent"]
+    expected = {"mana": [0, 0, 0, 0, 1, 0], "combat": True}
+    assert view["pooled_mana_classes"] == [expected]
+    parsed = LegacyPlayerView.model_validate(view)
+    assert parsed.model_dump(mode="json")["pooled_mana_classes"] == [expected]
 
 
-def test_pooled_mana_classes_encode_as_a_program_on_their_player() -> None:
-    for seat, object_row in (("agent", 1), ("opponent", 2)):
-        env, obs = _observation(seat)
-        assert managym.unrepresentable_state(obs) is None
-        expected = observation_arrays(ObservationSpace(ObservationConfig()), obs)
-        token = managym.catalog_token_value(POOLED_MANA)
-        facts = expected["facts"].reshape(-1, FACT_DIM)
-        rows = facts[
-            (facts[:, FACT_KIND_INDEX] == FACT_EFFECT_PROGRAM)
-            & (facts[:, FACT_ID_INDEX] == token >> 16)
-            & (facts[:, FACT_ID_INDEX + 1] == token & 0xFFFF)
-        ]
-        assert len(rows) == len(_PROGRAM)
-        assert set(rows[:, FACT_OBJECT_INDEX]) == {object_row}
-        np.testing.assert_array_equal(
-            rows[:, FACT_VALUE_INDEX : FACT_VALUE_INDEX + 2],
-            [[4.0, ordinal] for ordinal in range(len(_PROGRAM))],
-        )
-
-
-def _assert_encodes(env: managym.Env, obs: managym.Observation) -> None:
-    """The acting view and its engine encode identical packed tables."""
-    layout = managym.ObservationLayout()
-    reference = managym.encode_observation_batch([obs], layout)
-    if obs.agent.player_index == env.current_agent_index():
-        assert (
-            managym.encode_observation_batch([env], layout).tables()
-            == reference.tables()
-        )
+def _assert_offers(env: managym.Env, obs: managym.Observation) -> None:
+    graph = _policy_input(env, viewer=obs.agent.player_index)
+    offers = [edge.offered for edge in graph.edges if edge.offered is not None]
+    assert offers == list(range(len(obs.action_space.actions)))
 
 
 def test_animal_attendant_mana_and_cast_receipt_reach_input_and_text() -> None:
@@ -104,7 +76,12 @@ def test_animal_attendant_mana_and_cast_receipt_reach_input_and_text() -> None:
     assert [list(pooled.mana) for pooled in obs.agent.pooled_mana_classes] == [
         [0, 0, 0, 0, 1, 0]
     ]
-    _assert_encodes(env, obs)
+    (pooled,) = obs.agent.pooled_mana_classes
+    for viewer in (owner, 1 - owner):
+        graph = _policy_input(env, viewer=viewer)
+        assert pooled.program in graph.nodes[viewer ^ owner].programs
+        assert pooled.program not in graph.nodes[1 - (viewer ^ owner)].programs
+    _assert_offers(env, obs)
     assert (
         "Of the mana above: G 1; puts a +1/+1 counter on a non-Human creature spell it casts; expires at step end."
         in capture_text_decision(env).text
@@ -132,7 +109,7 @@ def test_animal_attendant_mana_and_cast_receipt_reach_input_and_text() -> None:
         )
         if pay is None:
             break
-        _assert_encodes(env, obs)
+        _assert_offers(env, obs)
         env.step(pay)
     else:
         raise AssertionError("Uncle's Musings was not paid for")
@@ -143,11 +120,11 @@ def test_animal_attendant_mana_and_cast_receipt_reach_input_and_text() -> None:
         obs = env.observation_for_player(viewer)
         assert obs.continuation[0].kind == 1
         assert obs.continuation[0].effect_execution
-        _assert_encodes(env, obs)
+        _assert_offers(env, obs)
     assert "mana spent" in capture_text_decision(env).text
 
 
-def test_spending_choices_share_native_vector_text_and_academy_observations() -> None:
+def test_spending_choices_share_policy_text_and_academy_observations() -> None:
     env = priority_root(
         ("Uncle's Musings",), ("Animal Attendant",) * 5, mana_floats="all"
     )
@@ -172,7 +149,7 @@ def test_spending_choices_share_native_vector_text_and_academy_observations() ->
     owner = env.current_agent_index()
     assert owner is not None
     obs = env.observation_for_player(owner)
-    _assert_encodes(env, obs)
+    _assert_offers(env, obs)
     assert obs.continuation[-1].decision == 31
     text = capture_text_decision(env)
     assert len(text.actions) == 3
@@ -203,26 +180,5 @@ def test_spending_choices_share_native_vector_text_and_academy_observations() ->
         submit_response(env, decision, choice.reference)
         actor = env.current_agent_index()
         assert actor is not None
-        _assert_encodes(env, env.observation_for_player(actor))
+        _assert_offers(env, env.observation_for_player(actor))
     assert env.observation_for_player(owner).stack_objects
-
-
-def test_combat_mana_without_qualifiers_round_trips_and_projects_absence() -> None:
-    env, obs = _observation("agent")
-    payload = json.loads(obs.toJSON())
-    pooled = payload["agent"]["pooled_mana_classes"][0]
-    del pooled["effect"]
-    pooled["combat"] = True
-    obs = managym.Observation.from_json(json.dumps(payload))
-    native_class = obs.agent.pooled_mana_classes[0]
-    assert isinstance(native_class, managym.PooledManaClass)
-    assert native_class.effect is None
-    assert native_class.restriction is None
-    serialized = json.loads(obs.toJSON())["agent"]["pooled_mana_classes"][0]
-    assert "effect" not in serialized and "restriction" not in serialized
-    observation_arrays(ObservationSpace(ObservationConfig()), obs)
-    view = serialize_observation(obs, include_details=True)["agent"]
-    expected = {"mana": [0, 0, 0, 0, 1, 0], "combat": True}
-    assert view["pooled_mana_classes"] == [expected]
-    parsed = LegacyPlayerView.model_validate(view)
-    assert parsed.model_dump(mode="json")["pooled_mana_classes"] == [expected]

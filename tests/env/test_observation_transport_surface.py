@@ -11,11 +11,13 @@ from managym.recording import RecordedVectorEnv
 REMOVED = {
     managym: (
         "ObservationRead",
+        "unrepresentable_state",
         "encode_observation_into",
         "encode_observations_into",
         "input_v10_state",
         "legacy_card_lists",
     ),
+    managym._managym: ("_relation_count",),
     managym.Env: ("encode_observation", "encode_observation_into"),
     managym.VectorEnv: (
         "set_buffers",

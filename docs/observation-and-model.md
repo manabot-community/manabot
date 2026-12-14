@@ -1072,33 +1072,21 @@ a ward cost of 0, and its price is an effect program on the permanent: fact
 kind 11 under the id `Ward`, in the tokens the card's definition uses
 (`PaymentCost::Life`, then the amount). The LLM text says "ward: pay 7 life".
 
-Pooled mana whose spending has an effect (Animal Attendant's "that creature
-enters with an additional +1/+1 counter"), and mana with a restriction the
-player columns do not name ("can't be spent to cast spells from your hand"),
-counts in its player's ordinary or restricted mana aggregate, according to
-its restriction, and is stated as
-an effect program on that player: fact kind 11
-under the id `PooledMana`, one program per class, in the tokens the producing
-card's definition uses. The mana actually spent to cast a spell (CR 601.2h) is
-an execution occurrence of its stack or resolution frame (`mana spent`, a
-kind-14 continuation program) when a rule still reads it: the definition
-counts that mana (Toph, converge) or a spend effect applied. Combat mana also has a pool
-program, including ordinary combat mana; its class records combat expiry.
-Regular and combat units never merge during payment search. Academy shows each
-rider, restriction and expiry alongside the public amounts in
-`pooled_mana_classes`. A class without a restriction or spend effect omits that
-qualifier. Class rows state amounts first; Academy uses the aggregate combat
-expiry only when no class rows are recorded.
+Each player node carries the complete mana pool as a program. It preserves
+the amounts by color, spend restrictions, effects and expiry of each class.
+For example, Animal Attendant's green mana counts toward the green total
+and makes a non-Human creature enter with an additional +1/+1 counter
+when spent to cast it. The viewer's `pooled_mana_classes` list supplies
+Academy with each rider, non-step expiry and restriction outside the four
+classes in `restricted_mana`. A class without a restriction or spend effect
+omits that qualifier. When a rule such as converge reads the mana spent to cast
+a spell, the stack or resolution frame retains the payment receipt (CR 601.2h).
 
 Spending offers select one color and class at a time. The native obligation
-frame (decision code 31) carries the unspent cost; its execution program
+frame (decision code 31) carries the unspent cost. Its execution program
 joins each offer's mode to the exact unit and retains the partial receipt.
-The appended relation column `mana_remaining` counts pips still unfunded after
-matching the payer's eligible floating mana to the cost. It leaves the existing
-unspent-cost columns intact. Earlier v11 packed rows zero-fill this column
-on read because they did not record a balance. Text and Academy show the same
-balance in pips beside the pool. This assignment is a read, not a receipt or
-a spending choice.
+Text and Academy show how many pips remain unfunded after matching eligible
+floating mana to the cost. That calculation leaves the pool unchanged.
 Every offer preserves all saved payments, including nested mana-ability fees.
 Equivalent units and permutations of a single forced payment need no choice.
 Submitting a spending Command commits that unit; replay, forks and stale

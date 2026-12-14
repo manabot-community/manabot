@@ -11,7 +11,6 @@ use crate::state::permission::{LeaveStack, PlayKeyword};
 use crate::{
     agent::ability_description::activated_ability_description,
     agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
-    agent::observation_encoder::representable,
     cards::content_pack::default_content_pack,
     flow::{
         cast_permission::PlayRoute,
@@ -41,7 +40,7 @@ use crate::{
 };
 use smallvec::{smallvec, SmallVec};
 use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use crate::state::player::is_zero_speed;
 
@@ -86,14 +85,12 @@ pub struct PlayerData {
     /// `restricted_mana` and `pooled_mana_classes` split this total by
     /// restriction.
     pub lesson_mana: [i32; 6],
-    /// Restricted mana by restriction class, in class order, for the
-    /// restrictions with player columns.
+    /// Restriction classes with dedicated fields in the viewer schema.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restricted_mana: Vec<RestrictedManaData>,
-    /// Pooled mana with a spend effect, combat expiry or a restriction
-    /// without player columns, by class and expiry. Its amounts are also
-    /// counted in `mana` when unrestricted, in `restricted_mana` when its
-    /// restriction has columns and in `lesson_mana` when restricted.
+    /// Classes with a spend effect, non-step expiry or other restriction.
+    /// Totals include these amounts in `lesson_mana` for restricted mana
+    /// and `mana` otherwise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pooled_mana_classes: Vec<PooledManaClassData>,
     /// While set, this player can cast spells only from their hand until the
@@ -232,6 +229,19 @@ pub struct PooledManaClassData {
 }
 
 impl RestrictedManaData {
+    /// Preserve the viewer JSON split between restricted_mana and pooled_mana_classes.
+    pub(super) fn supports(restriction: &ManaRestriction) -> bool {
+        static CLASSES: LazyLock<[ManaRestriction; 4]> = LazyLock::new(|| {
+            [
+                ManaRestriction::spell(["Lesson"]),
+                ManaRestriction::spell(["Lesson", "Shrine"]),
+                ManaRestriction::only(["Ally"], ["Ally"]),
+                ManaRestriction::ExceptNonartifactSpells,
+            ]
+        });
+        CLASSES.contains(restriction)
+    }
+
     /// The complete restriction: every subtype it names, of any vocabulary.
     fn new(restriction: &ManaRestriction, amounts: [u8; 6]) -> Self {
         Self {
@@ -1878,23 +1888,21 @@ impl Observation {
                 .iter()
                 .filter_map(|(class, amounts)| {
                     let restriction = class.restriction.as_ref()?;
-                    representable(restriction)
+                    RestrictedManaData::supports(restriction)
                         .then(|| RestrictedManaData::new(restriction, *amounts))
                 })
                 .collect(),
-            // Restrictions without player columns are fact rows, as is mana
-            // with a spend effect or non-step expiry.
             pooled_mana_classes: pool
                 .classes()
                 .iter()
                 .filter_map(|(class, amounts)| {
-                    let unrepresentable = class
+                    let other_restriction = class
                         .restriction
                         .as_ref()
-                        .is_some_and(|restriction| !representable(restriction));
+                        .is_some_and(|restriction| !RestrictedManaData::supports(restriction));
                     if class.effect.is_none()
                         && class.expiry == crate::state::mana::ManaExpiry::Step
-                        && !unrepresentable
+                        && !other_restriction
                     {
                         return None;
                     }

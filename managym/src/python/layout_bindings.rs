@@ -7,7 +7,7 @@ use crate::agent::{
 };
 use native_layout::ArrayLayout;
 use pyo3::{
-    exceptions::{PyDeprecationWarning, PyValueError},
+    exceptions::PyValueError,
     prelude::*,
     types::{PyDict, PyTuple},
 };
@@ -172,76 +172,23 @@ impl ObservationLayout {
 #[pymethods]
 impl ObservationLayout {
     #[new]
-    #[pyo3(signature = (*, policy_input_version=11, policy_history=false, focus_objects=None, limits=None, max_focus_objects=None, max_cards_per_player=None, max_permanents_per_player=None, max_stack_objects=None, max_actions=None, max_events=None, max_facts=None, max_decision_records=None, max_decision_references=None, max_decision_reference_details=None, max_decision_members=None))]
+    #[pyo3(signature = (*, policy_input_version=11, policy_history=false, focus_objects=None, limits=None))]
     fn new(
         py: Python<'_>,
         policy_input_version: u8,
         policy_history: bool,
         focus_objects: Option<usize>,
         limits: Option<ObservationLimits>,
-        max_focus_objects: Option<usize>,
-        max_cards_per_player: Option<usize>,
-        max_permanents_per_player: Option<usize>,
-        max_stack_objects: Option<usize>,
-        max_actions: Option<usize>,
-        max_events: Option<usize>,
-        max_facts: Option<usize>,
-        max_decision_records: Option<usize>,
-        max_decision_references: Option<usize>,
-        max_decision_reference_details: Option<usize>,
-        max_decision_members: Option<usize>,
     ) -> PyResult<Self> {
         if policy_input_version != 11 {
             return Err(PyValueError::new_err(format!("unsupported policy input v{policy_input_version}; v0.2.7 is the last release supporting v9-v10, and ac601834d is the last revision supporting v1-v8")));
         }
-        // compatibility: remove in 0.4.0 (flat layout keywords)
-        let mut legacy = ObservationLimits::default();
-        let overrides = [
-            (&mut legacy.cards_per_player, max_cards_per_player),
-            (&mut legacy.permanents_per_player, max_permanents_per_player),
-            (&mut legacy.stack_objects, max_stack_objects),
-            (&mut legacy.actions, max_actions),
-            (&mut legacy.events, max_events),
-            (&mut legacy.facts, max_facts),
-            (&mut legacy.decision_records, max_decision_records),
-            (&mut legacy.decision_references, max_decision_references),
-            (
-                &mut legacy.decision_reference_details,
-                max_decision_reference_details,
-            ),
-            (&mut legacy.decision_members, max_decision_members),
-        ];
-        let flat_limits = overrides.iter().any(|(_, value)| value.is_some());
-        if limits.is_some() && flat_limits {
-            return Err(PyValueError::new_err(
-                "limits and flat max_* limits cannot be combined",
-            ));
-        }
-        if focus_objects.is_some() && max_focus_objects.is_some() {
-            return Err(PyValueError::new_err(
-                "focus_objects and max_focus_objects cannot be combined",
-            ));
-        }
-        if flat_limits || max_focus_objects.is_some() {
-            PyErr::warn_bound(
-                py,
-                &py.get_type_bound::<PyDeprecationWarning>(),
-                "ObservationLayout max_* keywords are deprecated and will be removed in 0.4.0; use limits= and focus_objects=",
-                1,
-            )?;
-        }
         // compatibility: remove in 0.4.0 (retire-v11-flat)
         crate::agent::observation_limits::warn_retire_v11(py, "ObservationLayout")?;
-        for (field, value) in overrides {
-            if let Some(value) = value {
-                *field = value;
-            }
-        }
         Self::from_config(ObservationLayoutConfig {
             policy_history,
-            limits: limits.unwrap_or(legacy),
+            limits: limits.unwrap_or_default(),
             focus_objects: focus_objects
-                .or(max_focus_objects)
                 .unwrap_or_else(|| ObservationLayoutConfig::default().focus_objects),
         })
     }

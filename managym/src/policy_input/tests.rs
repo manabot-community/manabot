@@ -1940,6 +1940,7 @@ fn input_carries_mana_classes_and_timed_cast_and_death_restrictions() {
     for class in [
         ManaExpiry::EndOfCombat.into(),
         ManaRestriction::spell(["Lesson"]).into(),
+        ManaRestriction::spell(["Ogre"]).into(),
         ManaClass {
             expiry: ManaExpiry::EndOfTurn,
             restriction: Some(ManaRestriction::ExceptNonartifactSpells),
@@ -1976,6 +1977,11 @@ fn input_carries_mana_classes_and_timed_cast_and_death_restrictions() {
 
     assert_eq!(game.hand_only_until(player), Some(player));
     assert!(game.exiled_if_it_would_die(ogre));
+    let viewer = Observation::for_player(&game, player);
+    assert_eq!(viewer.agent.restricted_mana.len(), 2);
+    assert!(viewer.agent.pooled_mana_classes.iter().any(|class| {
+        class.restriction.as_deref() == Some("Ogre spells") && class.mana == [0, 0, 0, 1, 0, 0]
+    }));
     let input = project(&game).unwrap().admit().unwrap();
     let affects = links(&input, EdgeKind::Affects.word());
     let [player_node] = input

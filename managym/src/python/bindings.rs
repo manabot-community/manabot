@@ -5185,17 +5185,6 @@ fn policy_action_count(count: usize, capacity: usize, action_overflow: &str) -> 
         .map_err(map_encode_err)
 }
 
-/// State in `obs` the policy input cannot represent, if any (see
-/// `observation_encoder::unrepresentable_state`); every encoder refuses it.
-#[pyfunction]
-fn unrepresentable_state(py: Python<'_>, obs: PyObservation) -> PyResult<Option<String>> {
-    // compatibility: remove in 0.4.0 (retire-v11-flat)
-    crate::agent::observation_limits::warn_retire_v11(py, "unrepresentable_state")?;
-    Ok(crate::agent::observation_encoder::unrepresentable_state(
-        &Observation::from(obs),
-    ))
-}
-
 fn authored_setup(name: &str) -> PyResult<&'static crate::cards::setups::AuthoredSetup> {
     crate::cards::setups::authored_setup(name)
         .map_err(|error| PyValueError::new_err(error.to_string()))
@@ -5635,7 +5624,6 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(unsupported_cards, m)?)?;
     m.add_function(wrap_pyfunction!(validate_observation_json, m)?)?;
     m.add_function(wrap_pyfunction!(policy_action_count, m)?)?;
-    m.add_function(wrap_pyfunction!(unrepresentable_state, m)?)?;
     m.add_function(wrap_pyfunction!(parse_continuation_frames_json, m)?)?;
     m.add_class::<PyObservation>()?;
     m.add_class::<crate::agent::continuation::VisibleReference>()?;

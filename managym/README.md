@@ -1706,11 +1706,13 @@ require an equip ability. [Authoring spending restrictions](../docs/engine.md#ma
 `SpendingContext`: `Cast` with the spell's announced subtypes and types and
 the zone it is cast from, `Activate` with the source's zone, a snapshot of
 its card types and subtypes, and whether the ability is an equip ability, or
-`Resolving`, which only exclusions admit. Observation data names each
-restriction whole. The policy input's restricted-mana columns name exactly
-Lesson and Shrine spells, Ally spells or sources, and Powerstone
-mana; every other restriction is a `pooled_mana_classes` class and a
-`PooledMana` fact program, never a player column.
+`Resolving`, which only exclusions admit.
+
+The viewer's `restricted_mana` field covers Lesson spells,
+Lesson or Shrine spells, Ally spells or abilities of Ally sources, and
+Powerstone mana. Other restrictions appear in `pooled_mana_classes`, along
+with spend effects and non-step expiry. Each player node in the policy
+graph carries a program for the complete mana pool.
 
 `Env.capture_decision(viewer, history_capacity=0)` supplies atomic decision capture
 v7 with the schema-8 semantic Observation, native continuation frames, bound

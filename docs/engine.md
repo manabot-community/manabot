@@ -3408,9 +3408,10 @@ both `Spell` and `Activated` spending. [Card definitions](../managym/cards/data/
 
 For subtype restrictions, list `{"Spell": {"subtype": "Angel"}}` or both
 `{"Spell": {"subtype": "Ally"}}` and `{"Activated": {"source": {"subtype": "Ally"}}}`
-inside `Only`. The policy's player columns represent four classes exactly
-(Lesson spells, Lesson or Shrine spells, Ally spells or abilities, and
-Powerstone mana). Other restrictions appear in `pooled_mana_classes` facts.
+inside `Only`. The viewer's `restricted_mana` field covers Lesson spells,
+Lesson or Shrine spells, Ally spells or abilities of Ally sources, and
+Powerstone mana. The viewer sees other restrictions in `pooled_mana_classes`.
+The policy reads the complete pool as a program on the player node.
 
 ### Phyrexian mana and life-for-mana substitution
 

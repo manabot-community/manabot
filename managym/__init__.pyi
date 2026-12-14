@@ -134,17 +134,6 @@ class ObservationLayout:
         policy_history: bool = False,
         focus_objects: int | None = None,
         limits: ObservationLimits | None = None,
-        max_cards_per_player: int | None = None,
-        max_permanents_per_player: int | None = None,
-        max_stack_objects: int | None = None,
-        max_actions: int | None = None,
-        max_focus_objects: int | None = None,
-        max_events: int | None = None,
-        max_facts: int | None = None,
-        max_decision_records: int | None = None,
-        max_decision_references: int | None = None,
-        max_decision_reference_details: int | None = None,
-        max_decision_members: int | None = None,
     ) -> None: ...
     @property
     def limits(self) -> ObservationLimits: ...
@@ -1688,12 +1677,6 @@ def encode_observation_batch(
     layout: ObservationLayout,
     action_overflow: str = "error",
 ) -> ObservationBatch: ...
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-# Deprecated: v11 flat policy input, removed in 0.4.0.
-def unrepresentable_state(obs: Observation) -> str | None:
-    """State in `obs` that no policy input version can represent, if any."""
-    ...
 
 class CardPool:
     """The cards available to a build: supported names and positive counts."""
